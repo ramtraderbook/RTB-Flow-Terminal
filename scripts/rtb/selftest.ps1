@@ -1,0 +1,111 @@
+# Self-check for the pure helpers in RtbLib.ps1 (env parsing and log-retention date math).
+# Usage: powershell -NoProfile -ExecutionPolicy Bypass -File scripts/rtb/selftest.ps1
+$ErrorActionPreference = 'Stop'
+$script:Failures = 0
+$script:Passed = 0
+
+function Assert-Equal {
+    param($Actual, $Expected, [string]$Label)
+    $actualText = if ($null -eq $Actual) { '<null>' } else { [string]$Actual }
+    $expectedText = if ($null -eq $Expected) { '<null>' } else { [string]$Expected }
+    if ($actualText -ceq $expectedText) {
+        $script:Passed++
+        Write-Host "PASS $Label"
+    } else {
+        $script:Failures++
+        Write-Host "FAIL $Label (expected '$expectedText', got '$actualText')"
+    }
+}
+
+function Assert-Throws {
+    param([scriptblock]$Block, [string]$Label)
+    try {
+        & $Block
+        $script:Failures++
+        Write-Host "FAIL $Label (expected an error, none was thrown)"
+    } catch {
+        $script:Passed++
+        Write-Host "PASS $Label"
+    }
+}
+
+$libPath = Join-Path $PSScriptRoot 'RtbLib.ps1'
+if (-not (Test-Path -LiteralPath $libPath)) {
+    Write-Host "FAIL missing $libPath"
+    exit 1
+}
+. $libPath
+
+# --- env file parsing -------------------------------------------------------
+$text = @'
+# comment line
+PORT=8787
+HLM_ALLOWED_HOSTS=myhost.example.ts.net, second.example.ts.net
+QUOTED="value with = sign"
+SINGLE='quoted value'
+EMPTY=
+  SPACED_KEY = spaced value  
+'@
+$envMap = ConvertFrom-RtbEnvText -Text $text
+Assert-Equal $envMap['PORT'] '8787' 'env: PORT'
+Assert-Equal $envMap['HLM_ALLOWED_HOSTS'] 'myhost.example.ts.net, second.example.ts.net' 'env: comma list'
+Assert-Equal $envMap['QUOTED'] 'value with = sign' 'env: quoted value keeps equals'
+Assert-Equal $envMap['SINGLE'] 'quoted value' 'env: single quoted'
+Assert-Equal $envMap['EMPTY'] '' 'env: empty value'
+Assert-Equal $envMap['SPACED_KEY'] 'spaced value' 'env: trims key and value'
+Assert-Equal $envMap.Count 6 'env: comments and blanks ignored'
+
+Assert-Throws { ConvertFrom-RtbEnvText -Text "NO_EQUALS_HERE" } 'env: line without = throws'
+Assert-Throws { ConvertFrom-RtbEnvText -Text "BAD-KEY=1" } 'env: invalid key throws'
+Assert-Throws { ConvertFrom-RtbEnvText -Text "1KEY=1" } 'env: key starting with digit throws'
+
+# Configuration sent to the server is restricted to documented keys.
+$filtered = $null
+if (Get-Command Select-RtbEnv -ErrorAction SilentlyContinue) {
+    $filtered = Select-RtbEnv -Config ([ordered]@{ PORT = '9001'; PATH = 'unsafe'; NODE_OPTIONS = 'unsafe' }) -WarningVariable rejected -WarningAction SilentlyContinue
+}
+Assert-Equal ($null -ne $filtered -and $filtered['PORT'] -eq '9001' -and -not $filtered.Contains('PATH') -and -not $filtered.Contains('NODE_OPTIONS')) $true 'env: allowlist rejects PATH and NODE_OPTIONS'
+Assert-Equal ($null -ne $rejected -and $rejected.Count -eq 2) $true 'env: rejected keys are warned'
+
+# --- port resolution --------------------------------------------------------
+Assert-Equal (Resolve-RtbPort -Config ([ordered]@{}) -ProcessPort $null) 8787 'port: default 8787'
+Assert-Equal (Resolve-RtbPort -Config ([ordered]@{ PORT = '9001' }) -ProcessPort '9100') 9001 'port: rtb.env wins'
+Assert-Equal (Resolve-RtbPort -Config ([ordered]@{}) -ProcessPort '9100') 9100 'port: process env fallback'
+Assert-Throws { Resolve-RtbPort -Config ([ordered]@{ PORT = 'abc' }) -ProcessPort $null } 'port: non-numeric throws'
+Assert-Throws { Resolve-RtbPort -Config ([ordered]@{ PORT = '70000' }) -ProcessPort $null } 'port: out of range throws'
+
+# --- log retention date math ------------------------------------------------
+$today = [datetime]::new(2026, 12, 15)
+$names = @(
+    'rtb-live-2026-12-15.log', # today, keep
+    'rtb-live-2026-12-02.log', # 13 days back, keep (14 calendar days incl. today)
+    'rtb-live-2026-12-01.log', # 14 days back, delete
+    'rtb-live-2026-11-20.log', # older, delete
+    'other-2026-01-01.log',    # non-matching, ignore
+    'rtb-live-2026-99-99.log'  # invalid date, ignore
+)
+$expired = @(Get-RtbExpiredLogs -Names $names -Today $today -KeepDays 14)
+Assert-Equal ($expired -join ',') 'rtb-live-2026-12-01.log,rtb-live-2026-11-20.log' 'logs: 14-day retention boundary'
+Assert-Equal ((Get-RtbLogDate -Name 'rtb-live-2026-12-15.log').ToString('yyyy-MM-dd')) '2026-12-15' 'logs: parses date'
+Assert-Equal (Get-RtbLogDate -Name 'nope.log') $null 'logs: invalid name is null'
+
+# A stale PID must never authorize a force kill after a stop timeout.
+$stopSource = [System.IO.File]::ReadAllText((Join-Path $PSScriptRoot 'rtb.ps1'))
+$stopBody = ($stopSource -split 'function Stop-RtbServer \{', 2)[1] -split 'function Restart-RtbServer \{', 2
+$managedStop = ($stopBody[0] -split '# No rtb launcher owns it', 2)[0]
+Assert-Equal ($managedStop -match 'taskkill\.exe') $false 'stop: timeout never force-kills an unverified PID'
+
+Assert-Equal ($stopBody[0] -match 'taskkill\.exe') $false 'stop: unmanaged listener is never force-killed'
+
+# Task definition is inspected only; WhatIf never registers it.
+$taskOutput = (& powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'rtb.ps1') install -WhatIf | Out-String)
+Assert-Equal ($taskOutput -match 'Priority:\s+4') $true 'task: normal priority shown'
+$nodePath = (Get-Command node -ErrorAction Stop).Source
+Assert-Equal ($taskOutput.Contains($nodePath)) $true 'task: absolute Node path shown'
+
+if ($script:Failures -gt 0) {
+    Write-Host "SELFTEST FAILED: $($script:Failures) failed, $($script:Passed) passed"
+    exit 1
+}
+Write-Host "SELFTEST OK: $($script:Passed) passed"
+exit 0

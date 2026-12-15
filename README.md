@@ -288,6 +288,10 @@ Forks and static builds can override or disable the optional hosted services at 
 
 **Localhost request guard:** the local server rejects cross-origin browser requests and unexpected `Host` headers so arbitrary websites cannot talk to your `127.0.0.1` instance. See [docs/deployment.md](docs/deployment.md) before exposing a server on the public internet (and never host it on a machine holding exchange API keys).
 
+### RTB Flow Terminal on a Windows server
+
+This RTB addition provides `rtb.cmd` for running the local server permanently on Windows with Task Scheduler: in PowerShell, use `.\rtb start` (hidden or `-Visible`), `.\rtb stop`, `.\rtb restart`, `.\rtb status`, `.\rtb logs`, and `.\rtb install` / `.\rtb uninstall` for the boot task. Configuration lives in an optional git-ignored `rtb.env` (see `rtb.env.example`), and logs go to `data/logs/` (last 14 days kept). Stop gracefully before updating or rebooting; never close the visible window with X. The original `npm run live` command still works unchanged. See [docs/rtb/operations-windows.md](docs/rtb/operations-windows.md) for the full guide, update steps and rollback.
+
 ---
 
 ## Hosted Services & Plus

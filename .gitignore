@@ -2,9 +2,12 @@ node_modules/
 dist/
 data/*.sqlite*
 data/runtime/
+data/logs/
+data/rtb/
 .env
 .env.*
 !.env.example
+rtb.env
 *.local
 build/
 .tmp/
