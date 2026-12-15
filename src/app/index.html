@@ -3,11 +3,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>LiquidityMapperFast</title>
+  <title>RTB Flow Terminal</title>
   <meta name="description" content="A live liquidity heatmap, order-book ladder and footprint for BTC and about 150 other coins across the largest exchanges. Free, no sign-up, open source.">
   <meta name="theme-color" content="#ffffff">
   <link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
-  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="manifest" href="/manifest.webmanifest?v=rtb1">
   <!-- Chrome says once, early, that the page can be installed (measured 2026-12-07: 0.6 s after the load, the page built at 1.4 s), so it is caught
        here, before the page's own code arrives; src/app/install.ts takes it. Without this the Install button never showed on a fast phone. -->
   <script>addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); window.__lmfInstall = e; }); addEventListener('appinstalled', function () { window.__lmfInstall = null; });</script>
@@ -20,7 +20,8 @@
   <link rel="apple-touch-icon" href="/icons/icon-192.png">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-title" content="LiquidityMapper">
+  <meta name="application-name" content="RTB Flow Terminal">
+  <meta name="apple-mobile-web-app-title" content="RTB Flow Terminal">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
 </head>
 <body>
