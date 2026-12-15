@@ -55,9 +55,9 @@ export function speedReport(info: SpeedInfo): string {
       : `WebGL2 is there but could not draw the heatmap (a shader the driver refused), so the heatmap is drawn on the processor${info.gpu ? `; graphics card: ${info.gpu}` : ''}`;
   const sw = info.screen.w, sh = info.screen.h, r = info.screen.ratio;
   const lines: string[] = [
-    '# Help me make LiquidityMapperFast run smoothly in my browser',
+    '# Help me make RTB Flow Terminal run smoothly in my browser',
     '',
-    `I use LiquidityMapperFast (${info.url}), a live crypto order-book heatmap that runs in the browser. It draws the heatmap with WebGL2 and the order book, the tape and the panels on 2D canvases, and it measures its own frame rate. Please help me make it run at my screen's rate: go step by step, tell me exactly where each setting is for my browser and system, ask me to check one thing at a time, and wait for my answer before the next step.`,
+    `I use RTB Flow Terminal (${info.url}), a live crypto order-book heatmap that runs in the browser. It draws the heatmap with WebGL2 and the order book, the tape and the panels on 2D canvases, and it measures its own frame rate. Please help me make it run at my screen's rate: go step by step, tell me exactly where each setting is for my browser and system, ask me to check one thing at a time, and wait for my answer before the next step.`,
     '',
     '## What the page measured',
     `- Frame rate: ${fps}; the screen runs at about ${s.hz} Hz (read from the frames of the last minute).`,

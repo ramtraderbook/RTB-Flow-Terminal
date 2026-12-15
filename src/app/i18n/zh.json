@@ -3424,7 +3424,7 @@
  "The service asked to wait: messages go out again shortly.": "服务要求等待：消息稍后会继续发送。",
  "This browser does not allow it here.": "此浏览器在这里不允许这样做。",
  "An answer that could not be read: try again later.": "收到无法读取的响应：请稍后重试。",
- "Test: alerts from LiquidityMapper will arrive here.": "测试：来自 LiquidityMapper 的提醒将发到这里。",
+ "Test: alerts from RTB Flow Terminal will arrive here.": "测试：来自 RTB Flow Terminal 的提醒将发到这里。",
  "Open chart": "打开图表",
  "Telegram": "Telegram",
  "Discord": "Discord",
@@ -3648,7 +3648,7 @@
  "The flow column by size: market orders by size, a row for each of the Flow history's six sizes, each with its spot and its perpetual cumulative volume delta. The top row adds them all.": "按大小的资金流栏：按大小划分的市价单，资金流历史的六档大小各占一行，每行显示现货与永续的累计成交量差值。最上一行为全部之和。",
  "The sizes are kept only as each minute's order statistics, so these lines move a minute at a time (over a long span, five minutes or more) where the By venue view's move every second. A stretch recorded before order sizes were kept has none: the lines break there. The markets are those of the top row, and the Spot / Perp filter counts here too.": "订单大小只以每分钟的订单统计保存，因此这些线条每分钟移动一次（在较长的时间跨度上为五分钟或更久），而按交易所视图的线条每秒移动。在开始保存订单大小之前记录的区段没有大小：线条在那里中断。市场与最上一行相同，现货 / 永续筛选在这里同样有效。",
  "The flow column's Tape: what was bought and sold at market, newest on top: each order at first (a burst of them one row), or a block of time per row. It holds what this page received and the history it already read, and asks the exchanges for nothing.": "资金流列的逐笔视图:以市价买入和卖出的成交,最新的在上:起初逐笔订单(连续订单合为一行),或每行一个时间块。只显示本页面收到的内容和已读取的历史,不向交易所请求任何数据。",
- "LiquidityMapperFast is free to use, and the code is open source: the map needs no account and nothing to sign up for.": "LiquidityMapperFast 可以免费使用，代码开源：地图无需账号，也无需注册。",
+ "RTB Flow Terminal is free to use, and the code is open source: the map needs no account and nothing to sign up for.": "RTB Flow Terminal 可以免费使用，代码开源：地图无需账号，也无需注册。",
  "It reads public exchange data straight from your browser, and nothing you do here is sent anywhere, apart from logging in to Plus and reading its files with your pass. Plus, an optional paid part, is a Patreon membership: it pays for the servers behind the page and opens more of what they store.": "它直接在你的浏览器中读取交易所的公开数据，除了登录 Plus 和用你的使用凭证读取 Plus 文件之外，你在这里做的一切都不会被发送到任何地方。Plus 是可选的付费部分，是一项 Patreon 会员资格：它用来支付页面背后服务器的费用，并解锁这些服务器保存的更多内容。",
  "It shows what the liquidation column shows: stops, or liquidations and stops added together (only snapshots that have both, about one an hour, since not every snapshot has its orders read), a trader group's liquidations, and take profits as a dashed line each side of the band you watch. A view wider than 120 days reads a row per four hours, with fewer bands: all of Log's, all of Standard's but ±15 %; a band missing there is left out. That older history is part of Plus.": "它显示强平栏所显示的内容：止损，或强平与止损相加（只用同时包含两者的快照，大约每小时一份，因为并非每份快照都会读取订单）、某个交易者分组的强平，以及在你所关注通道两侧画成虚线的止盈。宽于 120 天的视图每四小时读取一行，其中通道较少：对数的全部都有，标准除 ±15 % 外都有；那里没有的通道不画出。这些更早的历史属于 Plus。",
  "The button at the top of the liquidation column opens the Levels control (the Liq levels panel and the Depth pane's levels button open the same one; on a phone, the Liq tab's own buttons make the same choice): three switches, liquidations, stops and take profits, any of them together and one always on, and whose levels they are: everyone's; the +PnL traders', the wallets in HyperTracker's four cohorts with a positive all-time perp profit; or the −PnL traders', everyone else's (everyone's levels less the +PnL traders'). Take profits are always dashed: beside the others a lane of their own next to the newest candle and a curve over the column's bars, on alone a curve of their own. Where the +PnL traders' stops and take profits are not on the server yet, the page says they are not available yet and draws nothing in their place. The Depth pane's history follows the same choice.": "强平栏顶部的按钮会打开价位窗口（强平价位面板和深度面板的价位按钮也会打开同一个窗口；手机上由“强平”标签页自己的按钮做同样的选择）：三个开关，即强平、止损和止盈，可以任意组合，并且总有一个开启；还可以选择显示谁的价位：所有人的；+PnL 交易者的，即 HyperTracker 永续合约历史总盈利为正的四个群组中的钱包；或 −PnL 交易者的，即其余所有人（所有人的价位减去 +PnL 交易者的）。止盈始终为虚线：与其他一起显示时，是最新K线旁单独的一条轨道和叠在这一栏柱子上的一条曲线；只开启止盈时，是一条单独的曲线。+PnL 交易者的止损和止盈还不在服务器上时，页面会说明它们尚不可用，并且不会在原处画出任何内容。深度面板的历史也跟随同一选择。",
@@ -4391,5 +4391,6 @@
  "ends here": "到此为止",
  "added": "加仓",
  "Added [when]": "加仓",
- "Reduced [when]": "减仓"
+ "Reduced [when]": "减仓",
+ "RTB Flow Terminal by ramtraderbook (https://github.com/ramtraderbook/RTB-Flow-Terminal), based on LiquidityMapperFast by Karl (https://github.com/Karlheinzniebuhr/LiquidityMapperFast), MIT license": "RTB Flow Terminal 由 ramtraderbook 制作（https://github.com/ramtraderbook/RTB-Flow-Terminal），基于 Karl 的 LiquidityMapperFast（https://github.com/Karlheinzniebuhr/LiquidityMapperFast），MIT 许可证"
 }

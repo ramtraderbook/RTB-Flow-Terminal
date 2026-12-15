@@ -57,8 +57,8 @@ test('the time axis puts its ticks on the clock the labels are written in', () =
 
 test('a screenshot is named by the clock the page is on', () => {
   const when = new Date(Date.UTC(2026, 9, 5, 14, 3, 7));
-  assert.equal(fileName(when, true), 'liquiditymapperfast-2026-10-05-1403-07.png');
-  assert.equal(fileName(new Date(2026, 9, 5, 14, 3, 7)), 'liquiditymapperfast-2026-10-05-1403-07.png', 'by default the computer\'s own');
+  assert.equal(fileName(when, true), 'rtb-flow-terminal-2026-10-05-1403-07.png');
+  assert.equal(fileName(new Date(2026, 9, 5, 14, 3, 7)), 'rtb-flow-terminal-2026-10-05-1403-07.png', 'by default the computer\'s own');
 });
 
 test('a time-axis tick on a midnight is its date alone; elsewhere the time, with the date where a tick marks a new day', () => {

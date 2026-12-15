@@ -411,7 +411,7 @@ export class Toolbar {
   #open: { panel: Panel; redraw: () => void } | null = null;
   #language = el('button', { class: 'language-btn', ariaLabel: t('Language'), tip: t('Language: the page uses the language of your browser unless you choose another here') }, el('span', { textContent: language().toUpperCase() }));
   #status = el('span', { class: 'status', tip: t('Connection to the data source: live when frames are arriving.') });
-  #brand = el('span', { class: 'brand', textContent: 'LiquidityMapperFast' });
+  #brand = el('span', { class: 'brand', textContent: 'RTB Flow Terminal' });
   #venuesButton: HTMLElement | null = null;
   /** The Venues button's word, and on the full bar how many of the venues with a book are switched on. */
   #venuesLabel = el('span', { textContent: t('Venues') });
@@ -1033,8 +1033,8 @@ export class Toolbar {
       // (`.deck-tools-plus`, styles.css).
       const unhosted = host ? [] : [this.#tab, this.#zone, this.#units, this.#language, this.#theme, this.#status];
       const tools = !plusPlaced()
-        ? deck('tools', 'LiquidityMapperFast', [this.#guide, this.#author], [this.#install.root, this.#shot, ...unhosted])
-        : deck('tools', 'LiquidityMapperFast', [this.#plus, this.#guide], [this.#author, this.#install.root, this.#shot, ...unhosted]);
+        ? deck('tools', 'RTB Flow Terminal', [this.#guide, this.#author], [this.#install.root, this.#shot, ...unhosted])
+        : deck('tools', 'RTB Flow Terminal', [this.#plus, this.#guide], [this.#author, this.#install.root, this.#shot, ...unhosted]);
       tools.classList.toggle('deck-tools-plus', plusPlaced());
       tools.append(this.#collapse);
       this.#deckBreaks = []; this.#fitted = null; this.#fittedOrder = '';

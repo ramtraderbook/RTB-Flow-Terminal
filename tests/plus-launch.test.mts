@@ -99,7 +99,8 @@ test('the Plus page under the tiers: the offer, the join link and "Already a mem
 
 test('the About panel: the map needs no account, and Plus is a Patreon membership; no checkout', () => {
   const author = read('src/app/author.ts');
-  assert.match(author, /t\('LiquidityMapperFast is free to use, and the code is open source: the map needs no account and nothing to sign up for\.'\)/);
+  assert.match(author, /t\('RTB Flow Terminal is free to use, and the code is open source: the map needs no account and nothing to sign up for\.'\)/);
+  assert.ok(author.includes('RTB Flow Terminal by ramtraderbook (https://github.com/ramtraderbook/RTB-Flow-Terminal), based on LiquidityMapperFast by Karl (https://github.com/Karlheinzniebuhr/LiquidityMapperFast), MIT license'), 'credits ramtraderbook and Karl');
   assert.match(author, /nothing you do here is sent anywhere, apart from logging in to Plus and reading its files with your pass\. Plus, an optional paid part, is a Patreon membership: it pays for the servers behind the page and opens more of what they store\./);
   assert.ok(!/checkout/.test(author));
 });

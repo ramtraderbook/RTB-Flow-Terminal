@@ -162,7 +162,7 @@ html[data-bar="compact"] .tb-time > button::before { content: ""; width: 20px; h
 /* The name is "LMF" where the room is short (an iPad mini held upright, 744 px, with Install offered, included). */
 @media (max-width: 760px) {
   html[data-bar="compact"] .toolbar .brand { font-size: 0; margin: 0; }
-  html[data-bar="compact"] .toolbar .brand::before { content: "LMF"; font-size: 15px; font-weight: 800; letter-spacing: .04em; }
+  html[data-bar="compact"] .toolbar .brand::before { content: "RTB Flow"; font-size: clamp(10px, 2.6vw, 15px); font-weight: 800; letter-spacing: .02em; white-space: nowrap; }
 }
 /* An upright phone has the width for two rows, not one: market and status above, timeframes below (to 680 px, where one row fits). Over
    680 px, where one row holds the timeframes too, they may close up to 200 px as they do held sideways: with the Waves key in the row an
@@ -182,12 +182,12 @@ html[data-bar="compact"] .tb-time > button::before { content: ""; width: 20px; h
 html[data-layout="phone"] .toolbar .notice.tour-invite { position: fixed; top: auto; bottom: calc(60px + var(--safe-b, 0px)); }
 html[data-layout="phone-landscape"] .toolbar .notice.tour-invite { position: fixed; top: auto; bottom: 8px; right: calc(70px + env(safe-area-inset-right, 0px)); }
 /* The Tape tab's switch makes eight things on the top row (2026-11-14), nine with Install: under 480 px the Install button is an icon-only
-   classic key matching the utility keys' footprint, the keys 40 px and 4 px apart; under 390 px they are 36 px, the edges 8 px. Where a long
+   classic key matching the utility keys' footprint, the keys 40 px and 2 px apart; under 390 px they are 36 px, the edges 8 px. Where a long
    coin's name still needs room the page's own name gives it, whole (it wraps out of sight), so no key is ever cut off. */
 @media (max-width: 479px) {
   html[data-layout="phone"][data-bar="compact"] .toolbar button.install-bar:not([hidden]) { width: 40px; padding: 0; }
   html[data-layout="phone"][data-bar="compact"] .toolbar button.install-bar .install-label { display: none; }
-  html[data-layout="phone"][data-bar="compact"] .tb-main { gap: 4px; }
+  html[data-layout="phone"][data-bar="compact"] .tb-main { gap: 2px; }
   html[data-layout="phone"][data-bar="compact"] .toolbar :is(.flip-btn, .more-btn, .bar-collapse, .tape-view-btn:not([hidden]), .waves-btn:not([hidden])) { width: 40px; }
   html[data-layout="phone"][data-bar="compact"] .toolbar .plus-btn { width: 52px; }
   html[data-layout="phone"][data-bar="compact"] .toolbar .brand { display: flex; flex: 0 1 auto; flex-wrap: wrap; min-width: 0; height: 22px; overflow: hidden; line-height: 22px; }

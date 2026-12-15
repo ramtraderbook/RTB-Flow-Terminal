@@ -788,7 +788,7 @@ test('nothing opens Plus by itself: every call of togglePlus, pressPlus, seePlus
 
 test('the toolbar holds the Plus button where Plus is placed (sold, or the tiers), and lights it by the pass\'s level under the tiers', () => {
   const toolbar = fs.readFileSync('src/app/toolbar.ts', 'utf8');
-  assert.match(toolbar, /const tools = !plusPlaced\(\)\n\s+\? deck\('tools', 'LiquidityMapperFast', \[this\.#guide, this\.#author\]/);
+  assert.match(toolbar, /const tools = !plusPlaced\(\)\r?\n\s+\? deck\('tools', 'RTB Flow Terminal', \[this\.#guide, this\.#author\]/);
   assert.match(toolbar, /tools\.classList\.toggle\('deck-tools-plus', plusPlaced\(\)\);/);
   assert.match(toolbar, /this\.#more, \.\.\.\(plusPlaced\(\) \? \[this\.#plus\] : \[\]\), this\.#collapse/, 'the compact bar ends in it');
   assert.match(toolbar, /const on = plusLit\(\), m = plus\(\);\n\s+this\.#plus\.classList\.toggle\('on', on && !compactBar\(\)\);/);

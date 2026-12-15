@@ -143,7 +143,7 @@ export class Notify {
     this.#tested.set(id, now);
     const sender = this.#senders([id])[0];
     if (!sender) return { ok: false, problem: 'refused' };
-    const m = messageOf(t('Test: alerts from LiquidityMapper will arrive here.'), this.coin, this.price(), now, `test:${id}`, false);
+    const m = messageOf(t('Test: alerts from RTB Flow Terminal will arrive here.'), this.coin, this.price(), now, `test:${id}`, false);
     return sender.send(m);
   }
 

@@ -352,7 +352,7 @@ function openEditor(snap: Snapshot): { close(): void } {
     commitText();
     const data = await blob(); if (!data) return;
     try {
-      await navigator.share({ files: [new File([data], fileName(new Date(), timeZone() === 'utc'), { type: 'image/png' })], title: 'LiquidityMapperFast' });
+      await navigator.share({ files: [new File([data], fileName(new Date(), timeZone() === 'utc'), { type: 'image/png' })], title: 'RTB Flow Terminal' });
       close(); toast(t('Shared'));
     } catch (error) {
       // Dismissing the share sheet is not a failure: the picture stays open for another try.
@@ -423,7 +423,7 @@ function openEditor(snap: Snapshot): { close(): void } {
     if (!gif) return;
     const data = gif.blob;
     try {
-      await navigator.share({ files: [new File([data], fileName(new Date(), timeZone() === 'utc', 'gif'), { type: 'image/gif' })], title: 'LiquidityMapperFast' });
+      await navigator.share({ files: [new File([data], fileName(new Date(), timeZone() === 'utc', 'gif'), { type: 'image/gif' })], title: 'RTB Flow Terminal' });
       close(); toast(t('Shared'));
     } catch (error) {
       if (!(error instanceof DOMException && error.name === 'AbortError')) { download(data, 'gif'); close(); toast(t('Could not share here, so it was saved as a file')); }

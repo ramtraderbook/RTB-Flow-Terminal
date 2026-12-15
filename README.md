@@ -1,10 +1,12 @@
-# LiquidityMapperFast
+# RTB Flow Terminal
 
-A free, open-source live liquidity heatmap, order book, and order-flow workbench for crypto — combining spot and perpetual markets across major exchanges into a single GPU-accelerated chart for 147 coins, Bitcoin first. Built to run directly in your browser with no account, no sign-up, and no exchange API keys, while keeping its core data plane, compute kernels, renderer, and indicator VM clean and reusable under the MIT licence.
+RTB Flow Terminal is a free, open-source live liquidity heatmap, order book, and order-flow workbench for crypto — combining spot and perpetual markets across major exchanges into a single GPU-accelerated chart for 147 coins, Bitcoin first. Built to run directly in your browser with no account, no sign-up, and no exchange API keys, while keeping its core data plane, compute kernels, renderer, and indicator VM clean and reusable under the MIT licence.
+
+RTB Flow Terminal by ramtraderbook (https://github.com/ramtraderbook/RTB-Flow-Terminal), based on LiquidityMapperFast by Karl (https://github.com/Karlheinzniebuhr/LiquidityMapperFast), MIT license
 
 **[Open liquiditymapper.com](https://liquiditymapper.com/)** · [Architecture & Base Layer](docs/architecture.md) · [Run Locally](docs/run-locally.md) · [Full Reference](docs/reference.md)
 
-![BTC on LiquidityMapperFast: the order books as a heatmap behind the candles, Hyperliquid's liquidation levels and the book's profile on the right](docs/images/hero.jpg)
+![BTC on RTB Flow Terminal: the order books as a heatmap behind the candles, Hyperliquid's liquidation levels and the book's profile on the right](docs/images/hero.jpg)
 
 <sub>A day of BTC recorded by the optional local server across 25 markets: aggregated resting order books as a heatmap behind the candles, Hyperliquid's liquidation levels, and the book's profile on the right.</sub>
 

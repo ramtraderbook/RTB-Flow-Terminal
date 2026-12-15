@@ -5,8 +5,8 @@ import { fileName } from '../src/app/screenshot/shapes.ts';
 
 test('a GIF is named as the picture is, with its own extension', () => {
   const when = new Date(2026, 9, 17, 9, 5, 3);
-  assert.equal(fileName(when, false, 'gif'), 'liquiditymapperfast-2026-10-17-0905-03.gif');
-  assert.equal(fileName(when), 'liquiditymapperfast-2026-10-17-0905-03.png', 'a picture keeps its name');
+  assert.equal(fileName(when, false, 'gif'), 'rtb-flow-terminal-2026-10-17-0905-03.gif');
+  assert.equal(fileName(when), 'rtb-flow-terminal-2026-10-17-0905-03.png', 'a picture keeps its name');
 });
 
 test('a canvas is copied only where it, the area and its clip overlap', () => {

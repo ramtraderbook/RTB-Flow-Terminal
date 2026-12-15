@@ -64,7 +64,7 @@ test('a click without a drag leaves nothing behind', () => {
 });
 
 test('files are named by date and time', () => {
-  assert.equal(fileName(new Date(2026, 9, 5, 14, 3, 7)), 'liquiditymapperfast-2026-10-05-1403-07.png');
+  assert.equal(fileName(new Date(2026, 9, 5, 14, 3, 7)), 'rtb-flow-terminal-2026-10-05-1403-07.png');
 });
 
 test('shift keeps a rectangle square and a line on a multiple of 45 degrees', () => {

@@ -1,6 +1,6 @@
 import type { Palette } from './theme.ts';
 
-const NAME = 'LiquidityMapperFast';
+const NAME = 'RTB Flow Terminal';
 const FONT = 'ui-sans-serif, system-ui, sans-serif';
 let widthAt100 = 0;
 

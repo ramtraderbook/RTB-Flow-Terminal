@@ -236,5 +236,5 @@ test('the report names the page\'s address only where it is the public site: a f
   assert.equal(pageAddress('www.liquiditymapper.com', 'https://www.liquiditymapper.com', '/'), 'https://www.liquiditymapper.com/');
   assert.equal(pageAddress('liquiditymapperfast.github.io', 'https://liquiditymapperfast.github.io', '/'), 'https://liquiditymapperfast.github.io/');
   for (const host of ['localhost', '127.0.0.1', '192.168.1.20', '', 'notliquiditymapper.com.evil.test']) assert.equal(pageAddress(host, `http://${host}`, '/x/'), LOCAL_COPY, host || 'a file');
-  assert.match(speedReport(info({ url: LOCAL_COPY })), /I use LiquidityMapperFast \(a copy of the page on this computer or network\)/);
+  assert.match(speedReport(info({ url: LOCAL_COPY })), /I use RTB Flow Terminal \(a copy of the page on this computer or network\)/);
 });

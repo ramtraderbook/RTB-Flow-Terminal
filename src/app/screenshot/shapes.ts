@@ -204,7 +204,7 @@ export function fileName(when: Date, utc = false, extension: 'png' | 'gif' = 'pn
   const p = (n: number): string => String(n).padStart(2, '0');
   const [y, mo, d, h, mi, s] = utc ? [when.getUTCFullYear(), when.getUTCMonth(), when.getUTCDate(), when.getUTCHours(), when.getUTCMinutes(), when.getUTCSeconds()]
     : [when.getFullYear(), when.getMonth(), when.getDate(), when.getHours(), when.getMinutes(), when.getSeconds()];
-  return `liquiditymapperfast-${y}-${p(mo! + 1)}-${p(d!)}-${p(h!)}${p(mi!)}-${p(s!)}.${extension}`;
+  return `rtb-flow-terminal-${y}-${p(mo! + 1)}-${p(d!)}-${p(h!)}${p(mi!)}-${p(s!)}.${extension}`;
 }
 
 /** The address as a picture's corner mark says it: no scheme and no trailing slash. */
