@@ -26,6 +26,7 @@ $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 
 . (Join-Path $PSScriptRoot 'RtbLib.ps1')
+. (Join-Path $PSScriptRoot 'Upstream.ps1')
 
 $script:RtbRepoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $script:RtbScript = Join-Path $PSScriptRoot 'rtb.ps1'
@@ -77,6 +78,9 @@ Commands:
                            Requires an elevated (Administrator) PowerShell.
                            -WhatIf prints the exact task definition without registering.
   rtb uninstall [-WhatIf]  Remove the startup task. Requires an elevated PowerShell.
+  rtb upstream             Fetch upstream and write a review report; never merge.
+  rtb install-upstream-check [-WhatIf]  Install the weekly report task (Administrator).
+  rtb uninstall-upstream-check [-WhatIf]  Remove the weekly report task.
   rtb help                 Show this help.
 
 Before rebooting or updating, run .\rtb stop. Windows shutdown, Task Scheduler End
@@ -502,6 +506,7 @@ function Show-RtbStatus {
     }
 
     Write-Host ("Git: " + (Get-GitSummary -DoFetch:$DoFetch))
+    Write-Host (Get-RtbUpstreamStatus -ReportDir (Join-Path $script:RtbRepoRoot 'data/rtb/upstream'))
     exit 0
 }
 
@@ -1043,8 +1048,54 @@ function Uninstall-RtbTask {
     }
 }
 
+function Install-RtbUpstreamTask {
+    param([switch]$DryRun)
+    try {
+        $user = [Security.Principal.WindowsIdentity]::GetCurrent().Name
+        $args = '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + $script:RtbScript + '" upstream'
+        $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument $args -WorkingDirectory $script:RtbRepoRoot
+        $trigger = New-ScheduledTaskTrigger -Weekly -DaysOfWeek Saturday -At '09:00'
+        $principal = New-ScheduledTaskPrincipal -UserId $user -LogonType S4U -RunLevel Limited
+        $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit (New-TimeSpan -Minutes 15) -MultipleInstances IgnoreNew -StartWhenAvailable
+        $settings.Priority = 4
+        $task = New-ScheduledTask -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Description 'Weekly upstream report only; never merges.'
+        Write-Host "Task name: RTB Upstream Check"
+        Write-Host "Action: powershell.exe $args"
+        Write-Host "WorkingDirectory: $script:RtbRepoRoot"
+        Write-Host "Trigger: Saturday 09:00 server time"
+        Write-Host "Principal: $user, S4U, Limited"
+        Write-Host 'Settings: priority 4, execution limit 15 minutes, no restart, IgnoreNew, StartWhenAvailable'
+        if ($DryRun) { Write-Host '-WhatIf: task was NOT registered.'; return 0 }
+        if (-not (Test-RtbElevated)) { Write-RtbInfo 'rtb install-upstream-check requires an elevated (Administrator) PowerShell.' 'Red'; return 1 }
+        Register-ScheduledTask -TaskName 'RTB Upstream Check' -InputObject $task -Force -ErrorAction Stop | Out-Null
+        Write-Host 'Installed RTB Upstream Check.'; return 0
+    } catch { Write-RtbInfo ("Cannot install upstream check: " + $_.Exception.Message) 'Red'; return 1 }
+}
+
+function Uninstall-RtbUpstreamTask {
+    param([switch]$DryRun)
+    if ($DryRun) { Write-Host 'Would remove RTB Upstream Check; -WhatIf: task was NOT removed.'; return 0 }
+    if (-not (Test-RtbElevated)) { Write-RtbInfo 'rtb uninstall-upstream-check requires an elevated (Administrator) PowerShell.' 'Red'; return 1 }
+    try {
+        $task = Get-ScheduledTask -TaskName 'RTB Upstream Check' -ErrorAction SilentlyContinue
+        if ($null -ne $task) { Unregister-ScheduledTask -TaskName 'RTB Upstream Check' -Confirm:$false -ErrorAction Stop }
+        Write-Host 'RTB Upstream Check is not installed.'; return 0
+    } catch { Write-RtbInfo ("Cannot remove upstream check: " + $_.Exception.Message) 'Red'; return 1 }
+}
+
 $cmd = if ([string]::IsNullOrWhiteSpace($Command)) { 'help' } else { $Command.Trim().ToLowerInvariant() }
 switch ($cmd) {
+    'upstream' {
+        $repo = $script:RtbRepoRoot
+        if (-not [string]::IsNullOrWhiteSpace($env:RTB_UPSTREAM_TEST_ROOT)) { $repo = [IO.Path]::GetFullPath($env:RTB_UPSTREAM_TEST_ROOT) }
+        try {
+            $report = Invoke-RtbUpstreamReport -Repo $repo -ReportDir (Join-Path $repo 'data/rtb/upstream')
+            Write-Host ("Upstream: $($report.Count) new commits, conflicts $(if ($report.Conflicts) { 'yes' } else { 'no' }); report: $($report.Path)")
+            exit 0
+        } catch { Write-RtbInfo ("Upstream check failed: " + $_.Exception.Message) 'Red'; exit 1 }
+    }
+    'install-upstream-check' { exit (Install-RtbUpstreamTask -DryRun:$WhatIf) }
+    'uninstall-upstream-check' { exit (Uninstall-RtbUpstreamTask -DryRun:$WhatIf) }
     'help' { Show-RtbHelp; exit 0 }
     '-h' { Show-RtbHelp; exit 0 }
     '--help' { Show-RtbHelp; exit 0 }

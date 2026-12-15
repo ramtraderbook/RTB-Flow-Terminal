@@ -26,6 +26,8 @@ Run from a terminal in the repository folder (`rtb ...` in `cmd.exe` or
 | `rtb run` | Reserved for the startup task and internal use. Direct use refuses with exit 2; use `rtb start` or `rtb start -Visible`. The managed run loads `rtb.env` and starts the same server command as `npm run live`, logging its output. |
 | `rtb install [-WhatIf]` | Registers the Windows startup task `RTB Flow Terminal`. Requires an elevated (Administrator) PowerShell. `-WhatIf` prints the exact task definition without registering. |
 | `rtb uninstall [-WhatIf]` | Removes the startup task. Requires an elevated PowerShell. |
+| `rtb upstream` | Fetches upstream and writes a review report; never merges. |
+| `rtb install-upstream-check [-WhatIf]` / `rtb uninstall-upstream-check [-WhatIf]` | Installs or removes the separate weekly report task; requires elevation except for `-WhatIf`. |
 | `rtb help` | Prints usage. |
 
 The port is never shared: `rtb start` and `rtb run` refuse to start when the
@@ -130,6 +132,19 @@ Before rebooting Windows or updating, run `.\rtb stop`: Windows shutdown,
 `Stop-ScheduledTask` and Task Scheduler's End action can terminate the process
 without closing SQLite stores. Never close the `-Visible` window with its X;
 use `.\rtb stop` or Ctrl+C.
+
+## Weekly upstream review
+
+`rtb upstream` fetches `upstream` and writes `data/rtb/upstream/upstream-YYYY-MM-DD.md`: incoming and local commits, affected areas and predicted conflicts. It never merges. `rtb status` reads the latest report without fetching. `rtb install-upstream-check -WhatIf` previews the separate Saturday 09:00 server-time task; install or remove it with `rtb install-upstream-check` / `rtb uninstall-upstream-check` in an elevated shell. Failures are recorded in `data/rtb/upstream/errors.log`.
+
+After the owner asks for a review and approves an update, the agent should:
+
+1. Back up `data/runtime` safely: stop the server with `.\rtb stop` and copy the directory, or use SQLite `VACUUM INTO` online for each database.
+2. Create `sync/upstream-YYYY-MM-DD`, merge `upstream/master`, and resolve conflicts preserving our changes.
+3. Run `npm ci --include=dev`, `npm run build`, and `npm test`; run `.\rtb restart` and verify `.\rtb status`. Merge the reviewed branch into `master` and push.
+4. If rollback is needed, stop the server, `git checkout <previous commit>`, rebuild and restart; restore the backup if a storage migration occurred.
+
+The weekly task does none of these update steps. Windows S4U has no access to network resources using the user's credentials; verify that this host can fetch the public upstream URL under the task's S4U identity. A failed fetch is logged and requires operator attention.
 
 ## Update steps
 

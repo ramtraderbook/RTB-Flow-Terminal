@@ -292,6 +292,8 @@ Forks and static builds can override or disable the optional hosted services at 
 
 This RTB addition provides `rtb.cmd` for running the local server permanently on Windows with Task Scheduler: in PowerShell, use `.\rtb start` (hidden or `-Visible`), `.\rtb stop`, `.\rtb restart`, `.\rtb status`, `.\rtb logs`, and `.\rtb install` / `.\rtb uninstall` for the boot task. Configuration lives in an optional git-ignored `rtb.env` (see `rtb.env.example`), and logs go to `data/logs/` (last 14 days kept). Stop gracefully before updating or rebooting; never close the visible window with X. The original `npm run live` command still works unchanged. See [docs/rtb/operations-windows.md](docs/rtb/operations-windows.md) for the full guide, update steps and rollback.
 
+See [Weekly upstream review](docs/rtb/operations-windows.md#weekly-upstream-review) for report-only checks and owner-approved updates.
+
 ---
 
 ## Hosted Services & Plus
