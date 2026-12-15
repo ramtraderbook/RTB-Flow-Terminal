@@ -59,6 +59,14 @@ const HAND_GLASS = SURFACES.map(([selector]) => selector).join(', ');
 interface Spark { x: number; y: number; at: number; s: number; c: [number, number, number]; ghost: boolean }
 interface Surface { x: number; y: number; w: number; h: number; kind: 'bar' | 'panel'; medium: 'glass' | 'wall'; node: HTMLElement }
 
+/**
+ * Which pieces are solid: a panel or menu over a bar, whose controls sit above the glass's canvas and would show through it, and one over another
+ * panel, whose text would (a dropdown's list over its own panel; Karl, 2026-12-15). The pieces come in the order they are laid on the page.
+ */
+export function solidOf(pieces: readonly Pick<Surface, 'x' | 'y' | 'w' | 'h' | 'kind'>[]): boolean[] {
+  return pieces.map((r, i) => r.kind === 'panel' && pieces.some((b, j) => (b.kind === 'bar' || j < i) && r.x < b.x + b.w && r.x + r.w > b.x && r.y < b.y + b.h && r.y + r.h > b.y));
+}
+
 const VERT = `#version 300 es
 void main() { vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2)); gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0); }`;
 
@@ -163,7 +171,10 @@ export class UiGlass {
   #palette: Palette | null = null;
   #reduced = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
   #observer = new MutationObserver(records => {
-    for (const r of records) for (const node of r.addedNodes) if (node instanceof HTMLElement && node.matches('.panel, .menu')) this.#moves.observe(node, { attributes: true, attributeFilter: ['style'] });
+    let opened = false;
+    for (const r of records) for (const node of r.addedNodes) if (node instanceof HTMLElement && node.matches('.panel, .menu')) { this.#moves.observe(node, { attributes: true, attributeFilter: ['style'] }); opened = true; }
+    // Before it is first painted: the glass's own next frame may be one too late.
+    if (opened) this.#solid(this.#measure());
     this.schedule();
   });
   #moves = new MutationObserver(() => this.schedule());
@@ -444,6 +455,11 @@ export class UiGlass {
     return out;
   }
 
+  #solid(surfaces: readonly Surface[]): void {
+    const solid = solidOf(surfaces);
+    surfaces.forEach((r, i) => { if (r.kind === 'panel' && r.node.classList.contains('glass-over') !== solid[i]) r.node.classList.toggle('glass-over', solid[i]); });
+  }
+
   #layoutKey(): string { return this.#measure().map(r => `${Math.round(r.x)},${Math.round(r.y)},${Math.round(r.w)},${Math.round(r.h)}`).join(';'); }
 
   #draw(now: number): void {
@@ -453,12 +469,7 @@ export class UiGlass {
     this.#size();
     this.#surfaces = this.#measure();
     this.#key = this.#surfaces.map(r => `${Math.round(r.x)},${Math.round(r.y)},${Math.round(r.w)},${Math.round(r.h)}`).join(';');
-    // A panel or menu over a bar is solid: the bar's controls sit above this canvas and would show through it.
-    const bars = this.#surfaces.filter(r => r.kind === 'bar');
-    for (const r of this.#surfaces) if (r.kind === 'panel') {
-      const over = bars.some(b => r.x < b.x + b.w && r.x + r.w > b.x && r.y < b.y + b.h && r.y + r.h > b.y);
-      if (r.node.classList.contains('glass-over') !== over) r.node.classList.toggle('glass-over', over);
-    }
+    this.#solid(this.#surfaces);
     this.#sparks = this.#sparks.filter(s => now - s.at < LIFE_MS);
     if (!this.#sparks.length) this.#base = now;
     // The waves: their medium drawn again when the chrome moved, then stepped to now.

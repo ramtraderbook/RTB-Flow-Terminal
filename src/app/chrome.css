@@ -698,8 +698,8 @@ input[type="number"], input[type="text"] { border: 1px solid var(--edge); border
    do the filled buttons (the tour's `.tour-btn` in a phone's Settings and `.tour-invite-go`, the Run locally panel's Copy for AI; the full bar has had no Tour button since 2026-11-17, when Plus took its place): the accent is their fill and what their label is written on, so
    a pale glass face under it was white on white in the light themes and near-black on near-black in the dark ones (Karl, 2026-11-01). A
    new control that is filled with a colour of its own is named in the list below, or the glass takes the fill and its label is lost.
-   A panel or menu lying over the bars is solid (`glass-over`, set by the canvas): the bars' controls sit above the canvas, so they would
-   show through it. */
+   A panel or menu lying over the bars or over another panel is solid (`glass-over`, set by the canvas, `solidOf`): the bars' controls sit above
+   the canvas, and a panel's text under a dropdown's list, so they would show through it. */
 .ui-glass { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 50; pointer-events: none; }
 html[data-material="glass"] :is(.toolbar, .statusbar, .dock) { position: relative; z-index: 52; background: transparent; box-shadow: none; }
 html[data-material="glass"] main .splitter { z-index: 52; }
