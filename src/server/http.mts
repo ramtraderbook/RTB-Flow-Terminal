@@ -53,7 +53,9 @@ import { logicalRetainedBytes } from '../core/retained-bytes.mts';
 import { planRetainedBudget } from '../core/retained-budget.mts';
 import { normalizeServerRamLimits } from './retained-budget.mts';
 import { ProcessMemoryMonitor } from './process-memory.mts';
-import { guardRequest } from './request-guard.mts';
+import { checkRequest, guardRequest } from './request-guard.mts';
+import { heatmapArchiveDir as resolveHeatmapArchiveDir } from '../rtb/archive/location.mts';
+import { isHeatmapArchiveRequest, serveHeatmapArchive } from '../rtb/archive/serve.mts';
 
 function errorMessage(error: unknown): string { return error instanceof Error ? error.message : String(error); }
 
@@ -1223,7 +1225,8 @@ export function createLocalServer({
   fixtureTickAutostart = process.env.HLM_FIXTURE_TICK_AUTOSTART !== 'false',
   processMemoryRead = undefined,
   activeCandleInstrumentIds = [],
-}: LocalServerOptions = {}) {
+  heatmapArchiveDir = resolveHeatmapArchiveDir(),
+}: LocalServerOptions & { heatmapArchiveDir?: string } = {}) {
   let state = initialState as RuntimeState;
   state.tailRecoveryRevision ??= 0;
   const startupCandleIds = new Set((activeCandleInstrumentIds instanceof Set || Array.isArray(activeCandleInstrumentIds) ? [...activeCandleInstrumentIds] : [])
@@ -2673,6 +2676,15 @@ export function createLocalServer({
 
   const server = http.createServer((req, res) => {
     if (!guardRequest(req, res)) return; // other websites cannot reach a localhost server through the browser (request-guard.mts)
+    if (isHeatmapArchiveRequest(req)) {
+      // The public path is an alias for local data, not a cross-site UI asset.
+      const access = checkRequest({ headers: req.headers, method: req.method, url: '/api/rtb-archive' });
+      if (!access.ok) { json(res, { ok: false, error: 'forbidden', reason: access.reason }, 403); return; }
+      void serveHeatmapArchive(req, res, heatmapArchiveDir).catch(() => {
+        if (res.headersSent) res.destroy(); else json(res, { error: 'Heatmap archive unavailable' }, 500);
+      });
+      return;
+    }
     route(req, res, state, quota, clients, bus, history, {
       provider: providerRef.current, refreshProvider, selectProviderLayer, discoverPublicProducts, selectPublicMarket, orderbookCatalog, selectOrderbooks, publishState, metrics, retainedProviders, admitRetainedMutation, startFixtureTicks, stopFixtureTicks,
       sampledOiStatus: () => oiSamplerStatusRef.current?.() ?? null,

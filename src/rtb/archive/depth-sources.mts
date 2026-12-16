@@ -8,6 +8,8 @@ import type { DepthSource } from './build-tiles.mts';
 export const FLOW_BOOK = 'binance:BTCUSDT';
 export const FLOW_STEP = 100;
 export const FLOW_SAMPLE_SECONDS = 30;
+export const TERMINAL_PROVENANCE = 'Terminal nightly backup (native grid)';
+export const FLOW_PROVENANCE = `RTB Flow Data (Binance BTCUSDT perpetual, USD ${FLOW_STEP} grid, ${FLOW_SAMPLE_SECONDS}s snapshots)`;
 
 interface FlowRow { id: number; timestamp: number; priceLevel: number | null; bidQty: number | null; askQty: number | null }
 
@@ -82,7 +84,7 @@ export function openTerminalBackup(path: string): SqliteDepthSource {
       WHERE c.inst = ? AND c.t >= ? AND c.t < ? ORDER BY c.t`);
     const counts = dbRows();
     return {
-      provenance: ['Terminal nightly backup (native grid)'], counts, close: () => db.close(),
+      provenance: [TERMINAL_PROVENANCE], counts, close: () => db.close(),
       books: () => findBooks.all().map(row => {
         const { inst } = rowOf(row);
         if (typeof inst !== 'string' || !inst) throw new Error('Invalid Terminal instrument');
@@ -122,7 +124,7 @@ export function openFlowDepth(path: string): SqliteDepthSource {
       WHERE s.timestamp >= ? AND s.timestamp < ? ORDER BY s.timestamp, s.id, l.id`);
     const counts = dbRows();
     return {
-      provenance: [`RTB Flow Data (Binance BTCUSDT perpetual, USD ${FLOW_STEP} grid, ${FLOW_SAMPLE_SECONDS}s snapshots)`],
+      provenance: [FLOW_PROVENANCE],
       minBinUsd: 0, counts, close: () => db.close(), books: () => [FLOW_BOOK],
       observedSlots: (from, to) => countOf(coverage.get(from / 1000, to / 1000)),
       read(book, from, to) {

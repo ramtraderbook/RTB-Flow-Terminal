@@ -45,8 +45,38 @@ function Invoke-RtbBackup {
     $node = $NodePath
     if ([string]::IsNullOrWhiteSpace($node)) { $cmd = Get-Command node -ErrorAction SilentlyContinue; if ($null -ne $cmd) { $node = $cmd.Source } }
     if ([string]::IsNullOrWhiteSpace($node) -or -not (Test-Path -LiteralPath $node -PathType Leaf)) { Write-RtbInfo 'Node.js executable not found.' 'Red'; return 1 }
-    & $node (Join-Path $PSScriptRoot 'backup.mjs')
+    $output = @(& $node (Join-Path $PSScriptRoot 'backup.mjs'))
+    $backupCode = [int]$LASTEXITCODE
+    foreach ($line in $output) { Write-Host $line }
+    if ($backupCode -ne 0) { return $backupCode }
+    $verified = @($output | Where-Object { $_ -match '^verified \d{4}-\d{2}-\d{2}_\d{4}:' })
+    if ($verified.Count -ne 1) { Write-RtbInfo 'Could not identify the just-verified backup.' 'Red'; return 1 }
+    $name = [regex]::Match([string]$verified[0], '^verified (\d{4}-\d{2}-\d{2}_\d{4}):').Groups[1].Value
+    $depth = Join-Path (Join-Path (Join-Path (Get-RtbBackupRoot) 'daily') $name) 'depth-v2.sqlite'
+    if (-not (Test-Path -LiteralPath $depth -PathType Leaf)) { return 0 }
+    return (Invoke-RtbHeatmapArchive -BackupName $name -ArchiveNode $node -Configured)
+}
+function Invoke-RtbHeatmapArchive {
+    param([string]$BackupName, [string]$ArchiveNode, [switch]$Configured, [switch]$Flow)
+    if (-not $Configured) { Apply-RtbConfigToProcess -Config (Get-RtbConfigOrExit) }
+    $entry = Join-Path $script:RtbRepoRoot 'build/tools/scripts/rtb/archive/cli.mjs'
+    if (-not (Test-Path -LiteralPath $entry -PathType Leaf)) { Write-RtbInfo 'Heatmap archive command not built. Run npm run build:tools.' 'Red'; return 1 }
+    if (-not $ArchiveNode) { $ArchiveNode = (Get-Command node -ErrorAction Stop).Source }
+    $args = @('archive', $script:RtbRepoRoot)
+    if ($BackupName) { $args += @('--backup', $BackupName) }
+    if ($Flow) { $args += '--import-flow-data' }
+    & $ArchiveNode $entry @args | ForEach-Object { Write-Host $_ }
     return [int]$LASTEXITCODE
+}
+function Show-RtbHeatmapArchiveStatus {
+    param($Config)
+    $entry = Join-Path $script:RtbRepoRoot 'build/tools/scripts/rtb/archive/cli.mjs'
+    if (-not (Test-Path -LiteralPath $entry -PathType Leaf)) { Write-Host 'Heatmap archive: unavailable (build tools first)'; return }
+    $node = Get-Command node -ErrorAction SilentlyContinue
+    if ($null -eq $node) { Write-Host 'Heatmap archive: unavailable (Node.js not found)'; return }
+    if ($Config.Contains('RTB_ARCHIVE_DIR')) { $env:RTB_ARCHIVE_DIR = [string]$Config['RTB_ARCHIVE_DIR'] }
+    & $node.Source $entry status $script:RtbRepoRoot
+    if ($LASTEXITCODE -ne 0) { Write-Host 'Heatmap archive: unavailable' }
 }
 function Test-RtbBackupFiles {
     param($Item)

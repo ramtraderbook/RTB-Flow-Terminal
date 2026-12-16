@@ -9,6 +9,7 @@ param(
     [switch]$WhatIf,
     [switch]$Managed,
     [switch]$Force,
+    [switch]$ImportFlowData,
     [int]$Lines = 100
 )
 dynamicparam {
@@ -90,6 +91,8 @@ Commands:
   rtb backup               Create a verified online daily backup now.
   rtb backups              List daily backups.
   rtb restore <name|latest> [-Yes]  Stop, preserve current files and restore a backup.
+  rtb archive [-ImportFlowData]  Publish completed UTC days from the newest verified backup;
+                           optionally import RTB Flow Data using RTB_FLOW_DEPTH_DB (read-only).
   rtb install-backup [-WhatIf] / uninstall-backup [-WhatIf]  Manage daily backup task.
   rtb help                 Show this help.
 
@@ -518,6 +521,7 @@ function Show-RtbStatus {
     Write-Host ("Git: " + (Get-GitSummary -DoFetch:$DoFetch))
     Write-Host (Get-RtbUpstreamStatus -ReportDir (Join-Path $script:RtbRepoRoot 'data/rtb/upstream'))
     Show-RtbBackupStatus
+    Show-RtbHeatmapArchiveStatus -Config $config
     exit 0
 }
 
@@ -1097,6 +1101,7 @@ function Uninstall-RtbUpstreamTask {
 $cmd = if ([string]::IsNullOrWhiteSpace($Command)) { 'help' } else { $Command.Trim().ToLowerInvariant() }
 switch ($cmd) {
     'backup' { exit (Invoke-RtbBackup) }
+    'archive' { exit (Invoke-RtbHeatmapArchive -Flow:$ImportFlowData) }
     'backups' { exit (Show-RtbBackups) }
     'restore' { exit (Restore-RtbBackup -Name $BackupName -Confirmed:$Yes -WithoutServer:$NoServer) }
     'install-backup' { exit (Install-RtbBackupTask -DryRun:$WhatIf) }

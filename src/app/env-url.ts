@@ -46,6 +46,14 @@ export function resolveConfiguredUrl(raw: unknown, fallback: string, options?: {
   return options?.stripTrailingSlash ? parsed.href.replace(/\/+$/, '') : parsed.href;
 }
 
+/** Resolve a root-relative service path on an HTTP(S) page, never a network-path reference or an external URL. */
+export function resolveSameOriginBase(path: string, origin: string): string {
+  const base = parseCleanUrl(origin);
+  if (!base || (base.protocol !== 'http:' && base.protocol !== 'https:') || base.pathname !== '/') return '';
+  if (!/^\/[A-Za-z0-9_-]+(?:\/[A-Za-z0-9_-]+)*\/?$/.test(path)) return '';
+  return new URL(path, base).href.replace(/\/+$/, '');
+}
+
 /**
  * Resolve an optional runtime loopback-only override (`?history=`, `?levels=`, `?plus=`):
  * accepts `http:` or `https:` strictly on `localhost`, `127.0.0.1`, or `[::1]` with no credentials, query,

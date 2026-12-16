@@ -8,7 +8,8 @@ let archive: ArchiveColumns | null = null;
 scope.onmessage = event => {
   const message = event.data;
   if (message.type === 'init') {
-    archive = new ArchiveColumns(message.base);
+    archive = new ArchiveColumns(message.base, message.sameOriginOnly
+      ? (url, init) => fetch(url, { ...init, mode: 'same-origin', redirect: 'error' }) : undefined);
     archive.onChange = change => scope.postMessage({ type: 'change', change });
     archive.setInfo(message.info, message.silent === true);
   } else if (message.type === 'info') archive?.setInfo(message.info, message.silent === true);

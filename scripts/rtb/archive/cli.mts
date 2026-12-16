@@ -1,0 +1,109 @@
+import { appendFileSync, existsSync, mkdirSync, readdirSync, realpathSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { DAY_MS } from '../../../src/rtb/archive/build-tiles.mts';
+import { openFlowDepth, openTerminalBackup, type SqliteDepthSource } from '../../../src/rtb/archive/depth-sources.mts';
+import { heatmapArchiveDir, readArchiveStatus, type PublishedArchive } from '../../../src/rtb/archive/location.mts';
+import { archivedInputDays, publishArchive, utcDay, withArchiveLock, writeDaily, type DailyKind } from '../../../src/rtb/archive/publish.mts';
+import type { HistoryColumn } from '../../../src/shared/history-hour.ts';
+
+const args = process.argv.slice(2);
+const command = args.shift(), repo = resolve(args.shift() ?? process.cwd());
+const root = heatmapArchiveDir(repo);
+const backupRoot = resolve(repo, process.env.RTB_BACKUP_DIR || 'data/backups');
+const logRoot = resolve(repo, process.env.RTB_LOG_DIR || 'data/logs');
+const NAME = /^\d{4}-\d{2}-\d{2}_\d{4}$/;
+
+function log(text: string): void {
+  const now = new Date(), date = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  mkdirSync(logRoot, { recursive: true });
+  appendFileSync(join(logRoot, `rtb-live-${date}.log`), `[${now.toISOString()}] rtb archive: ${text}\n`);
+}
+
+function canonical(path: string): string {
+  if (existsSync(path)) return realpathSync(path);
+  const parent = dirname(path);
+  if (parent === path) throw new Error('Configured archive volume does not exist');
+  return join(canonical(parent), basename(path));
+}
+function assertSeparateArchive(): void {
+  const archive = canonical(root);
+  const history = process.env.HISTORY_DB?.trim(), data = process.env.RTB_DATA_DIR?.trim();
+  const forbidden = [join(repo, 'data/runtime'), backupRoot, ...(history && history !== ':memory:' ? [dirname(resolve(repo, history))] : []),
+    ...(data ? [resolve(repo, data)] : [])];
+  const contains = (parent: string, child: string): boolean => {
+    const path = relative(parent, child);
+    return path === '' || (!isAbsolute(path) && path !== '..' && !path.startsWith(`..${sep}`));
+  };
+  for (const dir of forbidden.map(canonical)) {
+    if (contains(dir, archive) || contains(archive, dir)) throw new Error('RTB_ARCHIVE_DIR must be separate from the recorder and backup directories');
+  }
+}
+
+function report(summary: PublishedArchive | null): string {
+  if (!summary) return 'Heatmap archive: none';
+  const bytes = summary.inputBytes + summary.tileBytes;
+  return `Heatmap archive: ${summary.first}\u2192${summary.last}, ${(bytes / (1 << 20)).toFixed(2)} MiB`;
+}
+
+function verifiedBackup(named?: string): { path: string; created: number } {
+  const daily = join(backupRoot, 'daily');
+  const name = named ?? readdirSync(daily, { withFileTypes: true }).filter(x => x.isDirectory() && NAME.test(x.name)).map(x => x.name).sort().at(-1);
+  if (!name || basename(name) !== name || !NAME.test(name)) throw new Error('No completed nightly backup found');
+  const path = join(daily, name);
+  // Reuse the production backup verifier (checksum + SQLite quick_check on immutable backup copies).
+  const verifier = createRequire(import.meta.url)(join(repo, 'scripts', 'rtb', 'snapshot-verify.mjs')) as { verifySnapshot(path: string): unknown };
+  const manifest = verifier.verifySnapshot(path) as { createdAt?: unknown; files?: { name?: unknown }[] };
+  const created = typeof manifest.createdAt === 'string' ? Date.parse(manifest.createdAt) : NaN;
+  if (!Number.isFinite(created) || !manifest.files?.some(file => file.name === 'depth-v2.sqlite')) throw new Error('Verified backup has no Terminal depth store');
+  return { path: join(path, 'depth-v2.sqlite'), created };
+}
+
+function ingest(db: SqliteDepthSource, kind: DailyKind, at: number, days: number, minDay: number): void {
+  try {
+    const present = archivedInputDays(root, kind), books = db.books();
+    const end = Math.floor(at / DAY_MS) * DAY_MS;
+    for (let day = Math.max(end - days * DAY_MS, minDay); day < end; day += DAY_MS) {
+      if (present.has(day) || !db.observedSlots(day, day + DAY_MS, books)) continue;
+      const rows: HistoryColumn[] = [];
+      for (const book of books) for (const row of db.read(book, day, day + DAY_MS)) rows.push(row);
+      if (!rows.length) continue;
+      const input = writeDaily(root, day, kind, rows);
+      const line = `${utcDay(day)} ${kind}: ${rows.length} observed minutes, ${input.bytes} bytes exact daily input`;
+      log(line); console.log(line);
+    }
+  } finally { db.close(); }
+}
+
+try {
+  if (command === 'status' && !args.length) console.log(report(readArchiveStatus(root)));
+  else if (command === 'archive') {
+    let backupName: string | undefined, flow = false;
+    while (args.length) {
+      const arg = args.shift();
+      if (arg === '--backup' && args.length === 1 && !backupName && !flow) backupName = args.shift();
+      else if (arg === '--import-flow-data' && !args.length && !backupName && !flow) flow = true;
+      else throw new Error('Invalid archive arguments');
+    }
+    const configured = process.env.RTB_ARCHIVE_MAX_DAYS?.trim(), maxDays = configured ? Number(configured) : undefined;
+    if (maxDays !== undefined && (!Number.isSafeInteger(maxDays) || maxDays < 1)) throw new Error('RTB_ARCHIVE_MAX_DAYS must be a positive whole number');
+    const flowPath = process.env.RTB_FLOW_DEPTH_DB?.trim();
+    if (flow && !flowPath) throw new Error('Set RTB_FLOW_DEPTH_DB before using -ImportFlowData');
+    assertSeparateArchive();
+    const backup = verifiedBackup(backupName);
+    const result = withArchiveLock(root, () => {
+      const previous = readArchiveStatus(root);
+      const minDay = previous && maxDays !== undefined ? Date.parse(previous.last) - (maxDays - 1) * DAY_MS : -Infinity;
+      ingest(openTerminalBackup(backup.path), 'terminal', backup.created, 8, minDay);
+      if (flow && flowPath) ingest(openFlowDepth(resolve(repo, flowPath)), 'flow', Date.now(), 14, minDay);
+      return publishArchive(root, maxDays);
+    });
+    const line = report(result);
+    log(line); console.log(line);
+  } else throw new Error('Usage: archive CLI <archive|status> <repo> [--backup name|--import-flow-data]');
+} catch (error) {
+  const text = error instanceof Error ? error.message : String(error);
+  if (command === 'archive') { try { log(`failed: ${text}`); } catch { /* retain the original failure */ } }
+  console.error(`rtb archive: ${text}`);
+  process.exitCode = 1;
+}

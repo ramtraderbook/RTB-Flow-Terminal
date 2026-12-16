@@ -1,4 +1,4 @@
-import { resolveConfiguredUrl, resolveLoopbackUrl } from './env-url.ts';
+import { resolveConfiguredUrl, resolveLoopbackUrl, resolveSameOriginBase } from './env-url.ts';
 import { RECORDED_COINS } from './recorded-coins.ts';
 export { RECORDED_COINS } from './recorded-coins.ts';
 
@@ -22,6 +22,12 @@ export const HISTORY_BASE = resolveConfiguredUrl(
  */
 export const OTHER_COINS_SERVED = true;
 const RECORDED = new Set(RECORDED_COINS);
+
+/** Server pages use the guarded same-origin route, never the public browser history or its URL overrides. */
+export function localDepthArchiveUrl(coin: string, origin: string, search = ''): string {
+  return coin === 'BTC' && new URLSearchParams(search).get('history') !== 'off'
+    ? resolveSameOriginBase('/rtb-archive/btc', origin) : '';
+}
 
 /**
  * The history address for a coin in use, or '' when there is none: a local service may stand in while testing (`?history=http://127.0.0.1:8791/v1`,

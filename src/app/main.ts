@@ -56,8 +56,7 @@ import { copyDepthSetup, depthSetupOf } from './depth-setup.ts';
 import { coinHas, dataBase, mayDownload } from './data/access.ts';
 import { ChartHistory } from './archive/chart-history.ts';
 import { HEAL_URL, HealMember, isLoopbackOrigin } from './archive/heal-member.ts';
-import { TileGapHealer } from './archive/tile-healer.ts';
-import { historyUrl } from './history-url.ts';
+import { attachLocalDepthArchive } from './archive/local-depth.ts';
 import type { SetId } from './data/csv.ts';
 import { liveDepthView, liveSplit, plusOn, setPhoneDrawn, setWarmViews, viewKey } from './liq-view.ts';
 import { phoneDrawnViews, WARM_VIEWS } from './liq-chips.ts';
@@ -211,8 +210,8 @@ async function main(): Promise<void> {
   const kernels = await loadKernels();
   keepCoinRecordings();
   const source = await chooseSource(params, choice, store.state.phoneHistory);
-  // Local server heatmap gap-healing: fills unrecorded BTC downtime windows from the archive's depth + LT tiles (fill-only, lazy).
-  const tileHealer = source.kind === 'server' && choice.coin.coin === 'BTC' && historyUrl('BTC') ? new TileGapHealer(source, { base: historyUrl('BTC') }) : null;
+  // Same-origin local depth history, filled lazily without replacing a recorded window.
+  const tileHealer = attachLocalDepthArchive(source, choice.coin.coin, location.origin, location.search);
   const hub = new Hub(store, source, { paced: true });
   // A membership's older history: the source answers from weeks back (archive/chart-history.ts).
   const older = hub.older = plusTiers() && choice.coin.coin === 'BTC' && dataBase('BTC') ? new ChartHistory(source, { base: dataBase('BTC'), pass: () => plusEnt() >= PLUS_ENT ? plus().pass() : null, gone: () => plusEnt() < PLUS_ENT && plus().state !== 'checking', phone: memoryClass(isHandheldPhone(), isTablet()) !== 'desktop' }) : null;

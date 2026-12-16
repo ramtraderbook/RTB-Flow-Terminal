@@ -123,6 +123,8 @@ Optional local server (BTC recording)
 
 On startup, the local server streams stored history in short non-blocking turns (`StartGate` holds `/api/v2/*` queries while `/api/v2/ready` responds immediately) so a page never falls back to browser mode mid-boot.
 
+The [RTB heatmap archive](docs/rtb/depth-archive.md) extends local BTC depth from verified nightly backups and optional RTB Flow Data over the server’s own origin.
+
 ---
 
 ## Supported Markets & Coins

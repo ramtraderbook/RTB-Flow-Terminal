@@ -4,7 +4,7 @@ import type { ArchiveChange, HeldWindow } from './archive-source.ts';
 import type { TilesInfo } from './tiles.ts';
 
 export type ArchiveIn =
-  | { type: 'init'; base: string; info: TilesInfo; silent?: boolean }
+  | { type: 'init'; base: string; info: TilesInfo; silent?: boolean; sameOriginOnly?: boolean }
   | { type: 'info'; info: TilesInfo | null; silent?: boolean }
   | { type: 'view'; stepMs: number; windows: HeldWindow[] }
   | { type: 'extend'; id: number; frame: ColumnsFrame; from: number; to: number; stepMs: number; grids?: Readonly<Record<string, number>>; gapsOnly?: boolean; cacheOnly?: boolean; onlyIds?: string[] };

@@ -29,7 +29,7 @@ export class ArchiveClient {
   /** Said when files have come that answers could now use (`ArchiveColumns.onChange`). */
   onChange: ((change: ArchiveChange) => void) | null = null;
 
-  constructor(private readonly base: string, private readonly spawn: () => ArchiveWorker | null = spawnWorker, private readonly fetchTile?: TileFetch) {}
+  constructor(private readonly base: string, private readonly spawn: () => ArchiveWorker | null = spawnWorker, private readonly fetchTile?: TileFetch, private readonly sameOriginOnly = false) {}
 
   /** The service's `tiles` section, or null when it has none. `silent`: skip emitting the whole-view `onChange(null)` invalidation. */
   setInfo(info: TilesInfo | null, silent = false): void {
@@ -61,7 +61,7 @@ export class ArchiveClient {
       this.#waiting.clear();
       for (const call of calls) call.reject(new Error(event.message || 'archive'));
     };
-    this.#post({ type: 'init', base: this.base, info, ...(silent ? { silent: true } : {}) });
+    this.#post({ type: 'init', base: this.base, info, ...(silent ? { silent: true } : {}), ...(this.sameOriginOnly ? { sameOriginOnly: true } : {}) });
     this.#sayView();
   }
 

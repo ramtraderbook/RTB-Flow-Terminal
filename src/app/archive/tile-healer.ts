@@ -25,8 +25,10 @@ const REFRESH_MS = 20 * MINUTE;
 const RETRY_MS = 60_000;
 
 export interface TileGapHealerOptions {
-  /** Coin folder base URL (e.g. `https://history.liquiditymapper.com/v1/btc`). */
+  /** Coin folder base URL. */
   base: string;
+  useManifestBooks?: boolean;
+  sameOriginOnly?: boolean;
   fetch?: (url: string, init?: RequestInit) => Promise<Response>;
   now?: () => number;
   /** Custom worker factory for tests (null runs `ArchiveColumns` inline). */
@@ -47,13 +49,14 @@ export function findArchivedColumnGaps(
   to: number,
   stepMs: number,
   ceiling: number,
+  allowed: ReadonlySet<string> | null = ARCHIVED_SET,
 ): GapSpan[] {
   const lo = Math.ceil(from / stepMs) * stepMs, hi = Math.min(to, ceiling);
   if (!(hi > lo)) return [];
   const byId = new Map(frame.instruments.map(s => [s.id, s] as const));
   const raw: { from: number; to: number; id: string }[] = [];
   for (const id of ids) {
-    if (!ARCHIVED_SET.has(id)) continue;
+    if (allowed && !allowed.has(id)) continue;
     const set = byId.get(id);
     if (!set || !set.times.length) {
       const end = Math.floor(hi / stepMs) * stepMs;
@@ -176,6 +179,7 @@ export class TileGapHealer {
   readonly #fetch: (url: string, init?: RequestInit) => Promise<Response>;
   readonly #now: () => number;
   #info: TilesInfo | null = null;
+  #bookIds: ReadonlySet<string> | null;
   #infoAt = 0;
   #retryAt = 0;
   #reading: Promise<void> | null = null;
@@ -189,15 +193,21 @@ export class TileGapHealer {
   #healGen = 0;
 
   constructor(source: DataSource, private readonly options: TileGapHealerOptions) {
-    this.#fetch = options.fetch ?? ((url, init) => fetch(url, init));
+    const fetchArchive = options.fetch ?? ((url, init) => fetch(url, init));
+    this.#fetch = options.sameOriginOnly ? (url, init) => fetchArchive(url, { ...init, mode: 'same-origin', redirect: 'error' }) : fetchArchive;
+    this.#bookIds = options.useManifestBooks ? null : ARCHIVED_SET;
     this.#now = options.now ?? Date.now;
     this.#ownColumns = source.columns.bind(source);
-    this.#archive = new ArchiveClient(options.base, options.spawn, options.fetch ? (url, init) => options.fetch!(url, init) as ReturnType<TileFetch> : undefined);
+    this.#archive = new ArchiveClient(options.base, options.spawn, (url, init) => this.#fetch(url, init) as ReturnType<TileFetch>, options.sameOriginOnly);
     this.#archive.onChange = change => this.#onArchiveChange(change);
     source.columns = (ids, from, to, stepMs, close, early) => this.#columns(ids, from, to, stepMs, close, early);
     source.setArchiveListener = listener => { this.#listener = listener; };
     source.archiveRange = (ids, from, to, stepMs, grids) => this.#archiveRange(ids, from, to, stepMs, grids);
     source.archiveView = (stepMs, windows) => this.#archiveView(stepMs, windows);
+    if (options.useManifestBooks) {
+      source.archiveFirst = () => this.#archive.first();
+      source.archiveMinStep = () => this.#archive.minStepMs();
+    }
   }
 
   get info(): TilesInfo | null { return this.#info; }
@@ -211,7 +221,7 @@ export class TileGapHealer {
       if (this.#viewStepMs) this.#syncArchiveView(this.#viewStepMs);
       return;
     }
-    const targetIds = ids.length ? ids : [...ARCHIVED_SET];
+    const targetIds = ids.length ? ids : [...new Set([...this.#openGaps.values()].flatMap(spans => spans.flatMap(g => g.ids)))];
     for (const [stepMs, spans] of [...this.#openGaps]) {
       const next = updateGapSpans(spans, targetIds, from, to, []);
       this.#setOpenGaps(stepMs, next);
@@ -258,11 +268,11 @@ export class TileGapHealer {
     const healGen = this.#healGen;
     const frame = await this.#ownColumns(ids, from, to, stepMs, close, early);
     if (close || this.#disabled || healGen !== this.#healGen) return frame;
-    const archIds = ids.filter(id => ARCHIVED_SET.has(id));
+    const archIds = ids.filter(id => !this.#bookIds || this.#bookIds.has(id));
     if (!archIds.length) return frame;
     const now = this.#now(), safeCeiling = Math.floor((now - 2 * MINUTE) / stepMs) * stepMs;
     const scanLo = Math.ceil(from / stepMs) * stepMs, scanHi = Math.min(to, safeCeiling);
-    const gaps = findArchivedColumnGaps(frame, archIds, from, to, stepMs, safeCeiling);
+    const gaps = findArchivedColumnGaps(frame, archIds, from, to, stepMs, safeCeiling, this.#bookIds);
     if (!gaps.length) {
       const prev = this.#openGaps.get(stepMs);
       if (prev?.length && scanHi > scanLo && healGen === this.#healGen) {
@@ -309,7 +319,7 @@ export class TileGapHealer {
       : extended;
     // Keep only still-unresolved gaps inside `[scanLo, scanHi)` while preserving gaps outside it (fenced against concurrent `invalidateRange`).
     if (healGen === this.#healGen) {
-      const remaining = findArchivedColumnGaps(combined, archIds, from, to, stepMs, safeCeiling);
+      const remaining = findArchivedColumnGaps(combined, archIds, from, to, stepMs, safeCeiling, this.#bookIds);
       this.#setOpenGaps(stepMs, updateGapSpans(this.#openGaps.get(stepMs) ?? [], archIds, scanLo, scanHi, remaining));
     }
     return combined;
@@ -324,7 +334,7 @@ export class TileGapHealer {
     if (this.#disabled || !this.#info) return empty;
     const spans = this.#openGaps.get(stepMs);
     if (!spans?.length) return empty;
-    const archSet = new Set(ids.filter(id => ARCHIVED_SET.has(id)));
+    const archSet = new Set(ids.filter(id => !this.#bookIds || this.#bookIds.has(id)));
     if (!archSet.size) return empty;
 
     const pieces: { from: number; to: number; ids: string[] }[] = [];
@@ -388,12 +398,20 @@ export class TileGapHealer {
   async #readInfo(): Promise<void> {
     const answer = await this.#fetch(`${this.options.base}/latest.json`, { cache: 'no-store', signal: AbortSignal.timeout(15_000) });
     if (!answer.ok) throw new Error(`tiles latest.json answered ${answer.status}`);
-    const body = await answer.json() as { tiles?: unknown };
+    const body = await answer.json() as { tiles?: unknown; steps?: unknown };
     const next = parseTilesInfo(body.tiles);
     if (!next) { this.#retryAt = this.#now() + 5 * RETRY_MS; return; }
     const prev = this.#info;
     this.#info = next;
     this.#infoAt = this.#now();
+    if (this.options.useManifestBooks) {
+      const steps = body.steps;
+      this.#bookIds = new Set(steps && typeof steps === 'object' && !Array.isArray(steps)
+        ? Object.entries(steps).filter(([, step]) => typeof step === 'number' && Number.isFinite(step) && step > 0).map(([id]) => id) : []);
+      for (const [step, spans] of this.#openGaps) this.#setOpenGaps(step, spans.map(g => ({ ...g,
+        ids: g.ids.filter(id => this.#bookIds!.has(id)),
+      })).filter(g => g.ids.length > 0));
+    }
     if (!prev || next.through > prev.through) {
       // Silent setInfo: never triggers Hub `expireWhole()`, instead warms only `#openGaps` packs directly.
       this.#archive.setInfo(next, true);
