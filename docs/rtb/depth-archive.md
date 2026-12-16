@@ -22,6 +22,8 @@ rtb status
 
 Retention is forever by default. To keep a bounded archive, set `RTB_ARCHIVE_MAX_DAYS` to a positive count of UTC days, ending on the last archived UTC day. After a successful publication, older daily inputs are removed and their windows are no longer served. Removing the setting does not recover pruned dates. The publisher stages a complete snapshot before atomically replacing `current.json`; an unsuccessful build leaves the old snapshot available. One previous snapshot is retained for in-flight reads. Allow disk space for the inputs, active and previous snapshots, and one staged snapshot. Build time grows with the retained archive. Do not edit `days/` or `snapshots/` manually while the writer is running; after a crash, confirm the writer PID in `.writer.lock` is gone before removing a stale lock.
 
+If the staged heatmap snapshot rename returns `EPERM`, `EACCES`, or `EBUSY` (for example, while a Windows scanner holds a new tile open), the CLI warns on stderr before each of up to nine retries, with about 5.6 seconds of total backoff. If the rename still fails, the CLI reports failure without changing `current.json`; the next run can reuse the saved daily inputs.
+
 For the December 15, 2026 verification day, the Terminal's 9,447 recorded book-minutes for 11 books took **8,033,107 bytes (7.66 MiB)** of exact daily input and **34.59 MiB** of tiles. The Flow Data input for that date took **625,483 bytes (0.60 MiB)**; 14 imported dates took 8,572,615 bytes (8.18 MiB) combined. Their daily input sizes ranged from about 0.18 to 0.94 MiB, depending on coverage and bin density. These are measurements, not quotas.
 
 ## Serving and precedence

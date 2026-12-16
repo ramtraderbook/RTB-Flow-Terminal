@@ -140,6 +140,25 @@ function sourceFor(root: string, inputs: readonly Daily[], kind: DailyKind): Dep
   };
 }
 
+const SNAPSHOT_RENAME_RETRIES = 9;
+const SNAPSHOT_RENAME_BLOCKED = new Set(['EPERM', 'EACCES', 'EBUSY']);
+
+function renameSnapshot(staging: string, final: string): void {
+  // buildTiles closes each file before returning, but on Windows a scanner can still hold a fresh file open.
+  // This synchronous publisher runs in the archive CLI; keep the writer lock and never expose the stage.
+  const wait = new Int32Array(new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT));
+  for (let retry = 0; ; retry++) {
+    try { renameSync(staging, final); return; }
+    catch (error) {
+      const code = error instanceof Error && 'code' in error ? error.code : undefined;
+      if (retry >= SNAPSHOT_RENAME_RETRIES || typeof code !== 'string' || !SNAPSHOT_RENAME_BLOCKED.has(code)) throw error;
+      const delay = Math.min(1_000, 50 * 2 ** retry);
+      console.warn(`Heatmap archive: snapshot rename blocked (${code}); retry ${retry + 1}/${SNAPSHOT_RENAME_RETRIES} in ${delay} ms`);
+      Atomics.wait(wait, 0, 0, delay);
+    }
+  }
+}
+
 /** Publish the manifest and all packs as one generation. Readers never see a partially written snapshot. Caller holds the lock. */
 export function publishArchive(root: string, maxDays?: number, available = availableBytes): PublishedArchive | null {
   if (maxDays !== undefined && (!Number.isSafeInteger(maxDays) || maxDays < 1)) throw new Error('RTB_ARCHIVE_MAX_DAYS must be a positive whole number');
@@ -194,7 +213,7 @@ export function publishArchive(root: string, maxDays?: number, available = avail
     admitSpace(root, RESERVE + Buffer.byteLength(manifest), available);
     const final = join(snapshots, generation);
     // Recover a complete directory left behind if the writer stopped between directory rename and pointer commit.
-    if (!existsSync(final)) renameSync(staging, final);
+    if (!existsSync(final)) renameSnapshot(staging, final);
     atomicWrite(join(root, ARCHIVE_POINTER), manifest);
     archiveCleanup('heatmap input retention', () => pruneInputs(root, all, names));
     archiveCleanup('heatmap snapshot retention', () => pruneSnapshots(snapshots, generation, previous?.generation));

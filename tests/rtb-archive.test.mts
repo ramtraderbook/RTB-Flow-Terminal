@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import fs, { mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
+import { syncBuiltinESMExports } from 'node:module';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -73,6 +74,83 @@ test('publication is idempotent and keeps old data if a later build fails; exten
   assert.equal(retained.first, '2026-01-03');
   assert.deepEqual(readdirSync(join(root, 'days')).map(f => f.slice(0, 10)), ['2026-01-03']);
 });
+
+function stageRenames(t: TestContext, rename: typeof fs.renameSync) {
+  const real = fs.renameSync;
+  const mock = t.mock.method(fs, 'renameSync', (...[from, to]: Parameters<typeof fs.renameSync>) => {
+    if (/[/\\]staging-[A-Za-z0-9]{6}$/.test(String(from))) rename(from, to);
+    else real(from, to);
+  });
+  syncBuiltinESMExports();
+  return () => { mock.mock.restore(); syncBuiltinESMExports(); };
+}
+
+const renameError = (code: string) => Object.assign(new Error(`injected snapshot rename: ${code}`), { code });
+
+function renameDelays(t: TestContext): number[] {
+  const delays: number[] = [];
+  t.mock.method(Atomics, 'wait', (_array: Int32Array, _index: number, _value: number, timeout: number) => {
+    delays.push(timeout);
+    return 'timed-out';
+  });
+  return delays;
+}
+
+test('first publication retries transient snapshot rename errors before creating current.json', t => {
+  const root = scratch(t), pointer = join(root, 'current.json'), snapshots = join(root, 'snapshots');
+  writeDaily(root, DAY, 'terminal', rowsOf(DAY, 12));
+  const codes = ['EPERM', 'EACCES', 'EBUSY'];
+  const warn = t.mock.method(console, 'warn', () => {});
+  const delays = renameDelays(t);
+  const real = fs.renameSync;
+  let attempts = 0;
+  const restore = stageRenames(t, (from, to) => {
+    assert.throws(() => readFileSync(pointer), { code: 'ENOENT' });
+    assert.ok(readFileSync(join(String(from), 'btc', 'latest.json')).length);
+    const code = codes[attempts++];
+    if (code) throw renameError(code);
+    real(from, to);
+  });
+  try {
+    const published = publishArchive(root)!;
+    assert.equal(attempts, 4);
+    assert.deepEqual(delays, [50, 100, 200]);
+    assert.deepEqual(warn.mock.calls.map(call => call.arguments), codes.map((code, i) =>
+      [`Heatmap archive: snapshot rename blocked (${code}); retry ${i + 1}/9 in ${delays[i]} ms`]));
+    assert.deepEqual(archiveStatus(root), published);
+    assert.deepEqual(readdirSync(snapshots), [published.generation]);
+    assert.ok(readFileSync(join(snapshots, published.generation, 'btc', 'latest.json')).length);
+  } finally { restore(); }
+});
+
+for (const [code, expectedAttempts] of [['EPERM', 10], ['ENOSPC', 1]] as const) {
+  test(`failed snapshot rename (${code}) cleans staging and preserves the previous publication`, t => {
+    const root = scratch(t), pointer = join(root, 'current.json'), snapshots = join(root, 'snapshots');
+    const first = writeDaily(root, DAY, 'terminal', rowsOf(DAY, 12));
+    const old = publishArchive(root)!;
+    const before = readFileSync(pointer), oldManifest = join(snapshots, old.generation, 'btc', 'latest.json');
+    const manifest = readFileSync(oldManifest);
+    const second = writeDaily(root, END, 'terminal', rowsOf(END, 20));
+    const warn = t.mock.method(console, 'warn', () => {});
+    const delays = renameDelays(t);
+    const failure = renameError(code);
+    let attempts = 0;
+    const restore = stageRenames(t, () => { attempts++; assert.deepEqual(readFileSync(pointer), before); throw failure; });
+    try {
+      assert.throws(() => publishArchive(root, 1), error => error === failure);
+      assert.equal(attempts, expectedAttempts);
+      const expectedDelays = code === 'EPERM' ? [50, 100, 200, 400, 800, 1000, 1000, 1000, 1000] : [];
+      assert.deepEqual(delays, expectedDelays);
+      assert.deepEqual(warn.mock.calls.map(call => call.arguments), expectedDelays.map((ms, i) =>
+        [`Heatmap archive: snapshot rename blocked (${code}); retry ${i + 1}/9 in ${ms} ms`]));
+      assert.deepEqual(archiveStatus(root), old);
+      assert.deepEqual(readFileSync(pointer), before);
+      assert.deepEqual(readFileSync(oldManifest), manifest);
+      assert.deepEqual(readdirSync(snapshots), [old.generation]);
+      assert.deepEqual(readdirSync(join(root, 'days')), [first.name, second.name]);
+    } finally { restore(); }
+  });
+}
 
 test('restart cleans staging even when unchanged; failed retention does not fail a committed publication', t => {
   const root = scratch(t), first = writeDaily(root, DAY, 'terminal', rowsOf(DAY, 12));
