@@ -34,7 +34,7 @@ export function popUp(m: Outgoing): Outcome {
   if (desktopPermission() !== 'granted') return { ok: false, problem: 'refused' };
   try {
     // `renotify`: a bell that goes off again replaces its pop-up and still says so (sound, a flash), rather than swapping it in silently.
-    const options: NotificationOptions & { renotify?: boolean } = { body: m.body, tag: m.key, icon: './icons/icon-192.png', requireInteraction: m.sticky === true, renotify: true };
+    const options: NotificationOptions & { renotify?: boolean } = { body: m.body, tag: m.key, icon: './icons/rtb-icon-192.png', requireInteraction: m.sticky === true, renotify: true };
     const n = new Notification(m.title, options);
     n.onclick = () => { try { window.focus(); } catch { /* the browser would not */ } n.close(); };
     return { ok: true };

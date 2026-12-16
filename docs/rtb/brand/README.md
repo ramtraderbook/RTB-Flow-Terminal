@@ -1,0 +1,1 @@
+RTB Flow Terminal app icon, generated with OpenAI image generation for ramtraderbook, 2026-12-15; concept: candlesticks over liquidity heatmap inside a terminal lens; derived files in src/app/public/icons/.
