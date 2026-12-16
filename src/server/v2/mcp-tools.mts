@@ -364,7 +364,7 @@ export function mcpTools(data: McpData): McpTool[] {
 export function mcpInstructions(data: Pick<McpData, 'coin' | 'keepMs' | 'member'>): string {
   return [
     `LiquidityMapperFast's local recorder: ${data.coin} from many exchanges, recorded on this computer and kept ${data.keepMs / (24 * HOUR)} days.`,
-    'Call get_coverage first for the live recorder. The RTB profile, session summary and wall tools can also read published local archives without a membership; inspect their sources and gaps before comparing markets or time ranges.',
+    'Call get_coverage first for the live recorder. The RTB profile, session summary, wall and CSV export tools can also read published local archives without a membership; inspect sources and gaps before comparing markets or time ranges. rtb_export_csv returns a local folder, not file contents.',
     'Times are UTC. Taker flow is market orders in USD (bought minus sold), rebuilt from trades and added up over one spot and one perpetual market per exchange, as the page\'s ALL VENUES lines are.',
     'Open interest is per perpetual in coins, never added across venues here. Liquidations come only from Binance (at most one a second per market, so its counts run low), Bybit, OKX and Deribit.',
     'Book figures are the resting orders on the map now. The page itself (Range tool, footprint, profiles) shows more than these tools.',

@@ -125,6 +125,8 @@ On startup, the local server streams stored history in short non-blocking turns 
 
 The [RTB heatmap archive](docs/rtb/depth-archive.md) extends local BTC depth from verified nightly backups and optional RTB Flow Data. The [order-flow archive](docs/rtb/orderflow-archive.md) serves the Terminal’s own recorded footprint, flow, prints and liquidations over the same origin.
 
+[Export local recordings to CSV](docs/rtb/csv-exports.md) with `rtb export` or the loopback MCP tool, including published archive history.
+
 ---
 
 ## Supported Markets & Coins

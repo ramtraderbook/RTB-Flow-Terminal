@@ -48,6 +48,8 @@ import { FLOW_STORE_MS } from '../../shared/flow.ts';
 import { MCP_PATH, mcpServer } from './mcp.mts';
 import { mcpInstructions, mcpTools, type McpData } from './mcp-tools.mts';
 import { rtbMcpTools } from '../../rtb/server/mcp-tools.mts';
+import { recorderExport } from '../../rtb/export/live.mts';
+import { csvTool } from '../../rtb/export/tool.mts';
 import { heatmapArchiveDir, orderflowArchiveDir } from '../../rtb/archive/location.mts';
 import { MEMBER_PATH, Membership } from './member.mts';
 import { HEAL_PATH, LocalHealer, type HealEvent, type HealThread } from './healer.mts';
@@ -1206,7 +1208,16 @@ export function attachV2(app: App, options: V2Options, recordings: V2Recordings 
     ...(member ? { member } : {}),
   };
   // RTB extension seam: append local tools without changing the MCP transport or membership tools.
-  const mcpRoute = mcp ? mcpServer({ info: { name: 'liquiditymapper', title: 'LiquidityMapperFast (local recorder)', version: '1.0.0' }, instructions: mcpInstructions(mcpData), tools: [...mcpTools(mcpData), ...rtbMcpTools({ now: mcpData.now, coin: mcpData.coin, keepMs: RETENTION_MS, footprint, depth: recorder, tradeCoverage: coverage, absorption, mcp: mcpData, flow, rtbArchives: options.rtbArchives ?? { orderflow: orderflowArchiveDir(), heatmap: heatmapArchiveDir() } })] }) : null;
+  const rtbArchives = options.rtbArchives ?? { orderflow: orderflowArchiveDir(), heatmap: heatmapArchiveDir() };
+  const exportInputs = recorderExport({ mcp: mcpData, depth: recorder, footprint, flow, coverage, absorption,
+    prints: (a, b, cap) => prints.query(a, b, PRINT_FLOOR_USD, cap),
+    liquidations: (a, b, cap) => liquidations.query(a, b, LIQUIDATION_FLOOR_USD, cap),
+    quoteOi: (id, a, b) => new Map(oiBarsOf(id, COLUMN_MS, a, b, true).map(([t, , , , close]) => [t, close])),
+  });
+  const mcpRoute = mcp ? mcpServer({ info: { name: 'liquiditymapper', title: 'LiquidityMapperFast (local recorder)', version: '1.0.0' }, instructions: mcpInstructions(mcpData), tools: [
+    ...mcpTools(mcpData), ...rtbMcpTools({ now: mcpData.now, coin: mcpData.coin, keepMs: RETENTION_MS, footprint, depth: recorder, tradeCoverage: coverage, absorption, mcp: mcpData, flow, rtbArchives }),
+    csvTool({ ...exportInputs, repo: process.cwd(), now: mcpData.now, keepMs: RETENTION_MS, archives: rtbArchives }),
+  ] }) : null;
 
   return {
     recorder, footprint, coverage, prints, liquidations, flow, absorption, extra, healer,

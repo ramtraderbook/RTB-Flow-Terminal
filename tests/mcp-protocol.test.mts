@@ -60,9 +60,14 @@ test('the newer revision: discover, the list of tools and a call, each request o
     assert.equal(list.status, 200);
     assert.equal(list.body.result.resultType, 'complete');
     assert.ok(list.body.result.ttlMs > 0);
-    assert.deepEqual(list.body.result.tools.map((t: { name: string }) => t.name), ['get_coverage', 'get_market_snapshot', 'get_series', 'find_events', 'get_levels', 'get_levels_history', 'get_trader_positions', 'get_volume_by_price', 'download_data', 'get_download', 'cancel_download', 'rtb_volume_profile', 'rtb_book_walls', 'rtb_session_summary']);
+    assert.deepEqual(list.body.result.tools.map((t: { name: string }) => t.name), ['get_coverage', 'get_market_snapshot', 'get_series', 'find_events', 'get_levels', 'get_levels_history', 'get_trader_positions', 'get_volume_by_price', 'download_data', 'get_download', 'cancel_download', 'rtb_volume_profile', 'rtb_book_walls', 'rtb_session_summary', 'rtb_export_csv']);
     for (const tool of list.body.result.tools) {
-      assert.equal(tool.annotations.readOnlyHint, !['download_data', 'cancel_download'].includes(tool.name));
+      assert.equal(tool.annotations.readOnlyHint, !['download_data', 'cancel_download', 'rtb_export_csv'].includes(tool.name));
+      if (tool.name === 'rtb_export_csv') {
+        assert.equal(tool.annotations.openWorldHint, false);
+        assert.equal(tool.annotations.destructiveHint, false);
+        assert.equal(tool.annotations.idempotentHint, false);
+      }
       assert.equal(tool.inputSchema.type, 'object');
     }
 
@@ -94,7 +99,7 @@ test('the older revisions: initialize, the notification, the list and a call as 
     const list = await send(port, { headers: legacyHeaders, body: { jsonrpc: '2.0', id: 1, method: 'tools/list', params: { _meta: { progressToken: 0 } } } });
     assert.equal(list.status, 200);
     assert.equal(list.body.result.resultType, undefined, 'the older revisions have no resultType');
-    assert.equal(list.body.result.tools.length, 14);
+    assert.equal(list.body.result.tools.length, 15);
 
     const call = await send(port, { headers: legacyHeaders, body: { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { _meta: { callId: 'exec-1', 'x-codex-turn-metadata': { model: 'x' } }, name: 'get_market_snapshot', arguments: {} } } });
     assert.equal(call.status, 200);

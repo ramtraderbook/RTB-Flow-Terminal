@@ -10,14 +10,23 @@ param(
     [switch]$Managed,
     [switch]$Force,
     [switch]$ImportFlowData,
+    [string]$From,
+    [string]$To,
+    [string[]]$Instrument,
+    [switch]$Gzip,
+    [string]$PriceFrom,
+    [string]$PriceTo,
+    [string]$PriceStep,
     [int]$Lines = 100
 )
 dynamicparam {
-    if ($Command -eq 'run' -or $Command -eq 'backup' -or $Command -eq 'restore') {
+    if ($Command -in @('run', 'backup', 'restore', 'export')) {
         $parameters = New-Object System.Management.Automation.RuntimeDefinedParameterDictionary
         $attributes = New-Object 'System.Collections.ObjectModel.Collection[System.Attribute]'
         $attribute = New-Object System.Management.Automation.ParameterAttribute
-        if ($Command -eq 'restore') { $attribute.Position = 1; $parameterName = 'BackupName' } else { $parameterName = 'NodePath' }
+        if ($Command -eq 'restore') { $attribute.Position = 1; $parameterName = 'BackupName' }
+        elseif ($Command -eq 'export') { $attribute.Position = 1; $parameterName = 'Dataset' }
+        else { $parameterName = 'NodePath' }
         $attributes.Add($attribute)
         $parameter = New-Object System.Management.Automation.RuntimeDefinedParameter($parameterName, [string], $attributes)
         $parameters.Add($parameterName, $parameter)
@@ -93,6 +102,9 @@ Commands:
   rtb restore <name|latest> [-Yes]  Stop, preserve current files and restore a backup.
   rtb archive [-ImportFlowData]  Publish heatmap and order-flow UTC days from the newest verified backup;
                            optionally import Flow Data depth using RTB_FLOW_DEPTH_DB (read-only).
+  rtb export <dataset> -From <UTC> -To <UTC> [-Instrument id[,id]] [-Gzip]
+                           Export from the local recorder and archives. Depth also takes -PriceFrom, -PriceTo and -PriceStep.
+  rtb exports              List completed local CSV exports with sizes in bytes.
   rtb install-backup [-WhatIf] / uninstall-backup [-WhatIf]  Manage daily backup task.
   rtb help                 Show this help.
 
@@ -1098,8 +1110,33 @@ function Uninstall-RtbUpstreamTask {
     } catch { Write-RtbInfo ("Cannot remove upstream check: " + $_.Exception.Message) 'Red'; return 1 }
 }
 
+function Invoke-RtbCsv {
+    param([string]$Action, [string]$Dataset)
+    try {
+        $entry = Join-Path $script:RtbRepoRoot 'build/tools/scripts/rtb/export.mjs'
+        if (-not (Test-Path -LiteralPath $entry -PathType Leaf)) { throw 'CSV command not built. Run npm run build:tools.' }
+        $node = (Get-Command node -ErrorAction Stop).Source
+        if ($Action -eq 'list') {
+            & $node $entry list $script:RtbRepoRoot | Out-Host
+        } else {
+            if (-not $Dataset -or -not $From -or -not $To) { throw 'Supply a dataset, -From and -To.' }
+            $port = Resolve-RtbPort -Config (Get-RtbConfigOrExit) -ProcessPort $env:PORT
+            $params = @('export', $Dataset, "--port=$port", "--from=$From", "--to=$To")
+            if ($Instrument) { $params += "--instrument=$($Instrument -join ',')" }
+            if ($Gzip) { $params += '--gzip' }
+            if ($PriceFrom) { $params += "--price-from=$PriceFrom" }
+            if ($PriceTo) { $params += "--price-to=$PriceTo" }
+            if ($PriceStep) { $params += "--price-step=$PriceStep" }
+            & $node $entry @params | Out-Host
+        }
+        return $LASTEXITCODE
+    } catch { Write-RtbInfo $_.Exception.Message 'Red'; return 1 }
+}
+
 $cmd = if ([string]::IsNullOrWhiteSpace($Command)) { 'help' } else { $Command.Trim().ToLowerInvariant() }
 switch ($cmd) {
+    'export' { exit (Invoke-RtbCsv -Action export -Dataset $PSBoundParameters['Dataset']) }
+    'exports' { exit (Invoke-RtbCsv -Action list) }
     'backup' { exit (Invoke-RtbBackup) }
     'archive' { exit (Invoke-RtbHeatmapArchive -Flow:$ImportFlowData) }
     'backups' { exit (Show-RtbBackups) }
