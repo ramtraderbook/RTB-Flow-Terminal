@@ -19,7 +19,8 @@ import type { CandleRow } from '../types.ts';
 import { currentCoin } from '../coin.ts';
 import { usd as usdText } from '../format.ts';
 import { BALANCED_RATIO, ratioWords } from '../mirror.ts';
-import { BLOCK_MS, DAY_MS, DOT_GROUP, placeOf, type PositionsDots } from './format.ts';
+import { BLOCK_MS, DAY_MS, DOT_GROUP, momentOf, placeOf, type PositionsDots } from './format.ts';
+import { FOUND_BEFORE_MS } from './live-orders.ts';
 import { UNLABELLED_SAID, dotShown, lowerBound, type BlockBar, type PositionsGroup } from './model.ts';
 
 /** A selection's time and, for a box, its prices. */
@@ -60,23 +61,40 @@ export interface RangeSource {
   closeOf: (asOf: number) => number | null;
 }
 
-/** Whether a dot of `d` lies in `span`: by where its circle stands, so a box holds the circles drawn in it. */
-export const inSpan = (d: PositionsDots, i: number, s: RangeSpan): boolean => d.t[i]! >= s.t0 && d.t[i]! < s.t1 && (s.p0 === null || s.p1 === null || (placeOf(d, i) >= s.p0 && placeOf(d, i) < s.p1));
+/**
+ * Whether a dot of `d` lies in `span`: a box holds the circles drawn in it, so by where its circle stands; a stretch at every price counts as the pane's
+ * blocks do, by the check that found it.
+ */
+export function inSpan(d: PositionsDots, i: number, s: RangeSpan): boolean {
+  const box = s.p0 !== null && s.p1 !== null, at = box ? momentOf(d, i) : d.t[i]!;
+  return at >= s.t0 && at < s.t1 && (!box || (placeOf(d, i) >= s.p0! && placeOf(d, i) < s.p1!));
+}
+const overlaps = (d: PositionsDots, s: RangeSpan): boolean => d.dayStart < s.t1 && d.dayStart + DAY_MS > s.t0;
+/**
+ * Whether a day's positions can be of `span`: its day touches it, or it lies beside that day and holds the circle of one of its positions: the trades saw it open before midnight and a check
+ * found it after it, or (the check's clock a little behind) the other way round.
+ */
+export function touches(d: PositionsDots, s: RangeSpan): boolean {
+  if (overlaps(d, s)) return true;
+  if (!d.when || s.p0 === null || s.t1 <= d.dayStart - DAY_MS || s.t0 >= d.dayStart + DAY_MS + FOUND_BEFORE_MS) return false;
+  for (let i = 0; i < d.n; i++) if (inSpan(d, i, s)) return true;
+  return false;
+}
 
 export function positionsSum(src: RangeSource, span: RangeSpan): PositionsSum {
   const { sets, group } = src, box = span.p0 !== null && span.p1 !== null;
-  const touched = sets.map((d, set) => ({ d, set })).filter(({ d }) => d.dayStart < span.t1 && d.dayStart + DAY_MS > span.t0);
+  const touched = sets.map((d, set) => ({ d, set })).filter(({ d }) => touches(d, span));
   const closes = new Map(touched.map(({ d, set }) => [set, src.closeOf(d.anchor.asOf)] as const)), known = touched.length > 0 && touched.every(({ set }) => (closes.get(set) ?? 0) > 0);
   const unit: 'usd' | 'coin' = src.coins && known ? 'coin' : 'usd';
   const long: SideSum = { n: 0, value: 0 }, short: SideSum = { n: 0, value: 0 }, profitable = { long: 0, short: 0 }, losing = { long: 0, short: 0 };
   let room = 0;
-  const reach = touched.map(({ d }) => { const from = lowerBound(d.t, d.n, span.t0), to = Math.max(from, lowerBound(d.t, d.n, span.t1)); room += to - from; return [from, to] as const; });
+  const reach = touched.map(({ d }) => { if (box && d.when) { room += d.n; return [0, d.n] as const; } const from = lowerBound(d.t, d.n, span.t0), to = Math.max(from, lowerBound(d.t, d.n, span.t1)); room += to - from; return [from, to] as const; });
   const c: Columns = { n: 0, set: new Uint16Array(room), i: new Uint32Array(room), side: new Int8Array(room), value: new Float64Array(room), price: new Float64Array(room) };
   const sums = [1, -1].map(() => ({ weight: 0, entry: 0, ahead: 0 })) as [Sum, Sum];
   touched.forEach(({ d, set }, at) => {
     const close = closes.get(set) ?? null, per = unit === 'coin' ? close! : 1;
     for (let i = reach[at]![0], end = reach[at]![1]; i < end; i++) {
-      if (box && !(placeOf(d, i) >= span.p0! && placeOf(d, i) < span.p1!)) continue;
+      if (box && !inSpan(d, i, span)) continue;
       const side: 1 | -1 = d.side[i]! > 0 ? 1 : -1, value = d.usd[i]! / per, code = d.group[i]!;
       const g = code === DOT_GROUP.profitable ? profitable : code === DOT_GROUP.losing ? losing : null;
       if (g) g[side > 0 ? 'long' : 'short'] += value;
@@ -95,7 +113,7 @@ export function positionsSum(src: RangeSource, span: RangeSpan): PositionsSum {
     largest: largestOf(c, total, sets), profitable, losing,
     entries: c.n ? { ...entryRows(c, total), long: entryOf(sums[0]), short: entryOf(sums[1]), close: touched.length === 1 ? closes.get(touched[0]!.set) ?? null : null } : null,
     held: box || (src.minUsd ?? 0) > 0 ? null : heldOf(src.bars, span),
-    days: touched.length, today: todayOf(src.bars, span),
+    days: touched.filter(({ d }) => overlaps(d, span)).length, today: todayOf(src.bars, span),
   };
 }
 interface Sum { weight: number; entry: number; ahead: number }

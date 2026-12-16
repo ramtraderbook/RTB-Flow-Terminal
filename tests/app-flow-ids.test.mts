@@ -152,7 +152,7 @@ test("the map's marks of orders all go through instrumentShown: none is left fil
   // And each painter uses it (absorption's use is the call itself, counted above).
   assert.match(source, /bubbleHidden\(print, s\) \|\| !shown\(print\.id\)/, 'the bubbles');
   assert.match(source, /liquidationHidden\(l, s\) \|\| !shown\(l\.id\)/, 'the diamonds');
-  assert.match(source, /allows: \(_, item\) => shown\(item\.id\) && !\(isPrint\(item\) \? bubbleHidden/, 'those a bar of Flow history lights');
+  assert.match(source, /allows: \(_, item\) => shown\(item\.id\) && \(isPrint\(item\) \|\| !liquidationHidden\(item, l\)\)/, 'those a bar of Flow history lights');
   assert.match(source, /dust\.setMask\(tape\.ids\.flatMap\(\(id, i\) => shown\(id\) \? \[\] : \[i\]\)\)/, 'the live dust');
   assert.match(source, /i !== chart && shown\(id\)/, 'the venue lines');
   assert.equal([...source.matchAll(/\boff\.includes\(/g)].length, 0, 'no mark filters by the chips alone');

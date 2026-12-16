@@ -66,6 +66,14 @@ test('two taps far apart, or too far apart in time, are two taps', () => {
   assert.deepEqual(slow.log.filter(l => !l.startsWith('down')), ['tap 10,10', 'tap 10,10']);
 });
 
+test('a drag between two taps parts them: however quick, they are no double tap', () => {
+  const { g, log, advance, now } = rig();
+  g.pointerDown(1, { x: 10, y: 10 }, now()); advance(40); g.pointerUp(1, { x: 10, y: 10 }, now()); advance(30);
+  g.pointerDown(1, { x: 10, y: 10 }, now()); advance(20); g.pointerMove(1, { x: 10, y: 40 }, now()); advance(20); g.pointerUp(1, { x: 10, y: 40 }, now()); advance(30);
+  g.pointerDown(1, { x: 10, y: 12 }, now()); advance(40); g.pointerUp(1, { x: 10, y: 12 }, now());
+  assert.deepEqual(log.filter(l => /^(tap|double)/.test(l)), ['tap 10,10', 'tap 10,12']);
+});
+
 test('a finger kept still becomes a hold, follows the finger, and its lift is not a tap', () => {
   const { g, log, advance, now } = rig();
   g.pointerDown(1, { x: 100, y: 100 }, now());

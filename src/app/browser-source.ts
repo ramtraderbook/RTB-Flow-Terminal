@@ -6,7 +6,7 @@ import { LongShortCache, type LsMetric, type LsSeries } from '../shared/long-sho
 import { IdbLsStore } from './browser/ls-store.ts';
 import { webGet } from '../shared/history.ts';
 import { PriceHistoryCache, priceListing, priceTimeframeMs, type PriceHistoryAnswer } from '../shared/price-history.ts';
-import { toWire } from '../shared/prints.ts';
+import { toWire, type PrintsOnly } from '../shared/prints.ts';
 import { toWire as liquidationWire, type Liquidation } from '../shared/liquidations.ts';
 import type { PrintSumsAnswer } from '../shared/print-sums.ts';
 import { parseProfile, parseRange, parseSizes, parseValueAreas, type ProfileAnswer, type RangeAnswer, type SizesAnswer, type ValueAreaAnswer } from '../shared/footprint.ts';
@@ -15,7 +15,7 @@ import { parseAbsorptionAnswer, parseAbsorptionLive, parseAbsorptionProfile, typ
 import { parseCoverage, type CoverageAnswer, type CoverageMetric } from '../shared/coverage.ts';
 import type { RecoveryReport, RecoveryRequest } from '../shared/engine.ts';
 import type { FeedsIn, FeedsOut, RpcCall, RpcResult } from './browser/protocol.ts';
-import type { Print } from './prints.ts';
+import { printsOfOnly, type Print, type PrintsOf } from './prints.ts';
 import type { BootstrapState, DataSource, FootprintResponse, LiveHandlers, SavingState, TickMessage, VenueCatalog, VenueControl, VenueEntry } from './source.ts';
 import type { ColumnsFrame, LevelsFrame } from './wire.ts';
 import type { CandleRow, OiBar } from './store.ts';
@@ -289,6 +289,9 @@ export class BrowserSource implements DataSource, VenueControl {
   longShort(inst: string, metric: LsMetric, tf: string, from: number, to: number, _signal?: AbortSignal, budgetMs?: number, periodMs?: number): Promise<LsSeries> { return this.#longShort.series(inst, metric, TIMEFRAMES[tf] ?? 3_600_000, from, to, budgetMs, periodMs); }
   async oi(inst: string, tf: string, from: number, to: number, usd = false): Promise<OiBar[]> { return this.#call({ method: 'oi', inst, tfMs: TIMEFRAMES[tf] ?? 3_600_000, from, to, ...(usd ? { usd } : {}) }); }
   async prints(from: number, to: number, minUsd?: number): Promise<Print[]> { return this.#call({ method: 'prints', from, to, ...(minUsd !== undefined ? { minUsd } : {}) }); }
+  async printsOf(from: number, to: number, minUsd: number, only: PrintsOnly): Promise<PrintsOf> {
+    return printsOfOnly(await this.#call({ method: 'prints', from, to, minUsd, only: { max: only.max, ids: [...only.ids] } }), minUsd);
+  }
   async printSums(ids: string[], from: number, to: number, minUsd: number, stepMs: number): Promise<PrintSumsAnswer> {
     const answer: PrintSumsAnswer | null = await this.#call({ method: 'printSums', ids, from, to, minUsd, stepMs });
     if (!answer) throw new Error('not a whale size');

@@ -187,7 +187,7 @@ export interface DrawFrame { left: number; pr: Projection; legendBottom: number 
 
 export class DrawBar {
   /** The Draw button for the map's corner (desktop). */
-  readonly button = el('button', { type: 'button', class: 'led-btn map-draw', ariaLabel: t('Draw'), tip: t('Drawing tools: levels, zones, trend lines and notes on the map (keyboard: D). A weak magnet lands points on the candles\' prices and on walls of resting liquidity; hold Alt to place freely.') });
+  readonly button = el('button', { type: 'button', class: 'led-btn map-draw', ariaLabel: t('Draw'), tip: t('Drawing tools: levels, zones, trend lines and notes on the map. A weak magnet lands points on the candles\' prices and on walls of resting liquidity; hold Alt to place freely.') });
   /** The same on a phone, over the map (its corner holds no buttons there). */
   readonly phoneButton = el('button', { type: 'button', class: 'led-btn map-draw-phone', ariaLabel: t('Draw') });
   readonly rail = el('div', { class: 'draw-rail', hidden: true, role: 'toolbar', ariaLabel: t('Drawing tools') });
@@ -233,7 +233,8 @@ export class DrawBar {
     this.#redo.onclick = () => this.draw.redo();
     this.#listButton.append(glyph('list'), el('span', { class: 'draw-count' }));
     this.#listButton.onclick = () => this.#openPanel();
-    const close = iconButton('close', t('Close the drawing tools'), t('Close the drawing tools (D); the drawings stay on the map'));
+    const close = iconButton('close', t('Close the drawing tools'), t('Close the drawing tools; the drawings stay on the map'));
+    this.button.dataset.shortcut = close.dataset.shortcut = 'draw';
     close.onclick = () => this.toggle(false);
     this.rail.append(el('span', { class: 'draw-sep' }), this.#magnet, this.#undo, this.#redo, this.#listButton, close);
     this.editor.append(this.#controls, this.#figures);

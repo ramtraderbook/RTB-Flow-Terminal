@@ -37,13 +37,22 @@ test('the hub asks for the bubbles again when the smallest order changes, and on
   const view = { t0: T0 - 60 * MIN, t1: T0 - MIN, p0: 0, p1: 1 } as never;
   const turn = () => new Promise<void>(resolve => setImmediate(resolve));
   try {
+    assert.equal(hub.printsFrom(T0 - 60 * MIN, T0 - MIN), Infinity, 'with the bubbles off nothing filled the book: what the stream brings is not all there is');
     hub.ensurePrints(view, 25_000); assert.equal(asked.length, 1); assert.equal(asked[0]!.min, 25_000);
     asked[0]!.settle(); await turn();
     hub.ensurePrints(view, 25_000); assert.equal(asked.length, 1, 'the window is held');
     hub.ensurePrints(view, 1_000_000); assert.equal(asked.length, 2, 'a larger smallest order reaches further back: asked again');
-    assert.equal(asked[1]!.min, 1_000_000);
+    assert.equal(asked[1]!.min, 1_000_000); assert.equal(hub.printsFrom(T0 - 60 * MIN, T0 - MIN), 25_000, 'the window held says what it holds');
     asked[1]!.settle(); await turn();
     hub.ensurePrints(view, 25_000); assert.equal(asked.length, 3, 'and back');
+    // A window that ended five minutes ago, on a computer whose clock is five minutes behind the recording's: the minutes since are not in it.
+    asked[2]!.settle(); await turn(); hub.ensurePrints({ t0: T0 - 60 * MIN, t1: T0 - 10 * MIN, p0: 0, p1: 1 } as never, 30_000); asked[3]!.settle(); await turn();
+    Date.now = () => T0 - 5 * MIN; assert.equal(hub.printsFrom(T0 - 60 * MIN, T0), 30_000); hub.sourceNow = () => T0;
+    assert.deepEqual([hub.printsFrom(T0 - 60 * MIN, T0), hub.printsFrom(T0 - 60 * MIN, T0 - 6 * MIN)], [Infinity, 30_000]);
+    // A candle that reaches out of the window on either side: the part of it in there has them all; one beside it has none.
+    assert.deepEqual([hub.printsWithin(T0 - 60 * MIN, T0), hub.printsWithin(T0 - 900 * MIN, T0 - 50 * MIN), hub.printsWithin(T0 - MIN, T0), hub.printsWithin(T0 - 900 * MIN, T0 - 600 * MIN)], [30_000, 30_000, Infinity, Infinity]);
+    // The older history came while an answer was out: that answer is from before it.
+    hub.ensurePrints(view, 50_000); hub.olderChanged(); asked[4]!.settle(); await turn(); assert.equal(hub.printsFrom(T0 - 60 * MIN, T0 - 30 * MIN), Infinity); hub.ensurePrints(view, 50_000); assert.equal(asked.length, 6);
   } finally { Date.now = realNow; }
 });
 
@@ -67,6 +76,9 @@ test('a book whose window alone holds more than it keeps lets the smallest go, n
   const book = new PrintBook(3);
   book.add([p(1, 900_000), p(2, 30_000), p(3, 40_000), p(4, 50_000), p(5, 60_000)], { from: 0, to: 10 });
   assert.deepEqual(book.items.map(q => q.usd), [900_000, 50_000, 60_000]);
+  assert.ok(book.whole > 40_000 && book.whole <= 50_000, 'and says from which size it still holds them all');
+  book.add([p(20, 35_000)]); assert.ok(book.whole > 40_000 && book.whole < 50_000, 'one outside the window goes first, and takes nothing from it');
+  book.add([p(6, 45_000)], { from: 5, to: 10 }); assert.equal(book.whole, 0, 'another window is whole again');
 });
 
 test('the hub asks again for a view zoomed well into a window whose answer was cut to its largest', async () => {
@@ -81,6 +93,7 @@ test('the hub asks again for a view zoomed well into a window whose answer was c
   try {
     const day = { t0: T0 - 24 * 60 * MIN, t1: T0, p0: 0, p1: 1e6 } as never;
     hub.ensurePrints(day, 25_000); asked[0]!.settle(full(asked[0]!.from, asked[0]!.to)); await turn();
+    assert.deepEqual([hub.printsFrom(T0 - 60 * MIN, T0), hub.printsFrom(T0 - 60 * 60 * MIN, T0)], [30_000.01, Infinity], 'a cut answer holds every order larger than its smallest, of which there may have been more, and none is known to be there before it');
     const half = { t0: T0 - 12 * 60 * MIN, t1: T0, p0: 0, p1: 1e6 } as never;
     hub.ensurePrints(half, 25_000); assert.equal(asked.length, 1, 'half the day is still well covered by its largest');
     const hour = { t0: T0 - 60 * MIN, t1: T0, p0: 0, p1: 1e6 } as never;

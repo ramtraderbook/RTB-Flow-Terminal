@@ -166,7 +166,7 @@ test('the page makes, places and closes the copies as their records say, with an
   assert.match(main, /if \(copiesCame \|\| changed\.has\('depthFirst'\)\) range\.refreshHeld\(\);/);
   assert.match(main, /was\.source !== record\.source \|\| viewKey\(was\.levels\) !== viewKey\(record\.levels\)\) held\.refresh\(\); else held\.settingsChanged\(\);/);
   // The top bar's Depth switched on brings the first pane back too, so closing it beside a copy is never a one-way door.
-  assert.match(fs.readFileSync('src/app/toolbar.ts', 'utf8'), /\.\.\.\(key === 'depth' && on \? \{ depthFirst: true \} : \{\}\)/);
+  assert.match(fs.readFileSync('src/app/shortcuts.ts', 'utf8'), /\.\.\.\(key === 'depth' && on \? \{ depthFirst: true \} : \{\}\)/);
 });
 
 test('review r1: the first pane and the History button follow what is on the screen; a layout of the panes alone brings a copy back', () => {

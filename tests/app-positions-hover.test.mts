@@ -51,6 +51,9 @@ test('of two dots of one size the nearer answers, and only the traders drawn', (
   assert.equal(dotAt([set], plot, 'profitable', 240, 249.4)?.i, 0);
   assert.equal(dotAt([set], plot, 'losing', 240, 248)?.i, 2);
   assert.equal(dotAt([set], plot, 'all', 240, 248)?.i, 2);
+  // In a box: those at a price from its lower edge and below its upper one.
+  const price = set.price[2]!, boxed = (p0: number, p1: number): number | undefined => dotAt([set], plot, 'all', 240, 248, 1, { from: -Infinity, to: Infinity, p0, p1 })?.i;
+  assert.deepEqual([boxed(price, price + 1), boxed(price - 1, price), boxed(price + 1, price + 2)], [2, undefined, undefined]);
 });
 
 test('a dot of any day held is found, at a view between days too', () => {

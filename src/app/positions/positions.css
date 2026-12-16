@@ -92,6 +92,13 @@
 .pos-range .pr-bar.none i { background: var(--muted); }
 .pos-range .pr-bar::after, .pos-range .pr-railbox::after { content: ''; position: absolute; left: 50%; top: -3px; bottom: -3px; width: 1px; background: var(--text); pointer-events: none; }
 .pos-range .pr-bar i:hover { filter: brightness(1.12); }
+/* How an area's positions went (traces-words.ts): the label, then the longs' and the shorts' figures in two columns that line up row under row. */
+/* One grid for every row, so the sides line up whatever their figures and words are (a cell sized to its widest, never cut). */
+.pos-range .pr-how { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; column-gap: 12px; row-gap: 3px; align-items: baseline; margin: 2px 0 4px; font-variant-numeric: tabular-nums; }
+.pos-range .pr-how-label { color: var(--muted); font-size: 11.5px; overflow-wrap: anywhere; }
+.pos-range .pr-how-side { font-weight: 600; white-space: nowrap; }
+.pos-range .pr-how-side:is(.buy, .sell) { color: color-mix(in srgb, var(--side) 82%, var(--text)); }
+.pos-range .pr-how-side.none { color: var(--muted); font-weight: 400; }
 .pos-range .pr-heldrow { margin: 3px 0; }
 .pos-range .pr-heldrow > span { font-weight: 600; }
 .pos-range .pr-held { width: var(--seen); height: 9px; box-sizing: border-box; border: 1px solid var(--side); }

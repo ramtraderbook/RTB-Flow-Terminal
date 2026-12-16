@@ -65,6 +65,23 @@ export const MIN_MARKETS = 9, KEEP_MARKETS = 8;
 const PRICE_AGREEMENT = 0.02;
 /** A day's list that reads fewer markets than this, or loses more than this share of the coins, is not used: the previous one stands. */
 const MIN_LISTS = 6, MAX_LOSS = 0.3;
+/**
+ * Markets that are no coin and trade on one exchange of the eleven (2026-12-16, a member's request): the perpetuals on the S&P 500 and on the
+ * 100 largest Nasdaq companies that trade[XYZ] runs on Hyperliquid (a HIP-3 exchange: its markets are named `xyz:…`, and its list is one of
+ * its own, asked for with `dex`). The list offers them whatever MIN_MARKETS says, with Hyperliquid's listing alone: other exchanges list the
+ * funds (SPY, QQQ), which trade at another price, or a contract of the same name that hardly trades, and neither is added to these.
+ */
+export const XYZ_DEX = 'xyz';
+export const SINGLE_MARKETS: Readonly<Record<string, { venue: CoinVenue; symbol: string }>> = {
+  SP500: { venue: 'hyperliquid', symbol: `${XYZ_DEX}:SP500` },
+  XYZ100: { venue: 'hyperliquid', symbol: `${XYZ_DEX}:XYZ100` },
+};
+/** Whether a listed name is one of `SINGLE_MARKETS` (an own key: a name from a list can be anything). */
+export const isSingleMarket = (coin: string): boolean => Object.hasOwn(SINGLE_MARKETS, coin);
+/** The exchange on Hyperliquid a market's name belongs to (`xyz` for `xyz:SP500`), or null for Hyperliquid's own. */
+export const hyperliquidDex = (symbol: string): string | null => { const cut = symbol.indexOf(':'); return cut > 0 ? symbol.slice(0, cut) : null; };
+/** What asks Hyperliquid for the open interest, funding and volume of every market on `symbol`'s exchange: its own, or a HIP-3 one by name. */
+export const hyperliquidContexts = (symbol: string): { type: 'metaAndAssetCtxs'; dex?: string } => { const dex = hyperliquidDex(symbol); return { type: 'metaAndAssetCtxs', ...(dex ? { dex } : {}) }; };
 /** Coin names the page can put in an address and a database name. */
 const COIN_NAME = /^[A-Z0-9]{1,15}$/;
 
@@ -123,7 +140,7 @@ function rowOf(venue: CoinVenue, raw: string | null, listing: Omit<Listing, 'uni
 const POST_JSON = { method: 'POST', headers: { 'content-type': 'application/json' } };
 
 /** Each market's list: the requests (every one answers a page, with CORS) and how to read their answers. */
-export const MARKET_LISTS: Readonly<Record<CoinVenue, { urls: { url: string; init?: { method: string; headers: Record<string, string>; body: string } }[]; read(answers: unknown[], now: number): ListRow[] }>> = {
+export const MARKET_LISTS: Readonly<Record<CoinVenue, { urls: { url: string; init?: { method: string; headers: Record<string, string>; body: string }; /** A failed read of it is an answer of null, not the market's failure. */ optional?: boolean }[]; read(answers: unknown[], now: number): ListRow[] }>> = {
   binance: {
     urls: [{ url: 'https://fapi.binance.com/fapi/v1/ticker/24hr' }],
     // Settled and halted contracts stay in the list with an old close time and no volume.
@@ -171,10 +188,19 @@ export const MARKET_LISTS: Readonly<Record<CoinVenue, { urls: { url: string; ini
     read: ([body]) => list(at(body, 'data')).map(t => num(at(t, 'usdtVolume')) > 0 ? rowOf('bitgetspot', usdt(text(at(t, 'symbol'))), { symbol: text(at(t, 'symbol')) }, num(at(t, 'lastPr')), num(at(t, 'usdtVolume'))) : null).filter(r => r !== null),
   },
   hyperliquid: {
-    urls: [{ url: 'https://api.hyperliquid.xyz/info', init: { ...POST_JSON, body: JSON.stringify({ type: 'metaAndAssetCtxs' }) } }],
-    read: ([body]) => {
-      const universe = list(at(body, 0, 'universe')), contexts = list(at(body, 1));
-      return universe.map((u, i) => at(u, 'isDelisted') === true ? null : rowOf('hyperliquid', text(at(u, 'name')), { symbol: text(at(u, 'name')) }, num(at(contexts, i, 'markPx')), num(at(contexts, i, 'dayNtlVlm')))).filter(r => r !== null);
+    // Its own markets, then trade[XYZ]'s, of which only those of SINGLE_MARKETS are taken. That second list failing leaves the first as it is.
+    urls: [
+      { url: 'https://api.hyperliquid.xyz/info', init: { ...POST_JSON, body: JSON.stringify({ type: 'metaAndAssetCtxs' }) } },
+      { url: 'https://api.hyperliquid.xyz/info', init: { ...POST_JSON, body: JSON.stringify({ type: 'metaAndAssetCtxs', dex: XYZ_DEX }) }, optional: true },
+    ],
+    read: ([own, xyz]) => {
+      const rows = (body: unknown, coinOf: (name: string) => string | null): ListRow[] => {
+        const universe = list(at(body, 0, 'universe')), contexts = list(at(body, 1));
+        return universe.map((u, i) => { const symbol = text(at(u, 'name')); return at(u, 'isDelisted') === true ? null : rowOf('hyperliquid', coinOf(symbol), { symbol }, num(at(contexts, i, 'markPx')), num(at(contexts, i, 'dayNtlVlm'))); }).filter(r => r !== null);
+      };
+      // An answer without Hyperliquid's own markets is a failed read, whatever the second list holds: else every coin would lose its listing there.
+      const main = rows(own, name => name);
+      return main.length ? [...main, ...rows(xyz, name => Object.keys(SINGLE_MARKETS).find(coin => SINGLE_MARKETS[coin]!.symbol === name) ?? null)] : [];
     },
   },
   deribit: {
@@ -202,7 +228,7 @@ export async function fetchLists(get: ListFetcher, now: number): Promise<Record<
   await Promise.all(COIN_VENUES.map(async venue => {
     const spec = MARKET_LISTS[venue];
     try {
-      const rows = spec.read(await Promise.all(spec.urls.map(u => get(u.url, u.init))), now);
+      const rows = spec.read(await Promise.all(spec.urls.map(u => u.optional ? get(u.url, u.init).catch(() => null) : get(u.url, u.init))), now);
       out[venue] = rows.length ? rows : null;
     } catch { out[venue] = null; }
   }));
@@ -231,6 +257,8 @@ export function buildCatalogue(lists: Partial<Record<CoinVenue, ListRow[] | null
   const before = new Map((previous?.coins ?? []).map(c => [c.coin, c]));
   const byCoin = new Map<string, Map<CoinVenue, ListRow>>();
   for (const venue of read) for (const row of lists[venue]!) {
+    // One of SINGLE_MARKETS is its own exchange's listing alone: another market of that name is another contract.
+    if (isSingleMarket(row.coin) && (SINGLE_MARKETS[row.coin]!.venue !== venue || SINGLE_MARKETS[row.coin]!.symbol !== row.listing.symbol)) continue;
     const markets = byCoin.get(row.coin) ?? new Map<CoinVenue, ListRow>(); byCoin.set(row.coin, markets);
     // One listing per market: the first, unless a coin-margined one comes later (Deribit lists both for BTC and ETH).
     const held = markets.get(venue);
@@ -247,12 +275,14 @@ export function buildCatalogue(lists: Partial<Record<CoinVenue, ListRow[] | null
     const old = before.get(coin);
     if (old) for (const v of COIN_VENUES) if (!read.includes(v) && old.markets[v]) listings[v] = old.markets[v];
     const count = Object.keys(listings).length;
-    if (count < (old ? KEEP_MARKETS : MIN_MARKETS)) continue;
+    if (!isSingleMarket(coin) && count < (old ? KEEP_MARKETS : MIN_MARKETS)) continue;
     const volumeUsd = agree.reduce((a, [, r]) => a + r.volumeUsd, 0);
     const ratio = btcVolume > 0 ? volumeUsd / btcVolume : 0;
     const ordered = Object.fromEntries(COIN_VENUES.filter(v => listings[v]).map(v => [v, listings[v]!])) as Partial<Record<CoinVenue, Listing>>;
     coins.push({ coin, markets: ordered, volumeUsd: Math.round(volumeUsd), price: sig(median(agree.map(([, r]) => r.price))), tier: steadyTier(ratio, old?.tier) });
   }
+  // A single market whose list was not read today keeps its place: a failed read is no delisting.
+  for (const coin of Object.keys(SINGLE_MARKETS)) { const old = before.get(coin); if (old && !byCoin.has(coin)) coins.push(old); }
   coins.sort((a, b) => b.volumeUsd - a.volumeUsd || a.coin.localeCompare(b.coin));
   const btcPrice = btcRows ? sig(median([...btcRows.values()].map(r => r.price))) : before.get('BTC')?.price ?? 0;
   const out: Catalogue = {
@@ -271,7 +301,7 @@ export function buildCatalogue(lists: Partial<Record<CoinVenue, ListRow[] | null
 
 function parseListing(value: unknown): Listing | null {
   const symbol = at(value, 'symbol'), unit = num(at(value, 'unit')), contract = at(value, 'contract'), inverse = at(value, 'inverse');
-  if (typeof symbol !== 'string' || !/^[A-Za-z0-9_\-]{1,40}$/.test(symbol) || !(unit > 0)) return null;
+  if (typeof symbol !== 'string' || !/^(?:[a-z0-9]{1,8}:)?[A-Za-z0-9_\-]{1,40}$/.test(symbol) || !(unit > 0)) return null;
   if (contract !== undefined && !(num(contract) > 0)) return null;
   return { symbol, unit, ...(contract !== undefined ? { contract: num(contract) } : {}), ...(inverse === true ? { inverse: true } : {}) };
 }

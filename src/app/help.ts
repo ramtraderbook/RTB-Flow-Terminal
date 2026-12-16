@@ -1,3 +1,4 @@
+import { isPhone } from './device.ts';
 import { el } from './dom.ts';
 import { lazy } from './lazy.ts';
 import { note, openedPanel, togglePanel } from './ui.ts';
@@ -19,6 +20,8 @@ export interface HelpTopic {
   title: string;
   /** One sentence for the hover tooltip. */
   tip: string;
+  /** What a finger does on it and what only a phone draws, said on a phone alone, right after the tip: a person there looks for that first. */
+  phone?: readonly string[];
   /** Short paragraphs for the "?" panel. */
   body: string[];
   /** Where a list says it better than a paragraph: what a mark's parts mean, a name and its meaning each. */
@@ -207,6 +210,8 @@ export const HELP: Readonly<Record<HelpId, HelpTopic>> = {
   liqLevels: {
     title: t('Liquidation levels'), guide: 'liq-levels',
     tip: t('Where Hyperliquid\'s open BTC positions would be liquidated, from HyperTracker\'s snapshots: longs below the price in the falling colour, shorts above it in the rising one. A level goes once price trades through it.'),
+    phone: [t('On the Liq tab, double-tap the chart, or tap the key with four corners beside the range, and it fills the whole screen. Double-tap again, tap the key or go back, and the buttons return.'),
+      t('With Waves on, the chart\'s border lights up when liquidations come in, in the colours of the levels: the falling one for longs, the rising one for shorts. Binance, Bybit, OKX and Deribit publish them. Hyperliquid, whose levels these are, publishes none, so the light never means that a level here was hit.')],
     body: [t('Each row adds up the positions whose liquidation price lies in it, in $10 steps, from HyperTracker\'s snapshots of every open Hyperliquid BTC position, about one every half hour (Powered by HyperTracker). A darker row holds more; a crisp edge marks the strongest, and a diamond a row where one position holds at least half.'),
       t('A snapshot describes the positions about 40 minutes before it can be read, and every level price has traded through since then is gone, even if that happened before the page was opened. Positions opened since come with the next snapshot.'),
       t('They are drawn as a stripe right of the newest candle, so the heatmap keeps its own colours, and their own column beside the profile column adds them up: in each row what still stands, and a curve of everything from the price out to each price, the dollars that go if price gets there. On a computer, point anywhere on the map and the column reads the curve at that price; hover the column itself to compare the longs below with the shorts as far above.'),
@@ -239,7 +244,8 @@ export const HELP: Readonly<Record<HelpId, HelpTopic>> = {
       { id: 'flow', title: t('Market orders'), text: [
         t('Switch the pane to Market orders to see what each trader group bought less what it sold at market, minute by minute: +PnL, −PnL, Everyone and the takers in no group, each in a lane of its own on one scale. Its own “?” explains it.'),
       ] },
-      { id: 'range', title: t('To sum up a stretch'), text: [t('Press Select and drag over the chart or the pane. A panel compares the longs and shorts there and lights the largest positions.')] },
+      { id: 'range', title: t('To sum up a stretch'), text: [t('Press Select and drag over the chart or the pane. A panel compares the longs and shorts there and lights the largest positions.'),
+        t('A box over the chart draws the line of every position first seen in it: a cross where each closed, and one ring at the price now for those still open. Point at a line to see that position alone.')] },
     ],
   },
   // Market orders, the Positions pane's second view (live-lanes.ts): its lanes, bars, live figures and card.
@@ -364,7 +370,7 @@ export const HELP: Readonly<Record<HelpId, HelpTopic>> = {
     tip: t("Liquidations, open interest's change and market orders in six size bands, one row each, candle by candle under the chart. Quiet bars are faint; the more unusual an amount is for its row, the brighter its bar."),
     body: [t('The rows: liquidations (shorts liquidated up, longs liquidated down), the change of open interest (up where it rose), then market orders in six size bands from under $25K to $5M and over (smaller sizes for smaller coins). Bars shows each size row as its buys less its sells (Delta) or as its buys up and its sells down.'),
       t("Every row has its own scale, and a bar's height grows with the square root of its amount, so small candles stay visible next to large ones. A bar too tall for its row is drawn to the edge with a gap near its end. Point at a bar for its amounts."),
-      t("Point at a bar and what it is made of lights up on the chart while the other trades step back: the largest of a size row's orders, as Trades bubbles, or the liquidations' diamonds. Click the bar to keep them: its candle stays shaded, the table stays on it, and up to 120 more of its orders are drawn, the largest first. Click it again, click another bar or press Esc to let go. Orders too small to be recorded one by one (under $25K for BTC) and open interest have no marks on the chart."),
+      t("Point at a bar and what it is made of lights up on the chart while the other trades step back: the largest of a size row's orders, as Trades bubbles, or the liquidations' diamonds. Click the bar to keep them: its candle stays shaded, the table stays on it, and up to 120 more of its orders are drawn, the largest first. Click it again, click another bar or press Esc to let go. Orders too small to be recorded one by one (under $25K for BTC) and open interest have no marks on the chart. A size row's orders light up with Trades off too, only while the bar is pointed at or kept, whatever smallest order and side Trades is set to."),
       t("How bright a bar is says how unusual its amount is for its own row: it is compared with the earlier candles of that row that had any such amount, with the Highlights' sensitivity and baseline (Settings). Faint is ordinary; full brightness is where the Highlights would mark it. Candles with nothing in a row (often the largest orders) are left out of its baseline, so one large order is not called unusual only because most candles have none."),
       t("A dot past a bar's tip marks a size that took an unusually large part of its candle while its own amount is not unusual: with Delta bars its net against the six sizes' nets counted without their signs, with Buys and sells its buys and sells against the candle's market orders. Only candles with at least the usual trading (with Delta bars, the usual net trading) are judged, each against the same size's share in the candles before it."),
       t("Where the recording holds only part of a candle, its size bars are outlines and not judged. Liquidations and open interest are the perpetuals', so they count with the Spot filter on too. Liquidations come from the venues that publish them; on a day with more than 5,000 the record keeps its 5,000 largest, so the row says ≈ and a figure is at least that. Open interest is the OI pane's markets, and is not judged on a one-minute chart."),
@@ -377,14 +383,16 @@ export const HELP: Readonly<Record<HelpId, HelpTopic>> = {
     tip: t('The taker-flow column left of the map: for every exchange, how much was bought and sold at market over time (cumulative volume delta), spot and perpetual each in a colour of its own (the dots by S and P on each row), biggest exchanges first. The top row adds them all.'),
     body: [t('Passive liquidity (the heatmap and the book) is what traders have placed and may pull; flow is what they have actually done. A line rising means buyers are lifting offers faster than sellers are hitting bids.'),
       t("The figure beside each line is its net over the span drawn, which the top row names (Last 7 days, or where a span that ends earlier ends). Rows are ranked by volume over a window set in the gear (1h at first) and re-ranked now and then: the top row gives each kind's net over that window too, set apart under its own, and each exchange its share of the volume over it (1h share 41%). Every line has its own scale, so compare shapes, not heights. The labels are on the left so that the ends of the lines stay clear. Hover a row for its buys and sells and its net up to the pointer; the gear sets how many exchanges, how tall each row is and when the order changes."),
-      t('A small triangle on a line marks a burst: in ten seconds that exchange bought (up) or sold (down) far more at market than it usually does, judged against its last half hour, and at least the smallest burst. Only bursts seen while the page is open are marked, so a reload clears them. The marks are off until switched on in the gear, which also sets how big and how unusual a burst must be.')],
+      t('A small triangle on a line marks a burst: in ten seconds that exchange bought (up) or sold (down) far more at market than it usually does, judged against its last half hour, and at least the smallest burst. Only bursts seen while the page is open are marked, so a reload clears them. The marks are off until switched on in the gear, which also sets how big and how unusual a burst must be.'),
+      t("Point at an exchange and its orders light up on the chart, where they happened, while the other trades step back: those large enough to be recorded one by one (from $25K for BTC), over the span drawn. The box says how many there are, and from which size up where a long span holds more than can be read. They light up with Trades off too, only while the row is pointed at.")],
   },
   cvdSizes: {
     title: t('Flow by size'), guide: 'flow-sizes',
     tip: t("The flow column by size: market orders by size, a row for each of the Flow history's six sizes, each with its spot and its perpetual cumulative volume delta. The top row adds them all."),
     body: [t("Whose money moves the price? Each row is one size of market order, from under $25K to $5M and over (smaller sizes for smaller coins): its lines are what orders of that size bought less what they sold, spot and perpetual each in its own colour, from zero at the left edge. Added together, the six rows make the top row."),
       t("Every line has its own scale, so compare shapes, not heights. Beside each row: each kind's net over the span drawn (≈ where bars without order sizes fall in it: the figure leaves them out), and the size's share of the volume of all six over the window set in the gear. Hover a row for its numbers."),
-      t("The sizes are kept only as each minute's order statistics, so these lines move a minute at a time (over a long span, five minutes or more) where the By venue view's move every second. A stretch recorded before order sizes were kept has none: the lines break there. The markets are those of the top row, and the Spot / Perp filter counts here too.")],
+      t("The sizes are kept only as each minute's order statistics, so these lines move a minute at a time (over a long span, five minutes or more) where the By venue view's move every second. A stretch recorded before order sizes were kept has none: the lines break there. The markets are those of the top row, and the Spot / Perp filter counts here too."),
+      t("Point at a row and the orders of that size light up on the chart, where they happened, while the other trades step back. The largest are circles, the many smaller ones dots. The box says how many there are, and from which size up where a long span holds more than can be read: zoom in, or choose a shorter span, for the rest. They light up with Trades off too, only while the row is pointed at. The smallest size (under $25K for BTC) is not recorded one by one, so its row lights nothing.")],
   },
   trades: {
     title: t('Tape'), guide: 'flow-trades',
@@ -446,7 +454,7 @@ export const setTourStarter = (start: () => void): void => { tourStarter = start
 export const takeTour = (): void => { if (tourStarter) tourStarter(); else showTour(); };
 
 /** What a "?" opens: a title, its lead sentence, short paragraphs, a list and sections where it has them, and the section of the guide that goes further (without one, no link). */
-export interface Explanation { title: string; tip: string; body: readonly string[]; rows?: HelpTopic['rows']; sections?: readonly HelpSection[]; guide?: string }
+export interface Explanation { title: string; tip: string; phone?: readonly string[]; body: readonly string[]; rows?: HelpTopic['rows']; sections?: readonly HelpSection[]; guide?: string }
 
 /** The round "?" itself, named for what it explains. */
 export const questionButton = (title: string): HTMLButtonElement =>
@@ -456,6 +464,7 @@ export const questionButton = (title: string): HTMLButtonElement =>
 export function explain(body: HTMLElement, topic: Explanation): void {
   body.classList.add('help-body');
   body.append(el('p', { class: 'lead', textContent: topic.tip }));
+  if (topic.phone && isPhone()) body.append(...topic.phone.map(note));
   for (const paragraph of topic.body) body.append(note(paragraph));
   if (topic.rows) body.append(el('dl', { class: 'help-rows' }, ...topic.rows.flatMap(([name, meaning]) => [el('dt', { textContent: name }), el('dd', { textContent: meaning })])));
   for (const section of topic.sections ?? []) {

@@ -41,7 +41,7 @@ test('a bar with nothing in it is no bar to light: nothing was missed, so nothin
   assert.equal(pickOf({ rows, sides: [0, 1, 2, 3, 4, 5].map(() => ({ buy: [0], sell: [4] })) as unknown as HistoryModel['sides'] }, 5, 0, 10 * H, H, 'buy', [A], [B], false)!.kind, 'empty', 'the Buys of a candle that only sold');
   assert.deepEqual([null, 'buy', 'sell'].map(s => pickOf(model, 1, 0, 10 * H, H, s as FlowPick['side'], [A], [B], false)!.kind), ['oi', 'empty', 'empty']); assert.equal(pickOf(model, 1, 2, 12 * H, H, null, [A], [B], false)!.kind, 'empty', 'no reading of open interest');
   assert.equal(pickOf(model, 6, 2, 12 * H, H, null, [A], [B], false)!.kind, 'empty', 'a candle not recorded has no bar'); assert.equal(pickOf(model, 0, 2, 12 * H, H, null, [A], [B], false)!.kind, 'empty');
-  assert.equal(flowNote(pickOf(model, 7, 1, 11 * H, H, null, [A], [B], false)!, { shown: 0, of: null, away: false, hidden: null, state: 'ready' }), '');
+  assert.equal(flowNote(pickOf(model, 7, 1, 11 * H, H, null, [A], [B], false)!, { shown: 0, of: null, more: false, away: false, hidden: null, state: 'ready' }), '');
 });
 
 test('the side pointed at is asked for only where the row draws both', () => {
@@ -58,18 +58,18 @@ test('two bars are one only when everything they light is the same', () => {
 /** A map of one pixel to a minute, its bubbles the orders from $100K up, and a clock the test moves. */
 function map() {
   const said: (FlowLit & { pick: FlowPick | null })[] = [], at = { now: 1000, redraws: 0, still: false, asks: [] as boolean[], gone: 0, /** The wall clock: every candle here has ended unless a test says otherwise. */ clock: 100 * H, wakes: [] as number[], largest: 0, away: false };
-  let answer: { prints: Print[]; whole: boolean } | null = null, settle: ((ok: boolean) => void)[] = [];
+  let answer: { prints: Print[]; whole: boolean; floor: number } | null = null, settle: ((ok: boolean) => void)[] = [];
   const link = new FlowLink({
     read: (_from, _to, _min, whole) => { at.asks.push(whole); return new Promise((resolve, reject) => { settle.push(ok => { if (ok) resolve(answer!); else reject(new Error('no answer')); }); }); },
-    floor: () => 25_000, coin: () => 'BTC', redraw: () => { at.redraws++; }, again: ms => { if (ms !== undefined) at.wakes.push(ms); }, told: (pick, lit) => { said.push({ ...lit, pick }); }, still: () => at.still, now: () => at.now, clock: () => at.clock,
+    coin: () => 'BTC', redraw: () => { at.redraws++; }, again: ms => { if (ms !== undefined) at.wakes.push(ms); }, told: (pick, lit) => { said.push({ ...lit, pick }); }, still: () => at.still, now: () => at.now, clock: () => at.clock,
   });
   let held: Print[] = [print({ t: 10 * H + 1, usd: 200_000 }), print({ t: 10 * H + 2, usd: 150_000, side: 'sell' }), print({ t: 10 * H + 3, usd: 60_000 }), print({ t: 12 * H, usd: 300_000 })];
   const place = (p: { t: number; usd: number }) => ({ x: p.t / 60_000, y: 100, r: Math.sqrt(p.usd) / 50 });
   const rest = () => held.filter(o => o.usd >= 100_000).map(o => ({ ...place(o), print: o }));
-  let off: FlowLit['hidden'] = null, drawn = rest(), least = 0;
-  const scene = (p: FlowPick | null): LinkScene => ({ pick: p, drawn: q => q.kind === 'orders' ? drawn : [], held: q => q.kind === 'orders' ? held : [], allows: (_, o) => o.usd >= least, rule: () => String(least), place: (_, o, largest) => { at.gone++; at.largest = largest; return at.away && o.usd >= 1e6 ? null : place(o); }, hidden: () => off });
-  return { link, at, said, find: (p: FlowPick | null) => { link.find(scene(p)); }, hide: (why: FlowLit['hidden']) => { off = why; }, from: (usd: number) => { least = usd; }, hold: (prints: Print[]) => { held = prints; drawn = rest(); },
-    answers: async (prints: Print[], whole = true, ok = true) => { answer = { prints, whole }; for (const done of settle) done(ok); settle = []; await new Promise(r => setTimeout(r, 0)); } };
+  let off: FlowLit['hidden'] = null, drawn = rest(), least = 0, floor = 0, edge: number | null = null;
+  const scene = (p: FlowPick | null): LinkScene => ({ pick: p, drawn: q => q.kind === 'orders' ? drawn : [], held: q => q.kind === 'orders' ? held : [], allows: (_, o) => o.usd >= least, rule: () => String(least), place: (_, o, largest) => { at.gone++; at.largest = largest; return at.away && o.usd >= 1e6 ? null : place(o); }, hidden: () => off, floor: () => floor, within: () => edge ?? floor, row: () => { throw new Error('a bar is no row'); }, placed: () => ({ marks: [], of: 0 }) });
+  return { link, at, said, /** The book holds every order from this size up, its window's answer having been cut there; none is known to be there with Trades off, where the stream alone fills it. */ filled: (usd: number) => { floor = usd; }, bare: () => { floor = Infinity; drawn = []; }, /** The candle reaches out of the window, which holds every order from this size up. */ edge: (usd: number) => { floor = Infinity; edge = usd; }, find: (p: FlowPick | null) => { link.find(scene(p)); }, hide: (why: FlowLit['hidden']) => { off = why; }, from: (usd: number) => { least = usd; }, hold: (prints: Print[]) => { held = prints; drawn = rest(); },
+    answers: async (prints: Print[], whole = true, ok = true) => { answer = { prints, whole, floor: whole ? 0 : Math.min(...prints.map(p => p.usd)) }; for (const done of settle) done(ok); settle = []; await new Promise(r => setTimeout(r, 0)); } };
 }
 
 test('a bar pointed at lights its own among the marks drawn, and the others step back over a tenth of a second', () => {
@@ -93,7 +93,7 @@ test('a bar whose orders are too small to be drawn at rest lights the largest of
 });
 
 test('a bar of which the page holds no order is asked for once the pointer rests on it, its largest in one question', async () => {
-  const m = map(), bar = pick(6);
+  const m = map(), bar = pick(6); m.filled(6e6);
   m.find(bar); assert.deepEqual([m.at.asks, m.said.at(-1)!.state], [[], 'reading']);
   m.at.now += 200; m.find(pick(5)); m.at.now += 200; m.find(bar); assert.deepEqual(m.at.asks, [], 'a pointer passing over bars asks for none');
   m.at.now += 310; m.find(bar); m.find(bar); assert.deepEqual(m.at.asks, [false], 'one question, not the whole candle');
@@ -104,6 +104,30 @@ test('a bar of which the page holds no order is asked for once the pointer rests
   m.find(pick(6, true)); assert.deepEqual(m.at.asks, [false, true]);
   // A day-long candle is never read for a pointer, only for a click.
   const day = { ...pick(6), from: 0, to: 24 * H }; m.hold([]); m.find(day); m.at.now += 900; m.find(day); assert.deepEqual([m.at.asks.length, m.said.at(-1)!.state], [2, 'part']);
+  // A book that holds every order of that size answers alone: there are none.
+  const full = map(); full.find(pick(6)); full.at.now += 400; full.find(pick(6)); assert.deepEqual([full.at.asks, full.said.at(-1)!.state, full.said.at(-1)!.more], [[], 'ready', false]);
+});
+
+test('where the book\'s answer was cut above a bar\'s size, the few it has are said to be the largest, and a pointer that rests there reads the others', async () => {
+  const m = map(), bar = pick(4); m.filled(160_000); m.find(bar);
+  assert.deepEqual([m.link.marks.map(o => o.print!.usd), m.said.at(-1)!.more], [[200_000], true], 'the $150K one the stream brought is not all there is of its size');
+  m.hold(Array.from({ length: 5 }, (_, i) => print({ t: 10 * H + i, usd: 170_000 + i }))); m.find(bar); assert.equal(flowNote(bar, m.said.at(-1)!), 'The largest 5 are lit on the chart · click to keep');
+  m.at.now += 310; m.find(bar); assert.deepEqual(m.at.asks, [false]);
+  await m.answers([...Array.from({ length: 5 }, (_, i) => print({ t: 10 * H + i, usd: 170_000 + i })), print({ t: 10 * H + 9, usd: 101_000 })]); m.find(bar);
+  assert.deepEqual([m.link.marks.length, flowNote(bar, m.said.at(-1)!)], [6, '6 orders lit on the chart · click to keep'], 'read whole');
+  // Enough of its largest are known: none is asked for.
+  const many = map(); many.filled(160_000); many.hold(Array.from({ length: 90 }, (_, i) => print({ t: 10 * H + i, usd: 170_000 + i }))); many.find(bar); many.at.now += 400; many.find(bar); assert.deepEqual([many.link.marks.length, many.at.asks], [90, []]);
+});
+
+test('a candle that reaches out of what the map was filled for lights its bubbles there, never as the largest of it', async () => {
+  const m = map(), day = { ...pick(4), from: 0, to: 24 * H }; m.edge(100_000); m.find(day);
+  assert.deepEqual([m.link.marks.map(o => o.print!.usd), flowNote(day, m.said.at(-1)!)], [[200_000, 150_000, 300_000], '3 orders lit on the chart · click to keep']);
+  m.edge(250_000); m.find(day); assert.deepEqual(m.link.marks.map(o => o.print!.usd), [300_000]);
+  // Clicked, and read from $260K up: those under it are still of the part on the map alone. Read further down than any of them, they are the largest.
+  for (const [least, said] of [[260_000, '4 orders lit on the chart'], [140_000, 'The largest 4 are lit on the chart.'], [160_000, '4 orders lit on the chart']] as const) {
+    const n = map(), held = { ...pick(4, true), from: 0, to: 24 * H }; n.edge(100_000); n.find(held); await n.answers([print({ t: 10 * H + 9, usd: least })], false); n.find(held);
+    assert.deepEqual([n.said.at(-1)!.state, flowNote(held, n.said.at(-1)!)], ['part', said], String(least));
+  }
 });
 
 test('a frame that moves only the pointer works nothing out, with a bar clicked too', async () => {
@@ -134,7 +158,7 @@ test('a reading that fails says so, a bar clicked keeps what the page holds, and
 });
 
 test('a pointer that rests is woken again where its timer comes a hair early, rather than left reading for ever', () => {
-  const m = map(), bar = pick(6); m.find(bar); assert.equal(m.at.wakes.at(-1), 300);
+  const m = map(), bar = pick(6); m.filled(6e6); m.find(bar); assert.equal(m.at.wakes.at(-1), 300);
   m.at.now += 299.4; m.find(bar); assert.deepEqual([m.at.asks, m.at.wakes.at(-1)], [[], 1]);
   m.at.now += 1; m.find(bar); assert.deepEqual(m.at.asks, [false]);
 });
@@ -144,7 +168,7 @@ test('a reading that failed wakes no one once its time has passed, and is asked 
   m.at.now += 20_000; m.at.wakes.length = 0; const over = pick(3); for (let i = 0; i < 20; i++) { m.at.now += 16; m.find(over); }
   assert.deepEqual([m.at.wakes, m.at.asks.length, m.said.at(-1)!.state], [[], 1, 'ready'], 'one lit is enough for a pointer');
   // A day's candle, which only a click reads: the failure is forgotten, and nothing spins.
-  m.hold([]); const day = { ...pick(6, true), from: 0, to: 24 * H }; m.find(day); await m.answers([], true, false); m.find(day);
+  m.hold([]); m.filled(Infinity); const day = { ...pick(6, true), from: 0, to: 24 * H }; m.find(day); await m.answers([], true, false); m.find(day);
   m.at.now += 16_000; m.at.wakes.length = 0; const dayOver = { ...day, held: false }; m.find(dayOver); m.at.now += 16; m.find(dayOver); assert.deepEqual([m.at.wakes, m.said.at(-1)!.state], [[], 'part']);
   const hour = pick(6, true); m.find(hour); await m.answers([], true, false); m.find(hour); m.at.now += 16_000; m.at.wakes.length = 0;
   const rests = pick(6), asked = m.at.asks.length; m.find(rests); m.at.now += 100; m.find(rests); assert.deepEqual(m.at.wakes, [300, 200], 'the rest of the rest, not a millisecond at a time');
@@ -185,7 +209,7 @@ test('clicking another bar lights none until it is read: the last one\'s would p
 
 test('two liquidations of one moment, price and amount are two', () => {
   const m = map(), l = (side: 'long' | 'short', reported: number): Liquidation => ({ t: 10 * H + 1, id: B, side, price: 50_000, usd: 9_000, reported, kind: 'bankruptcy' }) as Liquidation, all = [l('long', 1), l('long', 2), l('short', 1)];
-  m.link.find({ pick: pick(0, true), drawn: () => [], held: () => all, allows: () => true, rule: () => '', place: () => ({ x: 1, y: 1, r: 4 }), hidden: () => null });
+  m.link.find({ pick: pick(0, true), drawn: () => [], held: () => all, allows: () => true, rule: () => '', place: () => ({ x: 1, y: 1, r: 4 }), hidden: () => null, floor: () => 0, within: () => 0, row: () => { throw new Error('a bar is no row'); }, placed: () => ({ marks: [], of: 0 }) });
   assert.deepEqual([m.link.marks.length, m.said.at(-1)!.of], [3, 3]);
 });
 
@@ -222,15 +246,38 @@ test('a bar clicked is read whole, once, and lights what the map leaves out too,
   m.find(null); m.find(bar); assert.equal(m.at.asks.length, 1, 'kept');
 });
 
-test('a layer switched off or a setting that leaves them out: nothing is lit, read or faded', () => {
+test('the liquidations\' layer switched off or a setting that leaves them out: nothing is lit, read or faded', () => {
   const m = map(); m.hide('off'); m.find(pick(4, true)); assert.deepEqual([m.link.marks.length, m.link.back, m.at.asks, m.said.at(-1)!.hidden], [0, 0, [], 'off']);
 });
 
+test('with Trades off a bar lights its orders all the same, its largest once the pointer rests there: never the few the stream happened to bring', async () => {
+  const m = map(), bar = pick(4); m.bare(); m.find(bar);
+  assert.deepEqual([m.link.marks.length, m.link.back, m.at.asks, m.said.at(-1)!.hidden, m.said.at(-1)!.state], [0, 0, [], null, 'reading']);
+  m.at.now += 200; m.find(pick(3)); m.at.now += 200; m.find(bar); assert.deepEqual(m.at.asks, [], 'a pointer passing over bars asks for none');
+  m.at.now += 310; m.find(bar); m.find(bar); assert.deepEqual(m.at.asks, [false]);
+  await m.answers(Array.from({ length: 90 }, (_, i) => print({ t: 10 * H + 100 + i, usd: 110_000 + i })), false); m.find(bar);
+  assert.deepEqual([m.link.marks.length, m.link.marks[0]!.print!.usd, m.link.marks.at(-1)!.print!.usd], [FLOW_HOVER_MAX, 200_000, 110_032], 'with what the stream brought since');
+  m.at.now += 900; m.find(bar); assert.deepEqual(m.at.asks, [false], 'once');
+  m.find(null); m.at.now += 140; m.find(null); m.at.now += 200; m.find(null); assert.deepEqual([m.link.marks.length, m.link.back], [0, 0], 'and they go with the pointer');
+  // An answer that larger orders filled holds none of the bar's own: those the stream brought of it are not its largest.
+  const full = map(), small = pick(3); full.bare(); full.find(small); full.at.now += 310; full.find(small); await full.answers(Array.from({ length: 90 }, (_, i) => print({ t: 10 * H + 100 + i, usd: 110_000 + i })), false); full.find(small);
+  assert.deepEqual([full.link.marks.length, flowNote(small, full.said.at(-1)!)], [0, 'None of these are drawn on the chart: click to show them.']);
+  // A candle only a click reads says so, whatever the stream brought of it.
+  const day = { ...pick(4), from: 0, to: 24 * H }; m.find(day); m.at.now += 900; m.find(day); assert.deepEqual([m.link.marks.length, m.at.asks.length, flowNote(day, m.said.at(-1)!)], [0, 1, 'None of these are drawn on the chart: click to show them.']);
+});
+
+test('with Trades off a candle read before it had any lights what the stream brings since; one that could not be read does not', async () => {
+  for (const ok of [true, false]) {
+    const m = map(), bar = pick(3, true); m.bare(); m.hold([]); m.at.clock = 10 * H + 30 * 60_000; m.find(bar); await m.answers([], true, ok); m.find(bar); assert.equal(m.link.marks.length, 0);
+    m.hold([print({ t: 10 * H + 31 * 60_000 })]); m.bare(); m.find(bar); assert.deepEqual([m.link.marks.length, m.said.at(-1)!.of], ok ? [1, 1] : [0, null]);
+  }
+});
+
 test('the header says what is lit, or why nothing is', () => {
-  const lit = (over: Partial<FlowLit> = {}): FlowLit => ({ shown: 0, of: null, away: false, hidden: null, state: 'ready', ...over });
+  const lit = (over: Partial<FlowLit> = {}): FlowLit => ({ shown: 0, of: null, more: false, away: false, hidden: null, state: 'ready', ...over });
   assert.match(flowNote(pick(2), lit()), /under \$25K are not recorded one by one/);
   assert.match(flowNote(pick(1), lit()), /Open interest has no marks/);
-  assert.match(flowNote(pick(4), lit({ hidden: 'off' })), /^Trades is off/); assert.match(flowNote(pick(0), lit({ hidden: 'off' })), /^Liquidations is off/);
+  assert.match(flowNote(pick(0), lit({ hidden: 'off' })), /^Liquidations is off/); assert.match(flowNote(pick(0), lit({ hidden: 'settings' })), /^The Liquidations settings/);
   assert.equal(flowNote(pick(4), lit({ shown: 1 })), '1 order lit on the chart · click to keep'); assert.equal(flowNote(pick(0), lit({ shown: 3 })), '3 liquidations lit on the chart · click to keep');
   assert.equal(flowNote(pick(4), lit({ shown: FLOW_HOVER_MAX })), 'The largest 60 are lit on the chart · click to keep', 'a bar with more than are lit');
   assert.equal(flowNote(pick(4), lit({ shown: 2 }), false), '2 orders lit on the chart', 'a finger\'s tap is not a click to keep');
@@ -244,7 +291,23 @@ test('the header says what is lit, or why nothing is', () => {
 
 test('the panes are wired to what they are made of: Flow history to the trades, Market orders to the groups\' positions', () => {
   const read = (p: string): string => readFileSync(new URL(`../../../${p}`, import.meta.url), 'utf8'), main = read('src/app/main.ts'), heat = read('src/app/panes/heat-pane.ts');
-  assert.match(main, /heat\.flowPick = \(\) => sizes\.pick;/); assert.match(main, /heat\.paneBar = \(\) => \{ const bar = sizes\.pick, other = positions\?\.bar \?\? null;/);
+  // A row of the flow column pointed at goes before a bar of Flow history, held or not: the one lighter is given one pick.
+  assert.match(main, /heat\.flowPick = \(\) => column\?\.pick \?\? sizes\.pick;/); assert.match(main, /heat\.paneBar = \(\) => \{ if \(column\?\.pick\) return column\.bar \?\? positions\?\.bar \?\? null; const bar = sizes\.pick, other = positions\?\.bar \?\? null;/);
+  assert.match(main, /const row = pick\?\.row \? pick : null; sizes\.said\(row \? null : pick, lit\); if \(row\) column\?\.said\(row, lit\); \};\r?\n  heat\.onRowLit = on => \{ if \(column\) column\.rowLit = on; positions\?\.hush\(on\); \};/); assert.match(heat, /this\.#link\.find\(\{[^]{0,4000}\}\);\r?\n    this\.onRowLit\?\.\(this\.#link\.row\);/);
   assert.match(main, /sizes\.onHold = \(\) => \{ positionsPane\?\.letGo\(\); \};/); assert.match(main, /pane\.onHold = \(\) => \{ sizes\.letGo\(\); \};/);
-  assert.match(heat, /Math\.min\(this\.#back, 1 - \(1 - STEP_BACK\) \* this\.#link\.back\)/);
+  assert.match(heat, /#dimOf\(state: AppState\): number \{ return Math\.min\(this\.#back, 1 - \(1 - STEP_BACK\) \* \(this\.#linkFades\(state\) \? this\.#link\.back : 0\)\); \}/); assert.match(heat, /const back = this\.#dim = this\.#dimOf\(state\);/);
+  // From liquidations to orders with Trades off, and back, the others stop stepping back, or start: the map is drawn again for it.
+  assert.match(heat, /if \(Math\.abs\(this\.#dimOf\(state\) - this\.#dim\) > 0\.001\) this\.invalidate\(\);/);
+  // What steps back is for what is lit, not for a bar pointed at that has none, or is still being read.
+  const find = heat.indexOf('    this.#link.find({'); assert.ok(find > 0 && heat.indexOf('const lit = this.#link.of ?? bar;\n    if (lit) this.#linkForced = of(lit);') > find); assert.equal(heat.split('this.#linkForced = ').length, 2);
+  // A row: its own stretch alone, whatever was read of it, by the recording's clock; and its box keeps what it says as the window moves on.
+  assert.match(heat, /until: Math\.min\(until, pick\.to\), end: pick\.row!\.end,/); assert.match(heat, /\|\$\{pick\.to\}`, w: pw, h: ph,/); assert.match(heat, /revision: \(\) => `\$\{currentCoin\(\)\.coin\}\|\$\{this\.hub\.printsRevision\}`,\s+now: \(\) => performance\.now\(\), clock: \(\) => this\.hub\.sourceNow\(\),/);
+  assert.match(read('src/app/panes/cvd-pane.ts'), /if \(!pick\?\.row \|\| pick\.row\.key !== this\.#pointed\?\.row\?\.key\) this\.#lit = null;/);
+  assert.match(read('src/app/panes/cvd-pane.ts'), /if \(!hover\.touch && !isPhone\(\)\) \{ plain = lines; lines = \[\.\.\.lines, \{ text: t\('Point at a row below/, 'a phone\'s column lights none, so its box does not say so');
+  // Its stretch is shaded for as long as marks of the column are on the map, and where the map shows more than it: by more than the second between two drawings of the column.
+  assert.match(read('src/app/panes/cvd-pane.ts'), /slack = Math\.max\(2_000, 0\.005 \* \(t1 - t0\)\);[^\n]*\n    return at && this\.rowLit && \(at\.start > t0 \+ slack \|\| at\.end < Math\.min\(t1, pageNow\(\)\) - slack\) \? /);
+  // A bar's orders are drawn whatever the Trades button says: off, its smallest order, its side.
+  const link = heat.slice(heat.indexOf('  #paintLink('), heat.indexOf('  #paintPaneBar('));
+  assert.match(heat, /#linkFades\(state: AppState\): boolean \{ return this\.#linkForced \|\| state\.show\.bubbles; \}/); assert.match(link, /if \(!of\(pick\)\) return null;/);
+  assert.match(link, /allows: \(_, item\) => shown\(item\.id\) && \(isPrint\(item\) \|\| !liquidationHidden\(item, l\)\),/); assert.doesNotMatch(link, /show\.bubbles|bubbleHidden|s\.minUsd|s\.side/);
 });

@@ -107,7 +107,8 @@ export class LivesSource {
   /** Ask for what the view [t0, t1) needs and is not held, with every drawing of the map: only what is due. */
   want(t0: number, t1: number): void {
     const now = this.reads.now(), pass = this.reads.pass(), urls = this.reads.urls(), wide = t1 - t0 > LIVES_DAYS * DAY_MS;
-    if (wide !== this.#wide) { this.#wide = wide; this.#version++; }
+    // This drawing reads it at once; the panel beside the map is told after it, never in the middle of a drawing.
+    if (wide !== this.#wide) { this.#wide = wide; this.#version++; queueMicrotask(() => { for (const listener of this.#listeners) listener(); }); }
     if (pass === null || !urls || wide || !this.reads.offered) return;
     const listed = this.#index(urls, pass, now);
     if (!listed || (!listed.lives.length && !listed.today)) return;

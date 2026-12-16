@@ -54,7 +54,7 @@ function membership(member: AiMember, reposition: () => void): HTMLElement {
     }
     root.append(
       switchRow(t('Let my AI use my membership'), ent >= DOWNLOADS_ENT ? t('It can then read everything in Plus and download the data files to this computer.') : t('It can then read the history of the liquidation levels, the trader groups, the +PnL positions and older trades.'), on, value => { void member.set(value); }),
-      note(on && member.failed ? t('No answer from the recorder yet. If this stays, update it and start it again.') : t('Your login stays in this browser. Your AI\'s access ends at most a day after this page was last open.')));
+      note(on && member.older ? t('Your recorder is too old for this. Update it and start it again: Run locally has the steps.') : on && member.failed ? t('No answer from the recorder yet. If this stays, update it and start it again.') : t('Your login stays in this browser. Your AI\'s access ends at most a day after this page was last open.')));
   };
   draw();
   const stop = member.onChange(() => { if (!root.isConnected) { stop(); return; } const was = root.contains(document.activeElement); draw(); if (was) root.querySelector('input')?.focus(); reposition(); });

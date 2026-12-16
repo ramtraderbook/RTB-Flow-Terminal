@@ -11,3 +11,7 @@ test('a dropdown\'s list over its own panel is solid, as one over a bar is; what
   assert.deepEqual(solidOf([bar, panel, at('panel', 900, 100, 200, 96)]), [false, false, false], 'a menu beside the panel');
   assert.deepEqual(solidOf([bar, panel, at('panel', 515, 800, 350, 96)]), [false, false, false], 'one that only touches its edge');
 });
+
+test('a sheet over the Liq ladder that fills the phone is solid: no bar is drawn there, and the ladder\'s own words lie under it', () => {
+  assert.deepEqual(solidOf([at('panel', 0, 100, 390, 744)]), [false]); assert.deepEqual(solidOf([at('panel', 0, 100, 390, 744)], true), [true]);
+});

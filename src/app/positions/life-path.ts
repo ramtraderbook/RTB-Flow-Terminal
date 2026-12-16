@@ -135,7 +135,7 @@ export function paintLifeRun(ctx: CanvasRenderingContext2D, at: Ringed, run: Lif
   const dots = run.adds.filter(i => k > 0 && i < reached && Math.hypot(run.px[i]![0] - at.x, run.px[i]![1] - at.y) >= at.r + 6); // one moments after it opened is inside the circle itself
   for (const i of dots) { ctx.beginPath(); ctx.arc(run.px[i]![0], run.px[i]![1], 3.5, 0, Math.PI * 2); ctx.strokeStyle = p.bg; ctx.lineWidth = 2.5; ctx.globalAlpha = 0.85; ctx.stroke(); ctx.globalAlpha = 1; ctx.fillStyle = ink; ctx.fill(); }
   ctx.font = '600 11px ui-sans-serif, system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  for (const { x, y } of addWords(run.px, dots, at, ctx.measureText(added).width, pw, ph, bubbles)) {
+  if (added) for (const { x, y } of addWords(run.px, dots, at, ctx.measureText(added).width, pw, ph, bubbles)) {
     ctx.strokeStyle = p.bg; ctx.lineWidth = 3.5; ctx.globalAlpha = 0.9; ctx.strokeText(added, x, y);
     ctx.globalAlpha = 1; ctx.fillStyle = p.text; ctx.fillText(added, x, y);
   }

@@ -2,6 +2,7 @@ import { price as fmtPrice } from './format.ts';
 import { t } from './i18n.ts';
 import { scaledUsd } from './coin.ts';
 import { SIZE_MAX_USD } from './sizes.ts';
+import { PRINTS_PER_ANSWER, type PrintsOnly } from '../shared/prints.ts';
 
 /**
  * One large market order as the server sends it: [time ms, instrument id, side, price, USD notional], and for an order of several fills
@@ -28,25 +29,70 @@ export function fromWire(row: unknown): Print | null {
 /** What one order is known by, in the page's book and in a reading of the recording alike. */
 export const printKey = (p: Print): string => `${p.t}|${p.id}|${p.price}|${p.usd}`;
 
+/** Answers whose length does not tell what they lack (`wholeOnlyFrom`). */
+const holds = new WeakMap<readonly Print[], number>();
+/** Says that an answer holds every order of its stretch from `usd` up alone: the older history's files hold the largest of each hour. */
+export function wholeOnlyFrom(rows: Print[], usd: number): Print[] { holds.set(rows, usd); return rows; }
+/** The size from which an answer to a question from `minUsd` holds every order of its stretch: one as long as an answer can be is its largest alone. */
+export function wholeFrom(rows: readonly Print[], minUsd: number): number {
+  let least = Infinity;
+  if (rows.length < PRINTS_PER_ANSWER) least = minUsd; else for (const r of rows) if (r.usd < least) least = r.usd;
+  return Math.max(least, holds.get(rows) ?? 0);
+}
+
+/**
+ * Some of a stretch's orders, those of `PrintsOnly`: every one there is of them from `floor` dollars up and none smaller. `final`: asking for a
+ * part of the stretch would bring no more of them, but for a shorter one where it is `wide`: some of it came from files that hold less of each
+ * hour the longer the stretch is.
+ */
+export interface PrintsOf { prints: Print[]; floor: number; final: boolean; wide?: boolean;
+  /** The answer it was picked out of, where that was everyone's orders: every one of the stretch from `floor` up, so what another row would get. */
+  everyone?: readonly Print[] }
+/** The same from a source that was asked for those alone: one as long as an answer can be may lack others as large as its smallest. */
+export function printsOfOnly(prints: Print[], minUsd: number): PrintsOf {
+  const floor = wholeFrom(prints, minUsd);
+  return { prints, floor: prints.length >= PRINTS_PER_ANSWER && floor === minUsd ? floor + 0.01 : floor, final: true };
+}
+/**
+ * The same out of an answer about everyone's orders of every size: what a source from before `printsOf` gives. Cut at its largest, it holds all
+ * of them from its smallest order up, which can be none: larger ones, or other markets', took the places.
+ */
+export function printsOfAll(rows: Print[], minUsd: number, only: PrintsOnly): PrintsOf {
+  const floor = wholeFrom(rows, minUsd), ids = new Set(only.ids);
+  return { prints: rows.filter(p => p.usd >= floor && p.usd < only.max && ids.has(p.id)), floor, final: rows.length < PRINTS_PER_ANSWER ? floor <= minUsd : floor < minUsd, everyone: rows }; // one cut may lack others as large as its smallest
+}
+
 /**
  * Marks held for drawing (large trades, liquidations), oldest first, without duplicates (a window fetched from history and the live stream overlap).
  * Bounded: past `max` the oldest are dropped, except those in the window of history that was last asked for (`keep`): it is what is being
  * looked at, and a window that was fetched only to be trimmed away at once would be marked as covered and never fetched again. When that
- * window alone holds more, its smallest go (the map draws the largest in view).
+ * window alone holds more, its smallest go (the map draws the largest in view), those of the last minutes last (`NEWEST_MS`).
  */
+/** What was read of a row of the flow column, or of a bar, goes on from the newest orders for a few minutes, whatever their size. */
+const NEWEST_MS = 10 * 60_000;
 export class TimeBook<T extends { t: number; usd: number }> {
   items: T[] = [];
   #keys = new Set<string>();
   #keep: { from: number; to: number } | null = null;
   /** Bumped whenever the contents change, so a painter can tell its cache is stale. */
   version = 0;
-  constructor(private keyOf: (item: T) => string, private max = 20_000) {}
+  /** The size from which the kept window still holds every one it was given: 0 until it had to let its smallest go. */
+  whole = 0;
+  /** The keys of those that are the second or a later one of their kind (`twins`). */
+  #twins = new WeakMap<T, string>();
+  /** `twins`: items alike in one batch are so many, not one sent so often (`PrintBook`). */
+  constructor(private keyOf: (item: T) => string, private max = 20_000, private twins = false) {}
 
   /** Add items; returns the ones that were new. `keep` is the window of history these were fetched for. */
   add(items: Iterable<T>, keep?: { from: number; to: number }): T[] {
-    if (keep) this.#keep = keep;
-    const fresh: T[] = [];
-    for (const p of items) { const key = this.keyOf(p); if (this.#keys.has(key)) continue; this.#keys.add(key); fresh.push(p); }
+    if (keep) { this.#keep = keep; this.whole = 0; }
+    const fresh: T[] = [], alike = this.twins ? new Map<string, number>() : null;
+    for (const p of items) {
+      let key = this.keyOf(p);
+      if (alike) { const n = (alike.get(key) ?? 0) + 1; alike.set(key, n); if (n > 1) key = `${key}|${n}`; }
+      if (this.#keys.has(key)) continue;
+      this.#keys.add(key); fresh.push(p); if (alike && alike.get(this.keyOf(p))! > 1) this.#twins.set(p, key);
+    }
     if (!fresh.length) return fresh;
     const last = this.items[this.items.length - 1];
     fresh.sort((a, b) => a.t - b.t);
@@ -57,30 +103,34 @@ export class TimeBook<T extends { t: number; usd: number }> {
   }
 
   /** Drop every held item (e.g. when a membership is revoked so archive-derived events do not linger). */
-  clear(): void { if (!this.items.length && !this.#keys.size) return; this.items = []; this.#keys.clear(); this.#keep = null; this.version++; }
+  clear(): void { if (!this.items.length && !this.#keys.size) return; this.items = []; this.#keys.clear(); this.#keep = null; this.whole = 0; this.version++; }
 
   /** Drop what is over `max`: the oldest outside the kept window first, then the smallest inside it (only when the window alone is more than the book holds). */
   #trim(): void {
     const over = this.items.length - this.max, keep = this.#keep, gone = new Set<T>();
     for (const p of this.items) { if (gone.size >= over) break; if (!keep || p.t < keep.from || p.t >= keep.to) gone.add(p); }
-    if (gone.size < over) for (const p of [...this.items].filter(p => !gone.has(p)).sort((a, b) => a.usd - b.usd || a.t - b.t)) { if (gone.size >= over) break; gone.add(p); }
+    const since = this.items[this.items.length - 1]!.t - NEWEST_MS, newest = (p: T): number => p.t >= since ? 1 : 0;
+    if (gone.size < over) for (const p of [...this.items].filter(p => !gone.has(p)).sort((a, b) => newest(a) - newest(b) || a.usd - b.usd || a.t - b.t)) { if (gone.size >= over) break; gone.add(p); this.whole = Math.max(this.whole, p.usd + 0.01); }
     this.items = this.items.filter(p => !gone.has(p));
-    for (const p of gone) this.#keys.delete(this.keyOf(p));
+    for (const p of gone) this.#keys.delete(this.#twins.get(p) ?? this.keyOf(p));
   }
 }
 
-/** Large trades held for drawing. */
-export class PrintBook extends TimeBook<Print> { constructor(max = 20_000) { super(printKey, max); } }
+/**
+ * Large trades held for drawing. Orders can be the same to the millisecond, the price and the cent: 1,594 of 661,535 in 60 hours of BTC, most of
+ * them Hyperliquid's (2026-12-15). The recording counts each, so the book does; those alike come in one batch, an answer's or the stream's.
+ */
+export class PrintBook extends TimeBook<Print> { constructor(max = 20_000) { super(printKey, max, true); } }
 
 /** How many questions one bar may ask for its orders (`readWhole`): a day of BTC is some twenty answers' worth, and only its largest are drawn. */
 const WHOLE_ASKS = 12;
 /**
  * Every order of [from, to) from `minUsd`. An answer holds the largest few thousand of its stretch, every exchange's together, and says from which
  * size it is complete (`floor`): one cut above `minUsd` is asked again in halves, the longest stretch first, `WHOLE_ASKS` questions at most.
- * `whole`: nothing was left out; else the largest of some stretch are all there is of it.
+ * `whole`: nothing was left out; else the largest of some stretch are all there is of it, and every one of them all is there from `floor` up alone.
  */
-export async function readWhole(ask: (from: number, to: number) => Promise<{ prints: Print[]; floor: number }>, from: number, to: number, minUsd: number): Promise<{ prints: Print[]; whole: boolean }> {
-  const part = async (a: number, b: number): Promise<{ a: number; b: number; prints: Print[]; cut: boolean }> => { const r = await ask(a, b); return { a, b, prints: r.prints, cut: r.floor > minUsd }; };
+export async function readWhole(ask: (from: number, to: number) => Promise<{ prints: Print[]; floor: number }>, from: number, to: number, minUsd: number): Promise<{ prints: Print[]; whole: boolean; floor: number }> {
+  const part = async (a: number, b: number): Promise<{ a: number; b: number; prints: Print[]; floor: number; cut: boolean }> => { const r = await ask(a, b); return { a, b, prints: r.prints, floor: r.floor, cut: r.floor > minUsd }; };
   const parts = [await part(from, to)];
   for (let asks = 1; asks + 2 <= WHOLE_ASKS; asks += 2) {
     const cut = parts.filter(p => p.cut && p.b - p.a >= 120_000).sort((p, q) => (q.b - q.a) - (p.b - p.a))[0];
@@ -88,7 +138,7 @@ export async function readWhole(ask: (from: number, to: number) => Promise<{ pri
     const mid = cut.a + Math.ceil((cut.b - cut.a) / 120_000) * 60_000;
     parts.splice(parts.indexOf(cut), 1, ...await Promise.all([part(cut.a, mid), part(mid, cut.b)]));
   }
-  return { prints: parts.sort((p, q) => p.a - q.a).flatMap(p => p.prints), whole: parts.every(p => !p.cut) };
+  return { prints: parts.sort((p, q) => p.a - q.a).flatMap(p => p.prints), whole: parts.every(p => !p.cut), floor: Math.max(minUsd, ...parts.map(p => p.floor)) };
 }
 
 /** `items` with those of `more` they lack in [from, to), in time order: the orders of one stretch read again for its smaller ones. */

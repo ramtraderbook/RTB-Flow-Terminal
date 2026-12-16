@@ -111,7 +111,7 @@ export class GestureRecognizer {
     switch (this.#mode) {
       case 'pending':
         if (dist(p, finger.start) <= this.#o.slop) return;
-        this.#clearTimer(); this.#mode = 'panning';
+        this.#clearTimer(); this.#mode = 'panning'; this.#lastTap = null;
         this.h.panStart?.(finger.start);
         this.#pan(p, t, finger.start);
         return;

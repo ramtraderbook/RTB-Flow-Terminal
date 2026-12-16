@@ -3,6 +3,7 @@ import { STRIDE, type TapeRing } from '../tape/ring.ts';
 import { chromeFor, rgb, type Palette } from '../theme.ts';
 import { scaledUsd } from '../coin.ts';
 import { CELL, ENERGY_MAX, WAVE_GLSL, WAVE_STRENGTH_DEFAULT, WaveField, pulseFor, roomGain, roomOf, strengthGain, type WaveRegion } from './waves.ts';
+import { RIM_PX, rimPieces, rimStarts, type Box, type RimLight } from './liq-rim.ts';
 import { PRESS, PUSH_WIDTH, WAKE_BREAK_MS, WAKE_WIDTH, pushAmp, wakeAmp } from './touch.ts';
 import { built, startProgram, uniforms, type Building } from '../gl-build.ts';
 import { liveCanvas } from '../live-canvas.ts';
@@ -29,6 +30,9 @@ import { isCoarse, isPhone } from '../device.ts';
  * orders go to the field as orders (`WaveField.order`), which gathers them and holds a busy market back; how strongly its waves are drawn
  * is the person's Strength (`setStrength`, the Waves panel).
  *
+ * On a phone's Liq tab the border of the liquidation ladder is glass too, lit by liquidations alone (glass/liq-rim.ts, `rim`): no order's
+ * light and no wave reaches it, and none of its light leaves it.
+ *
  * It draws when something changes (a spark, a wave, a panel opening or moving, a resize), at most 60 times a second while waves run and
  * 30 while sparks glow, and not at all while the page is hidden. Reduced motion keeps the glass and leaves the light out.
  */
@@ -37,6 +41,8 @@ import { isCoarse, isPhone } from '../device.ts';
 export type SpotOf = (price: number, t: number) => { x: number; y: number } | null;
 
 const MAX_SPARKS = 32, MAX_RECTS = 24, LIFE_MS = 2600, FRAME_MS = 33, WAVE_FRAME_MS = 16;
+/** The ladder's border: the most lights kept, and how long one stands where motion is to be reduced (ms). */
+const MAX_RIM = 14, STILL_MS = 1_200;
 /** The least time between two rings the Strength slider sends while it is moved (ms). */
 const PREVIEW_MS = 1_000;
 /**
@@ -62,10 +68,13 @@ interface Surface { x: number; y: number; w: number; h: number; kind: 'bar' | 'p
 /**
  * Which pieces are solid: a panel or menu over a bar, whose controls sit above the glass's canvas and would show through it, and one over another
  * panel, whose text would (a dropdown's list over its own panel; Karl, 2026-12-15). The pieces come in the order they are laid on the page.
+ * `full`: the Liq ladder fills a phone's screen, a layer of its own above the bars, and whatever opens lies over that.
  */
-export function solidOf(pieces: readonly Pick<Surface, 'x' | 'y' | 'w' | 'h' | 'kind'>[]): boolean[] {
-  return pieces.map((r, i) => r.kind === 'panel' && pieces.some((b, j) => (b.kind === 'bar' || j < i) && r.x < b.x + b.w && r.x + r.w > b.x && r.y < b.y + b.h && r.y + r.h > b.y));
+export function solidOf(pieces: readonly Pick<Surface, 'x' | 'y' | 'w' | 'h' | 'kind'>[], full = false): boolean[] {
+  return pieces.map((r, i) => r.kind === 'panel' && (full || pieces.some((b, j) => (b.kind === 'bar' || j < i) && r.x < b.x + b.w && r.x + r.w > b.x && r.y < b.y + b.h && r.y + r.h > b.y)));
 }
+/** The Liq ladder fills the phone's screen (phone-full.ts). */
+const ladderFull = (): boolean => document.documentElement.dataset.full !== undefined;
 
 const VERT = `#version 300 es
 void main() { vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2)); gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0); }`;
@@ -73,7 +82,7 @@ void main() { vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2
 const FRAG = `#version 300 es
 precision highp float; precision highp int;
 uniform vec4 rect; uniform vec2 size; uniform float dpr, now, cap, touchCap; uniform vec3 tint; uniform bool dark;
-uniform int n; uniform vec4 spark[${MAX_SPARKS}]; uniform vec4 sparkC[${MAX_SPARKS}]; uniform vec3 buyC, sellC, touchC;
+uniform int n; uniform vec4 spark[${MAX_SPARKS}]; uniform vec4 sparkC[${MAX_SPARKS}]; uniform vec3 buyC, sellC, touchC; uniform int border;
 ${WAVE_GLSL}
 out vec4 color;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
@@ -85,13 +94,22 @@ void main() {
   float bevel = min(7.0, 0.45 * min(rect.z, rect.w)), s = 1.0 - smoothstep(0.0, bevel, e);
   // Near a rim the glass bends the light: what lights a pixel there comes from further along the surface.
   vec2 q = p - nrm * s * s * bevel * 3.0;
-  vec3 glow = vec3(0.0), ring = vec3(0.0);
+  vec3 glow = vec3(0.0), ring = vec3(0.0), ink = vec3(0.0); float lit = 0.0;
   for (int i = 0; i < ${MAX_SPARKS}; i++) {
     if (i >= n) break;
     vec4 k = spark[i]; float age = now - k.z;
     if (age < 0.0 || age > ${LIFE_MS}.0) continue;
     vec3 c = sparkC[i].rgb; bool ghost = sparkC[i].a > 0.5;
     float env = (age < 70.0 ? age / 70.0 : exp(-(age - 70.0) / 800.0)) * k.w, d = length(q - k.xy);
+    // The ladder's border (glass/liq-rim.ts) is a hair of glass with nothing on it: its light is the side's own colour on a light page too, where
+    // light added to a pale glass would not show, and what runs out along it draws a tail, never split into colours: the edge of the split had the
+    // other side's. Motion reduced (2), it stands where it is and is gone.
+    if (border > 0) {
+      float reach = border == 2 ? 60.0 : 24.0 + age * 0.06, at = length(p - k.xy), run = age * 0.34;
+      float a = (border == 2 ? k.w : env) * 1.5 * exp(-at * at / (2.0 * reach * reach)), behind = run - at;
+      if (border == 1) a += (behind < 0.0 ? exp(-behind * behind / 18.0) : exp(-behind / 55.0)) * exp(-age / 900.0) * k.w;
+      lit += a; ink += a * c; continue;
+    }
     // The light gathered where the order is nearest, spreading as it fades.
     float spread = 18.0 + age * 0.06;
     if (!ghost) glow += c * env * 2.2 * exp(-d * d / (2.0 * spread * spread));
@@ -120,7 +138,8 @@ void main() {
   float hi = (1.0 - smoothstep(0.0, 1.6, dt)) * (dark ? 0.16 : 0.6) + (1.0 - smoothstep(0.0, 1.6, dl)) * (dark ? 0.07 : 0.35);
   float lo = (1.0 - smoothstep(0.0, 1.6, db)) * (dark ? 0.45 : 0.14) + (1.0 - smoothstep(0.0, 1.6, dr)) * (dark ? 0.25 : 0.08);
   vec3 rgb = mix(base, vec3(1.0), clamp(hi, 0.0, 1.0) * 0.5) * (1.0 - clamp(lo, 0.0, 1.0) * 0.5);
-  if (dark) rgb += L;
+  if (border > 0) rgb = mix(rgb, mix(ink / max(lit, 1e-3), vec3(1.0), dark ? 0.2 : 0.0), 1.0 - exp(-lit * 1.6));
+  else if (dark) rgb += L;
   else { float a = clamp(max(L.r, max(L.g, L.b)), 0.0, 0.85); rgb = rgb * (1.0 - a * 0.55) + L * 0.55; }
   color = vec4(clamp(rgb, 0.0, 1.0), 1.0);
 }`;
@@ -163,9 +182,15 @@ export class UiGlass {
   /** How much room the waves have (glass/waves.ts ROOM_AREA): 1 but on a touch screen in a phone's arrangement, whose waves are calmer. */
   #room = 1;
   #on = false; #frame = 0; #last = 0; #poll = 0; #key = '';
-  /** The clock the shader's times are counted from, moved up whenever the glass is dark again (a float holds a short time exactly). */
+  /** The clock the shader's times are counted from: the frame's own time, since all of them are sent with each (a float holds a short time exactly). */
   #base = 0;
+  /** A piece stands elsewhere than it was drawn (`moved`): the next frame draws it. */
+  #moved = false;
   #sparks: Spark[] = [];
+  /** The lights on the ladder's border, when each came, and whether Waves was just switched on (its answer waits until the glass can draw). */
+  #rim: (RimLight & { at: number })[] = []; #greet = false;
+  /** Where the ladder and its border are (window CSS px), or null while the Liq tab does not show one. */
+  rimBox: () => Box | null = () => null;
   #surfaces: Surface[] = [];
   #seen = 0;
   #palette: Palette | null = null;
@@ -247,6 +272,19 @@ export class UiGlass {
     this.schedule();
   }
 
+  /** Liquidations came in: the ladder's border is lit (glass/liq-rim.ts). With reduced motion the light stands a moment and nothing runs. */
+  rim(lights: readonly RimLight[]): void {
+    if (!this.showing || document.hidden) return;
+    const at = performance.now();
+    for (const light of lights) this.#rim.push({ ...light, at });
+    if (this.#rim.length > MAX_RIM) this.#rim.splice(0, this.#rim.length - MAX_RIM);
+    this.schedule();
+  }
+
+  /** Waves was switched on while the ladder shows: its border answers once, so the key is seen to do something in a quiet minute. In the text's colour: the accent
+   *  is the buy colour in three themes and next to the sell colour in the one a page opens in, and this says nothing of either side. */
+  greetRim(): void { this.#greet = true; this.schedule(); }
+
   /**
    * How strongly the waves are drawn: the person's Strength, 0 to 100 (store `waveStrength`). Moved while the glass shows, it sends a ring
    * from the middle of the screen, a large order's (at most one every PREVIEW_MS), so the slider shows what it does on a quiet market too.
@@ -311,7 +349,7 @@ export class UiGlass {
       this.#letGo();
       window.clearInterval(this.#poll);
       if (this.#frame) cancelAnimationFrame(this.#frame); this.#frame = 0;
-      this.#sparks = [];
+      this.#sparks = []; this.#rim = []; this.#greet = false;
       // What waited to start must not fire at old places when the glass comes back, nor what the field reckoned it held hold back new waves.
       this.#field?.reset();
     }
@@ -357,19 +395,27 @@ export class UiGlass {
     if (this.#sparks.length > MAX_SPARKS) this.#sparks.splice(0, this.#sparks.length - MAX_SPARKS);
   }
 
+  /**
+   * The ladder's border stands elsewhere now (its tab opened, the phone turned, the whole screen taken or given back, a line more under its
+   * buttons): drawn on the very next frame, whatever the light's own pace, or the old one lies across the chart until then.
+   */
+  moved(): void { this.#moved = true; this.schedule(); }
+
   /** Draw on the next frame (at most one a frame, and at most 30 a second while light is in the glass). */
   schedule(): void {
     if (!this.#on || this.#frame || document.hidden) return;
     this.#frame = requestAnimationFrame(t => {
       this.#frame = 0;
       const pace = this.#field?.alive(t) ? WAVE_FRAME_MS : FRAME_MS;
-      if (t - this.#last < pace - 4 && this.#alive(t)) { this.schedule(); return; }
-      this.#last = t; this.#draw(t);
+      if (!this.#moved && t - this.#last < pace - 4 && this.#alive(t)) { this.schedule(); return; }
+      this.#last = t; this.#moved = false; this.#draw(t);
       if (this.#alive(t)) this.schedule();
     });
   }
 
-  #alive(now: number): boolean { return this.#sparks.some(s => now - s.at < LIFE_MS) || (this.#field?.alive(now) ?? false); }
+  #rimLife(): number { return this.#reduced?.matches ? STILL_MS : LIFE_MS; }
+
+  #alive(now: number): boolean { return this.#rim.some(l => now - l.at < this.#rimLife()) || this.#sparks.some(s => now - s.at < LIFE_MS) || (this.#field?.alive(now) ?? false); }
 
   /**
    * What the hand did since the last frame (glass/touch.ts): the pointer's way over the glass as a wake the field spreads over its substeps,
@@ -427,7 +473,7 @@ export class UiGlass {
     try { if (this.#field && !this.#field.built()) return false; }
     catch (error) { this.#field = null; console.info('Glass: this card cannot run the waves, so the glass takes the sparks\' light.', error); }
     const [prog, over] = building;
-    for (const [name, at] of uniforms(gl, prog.program, ['rect', 'size', 'dpr', 'now', 'cap', 'touchCap', 'tint', 'dark', 'n', 'spark', 'sparkC', 'buyC', 'sellC', 'touchC', 'waves', 'wavesPrev', 'waveCells', 'waveCssH', 'waveGain', 'hasWaves'])) this.#loc.set(name, at);
+    for (const [name, at] of uniforms(gl, prog.program, ['rect', 'size', 'dpr', 'now', 'cap', 'touchCap', 'tint', 'dark', 'n', 'spark', 'sparkC', 'buyC', 'sellC', 'touchC', 'waves', 'wavesPrev', 'waveCells', 'waveCssH', 'waveGain', 'hasWaves', 'border'])) this.#loc.set(name, at);
     for (const [name, at] of uniforms(gl, over.program, ['size', 'dpr', 'dark', 'buyC', 'sellC', 'touchC', 'waves', 'wavesPrev', 'waveCells', 'waveCssH', 'waveGain', 'hasWaves'])) this.#overLoc.set(name, at);
     this.#prog = prog.program; this.#over = over.program; this.#building = null;
     if (this.#on) document.documentElement.dataset.material = 'glass';
@@ -447,7 +493,9 @@ export class UiGlass {
   /** Where each piece of glass is now (window CSS px); hidden ones and empty ones are left out. */
   #measure(): Surface[] {
     const out: Surface[] = [];
-    for (const [selector, kind, medium] of SURFACES) for (const node of document.querySelectorAll<HTMLElement>(selector)) {
+    // The bars are laid out under a ladder that fills the screen, out of sight.
+    const full = ladderFull();
+    for (const [selector, kind, medium] of SURFACES) if (!full || kind === 'panel') for (const node of document.querySelectorAll<HTMLElement>(selector)) {
       if (out.length >= MAX_RECTS) break;
       const r = node.getBoundingClientRect();
       if (r.width >= 1 && r.height >= 1) out.push({ x: r.left, y: r.top, w: r.width, h: r.height, kind, medium, node });
@@ -456,11 +504,37 @@ export class UiGlass {
   }
 
   #solid(surfaces: readonly Surface[]): void {
-    const solid = solidOf(surfaces);
+    const solid = solidOf(surfaces, ladderFull());
     surfaces.forEach((r, i) => { if (r.kind === 'panel' && r.node.classList.contains('glass-over') !== solid[i]) r.node.classList.toggle('glass-over', solid[i]); });
   }
 
-  #layoutKey(): string { return this.#measure().map(r => `${Math.round(r.x)},${Math.round(r.y)},${Math.round(r.w)},${Math.round(r.h)}`).join(';'); }
+  #keyOf(pieces: readonly Box[]): string { return pieces.map(r => `${Math.round(r.x)},${Math.round(r.y)},${Math.round(r.w)},${Math.round(r.h)}`).join(';'); }
+  #layoutKey(box: Box | null = this.rimBox()): string { return `${this.#keyOf(this.#measure())}|${box ? this.#keyOf([box]) : ''}`; }
+
+  /**
+   * The ladder's border, under any panel over it: the same glass and the same light as the rest, in four thin pieces that are lit by liquidations
+   * alone. In the colours of the ladder's own levels: longs liquidated the falling one, shorts the rising one.
+   */
+  #drawRim(gl: WebGL2RenderingContext, p: Palette, box: Box, now: number): void {
+    const u = (n: string): WebGLUniformLocation | null => this.#loc.get(n) ?? null, dpr = this.#dpr(), H = this.canvas.height;
+    const ink = { long: rgb(p.candleDown), short: rgb(p.candleUp) }, neutral = rgb(p.text);
+    gl.uniform1i(u('hasWaves'), 0); gl.uniform1i(u('border'), this.#reduced?.matches ? 2 : 1);
+    gl.uniform3fv(u('tint'), rgb(chromeFor(p).face));
+    const starts = this.#rim.map(l => ({ l, at: rimStarts(box, RIM_PX, l.v) }));
+    gl.enable(gl.SCISSOR_TEST);
+    rimPieces(box, RIM_PX, dpr).forEach((r, k) => {
+      const sp = new Float32Array(MAX_SPARKS * 4), sc = new Float32Array(MAX_SPARKS * 4);
+      let n = 0;
+      for (const { l, at } of starts) for (const s of at[k]!) { sp.set([s.x, s.y, l.at - this.#base, l.strength], n * 4); sc.set([...(l.side ? ink[l.side] : neutral), 0], n * 4); n++; }
+      gl.uniform1i(u('n'), n); gl.uniform4fv(u('spark'), sp); gl.uniform4fv(u('sparkC'), sc);
+      const x0 = Math.round(r.x * dpr), x1 = Math.round((r.x + r.w) * dpr), y0 = Math.round(r.y * dpr), y1 = Math.round((r.y + r.h) * dpr);
+      if (x1 <= x0 || y1 <= y0) return;
+      gl.scissor(x0, H - y1, x1 - x0, y1 - y0);
+      gl.uniform4f(u('rect'), r.x, r.y, r.w, r.h);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    });
+    gl.disable(gl.SCISSOR_TEST); gl.uniform1i(u('border'), 0);
+  }
 
   #draw(now: number): void {
     const gl = this.#gl, p = this.#palette; if (!gl || !p) return;
@@ -468,16 +542,19 @@ export class UiGlass {
     const prog = this.#prog!;
     this.#size();
     this.#surfaces = this.#measure();
-    this.#key = this.#surfaces.map(r => `${Math.round(r.x)},${Math.round(r.y)},${Math.round(r.w)},${Math.round(r.h)}`).join(';');
+    const pieces = this.#keyOf(this.#surfaces), box = this.rimBox();
+    this.#key = `${pieces}|${box ? this.#keyOf([box]) : ''}`;
     this.#solid(this.#surfaces);
     this.#sparks = this.#sparks.filter(s => now - s.at < LIFE_MS);
-    if (!this.#sparks.length) this.#base = now;
+    if (this.#greet) { this.#greet = false; if (box) this.#rim.push({ v: 0.5, side: null, strength: 0.8, at: now }); }
+    this.#rim = box ? this.#rim.filter(l => now - l.at < this.#rimLife()) : [];
+    this.#base = now;
     // The waves: their medium drawn again when the chrome moved, then stepped to now.
     const field = this.#field;
     if (field) this.#layHand(field, now);
     const waving = field?.alive(now) ?? false;
     if (field) {
-      if (this.#key !== this.#mediumKey) { field.setMedium(this.#surfaces.map((r): WaveRegion => ({ x: r.x, y: r.y, w: r.w, h: r.h, kind: r.medium }))); this.#mediumKey = this.#key; }
+      if (pieces !== this.#mediumKey) { field.setMedium(this.#surfaces.map((r): WaveRegion => ({ x: r.x, y: r.y, w: r.w, h: r.h, kind: r.medium }))); this.#mediumKey = pieces; }
       field.step(now);
     }
     const W = this.canvas.width, H = this.canvas.height, dpr = this.#dpr(), u = (n: string): WebGLUniformLocation | null => this.#loc.get(n) ?? null;
@@ -492,23 +569,31 @@ export class UiGlass {
       gl.uniform3fv(loc.get('buyC') ?? null, buyC); gl.uniform3fv(loc.get('sellC') ?? null, sellC); gl.uniform3fv(loc.get('touchC') ?? null, touchC);
     };
     // The open screen first, the whole of it, while waves run; the glass is drawn over it where the chrome is.
-    if (waving && this.#over) {
+    if (waving && this.#over && !ladderFull()) {
       const o = this.#overLoc;
       gl.useProgram(this.#over);
       gl.uniform2f(o.get('size') ?? null, W, H); gl.uniform1f(o.get('dpr') ?? null, dpr); gl.uniform1i(o.get('dark') ?? null, p.dark ? 1 : 0);
       bindWaves(o);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     }
+    // Never over the levels on the Liq tab (Karl: light there would read as one of them): a wave passes behind the ladder.
+    if (box && waving) {
+      const x0 = Math.floor(box.x * dpr), y1 = Math.ceil((box.y + box.h) * dpr);
+      gl.enable(gl.SCISSOR_TEST); gl.scissor(x0, H - y1, Math.ceil((box.x + box.w) * dpr) - x0, y1 - Math.floor(box.y * dpr));
+      gl.clear(gl.COLOR_BUFFER_BIT); gl.disable(gl.SCISSOR_TEST);
+    }
     gl.useProgram(prog);
-    bindWaves(this.#loc);
     gl.uniform2f(u('size'), W, H); gl.uniform1f(u('dpr'), dpr); gl.uniform1f(u('now'), now - this.#base); gl.uniform1i(u('dark'), p.dark ? 1 : 0);
+    if (box) this.#drawRim(gl, p, box, now);
+    bindWaves(this.#loc);
     gl.uniform1f(u('cap'), p.dark ? 0.12 : 0.1); gl.uniform1f(u('touchCap'), p.dark ? 0.42 : 0.3);
     const sp = new Float32Array(MAX_SPARKS * 4), sc = new Float32Array(MAX_SPARKS * 4);
     this.#sparks.forEach((s, i) => { sp.set([s.x, s.y, s.at - this.#base, s.s], i * 4); sc.set([s.c[0], s.c[1], s.c[2], s.ghost ? 1 : 0], i * 4); });
     gl.uniform1i(u('n'), this.#sparks.length); gl.uniform4fv(u('spark'), sp); gl.uniform4fv(u('sparkC'), sc);
     const face = rgb(chromeFor(p).face), panel = rgb(p.panel);
     gl.enable(gl.SCISSOR_TEST);
-    for (const r of this.#surfaces) {
+    // Over a ladder that fills the screen a panel is solid: its glass would only show beside it while it slides in or grows shorter.
+    for (const r of ladderFull() ? [] : this.#surfaces) {
       const x0 = Math.max(0, Math.floor(r.x * dpr)), x1 = Math.min(W, Math.ceil((r.x + r.w) * dpr)), y0 = Math.max(0, Math.floor(r.y * dpr)), y1 = Math.min(H, Math.ceil((r.y + r.h) * dpr));
       if (x1 <= x0 || y1 <= y0) continue;
       gl.scissor(x0, H - y1, x1 - x0, y1 - y0);

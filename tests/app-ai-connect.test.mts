@@ -1,4 +1,4 @@
-import test from 'node:test';
+import test, { type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -118,14 +118,16 @@ test('the guide has the section the panel links to, and says what the feature is
 // ---- The membership for the person's AI ------------------------------------------------------------------------------------------------
 
 function aiMember(start: { pass: string | null; state?: PlusState; on?: boolean }) {
-  const kept = new Map<string, string>(start.on ? [[AI_MEMBER_KEY, '1']] : []), asked: string[] = [], recorder: { pass: string | null; down: boolean } = { pass: null, down: false };
+  const kept = new Map<string, string>(start.on ? [[AI_MEMBER_KEY, '1']] : []), asked: string[] = [], recorder: { pass: string | null; down: boolean; old?: boolean; meanwhile?: () => void } = { pass: null, down: false };
   const plus = { held: start.pass, pass: () => plus.held, get passEnds() { return plus.held === null ? null : 5_000; }, state: start.state ?? 'on' };
   const member = new AiMember(plus, {
     storage: { getItem: k => kept.get(k) ?? null, setItem: (k, v) => { kept.set(k, v); }, removeItem: k => { kept.delete(k); } },
     fetch: async (url, init) => {
       asked.push(`${init.method} ${init.body ?? ''}`.trim());
       assert.equal(url, AI_MEMBER_URL);
+      recorder.meanwhile?.();
       if (recorder.down) throw new Error('down');
+      if (recorder.old) return new Response('{"error":"not found"}', { status: 404 });
       if (init.method === 'POST') recorder.pass = (JSON.parse(String(init.body)) as { pass: string }).pass;
       if (init.method === 'DELETE') recorder.pass = null;
       return new Response(JSON.stringify({ connected: recorder.pass !== null, level: 10, until: 5_000 }));
@@ -172,6 +174,74 @@ test('the recorder gets the pass only once the person said so, again when it cha
   recorder.down = false;
   await member.sync();
   assert.equal(recorder.pass, null);
+});
+
+/** A window whose clock the test moves: the one timer the member has set, and how long it was to wait. */
+function fakeWindow(t: TestContext): { waits: () => number[]; fire(): void } {
+  const saved = (globalThis as { window?: unknown }).window, timers = new Map<number, { f: () => void; ms: number }>();
+  let ids = 0;
+  (globalThis as { window?: unknown }).window = { setTimeout: (f: () => void, ms: number) => { timers.set(++ids, { f, ms }); return ids; }, clearTimeout: (id: number) => { timers.delete(id); }, addEventListener() {} };
+  t.after(() => { (globalThis as { window?: unknown }).window = saved; });
+  return { waits: () => [...timers.values()].map(x => x.ms), fire() { for (const [id, x] of [...timers]) { timers.delete(id); x.f(); } } };
+}
+const settled = (): Promise<void> => new Promise(resolve => setImmediate(resolve));
+
+test('a recorder that takes a membership is looked at every 3 minutes, every 20 seconds while it does not answer, one clock at a time', async t => {
+  const window = fakeWindow(t), { member, recorder, asked } = aiMember({ pass: 'p1', on: true });
+  recorder.old = true;
+  member.start({ subscribe: () => () => {} } as never); await settled();
+  assert.deepEqual([asked.length, window.waits()], [1, [180_000]]);
+  for (let i = 0; i < 20; i++) { window.fire(); await settled(); }
+  assert.deepEqual([asked.length, window.waits()], [1, [180_000]], 'an hour: not asked again');
+  // Updated and started again, and not answering yet: tried again as soon as any that does not answer.
+  recorder.old = false; recorder.down = true;
+  member.newer(); await settled();
+  assert.deepEqual([asked.map(x => x.split(' ')[0]), member.failed, window.waits()], [['POST', 'POST'], true, [20_000]], 'handed over again, without a look first');
+  recorder.down = false;
+  window.fire(); await settled();
+  assert.deepEqual([recorder.pass, window.waits()], ['p1', [180_000]]);
+  const before = asked.length;
+  member.newer(); await settled();
+  assert.deepEqual([asked.length, window.waits()], [before, [180_000]], 'its socket came back: nothing more is asked');
+});
+
+test('a recorder from before the membership (404) is asked once and said as too old, not as one that does not answer; a newer one is asked again', async t => {
+  fakeWindow(t);
+  const { member, plus, recorder, asked } = aiMember({ pass: 'p1', on: true });
+  recorder.old = true;
+  for (let i = 0; i < 500; i++) await member.sync();
+  assert.deepEqual([asked.length, member.older, member.failed], [1, true, false]);
+  await member.set(false); await member.set(true);
+  plus.held = null; plus.state = 'none'; await member.sync();
+  plus.held = 'p2'; plus.state = 'on'; await member.sync();
+  assert.equal(asked.length, 1, 'switched off and on, logged out and in: it holds no pass');
+  recorder.old = false;
+  member.newer(); await settled();
+  assert.deepEqual([recorder.pass, member.older, member.state.connected], ['p2', false, true], 'at once, not at the next look');
+  const n = asked.length;
+  member.newer();
+  await member.sync();
+  assert.equal(asked.length, n + 1, 'one that has the route is looked at as before');
+  // Started again from an older copy: the look finds no route, and nothing is handed over after it.
+  recorder.old = true;
+  const before = asked.length;
+  await member.sync(); await member.sync();
+  assert.deepEqual([asked.slice(before), member.older, member.state.connected], [['GET'], true, false]);
+  // Switched off in another tab while the answer of a recorder without the route was on its way: nothing is owed there.
+  const other = aiMember({ pass: 'p1', on: true });
+  other.recorder.old = true; other.recorder.meanwhile = () => { other.kept.delete(AI_MEMBER_KEY); };
+  await other.member.sync(); await other.member.sync();
+  assert.deepEqual([other.asked.length, other.member.allowed, other.member.failed], [1, false, false]);
+  // One that did not answer, and then has no such route: too old, no longer one that does not answer.
+  const down = aiMember({ pass: 'p1', on: true });
+  down.recorder.down = true; await down.member.sync();
+  down.recorder.down = false; down.recorder.old = true; await down.member.sync();
+  assert.deepEqual([down.member.older, down.member.failed], [true, false]);
+  // The 404 of the recorder before, landing after a newer one answered the page: one that did not answer, asked again.
+  const late = aiMember({ pass: 'p1', on: true });
+  late.recorder.old = true; late.recorder.meanwhile = () => { late.member.newer(); };
+  await late.member.sync();
+  assert.deepEqual([late.member.older, late.member.failed], [false, true]);
 });
 
 test('a recorder that does not answer is said and asked again; a choice another tab made counts', async () => {

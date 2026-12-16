@@ -9,10 +9,11 @@ import type { PositionsDots } from '../src/app/positions/format.ts';
 import { Positions } from '../src/app/positions/positions.ts';
 import { PositionsPrefs } from '../src/app/positions/settings.ts';
 import { PositionsSource } from '../src/app/positions/source.ts';
+import type { LivesSource } from '../src/app/positions/lives-source.ts';
 import { PositionsRange } from '../src/app/positions/range-card.ts';
 import { startReplay, stopReplay } from '../src/app/replay/clock.ts';
 import type { CandleRow } from '../src/app/types.ts';
-import { FakePage } from './fake-dom.mts';
+import { FakeEvent, FakePage } from './fake-dom.mts';
 
 const DAY = 86_400_000, HOUR = 3_600_000, D0 = Date.UTC(2026, 11, 5);
 /** A day's dots: [hour, price, usd, side, group code, which of the eight groups]. */
@@ -165,6 +166,13 @@ test('the largest lit are placed one by one, as the map places them', () => {
   assert.deepEqual([one.n, one.x[0], one.y[0], one.r[0], one.side[0]], [1, all.x[0], all.y[0], all.r[0], all.side[0]]);
 });
 
+test('circles named one by one lie over one another as on the map: those closed since behind, faint, the small over the large', () => {
+  const d: PositionsDots = { ...day(0, [[1, 100, 2_000_000, 1, 1], [2, 105, 20_000, -1, 2], [3, 101, 1_000_000, 1, 1], [4, 102, 5_000_000, 1, 1]]), gone: Uint8Array.of(0, 0, 1, 1) }, m = { t0: D0, t1: D0 + DAY, p0: 90, p1: 110, pw: 240, ph: 100 };
+  const named = placePicked([0, 1, 2, 3].map(i => ({ dots: d, i })), m, 0), map = placeDots([d], m, { margin: 0, group: 'all' });
+  assert.deepEqual([[...named.gone], [...named.x], [...named.r]], [[...map.gone], [...map.x], [...map.r]]);
+  assert.deepEqual([...named.gone], [1, 1, 0, 0]);
+});
+
 test('whoClosedWords formats drops and rises, bold from 2x, omits usual when unknown, and gives the covered span', () => {
   const mk = (over: Partial<WhoClosedResult> = {}): WhoClosedResult => ({
     side: 'long', move: -0.015, total: 78_000_000, totalCoin: 780, from: D0, to: D0 + 4 * HOUR,
@@ -290,5 +298,40 @@ test('PositionsRange skips who-closed asks and loading placeholder when candle m
       assert.equal(asked.length, 0);
       assert.equal(f.card.root.querySelector('.pr-wc'), null);
     } finally { stopReplay(); }
+  } finally { uninstall(); }
+});
+
+test('the largest are lit where their circles stand once the day\'s lives come in, and the panel is not made again by another day\'s', () => {
+  const page = new FakePage(), uninstall = page.install();
+  try {
+    // One long of most of the value: first seen at 90,000, its average entry 91,500 at the day's count.
+    const small = Array.from({ length: 11 }, (_, k): [number, number, number, 1 | -1, number] => [8 + k, 91_000, 100_000, k % 2 ? 1 : -1, 1]);
+    const set = day(0, [[7, 91_500, 5_000_000, 1, 1], ...small]), counted = { ...set, place: Float32Array.from(set.price, (price, i) => i ? price : 90_000) };
+    for (const prices of [{ p0: null, p1: null }, { p0: 89_500, p1: 92_000 }]) {
+      const source = { version: 1, index: null, today: null, load: () => 'ready', days: () => [{ totals: { day: set.day }, dots: set }], listen: () => () => {}, want: () => {} };
+      const lives = { version: 1, held: null, of: (): unknown => null, want: () => {}, listen: () => () => {} };
+      const positions = new Positions({ tiers: () => true, service: () => true, phone: () => false, ent: () => 10, coin: () => 'BTC', replay: () => false },
+        new PositionsPrefs({ getItem: () => JSON.stringify({ v: 1, on: true, group: 'profitable', table: true, groupsSplit: 'pnl' }), setItem: () => {} }), source as unknown as PositionsSource, lives as unknown as LivesSource);
+      Object.defineProperty(positions, 'drawn', { get: () => true }); Object.defineProperty(positions, 'banded', { get: () => false }); positions.days = () => [];
+      let at: number | null = null, when: number | null = null;
+      positions.setPick = next => { at = next?.one?.price ?? null; when = next?.one?.t ?? null; };
+      const card = new PositionsRange(positions, new DayPrices(() => '', async () => [], () => {})), sel = { t0: D0, t1: D0 + DAY, ...prices, live: false, draft: false };
+      const rail = (): HTMLElement => card.root.querySelector('.pr-rail')!, lit = (): number | null => { rail().children[0]!.dispatchEvent(new FakeEvent('pointerover', { bubbles: true }) as unknown as Event); return at; };
+      card.lines(sel);
+      assert.equal(lit(), 91_500);
+      lives.of = () => ({ drawn: counted, counted }); lives.version++;
+      card.lines(sel);
+      assert.equal(lit(), 90_000, prices.p0 === null ? 'at every price' : 'a box');
+      // One that never added stays at its price, and moves to the minute it opened in.
+      const opened = { ...counted, t: Float64Array.from(counted.t, (t, i) => i ? t : t - 13 * 60_000) };
+      lives.of = () => ({ drawn: opened, counted: opened }); lives.version++;
+      card.lines(sel);
+      lit();
+      assert.equal(when, opened.t[0], 'lit at the minute its circle stands at now');
+      const held = rail();
+      lives.version++;
+      card.lines(sel);
+      assert.equal(rail(), held, 'another day\'s lives: nothing under the pointer is made again');
+    }
   } finally { uninstall(); }
 });

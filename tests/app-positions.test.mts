@@ -1216,6 +1216,9 @@ test('a bar of Market orders clicked dims its group only where it has circles in
   assert.ok(redraws > before, 'the map is drawn again though the group and the click stay');
   assert.deepEqual([...last(), maps.at(-1)!.active !== null], [false, false, true], 'a bar no check has covered yet: the group stays lit whole');
   clicked(old); assert.deepEqual(last(), [true, true], 'and back');
+  positions.hush(true); assert.deepEqual([...last(), maps.at(-1)!.active], [false, false, null], 'a row of the flow column has its orders lit: what is held here gives way'); assert.equal(positions.bar, null);
+  const still = redraws; positions.hush(true); assert.equal(redraws, still, 'said in every frame, drawn once');
+  positions.hush(false); assert.deepEqual([...last(), positions.bar !== null], [true, true, true], 'and comes back as the pointer leaves the row');
   draw(high);
   assert.deepEqual(last(), [false, false], 'its circles out of view: nothing is dimmed for them');
   draw(view); assert.deepEqual(last(), [true, true]);

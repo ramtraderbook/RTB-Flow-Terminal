@@ -15,7 +15,8 @@ test('the coin picker says it above the list and names the levels on BTC\'s row,
   assert.match(dialog, /const btcNote = opts\.liq && opts\.positions \? t\('Liquidation levels and \+PnL positions are for BTC only for now\.'\) : opts\.liq \? t\('Liquidation levels are for BTC only for now\.'\)\s+: opts\.positions \? t\('\+PnL positions are for BTC only for now\.'\) : '';/);
   assert.match(dialog, /dialog\.replaceChildren\(el\('h3', \{ textContent: t\('Coin'\) \}\), \.\.\.\(btcNote \? \[el\('p', \{ class: 'coin-liq-note', textContent: btcNote \}\)\] : \[\]\), search, rows,/, 'above the search and the list, not under sixty rows');
   assert.match(dialog, /const btcOnly = \[\.\.\.\(opts\.liq \? \[t\('Liq levels'\)\] : \[\]\), \.\.\.\(opts\.positions \? \[t\('\+PnL positions'\)\] : \[\]\)\];/);
-  assert.match(dialog, /c\.coin === 'BTC' \? btcOnly\.map\(textContent => el\('span', \{ class: 'coin-tag', textContent \}\)\) : \[\]/);
+  assert.match(dialog, /coin === 'BTC' \? btcOnly : isSingleMarket\(coin\)/);
+  assert.match(dialog, /tags\(c\.coin\)\.map\(textContent => el\('span', \{ class: 'coin-tag', textContent \}\)\)/);
   // The condition is the Liq tab's own: the levels on, with an address to be read from.
   assert.match(toolbar, /const liq = this\.store\.state\.liqLevels\.on && !!liqLevelsUrl\(\); void lazy\(\(\) => import\('\.\/coin-dialog\.ts'\)\)\.then\(m => m\?\.openCoinDialog\(\{ liq, positions: this\.positionsOffered\?\.\(\) \?\? false \}\)\);/);
   assert.match(read('src/app/styles.css'), /dialog\.coins p\.coin-liq-note \{[^}]*border-left: 3px solid var\(--ui\);/);

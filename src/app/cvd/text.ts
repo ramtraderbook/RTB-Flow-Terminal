@@ -235,22 +235,28 @@ function laneBox(title: InfoLine, lanes: readonly LaneLine[], w: FlowWindows, cu
 /** The share line of a box: the row's share of the volume over the ranking window and what it traded. */
 const shareBox = (share: number, traded: number): InfoLine => ({ label: t('Share / traded'), text: `${(share * 100).toFixed(share < 0.1 ? 1 : 0)}% · ${plainAmount(traded)}` });
 
-/** The box under the pointer on a venue row. */
-export function rowHover(row: FamilyRow, w: FlowWindows, cursor: FlowCursor | null): InfoLine[] {
+/** Lines under a hairline of their own. */
+const setApart = (lines: readonly InfoLine[]): InfoLine[] => lines.map((line, i) => i === 0 ? { ...line, rule: true } : line);
+
+/** The box under the pointer on a venue row; `lit`: what is said of its orders on the map (cvd/row-note.ts). */
+export function rowHover(row: FamilyRow, w: FlowWindows, cursor: FlowCursor | null, lit: readonly InfoLine[] = []): InfoLine[] {
   const out = laneBox({ text: `${venueLabel(row.key)} · #${row.rank}`, bold: true }, row.lanes, w, cursor);
   out.push(shareBox(row.share, row.coins?.gross ?? row.gross));
   if (row.quiet) out.push({ text: t('No trades in the last five completed minutes.'), color: 'muted', wrap: true });
+  out.push(...setApart(lit));
   return out;
 }
 
 /**
  * The box under the pointer on a row of the By size view: as an exchange's, then the bars it is read from, and how many of them hold no order
- * sizes (where the lines break, and which the figures leave out: ≈).
+ * sizes (where the lines break, and which the figures leave out: ≈). `lit`: what is said of the row's orders on the map (cvd/row-note.ts), in
+ * place of the bars it is read from.
  */
-export function sizeRowHover(row: SizeRow, w: FlowWindows, cursor: FlowCursor | null, tfMs: number): InfoLine[] {
+export function sizeRowHover(row: SizeRow, w: FlowWindows, cursor: FlowCursor | null, tfMs: number, lit: readonly InfoLine[] = []): InfoLine[] {
   const out = laneBox({ text: t('Orders {band}', { band: row.label }), bold: true }, row.lanes, w, cursor, row.unknown > 0);
   if (row.lanes.length) out.push(shareBox(row.share, row.coins?.gross ?? row.gross));
-  out.push({ text: tn(Math.round(tfMs / 60_000), 'Read from bars of {n} minute: order sizes are kept a minute at a time.', 'Read from bars of {n} minutes: order sizes are kept a minute at a time.'), color: 'muted', wrap: true });
+  if (lit.length) out.push(...setApart(lit));
+  else out.push({ text: tn(Math.round(tfMs / 60_000), 'Read from bars of {n} minute: order sizes are kept a minute at a time.', 'Read from bars of {n} minutes: order sizes are kept a minute at a time.'), color: 'muted', wrap: true });
   if (row.unknown > 0) out.push({ text: tn(row.unknown, '{n} bar in this window holds no order sizes: the lines break there, and the figures (≈) leave it out.', '{n} bars in this window hold no order sizes: the lines break there, and the figures (≈) leave them out.'), color: 'muted', wrap: true });
   return out;
 }

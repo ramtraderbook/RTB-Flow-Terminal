@@ -25,6 +25,7 @@ import { DataLink, withLink } from '../src/app/plus/link.ts';
 import { DepthRangeSummary, depthHeldKey, type DepthPaneHeld } from '../src/app/range/depth-lines.ts';
 import { depthUnderSplit } from '../src/app/liq-words.ts';
 import { FakeElement, FakePage } from './fake-dom.mts';
+import { buildConnectAi } from '../src/app/ai-connect/panel.ts';
 import { API, HOUR, KEY_A, NOW, browser, grantOf, slowPost, until } from './plus-browser-double.mts';
 import { PlusDb, readSeed } from '../src/app/plus/plus-db.ts';
 
@@ -1183,8 +1184,39 @@ test('the pop-up of a local member renders the animated self-healing card reflec
     pop.build(body as unknown as HTMLElement);
     const svgOff = body.querySelector('.pp-heal-vis');
     assert.ok(svgOff && svgOff.classList.contains('off'), 'switching off puts visual into paused unhealed state');
-    pop.destroy(); body.remove();
+    // A recorder from before self-healing: said in plain words, neither as an error that is tried again nor as healing at work (Karl, 2026-12-15).
+    allowed = true;
+    pop.destroy(); body.replaceChildren();
+    const old = createStatusPop({ member: member('on', 10) as never, redraw: () => {}, close: () => {}, see: () => {}, heal: () => ({ ...heal, allowed: true, older: true, state: { ...heal.state, connected: false, state: 'idle' } }) as never, tiers: true, ent: () => 10 });
+    old.build(body as unknown as HTMLElement);
+    assert.equal(body.querySelector('.pp-heal-st')!.textContent, 'Your recorder is too old for this. Update it and start it again: Run locally has the steps.');
+    assert.ok(body.querySelector('.pp-heal-vis')!.classList.contains('off'));
+    assert.deepEqual(['off', 'err', 'run', 'ok', 'wait'].filter(tone => body.querySelector('.pp-heal-dot')!.classList.contains(tone)), ['off']);
+    old.destroy(); body.remove();
   } finally { done(); reset(); }
+});
+
+test('Connect AI says a recorder from before the membership is too old, and one that does not answer that it does not answer (Karl, 2026-12-15)', () => {
+  const page = new FakePage(), done = page.install(), saved = { fetch: globalThis.fetch, location: globalThis.location };
+  globalThis.fetch = (async () => { throw new TypeError('no network in this test'); }) as typeof fetch;
+  Object.assign(globalThis, { location: { port: '8787', protocol: 'http:' } });
+  try {
+    reset(); setPlusTiersForTests(true);
+    plus().acceptIf(plus().generation(), { key: PATREON_KEY, pass: passWith('patreon:1:0', Date.now() + 23 * HOUR, 10), until: 0 }, [], undefined, true);
+    const says = (member: object): string => {
+      const body = document.createElement('div') as unknown as FakeElement;
+      document.body.append(body as unknown as Node);
+      buildConnectAi(body as unknown as HTMLElement, { served: { local: true, mcp: '/mcp', port: 8787, failed: false }, openRunLocal() {}, reposition() {}, member: { allowed: true, failed: false, older: false, onChange: () => () => {}, ...member } as never });
+      const text = body.textContent;
+      body.remove();
+      return text;
+    };
+    const old = 'Your recorder is too old for this. Update it and start it again: Run locally has the steps.', silent = 'No answer from the recorder yet.';
+    assert.ok(says({ older: true }).includes(old) && !says({ older: true }).includes(silent));
+    assert.ok(says({ failed: true }).includes(silent) && !says({ failed: true }).includes(old));
+    assert.ok(!says({}).includes(old) && !says({}).includes(silent));
+    assert.ok(!says({ older: true, allowed: false }).includes(old), 'switched off: nothing is wrong');
+  } finally { done(); Object.assign(globalThis, saved); reset(); }
 });
 
 test('on a phone each line of the pop-up of a member closes it and opens its feature, +PnL positions (not on phones) left out (Karl, 2026-12-08)', () => {

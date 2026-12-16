@@ -15,6 +15,7 @@ import { binsIn, dollarPriceOf, liqProfile, standingBelow, standingSaid, TAKE_DA
 import { compareLocked, curveOf, groupName, groupTitle, heldBack, kindName, kindTitle, liveAsk, lockedNote, narrowView, pairOf, plusOn, takesBeside, viewKey, type LiqPair, type LiqView } from '../liq-view.ts';
 import { liqNote, liqRatioWords, liqWhy, narrowFor, narrowNote, ordersAbsent, sideTitle, snapshotGap, splitName, takesRatioWords, tpRatioWords } from '../liq-words.ts';
 import { LADDER_GAP, bandQuantiles, columnRatioBadge, gatedBandStyle, ladderColumns, ladderColumnsFit, profileShades, shadedBandStyle } from '../liq-split.ts';
+import { RIM_PX, type Box, type LadderFrame } from '../glass/liq-rim.ts';
 import { positiveMedian } from '../liq-math.ts';
 import { phoneProbeFacts, probeBoxLines, probeColumnsLines, probeWrap, type ProbeFacts } from '../liq-box.ts';
 import { groupStep, keptSplitNote, lastOnTip, toggleLevels } from '../levels-control.ts';
@@ -23,6 +24,8 @@ import { chipState, isGroupCell, lockedCell, paidChip, phoneColumns, phoneSplit,
 import { togglePlus } from '../plus/panel.ts';
 import { PLUS_NAME } from '../plus/name.ts';
 import { pixelRatio, sharpens } from '../pixel-ratio.ts';
+import { DoubleTap } from '../phone-full.ts';
+import { setTip } from '../tip.ts';
 
 /**
  * How far either side of the price the ladder reaches: the chips under the summary. The widest is as far as the levels service keeps (its
@@ -33,7 +36,7 @@ const RANGES = [0.01, 0.025, 0.05, 0.1, LEVELS_REACH] as const;
 const RANGE_KEY = 'hlm-liq-range';
 /** The price axis on the right, the room above and below the outermost row, and the height a row aims for (px). */
 const AXIS = 60, PAD = 12, ROW_PX = 4;
-/** The room held sideways between the kinds and the range for them to share a row: the verdict's numbers change its width a little. */
+/** The room held sideways between the kinds and the range for them to share a row. */
 const ROW_ROOM = 20;
 /** What gives way, in turn, where the kinds and the range would not share that row (`#fitRow`). */
 const FIT_STEPS = ['compact', 'crowded', 'stacked'] as const;
@@ -170,6 +173,12 @@ export class LiqPane {
   #dpr = 1;
   /** The price a finger reads, or null. */
   #probe: number | null = null;
+  /** The ladder fills the phone's screen (phone-full.ts): the buttons are put away, so the foot says what they would. */
+  #full = false;
+  /** Fills the screen with the ladder, or gives the page back: the way to it that can be seen, beside the double tap. */
+  #fullKey = el('button', { type: 'button', class: 'pane-max liq-full', onclick: () => this.onFull() });
+  /** The key or a double tap on the ladder; the page decides (main.ts). */
+  onFull: () => void = () => {};
   /** The price the ladder was last drawn around, and its scale, for the finger. */
   #frame: { price: number; span: number } | null = null;
   /** Where the snapshot's levels end (its mark ± `LEVELS_REACH`), for the frame being drawn: past it nothing is known, not nothing there. */
@@ -237,7 +246,8 @@ export class LiqPane {
       el('div', { class: 'liq-side short' }, el('small', { textContent: `${t('TP')} ${t('Asks')}` }), this.#tpShortUsd),
       this.#tpRatio);
     this.#sums = el('div', { class: 'liq-sums' }, this.#summary, this.#tpSummary);
-    this.#meta = el('div', { class: 'liq-meta' }, this.#ranges, el('span', { class: 'liq-verdict' }, this.#within, this.#whose));
+    this.#meta = el('div', { class: 'liq-meta' }, this.#ranges, el('span', { class: 'liq-verdict' }, this.#within, this.#whose), this.#fullKey);
+    this.#nameFull();
     this.#body.append(this.#canvas, this.#pulse);
     this.#door.addEventListener('click', () => { togglePlus(this.#door); });
     this.root.append(head, el('div', { class: 'liq-ctl' }, this.#groups, what, this.#note, this.#flash), this.#sums, this.#meta, this.#body, this.#foot, this.#other);
@@ -254,7 +264,8 @@ export class LiqPane {
     parent.append(this.root);
     this.#ctx = this.#canvas.getContext('2d')!;
     this.#syncChips();
-    new ResizeObserver(() => this.#resize()).observe(this.#body);
+    // Drawn at once: a canvas given a size is empty, and a frame of it would show (the whole screen of it, as the ladder takes it: `setFull`).
+    new ResizeObserver(() => { this.#resize(); if (this.#shown) this.#now(); this.onMoved(); }).observe(this.#body);
     new ResizeObserver(() => this.#fitWhat(true)).observe(this.#what);
     // The groups' row spans the whole width held sideways (and the tab's upright): a new size of it is a new size of the shared row.
     new ResizeObserver(() => this.#fitRow()).observe(who);
@@ -270,6 +281,22 @@ export class LiqPane {
   /** The price the ladder was last drawn around (its axis's centre), or null while it draws nothing. */
   get framePrice(): number | null { return this.#frame?.price ?? null; }
 
+  /**
+   * The chart stands in a border the page's glass draws and liquidations light (glass/liq-rim.ts): while Waves is on, whether or not the glass
+   * can draw yet, so the chart does not move when it can.
+   */
+  setRim(on: boolean): void { this.#body.classList.toggle('rimmed', on); }
+  /** The chart has another size, so its border stands elsewhere. */
+  onMoved: () => void = () => {};
+  /** Where that border is (window CSS px), or null while it does not show. */
+  rimBox(): Box | null {
+    if (!this.#shown || !this.#body.classList.contains('rimmed')) return null;
+    const r = this.#body.getBoundingClientRect();
+    return r.width > 0 && r.height > 0 ? { x: r.left, y: r.top, w: r.width, h: r.height } : null;
+  }
+  /** What the ladder is drawn by, or null while it draws nothing. */
+  ladder(): LadderFrame | null { return this.#frame && { ...this.#frame, h: this.#h, pad: PAD }; }
+
   /** Shown while its tab is open: it keeps the levels fresh then (the map, covered, does not) and draws; hidden, it does nothing. */
   setShown(on: boolean): void {
     if (on === this.#shown) return;
@@ -277,6 +304,27 @@ export class LiqPane {
     window.clearInterval(this.#timer); this.#timer = 0;
     if (on) { this.#syncChips(); this.#resize(); this.#tick(); this.#timer = window.setInterval(() => this.#tick(), 1000); }
   }
+
+  /** The ladder over the whole screen or back in its tab, the page already laid out so; its new size draws it. */
+  setFull(on: boolean): void {
+    if (on === this.#full) return;
+    this.#full = on; this.#nameFull();
+    this.#fitWhat(true); this.#fitRow(); this.invalidate();
+  }
+  #nameFull(): void {
+    const words = this.#full ? t('Bring the buttons back') : t('Fill the whole screen');
+    this.#fullKey.dataset.state = this.#full ? 'on' : 'off';
+    this.#fullKey.setAttribute('aria-label', words); setTip(this.#fullKey, words);
+  }
+
+  /** Drawn now, not after the price's pacing. */
+  #now(): void { window.clearTimeout(this.#paintTimer); this.#paintTimer = 0; this.#lastPaint = performance.now(); this.#paint(); }
+
+  /**
+   * The connection lost, in the page's words for it, while the ladder fills the screen: the light that says so is on the bar under it. The
+   * price no longer moves then, so its point does not pulse.
+   */
+  #lost(): string { const s = this.store.state; return this.#full && !s.connected ? s.status : ''; }
 
   /** Draw again soon (the price moved, the levels came, the choice changed); at most every PAINT_MS. The buttons follow the choice at once. */
   invalidate(): void {
@@ -296,9 +344,7 @@ export class LiqPane {
     // A kind switched off under Liquidations | Stops: the split waits for it, and says so where the press was made.
     if (before === 'on' && chipState(this.store.state.liqLevels, member).kindsSplit === 'kept') this.#say(keptSplitNote(this.store.state.liqLevels, member));
     this.#syncChips();
-    if (!this.#shown) return;
-    window.clearTimeout(this.#paintTimer); this.#paintTimer = 0;
-    this.#lastPaint = performance.now(); this.#paint();
+    if (this.#shown) this.#now();
   }
   #say(text: string): void {
     this.#flash.textContent = text; this.#flash.hidden = false;
@@ -352,11 +398,10 @@ export class LiqPane {
   /**
    * Held sideways the kinds and the range share one row across the map and the tab (main's grid: the pane is display: contents there).
    * Where they would run into each other (at 568 px in every language; at 667 px in the longer ones, Turkish in the text-mode frame by
-   * 67 px), first the kinds close up (`compact`: their marks go); then the verdict's words go (`crowded`: the summary under the range
-   * gives both totals); still too little room, the range takes a row of its own (`stacked`), the kinds and the verdict whole again. The
+   * 67 px), first the kinds and the key close up (`compact`: their marks go); then the verdict's words go and the range's chips are a
+   * size smaller (`crowded`: the summary under the range gives both totals); still too little room, the range takes a row of its own (`stacked`), the kinds and the verdict whole again. The
    * verdict is the leading side's line, so it is the second to go (the kinds closing up kept it in the text-mode frame at 667 px).
-   * Measured on a new size or once the fonts load, never by width or language: the verdict holds room for its words before the numbers
-   * come (its `min-width`), and the room asked for leaves them some to change.
+   * Measured on a new size, once the fonts load or when the verdict's words come or go (`#sayWhose`), never by width or language.
    */
   #fitRow(): void {
     const root = this.root;
@@ -405,7 +450,7 @@ export class LiqPane {
   #setRange(r: number): void {
     this.#range = r; this.#markRange();
     try { window.localStorage.setItem(RANGE_KEY, String(r)); } catch { /* storage unavailable */ }
-    if (this.#shown) { window.clearTimeout(this.#paintTimer); this.#paintTimer = 0; this.#lastPaint = performance.now(); this.#paint(); }
+    if (this.#shown) this.#now();
   }
   #markRange(): void { for (const b of this.#ranges.children) b.classList.toggle('on', (b as HTMLElement).dataset.range === String(this.#range)); }
 
@@ -420,38 +465,49 @@ export class LiqPane {
     this.#fitFoot();
   }
 
-  /** A finger on the ladder reads that price; a tap where it already reads lets go. */
+  /**
+   * A finger on the ladder reads that price; a tap where it already reads lets go. Two quick taps in one place fill the screen with the ladder
+   * or give the page back, with or without something drawn, and what was read before them stays read: the first has answered as it landed, so
+   * one tap is never kept waiting to see whether another comes.
+   */
   #bindTouch(): void {
     const priceAt = (e: PointerEvent): number | null => {
       const f = this.#frame; if (!f) return null;
       const y = e.clientY - this.#canvas.getBoundingClientRect().top, mid = this.#h / 2, half = this.#h / 2 - PAD;
       return f.price + (mid - y) / half * f.span;
     };
-    let down: { y: number; had: boolean; moved: boolean } | null = null;
+    let down: { y: number; had: boolean; moved: boolean } | null = null, turned = false;
+    const taps = new DoubleTap<number>(before => { turned = true; this.#probe = before; this.onFull(); this.invalidate(); });
     this.#canvas.addEventListener('pointerdown', e => {
+      turned = false; taps.down(e, this.#probe);
       const at = priceAt(e); if (at === null) return;
       down = { y: e.clientY, had: this.#probe !== null && Math.abs(at - this.#probe) / (this.#frame!.span || 1) < 0.04, moved: false };
       try { this.#canvas.setPointerCapture(e.pointerId); } catch { /* a pointer the browser no longer tracks */ }
       if (!down.had) { this.#probe = at; this.invalidate(); }
     });
     this.#canvas.addEventListener('pointermove', e => {
+      taps.move(e);
       if (!down) return;
       if (Math.abs(e.clientY - down.y) > 4) down.moved = true;
       const at = priceAt(e); if (at !== null && down.moved) { this.#probe = at; this.invalidate(); }
     });
     const up = (): void => { if (down?.had && !down.moved) { this.#probe = null; this.invalidate(); } down = null; };
-    this.#canvas.addEventListener('pointerup', up); this.#canvas.addEventListener('pointercancel', up);
+    this.#canvas.addEventListener('pointerup', e => { up(); taps.up(e); }); this.#canvas.addEventListener('pointercancel', e => { up(); taps.cancel(e); });
+    // The browser makes a click of the lift, at whatever is under the finger by then: a tab or a button that has just come back there.
+    this.#canvas.addEventListener('touchend', e => { if (turned && e.cancelable) e.preventDefault(); turned = false; }, { passive: false });
   }
 
   /**
    * The columns this frame draws (`phoneColumns`), as many as the ladder holds (`ladderColumnsFit`): three that do not fit give way to the
    * two groups everyone is made of (+PnL | −PnL: everyone's figures are their sum), two that do not to what the split falls back to as one
-   * series (`narrowView`: liquidations and stops added up, or everyone's levels), said under the buttons.
+   * series (`narrowView`: liquidations and stops added up, or everyone's levels), said under the buttons. The glass border's few pixels never
+   * cost a column: the room is judged as if it were not there, and the columns are a hair narrower.
    */
   #fit(cols: LiqView[], split: LiqSplit, plotW: number): { cols: LiqView[]; note: string } {
-    if (ladderColumnsFit(plotW, cols.length)) return { cols, note: '' };
+    const room = plotW + (this.#body.classList.contains('rimmed') ? 2 * RIM_PX : 0);
+    if (ladderColumnsFit(room, cols.length)) return { cols, note: '' };
     const pair: Pick<LiqPair, 'split'> = { split: split === 'none' ? 'groups' : split };
-    if (cols.length === 3 && ladderColumnsFit(plotW, 2)) return { cols: cols.slice(1), note: narrowNote(splitName('pnl')) };
+    if (cols.length === 3 && ladderColumnsFit(room, 2)) return { cols: cols.slice(1), note: narrowNote(splitName('pnl')) };
     const first = cols[0]!, one: LiqView = split === 'kinds' ? narrowView(pairOf('kinds', [first, cols[1]!])) : { liq: first.liq, stops: first.stops, takes: first.takes, group: 'all' };
     return { cols: [one], note: narrowFor(pair) };
   }
@@ -502,7 +558,7 @@ export class LiqPane {
     // The price from the chart, else from the levels.
     const live = dollarPriceOf(state), price = live > 0 ? live : src.lastPriceOf(levels);
     if (!(price > 0)) { this.#setNote([fit.note, lockSaid, takeNote]); this.#empty(t('Liquidation levels are loading.')); return; }
-    this.#pulse.hidden = false;
+    this.#pulse.hidden = !!this.#lost();
 
     const span = price * this.#range, mid = H / 2, half = H / 2 - PAD, xR = W - AXIS, plotW = xR;
     const yOf = (pr: number): number => mid - (pr - price) / span * half;
@@ -570,7 +626,7 @@ export class LiqPane {
     const standing = cols.find(c => c.s)?.set.levels ?? sum.levels;
     const live = dollarPriceOf(state), price = live > 0 ? live : src.lastPriceOf(standing);
     if (!(price > 0)) { this.#setNote([...notes, takeNote]); this.#empty(t('Liquidation levels are loading.')); return; }
-    this.#pulse.hidden = false;
+    this.#pulse.hidden = !!this.#lost();
     const span = price * this.#range, lo = price - span, hi = price + span, step = niceStep(2 * span, Math.max(24, (H - 2 * PAD) / ROW_PX));
     const yOf = (pr: number): number => mid - (pr - price) / span * half;
     this.#frame = { price, span };
@@ -596,7 +652,7 @@ export class LiqPane {
       this.#summaryOff();
       const late = src.candlesLate() ? ` · ${t('Hyperliquid\'s candles could not be read, so a level price has passed may still show.')}` : '';
       const notes = cols.filter(c => c.s && c.set.levels).map(c => liqNote(this.#noteSrc(c.set, c.view, false), c.view, c.set.levels!.asOf));
-      this.#foot.textContent = `${[whyOf(sum), ...notes, last].filter(Boolean).join(' · ')}${late}`;
+      this.#foot.textContent = `${[this.#lost(), whyOf(sum), ...notes, last].filter(Boolean).join(' · ')}${late}`;
       this.#fitFoot();
     }
 
@@ -893,7 +949,7 @@ export class LiqPane {
     // lit chip beside it, so only the price it is measured from is said.
     const span = t('Within ±{pct} of {price}', { pct: pctText(this.#range), price: fmtPrice(price) });
     this.#within.textContent = note?.who ? `${note.who} · ${span}` : span;
-    if (this.#whose.textContent !== (note?.who ?? '')) this.#whose.textContent = note?.who ?? '';
+    this.#sayWhose(note?.who ?? '');
     // Take profits alone: their own names, the order sides' colours (the buys below in the rising colour), bids against asks.
     // Take profits alone: the orders they are, bids below and asks above (a side's full name, "Take profits of shorts", wrapped the line and moved the ladder).
     const alone = levels.kind === 'takes', below = alone ? t('Bids') : t('Longs'), above = alone ? t('Asks') : t('Shorts');
@@ -920,9 +976,9 @@ export class LiqPane {
       this.#tpRatio.textContent = '';
     }
     const src = this.hub.liqLevels, late = src.candlesLate() ? ` · ${t('Hyperliquid\'s candles could not be read, so a level price has passed may still show.')}` : '';
-    // The short note (`liqNote`'s `short`): the buttons above say whose levels and which kinds.
-    const said = note ? liqNote(note.src, note.view, levels.asOf, undefined, true) : liqNote(src, view, levels.asOf, undefined, true);
-    this.#foot.textContent = `${said}${note?.last ? ` · ${note.last}` : ''}${late}`;
+    // The short note (`liqNote`'s `short`): the buttons above say whose levels and which kinds. Over the whole screen they are put away, so it says both.
+    const short = !this.#full, said = note ? liqNote(note.src, note.view, levels.asOf, undefined, short) : liqNote(src, view, levels.asOf, undefined, short), lost = this.#lost();
+    this.#foot.textContent = `${lost ? `${lost} · ` : ''}${said}${note?.last ? ` · ${note.last}` : ''}${late}`;
     this.#fitFoot();
     this.#fitSummary(false);
   }
@@ -980,14 +1036,17 @@ export class LiqPane {
     }
   }
 
+  /** The verdict's words, the row they share with the kinds held sideways fitted again when they come, go or change. */
+  #sayWhose(text: string): void { if (this.#whose.textContent !== text) { this.#whose.textContent = text; this.#fitRow(); } }
+
   /** The summary gone (its set not there): its figures and verdict, never the range chips. */
-  #summaryOff(): void { this.#summary.hidden = true; this.#tpSummary.hidden = true; this.#within.textContent = ''; this.#whose.textContent = ''; this.#ratio.textContent = ''; this.#tpRatio.textContent = ''; }
+  #summaryOff(): void { this.#summary.hidden = true; this.#tpSummary.hidden = true; this.#within.textContent = ''; this.#sayWhose(''); this.#ratio.textContent = ''; this.#tpRatio.textContent = ''; }
 
   /** Nothing to draw: the reason, in the middle, and no summary. */
   #empty(why: string): void {
     const ctx = this.#ctx, p = this.#palette, W = this.#w, H = this.#h;
     this.#summaryOff(); this.#pulse.hidden = true; this.#frame = null;
-    this.#foot.textContent = '';
+    this.#foot.textContent = this.#lost();
     ctx.fillStyle = p.muted; ctx.font = `13px ${SANS}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     const words = why.split(' '), lines: string[] = [];
     let line = '';

@@ -36,6 +36,17 @@ test('queries select a window and a size, and keep the newest when there are too
   assert.deepEqual(stream.query(T0, T0 + 10 * MIN, PRINT_FLOOR_USD, 3).map(p => (p.t - T0) / MIN), [7, 8, 9], 'the newest survive a limit');
 });
 
+test('some of the orders are asked for by their sizes and their markets: the largest of those, from memory and from the store alike', () => {
+  const old: Print[] = [300_000, 700_000, 150_000, 400_000].map((usd, i) => ({ t: T0 - 30 * 3_600_000 + i, id: i === 3 ? 'y:BTC' : 'x:BTC', side: 'buy', price: 1, usd })), asked: unknown[] = [];
+  const store = { load: () => [], save: () => undefined, prune: () => undefined, close: () => undefined, query: (from: number, to: number, min: number, limit: number, only?: { max: number; ids: readonly string[] }) => { asked.push(only); return largestPrints(old.filter(p => p.t >= from && p.t < to && p.usd >= min && !(only && (p.usd >= only.max || !only.ids.includes(p.id)))), limit); } } as unknown as PrintStore;
+  const stream = new SharedPrintStream(store, () => T0);
+  stream.ingest([trade('a', 'buy', 200_000, T0 - 3), trade('b', 'sell', 500_000, T0 - 2), trade('c', 'sell', 450_000, T0 - 1, 'z:BTC'), trade('d', 'sell', 90_000, T0 - 1)]);
+  const only = { max: 500_000, ids: ['x:BTC', 'y:BTC'] };
+  assert.deepEqual(stream.query(T0 - 48 * 3_600_000, T0, 100_000, 100, only).map(p => p.usd), [300_000, 150_000, 400_000, 200_000]);
+  assert.deepEqual(stream.query(T0 - 48 * 3_600_000, T0, 100_000, 2, only).map(p => p.usd), [300_000, 400_000], 'the largest of its own, whatever larger ones there are');
+  assert.deepEqual(asked, [only, only]); assert.equal(stream.query(T0 - 10, T0, 100_000).length, 3, 'everyone\'s as before');
+});
+
 test('prints survive a restart, older ones come from the database, and expired ones are dropped', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hlm-prints-'));
   const file = path.join(dir, 'p.sqlite');
@@ -89,9 +100,9 @@ function sqliteLike(rows: readonly Print[], memory: readonly Print[], onRead: (f
   return {
     load: () => memory.map(p => ({ ...p })),
     save: () => {},
-    query(from, to, minUsd, limit) {
+    query(from, to, minUsd, limit, only) {
       onRead(from, to, minUsd);
-      return held.filter(({ p }) => p.t >= from && p.t < to && p.usd >= minUsd).sort((a, b) => b.p.usd - a.p.usd || b.p.t - a.p.t || b.r - a.r).slice(0, limit)
+      return held.filter(({ p }) => p.t >= from && p.t < to && p.usd >= minUsd && (!only || p.usd < only.max && only.ids.includes(p.id))).sort((a, b) => b.p.usd - a.p.usd || b.p.t - a.p.t || b.r - a.r).slice(0, limit)
         .sort((a, b) => a.p.t - b.p.t || a.r - b.r).map(({ p }) => ({ ...p }));
     },
     close: () => {},
@@ -117,6 +128,9 @@ test('a paced question gives what one read gives, the store read an hour at a ti
     const pauses: number[] = [];
     const paced = await stream.queryPaced(from, to, min, limit, async () => { pauses.push(1); });
     assert.deepEqual(paced, stream.query(from, to, min, limit), `[${from - T0}, ${to - T0}) from ${min} at ${limit}`);
+    const only = { max: min + 30_000, ids: ['y:BTC'] }, some = await stream.queryPaced(from, to, min, limit, undefined, only);
+    assert.deepEqual(some, stream.query(from, to, min, limit, only));
+    assert.deepEqual(some, largestPrints(rows.filter(p => p.t >= from && p.t < to && p.usd >= min && p.usd < only.max && p.id === 'y:BTC'), limit), 'its own largest');
   }
 });
 

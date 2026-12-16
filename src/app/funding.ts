@@ -1,5 +1,5 @@
 import { webGet, type Fetcher } from '../shared/history.ts';
-import type { Listing } from '../shared/coins.ts';
+import { hyperliquidContexts, hyperliquidDex, type Listing } from '../shared/coins.ts';
 
 /**
  * Funding and premium of a coin's perpetual on one venue, read by the page itself (every venue here answers a browser: checked 2026-11-07),
@@ -157,9 +157,15 @@ export interface FundingNow { rate: number; per8h: number; hours: number; next: 
 /** The share of an hour's new positions that buyers opened at market (null when nothing opened). */
 export const buyerShare = (h: { longOpened: number; shortOpened: number }): number | null => h.longOpened + h.shortOpened > 0 ? h.longOpened / (h.longOpened + h.shortOpened) : null;
 
-/** A venue's base rate and how far the premium can move from it while funding stays there (both per eight hours, fractions; 0: no band). */
-export function fundingBase(venue: FundingVenue): { base: number; clamp: number } {
-  return venue === 'deribit' ? { base: 0, clamp: 0 } : { base: 0.0001, clamp: 0.0005 };
+/**
+ * A venue's base rate, and the band the premium can move in while funding stays there (per eight hours, fractions; null: no band). On
+ * trade[XYZ]'s markets on Hyperliquid (`listing`'s symbol) funding is half of what the same premium pays elsewhere (the exchange's own
+ * multiplier, 0.5 for SP500 and XYZ100; checked 2026-12-16 on 480 hours of each): the base is half, the band the same.
+ */
+export function fundingBase(venue: FundingVenue, listing?: Pick<Listing, 'symbol'>): { base: number; band: { lo: number; hi: number } | null } {
+  if (venue === 'deribit') return { base: 0, band: null };
+  const half = venue === 'hyperliquid' && !!listing && hyperliquidDex(listing.symbol) !== null;
+  return { base: half ? 0.00005 : 0.0001, band: { lo: -0.0004, hi: 0.0006 } };
 }
 /** Whether the venue publishes its premium as a history the pane can draw as a line (the others: funding steps only). */
 export const hasPremium = (venue: FundingVenue): boolean => venue === 'hyperliquid' || venue === 'binance' || venue === 'bybit';
@@ -411,7 +417,7 @@ export async function readFundingNow(venue: FundingVenue, listing: Listing, get:
   const s = listing.symbol, make = (rate: number, hours: number, next: number | null, premium: number | null): FundingNow | null =>
     Number.isFinite(rate) && hours > 0 ? { rate, per8h: rate * 8 / hours, hours, next: next !== null && Number.isFinite(next) && next > 0 ? next : null, premium: premium !== null && Number.isFinite(premium) ? premium : null } : null;
   if (venue === 'hyperliquid') {
-    const answer = await get('https://api.hyperliquid.xyz/info', POST({ type: 'metaAndAssetCtxs' }));
+    const answer = await get('https://api.hyperliquid.xyz/info', POST(hyperliquidContexts(s)));
     const universe = at(answer, 0, 'universe'), i = Array.isArray(universe) ? universe.findIndex(u => at(u, 'name') === s) : -1;
     return i < 0 ? null : make(num(at(answer, 1, i, 'funding')), 1, (Math.floor(now / HOUR) + 1) * HOUR, num(at(answer, 1, i, 'premium')));
   }

@@ -16,6 +16,10 @@ import { BANDS, type HistoryModel } from './model.ts';
  * The chart draws the largest orders of its whole window, so over a day or two hardly any under a million dollars are among them: pointing at a bar
  * lights the largest of its own the page holds, drawn at rest or not (`FLOW_HOVER_MAX`), and clicking it reads the whole candle and lights more of
  * them (`FLOW_MORE_MAX`). Where none of a bar's marks are in view the others are not faded: a dark chart would say there had been no trades.
+ *
+ * A bar's orders are drawn whatever the Trades button says (Karl, 2026-12-15: "if trades are activated, or perhaps even if trades are deactivated,
+ * just pop them out once while hovering and then make them disappear again"): with Trades off they show while the bar is pointed at or held and
+ * nothing is faded for them, and the button's smallest size and side are for the trades it shows on its own, not for a bar that names its sizes.
  */
 export interface FlowPick {
   /** `empty`: there was none of it in this candle, or the candle was not recorded, so no bar is drawn and nothing is missing from the chart. */
@@ -29,6 +33,11 @@ export interface FlowPick {
   ids: readonly string[];
   /** Clicked: it stays, its candle's orders are read whole, and those not drawn at rest are drawn too. */
   held: boolean;
+  /**
+   * A row of the flow column and not a bar (cvd/row-pick.ts): all its orders over the column's window, read by `key`; where that window stands now,
+   * which moves on while the pick stays the same one, and whether what the map shows of it is all of it.
+   */
+  row?: { readonly key: string; start: number; end: number; whole: boolean };
 }
 
 /** The most marks added to those drawn at rest, for a bar pointed at and for one clicked. */
@@ -74,11 +83,15 @@ export interface FlowLit {
   shown: number;
   /** How many the candle had in all; null until a click has read it whole. */
   of: number | null;
-  /** Some of the bar's that are as large as those lit are out of the map's view: the lit are not its largest. */
+  /** The page may not have all of them: those lit are the largest of it. */
+  more: boolean;
+  /** Some of the bar's that are as large as those lit are out of the map's view, or may be: the lit are not its largest. */
   away: boolean;
-  /** Their layer is off, or its smallest size, its side or the venues leave them all out. */
+  /** The liquidations' layer is off, or its smallest size, its side or the venues leave them all out. Never of orders, which need no layer. */
   hidden: 'off' | 'settings' | null;
   state: 'reading' | 'failed' | 'part' | 'ready';
+  /** Of a row of the flow column: the size from which every one of its own is known (`more`: smaller ones are missing), and whether a shorter stretch would bring some of those. */
+  row?: { floor: number; shorter: boolean };
 }
 
 /** What the pane's header says of the bar read: how much of it the chart shows, or why none of it ('': nothing to say). `keeps`: a click holds it (not a finger's tap). */
@@ -87,10 +100,10 @@ export function flowNote(pick: FlowPick, lit: FlowLit, keeps = true): string {
   if (pick.kind === 'small') return t('Orders under {size} are not recorded one by one, so none light up on the chart.', { size: `$${sizeText(pick.max)}` });
   if (pick.kind === 'oi') return t('Open interest has no marks on the chart.');
   const orders = pick.kind === 'orders', all = (): string => orders ? tn(lit.shown, '{n} order lit on the chart', '{n} orders lit on the chart') : tn(lit.shown, '{n} liquidation lit on the chart', '{n} liquidations lit on the chart');
-  if (lit.hidden === 'off') return orders ? t('Trades is off, so these orders are not on the chart.') : t('Liquidations is off, so these are not on the chart.');
-  if (lit.hidden === 'settings') return orders ? t('The Trades settings leave these orders out.') : t('The Liquidations settings leave these out.');
+  if (lit.hidden === 'off') return t('Liquidations is off, so these are not on the chart.');
+  if (lit.hidden === 'settings') return t('The Liquidations settings leave these out.');
   if (!pick.held && lit.shown) {
-    const said = orders && lit.shown >= FLOW_HOVER_MAX && !lit.away ? t('The largest {n} are lit on the chart.', { n: lit.shown }).replace(/[.。]$/, '') : all(); // its candle has more
+    const said = orders && !lit.away && (lit.shown >= FLOW_HOVER_MAX || (lit.more && lit.shown > 1)) ? t('The largest {n} are lit on the chart.', { n: lit.shown }).replace(/[.。]$/, '') : all(); // its candle has more
     return keeps ? `${said} · ${t('click to keep')}` : said;
   }
   if (lit.state === 'reading') return t('Reading the market orders of this candle…');

@@ -1,6 +1,6 @@
 import { DatabaseSync } from 'node:sqlite';
 import { commit } from './slow-log.mts';
-import { PrintStream as PrintCore, printContentKey, spanOf, type Print, type PrintStore } from '../../shared/prints.ts';
+import { PrintStream as PrintCore, printContentKey, spanOf, type Print, type PrintsOnly, type PrintStore } from '../../shared/prints.ts';
 import type { SummedPrint } from '../../shared/print-sums.ts';
 
 export { PRINT_FLOOR_USD, PRINTS_PER_ANSWER, toWire, type Print, type WirePrint } from '../../shared/prints.ts';
@@ -32,9 +32,11 @@ export class SqlitePrintStore implements PrintStore {
     const rows = this.#db.prepare(`SELECT ${COLUMNS} FROM prints WHERE t >= ? ORDER BY t DESC LIMIT ?`).all(since, limit) as Row[];
     return rows.reverse().flatMap(row => asPrint(row) ?? []);
   }
-  query(from: number, to: number, minUsd: number, limit: number): Print[] {
+  query(from: number, to: number, minUsd: number, limit: number, only?: PrintsOnly): Print[] {
     // The largest matches are the ones kept when there are more than `limit` (the stream's contract; the newest win a tie), put back in time order.
-    const rows = this.#db.prepare(`SELECT ${COLUMNS}, rowid AS r FROM prints WHERE t >= ? AND t < ? AND usd >= ? ORDER BY usd DESC, t DESC, rowid DESC LIMIT ?`).all(from, to, minUsd, limit) as (Row & { r: number })[];
+    // `only` is read by the same walk of the window: the sizes and the markets have no index of their own (one would be built on the live table).
+    const some = only ? `AND usd < ? AND inst IN (${only.ids.map(() => '?').join(', ')}) ` : '', values = only ? [only.max, ...only.ids] : [];
+    const rows = this.#db.prepare(`SELECT ${COLUMNS}, rowid AS r FROM prints WHERE t >= ? AND t < ? AND usd >= ? ${some}ORDER BY usd DESC, t DESC, rowid DESC LIMIT ?`).all(from, to, minUsd, ...values, limit) as (Row & { r: number })[];
     return rows.sort((a, b) => a.t - b.t || a.r - b.r).flatMap(row => asPrint(row) ?? []);
   }
   *summed(since: number, minUsd: number): Iterable<SummedPrint> {

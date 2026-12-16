@@ -6,7 +6,7 @@ import type { HeatScale } from '../heatmap/scales.ts';
 import { PREVIEW_CACHE_IDLE_MS, boundsCover, cachedForView, keepOnlyScale, nextScaleToWarm, pruneScaleCache, routeRasterAnswer, scaleViewKey, type CachedScaleMeta, type RasterPurpose } from '../heatmap/scale-preview.ts';
 import type { RasterGroup, RasterStats } from '../worker/raster.worker.ts';
 import { gridRowPrice, rasterFloor } from '../heatmap/coins.ts';
-import { amount, figure, inCoins, inUnits, unitFloor } from '../units.ts';
+import { amount, figure, inCoins, inUnits, unitFloor, units } from '../units.ts';
 import { isCoarse, isPhone } from '../device.ts';
 import { levelsHistoryShown } from '../depth-copies.ts';
 import { dimOutside, mirrorFrame, mirrorStats, paintBand, paintMirrorBox, percentText, type MirrorLine, type MirrorStats } from '../mirror.ts';
@@ -40,7 +40,9 @@ import { LIQ_PROFILE_ROWS, binsBetween, captionPlace, dollarPriceOf, levelsInCoi
 import { SPLIT_COLUMN_W, captionKeepOut, cornerSpan, laneNames, laneNamesStep, liqColumnWidth, ownScalesOf, pinnedCaptions, placeCaptions, scaleRuns, scalesOfRuns, splitHeadsOf, splitWidth, stripePlan, subColumnsOf, subIndexAt, whyLines, type LaneName, type NamesStep, type Rect, type StripePlan, type Sub, type SubScale } from '../liq-split.ts';
 import { MAP_PLOT_FLOOR } from '../layouts/dock-model.ts';
 import { bubbleHidden, bubbleRadius, printPriceLines, readWhole, topPrints, type Print } from '../prints.ts';
-import { FlowLink, isPrint, paintLinked } from './flow-link.ts';
+import { FlowLink, isPrint, paintLinked, type LinkedMark } from './flow-link.ts';
+import { plotKey, RowPicture, RowPlaces, type RowMark } from './row-marks.ts';
+import { RowReads } from '../cvd/row-reads.ts';
 import type { FlowLit, FlowPick } from '../size-history/chart-link.ts';
 import type { Box } from '../placement.ts';
 import { periodRowLines, saidNet, tradedFigures, tradedLines, tradedNetLine, tradedRowAt, tradedRowsHeld, type TradedRows } from '../traded.ts';
@@ -170,6 +172,10 @@ function glowOf(color: string, r: number, dpr: number): { image: HTMLCanvasEleme
 const LOADED_COLUMN_MS = 250;
 /** How strongly the trade bubbles, the absorption squares and the liquidations are drawn while position circles are lit, which they would cover. */
 const STEP_BACK = 0.12;
+/** The order drawn as the largest bubble where the map draws none to measure by (Trades off): BTC's, scaled with the coin. */
+const FULL_BUBBLE_USD = 25_000_000;
+/** Every order of a flow column's row from this size up is a circle, however many there are (panes/row-marks.ts). */
+const ROW_CIRCLE_USD = 5_000_000;
 /** How far behind a window that has ended the candles known may be for the column's estimate still to stand (the history asks for its newest bars every minute). */
 const LOADED_LAG_MS = 10 * 60_000;
 /** Replay: each VWAP line up to the last bar that ended by its moment (so its tag is the VWAP then); live, the lines as they are. */
@@ -576,9 +582,11 @@ export class HeatPane {
   positionsBar: ((ctx: CanvasRenderingContext2D, pw: number, ph: number) => void) | null = null;
   /** The bar read in Market orders while a lane is pointed at, or clicked (`held`): shaded across the map on the pointer's layer. */
   paneBar: (() => { from: number; to: number; held: boolean } | null) | null = null;
-  /** The bar of Flow history read there, whose own marks light up on the map (`#link`), and who is told what the map shows of it. */
+  /** The bar of Flow history, or the row of the flow column, read there, whose own marks light up on the map (`#link`), and who is told what the map shows of it. */
   flowPick: (() => FlowPick | null) | null = null;
   onFlowLit: ((pick: FlowPick | null, lit: FlowLit) => void) | null = null;
+  /** Whether a row's orders are on the map (`FlowLink.row`), said at every drawing of the pointer's layer, before the bar is shaded. */
+  onRowLit: ((on: boolean) => void) | null = null;
   /** Their rows in the map's legend, in the legend's room (positions/legend.ts, set with the dots): drawn under the candle's figures. */
   positionsLegend: ((ctx: CanvasRenderingContext2D, room: number) => { width: number; height: number; paint(ctx: CanvasRenderingContext2D, x: number, y: number): void } | null) | null = null;
   /**
@@ -721,7 +729,7 @@ export class HeatPane {
   /** A hand has moved or zoomed the view since it was last framed (`fit`, `placeAt`): a late refill of the candles does not frame it again (`untouched`). */
   #handled = false;
   /** Back to the live candle at the zoom the map has, shown while the map stays where it was left in time or a hand holds the price (`jumpToNow`). */
-  readonly #liveButton = el('button', { class: 'map-live', type: 'button', tip: t('Back to the live candle at this zoom (keyboard: End). While the live candle is on screen the chart follows it.') }, t('Live'));
+  readonly #liveButton = el('button', { class: 'map-live', type: 'button', tip: t('Back to the live candle at this zoom. While the live candle is on screen the chart follows it.') }, t('Live'));
   /**
    * The liquidation column's History (Karl, 2026-11-17: few visitors knew the levels have a history; 2026-11-21: people must see it to find
    * it): a map button under the heading's lines (map-top.ts `liqHeading`), it opens the Depth pane on Liquidation levels, which follows the kinds
@@ -1112,7 +1120,7 @@ export class HeatPane {
     sharpens({ resize: () => this.#sizeCanvases(), paint: () => { if (!this.#suspended && !this.root.hidden) this.#render(); } });
     this.#drawEdit.className = 'draw-edit'; this.#drawEdit.setAttribute('data-no-capture', '');
     this.#hoverCanvas.className = 'hover';
-    this.#liveButton.hidden = true;
+    this.#liveButton.hidden = true; this.#liveButton.dataset.shortcut = 'now';
     this.#liveButton.addEventListener('click', () => this.jumpToNow());
     // The first Depth pane on Levels, brought back where it was closed beside a copy (depth-copies.ts), so the history is seen at once.
     this.#liqHistory.addEventListener('click', () => this.store.set({ show: { ...this.store.state.show, depth: true }, depthSource: 'liq', depthFirst: true }));
@@ -3627,57 +3635,88 @@ export class HeatPane {
 
   /** `STEP_BACK` while position circles are lit under the bubbles, the absorption squares and the liquidations, else 1: those circles answer the pointer before them. */
   #back = 1;
-  /** How strongly those three were last drawn: `#back`, or less while a bar of Flow history has its own lit over them (`#link`). */
+  /** How strongly those three were last drawn: `#back`, or less while a bar of Flow history has its own lit over them (`#link`, `#linkFades`). */
   #dim = 1;
   #bubbleMax = 0;
   #diamondMax = 0;
   /**
    * The bar of Flow history pointed at or clicked there (panes/flow-link.ts): its orders, or its liquidations, are drawn again in the pointer's layer
-   * at full strength, and the map's own step back behind them.
+   * at full strength, and the map's own step back behind them. With Trades off its orders are drawn all the same, and nothing steps back for them: no
+   * trade is on the map for them to stand out from.
    */
   readonly #link = new FlowLink({
-    read: async (from, to, minUsd, whole) => { if (whole) return readWhole((a, b) => this.hub.printsIn(a, b, minUsd), from, to, minUsd); const a = await this.hub.printsIn(from, to, minUsd); return { prints: a.prints, whole: a.floor <= minUsd }; },
-    floor: () => scaledUsd(this.store.state.tradeBubbles.minUsd), coin: () => currentCoin().coin,
-    redraw: () => { this.invalidate(); }, again: ms => { if (ms === undefined) { this.invalidateHover(); return; } clearTimeout(this.#linkTimer); this.#linkTimer = setTimeout(() => { this.invalidateHover(); }, ms); },
+    read: async (from, to, minUsd, whole) => { if (whole) return readWhole((a, b) => this.hub.printsIn(a, b, minUsd), from, to, minUsd); const a = await this.hub.printsIn(from, to, minUsd); return { ...a, whole: a.floor <= minUsd }; },
+    coin: () => currentCoin().coin,
+    redraw: () => { this.invalidateHover(); }, again: ms => { if (ms === undefined) { this.invalidateHover(); return; } clearTimeout(this.#linkTimer); this.#linkTimer = setTimeout(() => { this.invalidateHover(); }, ms); },
     told: (pick, lit) => { this.onFlowLit?.(pick, lit); },
     still: () => this.#stillMotion?.matches === true, now: () => performance.now(), clock: () => Date.now(),
   });
   #linkTimer: ReturnType<typeof setTimeout> | undefined;
+  /** The orders of the flow column's row pointed at, where they stand on the map, and the picture of them the pointer's layer copies. */
+  readonly #rows = new RowReads({
+    ask: (from, to, minUsd, only, signal) => this.hub.printsOf(from, to, minUsd, only, signal), live: () => this.hub.prints, from: (from, to) => this.hub.printsFrom(from, to), revision: () => `${currentCoin().coin}|${this.hub.printsRevision}`,
+    now: () => performance.now(), clock: () => this.hub.sourceNow(), told: () => { this.invalidateHover(); },
+  });
+  readonly #rowPlaces = new RowPlaces();
+  readonly #rowPicture = new RowPicture();
+  /** Whether what is lit, or was last, is liquidations. */
+  #linkForced = false;
+  #linkFades(state: AppState): boolean { return this.#linkForced || state.show.bubbles; }
+  #dimOf(state: AppState): number { return Math.min(this.#back, 1 - (1 - STEP_BACK) * (this.#linkFades(state) ? this.#link.back : 0)); }
   readonly #stillMotion = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
 
   #paintLink(ctx: CanvasRenderingContext2D, state: AppState, pw: number, ph: number): void {
     const v = this.view, p = this.#palette, s = state.tradeBubbles, l = state.liquidations, shown = instrumentShown(state), until = replaying() ? pageNow() : Infinity, bar = this.flowPick?.() ?? null;
     const of = (pick: FlowPick): boolean => pick.kind === 'liquidations';
+    if (!bar?.row || bar.kind !== 'orders') this.#rows.leave();
+    // Against the largest bubble drawn; with none drawn on one scale for the coin, so a bar or a row of small orders is not drawn as one of large ones.
+    const radius = (usd: number, largest: number): number => bubbleRadius(usd, Math.max(this.#bubbleMax || scaledUsd(FULL_BUBBLE_USD), largest)) * s.scale;
     this.#link.find({
-      pick: bar && bar.to <= until ? bar : null, // a replay moved back past the bar: the pane lets go of it at its own drawing, after this one
+      pick: bar && (bar.row || bar.to <= until) ? bar : null, // a replay moved back past the bar: the pane lets go of it at its own drawing, after this one
       drawn: pick => of(pick) ? this.#diamonds : this.#bubbles,
       held: pick => of(pick) ? this.hub.liquidations.items : this.hub.prints.items,
-      allows: (_, item) => shown(item.id) && !(isPrint(item) ? bubbleHidden(item, s) : liquidationHidden(item, l)),
-      rule: pick => `${of(pick) ? `${scaledUsd(l.minUsd)}|${l.side}` : `${scaledUsd(s.minUsd)}|${s.side}`}|${shownKey(state)}`,
+      // A bar names its sizes and its side: the Trades button's are for the trades the map shows on its own.
+      allows: (_, item) => shown(item.id) && (isPrint(item) || !liquidationHidden(item, l)),
+      rule: pick => `${of(pick) ? `${scaledUsd(l.minUsd)}|${l.side}` : ''}|${shownKey(state)}`,
       place: (_, item, largest) => {
         const x = v.xOf(item.t, pw), y = v.yOf(item.price, ph);
         if (x < 0 || x > pw || y < 0 || y > ph || item.t >= until) return null;
-        return { x, y, r: isPrint(item) ? bubbleRadius(item.usd, Math.max(this.#bubbleMax, largest)) * s.scale : diamondRadius(item.usd, Math.max(this.#diamondMax, largest)) * l.scale };
+        return { x, y, r: isPrint(item) ? radius(item.usd, largest) : diamondRadius(item.usd, Math.max(this.#diamondMax, largest)) * l.scale };
       },
       hidden: pick => {
-        if (of(pick)) return !l.on ? 'off' : (pick.side !== null && l.side !== 'both' && (l.side === 'short' ? 'buy' : 'sell') !== pick.side) || !pick.ids.some(shown) ? 'settings' : null;
-        return !state.show.bubbles ? 'off' : pick.max <= scaledUsd(s.minUsd) || (pick.side !== null && s.side !== 'both' && s.side !== pick.side) || !pick.ids.some(shown) ? 'settings' : null;
+        if (!of(pick)) return null;
+        return !l.on ? 'off' : (pick.side !== null && l.side !== 'both' && (l.side === 'short' ? 'buy' : 'sell') !== pick.side) || !pick.ids.some(shown) ? 'settings' : null;
       },
+      floor: pick => this.hub.printsFrom(pick.from, pick.to), within: pick => this.hub.printsWithin(pick.from, pick.to),
+      row: pick => this.#rows.want({ key: pick.row!.key, from: pick.from, to: pick.to, min: pick.min, max: pick.max, ids: pick.ids }),
+      placed: (pick, orders) => this.#rowPlaces.place(orders, {
+        key: `${plotKey(v, pw, ph, this.#dpr, pick.row!.start)}|${this.#bubbleMax}|${s.scale}|${until === Infinity ? '' : Math.floor(until / 1000)}|${pick.to}`, w: pw, h: ph,
+        x: t => v.xOf(t, pw), y: price => v.yOf(price, ph), from: pick.row!.start, until: Math.min(until, pick.to), end: pick.row!.end, r: radius, circleUsd: scaledUsd(ROW_CIRCLE_USD),
+      }),
     });
+    this.onRowLit?.(this.#link.row);
+    const lit = this.#link.of ?? bar;
+    if (lit) this.#linkForced = of(lit); // what is lit, not what is pointed at: that may have none; but a bar clicked is read with nothing lit
+    if (Math.abs(this.#dimOf(state) - this.#dim) > 0.001) this.invalidate(); // the map's own were drawn for what was lit before: they step back, or no longer do
     const k = this.#link.back;
     if (k <= 0 || !this.#link.marks.length) return;
-    ctx.save(); ctx.beginPath(); ctx.rect(0, 0, pw, ph); ctx.clip();
-    paintLinked(ctx, this.#link.marks, k, p, m => {
+    const mark = (on: CanvasRenderingContext2D, m: LinkedMark): void => {
       const size = m.liq ? Math.min(14, Math.round(m.r * 0.85)) : Math.min(18, Math.max(10, Math.round(m.r * 0.9)));
-      if (m.liq ? m.r >= 10 : s.marks && m.r >= 7) drawVenueMark(ctx, (m.print ?? m.liq!).id, m.x, !m.liq && s.labels && m.r >= 16 ? m.y - size * 0.45 : m.y, size);
+      if (m.liq ? m.r >= 10 : s.marks && m.r >= 7) drawVenueMark(on, (m.print ?? m.liq!).id, m.x, !m.liq && s.labels && m.r >= 16 ? m.y - size * 0.45 : m.y, size);
       if (!m.print || !s.labels || (s.marks && m.r < 16)) return;
       const label = amount(inUnits(m.print.usd, m.print.price)), font = Math.min(12, Math.max(9, m.r * 0.5));
-      ctx.font = `600 ${font}px ui-sans-serif, system-ui, sans-serif`;
-      if (ctx.measureText(label).width > 2 * m.r - 4) return;
+      on.font = `600 ${font}px ui-sans-serif, system-ui, sans-serif`;
+      if (on.measureText(label).width > 2 * m.r - 4) return;
       const y = s.marks ? m.y + size * 0.55 + font * 0.2 : m.y;
-      ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineWidth = 3; ctx.strokeStyle = p.dark ? 'rgba(0,0,0,0.65)' : 'rgba(255,255,255,0.85)'; ctx.fillStyle = p.text;
-      ctx.strokeText(label, m.x, y); ctx.fillText(label, m.x, y); ctx.restore();
-    });
+      on.save(); on.textAlign = 'center'; on.textBaseline = 'middle'; on.lineWidth = 3; on.strokeStyle = p.dark ? 'rgba(0,0,0,0.65)' : 'rgba(255,255,255,0.85)'; on.fillStyle = p.text;
+      on.strokeText(label, m.x, y); on.fillText(label, m.x, y); on.restore();
+    };
+    if (this.#link.of?.row) {
+      this.#rowPicture.draw(ctx, this.#link.marks, k, { w: pw, h: ph, dpr: this.#dpr, look: `${s.marks}|${s.labels}|${units()}` }, p, (on, marks) => { paintLinked(on, marks, 1, p, (m: RowMark) => { if (!m.bare) mark(on, m); }); });
+      return;
+    }
+    ctx.save(); ctx.beginPath(); ctx.rect(0, 0, pw, ph); ctx.clip();
+    paintLinked(ctx, this.#link.marks, k, p, m => { mark(ctx, m); });
     ctx.restore();
   }
 
@@ -3699,7 +3738,7 @@ export class HeatPane {
   #paintBubbles(ctx: CanvasRenderingContext2D, state: AppState, pw: number, ph: number): void {
     this.#bubbles = [];
     this.#back = this.circlesLit?.() === true ? STEP_BACK : 1; // the dots are drawn first: they know by now
-    const back = this.#dim = Math.min(this.#back, 1 - (1 - STEP_BACK) * this.#link.back);
+    const back = this.#dim = this.#dimOf(state);
     this.#bubbleMax = 0;
     if (!state.show.bubbles) return;
     const v = this.view, p = this.#palette, fade = 1 - 0.85 * this.#lodFrame.barAlpha;

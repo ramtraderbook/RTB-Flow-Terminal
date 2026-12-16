@@ -44,7 +44,7 @@ test("Z maximizes the pane under the pointer (tmux's key for zooming a pane; M i
   assert.equal(matchShortcut(press, false)?.action.kind, 'maximize');
   assert.equal(matchShortcut({ ...press, key: 'Z' }, false)?.action.kind, 'maximize');
   assert.equal(matchShortcut({ ...press, target: { tagName: 'INPUT' } }, false), null, 'typing in a field');
-  assert.equal(SHORTCUTS.filter(s => s.keys?.includes('z')).length, 1);
+  assert.equal(SHORTCUTS.filter(s => s.key === 'z').length, 1);
 });
 
 test('the map\'s double click maximizes on its plot only, and recentres on its axes or with nothing to cover', () => {

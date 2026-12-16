@@ -462,8 +462,10 @@ test('the popup names a settlement and a band only where a venue has them', () =
 });
 
 test('the base rate and its band per venue; which venues have a premium line; the row an interval holds', () => {
-  assert.deepEqual(fundingBase('binance'), { base: 0.0001, clamp: 0.0005 });
-  assert.deepEqual(fundingBase('deribit'), { base: 0, clamp: 0 }, 'continuous, no base rate: no band drawn');
+  assert.deepEqual(fundingBase('binance'), { base: 0.0001, band: { lo: -0.0004, hi: 0.0006 } });
+  assert.deepEqual(fundingBase('hyperliquid', { symbol: 'kPEPE' }), fundingBase('binance'));
+  assert.deepEqual(fundingBase('hyperliquid', { symbol: 'xyz:SP500' }), { base: 0.00005, band: { lo: -0.0004, hi: 0.0006 } }, 'half the funding for the same premium');
+  assert.deepEqual(fundingBase('deribit'), { base: 0, band: null }, 'continuous, no base rate: no band drawn');
   assert.deepEqual(['hyperliquid', 'binance', 'bybit', 'okx', 'bitget', 'deribit'].map(v => hasPremium(v as never)), [true, true, true, false, false, false]);
   assert.deepEqual(['hyperliquid', 'binance', 'bybit', 'okx', 'bitget', 'deribit'].map(v => continuousFunding(v as never)), [false, false, false, false, false, true]);
   assert.deepEqual([isFundingVenue('okx'), isFundingVenue('gate'), isFundingVenue(3)], [true, false, false]);

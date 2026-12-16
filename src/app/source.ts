@@ -1,4 +1,5 @@
-import type { Print } from './prints.ts';
+import type { Print, PrintsOf } from './prints.ts';
+import type { PrintsOnly } from '../shared/prints.ts';
 import type { TapeBatch } from '../shared/tape.ts';
 import type { LsMetric, LsSeries } from '../shared/long-short.ts';
 import type { Liquidation } from '../shared/liquidations.ts';
@@ -50,6 +51,11 @@ export interface LiveHandlers {
   onRecovered?(id: string, from: number, to: number): void;
   /** The local server backfilled SQLite history over `[from, to)` for `ids` (empty `ids` means invalidate any open range after reconnect). */
   onHealed?(from: number, to: number, ids: string[]): void;
+  /**
+   * What the local server the page is connected to says of itself each time it connects (its hello). `heals`: it can fill its gaps from a
+   * membership (`/api/v2/heal-membership`); a server from before that route says nothing of it, so it is never asked.
+   */
+  onServer?(server: { heals: boolean }): void;
   /**
    * The source's recordings and recorded history are in (the browser reads them after its feeds start): where the recording begins has
    * moved back, and the flow, answered from the live seconds alone until now, is asked for again. `columnsEarly`: the map's columns were
@@ -126,6 +132,12 @@ export interface DataSource {
   /** Large trades in [from, to), oldest first. */
   /** Large market orders in [from, to) from `minUsd` (the recording's floor when absent), the largest few thousand of them. */
   prints(from: number, to: number, minUsd?: number): Promise<Print[]>;
+  /**
+   * Those of [from, to) from `minUsd` to under `only.max`, of `only.ids` alone, the largest few thousand of them, so that a row of the flow column
+   * is not asked for among everyone's. `signal` lets a question go where it can be (a request to a server). A server from before it answers
+   * everyone's: what is the row's among those (`printsOfAll`).
+   */
+  printsOf?(from: number, to: number, minUsd: number, only: PrintsOnly, signal?: AbortSignal): Promise<PrintsOf>;
   /** Liquidations in a window, from the smallest kept or `minUsd` (a server from before them has none). */
   liquidations?(from: number, to: number, minUsd?: number): Promise<Liquidation[]>;
   /** Whale VWAP sums of `ids` in [from, to) from the size band at `minUsd` up, in steps of `stepMs` (a server from before them answers 404). */

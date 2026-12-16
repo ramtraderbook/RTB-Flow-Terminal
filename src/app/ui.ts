@@ -1,10 +1,11 @@
 import { el } from './dom.ts';
-import { compactBar, onLayoutMode } from './device.ts';
+import { compactBar, layoutMode, onLayoutMode } from './device.ts';
 import { scrimFor } from './sheet.ts';
 import { EDGE, anchorBox, besideBox, chooseSide, placeOn, type Box, type Side } from './placement.ts';
 import { makeDraggable } from './drag.ts';
 import { t } from './i18n.ts';
 import { sizeText, takeSize, type SizeRule, type SizeWhy } from './sizes.ts';
+import { textSizeKeys } from './text-size.ts';
 
 /**
  * One panel for every settings popover (bar stats, highlights, sounds, ...): a header, optional sticky tools, a scrolling body, and
@@ -110,7 +111,22 @@ export function openPanel(anchor: HTMLElement, options: PanelOptions, build: (to
 
   head.addEventListener('pointerdown', () => { whole = false; });
 
+  /**
+   * On a touch screen a sheet that holds an explanation ("?", help.ts) has the keys for the size of its text, for as long as it does: at its
+   * foot, under the thumb, or held sideways, where the height is what is short, in the title's row (mobile.css, "Reading text").
+   */
+  let keys: HTMLElement | null = null;
+  const syncReading = (): void => {
+    const reads = compactBar() && (body.classList.contains('help-body') || body.querySelector('.help-inline') !== null);
+    root.classList.toggle('reads', reads);
+    if (!reads) { keys?.remove(); keys = null; return; }
+    keys ??= textSizeKeys(body);
+    const inHead = layoutMode() === 'phone-landscape';
+    if (keys.parentElement !== (inHead ? head : root)) { if (inHead) closeButton.before(keys); else root.append(keys); }
+  };
+
   const reposition = (rechoose = false): void => {
+    syncReading();
     // On a phone the stylesheet makes every panel a bottom sheet, so no inline position or size may be left behind to fight it.
     if (compactBar()) { drag.reset(); side = null; root.style.top = ''; root.style.left = ''; root.style.width = ''; root.style.height = ''; root.style.maxHeight = ''; root.classList.remove('sized'); return; }
     root.classList.toggle('sized', sized !== null);

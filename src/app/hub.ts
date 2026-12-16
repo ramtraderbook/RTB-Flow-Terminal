@@ -1,7 +1,7 @@
 import { PROFILE_ANCHOR_REACH_MS, PROFILE_FINE_REACH_MS } from './traded/anchor.ts';
 import { connectionStatus } from './net.ts';
 import type { BootstrapState, DataSource, FootprintResponse, TickMessage } from './source.ts';
-import { PrintBook, fromWire, type Print } from './prints.ts';
+import { PrintBook, fromWire, printsOfAll, wholeFrom, type Print, type PrintsOf } from './prints.ts';
 import { LiquidationBook, fromWire as liquidationFromWire, type Liquidation } from './liquidations.ts';
 import { LIQUIDATIONS_PER_ANSWER } from '../shared/liquidations.ts';
 import { FlowBook } from './flow-book.ts';
@@ -28,7 +28,7 @@ import { AbsorptionBook } from './absorption.ts';
 import { ABSORPTION_RETENTION_MS, MAX_ABSORPTION_INSTRUMENTS } from '../shared/absorption.ts';
 import { measureDef, type MetricFlags, type ProfileMetric } from './measures/registry.ts';
 import { NO_FLAGS, type Thresholds } from './measures/measure.ts';
-import { PRINTS_PER_ANSWER } from '../shared/prints.ts';
+import { PRINTS_PER_ANSWER, type PrintsOnly } from '../shared/prints.ts';
 import { MAX_COVERAGE_INSTRUMENTS, MAX_COVERAGE_SPAN_MS } from '../shared/coverage.ts';
 import { SEAM_SLACK_MS, TNS_HOLE_MS, recordedStretch } from './tns/model.ts';
 import { readCandles, webGet } from '../shared/history.ts';
@@ -332,6 +332,8 @@ export class Hub {
   onRecovered: (id: string, from: number, to: number) => void = () => {};
   /** The local server committed healed SQLite history over `[from, to)` for `ids`: invalidate browser gap caches and refresh panes. */
   onHealed: (from: number, to: number, ids: string[]) => void = () => {};
+  /** What the local server says of itself each time the page connects to it (`LiveHandlers.onServer`). */
+  onServer: (server: { heals: boolean }) => void = () => {};
   /** The live connection's handle, so the dust can be asked for or stopped. */
   #live: { close(): void; tape(on: boolean): void } | null = null;
   /** The live stream has been asked for and has not opened yet (the page's first seconds). */
@@ -549,7 +551,10 @@ export class Hub {
   #flowMinutesLoading = false; #flowMinutesRetryAt = 0; #flowMinutesGen = 0;
   /** The window the print book was last filled for, and the smallest order it was asked from. */
   /** The window of history the print book was last answered for, from which smallest size, and whether the answer was cut to its largest. */
-  #printsWindow: { t0: number; t1: number; min: number; cut: boolean; live: boolean } | null = null;
+  /** Counts what makes orders read before no longer all there is: the stream dropped, a hole was filled, older history came or went. */
+  printsRevision = 0;
+  #forgetPrints(): void { this.#printsWindow = null; this.printsRevision++; }
+  #printsWindow: { t0: number; t1: number; min: number; cut: boolean; live: boolean; /** The size from which it holds every order. */ floor: number } | null = null;
   /** The live stream has closed at least once since it last opened, so the next open is a reconnection. */
   #dropped = false;
   /** Counts the times the live stream opened or closed: a history answer can tell whether it was asked for before the stream broke. */
@@ -659,13 +664,13 @@ export class Hub {
       this.flow.clear();
       this.prints.clear();
       this.liquidations.clear();
-      this.#printsWindow = null; this.#liquidationsWindow = null;
+      this.#forgetPrints(); this.#liquidationsWindow = null;
       this.#flowMinutesRetryAt = 0;
       this.onFlowChanged(); this.onPrintsChanged(); this.onLiquidationsChanged();
       return;
     }
     this.flow.forgetMinutes();
-    this.#flowMinutesRetryAt = 0; this.#printsWindow = null; this.#liquidationsWindow = null; this.onFlowChanged();
+    this.#flowMinutesRetryAt = 0; this.#forgetPrints(); this.#liquidationsWindow = null; this.onFlowChanged();
   }
   /** Flow history changed (a server gap-healing file landed or `through` advanced for a pending flow gap): reload flow without disturbing unrelated panes. */
   flowChanged(): void {
@@ -683,7 +688,7 @@ export class Hub {
     this.#flowGen++; this.#flowMinutesGen++;
     this.flow.invalidate(); this.flow.forgetMinutes();
     this.#flowMinutesRetryAt = 0;
-    this.#printsWindow = null; this.#liquidationsWindow = null;
+    this.#forgetPrints(); this.#liquidationsWindow = null;
     if (this.whale) this.whale.at = 0;
     if (ids.length) {
       for (const id of ids) this.#dropValueAreas(id, from, to);
@@ -792,7 +797,7 @@ export class Hub {
     this.source.venues.watch?.(() => { clearTimeout(pending); pending = setTimeout(() => void this.refreshMarkets(), 300); });
     this.#live = this.source.connect({
       onOpen: () => {
-        this.#connection++; this.#printsWindow = null; this.#liquidationsWindow = null; this.#absorptionCover = null;
+        this.#connection++; this.#forgetPrints(); this.#liquidationsWindow = null; this.#absorptionCover = null;
         // What the stream said while it was down is in the recordings and not in the book: ask for the history again (the first open has nothing to repair).
         if (this.#dropped) { this.#dropped = false; this.flow.invalidate(); }
         this.store.set({ connected: true, status: t('live') });
@@ -809,9 +814,10 @@ export class Hub {
       onTape: batch => { if (!this.#tapeOn || !this.tape) return; this.tape.add(batch, this.#connection, performance.now(), Date.now()); this.onTape(); },
       onAbsorption: (groups, minutes) => { this.absorption.add(groups); this.absorption.addMinutes(minutes); this.onAbsorptionChanged(); },
       // The large orders of the stretch are in the recording now, not among the fresh ones: the window held is asked for again.
-      onRecovered: (id, from, to) => { this.#printsWindow = null; this.#dropValueAreas(id, from, to); this.onRecovered(id, from, to); },
+      onRecovered: (id, from, to) => { this.#forgetPrints(); this.#dropValueAreas(id, from, to); this.onRecovered(id, from, to); },
       // Local server committed healed SQLite history: invalidate gap caches and refresh affected panes with authoritative local rows.
       onHealed: (from, to, ids) => this.healed(from, to, ids),
+      onServer: server => this.onServer(server),
       // The browser's recordings came after its feeds: the flow held is the live seconds alone, the open interest lacks the readings kept
       // (read whole once, then only its newest bars), and the recording begins earlier than it said. Columns answered from the newest
       // recordings alone (`columnsEarly`) are asked for whole again, as when the long history's tiles come (drawn meanwhile).
@@ -1554,10 +1560,25 @@ export class Hub {
     if (have && have.min === minUsd && have.t0 <= view.t0 && (have.live || have.t1 >= Math.min(view.t1, Date.now())) && !narrower) return;
     const span = view.t1 - view.t0, from = Math.floor(view.t0 - span * 0.5), to = Math.ceil(Math.min(view.t1 + span * 0.1, Date.now() + MINUTE)), live = to >= Date.now();
     this.#printsLoading = true;
-    const connection = this.#connection, healGen = this.#healGen;
-    // An answer may add its prints whenever it comes, but it covers the window only for the connection & heal rev it was asked on.
+    const connection = this.#connection, revision = this.printsRevision;
+    // An answer may add its prints whenever it comes, but it covers the window only for the connection it was asked on, and where nothing was forgotten since.
     // The book keeps a live window open-ended, so the orders the stream adds after it are kept like the window's own.
-    this.source.prints(from, to, minUsd).then(rows => { this.prints.add(rows, { from, to: live ? Infinity : to }); if (connection === this.#connection && healGen === this.#healGen) this.#printsWindow = { t0: from, t1: to, min: minUsd, cut: rows.length >= PRINTS_PER_ANSWER, live }; this.onPrintsChanged(); }, () => { /* the next frame retries */ }).finally(() => { this.#printsLoading = false; });
+    this.source.prints(from, to, minUsd).then(rows => { this.prints.add(rows, { from, to: live ? Infinity : to }); if (connection === this.#connection && revision === this.printsRevision) this.#printsWindow = { t0: from, t1: to, min: minUsd, cut: rows.length >= PRINTS_PER_ANSWER, live, floor: wholeFrom(rows, minUsd) }; this.onPrintsChanged(); }, () => { /* the next frame retries */ }).finally(() => { this.#printsLoading = false; });
+  }
+
+  /**
+   * The size from which the print book holds every order of [from, to): Infinity where it was not filled for it (`ensurePrints` is not called while
+   * the bubbles are off, and the stream alone brings what came since the page opened). An answer cut at its largest may lack others as large as its
+   * smallest. The times are the recording's.
+   */
+  printsFrom(from: number, to: number): number {
+    const have = this.#printsWindow;
+    return have !== null && have.t0 <= from && (have.live || have.t1 >= Math.min(to, this.sourceNow())) ? this.printsWithin(from, to) : Infinity;
+  }
+  /** The same for as much of [from, to) as the book was filled for: a candle at the map's edge reaches out of it. */
+  printsWithin(from: number, to: number): number {
+    const have = this.#printsWindow;
+    return have !== null && have.t0 < to && (have.live || have.t1 > from) ? Math.max(have.floor + (have.cut ? 0.01 : 0), this.prints.whole) : Infinity;
   }
 
   /**
@@ -1600,9 +1621,17 @@ export class Hub {
   async printsIn(from: number, to: number, minUsd: number): Promise<{ prints: Print[]; floor: number }> {
     if (this.mapFirst()) await this.#afterMap();
     const skew = this.#sourceSkew, rows = await this.source.prints(from - skew, to - skew, minUsd);
-    let floor = minUsd;
-    if (rows.length >= PRINTS_PER_ANSWER) { floor = Infinity; for (const r of rows) if (r.usd < floor) floor = r.usd; }
-    return { prints: rows, floor };
+    return { prints: rows, floor: wholeFrom(rows, minUsd) };
+  }
+
+  /**
+   * The orders of a row of the flow column in [from, to), by the times they carry: those from `minUsd` to under `only.max` of `only.ids`, the largest few
+   * thousand of them, and the size from which none is missing (`DataSource.printsOf`). It waits for the map's first columns, as `printsIn` does.
+   */
+  async printsOf(from: number, to: number, minUsd: number, only: PrintsOnly, signal?: AbortSignal): Promise<PrintsOf> {
+    if (this.mapFirst()) await this.#afterMap();
+    signal?.throwIfAborted();
+    return this.source.printsOf ? this.source.printsOf(from, to, minUsd, only, signal) : printsOfAll(await this.source.prints(from, to, minUsd), minUsd, only);
   }
 
   /**

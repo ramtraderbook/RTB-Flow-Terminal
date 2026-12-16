@@ -1,7 +1,8 @@
 /**
  * One tooltip for the whole page. An element carries its explanation in `data-tip` (set with `setTip`, or `tip:` in `el()`); a single
  * delegated listener shows it after a short hover or at once on keyboard focus. The native `title` attribute is not used anywhere,
- * so the browser's own tooltip never competes with this one, and the text can change while it is open.
+ * so the browser's own tooltip never competes with this one, and the text can change while it is open. Where the element names a keyboard
+ * shortcut (`data-shortcut`, its id in shortcuts.ts), the tip ends with the keys it has now, as caps: no text names a key a person can change.
  *
  * A finger has no hover, so on a touch screen the tip comes from a long press: hold an element for a moment and its explanation appears
  * above it (above, so the hand does not cover it), and the click that would follow the lift is swallowed so that reading about a button
@@ -54,8 +55,8 @@ export class PressGuard<T> {
   key(): void { const pressed = this.#pressed; if (pressed !== null && this.open(pressed)) return; this.#pressed = null; }
 }
 
-/** Start listening on `doc`; returns how to stop (for tests and hot reload). */
-export function installTips(doc: Document = document): () => void {
+/** Start listening on `doc`, with the caps of a shortcut's keys (keys.ts); returns how to stop (for tests and hot reload). */
+export function installTips(doc: Document = document, keyCaps: (shortcut: string) => readonly string[] = () => []): () => void {
   const box = doc.createElement('div');
   box.className = 'tip'; box.setAttribute('role', 'tooltip');
   // The popover API puts the tooltip in the top layer, above modal dialogs (the guide, the venue picker); without it a plain fixed box is used.
@@ -92,14 +93,19 @@ export function installTips(doc: Document = document): () => void {
     visible = false; lastShown = Date.now(); box.classList.remove('on');
     if (canPopover && box.matches(':popover-open')) box.hidePopover();
   };
+  /** The tip's words, and its keys: not for a finger, which has no keyboard by it. */
+  const write = (node: HTMLElement, text: string): void => {
+    const caps = touchTip || !node.dataset.shortcut ? [] : keyCaps(node.dataset.shortcut);
+    box.replaceChildren(text, ...caps.flatMap(cap => { const key = doc.createElement('kbd'); key.textContent = cap; return [' ', key]; }));
+  };
   const show = (node: HTMLElement): void => {
     const text = node.dataset.tip; if (!text) return;
-    current = node; box.textContent = text;
+    current = node; write(node, text);
     if (canPopover && !box.matches(':popover-open')) box.showPopover();
     box.classList.add('on'); visible = true; place();
     watcher?.disconnect();
     // The text may change while it is open (a venue chip's reach, a status): follow it.
-    watcher = new MutationObserver(() => { if (current !== node) return; const next = node.dataset.tip; if (next) { box.textContent = next; place(); } else hide(); });
+    watcher = new MutationObserver(() => { if (current !== node) return; const next = node.dataset.tip; if (next) { write(node, next); place(); } else hide(); });
     watcher.observe(node, { attributes: true, attributeFilter: ['data-tip'] });
   };
   const target = (event: Event): HTMLElement | null => (event.target instanceof Element ? event.target.closest<HTMLElement>('[data-tip]') : null);

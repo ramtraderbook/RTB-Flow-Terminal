@@ -35,6 +35,8 @@ export function playReplay(): void { if (clock && !clock.playing) { clock.starte
 /** A new speed from where the replay is now (the moment shown does not jump). */
 export function setReplaySpeed(speed: ReplaySpeed): void { if (!clock) return; clock.at = pageNow(); clock.startedPerf = perf(); clock.speed = speed; }
 export function stopReplay(): void { clock = null; }
+/** How many times as fast as the clock the replay plays: 0 while it is paused, null with none. */
+export function replayPace(): number | null { return clock ? (clock.playing ? clock.speed : 0) : null; }
 export function replayView(): ReplayView | null { return clock ? { from: clock.from, speed: clock.speed, playing: clock.playing } : null; }
 /** The replay has reached the real time (within a second). */
 export function caughtUp(): boolean { return clock !== null && pageNow() >= real() - 1_000; }

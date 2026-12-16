@@ -44,11 +44,13 @@ export function buildTpoPanel(store: Store, tools: HTMLElement, body: HTMLElemen
   const options: [string, string][] = [['0', auto > 0 ? t('Auto ({price})', { price: fmtPrice(auto) }) : t('Auto')], ...rowChoices(auto > 0 ? auto : chosen || 1).filter(r => auto > 0 || chosen > 0).map(r => [String(r), fmtPrice(r)] as [string, string])];
   if (chosen > 0 && !options.some(([v]) => Number(v) === chosen)) options.push([String(chosen), fmtPrice(chosen)]);
   body.append(selectRow(t('Rows'), t('The price each row spans. Auto: about 90 rows across a typical day of this coin (its last two weeks), where the calls held best; kept for this coin.'), options, String(chosen), v => { store.set({ tpo: withRows(store.state.tpo, coin, Number(v)) }); rebuild(); }));
+  const laidOut = switchRow(t('Laid out in time'), t('Each block in its own column at its half hour, behind its own candles, instead of folded into the profile.'), s.unfold, unfold => set({ unfold }));
+  laidOut.dataset.shortcut = 'fold';
   body.append(
     heading(t('Look')),
     selectRow(t('Draw as'), t('Letters while a block is tall enough to hold one, blocks below that (Auto), or always one of the two.'), [['auto', t('Auto')], ['blocks', t('Blocks')], ['letters', t('Letters')]], s.look, v => set({ look: v === 'blocks' || v === 'letters' ? v : 'auto' })),
     selectRow(t('Colour'), t('By the time of each block, early to late along a ramp of colours; or by how many blocks its row holds.'), [['time', t('By time')], ['count', t('By row length')]], s.colour, v => set({ colour: v === 'count' ? 'count' : 'time' })),
-    switchRow(t('Laid out in time'), t('Each block in its own column at its half hour, behind its own candles, instead of folded into the profile (U).'), s.unfold, unfold => set({ unfold })),
+    laidOut,
     selectRow(t('Value area'), t('The share of the TPOs around the point of control that the value area holds.'), ['60', '65', '68', '70', '75', '80'].map(v => [v, `${v} %`] as [string, string]), String(s.share), v => set({ share: Number(v) })),
     heading(t('Marks')),
     switchRow(t('Initial balance, open and last'), t('The range of the first hour\'s blocks (the first block where a block is an hour or longer) as a bracket at the left (IBH, IBL), the window\'s first price and its last.'), s.ib, ib => set({ ib })),

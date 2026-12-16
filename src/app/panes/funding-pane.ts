@@ -18,7 +18,7 @@ import type { Pt } from '../touch.ts';
 import { currentCoin } from '../coin.ts';
 import { VENUE_LINE, venueLabel } from '../venues.ts';
 import { drawVenueMark } from '../venue-marks.ts';
-import { instrumentIdFor } from '../../shared/coins.ts';
+import { instrumentIdFor, type Coin } from '../../shared/coins.ts';
 import { FUNDING_VENUES, FundingSource, buyerShare, continuousFunding, cutAt, fundingAt, fundingBase, fundingIn, fundingMedian, fundingTail, fundingVenueOf, hasPremium, medianIn, medianNeeds, rowStart, showsEvery, stepRuns, type FundingNow, type LineStep, type FundingRow, type FundingVenue, type FundingView, type MedianStep, type PremiumRow, type VenueFunding } from '../funding.ts';
 import type { HourOpens, NlnsSource } from '../delta/nlns-source.ts';
 import { coinSize } from '../delta/nlns.ts';
@@ -32,7 +32,7 @@ const PER_YEAR = 3 * 365;
 /** How strongly the area between the funding and zero is filled, in the buy colour above zero and the sell colour below. */
 const SIGN_FILL = 0.13;
 /** The base rate per eight hours every venue but Deribit holds funding at: drawn dashed, and kept on the scale, with every venue shown. */
-const BASE = fundingBase('hyperliquid').base;
+const baseOf = (coin: Coin): number => fundingBase('hyperliquid', coin.markets.hyperliquid).base;
 
 /**
  * Where the Funding pane marks that its share begins (pure): the first hour drawn (`NlnsSource.hourly`), where that is later than the view's
@@ -382,7 +382,8 @@ export class FundingPane extends TimePane {
     const hover = state.hover, at = hover ? Math.min(hover.t, now) : now, cut = this.#medianMemo?.clock ?? now;
     // Scale: zero, the base rate, and every venue's steps in view: its settlements, then its rate under way (`fundingTail`: the rate now, or in a replay the newest record carried to the clock), dashed.
     const top = 6, bottom = ph - 6;
-    let lo = Math.min(0, BASE), hi = Math.max(0, BASE), any = false;
+    const base = baseOf(currentCoin());
+    let lo = Math.min(0, base), hi = Math.max(0, base), any = false;
     const drawn = shown.map(s => {
       const steps: { x0: number; x1: number; per8h: number; forming: boolean; t0: number; t1: number }[] = [];
       for (let i = cutAt(s.rows, v.t0, false); i < s.rows.length; i++) { const r = s.rows[i]!, start = rowStart(s.rows, i); if (start > v.t1) break; steps.push({ x0: v.xOf(start, pw), x1: v.xOf(r.t, pw), per8h: r.per8h, forming: false, t0: start, t1: r.t }); }
@@ -409,7 +410,7 @@ export class FundingPane extends TimePane {
     const y = (value: number): number => top + (1 - (value - min) / (max - min)) * (bottom - top);
     this.scaleAt = yy => tagText(min + (1 - (yy - top) / (bottom - top)) * (max - min), max - min);
     ctx.save(); ctx.beginPath(); ctx.rect(0, 0, pw, ph); ctx.clip();
-    const labels = this.#scale(y, min, max, top, bottom, BASE);
+    const labels = this.#scale(y, min, max, top, bottom, base);
     const medianSteps = median.map(s => ({ x0: v.xOf(s.t0, pw), x1: v.xOf(s.t1, pw), per8h: s.per8h, forming: s.forming }));
     this.#signFill(y, medianSteps);
     // Each venue thin in its colour, the rate under way dashed; its mark where it ends (at the plot's edge where it ends beyond it), kept apart from the others.
@@ -526,8 +527,8 @@ export class FundingPane extends TimePane {
     const top = 6, lineBottom = band ? Math.round(ph * 0.62) : ph - 6, bandTop = lineBottom + 10, bandBottom = ph - 4, mid = (bandTop + bandBottom) / 2, half = (bandBottom - bandTop) / 2;
     // The premium's band only where a premium line is drawn: the band is where the premium moves while funding stays at base, and on OKX and
     // Bitget, with no premium history, it only squeezed their steps into a third of the height.
-    const { base, clamp: rawClamp } = fundingBase(venue), clamp = hasPremium(venue) ? rawClamp : 0;
-    let lo = Math.min(0, base - clamp), hi = Math.max(0, base + clamp);
+    const { base, band: rawBand } = fundingBase(venue, currentCoin().markets[venue]), premiumBand = hasPremium(venue) ? rawBand : null;
+    let lo = Math.min(0, premiumBand ? premiumBand.lo : base), hi = Math.max(0, premiumBand ? premiumBand.hi : base);
     for (const r of visRows) { lo = Math.min(lo, r.per8h); hi = Math.max(hi, r.per8h); }
     for (const q of visPremium) { lo = Math.min(lo, q.p); hi = Math.max(hi, q.p); }
     // The premium now only where a premium is drawn: elsewhere it would set a scale for something not on it (a Deribit premium of 0.026 % over steps of 0.01 % left them a third of the height).
@@ -547,8 +548,8 @@ export class FundingPane extends TimePane {
     this.#signFill(y, steps);
     // The band the premium moves in while funding stays at the base rate: its two edges, dotted in the premium's colour (a shaded box read as
     // "inside positive, outside negative", Karl 2026-11-17), named inside where the words fit whole.
-    if (clamp > 0) {
-      const yTop = Math.round(y(base + clamp)) + 0.5, yBottom = Math.round(y(base - clamp)) + 0.5;
+    if (premiumBand) {
+      const yTop = Math.round(y(premiumBand.hi)) + 0.5, yBottom = Math.round(y(premiumBand.lo)) + 0.5;
       ctx.strokeStyle = p.poc; ctx.globalAlpha = 0.7; ctx.setLineDash([1, 3]); ctx.beginPath(); ctx.moveTo(0, yTop); ctx.lineTo(pw, yTop); ctx.moveTo(0, yBottom); ctx.lineTo(pw, yBottom); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
       const room = pw * 0.8, inside = yBottom - yTop;
       if (inside >= 30) {

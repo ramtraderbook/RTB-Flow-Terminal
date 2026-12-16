@@ -13,6 +13,7 @@ import type { ColumnsFrame } from '../../shared/columns.ts';
 import type { LevelsFrame } from '../wire.ts';
 import type { Coin } from '../../shared/coins.ts';
 import type { CoverageAnswer, CoverageMetric } from '../../shared/coverage.ts';
+import type { PrintsOnly } from '../../shared/prints.ts';
 import type { MemoryClass } from '../history-window.ts';
 
 /** What the page asks the feeds worker for; each has an answer of the type in `RpcResult`. */
@@ -21,7 +22,7 @@ export type RpcCall =
   /** `early`: the map's own load, which may be answered from the newest recordings before the day is read (browser/waits.ts `waitOf`). */
   | { method: 'columns'; ids: string[]; from: number; to: number; stepMs: number; close?: boolean; early?: boolean }
   | { method: 'footprint'; inst: string; tfMs: number; from: number; to: number; rowStep: number; cuts?: number[]; budget?: number; venues?: boolean; sums?: boolean }
-  | { method: 'prints'; from: number; to: number; minUsd?: number }
+  | { method: 'prints'; from: number; to: number; minUsd?: number; only?: PrintsOnly }
   | { method: 'liquidations'; from: number; to: number; minUsd?: number }
   | { method: 'printSums'; ids: string[]; from: number; to: number; minUsd: number; stepMs: number }
   | { method: 'flow'; ids: string[]; from: number; to: number }

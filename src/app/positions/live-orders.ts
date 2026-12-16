@@ -131,7 +131,7 @@ export function seenLast(p: LivePosition, d: PositionsDots, i: number, at: numbe
 
 /** A check finds a position up to this long after it opened, and its moment may be told a little before ours (it names one moment for all it read in some minutes). */
 export const FOUND_WITHIN_MS = 75 * 60_000;
-const FOUND_BEFORE_MS = 5 * 60_000;
+export const FOUND_BEFORE_MS = 5 * 60_000;
 /**
  * Where the service does not say which dot a position is: two average entries are one position's within `SAME_ENTRY` of the price (both are Hyperliquid's own, rounded
  * apart); within `NEAR_ENTRY`, what adding can move one by before it is told as a step, only where the trader's group is the same too. Two sizes are one within `SAME_SIZE`.
@@ -293,10 +293,10 @@ export class LiveOrders {
   knownTo(p: LivePosition): number { const now = this.positionOf(p.id) ?? p, tail = this.#tail?.at ?? 0; return now.at >= tail - TAIL_MS ? Math.max(now.at, tail) : now.at; }
   lifeOf(p: LivePosition): Life { return liveLife(this.positionOf(p.id) ?? p, this.knownTo(p)); }
 
-  /** A file came in place of `was`: the positions are drawn again only where it says otherwise, or where so much later that what was known of them had gone stale. */
-  #changed(file: LiveFile, was: LiveFile | null): void {
+  /** A file came in place of `was`: the positions are drawn again only where it says otherwise, or where so much later that what was known of them had gone stale, or where another day's made room for it (`dropped`). */
+  #changed(file: LiveFile, was: LiveFile | null, dropped = false): void {
     this.#files = [...[...this.#days.values()].map(d => d.file).filter(f => f !== null), ...(this.#tail ? [this.#tail] : [])].sort((a, b) => b.at - a.at);
-    const moved = !was || Math.max(file.at, this.reads.now()) - was.at > WOKE_MS || this.#of(file).said !== this.#of(was).said, orders = !was || file.orders.length !== was.orders.length || file.orders[0]?.t !== was.orders[0]?.t || file.orders[file.orders.length - 1]?.t !== was.orders[was.orders.length - 1]?.t;
+    const moved = dropped || !was || Math.max(file.at, this.reads.now()) - was.at > WOKE_MS || this.#of(file).said !== this.#of(was).said, orders = !was || file.orders.length !== was.orders.length || file.orders[0]?.t !== was.orders[0]?.t || file.orders[file.orders.length - 1]?.t !== was.orders[was.orders.length - 1]?.t;
     if (moved) { this.#positions = null; this.#version++; }
     // A file that says nothing new still moves the moment the trades are known to, which can let a position held back by today's count go (positions.ts `waiting`).
     const said = moved || orders;
@@ -351,27 +351,45 @@ export class LiveOrders {
     if (!file || (was && file.at <= was.at)) return;
     h.file = file;
     const old = [...this.#days.entries()].filter(([, x]) => !x.busy).sort((a, b) => a[1].used - b[1].used);
-    for (const [name] of old) { if (this.#days.size <= DAYS_HELD + 1) break; if (name !== day && this.#days.delete(name)) this.#positions = null; }
-    this.#changed(file, was);
+    let dropped = false;
+    for (const [name, x] of old) { if (this.#days.size <= DAYS_HELD + 1) break; if (name !== day && this.#days.delete(name) && x.file) dropped = true; }
+    this.#changed(file, was, dropped);
   }
 }
 
+const groupOf = (band: number): number => band < 0 ? DOT_GROUP.unlabelled : band < BANDS / 2 ? DOT_GROUP.profitable : DOT_GROUP.losing;
+/** What a check told of a position read from the trades: its own moment, and the group (and which of the eight) its trader was in when it was first seen. */
+export interface Found { t: number; group: number; band: number }
+/** Past `most` remembered, those of positions no longer held are let go; while none is held (a view too wide for them) all stay, since they come back with the view. */
+export function forgetGone(found: Map<number, Found>, positions: readonly LivePosition[], most: number): void {
+  if (found.size <= most || !positions.length) return;
+  const here = new Set(positions.map(p => p.id));
+  for (const id of found.keys()) if (!here.has(id)) found.delete(id);
+}
+/** Whose a position is: the check's word where one found it and tells (`liveDots`), else the trades'. A check that tells the half alone leaves which of its four to the trades where they agree on the half. */
+export function whoseOf(p: LivePosition, told: Found | undefined): { group: number; band: number } {
+  const own = { group: groupOf(p.band), band: p.band };
+  if (!told || (told.group !== DOT_GROUP.profitable && told.group !== DOT_GROUP.losing)) return own;
+  return { group: told.group, band: told.band >= 0 ? told.band : own.group === told.group ? own.band : -1 };
+}
 /**
  * Live positions as dots: each at its own moment and price, as it went on since (`lifeOf`) and worth what that says (`lifeWorth`). One no longer followed here that no check has found (`counted`: the ones
  * found, and what they were worth then), though there was one since (`checkedTo`: the last of those that would have), is drawn as closed: how it went on is not known, and it is not known to be open (`confirmed`: those a check found, counted or not yet).
  * `counting`: the start of the day whose count is still moving; those opened that day, open still and in no count yet, are told (`newer`):
  * only while the trades are known past the day's last count (`countedTo`, else the last check that would have found it): where they stopped before it, that count
  * may have it, or it closed since.
+ * `told`: what the check said that found it, of each one found. Its trader's group is that check's from then on: every count goes by it, and the trades' was read at another moment, so a
+ * trader near the line between two groups would be counted in one and drawn in the other. Where the check does not tell it, the trades' stands.
  */
-export function liveDots(positions: readonly LivePosition[], o: { at: number; counting?: number; countedTo?: number; checkedTo: (p: LivePosition) => number; counted: ReadonlyMap<number, number>; confirmed?: ReadonlySet<number>; lifeOf: (p: LivePosition) => Life }): PositionsDots | null {
-  const list = positions, n = list.length, at = o.at, lives = list.map(o.lifeOf);
+export function liveDots(positions: readonly LivePosition[], o: { at: number; counting?: number; countedTo?: number; checkedTo: (p: LivePosition) => number; counted: ReadonlyMap<number, number>; confirmed?: ReadonlySet<number>; told?: Pick<ReadonlyMap<number, Found>, 'get'>; lifeOf: (p: LivePosition) => Life }): PositionsDots | null {
+  const list = positions, n = list.length, at = o.at, lives = list.map(o.lifeOf), whose = list.map(p => whoseOf(p, o.told?.get(p.id)));
   if (!n) return null;
   const of = (f: (p: LivePosition) => number): Float64Array => Float64Array.from(list, f);
   return {
     day: dayText(list[0]!.t), dayStart: Math.floor(list[0]!.t / DAY_MS) * DAY_MS, anchor: { asOf: at, createdAt: at, fetchedAt: at }, n, skipped: 0, banded: true, live: true,
     t: of(p => p.t), price: of(p => p.price), usd: Float64Array.from(lives, lifeWorth), side: Int8Array.from(list, p => p.long ? 1 : -1),
-    group: Uint8Array.from(list, p => p.band < 0 ? DOT_GROUP.unlabelled : p.band < BANDS / 2 ? DOT_GROUP.profitable : DOT_GROUP.losing), band: Int8Array.from(list, p => p.band),
-    gone: Uint8Array.from(list, (p, i) => lives[i]!.end || (p.until && !(p.life !== null && p.life > 0) && !(o.confirmed ?? o.counted).has(p.id) && o.checkedTo(p) > p.until + 60_000) ? 1 : 0), dayUsd: of(p => o.counted.get(p.id) ?? NaN),
+    group: Uint8Array.from(whose, w => w.group), band: Int8Array.from(whose, w => w.band),
+    gone: Uint8Array.from(list, (p, i) => lives[i]!.end || (p.until && !(p.life !== null && p.life > 0) && !(o.confirmed ?? o.counted).has(p.id) && o.checkedTo(p) > p.until + 60_000) ? 1 : 0), dayUsd: of(p => o.counted.get(p.id) ?? NaN), foundAt: of(p => o.counted.has(p.id) ? o.told?.get(p.id)?.t ?? p.t : p.t),
     newer: Uint8Array.from(list, (p, i) => p.t >= (o.counting ?? Infinity) && p.t < (o.counting ?? Infinity) + DAY_MS && !p.until && !lives[i]!.end && !o.counted.has(p.id) && lives[i]!.asOf >= (o.countedTo ?? o.checkedTo(p)) ? 1 : 0), life: i => { const p = list[i]; return p ? o.lifeOf(p) : null; },
   };
 }

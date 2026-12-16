@@ -133,15 +133,22 @@ export function lifeOf(rows: LifeRows, i: number, asOf: number): Life {
 export const lifeWorth = (life: Life): number => (life.end ? life.most : life.coins) * life.entry;
 const worth = (r: LifeRows, i: number): number => (r.gone[i]! > 0 ? r.most[i]! : r.coins[i]!) * r.entry[i]!;
 
-/** Row `i`'s average entry at `at`: its last step's by then, else its first. */
-function entryAt(r: LifeRows, i: number, at: number): number {
-  let e = r.first[i]!;
-  for (let s = r.at[i]!; s < r.at[i + 1]! && r.stepT[s]! <= at; s++) e = r.stepEntry[s]!;
-  return e;
+/** Which of row `i`'s steps it stood at by `at`, -1 when none yet; null when none came after: then it is as the row says it is now (a move too small for a step, or coins taken off, are in no step). */
+function stepAt(r: LifeRows, i: number, at: number): number | null {
+  const from = r.at[i]!;
+  let s = r.at[i + 1]! - 1;
+  if (s < from || r.stepT[s]! <= at) return null;
+  while (s >= from && r.stepT[s]! > at) s--;
+  return s < from ? -1 : s;
 }
 
-/** A day as its circles are drawn and as it is counted. */
-export interface LivedDay { drawn: PositionsDots; counted: PositionsDots }
+/** How far a dot and its life can stand apart: their average entries (a share of the price), and what they were worth at the count (a share of it, and dollars: the file rounds coins to four figures). */
+const ENTRY_APART = 5e-4, SIZE_APART = 1e-3, SIZE_APART_USD = 2;
+/** The dots the count's price is read from: smaller ones are rounded too coarsely. */
+const PRICED_USD = 500;
+
+/** A day as its circles are drawn and as it is counted; `circle`: the circle (its place in `drawn`) of each counted dot, -1 where it has none. */
+export interface LivedDay { drawn: PositionsDots; counted: PositionsDots; circle: Int32Array }
 /**
  * A day's dots (`dots`, as its own file counted them) with its file of lives (`file`) and what changed since put over it (`since`, where it goes for
  * that file).
@@ -150,16 +157,19 @@ export interface LivedDay { drawn: PositionsDots; counted: PositionsDots }
  * among them. A dot opened after the lives end (an older file, or a service that stopped) stands as it did, so none is lost for want of its life.
  * `counted`: the day's dots as they were, each with the place its circle stands at, for all that adds them up.
  *
- * Which life is which dot: those of one minute, side and group, the nearest average entries first (steps are told only where they moved it enough,
- * so the two can stand a little apart), then what is left in the order of their prices. On five recorded days every dot found its life.
+ * Which life is which dot: a dot has no number, so those of one minute, side and group are told apart by what they were at the count: their average
+ * entry, and their size (their coins at the price of the count): first those that agree in both, to the dollar and then nearly, then by their entries alone, again to the dollar and then nearly, then the
+ * rest in the order of their prices. One check finds dozens of one minute a few dollars apart: by the entries alone a large one was taken for a
+ * tiny one beside it. A past day's file is written again once a day: what a step has changed since is known, what was only taken off is not, and goes by its entry.
  */
 export function livedDay(dots: PositionsDots, file: LifeDay, since: LifeSince | null): LivedDay {
   const over = since && file.asOf >= since.from ? since : null, changed = over?.days.get(file.day) ?? null, asOf = Math.max(file.asOf, over?.asOf ?? 0);
   const byId = new Map<number, number>();
   if (changed) for (let i = 0; i < changed.n; i++) byId.set(changed.id[i]!, i);
-  const from: { rows: LifeRows; i: number }[] = [];
-  for (let i = 0; i < file.rows.n; i++) { const id = file.rows.id[i]!, k = byId.get(id); if (k === undefined) from.push({ rows: file.rows, i }); else { from.push({ rows: changed!, i: k }); byId.delete(id); } }
-  for (const i of byId.values()) from.push({ rows: changed!, i });
+  // `own`: its place in the day's own file, the nearest to the count (what changed since tells of a later moment); -1: not in it.
+  const from: { rows: LifeRows; i: number; own: number }[] = [];
+  for (let i = 0; i < file.rows.n; i++) { const id = file.rows.id[i]!, k = byId.get(id); if (k === undefined) from.push({ rows: file.rows, i, own: i }); else { from.push({ rows: changed!, i: k, own: i }); byId.delete(id); } }
+  for (const i of byId.values()) from.push({ rows: changed!, i, own: -1 });
   from.sort((a, b) => a.rows.t[a.i]! - b.rows.t[b.i]!);
   const late: number[] = [];
   for (let i = 0; i < dots.n; i++) if (dots.t[i]! > asOf) late.push(i);
@@ -168,32 +178,54 @@ export function livedDay(dots: PositionsDots, file: LifeDay, since: LifeSince | 
     ...dots, n, t: new Float64Array(n), price: new Float64Array(n), usd: new Float64Array(n), side: new Int8Array(n), group: new Uint8Array(n), band: new Int8Array(n).fill(-1),
     gone: new Uint8Array(n), dayUsd: new Float64Array(n).fill(NaN), lifeId: new Float64Array(n), checked: asOf, life: k => { const own = from[k]; return own ? lifeOf(own.rows, own.i, asOf) : null; },
   };
-  const place = Float32Array.from(dots.price), counted = dots.anchor.asOf, keyOf = (t: number, side: number, group: number): number => (t / MIN) * 16 + (side > 0 ? 8 : 0) + group;
+  const place = Float64Array.from(dots.price), circle = new Int32Array(dots.n).fill(-1), counted = dots.anchor.asOf, keyOf = (t: number, side: number, group: number): number => (t / MIN) * 16 + (side > 0 ? 8 : 0) + group;
   // The dots and the lives open at the day's count, by minute, side and group. One told gone at that very check was not among them (46 recorded days: as many of one as of the other).
   const open = new Map<number, { dots: number[]; lives: number[] }>();
   for (let i = 0; i < dots.n; i++) { const key = keyOf(dots.t[i]!, dots.side[i]!, dots.group[i]!), at = open.get(key); if (at) at.dots.push(i); else open.set(key, { dots: [i], lives: [] }); }
-  const entries = new Float64Array(m);
-  from.forEach(({ rows: r, i }, k) => {
+  // Of each life, at the count and by the day's own file where it is in it: its average entry and its coins.
+  const entries = new Float64Array(m), helds = new Float64Array(m);
+  from.forEach(({ rows: r, i, own }, k) => {
     out.lifeId[k] = r.id[i]!; out.t[k] = r.t[i]!; out.price[k] = r.first[i]!; out.usd[k] = worth(r, i); out.side[k] = r.side[i]!; out.group[k] = r.group[i]!; out.band[k] = r.band[i]!; out.gone[k] = r.gone[i]! > 0 ? 1 : 0;
-    entries[k] = entryAt(r, i, counted);
+    const f = own < 0 ? r : file.rows, j = own < 0 ? i : own, step = stepAt(f, j, counted);
+    entries[k] = step === null ? f.entry[j]! : step < 0 ? f.first[j]! : f.stepEntry[step]!; helds[k] = step === null ? f.coins[j]! : step < 0 ? f.coins0[j]! : f.stepCoins[step]!;
     if (!(r.gone[i]! > 0) || r.gone[i]! > counted) open.get(keyOf(r.t[i]!, r.side[i]!, r.group[i]!))?.lives.push(k);
   });
-  const pair = (d: number, k: number): void => { out.dayUsd[k] = dots.usd[d]!; place[d] = out.price[k]!; };
+  const pair = (d: number, k: number): void => { out.dayUsd[k] = dots.usd[d]!; place[d] = out.price[k]!; circle[d] = k; };
+  // The price all dots were valued at: the middle of what those say whose entry is one dot's and one life's alone. (The sums of whole minutes say it too
+  // low or too high as soon as a few large ones were cut or added to since: by 1 % a day later.)
+  const told: number[] = [];
   for (const { dots: ds, lives: ls } of open.values()) {
-    const free = new Set(ls), left: number[] = [];
-    for (const d of ds) {
-      let best = -1, off = 5e-4 * dots.price[d]!;
-      for (const k of free) { const apart = Math.abs(entries[k]! - dots.price[d]!); if (apart <= off) { best = k; off = apart; } }
-      if (best < 0) left.push(d); else { pair(d, best); free.delete(best); }
+    const alone = new Map<number, { d: number; k: number }>(), SEVERAL = -2;
+    for (const d of ds) { const entry = Math.fround(dots.price[d]!), at = alone.get(entry); if (at) at.d = SEVERAL; else alone.set(entry, { d, k: -1 }); }
+    for (const k of ls) { const at = alone.get(entries[k]!); if (at) at.k = at.k === -1 ? k : SEVERAL; }
+    for (const { d, k } of alone.values()) if (d >= 0 && k >= 0 && dots.usd[d]! >= PRICED_USD && helds[k]! > 0) told.push(dots.usd[d]! / helds[k]!);
+  }
+  const price = told.length ? told.sort((a, b) => a - b)[told.length >> 1]! : 0;
+  /** Which of `free` is nearest to dot `d`, no further than `reach` (a share of the price), the closer in size of two as near; `sized`: of those alone that held what it was worth. -1: none. */
+  const nearest = (d: number, free: readonly number[], sized: boolean, reach: number): number => {
+    const at = Math.fround(dots.price[d]!), usd = dots.usd[d]!, most = reach * at, close = sized ? SIZE_APART * usd + SIZE_APART_USD : Infinity;
+    let best = -1, off = most, by = Infinity;
+    for (let f = 0; f < free.length; f++) {
+      const k = free[f]!, apart = Math.abs(entries[k]! - at);
+      if (apart > off) continue;
+      const size = Math.abs(helds[k]! * price - usd);
+      if (size <= close && (apart < off || size < by)) { best = f; off = apart; by = size; }
     }
-    if (!left.length || !free.size) continue;
-    const rest = [...free].sort((a, b) => entries[a]! - entries[b]!);
+    return best;
+  };
+  for (const { dots: ds, lives: ls } of open.values()) {
+    const free = [...ls];
+    let left = ds;
+    // Those of the very same entry first: a dot whose own circle has changed since would take one beside it that is another's to the dollar.
+    for (const sized of price > 0 ? [true, false] : [false]) for (const reach of [0, ENTRY_APART]) left = left.filter(d => { const f = nearest(d, free, sized, reach); if (f >= 0) { pair(d, free[f]!); free.splice(f, 1); } return f < 0; });
+    if (!left.length || !free.length) continue;
+    const rest = free.sort((a, b) => entries[a]! - entries[b]!);
     left.sort((a, b) => dots.price[a]! - dots.price[b]!);
     // As many as both have, the nearest stretch of the longer list: what is left over is one end or the other.
     const some = Math.min(left.length, rest.length), skip = (list: readonly number[], of: (i: number) => number, to: number): number => { let at = 0; while (list.length - at > some && Math.abs(of(list[at]!) - to) > Math.abs(of(list[at + some]!) - to)) at++; return at; };
     const l0 = skip(left, d => dots.price[d]!, entries[rest[0]!]!), r0 = skip(rest, k => entries[k]!, dots.price[left[0]!]!);
     for (let j = 0; j < some; j++) pair(left[l0 + j]!, rest[r0 + j]!);
   }
-  late.forEach((i, j) => { const k = m + j; out.t[k] = dots.t[i]!; out.price[k] = dots.price[i]!; out.usd[k] = out.dayUsd[k] = dots.usd[i]!; out.side[k] = dots.side[i]!; out.group[k] = dots.group[i]!; out.band[k] = dots.band[i]!; });
-  return { drawn: out, counted: { ...dots, place } };
+  late.forEach((i, j) => { const k = m + j; circle[i] = k; out.t[k] = dots.t[i]!; out.price[k] = dots.price[i]!; out.usd[k] = out.dayUsd[k] = dots.usd[i]!; out.side[k] = dots.side[i]!; out.group[k] = dots.group[i]!; out.band[k] = dots.band[i]!; });
+  return { drawn: out, counted: { ...dots, place }, circle };
 }

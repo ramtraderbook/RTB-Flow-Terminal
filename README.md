@@ -183,7 +183,7 @@ npm run preview:site  # preview the built static site locally
 
 ## Controls & URL Parameters
 
-Press **`?`** (or click **Keys** in the status bar) inside the app at any time for the full shortcut sheet.
+Press **`?`** (or click **Keys** in the status bar) inside the app at any time for the full shortcut sheet, and to change a key: click it, then press another.
 
 | Key | Action |
 | --- | --- |

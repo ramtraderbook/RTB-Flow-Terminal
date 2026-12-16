@@ -4,7 +4,9 @@ import { addRows, addTotals, fileStarts, readChartFile, type ChartBlock, type Ol
 import { ChartHistory } from '../src/app/archive/chart-history.ts';
 import { FootprintData } from '../src/app/panes/footprint.ts';
 import { liquidationCover } from '../src/app/liq-days.ts';
+import { printsOfOnly, wholeFrom } from '../src/app/prints.ts';
 import type { DataSource, FootprintResponse } from '../src/app/source.ts';
+import { PRINTS_PER_ANSWER } from '../src/shared/prints.ts';
 
 const MINUTE = 60_000, HOUR = 3_600_000, DAY = 24 * HOUR, NOW = 1_796_600_000_000, OPEN = Math.floor(NOW / HOUR) * HOUR;
 const PERP = 'binance:BTCUSDT', SPOT = 'binancespot:BTCUSDT';
@@ -50,6 +52,7 @@ async function world(hours: number, { kind = 'browser' as 'browser' | 'server', 
       return { step: 4, fine: 1, bars, from, ...(venues ? { venues: ['okx:BTC-USDT-SWAP'] } : {}), ...(sums ? { totals: true, coins: true } : {}) };
     },
     prints: async (from: number, to: number) => { own.push(`prints|${from}|${to}`); return [{ t: to - 1, id: PERP, side: 'buy', price: 1, usd: 30_000 }]; },
+    printsOf: async (from: number, to: number, min: number, only: { max: number; ids: readonly string[] }) => { own.push(`some|${from}|${to}`); if (only.max === 7e5) return printsOfOnly(Array.from({ length: PRINTS_PER_ANSWER }, (_, i) => ({ t: from + i, id: PERP, side: 'buy' as const, price: 1, usd: i ? 120_000 : min })), min); return { prints: [{ t: to - 1, id: PERP, side: 'buy', price: 1, usd: 130_000 }].filter(p => p.usd >= min && p.usd < only.max && only.ids.includes(p.id)), floor: min, final: true, everyone: [] }; },
     liquidations: async (from: number, to: number) => { own.push(`liq|${from}|${to}`); return []; },
   } as unknown as DataSource;
   let changes = 0;
@@ -289,6 +292,23 @@ test('large trades and liquidations: the files before the source, the source aft
   assert.equal(prints.length, 3); assert.deepEqual(w.own.filter(x => x.startsWith('prints')), [`prints|${OPEN - 5 * HOUR}|${OPEN + HOUR}`]);
   assert.deepEqual(await w.source.liquidations!(hour, hour + HOUR), [{ t: hour + 500, id: PERP, side: 'long', price: 1, usd: 7_000, reported: 1.5, kind: 'bankruptcy' }, { t: hour + 600, id: PERP, side: 'short', price: 2, usd: 8_000, reported: 2, kind: 'fill' }]);
   assert.equal(w.own.filter(x => x.startsWith('liq')).length, 0, 'the source is not asked about before it');
+});
+
+test('some of the large trades: the files\' own and the source\'s, from the size the hours\' files hold them all', async () => {
+  const w = await world(6), hour = OPEN - 30 * HOUR, only = { max: 1e6, ids: [PERP] };
+  put(w, 'cbig', [{ hour, names: [PERP, SPOT], columns: [new Float32Array([120_000]), new Uint32Array([1_000, 2_000, 3_000, 4_000]), new Uint8Array([1, 2, 0, 1]), new Float64Array([1, 2, 3, 4]), new Float64Array([1e6, 400_000, 300_000, 120_000]), new Uint32Array(4), new Float32Array(4), new Float32Array(4)] }]);
+  const got = await w.source.printsOf!(hour, OPEN + HOUR, 100_000, only);
+  assert.deepEqual([got.prints.map(p => [p.id, p.usd]), got.floor, got.final], [[[PERP, 300_000], [PERP, 120_000], [PERP, 130_000]], 120_000, true]);
+  assert.deepEqual(w.own.filter(q => /^(some|prints)\|/.test(q)), [`some|${OPEN - 5 * HOUR}|${OPEN + HOUR}`], 'the source is asked for its own hours alone');
+  assert.deepEqual([got.everyone, (await w.source.printsOf!(OPEN, OPEN + HOUR, 100_000, only)).everyone], [undefined, []], 'what an answer was picked out of serves the next row where the files have no part in it');
+  // A full answer of the source's own that ends among orders of the smallest size asked for may lack some of those: a shorter stretch has them.
+  const tied = await w.source.printsOf!(OPEN, OPEN + HOUR, 100_000, { ...only, max: 7e5 }); assert.deepEqual([tied.prints.length, tied.floor, tied.wide], [PRINTS_PER_ANSWER - 1, 100_000.01, true]);
+  // Over more than four days the files read hold fewer of each hour: a shorter stretch would bring more.
+  const far = OPEN - 120 * HOUR; put(w, 'cbigwide', [{ hour, names: [PERP], columns: [new Float32Array([600_000]), new Uint32Array([1_000]), new Uint8Array([1]), new Float64Array([1]), new Float64Array([700_000]), new Uint32Array(1), new Float32Array(1), new Float32Array(1)] }]);
+  const wide = await w.source.printsOf!(far, OPEN + HOUR, 100_000, only); assert.deepEqual([wide.floor, wide.final, wide.wide, got.wide], [600_000, true, true, undefined]);
+  // Everyone's, put together with a file that holds its hour's largest alone, says so too: a map zoomed to it is not told there are none smaller.
+  const all = await w.source.prints(hour, OPEN + HOUR, 25_000); assert.equal(wholeFrom(all, 25_000), 120_000);
+  assert.equal(wholeFrom(await w.source.prints(OPEN, OPEN + HOUR, 25_000), 25_000), 25_000);
 });
 
 test('a footprint asks again for everything once there is more, and not for size lines the files lack', async () => {

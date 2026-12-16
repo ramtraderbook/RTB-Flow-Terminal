@@ -264,6 +264,9 @@ test('the order book steps, the size buckets and the coin search follow the coin
   const found = matchCoins(shipped.coins, 'pe'), starts = found.filter(c => c.coin.startsWith('PE')).length;
   assert.ok(starts > 0 && found.every((c, i) => c.coin.includes('PE') && (i < starts) === c.coin.startsWith('PE')), 'names that start with it first, then the rest that contain it');
   assert.equal(matchCoins(shipped.coins, '').length, shipped.coins.length);
+  // The stock-index markets are found by the names other places give them, after the coins the words match themselves.
+  for (const asked of ['NAS100', 'nasdaq', 'QQQ', 'ndx', 'xyz 100']) assert.equal(matchCoins(shipped.coins, asked).at(-1)?.coin, 'XYZ100', asked);
+  for (const asked of ['S&P', 'US500', 'spx', 'SP 500', 's&p 500']) assert.equal(matchCoins(shipped.coins, asked).at(-1)?.coin, 'SP500', asked);
   assert.equal(scaleText(0.1), '×0.1'); assert.equal(scaleText(0.04), '×0.04');
   assert.deepEqual(BROWSER_VENUES.map(v => v.id).sort(), [...COIN_VENUES, ...OPTIONAL_VENUES].sort(), 'the eleven of the coin list, and the optional ones');
 });

@@ -89,8 +89,7 @@ export function fundingStretch(held: FundingPaneHeld, sel: Pick<RangeSelection, 
   for (const [a, b] of rest) { unread += overlap(a, b, -Infinity, readFrom); afterNewest += overlap(a, b, Math.max(newest, readFrom), Infinity); }
   const gaps = rest.reduce((x, [a, b]) => x + (b - a), 0) - unread - afterNewest;
   // Premium: completed readings whose whole period lies inside, and where they sat against the band of the base rate.
-  const inside = held.premium.filter(q => q.t >= A && q.t + held.premiumMs <= B), { base, clamp } = fundingBase(held.venue);
-  const band = clamp > 0 ? { lo: base - clamp, hi: base + clamp } : null;
+  const inside = held.premium.filter(q => q.t >= A && q.t + held.premiumMs <= B), { band } = fundingBase(held.venue);
   const premium = inside.length ? {
     n: inside.length, first: inside[0]!.p, last: inside[inside.length - 1]!.p, mean: inside.reduce((x, q) => x + q.p, 0) / inside.length,
     low: Math.min(...inside.map(q => q.p)), high: Math.max(...inside.map(q => q.p)),

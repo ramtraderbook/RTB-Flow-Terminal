@@ -28,6 +28,7 @@ test('a bar of more orders than one answer holds is asked for in halves, and wha
   assert.equal(one.whole, true); assert.equal(asked.length, 1, 'one question where one is enough');
   asked.length = 0; const cut = await readWhole(of(2), T, end, 25_000);
   assert.equal(cut.whole, false); assert.ok(asked.length <= 12 && cut.prints.length < all.length);
+  assert.deepEqual([got.floor, cut.prints.filter(p => p.usd >= cut.floor)], [25_000, all.filter(p => p.usd >= cut.floor)], 'and from which size none is missing'); assert.ok(cut.floor < 900_039, 'a size some of them have');
   assert.ok(asked.every(([a, b]) => b > a && (a - T) % MIN === 0), 'halved at whole minutes');
   await assert.rejects(readWhole(async () => { throw new Error('no answer'); }, T, end, 25_000));
 });

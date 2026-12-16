@@ -131,6 +131,38 @@ test('local phone print scan reads one file at a time and keeps the global top 5
   assert.deepEqual(got, prints.sort((a, b) => b.usd - a.usd).slice(0, 5000).sort((a, b) => a.t - b.t));
 });
 
+test('a flow row reads matching local archive prints, respects recorder overlap and reports a wide-file size floor', async () => {
+  const cutoff = T + 2 * H + 37 * M, liveAt = cutoff - M;
+  const day = emptyOrderDay(T), files = new Map<string, Uint8Array>();
+  const trade = (t: number, usd: number, id = ID) => ({ id, t, usd, price: 99, side: 'buy' as const });
+  day.prints.push(trade(T + 1, 60_000), trade(T + 2, 80_000, 'other'), trade(T + 3, 150_000), trade(liveAt, 95_000));
+  // Old wide files store exactly 100 largest prints without an explicit floor field.
+  for (let i = 0; i <= 100; i++) day.prints.push(trade(T + H + i, 50_000 + i * 1_000));
+  writeOrderflowFiles(day, (key, bytes) => files.set(key, bytes));
+  const mine = source(), recorder = trade(liveAt, 90_000), controller = new AbortController();
+  mine.prints = async (from, to) => from <= liveAt && liveAt < to ? [recorder] : [];
+  mine.printsOf = async (from, to, min, only, signal) => {
+    assert.equal(signal, controller.signal);
+    return { prints: (await minePrints(from, to)).filter(p => p.usd >= min && p.usd < only.max && only.ids.includes(p.id)), floor: min, final: true };
+  };
+  const minePrints = mine.prints;
+  attachLocalOrderflow(mine, 'BTC', BASE, '', { now: () => cutoff + 7 * DAY, fetch: async url => {
+    if (url.endsWith('latest.json')) return Response.json({ first: T, through: T + DAY, sets: ORDER_SETS });
+    const data = files.get(url.replace(`${BASE}/rtb-archive/orderflow/`, ''));
+    return data ? new Response(Uint8Array.from(data).buffer) : new Response(null, { status: 404 });
+  } });
+  await wait();
+  const only = { ids: [ID], max: 100_000 };
+  const fine = await mine.printsOf(T, cutoff, 25_000, only, controller.signal);
+  assert.deepEqual(fine, { prints: [trade(T + 1, 60_000), ...day.prints.slice(4, 54), recorder], floor: 25_000, final: true });
+  const wide = await mine.printsOf(T - 5 * DAY, cutoff, 25_000, only, controller.signal);
+  assert.deepEqual(wide.prints, [trade(T + 1, 60_000), ...day.prints.slice(6, 54), recorder]);
+  assert.ok(wide.floor > 51_000 && wide.floor < 52_000);
+  assert.equal(wide.final, true);
+  assert.equal(wide.wide, true);
+  assert.equal(wide.everyone, undefined);
+});
+
 test('hosted path still requires a bearer pass and rejects a manifest without the hosted secret link', async () => {
   const mine = source(); let pass: string | null = null; const auth: (string | null)[] = [];
   const chart = new ChartHistory(mine, { base: 'https://example.invalid/v1/data/btc', pass: () => pass, now: () => T + DAY,

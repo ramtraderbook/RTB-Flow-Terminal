@@ -2,18 +2,24 @@ import { el } from './dom.ts';
 import { compactBar } from './device.ts';
 import { makeDraggable } from './drag.ts';
 import { usd } from './format.ts';
-import { COIN_VENUES, MIN_MARKETS, type Catalogue, type Coin } from '../shared/coins.ts';
+import { COIN_VENUES, MIN_MARKETS, isSingleMarket, type Catalogue, type Coin } from '../shared/coins.ts';
 import { currentCoin, loadCatalogue, sizeScale, switchCoin } from './coin.ts';
 import { t } from './i18n.ts';
 
 /** Rows drawn before the person types: enough to scroll through the largest coins, and the search finds the rest. */
 const FIRST_ROWS = 60;
 
-/** The coins whose name starts with what was typed first, then those that contain it, in the list's order (by volume). */
+/** Other names a stock-index market is looked for by (spaces and signs left out of both). */
+const ALSO: Readonly<Record<string, readonly string[]>> = { SP500: ['SNP500', 'US500', 'SPX500', 'SPY'], XYZ100: ['NASDAQ100', 'NAS100', 'NDX100', 'US100', 'QQQ'] };
+
+/** The coins whose name starts with what was typed first, then those that contain it, then those known by it too, in the list's order (by volume). */
 export function matchCoins(coins: readonly Coin[], query: string): Coin[] {
   const q = query.trim().toUpperCase();
   if (!q) return [...coins];
-  return [...coins.filter(c => c.coin.startsWith(q)), ...coins.filter(c => !c.coin.startsWith(q) && c.coin.includes(q))];
+  const bare = q.replace(/&/g, 'N').replace(/[^A-Z0-9]/g, '');
+  const also = (c: Coin): boolean => bare.length > 1 && isSingleMarket(c.coin) && [c.coin, ...ALSO[c.coin] ?? []].some(name => name.startsWith(bare));
+  const starts = coins.filter(c => c.coin.startsWith(q)), holds = coins.filter(c => !c.coin.startsWith(q) && c.coin.includes(q));
+  return [...starts, ...holds, ...coins.filter(c => !c.coin.includes(q) && also(c))];
 }
 
 /** "×0.1", "×0.04": how a coin's size settings compare with BTC's. */
@@ -41,10 +47,12 @@ export async function openCoinDialog(opts: { liq?: boolean; positions?: boolean 
   const here = currentCoin().coin, total = COIN_VENUES.length;
   const search = el('input', { type: 'search', placeholder: t('Search coins'), ariaLabel: t('Search coins'), autocomplete: 'off', spellcheck: false });
   const btcOnly = [...(opts.liq ? [t('Liq levels')] : []), ...(opts.positions ? [t('+PnL positions')] : [])];
+  const indexes: Readonly<Record<string, string>> = { SP500: t('S&P 500 index'), XYZ100: t('US 100 index') };
+  const tags = (coin: string): string[] => coin === 'BTC' ? btcOnly : isSingleMarket(coin) ? [indexes[coin] ?? coin] : [];
   const rows = el('div', { class: 'coin-list', role: 'listbox' });
   const row = (c: Coin): HTMLElement => el('button', { type: 'button', class: c.coin === here ? 'coin-row on' : 'coin-row', role: 'option', ariaSelected: String(c.coin === here), onclick: () => { dialog.close(); switchCoin(c.coin); } },
-    el('span', { class: 'coin-name' }, c.coin, ...(c.coin === 'BTC' ? btcOnly.map(textContent => el('span', { class: 'coin-tag', textContent })) : [])),
-    el('span', { class: 'muted', textContent: t('{n} of {total} markets', { n: COIN_VENUES.filter(v => c.markets[v]).length, total }) }),
+    el('span', { class: 'coin-name' }, c.coin, ...tags(c.coin).map(textContent => el('span', { class: 'coin-tag', textContent }))),
+    el('span', { class: 'muted', textContent: isSingleMarket(c.coin) ? t('Hyperliquid only') : t('{n} of {total} markets', { n: COIN_VENUES.filter(v => c.markets[v]).length, total }) }),
     el('span', { class: 'muted coin-volume', textContent: c.volumeUsd > 0 ? `$${usd(c.volumeUsd)}` : '' }));
   const show = (): void => {
     const found = matchCoins(list.coins, search.value), shown = search.value.trim() ? found : found.slice(0, FIRST_ROWS);
@@ -59,6 +67,7 @@ export async function openCoinDialog(opts: { liq?: boolean; positions?: boolean 
   if (list.coins.length > 1) {
     const built = list.builtAt > 0 ? new Date(list.builtAt).toISOString().slice(0, 10) : '';
     notes.push(el('p', { class: 'muted', textContent: t('Coins on at least {min} of the {total} markets, largest 24 h volume first. List of {date}.', { min: MIN_MARKETS, total, date: built }) }));
+    if (list.coins.some(c => isSingleMarket(c.coin))) notes.push(el('p', { class: 'muted', textContent: t("SP500 and XYZ100 follow US stock indexes. They trade on Hyperliquid, so the page shows Hyperliquid's data alone for them.") }));
   } else notes.push(el('p', { class: 'muted', textContent: t('The coin list could not be read, so only BTC is offered.') }));
   if (here !== 'BTC') notes.push(el('p', { class: 'muted', textContent: t("Size settings (trade bubbles, absorption, sounds, size rows) follow the coin's volume: on {coin} they are {factor} of BTC's.", { coin: here, factor: scaleText(sizeScale()) }) }));
   const btcNote = opts.liq && opts.positions ? t('Liquidation levels and +PnL positions are for BTC only for now.') : opts.liq ? t('Liquidation levels are for BTC only for now.')

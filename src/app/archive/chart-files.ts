@@ -169,6 +169,19 @@ export function printsIn(b: ChartBlock, nameOf: NameOf, from: number, to: number
   }
 }
 
+/** The size from which an hour's file holds every one of its large trades: it keeps the hour's largest. */
+export function printsFloor(b: ChartBlock, legacyCap?: number): number {
+  const stored = f32(b, 0)[0];
+  if (stored !== undefined) return stored;
+  if (legacyCap === undefined) return 0;
+  const sizes = f64(b, 4);
+  if (sizes.length < legacyCap) return 0;
+  let smallest = Infinity;
+  for (const size of sizes) smallest = Math.min(smallest, size);
+  // A full file without a floor can have omitted orders tied with its smallest.
+  return smallest + smallest * Number.EPSILON;
+}
+
 /** The liquidations of an hour in [from, to) from `min` dollars up. */
 export function liquidationsIn(b: ChartBlock, nameOf: NameOf, from: number, to: number, min: number, out: Liquidation[]): void {
   const t = u32(b, 0), who = new Uint8Array(b.columns[1]!), price = f64(b, 2), usd = f64(b, 3), reported = f64(b, 4);

@@ -39,7 +39,7 @@ test('the foot steps down a size at a time while its words take two lines, measu
   assert.match(pane, /if \(!this\.#shown \|\| W < MIN_PAINT \|\| H < MIN_PAINT\) return;/, 'the same least height the paint asks for');
   assert.match(css, /main\[data-tab="liq"\]:not\(\[data-tab="map"\]\) \.liq-foot\.wrap \{ -webkit-line-clamp: 2; \}/, 'held sideways too');
   assert.equal(pane.match(/this\.#fitFoot\(\);/g)?.length, 3, 'after both feet are written, and at a new size');
-  assert.match(pane, /liqNote\(note\.src, note\.view, levels\.asOf, undefined, true\)/);
+  assert.match(pane, /const short = !this\.#full, said = note \? liqNote\(note\.src, note\.view, levels\.asOf, undefined, short\)/, 'short under the buttons; over the whole screen they are put away and it says what they would');
   assert.match(css, /\.liq-foot\.smaller \{ font-size: 10px; \}/);
   assert.match(css, /\.liq-foot\.smallest \{ font-size: 9px; \}/);
   assert.match(css, /\.liq-foot \{[^}]*font-size: 10\.5px;[^}]*-webkit-line-clamp: 2;/);

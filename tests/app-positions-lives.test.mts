@@ -6,12 +6,16 @@ import type { InfoLine } from '../src/app/infobox.ts';
 import { DAY_MS, DOT_GROUP, blockUsd, closedAt, countedUsd, placeOf, type Life, type PositionsDots } from '../src/app/positions/format.ts';
 import { addWords, clipPath, lifePath, lifeRun, seenOf, runAt, traceOf, RUN_MS, RUN_WAIT_MS } from '../src/app/positions/life-path.ts';
 import { besideRing, covered } from '../src/app/infobox.ts';
-import { isStale, lastedText, lifeLines, orderLines } from '../src/app/positions/life-words.ts';
+import { LIFE_STALE_MS, isStale, lastedText, lifeLines, orderLines } from '../src/app/positions/life-words.ts';
 import { lifeWorth, lifeOf, livedDay, longerThan, parseLives, parseSince } from '../src/app/positions/lives.ts';
 import { LIVES_DAYS, LivesReads, LivesSource, livesPreview, livesUrls } from '../src/app/positions/lives-source.ts';
-import { LiveOrders, carriedOn, liveDots, liveLife, nearestWorth, parseLiveOrders, seenLast, seenTwice, type LiveOrder, type LivePosition } from '../src/app/positions/live-orders.ts';
-import { BAND_GROUPS, dotsFrom, type BlockBar } from '../src/app/positions/model.ts';
+import { LiveOrders, carriedOn, forgetGone, liveDots, liveLife, nearestWorth, parseLiveOrders, seenLast, seenTwice, type Found, type LiveOrder, type LivePosition } from '../src/app/positions/live-orders.ts';
+import { BAND_GROUPS, dotShown, dotsFrom, placeDots, placePicked, type BlockBar, type PositionsGroup } from '../src/app/positions/model.ts';
+import { inSpan, positionsSum, touches } from '../src/app/positions/range.ts';
+import { membersIn } from '../src/app/positions/traces.ts';
 import { Positions, type PositionsEnv } from '../src/app/positions/positions.ts';
+import { PositionsLayer, type LitSpan } from '../src/app/positions/layer.ts';
+import { paletteOf } from '../src/app/theme.ts';
 import { PositionsPrefs } from '../src/app/positions/settings.ts';
 import { minutePrice } from '../src/app/positions/minute-price.ts';
 import type { PositionsSource } from '../src/app/positions/source.ts';
@@ -76,6 +80,58 @@ test('a day drawn holds its closed positions too, and what is counted stays the 
   assert.deepEqual([...counted.price], [103, 100, 150], 'its average entry is the day\'s still');
 });
 
+test('of several one check found in a minute, each counted one is the circle that held what it was worth, not the one whose entry stands a little nearer', () => {
+  // One minute, side and group, their entries a few dollars apart: a large one beside a tiny one, the nearer entry the other's. Counted at 50,000 a coin.
+  const rows = [row(1, 10, 50_000, { coins0: 0.01, coins: 0.01, most: 0.01 }), row(2, 10, 50_004, { coins0: 40, coins: 40, most: 40 }), row(3, 10, 50_400, { coins0: 2, coins: 2, most: 2 }), row(4, 30, 50_000, { coins: 3, most: 3 })];
+  const d = dots([[10, 50_001, 2_000_000, 1], [10, 50_003, 500, 1], [10, 50_400, 100_000, 1], [30, 50_000, 150_000, 1]]);
+  const { drawn, counted, circle } = livedDay(d, parseLives(file(rows))!, null);
+  assert.deepEqual([...circle].map(k => drawn.lifeId![k]), [2, 1, 3, 4]);
+  assert.deepEqual([0, 1, 2, 3].map(k => countedUsd(drawn, k)), [500, 2_000_000, 100_000, 150_000]);
+  assert.deepEqual([0, 1].map(i => placeOf(counted, i)), [50_004, 50_000], 'and each is counted where its circle stands');
+  // Cut to nearly nothing since: it is told by what it held at the count, as the day's own file has it.
+  const cut = parseSince(since({ '2026-01-05': [row(2, 10, 50_004, { coins0: 40, coins: 0.01, most: 40 })] }))!, later = livedDay(d, parseLives(file(rows))!, cut);
+  assert.deepEqual([...later.circle].map(k => later.drawn.lifeId![k]), [2, 1, 3, 4]);
+  assert.equal(later.drawn.life!(1)!.coins, Math.fround(0.01));
+  // A file that tells other sizes (of another check) takes none away: the nearest entries, as ever.
+  const other = livedDay(d, parseLives(file(rows.map(r => (r as unknown[]).map((v, i) => (ROW[i] === 'coins' || ROW[i] === 'most' ? (v as number) * (1 + (r as number[])[0]!) : v)))))!, null);
+  assert.deepEqual([...other.circle].map(k => other.drawn.lifeId![k]), [1, 2, 3, 4]);
+});
+
+test('a day\'s file written again later still tells which circle is which: by the entry it has now, and by sizes at a price no cut, no shared entry and no tiny one can shift', () => {
+  // Two of one size: the first was added to so little that no step tells it, only the file's own average does.
+  const drift = [row(1, 10, 50_000, { entry: 50_008 }), row(2, 10, 50_007)], ids = (d: PositionsDots, rows: unknown[], over: ReturnType<typeof parseSince> = null): number[] => { const { drawn, circle } = livedDay(d, parseLives(file(rows))!, over); return [...circle].map(k => k < 0 ? 0 : drawn.lifeId![k]!); };
+  const two = dots([[10, 50_008, 50_000, 1], [10, 50_007, 50_000, 1]]);
+  assert.deepEqual(ids(two, drift), [1, 2]);
+  assert.deepEqual(ids(two, drift, parseSince(since({ '2026-01-05': [row(1, 10, 50_000, { steps: [[M + 1_500, 50_300, 2]], entry: 50_300, coins: 2 })] }))), [1, 2], 'added to since the file: by the file still');
+  assert.deepEqual(ids(dots([[10, 50_000, 50_000, 1], [10, 50_100, 50_000, 1]]), [row(1, 10, 50_000, { steps: [[M + 1_500, 50_500, 3]], entry: 50_500, coins: 3 }), row(2, 10, 50_100, { steps: [[M + 1_500, 50_005, 7]], entry: 50_005, coins: 7 })]), [1, 2], 'both added to before the file was written again: by what the steps say of the count');
+  // All of other sizes by now, and one no longer told: each goes by its entry, not by its turn.
+  assert.deepEqual(ids(dots([[10, 50_000, 50_000, 1], [10, 50_100, 50_000, 1], [10, 50_200, 50_000, 1], ...[40, 41, 42].map((m): [number, number, number, 1] => [m, 50_000, 50_000, 1])]), [row(1, 10, 50_000, { coins: 3 }), row(3, 10, 50_200, { coins: 9 }), ...[40, 41, 42].map(m => row(m, m, 50_000))]), [1, 0, 3, 40, 41, 42]);
+  // One minute's large and tiny one again, beside others that say what a coin was worth (50,000): most of them cut since, two of one entry, dust rounded to the dollar.
+  const pair: unknown[] = [row(1, 10, 50_000, { coins: 0.01 }), row(2, 10, 50_004, { coins: 40 })], counted: [number, number, number, 1 | -1][] = [[10, 50_001, 2_000_000, 1], [10, 50_003, 500, 1]];
+  const beside = (rows: unknown[], ds: [number, number, number, 1 | -1][]): number[] => ids(dots([...counted, ...ds]), [...pair, ...rows]).slice(0, 2);
+  assert.deepEqual(beside([row(5, 40, 50_000), row(6, 40, 50_100), row(7, 40, 50_200, { coins: 100, most: 200 })], [[40, 50_000, 50_000, 1], [40, 50_100, 50_000, 1], [40, 50_200, 10_000_000, 1]]), [2, 1], 'a large one cut to half since');
+  assert.deepEqual(beside([row(5, 40, 50_000), row(6, 50, 50_100, { coins: 7 }), row(7, 50, 50_100, { coins: 2 })], [[40, 50_000, 50_000, 1], [50, 50_100, 100_000, 1], [50, 50_100, 350_000, 1]]), [2, 1], 'two of one entry');
+  assert.deepEqual(beside([row(5, 40, 50_000), row(6, 50, 50_100, { coins: 2 }), row(7, 50, 50_100, { coins: 0.5 })], [[40, 50_000, 50_000, 1], [50, 50_100, 100_000, 1]]), [2, 1], 'one of two in the file was not counted');
+  assert.deepEqual(beside([row(5, 40, 50_000), ...[6, 7, 8].map(id => row(id, 50, 50_000 + id * 100, { coins: 0.00003 }))], [[40, 50_000, 50_000, 1], ...[6, 7, 8].map((id): [number, number, number, 1] => [50, 50_000 + id * 100, 1, 1])]), [2, 1], 'dust');
+  // Whole dollars are no nearer than half of one: a small one is told by its size all the same, before another that has changed takes its circle.
+  assert.deepEqual(ids(dots([[10, 50_000, 900, 1], [10, 50_003, 300, 1], [40, 50_000, 50_000, 1]]), [row(1, 10, 50_000, { coins: 0.006009 }), row(2, 10, 50_000, { coins: 0.5 }), row(3, 40, 50_000)]), [2, 1, 3]);
+  // One added to since the count stood elsewhere by then: it goes by the entry and the size it had, not by those it has (here another's at the count).
+  const later = (entry: number, coins: number): object => ({ steps: [[M + 1_500, entry, coins]], entry, coins }), priced: [number, number, number, 1 | -1] = [40, 50_000, 50_000, 1], one = row(9, 40, 50_000);
+  assert.deepEqual(ids(dots([[10, 50_000, 100_000, 1], [10, 49_000, 50_000, 1], priced]), [row(1, 10, 49_000, later(50_000, 2)), row(2, 10, 50_000, { coins: 2 }), one]), [2, 1, 9]);
+  assert.deepEqual(ids(dots([[10, 50_000, 100_000, 1], [10, 49_000, 50_000, 1], priced]), [row(1, 10, 49_000, later(50_000, 2)), row(2, 10, 50_000), one]), [2, 1, 9], 'the other cut to half since');
+  assert.deepEqual(ids(dots([[10, 50_000, 100_000, 1], [10, 49_000, 50_000, 1], priced]), [row(1, 10, 50_000, { steps: [[M + 20, 49_000, 1], [M + 1_500, 49_500, 3]], entry: 49_500, coins: 3 }), row(2, 10, 50_000), one]), [2, 1, 9], 'nor by the entry it opened at');
+  assert.deepEqual(ids(dots([...counted, priced]), [row(1, 10, 50_000, { coins0: 0.01, ...later(50_500, 5) }), row(2, 10, 50_004, { coins0: 40, ...later(50_600, 60) }), one]), [2, 1, 9], 'its size when it opened');
+  assert.deepEqual(ids(dots([...counted, priced]), [row(1, 10, 49_000, { steps: [[M + 20, 50_000, 0.01], [M + 1_500, 50_500, 5]], entry: 50_500, coins: 5 }), row(2, 10, 49_500, { steps: [[M + 20, 50_004, 40], [M + 1_500, 50_600, 60]], entry: 50_600, coins: 60 }), one]), [2, 1, 9], 'its size at the last step before the count');
+  // Entries between two dollars say the price too, and where nothing says it no size is judged: a dollar's worth takes no large one's circle.
+  assert.deepEqual(ids(dots([...counted, [40, 50_000.1, 50_000, 1]]), [...pair, row(9, 40, 50_000.1)]), [2, 1, 9]);
+  assert.deepEqual(ids(dots([[10, 50_001, 100_500, 1], [10, 50_004, 2, 1]]), [row(1, 10, 48_000, { steps: [[M + 12, 50_000, 2]], entry: 50_000, coins: 2 }), row(2, 10, 50_010, { coins: 0.00002 })]), [1, 2]);
+  // One that has changed since, told before its neighbours: it takes none that is another's to the dollar, of its size or of none.
+  assert.deepEqual(ids(dots([[10, 50_000, 50_000, 1], [10, 50_010, 50_000, 1], priced]), [row(1, 10, 50_000, { coins: 2 }), row(2, 10, 50_010), one]), [1, 2, 9]);
+  assert.deepEqual(ids(dots([[10, 50_000, 50_000, 1], [10, 50_010, 50_000, 1], priced]), [row(2, 10, 50_010, { coins: 3 }), one]), [0, 2, 9], 'the first no longer told, the other of another size by now');
+  // Of one entry and nearly of one size, each is its own.
+  assert.deepEqual(ids(dots([[10, 50_000, 5_002_000, 1], [10, 50_000, 5_000_000, 1], [40, 50_000, 50_000, 1]]), [row(1, 10, 50_000, { coins: 100 }), row(2, 10, 50_000, { coins: 100.04 }), row(3, 40, 50_000)]), [2, 1, 3]);
+});
+
 test('a dot removed takes no other with it, and its size is what its circle shows', () => {
   const { drawn } = livedDay(dots([[10, 100, 100, 1], [20, 200, 200, -1]]), parseLives(file([row(1, 10, 100), row(2, 20, 200, { long: 0, coins: 5, most: 5 }), row(3, 30, 300, { gone: 90, last: 60, end: 99, most: 7, coins: 0 })]))!, null);
   const left = dotsFrom(drawn, 0, new Set([0]));
@@ -87,7 +143,7 @@ test('a dot removed takes no other with it, and its size is what its circle show
 
 const ORDER = ['t', 'side', 'usd', 'price', 'did', 'long', 'band', 'position'], POSITION = ['id', 't', 'price', 'long', 'band', 'coins0', 'coins', 'most', 'entry', 'steps', 'until', 'end', 'endPrice'];
 const T = DAY + 12 * HOUR;
-const live = (o: { at?: number; orders?: unknown[]; positions?: unknown[]; day?: string; holes?: unknown }): unknown => ({ v: 1, coin: 'BTC', at: o.at ?? T, since: DAY, floor: 25_000, holes: o.holes ?? [], ...(o.day ? { day: o.day } : {}), order: ORDER, orders: o.orders ?? [], position: POSITION, positions: o.positions ?? [] });
+const live = (o: { at?: number; orders?: unknown[]; positions?: unknown[]; day?: string; holes?: unknown; numbered?: boolean }): unknown => ({ v: 1, coin: 'BTC', at: o.at ?? T, since: DAY, floor: 25_000, holes: o.holes ?? [], ...(o.day ? { day: o.day } : {}), order: ORDER, orders: o.orders ?? [], position: o.numbered ? [...POSITION, 'life'] : POSITION, positions: o.positions ?? [] });
 const position = (id: number, t: number, price: number, o: Partial<{ long: 0 | 1; band: number; coins: number; most: number; entry: number; steps: unknown[]; until: number; end: [number, number] | null; endPrice: number }> = {}): unknown[] =>
   [id, t, price, o.long ?? 1, o.band ?? 0, 1, o.coins ?? 1, o.most ?? Math.max(1, o.coins ?? 1), o.entry ?? price, o.steps ?? [], o.until ?? 0, o.end ?? null, o.endPrice ?? null];
 
@@ -212,8 +268,14 @@ test('only the days in view that the service lists are asked for; a service with
   assert.equal(longerThan(source.held, 9 * MIN), 4);
   source.want(DAY - 3 * DAY_MS, now); await wait();
   assert.equal(asked.length, 2, 'held, and not asked for again');
+  let told = 0; const stop = source.listen(() => { told++; });
   source.want(DAY - (LIVES_DAYS + 3) * DAY_MS, now);
   assert.equal(source.of(d), null, 'a view too wide draws its dots as they were');
+  assert.equal(told, 0, 'nobody is told in the middle of a drawing');
+  await Promise.resolve();
+  assert.equal(told, 1, 'the panel beside the map is told after it');
+  source.want(DAY - (LIVES_DAYS + 3) * DAY_MS, now); await Promise.resolve();
+  assert.equal(told, 1, 'once: another drawing as wide says nothing'); stop();
   const none: string[] = [], old = reads(answers, { now: () => now, asked: none, listed: null }), plain = new LivesSource(old), orders = new LiveOrders(old);
   plain.want(DAY, now); orders.want(DAY, now); await wait();
   assert.deepEqual(none, []);
@@ -505,6 +567,21 @@ test('a new day takes the place of the one out of view, never of one in it', asy
   assert.deepEqual(await look(30), [`positions-live/${names[13]}.json`], 'the new day alone is read');
 });
 
+test('a day that makes room while another is read again takes its circles with it, though that other says nothing new', async () => {
+  let now = DAY + 13 * DAY_MS - MIN;
+  const names = Array.from({ length: 14 }, (_, i) => new Date(DAY + i * DAY_MS).toISOString().slice(0, 10)), day = (d: string): unknown => live({ at: now - 1_000, day: d, positions: d === names[2] ? [position(1, DAY + 2 * DAY_MS + HOUR, 100)] : [] });
+  const answers: Record<string, unknown> = {}, put = (): void => { answers['positions-live.json'] = live({ at: now - 1_000 }); for (const d of names.slice(0, 13)) answers[`positions-live/${d}.json`] = day(d); };
+  const orders = new LiveOrders(reads(answers, { now: () => now })), look = async (): Promise<void> => { for (let i = 0; i < 30; i++) { orders.want(now - 20 * DAY_MS, now); await wait(); } };
+  put(); await look();
+  assert.equal(orders.positions.length, 1);
+  now += 2 * MIN; await look(); // the new day is not there yet: it holds a place
+  assert.equal(orders.positions.length, 1);
+  const was = orders.version, heard: boolean[] = [];
+  orders.listen(said => { heard.push(said); });
+  now += 4 * MIN; put(); await look();
+  assert.deepEqual([orders.positions.length, orders.version > was, heard.includes(true)], [0, true, true]);
+});
+
 test('where the checks know of a later moment, a position is theirs to tell from there on, opened as the trades told it', () => {
   const closedSince = (asOf: number): PositionsDots => livedDay(dots([]), parseLives(file([row(5, 12 * 60 + 8, 104, { coins: 2, most: 2, gone: 13 * 60, last: 12 * 60 + 30, end: 90 })], asOf))!, null).drawn;
   const told = (o: Parameters<typeof position>[3]): LivePosition => parseLiveOrders({ ...live({ positions: [[...position(1, T, 100, o), 5]] }) as object, position: [...POSITION, 'life'] })!.positions[0]!;
@@ -745,6 +822,155 @@ test('whatever happens to a position, and whoever saw how much of it, its line r
   for (const [what, n] of Object.entries(seen)) assert.ok(n > 300, `${what}: ${n}`);
 });
 
+test('a counted position stands where its circle does, also where the trades saw it open first: a box counts the circles in it, a block the checks\'', async () => {
+  let now = T + 4 * HOUR;
+  const answers: Record<string, unknown> = {}, orders = new LiveOrders(reads(answers, { now: () => now }));
+  // Two of one minute and price, told apart by their lives' numbers alone: the trades saw the larger open 18 minutes before the check, and a lower price.
+  const day = dots([[12 * 60 + 18, 101, 500, 1], [12 * 60 + 18, 101, 9_000, 1], [12 * 60 + 40, 103, 300, -1]], T + 2 * HOUR);
+  const lived = livedDay(day, parseLives(file([row(21, 12 * 60 + 18, 101, { coins: 5, most: 5 }), row(22, 12 * 60 + 18, 101.04, { coins: 90, most: 90 }), row(23, 12 * 60 + 40, 103, { long: 0, coins: 3, most: 3 }), row(24, 12 * 60 + 2, 101, { last: 12 * 60 + 40, gone: 12 * 60 + 50, end: 101 })], T + 2 * HOUR))!, null);
+  assert.deepEqual([lived.drawn.n, ...[...lived.circle].map(k => lived.drawn.lifeId![k])], [4, 21, 22, 23], 'each counted dot knows its circle, one closed by then among them');
+  const source = { version: 1, days: () => [], today: { totals: { day: day.day }, dots: day }, listen: () => () => {}, want: () => {} }, lives = { version: 1, of: (d: PositionsDots): unknown => d === day ? lived : null, want: () => {}, listen: () => () => {}, held: null };
+  const env = { tiers: () => true, service: () => true, phone: () => false, ent: () => 10, coin: () => 'BTC', replay: () => false, price: () => 110 };
+  const positions = new Positions(env as unknown as PositionsEnv, new PositionsPrefs({ getItem: () => null, setItem: () => {} } as unknown as Storage), source as unknown as PositionsSource, lives as unknown as LivesSource, orders);
+  Object.defineProperty(positions, 'drawn', { get: () => true });
+  positions.prefs.set({ group: 'all', minUsd: 0 });
+  const box = (t0: number, t1: number, p0: number | null = 90, p1: number | null = 110): number[] => { const s = positionsSum({ sets: positions.sets(), bars: [], group: 'all', coins: false, closeOf: () => 100 }, { t0, t1, p0, p1 }); return [s.long.n, s.long.value, s.short.n]; };
+  const at = T + 18 * MIN, inBox = (t0: number, t1: number): number => membersIn(positions.drawnSets(), { t0, t1, p0: 90, p1: 110 }, 'all').filter(m => countedUsd(m.dots, m.i) >= 0).length;
+  assert.deepEqual([box(at, at + HOUR), inBox(at, at + HOUR)], [[2, 9_500, 1], 3], 'before the trades tell of it');
+  const told = (o: object = {}): unknown => { const body = live({ at: now, positions: [position(1, T, 100.1, { band: 4, coins: 90, ...o })] }) as { position: string[]; positions: unknown[][] }; body.position = [...body.position, 'life']; body.positions[0]!.push(22); return body; };
+  answers['positions-live.json'] = told(); orders.want(T - HOUR, now); await wait();
+  assert.deepEqual([box(at, at + HOUR), inBox(at, at + HOUR)], [[1, 500, 1], 2], 'a box beside its circle does not count it');
+  assert.deepEqual([box(T - MIN, T + MIN), inBox(T - MIN, T + MIN)], [[1, 9_000, 0], 1], 'a box over it does');
+  assert.equal(membersIn(positions.drawnSets(), { t0: T - MIN, t1: T + MIN, p0: 90, p1: 110 }, 'profitable').length, 1, 'of the traders the count has it in');
+  assert.deepEqual(box(T - MIN, T + MIN, 100.5, 110), [0, 0, 0], 'at the price its circle stands at, not the check\'s');
+  assert.deepEqual([box(at, at + HOUR, null, null), box(T - MIN, T + MIN, null, null)], [[2, 9_500, 1], [0, 0, 0]], 'a stretch of the pane counts as its blocks do, by the check');
+  // Lit, it is on its circle, whichever of the two picked it.
+  const set = positions.sets()[0]!, i = [...set.usd].indexOf(9_000), of = (t0: number, p: number | null): boolean => inSpan(set, i, { t0, t1: t0 + MIN, p0: p && 90, p1: p && 110 });
+  assert.equal(placeOf(set, i), 100.1, 'to the cent, as its circle');
+  assert.deepEqual([of(T, 1), of(at, 1), of(T, null), of(at, null)], [true, false, false, true], 'lit by the count it is of');
+  const plot = { t0: T - HOUR, t1: T + HOUR, p0: 90, p1: 110, pw: 120, ph: 100 };
+  assert.deepEqual([...placePicked([{ dots: set, i }], plot, 0).x], [60]);
+  for (const span of [{ from: T - MIN, to: T + MIN }, { from: at, to: at + HOUR }]) assert.deepEqual([...placeDots([set], plot, { margin: 0, group: 'all', ...span, only: (_, k) => k === i }).x], [60]);
+  assert.equal(placeDots([set], plot, { margin: 0, group: 'all', from: T - HOUR, to: T - MIN, only: (_, k) => k === i }).n, 0);
+  // Cut to the sizes shown, each keeps its moment.
+  positions.prefs.set({ group: 'all', minUsd: 1_000 });
+  assert.deepEqual([positions.sets()[0]!.n, positions.sets()[0]!.when![0]], [1, T]);
+  positions.prefs.set({ group: 'all', minUsd: 0 });
+  // The trades' file comes every few seconds: while none moves the set is the very same, so the panel does no work.
+  const kept = positions.sets()[0], circles = positions.circlesKey;
+  now += 30_000; answers['positions-live.json'] = told({ most: 95 }); orders.want(T - HOUR, now); await wait();
+  assert.deepEqual([orders.positions[0]!.most, positions.circlesKey === circles, positions.sets()[0] === kept], [95, false, true]);
+});
+
+test('once a check found a position its circle is of the check\'s group, as every count is; where that does not tell, the trades\' stands', () => {
+  const p = parseLiveOrders(live({ positions: [position(1, T, 100, { band: 4 }), position(2, T, 100, { band: 4 }), position(3, T, 100, { band: 1 }), position(4, T, 100, { band: 4 }), position(5, T, 100), position(6, T, 100, { band: 6 })] }))!.positions;
+  const check = ([[DOT_GROUP.profitable, 3], [DOT_GROUP.profitable, -1], [DOT_GROUP.profitable, -1], [DOT_GROUP.unlabelled, -1], [DOT_GROUP.losing, 7]] as const).map(([group, band], i): [number, Found] => [i + 1, { t: T + HOUR, group, band }]);
+  const of = (told?: ReadonlyMap<number, Found>): number[][] => { const d = liveDots(p, { at: T, checkedTo: () => 0, counted: new Map(), ...(told ? { told } : {}), lifeOf: q => liveLife(q, T) })!; return [...d.group].map((g, i) => [g, d.band[i]!]); };
+  const { profitable, losing } = DOT_GROUP;
+  assert.deepEqual(of(new Map(check)),
+    [[profitable, 3], [profitable, -1], [profitable, 1], [losing, 4], [losing, 7], [losing, 6]], 'its eighth too; the half alone, with the trades\' eighth where it is of that half; not told; told by the check first; not found yet');
+  assert.deepEqual(of()[0], [losing, 4]);
+});
+
+test('a block lights, and finds under the pointer, the circles its count has: one the trades saw open before the block began, not one a later block counts', () => {
+  const p = parseLiveOrders(live({ positions: [position(3, T - 30 * MIN, 100), position(1, T - 10 * MIN, 100), position(2, T + 10 * MIN, 100)] }))!.positions, edge = { from: T, to: T + 6 * HOUR }, before = { from: T - 6 * HOUR, to: T };
+  // The first was found by a check after the block began, the second is in no count yet, the third was found and counted before it.
+  const set = liveDots(p, { at: T + HOUR, counting: DAY, checkedTo: () => 0, counted: new Map([[1, 900], [3, 700]]), told: new Map([[1, { t: T + 5 * MIN, group: DOT_GROUP.profitable, band: 2 }], [3, { t: T - 20 * MIN, group: DOT_GROUP.profitable, band: 2 }]]), lifeOf: q => liveLife(q, T + HOUR) })!;
+  const plot = { t0: T - HOUR, t1: T + HOUR, p0: 90, p1: 110, pw: 120, ph: 100 }, lit = (span: { from: number; to: number }, counted: boolean, d = set): number[] => [...placeDots([d], plot, { margin: 0, group: 'all', ...span, ...(counted ? { counted } : {}) }).x].sort((a, b) => a - b);
+  assert.deepEqual([lit(edge, true), lit(before, true)], [[50, 70], [30]], 'each where it stands');
+  assert.deepEqual([lit(edge, false), lit(before, false)], [[70], [30, 50]], 'a bar of Market orders goes by when they opened');
+  assert.deepEqual(lit(edge, true, dotsFrom(set, 0.5, { has: i => i === 0 })), [50, 70], 'cut to some of them, each keeps its check');
+  assert.deepEqual(lit({ from: T, to: T + HOUR }, true, liveDots(p, { at: T, checkedTo: () => 0, counted: new Map([[1, 900]]), lifeOf: q => liveLife(q, T) })!), [70]);
+  assert.equal([...placeDots([set], { ...plot, t0: T - 5 * MIN }, { margin: 0, group: 'all', ...edge, counted: true }).x].length, 1, 'out of the view it is not placed');
+  const at = (x: number, span: { from: number; to: number }, o: object = { counted: true }): number | null => dotAt([set], plot, 'all', x, 50, 1, { ...span, ...o })?.i ?? null;
+  assert.deepEqual([at(50, edge), at(50, before), at(70, edge), at(30, before), at(30, edge)], [1, null, 2, 0, null]);
+  assert.deepEqual([at(50, edge, {}), at(50, before, {})], [null, 1]);
+});
+
+test('the map lights that circle for the block that counts it, and for that one alone', () => {
+  const g = globalThis as unknown as { document?: unknown; ImageData?: unknown }, held = [g.document, g.ImageData], blank = (): CanvasRenderingContext2D => new Proxy({}, { get: () => () => {}, set: () => true }) as CanvasRenderingContext2D;
+  g.document = { createElement: () => ({ width: 0, height: 0, getContext: blank }) }; g.ImageData = class { constructor(readonly data: Uint8ClampedArray, readonly width: number, readonly height: number) {} };
+  try {
+    const p = parseLiveOrders(live({ positions: [position(1, T - 10 * MIN, 100)] }))!.positions, found = { t: T + 5 * MIN, group: DOT_GROUP.profitable, band: 2 };
+    const set = liveDots(p, { at: T + HOUR, checkedTo: () => 0, counted: new Map([[1, 900]]), told: new Map([[1, found]]), lifeOf: q => liveLife(q, T + HOUR) })!, layer = new PositionsLayer();
+    layer.scriptOnly = true;
+    const lit = (active: LitSpan): boolean => { layer.paint(blank(), { view: { t0: T - HOUR, t1: T + HOUR, p0: 90, p1: 110 }, pw: 240, ph: 100, palette: paletteOf('light'), dpr: 1, sets: [], group: 'all', version: 1, fresh: { sets: [set], version: 1 }, active }); return layer.lit; };
+    const next = { from: T, to: T + 6 * HOUR }, before = { from: T - 6 * HOUR, to: T };
+    assert.deepEqual([lit(next), lit(before)], [true, false]);
+    assert.deepEqual([lit({ ...next, lo: 500, hi: 1_000 }), lit({ ...before, lo: 500, hi: 1_000 })], [true, false], 'its row of sizes too');
+    assert.deepEqual([lit({ ...next, group: 'all' }), lit({ ...before, group: 'all' })], [false, true], 'a lane of Market orders goes by when it opened');
+  } finally { [g.document, g.ImageData] = held; }
+});
+
+test('a position the service numbers stays of the group a check told once that check no longer lists it, its circle as its bubble\'s ring and box; a pair by likeness holds while it stands', async () => {
+  let now = T + MIN, life = 0;
+  const answers: Record<string, unknown> = {}, orders = new LiveOrders(reads(answers, { now: () => now })), days: { totals: object; dots: PositionsDots }[] = [], source = { version: 1, days: () => days, today: null, listen: () => () => {}, want: () => {} }, totals = { day: '2026-01-05', blocks: [{ long: { bands: [] }, short: { bands: [] } }] };
+  const env = { tiers: () => true, service: () => true, phone: () => false, ent: () => 10, coin: () => 'BTC', replay: () => false, price: () => 110 };
+  const positions = new Positions(env as unknown as PositionsEnv, new PositionsPrefs({ getItem: () => null, setItem: () => {} } as unknown as Storage), source as unknown as PositionsSource, null, orders);
+  Object.defineProperty(positions, 'drawn', { get: () => true });
+  const view = { t0: T - HOUR, t1: T + HOUR, p0: 50, p1: 150 }, real = Date.now, open = { id: 'hyperliquid:BTC-PERP', t: T, side: 'buy', usd: 300_000, price: 100 } as never, add = { id: 'hyperliquid:BTC-PERP', t: T + 30_000, side: 'buy', usd: 330_000, price: 110 } as never;
+  const tell = async (): Promise<void> => { now += 11_000; answers['positions-live.json'] = live({ at: now, orders: [[T, 1, 300_000, 100, 0, 1, 4, 7], [T + 30_000, 1, 330_000, 110, 1, 1, 4, 7]], positions: [[...position(7, T, 100, { band: 4, coins: 3_000 }), ...(life ? [life] : [])]], ...(life ? { numbered: true } : {}) }); orders.want(T - HOUR, now); await wait(); };
+  const shown = (group: PositionsGroup): unknown[] => {
+    positions.prefs.set({ group, minUsd: 0 });
+    const circle = positions.drawnSets().some(d => d.live && dotShown(d, 0, group)), b = positions.bubble(add, 600, 200, 8, view, 1_000, 400);
+    return [circle, positions.ringOf(open) !== null, !!b && typeof b === 'object' && !!b.line];
+  };
+  const trader = (): string | undefined => { const b = positions.bubble(open, 600, 200, 8, view, 1_000, 400); return b && typeof b === 'object' ? texts(b.lines).find(l => l.startsWith('Trader')) : undefined; };
+  Date.now = () => now;
+  try {
+    await tell();
+    assert.deepEqual([shown('profitable'), shown('losing')], [[false, false, false], [true, true, true]], 'before a check found it, by the trades');
+    const check = { ...dots([[12 * 60 + 8, 100, 300_000, 1]], T), band: Int8Array.of(3) };
+    days.push({ totals, dots: check }); source.version++;
+    const plus = [[true, true, true], [false, false, false], [true, true, true], [false, false, false], [true, true, true]], minus = [plus[1], plus[0], plus[1], plus[0], plus[0]], all = (): unknown[] => [shown('profitable'), shown('losing'), shown('pnl:3'), shown('pnl:4'), shown('all')];
+    assert.deepEqual(all(), plus, 'found, by its looks');
+    // The same check, read anew with its price known: the dot was a stranger's of another size. Nor does a day gone keep a guess.
+    days[0]!.dots = { ...check, usd: Float64Array.of(900) }; source.version++;
+    assert.deepEqual(all(), minus, 'undone');
+    days[0]!.dots = check; source.version++; assert.deepEqual(all(), plus);
+    days.length = 0; source.version++; assert.deepEqual(all(), minus);
+    // The service says which is which: that stands, whatever the day lists later, or a dot just like it of other traders.
+    days.push({ totals, dots: { ...check, lifeId: Float64Array.of(7), checked: T } }); source.version++; life = 7; await tell();
+    assert.deepEqual(all(), plus, 'by its number');
+    days[0]!.dots = { ...dots([], T), checked: T }; source.version++; assert.deepEqual(all(), plus, 'no longer listed');
+    days[0]!.dots = { ...check, group: Uint8Array.of(DOT_GROUP.losing), band: Int8Array.of(5) }; source.version++; assert.deepEqual(all(), plus, 'one just like it');
+    // The check tells the half alone: its box says so.
+    const numbered = { ...check, lifeId: Float64Array.of(7), checked: T };
+    days[0]!.dots = { ...numbered, band: Int8Array.of(-1) }; source.version++;
+    const half = trader();
+    days[0]!.dots = numbered; source.version++;
+    assert.deepEqual([half?.includes('+PnL'), trader() !== half, trader()?.startsWith('Trader: ')], [true, true, true]);
+  } finally { Date.now = real; }
+});
+
+test('what the checks told is let go of positions no longer held alone, and of none while a wide view holds none', () => {
+  const all = parseLiveOrders(live({ positions: [position(2, T, 100), position(3, T, 100)] }))!.positions, held = (): Map<number, Found> => new Map([1, 2, 3].map(id => [id, { t: T, group: DOT_GROUP.profitable, band: 3 }]));
+  const left = (positions: readonly LivePosition[], most: number): number[] => { const of = held(); forgetGone(of, positions, most); return [...of.keys()]; };
+  assert.deepEqual([left(all, 2), left(all, 3), left([], 2)], [[2, 3], [1, 2, 3], [1, 2, 3]]);
+});
+
+test('a box just past midnight holds the circle of one its day\'s last check found, that check\'s clock a little behind; a price on the box\'s edge is on one side of it for the circle and the count alike', () => {
+  const day = dots([[24 * 60 - 2, 100, 900, 1]], DAY + DAY_MS), set: PositionsDots = { ...day, when: Float64Array.of(DAY + DAY_MS + MIN), place: Float64Array.of(99_999.999) };
+  const n = (t0: number, t1: number, p0 = 90_000, p1 = 110_000): number => positionsSum({ sets: [set], bars: [], group: 'all', coins: false, closeOf: () => 100 }, { t0, t1, p0, p1 }).n;
+  const next = DAY + DAY_MS;
+  assert.deepEqual([n(next, next + HOUR), n(next - HOUR, next), n(next + 6 * MIN, next + HOUR)], [1, 0, 0]);
+  assert.deepEqual([n(next, next + HOUR, 90_000, 100_000), n(next, next + HOUR, 100_000, 110_000)], [1, 0]);
+  // One the day's count has and its followed positions' file, of an earlier check, not yet.
+  const lived = livedDay(dots([[720, 99_999.999, 100, 1]], T + HOUR), parseLives(file([], T - HOUR))!, null);
+  assert.deepEqual([placeOf(lived.counted, 0), placeOf(lived.drawn, lived.circle[0]!)], [99_999.999, 99_999.999]);
+});
+
+test('near midnight a box holds the circle the trades saw open before it, though the next day\'s check counted it', () => {
+  const late = dots([[10, 101, 900, 1], [30, 100, 100, -1]], DAY + 5 * HOUR), next: PositionsDots = { ...late, when: Float64Array.of(DAY - 5 * MIN, DAY + 30 * MIN), place: Float64Array.of(100, 100) }, before: PositionsDots = { ...dots([]), day: '2026-01-04', dayStart: DAY - DAY_MS };
+  const sum = (t0: number, t1: number, p: [number, number] | null, sets = [before, next], closeOf: (at: number) => number | null = () => 100) => positionsSum({ sets, bars: [], group: 'all', coins: true, closeOf }, { t0, t1, p0: p?.[0] ?? null, p1: p?.[1] ?? null });
+  const night = sum(DAY - HOUR, DAY, [90, 110]);
+  assert.deepEqual([night.long.n, night.long.value, night.days], [1, 9, 1], 'its value is of the day that counted it; the days are those the box touches');
+  assert.deepEqual([sum(DAY, DAY + HOUR, [90, 110]).long.n, sum(DAY, DAY + HOUR, [90, 110]).short.n], [0, 1]);
+  assert.deepEqual([sum(DAY - HOUR, DAY, null).n, sum(DAY, DAY + HOUR, null).n], [0, 2], 'the blocks go by the check');
+  assert.equal(sum(DAY - HOUR, DAY, [90, 110], [before, next], at => at === late.anchor.asOf ? null : 100).unit, 'usd', 'one unit: the price of the day that counted it is asked for too');
+  assert.deepEqual([touches(next, { t0: DAY - 3 * HOUR, t1: DAY - 2 * HOUR, p0: 90, p1: 110 }), touches(next, { t0: DAY - HOUR, t1: DAY, p0: 105, p1: 110 }), touches(next, { t0: DAY - HOUR, t1: DAY, p0: 90, p1: 110 })], [false, false, true], 'a day with none in the box has no part in it');
+});
+
 test('today\'s check found a position before the day\'s count did: it is opened since, and a block of today counts it; one that check found closed is not', async () => {
   const now = T + 2 * HOUR, answers: Record<string, unknown> = {}, orders = new LiveOrders(reads(answers, { now: () => now }));
   // The followed positions' file came first: its circle has no value of the count yet.
@@ -802,6 +1028,7 @@ test('near midnight the day\'s count, not the next day\'s check, decides what th
 
 test('the pane is told by the trades and the checks themselves, never from the map\'s hook its own drawing calls', () => {
   assert.match(fs.readFileSync('src/app/main.ts', 'utf8'), /positions\.listen\(\(\) => \{ heat\.invalidate\(\); \}\)/);
+  assert.match(fs.readFileSync('src/app/main.ts', 'utf8'), /positions\.lives\?\.listen\(again\);/, 'the Range panel follows a day\'s lives for every selection, not a box alone');
   const pane = fs.readFileSync('src/app/panes/positions-pane.ts', 'utf8');
   assert.match(pane, /positions\.lives\?\.listen\(told\); positions\.live\?\.listen\(told\);/);
   assert.match(pane, /if \(!positions\.shown \|\| this\.#inFlowView\) return; const key = positions\.circlesKey;/);
@@ -936,4 +1163,96 @@ test('a trade\'s bubble: what it did until a check finds its position, then that
     days.length = 0; source.version++;
     assert.match(say(open)[0]!, /· open then$/, 'no check has it: known to the moment it was followed to');
   } finally { Date.now = real; }
+});
+
+test('a position known from the checks alone stays open through a check cycle and one missed, and past that is said of its last check', () => {
+  // A check's positions are some 35 minutes old when made and reach the page 5 to 15 minutes later, half an hour apart: 40 to 75 minutes old in a cycle.
+  const asOf = DAY + 20 * HOUR, life: Life = { t: DAY + 6 * HOUR, first: 90_500, entry: 90_500, side: 1, coins0: 1, coins: 1, most: 1, steps: [], end: null, exact: false, asOf };
+  for (const late of [40, 59, 61, 75, 105]) assert.equal(isStale(life, asOf + late * MIN), false, `${late} min after its check`);
+  assert.equal(isStale(life, asOf + LIFE_STALE_MS + MIN), true, 'past the limit it is said of its last check');
+  assert.equal(isStale({ ...life, stopped: true }, asOf + MIN), true, 'one no longer followed is so at once');
+  assert.equal(isStale({ ...life, exact: true }, asOf + 11 * MIN), true, 'what the trades tell is read again within minutes');
+});
+
+test('a box\'s lines are made again as soon as a close\'s price they lacked comes in, within the same second', () => {
+  const real = Date.now;
+  try {
+    Date.now = () => DAY + 2 * DAY_MS + 30_000;
+    const day = dots([[60, 100, 100, 1]]), lived = livedDay(day, parseLives(file([row(1, 60, 100, { gone: 90, last: 60, end: 99 })]))!, null);
+    // Closed as the trades told it, its price not yet known (a day file always carries its close's).
+    const kept = { ...lived, drawn: { ...lived.drawn, life: (k: number) => { const l = lived.drawn.life!(k); return l && { ...l, end: { ...l.end!, price: null } }; } } };
+    const source = { version: 1, days: () => [{ totals: { day: day.day }, dots: day }], today: null, listen: () => () => {}, want: () => {} };
+    const env = { tiers: () => true, service: () => true, phone: () => false, ent: () => 10, coin: () => 'BTC', replay: () => false, price: () => 0 };
+    const positions = new Positions(env as unknown as PositionsEnv, new PositionsPrefs({ getItem: () => null, setItem: () => {} } as unknown as Storage), source as unknown as PositionsSource, { version: 1, of: (d: PositionsDots) => d === day ? kept : null, want: () => {}, listen: () => () => {}, held: null } as unknown as LivesSource);
+    Object.defineProperty(positions, 'drawn', { get: () => true });
+    positions.prefs.set({ group: 'profitable', minUsd: 0 });
+    let close: number | null = null;
+    positions.priceThen = () => close;
+    positions.setTraces({ t0: DAY, t1: DAY + 2 * HOUR, p0: 0, p1: 1_000 });
+    assert.deepEqual([positions.traces()!.sum.unpriced, positions.traces()!.traces[0]!.fixed], [1, false], 'its close\'s price still being read');
+    close = 104;
+    const area = positions.traces()!;
+    assert.deepEqual([area.sum.unpriced, area.traces[0]!.price, area.traces[0]!.fixed], [0, 104, true]);
+    Date.now = () => DAY + 2 * DAY_MS + 99_000;
+    assert.equal(positions.traces(), area, 'every line fixed: kept, whatever the second');
+  } finally { Date.now = real; }
+});
+
+test('in an area whose lines are drawn the circle lit answers the pointer, not a smaller one dimmed outside it', () => {
+  const day = dots([[60, 500, 2_000_000, 1], [55, 500, 10_000, 1]].sort((a, b) => a[0]! - b[0]!) as never), lived = livedDay(day, parseLives(file([row(1, 60, 500, { coins0: 4_000, coins: 4_000 }), row(2, 55, 500, { coins0: 20, coins: 20 })]))!, null);
+  const source = { version: 1, days: () => [{ totals: { day: day.day }, dots: day }], today: null, listen: () => () => {}, want: () => {} }, lives = { version: 1, of: (d: PositionsDots): unknown => d === day ? lived : null, want: () => {}, listen: () => () => {}, held: null };
+  const env = { tiers: () => true, service: () => true, phone: () => false, ent: () => 10, coin: () => 'BTC', replay: () => false, price: () => 501 };
+  const positions = new Positions(env as unknown as PositionsEnv, new PositionsPrefs({ getItem: () => null, setItem: () => {} } as unknown as Storage), source as unknown as PositionsSource, lives as unknown as LivesSource);
+  Object.defineProperty(positions, 'drawn', { get: () => true });
+  positions.prefs.set({ group: 'profitable', minUsd: 0 });
+  // A minute a pixel: the large one stands at 60, the small one at 55, and the pointer on 56.
+  const view = { t0: DAY, t1: DAY + 1_000 * MIN, p0: 0, p1: 1_000 }, at = (): [number, boolean] | null => { const hit = positions.dotAt(56, 200, view, 1_000, 400, false); return hit && [hit.dots.usd[hit.i]!, hit.lit]; };
+  assert.deepEqual(at(), [10_000, false], 'no area: the small one, drawn over the large');
+  positions.setTraces({ t0: DAY + 58 * MIN, t1: DAY + 2 * HOUR, p0: 400, p1: 600 });
+  assert.deepEqual(at(), [2_000_000, true]);
+  positions.hush(true); assert.deepEqual(at(), [10_000, false], 'a flow row has its orders lit: the area lights none of its circles');
+  positions.hush(false); assert.deepEqual(at(), [2_000_000, true]);
+  positions.setTraces({ t0: DAY + 50 * MIN, t1: DAY + 58 * MIN, p0: 400, p1: 600 });
+  assert.deepEqual(at(), [10_000, true], 'another area, the same place');
+  positions.setTraces({ t0: DAY + 50 * MIN, t1: DAY + 2 * HOUR, p0: 400, p1: 500 });
+  assert.deepEqual(at(), [10_000, false], 'an area below them holds neither');
+});
+
+test('a box with no line to draw leaves the map to what the pane lights; one that draws its lines takes it', () => {
+  const day = dots([[60, 100, 100, 1]]), lived = livedDay(day, parseLives(file([row(1, 60, 100)]))!, null);
+  const source = { version: 1, days: () => [{ totals: { day: day.day }, dots: day }], today: null, listen: () => () => {}, want: () => {} }, lives = { version: 1, of: (d: PositionsDots): unknown => d === day ? lived : null, want: () => {}, listen: () => () => {}, held: null };
+  const env = { tiers: () => true, service: () => true, phone: () => false, ent: () => 10, coin: () => 'BTC', replay: () => false, price: () => 101 };
+  const positions = new Positions(env as unknown as PositionsEnv, new PositionsPrefs({ getItem: () => null, setItem: () => {} } as unknown as Storage), source as unknown as PositionsSource, lives as unknown as LivesSource);
+  Object.defineProperty(positions, 'drawn', { get: () => true }); Object.defineProperty(positions, 'banded', { get: () => false });
+  positions.prefs.set({ group: 'profitable', minUsd: 0 });
+  let active: unknown = null;
+  positions.layer.prepare = () => true as never; positions.layer.paint = ((_: unknown, o: { active: unknown }) => { active = o.active; }) as never;
+  const view = { t0: DAY, t1: DAY + DAY_MS, p0: 0, p1: 1_000 }, block = { from: DAY, to: DAY + 4 * HOUR }, bar = { from: DAY, to: DAY + HOUR };
+  const lit = (): [boolean, boolean] => { positions.paintOnMap({} as CanvasRenderingContext2D, view, 600, 100, 1); return [active !== null, positions.bar !== null]; };
+  positions.setActive(block as never); positions.light({ pick: null, bar });
+  assert.deepEqual(lit(), [true, true], 'no box');
+  positions.setTraces({ t0: DAY, t1: DAY + 2 * HOUR, p0: 0, p1: 1_000 });
+  assert.equal(positions.traces()!.traces.length, 1);
+  assert.deepEqual(lit(), [false, false], 'its line is drawn: the pane lights nothing under it');
+  positions.light(null); // the pane holds nothing: the map is drawn again for the box's lines alone
+  // A row of the flow column with its orders lit: the one veil of the box lies over its lines, with none of its circles lit, and back.
+  const told: string[] = [], g = globalThis as { Path2D?: unknown }, path = g.Path2D;
+  let redraws = 0; positions.listen(() => { redraws++; });
+  g.Path2D = class { moveTo(): void {} lineTo(): void {} arc(): void {} };
+  positions.layer.spot = (_, o) => { told.push(`veil ${o.pick.items!.length}`); };
+  const ctx = new Proxy({}, { get: (_, k) => k === 'measureText' ? () => ({ width: 20 }) : k === 'clip' ? () => { if (told.at(-1) !== 'lines') told.push('lines'); } : () => {}, set: () => true }) as unknown as CanvasRenderingContext2D;
+  const over = (): string[] => { told.length = 0; positions.paintOver(ctx, view, 600, 100, 1); return [...told]; };
+  try {
+    assert.deepEqual(over(), ['veil 1', 'lines']);
+    positions.hush(true); assert.equal(redraws, 1, 'the map is drawn again for it, with no group lit in the pane');
+    assert.deepEqual(over(), ['lines', 'veil 0']);
+    positions.hush(true); assert.equal(redraws, 1, 'said in every frame, drawn once');
+    positions.hush(false); assert.equal(redraws, 2); assert.deepEqual(over(), ['veil 1', 'lines']);
+  } finally { g.Path2D = path; }
+  positions.light({ pick: null, bar });
+  positions.setTraces({ t0: DAY, t1: DAY + 2 * HOUR, p0: 5_000, p1: 6_000 });
+  assert.deepEqual([positions.tracing, ...lit()], [true, true, true], 'a box with no circle in it');
+  positions.setTraces({ t0: DAY, t1: DAY + 2 * HOUR, p0: 0, p1: 1_000 });
+  lives.of = () => null; lives.version++;
+  assert.deepEqual([positions.tracing, ...lit()], [true, true, true], 'a view too wide for the lines: the panel is still told when they come back');
 });

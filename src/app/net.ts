@@ -6,7 +6,8 @@ import { parseProfile, parseRange, parseSizes, parseValueAreas, type ProfileAnsw
 import { parseOiProfile, type OiProfileAnswer } from '../shared/oi-profile.ts';
 import { AbsorptionProfile, parseAbsorptionAnswer, parseAbsorptionLive, parseAbsorptionProfile, type AbsorptionAnswer, type AbsorptionProfileAnswer } from '../shared/absorption.ts';
 import { parseCoverage, type CoverageAnswer, type CoverageMetric } from '../shared/coverage.ts';
-import { fromWire, type Print } from './prints.ts';
+import { fromWire, printsOfAll, printsOfOnly, type Print, type PrintsOf } from './prints.ts';
+import type { PrintsOnly } from '../shared/prints.ts';
 import { fromWire as liquidationFromWire, type Liquidation } from '../shared/liquidations.ts';
 import { decodeColumns, decodeLevels, decodeLt, decodeTape, frameType, type ColumnsFrame, type LtFrame } from './wire.ts';
 import type { CandleRow, OiBar } from './store.ts';
@@ -57,6 +58,13 @@ export async function getPrints(from: number, to: number, minUsd?: number): Prom
   const min = minUsd !== undefined && Number.isFinite(minUsd) ? `&min=${Math.round(minUsd)}` : '';
   const body = await (await request(`/api/v2/prints?from=${Math.floor(from)}&to=${Math.ceil(to)}${min}`)).json() as { prints?: unknown[] };
   return (body.prints ?? []).flatMap(row => { const p = fromWire(row); return p ? [p] : []; });
+}
+/** Some of them (`DataSource.printsOf`). A server that takes the question names what it kept to in its answer; one from before answers everyone's largest. */
+export async function getPrintsOf(from: number, to: number, minUsd: number, only: PrintsOnly, signal?: AbortSignal): Promise<PrintsOf> {
+  const min = Math.floor(minUsd), max = Number.isFinite(only.max) ? `&max=${Math.ceil(only.max)}` : ''; // a small coin's sizes are fractions: a little more is asked for, never less
+  const body = await (await request(`/api/v2/prints?from=${Math.floor(from)}&to=${Math.ceil(to)}&min=${min}${max}&inst=${only.ids.map(encodeURIComponent).join(',')}`, signal)).json() as { prints?: unknown[]; only?: unknown };
+  const prints = (body.prints ?? []).flatMap(row => { const p = fromWire(row); return p ? [p] : []; });
+  return body.only === true ? printsOfOnly(prints, minUsd) : printsOfAll(prints, minUsd, only);
 }
 export async function getOi(inst: string, tf: string, from: number, to: number, usd = false): Promise<OiBar[]> {
   const body = await (await request(`/api/v2/oi?inst=${encodeURIComponent(inst)}&tf=${tf}&from=${from}&to=${to}${usd ? '&usd=1' : ''}`)).json() as { bars: OiBar[]; usd?: unknown };
@@ -225,7 +233,7 @@ export function connectLive(handlers: LiveHandlers, { silenceMs = 20_000, pollMs
     lsKnown = 'unknown';
     current.onopen = () => {
       // A server that has not said it answers long/short questions soon after the socket opens is one from before: HTTP for them.
-      window.setTimeout(() => { if (socket === current && lsKnown === 'unknown') lsSettle('no'); }, LS_HELLO_MS);
+      window.setTimeout(() => { if (socket === current && lsKnown === 'unknown') { lsSettle('no'); handlers.onServer?.({ heals: false }); } }, LS_HELLO_MS);
       attempt = 0; heard = now(); beats = false; if (tapeOn) sayTape(); handlers.onOpen();
     };
     current.onmessage = event => {
@@ -237,10 +245,13 @@ export function connectLive(handlers: LiveHandlers, { silenceMs = 20_000, pollMs
           else if (message.t === 'hello') {
             const h = message as { lt?: unknown; ls?: unknown; healRev?: unknown };
             ltOk = h.lt === true; lsSettle(h.ls === true ? 'yes' : 'no');
-            if (typeof h.healRev === 'number' && Number.isSafeInteger(h.healRev) && h.healRev >= 0) {
+            // The count came with the self-healing itself: a hello without one is a server from before it.
+            const heals = typeof h.healRev === 'number' && Number.isSafeInteger(h.healRev) && h.healRev >= 0;
+            if (heals) {
               if (lastHealRev >= 0 && h.healRev !== lastHealRev) handlers.onHealed?.(0, Infinity, []);
-              lastHealRev = h.healRev;
+              lastHealRev = h.healRev as number;
             }
+            handlers.onServer?.({ heals });
           }
           else if (message.t === 'healed') {
             const h = message as { rev?: unknown; from?: unknown; to?: unknown; ids?: unknown };

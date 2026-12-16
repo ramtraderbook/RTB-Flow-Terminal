@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import { Hub, mergeLive, defaultMarket, prefetchOrder, rebaseLive, keepGrowth } from '../src/app/hub.ts';
 import { Store, initialState, type CandleRow } from '../src/app/store.ts';
 import type { BootstrapState, DataSource, LiveHandlers, TickMessage } from '../src/app/source.ts';
@@ -47,6 +49,16 @@ test('a market that is not the reference has its mark moved by its own live cand
   assert.equal(store.state.mark.price, 21, 'the market on screen traded to 21, and its mark stayed where it was');
   handlers().onTick(tick({ asOf: 10 * HOUR + 5 * MIN, candles: { 'sel:BTC': [10 * HOUR - 30_000, 10, 22, 9, 15, 5] } }));
   assert.equal(store.state.mark.price, 21, 'a candle that is minutes old is not a price of now');
+});
+
+test('what the local server says of itself as the page connects reaches the self-healing and the membership for AI apps (Karl, 2026-12-15)', async () => {
+  const { hub, handlers } = await rig(), said: boolean[] = [];
+  hub.onServer = server => { said.push(server.heals); };
+  handlers().onServer!({ heals: false }); handlers().onServer!({ heals: true });
+  assert.deepEqual(said, [false, true]);
+  const main = fs.readFileSync(path.join(process.cwd(), 'src', 'app', 'main.ts'), 'utf8');
+  assert.ok(main.includes('hub.onServer = serverSays(healMember, aiMember);'));
+  assert.ok(main.indexOf('hub.onServer = serverSays(') < main.indexOf('await hub.start('), 'listening before the socket opens');
 });
 
 test('a market with no history starts its series from the live candle', async () => {

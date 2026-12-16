@@ -105,8 +105,10 @@ test('the About panel: the map needs no account, and Plus is a Patreon membershi
   assert.ok(!/checkout/.test(author));
 });
 
-test('every launch surface names the +PnL positions as the Chart deck\'s button does, and none counts what is open now', () => {
-  // The layer draws positions still open when their day ended and counts new ones per 6 hours: nothing on it is "still open" now.
+test('every launch surface names the +PnL positions as the Chart deck\'s button does, and none keeps the old words', () => {
+  // The old words sold the layer as a count of how many positions are open now. It draws each day's count of the positions open at its end, and
+  // since 2026-12-15 follows each one to its close: a box's lines say which of them are still open (the guide's "Every line at once"), never the
+  // market's open positions as a whole.
   for (const file of ['src/app/plus/present.ts', 'src/app/toolbar.ts', 'src/app/plus/index.html', 'src/app/public/terms/index.html', 'README.md', 'src/app/guide/content.ts']) {
     const text = read(file).replace(/\s+/g, ' ');
     assert.ok(text.includes(POSITIONS), `${file} names ${POSITIONS}`);

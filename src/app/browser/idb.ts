@@ -383,9 +383,9 @@ export async function openRecordings(name: string, since: number, canWrite: () =
     load: (_since, limit) => { const newest = printRows.sort((a, b) => a.t - b.t).slice(-limit); printRows.length = 0; return newest; },
     *summed(since: number, minUsd: number) { for (const row of everyPrint.values()) if (row.t >= since && row.usd >= minUsd) yield { t: row.t, id: row.id, side: row.side, price: row.price, usd: row.usd }; },
     eachIn: (from, to, take) => { for (const row of everyPrint.values()) if (row.t >= from && row.t < to) take({ t: row.t, id: row.id, side: row.side, price: row.price, usd: row.usd }); },
-    query: (from, to, minUsd, limit) => {
-      const out: Print[] = [];
-      for (const row of everyPrint.values()) if (row.t >= from && row.t < to && row.usd >= minUsd) out.push({ t: row.t, id: row.id, side: row.side, price: row.price, usd: row.usd, ...(row.n !== undefined && row.lo !== undefined && row.hi !== undefined ? { lo: row.lo, hi: row.hi, n: row.n } : {}) });
+    query: (from, to, minUsd, limit, only) => {
+      const out: Print[] = [], ids = only && new Set(only.ids);
+      for (const row of everyPrint.values()) if (row.t >= from && row.t < to && row.usd >= minUsd && !(only && (row.usd >= only.max || !ids!.has(row.id)))) out.push({ t: row.t, id: row.id, side: row.side, price: row.price, usd: row.usd, ...(row.n !== undefined && row.lo !== undefined && row.hi !== undefined ? { lo: row.lo, hi: row.hi, n: row.n } : {}) });
       out.sort((a, b) => a.t - b.t);
       // The largest `limit` are kept when more match, as the stream's contract says.
       return largestPrints(out, limit);

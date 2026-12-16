@@ -1,11 +1,12 @@
 import { TIMEFRAMES } from '../../shared/series.ts';
 import { LIQUIDATIONS_PER_ANSWER, type Liquidation } from '../../shared/liquidations.ts';
-import { PRINTS_PER_ANSWER, type Print } from '../../shared/prints.ts';
+import { PRINTS_PER_ANSWER, type Print, type PrintsOnly } from '../../shared/prints.ts';
 import { RETENTION_MS } from '../../shared/recorder.ts';
+import { wholeFrom, wholeOnlyFrom, type PrintsOf } from '../prints.ts';
 import type { FlowFrame, FlowMinutesFrame, FlowMinutesSeries } from '../../shared/flow.ts';
 import type { Bar } from '../footprint/types.ts';
 import type { DataSource, FootprintResponse } from '../source.ts';
-import { addRow, addRows, addTotals, CHART_HOUR, eachFlowMinute, fileStarts, liquidationsIn, printsIn, readChartFile, type ChartBlock, type NameOf, type OlderBar, type OlderBars, type OlderRow } from './chart-files.ts';
+import { addRow, addRows, addTotals, CHART_HOUR, eachFlowMinute, fileStarts, liquidationsIn, printsFloor, printsIn, readChartFile, type ChartBlock, type NameOf, type OlderBar, type OlderBars, type OlderRow } from './chart-files.ts';
 import { ARCHIVED_MARKETS, LIQ_MARKETS, SPOT, TradeGapCache, archivedCoverageIds, mergeLiquidations, mergePrints, nameOfFor, planFootprintGaps, spliceFlowFrame, spliceFlowMinutes, type GapMap } from './gap-plan.ts';
 
 /**
@@ -72,7 +73,7 @@ interface HeldFile {
   at: number;
   bytes: number;
 }
-type Own = Pick<DataSource, 'footprint' | 'prints' | 'liquidations' | 'flowMinutes'> & { flow?: DataSource['flow'] };
+type Own = Pick<DataSource, 'footprint' | 'prints' | 'printsOf' | 'liquidations' | 'flowMinutes'> & { flow?: DataSource['flow'] };
 
 export class ChartHistory {
   /**
@@ -113,12 +114,14 @@ export class ChartHistory {
     this.#own = {
       footprint: source.footprint.bind(source),
       prints: source.prints.bind(source),
+      ...(source.printsOf ? { printsOf: source.printsOf.bind(source) } : {}),
       ...(source.liquidations ? { liquidations: source.liquidations.bind(source) } : {}),
       ...(source.flowMinutes ? { flowMinutes: source.flowMinutes.bind(source) } : {}),
       ...(source.kind === 'server' && source.flow ? { flow: source.flow.bind(source) } : {}),
     };
     source.footprint = (inst, tf, from, to, rowStep, cuts, budget, venues, sums, priority) => this.#footprint(inst, tf, from, to, rowStep, cuts, budget, venues, sums, priority);
-    source.prints = (from, to, min) => this.#prints(from, to, min);
+    source.prints = async (from, to, min) => { const all = await this.#prints(from, to, min); return all.floor > (min ?? 0) ? wholeOnlyFrom(all.prints, all.floor) : all.prints; };
+    if (this.#own.printsOf) source.printsOf = (from, to, min, only, signal) => this.#prints(from, to, min, only, signal);
     if (this.#own.liquidations) source.liquidations = (from, to, min) => this.#liquidations(from, to, min);
     if (this.#own.flowMinutes) source.flowMinutes = (ids, from, to) => this.#flowMinutes(ids, from, to);
     if (this.#own.flow) source.flow = (ids, from, to) => this.#flow(ids, from, to);
@@ -550,60 +553,99 @@ export class ChartHistory {
   }
 
   #printTail = Promise.resolve();
-  #localPrints(info: Info, own: Print[], from: number, to: number, min: number): Promise<Print[]> {
+  #localPrints(info: Info, own: PrintsOf, from: number, to: number, min: number, mine: (p: Print) => boolean, only?: PrintsOnly, signal?: AbortSignal): Promise<PrintsOf> {
     const run = this.#printTail.then(async () => {
-      const set = to - from > FINE_PRINTS_MS ? 'cbigwide' : 'cbig';
+      signal?.throwIfAborted();
+      const wide = to - from > FINE_PRINTS_MS, set = wide ? 'cbigwide' : 'cbig';
       const span = info.spans[set], a = Math.max(from, info.first), b = Math.min(to, info.through);
       if (!span || !(b > a)) return own;
       const kept: Print[] = [];
+      let floor = min;
       const take = (trade: Print) => {
+        if (!mine(trade)) return;
         kept.push(trade);
         if (kept.length === 2 * PRINTS_PER_ANSWER) kept.sort((x, y) => y.usd - x.usd).length = PRINTS_PER_ANSWER;
       };
       try {
         for (const start of fileStarts(span, a, b)) {
           const blocks = await this.#file(info, set, start);
+          signal?.throwIfAborted();
           if (info.member !== this.#member) return own;
           for (const block of [...blocks.values()].sort((x, y) => x.hour - y.hour)) {
-            if (block.hour < b && block.hour + HOUR > a) printsIn(block, this.#every, from, to, min, take);
+            if (block.hour >= b || block.hour + HOUR <= a) continue;
+            floor = Math.max(floor, printsFloor(block, wide ? 100 : undefined));
+            printsIn(block, this.#every, a, b, min, take);
           }
         }
-      } catch { return own; }
-      return largest([...kept, ...own], PRINTS_PER_ANSWER);
+      } catch { signal?.throwIfAborted(); return own; }
+      const prints = largest([...kept, ...own.prints], PRINTS_PER_ANSWER);
+      const all = Math.max(floor, own.floor, wholeFrom(prints, min));
+      return { prints: only ? prints.filter(p => p.usd >= all) : prints, floor: all, final: own.final || floor > own.floor,
+        ...(wide && floor > min || (all > min && own.prints.length >= PRINTS_PER_ANSWER) ? { wide: true } : {}) };
     });
     this.#printTail = run.then(() => {}, () => {});
     return run;
   }
 
-  async #prints(from: number, to: number, min?: number): Promise<Print[]> {
-    const info = this.#known();
-    if (!info || to <= info.first) return this.#own.prints(from, to, min);
-    const split = await this.#split(info);
-    if (this.options.local) {
-      const own = await this.#own.prints(from, to, min), end = own.reduce((at, p) => Math.min(at, p.t), Math.min(to, split));
-      if (end <= from) return own;
-      return this.#localPrints(info, own, from, end, min ?? 0);
-    }
-    let own: Print[], olderList: Print[] = [];
-    if (from >= split) {
-      own = await this.#own.prints(from, to, min);
-    } else {
-      const end = Math.min(to, split);
-      const [rest, blocks] = await Promise.all([
-        to > split ? this.#own.prints(split, to, min) : Promise.resolve<Print[]>([]),
-        this.#blocks(info, end - from > FINE_PRINTS_MS ? 'cbigwide' : 'cbig', from, end).catch(() => null),
-      ]);
-      // Files that cannot be read now hide nothing the source recorded.
-      if (!blocks) return this.#own.prints(from, to, min);
-      for (const b of blocks) printsIn(b, this.#every, from, end, min ?? 0, olderList);
-      own = rest;
-    }
-    if (!this.#gaps || !(to > Math.max(from, split))) return largest([...olderList, ...own], PRINTS_PER_ANSWER);
-    const healedOwn = await this.#healPrints(info, own, Math.max(from, split), to, min ?? 0);
-    return largest([...olderList, ...healedOwn], PRINTS_PER_ANSWER);
+  /** The source's own answer: everyone's orders, or only some of them. */
+  async #ownPrints(from: number, to: number, min?: number, only?: PrintsOnly, signal?: AbortSignal): Promise<PrintsOf> {
+    if (only) return this.#own.printsOf!(from, to, min ?? 0, only, signal);
+    const prints = await this.#own.prints(from, to, min), floor = wholeFrom(prints, min ?? 0);
+    return { prints, floor, final: floor <= (min ?? 0) };
   }
 
-  async #healPrints(info: Info, own: Print[], ownFrom: number, to: number, min: number): Promise<Print[]> {
+  /** An hour's file holds its largest trades alone, and says from what size it has them all: so does what is put together with one (`floor`). */
+  async #prints(from: number, to: number, min?: number, only?: PrintsOnly, signal?: AbortSignal): Promise<PrintsOf> {
+    const info = this.#known();
+    if (!info || to <= info.first) return this.#ownPrints(from, to, min, only, signal);
+    const split = await this.#split(info), ids = only && new Set(only.ids), mine = (p: Print): boolean => !only || (p.usd < only.max && ids!.has(p.id));
+    if (this.options.local) {
+      const own = await this.#ownPrints(from, to, min, only, signal);
+      let end = own.prints.reduce((at, p) => Math.min(at, p.t), Math.min(to, split));
+      if (end <= from) return own;
+      // A late prune can leave recorder prints before the seam. A row's filters must not move that boundary.
+      if (only) {
+        signal?.throwIfAborted();
+        const overlap = own.everyone ?? await this.#own.prints(from, end, min);
+        end = overlap.reduce((at, p) => Math.min(at, p.t), end);
+      }
+      return end <= from ? own : this.#localPrints(info, own, from, end, min ?? 0, mine, only, signal);
+    }
+    let own: PrintsOf, olderList: Print[] = [], floor = min ?? 0, wide = false, alone = from >= split;
+    if (from >= split) {
+      own = await this.#ownPrints(from, to, min, only, signal);
+    } else {
+      const end = Math.min(to, split);
+      wide = end - from > FINE_PRINTS_MS;
+      const [rest, blocks] = await Promise.all([
+        to > split ? this.#ownPrints(split, to, min, only, signal) : Promise.resolve<PrintsOf>({ prints: [], floor, final: true }),
+        this.#blocks(info, wide ? 'cbigwide' : 'cbig', from, end).catch(() => null),
+      ]);
+      // Files that cannot be read now hide nothing the source recorded.
+      if (!blocks) return this.#ownPrints(from, to, min, only, signal);
+      for (const b of blocks) { printsIn(b, this.#every, from, end, min ?? 0, olderList); floor = Math.max(floor, printsFloor(b)); }
+      olderList = olderList.filter(mine); own = rest;
+    }
+    let list = own.prints;
+    if (this.#gaps && to > Math.max(from, split)) {
+      const healed = await this.#healPrints(info, own.prints, Math.max(from, split), to, min ?? 0, ids);
+      alone &&= healed.alone;
+      if (healed.prints !== own.prints) { list = healed.prints.filter(mine); floor = Math.max(floor, healed.floor); wide ||= healed.wide; }
+    }
+    const prints = largest([...olderList, ...list], PRINTS_PER_ANSWER);
+    // Asked for in parts, only the source's own answer can hold more: a file holds what it holds.
+    const all = Math.max(floor, own.floor, wholeFrom(prints, min ?? 0));
+    return { prints: only ? prints.filter(p => p.usd >= all) : prints, floor: all, final: own.final || floor > own.floor, ...(wide && floor > (min ?? 0) || (all > (min ?? 0) && own.prints.length >= PRINTS_PER_ANSWER) ? { wide: true } : {}),
+      // With nothing of the files in it, nor any they would have for another market, what it was picked out of serves the next row too.
+      ...(own.everyone && alone ? { everyone: own.everyone } : {}) };
+  }
+
+  /**
+   * With what the files hold of the minutes the source missed, and the size from which those files hold every trade (`wide`: the few largest of each
+   * hour). `ids`: of these markets alone; `alone`: no market has any such minute there.
+   */
+  async #healPrints(info: Info, ownList: Print[], ownFrom: number, to: number, min: number, ids?: ReadonlySet<string>): Promise<{ prints: Print[]; floor: number; wide: boolean; alone: boolean }> {
+    const own = { prints: ownList, floor: min, wide: false, alone: true };
     const covFrom = Math.max(ownFrom, info.first), ownTo = Math.min(to, info.through);
     if (!(ownTo > covFrom)) return own;
     const covTo = Math.min(to, Math.floor(this.#now() / MINUTE) * MINUTE);
@@ -612,17 +654,18 @@ export class ChartHistory {
     if (info.member !== this.#member) return own;
     if (!gap) { this.#pendingGap = true; return own; }
     if (covTo > info.through && gap.healableBounds(allIds, info.through, covTo)) this.#pendingGap = true;
-    const healBounds = gap.healableBounds(allIds, covFrom, ownTo);
+    own.alone = !gap.healableBounds(allIds, covFrom, ownTo);
+    const healBounds = gap.healableBounds(ids ? allIds.filter(id => ids.has(id)) : allIds, covFrom, ownTo);
     if (!healBounds) return own;
 
     const spotTargetId = gap.hasNonMissing(SPOT.archived) && !gap.hasNonMissing(SPOT.server)
       ? SPOT.archived
       : gap.hasNonMissing(SPOT.server)
         ? SPOT.server
-        : own.some(p => p.id === SPOT.archived) ? SPOT.archived : SPOT.server;
-    const checkMarkets = [...ARCHIVED_MARKETS.filter(id => id !== SPOT.archived), spotTargetId];
+        : ownList.some(p => p.id === SPOT.archived) ? SPOT.archived : SPOT.server;
+    const checkMarkets = [...ARCHIVED_MARKETS.filter(id => id !== SPOT.archived), spotTargetId].filter(id => !ids || ids.has(id));
     const gapSpan = healBounds.to - healBounds.from;
-    const set = gapSpan > FINE_PRINTS_MS ? 'cbigwide' : 'cbig', span = info.spans[set];
+    const wide = gapSpan > FINE_PRINTS_MS, set = wide ? 'cbigwide' : 'cbig', span = info.spans[set];
     if (!span) return own;
     const startSet = new Set<number>();
     for (let m = healBounds.from; m < healBounds.to; m += MINUTE) {
@@ -636,7 +679,7 @@ export class ChartHistory {
     const raw: Print[] = [];
     for (const b of blocks) printsIn(b, nameOf, covFrom, ownTo, min, raw);
     const filtered = raw.filter(p => gap.isHealable(p.id, Math.floor(p.t / MINUTE) * MINUTE));
-    return mergePrints(own, filtered);
+    return { prints: mergePrints(ownList, filtered), floor: blocks.reduce((a, b) => Math.max(a, printsFloor(b)), min), wide, alone: false };
   }
 
   async #liquidations(from: number, to: number, min?: number): Promise<Liquidation[]> {

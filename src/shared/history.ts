@@ -1,5 +1,5 @@
 import { aggregateCandles, aggregateOi, withLiveOi, type Candle, type CandleRow, type OiBar, type OiRow } from './series.ts';
-import { BTC, type CoinVenue, type Listing } from './coins.ts';
+import { BTC, hyperliquidContexts, type CoinVenue, type Listing } from './coins.ts';
 import { hyperliquidOneSide } from './oi-sides.ts';
 import { answeredBy, spotRouted } from './binance-routes.ts';
 
@@ -416,7 +416,7 @@ async function readOiSample(venue: string, get: Fetcher, listing?: HistoryListin
     return base === null ? null : { base, ...(sourceTimestamp === null ? {} : { sourceTimestamp }) };
   }
   if (venue === 'hyperliquid') {
-    const result = await get('https://api.hyperliquid.xyz/info', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ type: 'metaAndAssetCtxs' }) });
+    const result = await get('https://api.hyperliquid.xyz/info', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(hyperliquidContexts(market.symbol)) });
     const universe = list(at(result, 0, 'universe')), index = universe.findIndex(u => at(u, 'name') === market.symbol);
     // One side, as every other venue reports (Hyperliquid's `openInterest` counts both: oi-sides.ts).
     return index >= 0 ? coins(hyperliquidOneSide(num(at(result, 1, index, 'openInterest')))) : null;

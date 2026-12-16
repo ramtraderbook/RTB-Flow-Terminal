@@ -50,6 +50,20 @@ function standIn(rows: Record<string, Row[]>, asked: { store: string; lower: num
   return { open: () => request(() => db) };
 }
 
+test('some of the stored large trades: the largest of those sizes and markets, whatever larger ones there are', async () => {
+  const now = Date.now(), realDb = (globalThis as { indexedDB?: unknown }).indexedDB, realRange = (globalThis as { IDBKeyRange?: unknown }).IDBKeyRange, info = console.info;
+  const prints = [200_000, 900_000, 300_000, 450_000].map((usd, i) => ({ k: String(i), inst: '', id: i === 3 ? 'b:BTC' : 'a:BTC', t: now - HOUR + i, side: 'buy', price: 1, usd }));
+  Object.assign(globalThis, { indexedDB: standIn({ prints }, []), IDBKeyRange: keyRange });
+  console.info = () => {};
+  try {
+    const { prints: store } = await openRecordings('test', now - 24 * HOUR, () => false), of = (limit: number, only?: { max: number; ids: string[] }): number[] => store.query!(now - 2 * HOUR, now, 100_000, limit, only).map(p => p.usd);
+    assert.deepEqual([of(9), of(1), of(9, { max: 500_000, ids: ['a:BTC'] }), of(1, { max: 500_000, ids: ['a:BTC'] }), of(9, { max: Infinity, ids: ['b:BTC'] })], [[200_000, 900_000, 300_000, 450_000], [900_000], [200_000, 300_000], [300_000], [450_000]]);
+  } finally {
+    Object.assign(globalThis, { indexedDB: realDb, IDBKeyRange: realRange });
+    console.info = info;
+  }
+});
+
 test('the map\'s newest minutes are read first and alone, handed over, then the rest: the day once, oldest first, nothing twice at the cut', async () => {
   const now = Date.now(), since = now - 24 * HOUR, cut = Math.floor((now - 3 * HOUR) / MIN) * MIN;
   const column = (inst: string, t: number): Row => ({ inst, t, step: 10, n: 12, bins: Int32Array.of(1), bid: Float32Array.of(1), ask: Float32Array.of(0) });

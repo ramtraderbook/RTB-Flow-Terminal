@@ -10,6 +10,7 @@ import { language, t } from '../i18n.ts';
 import { setGuideWords, tg } from './words.ts';
 import { takeTour } from '../help.ts';
 import { plusTiers } from '../plus/config.ts';
+import { textSizeKeys } from '../text-size.ts';
 
 /** The guide's words in each language, each fetched only when the guide opens in that language (`i18n/<code>.json`, English being the text itself). */
 const packs = import.meta.glob<Record<string, string>>('./i18n/*.json', { import: 'default' });
@@ -121,12 +122,14 @@ export async function openGuide(section?: string): Promise<void> {
   dialog.append(head, el('div', { class: 'guide-body' }, side, scroller));
   document.body.append(dialog);
   select.onchange = () => scrollTo(select.value);
+  // On a touch screen the size of the text (mobile.css): beside the close key, and on a narrow window beside the section picker.
+  closeButton.before(textSizeKeys(scroller));
   head.append(select);
 
   function scrollTo(id: string): void {
     const target = article.querySelector<HTMLElement>(`#guide-${CSS.escape(id)}`); if (!target) return;
     scroller.scrollTo({ top: target.offsetTop - 8, behavior: reducedMotion() ? 'auto' : 'smooth' });
-    highlight(id); history.replaceState(null, '', `#guide/${id}`);
+    highlight(id); history.replaceState(history.state, '', `#guide/${id}`);
   }
   let current = SECTIONS[0]!.id;
   function highlight(id: string): void { current = id; for (const [key, link] of links) link.classList.toggle('on', key === id); select.value = id; links.get(id)?.scrollIntoView({ block: 'nearest' }); }
@@ -143,7 +146,7 @@ export async function openGuide(section?: string): Promise<void> {
       article.querySelectorAll('.flash').forEach(node => node.classList.remove('flash'));
       void target.offsetWidth; target.classList.add('flash');
       clearTimeout(flashTimer); flashTimer = window.setTimeout(() => target.classList.remove('flash'), 2400);
-      highlight(id); history.replaceState(null, '', `#guide/${id}`);
+      highlight(id); history.replaceState(history.state, '', `#guide/${id}`);
     }
     if (narrow()) { results.classList.add('away'); scroller.focus({ preventScroll: true }); } // the text is what the reader came for, and the keys scroll it
   }
@@ -210,7 +213,7 @@ export async function openGuide(section?: string): Promise<void> {
     clearTimeout(flashTimer);
     for (const figure of figures) figure.dispose();
     dialog.close(); dialog.remove();
-    if (/^#guide/.test(location.hash)) history.replaceState(null, '', location.pathname + location.search);
+    if (/^#guide/.test(location.hash)) history.replaceState(history.state, '', location.pathname + location.search);
   };
   closeButton.onclick = close;
   // Esc first puts away what was typed in the search box, and closes the guide only when there is nothing there to put away.
@@ -223,7 +226,7 @@ export async function openGuide(section?: string): Promise<void> {
   open = { dialog, scrollTo, close };
   highlight(SECTIONS[0]!.id);
   const wanted = section && SECTIONS.some(s => s.id === section) ? section : null;
-  if (wanted) requestAnimationFrame(() => scrollTo(wanted)); else history.replaceState(null, '', '#guide');
+  if (wanted) requestAnimationFrame(() => scrollTo(wanted)); else history.replaceState(history.state, '', '#guide');
 }
 
 /** Open the guide when the address asks for it (`#guide` or `#guide/<section>`). */

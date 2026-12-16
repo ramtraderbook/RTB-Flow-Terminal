@@ -154,6 +154,7 @@ export const setPlusHeal = (get: () => HealMember | null): void => { plusHeal = 
 
 function healStatusText(heal: HealMember): string {
   if (!heal.allowed) return t('Off in this browser.');
+  if (heal.older) return t('Your recorder is too old for this. Update it and start it again: Run locally has the steps.');
   if (heal.failed) return t('No answer from the recorder yet.');
   const s = heal.state;
   if (s.state === 'verifying' || s.state === 'running') {
@@ -195,7 +196,7 @@ function svText(parent: Element, words: string, attrs: Record<string, string | n
 }
 
 function healTone(heal: HealMember): 'off' | 'err' | 'run' | 'ok' | 'wait' {
-  if (!heal.allowed) return 'off';
+  if (!heal.allowed || heal.older) return 'off';
   if (heal.failed || heal.state.state === 'error' || heal.state.state === 'refused') return 'err';
   if (heal.state.state === 'verifying' || heal.state.state === 'running') return 'run';
   if (heal.state.state === 'done') return 'ok';
@@ -517,7 +518,7 @@ export function createStatusPop(deps: PopDeps): StatusPop {
               healInstance.allowed,
               on => { void healInstance.set(on); },
             ),
-            healMiniVisual(healInstance.allowed, tone === 'run'),
+            healMiniVisual(healInstance.allowed && !healInstance.older, tone === 'run'),
             el('p', { class: 'pp-hint pp-heal-st', role: 'status' },
               el('span', { class: `pp-heal-dot ${tone}`, ariaHidden: 'true' }),
               el('span', { textContent: healStatusText(healInstance) }))));

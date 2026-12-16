@@ -74,6 +74,30 @@ test('print limits are whole numbers from 1 to 5000; a negative limit is not "no
   });
 });
 
+test('large orders asked for by market and size: the largest of those, and the answer says it kept to them', async () => {
+  await withServer(async ({ v2, base }) => {
+    const t = Date.now() - 5 * MIN, at = (inst: string, usd: number, i: number) => ({ instrumentId: inst, tradeId: `${inst}${i}`, side: 'buy' as const, price: 80_000, notionalUsd: usd, sourceTimestamp: t + i });
+    v2.prints.ingest([at('x:BTC', 900_000, 0), at('x:BTC', 300_000, 1), at('y:BTC', 200_000, 2), at('z:BTC', 400_000, 3), at('x:BTC', 120_000, 4), at('x:BTC', 60_000, 5)]);
+    const sizes = async (query: string): Promise<unknown> => { const { body } = await get(base, `/api/v2/prints?${query}`); return [body?.only, (body?.prints as unknown[][]).map(p => p[4])]; };
+    assert.deepEqual(await sizes('min=100000'), [undefined, [900_000, 300_000, 200_000, 400_000, 120_000]], 'everyone\'s as before');
+    assert.deepEqual(await sizes('min=100000&max=500000&inst=x:BTC,y:BTC'), [true, [300_000, 200_000, 120_000]]);
+    assert.deepEqual(await sizes('min=100000&max=500000&inst=x%3ABTC,y%3ABTC&limit=2'), [true, [300_000, 200_000]], 'its own largest');
+    assert.deepEqual(await sizes('min=500000&inst=x:BTC'), [true, [900_000]], 'the largest class has no upper edge');
+    for (const bad of ['inst=', 'max=500000', 'inst=x:BTC&max=abc', 'inst=x:BTC&min=100000&max=100000', `inst=${Array.from({ length: 97 }, (_, i) => `x${i}:BTC`).join(',')}`]) assert.equal((await get(base, `/api/v2/prints?${bad}`)).status, 400, bad.slice(0, 40));
+  });
+});
+
+test('large orders nobody waits for any more are read no further', async () => {
+  await withServer(async ({ v2, base }) => {
+    const held: { pause: (() => Promise<void>) | null; end: (() => void) | null } = { pause: null, end: null }, let_go = new AbortController();
+    (v2.prints as unknown as { queryPaced: unknown }).queryPaced = (_a: number, _b: number, _c: number, _d: number, pause: () => Promise<void>) => { held.pause = pause; return new Promise(resolve => { held.end = () => { resolve([]); }; }); };
+    const asked = fetch(`${base}/api/v2/prints?min=100000`, { signal: let_go.signal }).catch(() => null);
+    while (!held.pause) await new Promise(r => setTimeout(r, 5));
+    await held.pause(); let_go.abort(); await asked; await new Promise(r => setTimeout(r, 100));
+    await assert.rejects(held.pause(), /let go/); held.end!();
+  });
+});
+
 test('whale sums: instruments, a size band and a step of at least a minute are required; an answer is what the orders add up to', async () => {
   await withServer(async ({ v2, base }) => {
     const t = Date.now() - 5 * MIN;
@@ -200,6 +224,9 @@ test('a limited SQLite print query keeps the largest matches, as the stream prom
     assert.deepEqual(store.query(0, 10_000, 25_000, 2).map(p => p.t), [1_000, 3_000], 'the largest two, oldest first: the oldest is the largest');
     assert.deepEqual(store.query(0, 4_500, 25_000, 10).map(p => p.t), [1_000, 2_000, 3_000, 4_000], 'all of them when they fit');
     assert.deepEqual(store.query(0, 10_000, 25_000, 4).map(p => p.t), [1_000, 3_000, 4_000, 5_000], 'a tie goes to the newest');
+    store.save([{ t: 6_000, id: 'y:BTC', side: 'sell', price: 100, usd: 60_000 }, { t: 7_000, id: 'z:BTC', side: 'sell', price: 100, usd: 65_000 }], 0);
+    assert.deepEqual(store.query(0, 10_000, 35_000, 2, { max: 90_000, ids: ['x:BTC', 'y:BTC'] }).map(p => p.t), [3_000, 6_000], 'the largest of some markets under a size');
+    assert.deepEqual(store.query(0, 10_000, 35_000, 9, { max: Infinity, ids: ['x:BTC'] }).map(p => p.t), [1_000, 3_000, 5_000]);
     } finally { store.close(); }
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });

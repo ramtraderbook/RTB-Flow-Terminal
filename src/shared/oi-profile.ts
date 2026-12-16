@@ -22,8 +22,8 @@ export const OI_GAP_MS = 60 * MINUTE;
 
 /** An inverse perpetual, whose open interest is counted in USD (the rule of app/oi-change.ts `inverseOi`). */
 export const inverseOiId = (id: string): boolean => /^deribit:[A-Z]+-PERPETUAL$/.test(id) || /^bybit:[A-Z0-9]+USD$/.test(id);
-/** A perpetual whose open interest is read: a venue that has it, and an id that names one perpetual (no `:spot` suffix). */
-export const oiInstrument = (id: string): boolean => id.split(':').length === 2 && OI_SAMPLE_VENUES.includes(venueOf(id));
+/** A perpetual whose open interest is read: a venue that has it, and an id that names one perpetual (no `:spot` suffix; a HIP-3 market's own name has a colon, `hyperliquid:xyz:SP500-PERP`). */
+export const oiInstrument = (id: string): boolean => !id.endsWith(':spot') && (id.split(':').length === 2 || /^hyperliquid:[a-z0-9]+:[A-Z0-9]+-PERP$/.test(id)) && OI_SAMPLE_VENUES.includes(venueOf(id));
 
 /** The change by price: per instrument, rows of [price, increase, decrease] in USD; `unplaced`, the change that could not be placed (USD, signed). */
 export interface OiProfileAnswer extends ProfileAnswer { unplaced: number }

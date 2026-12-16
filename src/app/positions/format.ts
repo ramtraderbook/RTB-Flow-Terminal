@@ -59,13 +59,15 @@ export interface PositionsIndex { days: string[]; today: string | null; lives: s
  * average entry (the one it was first seen at); `gone`, 1 for a position that has closed since; `dayUsd`, what it was worth at its day's own count
  * (NaN: not open then), which the pane's counts speak of; `life`, how it went on; `live`, read from the trades themselves: its times are theirs, not a check's;
  * `lifeId`, its row's number in the file of the positions followed (0: none), by which one read from the trades is told to be the same (`seenTwice`); `checked`, the last
- * check that followed them; `newer`, 1 for one read from the trades that is open still and that no count of its day, the one under way, has in it yet.
+ * check that followed them; `newer`, 1 for one read from the trades that is open still and that no count of its day, the one under way, has in it yet;
+ * `when`, the moment a counted dot's circle stands at where the trades told it: they saw it open, the check that found it only came later (`t`, by which the
+ * blocks count it); `foundAt`, the other way round: of those read from the trades, the moment of the check each is counted by (its own where none has it yet).
  */
 export interface PositionsDots {
   day: string; dayStart: number; anchor: Anchor; n: number;
   t: Float64Array; price: Float64Array; usd: Float64Array; side: Int8Array; group: Uint8Array; band: Int8Array; banded: boolean;
   skipped: number;
-  place?: Float32Array; gone?: Uint8Array; dayUsd?: Float64Array; life?: (i: number) => Life | null; lifeId?: Float64Array; checked?: number; live?: true; newer?: Uint8Array;
+  place?: Float64Array; gone?: Uint8Array; dayUsd?: Float64Array; life?: (i: number) => Life | null; lifeId?: Float64Array; checked?: number; live?: true; newer?: Uint8Array; when?: Float64Array; foundAt?: Float64Array;
 }
 /** The first index of `arr` (its first `n` values, ascending) at or after `value`. */
 export function lowerTime(arr: Float64Array, n: number, value: number): number {
@@ -75,6 +77,8 @@ export function lowerTime(arr: Float64Array, n: number, value: number): number {
 }
 /** The price dot `i` is drawn at. */
 export const placeOf = (d: Pick<PositionsDots, 'price' | 'place'>, i: number): number => d.place ? d.place[i]! : d.price[i]!;
+/** The moment dot `i` is drawn at. */
+export const momentOf = (d: Pick<PositionsDots, 't' | 'when'>, i: number): number => d.when ? d.when[i]! : d.t[i]!;
 /** What the pane's counts say dot `i` was worth: at its day's count; NaN for one not open then. */
 export const countedUsd = (d: Pick<PositionsDots, 'usd' | 'dayUsd'>, i: number): number => d.dayUsd ? d.dayUsd[i]! : d.usd[i]!;
 /**

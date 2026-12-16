@@ -19,7 +19,7 @@ import { FLOW_MAX_DAYS, WHO_CLOSED_MOVE, whoClosed, type GroupFlows } from '../g
 import type { RangeLine } from '../range/stats.ts';
 import type { RangeLead } from '../range/tool.ts';
 import type { RangeSelection } from '../range/selection.ts';
-import { DAY_MS, DOT_GROUP, placeOf, type PositionsDots } from './format.ts';
+import { DAY_MS, DOT_GROUP, momentOf, placeOf, type PositionsDots } from './format.ts';
 import { positionsStatus } from './words.ts';
 import type { DayPrices } from './day-price.ts';
 import type { Positions } from './positions.ts';
@@ -28,7 +28,8 @@ import { onlyWords } from './legend.ts';
 import { GroupPick } from './group-pick.ts';
 import { unreadWords } from './group-words.ts';
 import { bandOf, dotRadius, dotShown, halfOf } from './model.ts';
-import { countOf, entryWords, groupWords, heldWords, inSpan, largestWords, leans, pickedWords, positionsSum, railBeats, railOf, sidesWords, spanWords, valueOf, verdict, whoClosedWords, type HeldSum, type Picked, type PositionsSum } from './range.ts';
+import { howWords, type HowWords } from './traces-words.ts';
+import { countOf, entryWords, groupWords, heldWords, inSpan, largestWords, leans, pickedWords, positionsSum, railBeats, railOf, sidesWords, spanWords, touches, valueOf, verdict, whoClosedWords, type HeldSum, type Picked, type PositionsSum } from './range.ts';
 
 /** How long the largest stay lit once all are, and how long the map takes to return (in `BACK_STEPS` drawings). */
 const HOLD_MS = 1_800, BACK_MS = 350, BACK_STEPS = 5;
@@ -42,6 +43,9 @@ export class PositionsRange implements RangeLead {
   readonly root = el('section', { class: 'pos-range' });
   /** The heading, kept as it is for good (a press on it keeps the keyboard), and what is written under it. */
   readonly #body = el('div');
+  /** How the box's positions went (their lines on the map), after the day's figures: written again on its own, only when its words change. */
+  readonly #howBox = el('div', { class: 'pr-howbox' });
+  #howSaid = '';
   /** "Who closed?" drawn after `#body`, updated independently so it never interrupts the rail or moves controls above it. */
   readonly #whoClosed = el('div', { class: 'pr-wc-slot' });
   readonly #who: GroupPick;
@@ -50,6 +54,10 @@ export class PositionsRange implements RangeLead {
   onChosen: () => void = () => {};
   #sum: PositionsSum | null = null;
   #sumKey = '';
+  /** A number for each set of dots summed: one made again is another. */
+  #ids = new WeakMap<object, number>();
+  #idOf(d: object): number { let id = this.#ids.get(d); if (id === undefined) this.#ids.set(d, id = ++this.#lastId); return id; }
+  #lastId = 0;
   #drawn = '';
   #wcDrawn = '';
   #wcSelKey = '';
@@ -97,17 +105,18 @@ export class PositionsRange implements RangeLead {
     this.gone();
     if (!this.positions.drawn || (sel.pane === 'positions' && this.positions.prefs.value.view === 'flow')) return;
     this.#update(sel);
-    if (reduced()) return;
+    // A box whose circles draw their lines says them at once: nothing moves over them (Karl's design of 2026-12-15).
+    if (reduced() || this.positions.traces()?.traces.length) return;
     this.#due = performance.now();
     this.#begin();
     if (this.#due) window.setTimeout(() => this.#begin(), WAIT_MS);
   }
   /** `away`: the panel closed too, so what it held of the days goes (they can be let go as the map moves). */
   gone(away = false): void {
-    this.#due = 0; this.#rest(); this.positions.setAverages(null);
+    this.#due = 0; this.#rest(); this.positions.setAverages(null); this.positions.setTraces(null);
     this.#pressed = -Infinity; this.root.style.minHeight = '';
     if (!away) return;
-    this.#sum = null; this.#sumKey = this.#drawn = this.#wcDrawn = this.#wcSelKey = ''; this.#wcHadResult = false; this.#pieces = []; this.#railOf = []; this.#more = null;
+    this.#sum = null; this.#sumKey = this.#drawn = this.#wcDrawn = this.#wcSelKey = this.#howSaid = this.#howShape = ''; this.#howBox.textContent = ''; this.#wcHadResult = false; this.#pieces = []; this.#railOf = []; this.#more = null;
     this.#body.replaceChildren();
     this.#whoClosed.replaceChildren();
   }
@@ -115,20 +124,28 @@ export class PositionsRange implements RangeLead {
   #update(sel: RangeSelection): void {
     const p = this.positions, group = p.group, sets = p.sets(), coins = inCoins();
     this.#who.sync();
-    const touched = sets.filter(d => d.dayStart < sel.t1 && d.dayStart + 86_400_000 > sel.t0), closes = touched.map(d => this.prices.at(d.anchor.asOf));
+    const touched = sets.filter(d => touches(d, sel)), closes = touched.map(d => this.prices.at(d.anchor.asOf));
     // What the figures are of: the days inside (one that comes elsewhere changes nothing), and their prices once all are known.
     const pane = sel.pane === 'positions', days = pane ? p.days().filter(d => d.dayStart < sel.t1 && d.dayStart + 86_400_000 > sel.t0) : [];
     const key = `${touched.map(d => `${d.dayStart}:${d.n}:${d.anchor.asOf}:${d.anchor.createdAt}:${d.anchor.fetchedAt}`).join()}|${days.map(d => `${d.dayStart}:${d.provisional ? `${d.bars[0]?.anchor.asOf}:${d.bars[0]?.anchor.createdAt}` : ''}`).join()}|${group}|${p.prefs.value.minUsd}|${coins}|${sel.t0}|${sel.t1}|${sel.p0}|${sel.p1}|${closes.every(c => c !== null) ? closes.join() : ''}`;
-    if (key !== this.#sumKey) {
-      this.#sumKey = key;
+    // A box counts the circles by where they stand, and the largest are lit there: a day's lives move them, and its counted dots are made again when they change (lives.ts).
+    const sumKey = `${key}|${touched.map(d => this.#idOf(d)).join()}`;
+    if (sumKey !== this.#sumKey) {
+      this.#sumKey = sumKey;
       this.#sum = positionsSum({ sets, bars: p.days().flatMap(d => d.bars), group, coins, minUsd: p.prefs.value.minUsd, closeOf: at => this.prices.at(at) }, { t0: sel.t0, t1: sel.t1, p0: sel.p0, p1: sel.p1 });
     }
-    const s = this.#sum!, missing = this.#missing(s), said = this.#empty(s, missing);
+    // A box on the map: its circles draw their lines (traces.ts), and the panel says how they went.
+    p.setTraces(!pane && !sel.draft && sel.p0 !== null && sel.p1 !== null ? { t0: sel.t0, t1: sel.t1, p0: sel.p0, p1: sel.p1 } : null);
+    const area = p.traces(), how = area ? howWords(area.sum) : null;
+    // Lines that came in while it played (their files after the days'): nothing moves over them.
+    if (this.#playing && area?.traces.length) this.#rest();
+    const s = this.#sum!, missing = this.#missing(s), said = this.#empty(s, missing, (area?.members ?? 0) > 0);
     // The averages across the selection, a box on the map or a stretch of the pane, with the figures that say them.
     this.positions.setAverages(s.entries && !said ? { t0: sel.t0, t1: sel.t1, long: s.entries.long?.average ?? null, short: s.entries.short?.average ?? null } : null);
     // Written again only when it says something else (the figures as drawn, not the moment they were read).
     this.#updateWhoClosed(sel);
-    const drawn = JSON.stringify([key, pane, said, missing, this.#unread(s), spanWords(s), s.group, s.unit, s.span, s.n, s.long, s.short, s.profitable, s.losing, s.today, s.days, s.held, s.entries, s.largest && [s.largest.share, s.largest.positions.length]]);
+    const drawn = JSON.stringify([key, pane, said, missing, this.#unread(s), spanWords(s), s.group, s.unit, s.span, s.n, s.long, s.short, s.profitable, s.losing, s.today, s.days, s.held, s.entries, s.largest && [s.largest.share, s.largest.positions.map(x => [x.dots.dayStart, x.i, x.side, x.value, x.price, momentOf(x.dots, x.i), placeOf(x.dots, x.i)])]]);
+    this.#how(how, !said);
     if (drawn === this.#drawn) { this.#begin(); return; }
     this.#drawn = drawn;
     // Figures that change as it plays end it: it never plays twice.
@@ -204,6 +221,8 @@ export class PositionsRange implements RangeLead {
   #begin(): void {
     if (!this.#due || this.positions.source.load() === 'loading' || (this.prices.busy && performance.now() - this.#due < WAIT_MS - 20)) return;
     this.#due = 0;
+    // Lines come in while it waited (their files): nothing moves over them.
+    if (this.positions.traces()?.traces.length) return;
     if (!reduced()) this.#play();
   }
 
@@ -213,7 +232,8 @@ export class PositionsRange implements RangeLead {
     return index ? Math.max(0, new Set([...index.days, ...(index.today ? [index.today] : [])].filter(touches)).size - s.days) : 0;
   }
   /** Why there is nothing to say, or null. */
-  #empty(s: PositionsSum, missing: number): string | null {
+  /** `lined`: the box draws circles whose lines the panel says below, so a size that left none of the day's count says which count. */
+  #empty(s: PositionsSum, missing: number, lined = false): string | null {
     const index = this.positions.source.index, first = index?.days[0];
     if (s.n) return null;
     if (first && s.span.t1 <= Date.parse(`${first}T00:00:00Z`)) return t('The positions start on {day}.', { day: first });
@@ -222,7 +242,7 @@ export class PositionsRange implements RangeLead {
     // Days whose files do not tell the group chosen apart say nothing of it: never that none was open in them.
     const minUsd = this.positions.prefs.value.minUsd, unread = this.#unread(s);
     if (unread.length >= s.days) return unreadWords(unread);
-    return minUsd > 0 ? t('No position of {size} or larger here.', { size: `$${sizeText(minUsd)}` }) : t('No position from here was still open at the day\'s end.');
+    return minUsd > 0 ? lined ? t('No position of {size} or larger from here was still open at the day\'s end.', { size: `$${sizeText(minUsd)}` }) : t('No position of {size} or larger here.', { size: `$${sizeText(minUsd)}` }) : t('No position from here was still open at the day\'s end.');
   }
 
   /** The days of the selection whose files do not tell the group chosen, one of the eight, apart. */
@@ -231,12 +251,43 @@ export class PositionsRange implements RangeLead {
   #build(s: PositionsSum, pane: boolean, empty: string | null, missing: number): void {
     this.#pieces = []; this.#railOf = []; this.#more = null;
     const unread = unreadWords(this.#unread(s)), untold = unread && unread !== empty ? [el('p', { class: 'pr-when', textContent: unread })] : [];
-    if (empty) { this.#body.replaceChildren(el('p', { class: 'pr-when', textContent: empty }), ...untold, ...(pane && s.held ? this.#held(s.held, s) : [])); return; }
+    if (empty) { this.#body.replaceChildren(el('p', { class: 'pr-when', textContent: empty }), ...untold, ...(pane && s.held ? this.#held(s.held, s) : []), this.#howBox); return; }
     const v = verdict(s), held = pane && s.held ? this.#held(s.held, s) : [];
     this.#body.replaceChildren(el('p', { class: 'pr-when', textContent: [spanWords(s), onlyWords(this.positions.prefs.value.minUsd)].filter(Boolean).join(' · ') }), ...(missing ? [el('p', { class: 'pr-when', textContent: t('{n} of {total} days are loaded.', { n: s.days, total: s.days + missing }) })] : []), ...untold, el('p', { class: `pr-verdict${sideClass(v.side)}`, textContent: v.text }),
       this.#split(t('Positions'), s.long.n, s.short.n, countOf, true, undefined), this.#split(t('Position value'), s.long.value, s.short.value, x => valueOf(x, s.unit), true, undefined),
-      ...held, ...this.#largest(s), ...this.#groups(s), ...this.#entries(s));
+      ...held, ...this.#largest(s), ...this.#groups(s), ...this.#entries(s), this.#howBox);
   }
+
+  /**
+   * How the box's positions went (their lines on the map), after the day's figures, which count something else: a row a figure, the longs' and the
+   * shorts' side by side in one grid, then the notes. `above`: the day's figures are shown over it, so it says what they count.
+   */
+  #how(how: HowWords | null, above: boolean): void {
+    const said = how ? JSON.stringify([how, above]) : '';
+    if (said === this.#howSaid) return;
+    this.#howSaid = said;
+    if (!how) { this.#howBox.replaceChildren(); this.#howShape = ''; return; }
+    const sideText = (text: string | null, long: boolean): string => text === null ? '–' : `${long ? '▲' : '▼'} ${text}`;
+    const sideClass = (text: string | null, long: boolean): string => text === null ? 'pr-how-side none' : `pr-how-side ${long ? 'buy' : 'sell'}`;
+    // The same rows and notes as before: only their words and figures change, in place (the counts move every few seconds, and nothing under the
+    // pointer is to be made again for that).
+    const shape = JSON.stringify([above, how.lines.map(l => l.label), how.notes.length]);
+    if (shape === this.#howShape) {
+      // In the order of the page: the lead, the note on the figures above, each row's label and sides, the notes.
+      const nodes = [...this.#howBox.querySelectorAll<HTMLElement>(':scope > p.pr-when, .pr-how > span')], cells = how.lines.flatMap(l => [{ text: l.label, cls: 'pr-how-label' }, { text: sideText(l.long, true), cls: sideClass(l.long, true) }, { text: sideText(l.short, false), cls: sideClass(l.short, false) }]);
+      const want = [{ text: how.lead, cls: 'pr-when' }, ...(above ? [{ text: t('The figures above count only the positions still open when their day was counted.'), cls: 'pr-when' }] : []), ...cells, ...how.notes.map(text => ({ text, cls: 'pr-when' }))];
+      want.forEach((w, k) => { const node = nodes[k]; if (!node) return; if (node.textContent !== w.text) node.textContent = w.text; if (node.className !== w.cls) node.className = w.cls; });
+      return;
+    }
+    this.#howShape = shape;
+    const side = (text: string | null, long: boolean): HTMLElement => el('span', { class: sideClass(text, long), textContent: sideText(text, long) });
+    this.#howBox.replaceChildren(el('h4', { textContent: t('How they went') }), el('p', { class: 'pr-when', textContent: how.lead }),
+      ...(above ? [el('p', { class: 'pr-when', textContent: t('The figures above count only the positions still open when their day was counted.') })] : []),
+      ...(how.lines.length ? [el('div', { class: 'pr-how' }, ...how.lines.flatMap(l => [el('span', { class: 'pr-how-label', textContent: l.label }), side(l.long, true), side(l.short, false)]))] : []),
+      ...how.notes.map(n => el('p', { class: 'pr-when', textContent: n })));
+  }
+  /** The section's rows and notes as last made: while they stay, only their words are written. */
+  #howShape = '';
 
   /** A bar of the two sides, longs left, with a tick where half would be; each end its figure. `code`: a group's, whose dots a half lights. */
   #split(label: string, long: number, short: number, text: (v: number) => string, strong: boolean, code: number | undefined, side: 1 | -1 | 0 = 0): HTMLElement {
@@ -331,7 +382,7 @@ export class PositionsRange implements RangeLead {
     const s = this.#sum;
     if (!some || !s || !this.positions.drawn) { this.positions.setPick(null); return; }
     const p = some.length === 1 && !this.#playing ? some[0]! : null;
-    this.positions.setPick({ key: `${this.#sumKey}|top|${name}`, span: s.span, back, items: some, ...(p ? { one: { t: p.dots.t[p.i]!, price: placeOf(p.dots, p.i), r: dotRadius(p.dots.usd[p.i]!), side: p.side } } : {}) });
+    this.positions.setPick({ key: `${this.#sumKey}|top|${name}`, span: s.span, back, items: some, ...(p ? { one: { t: momentOf(p.dots, p.i), price: placeOf(p.dots, p.i), r: dotRadius(p.dots.usd[p.i]!), side: p.side } } : {}) });
   }
 
   #play(): void {

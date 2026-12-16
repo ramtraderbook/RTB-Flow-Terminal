@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { connectLive, connectionStatus, getColumns } from '../src/app/net.ts';
+import { connectLive, connectionStatus, getColumns, getPrintsOf } from '../src/app/net.ts';
 import { ServerSource } from '../src/app/server-source.ts';
 import { encodeColumns, encodeLt } from '../src/server/v2/wire.mts';
 import type { LtFrame } from '../src/app/wire.ts';
@@ -28,6 +28,24 @@ test('recorded columns for more instruments than one request serves are fetched 
     assert.equal(frame.stepMs, 60_000);
     assert.deepEqual((await getColumns([], 0, 60_000, 60_000)).instruments, [], 'nothing to fetch');
     assert.equal(requests.length, 3, 'an empty list makes no request');
+  } finally { globalThis.fetch = original; }
+});
+
+test('some of a stretch\'s orders: a server that takes the question says so, one from before answers everyone\'s and the page keeps its own of them', async () => {
+  const original = globalThis.fetch, asked: string[] = []; let says: unknown = { only: true };
+  globalThis.fetch = (async (input: string | URL | Request) => {
+    asked.push(String(input));
+    return { ok: true, status: 200, json: async () => ({ floor: 25_000, ...(says as object), prints: [[5, 'a:BTC', 'buy', 100, 200_000], [6, 'b:BTC', 'sell', 100, 900_000], [7, 'c:BTC', 'sell', 100, 300_000]] }) } as unknown as Response;
+  }) as typeof fetch;
+  try {
+    const knows = await getPrintsOf(1.5, 9.2, 100_000.4, { max: 500_000.2, ids: ['a:BTC', 'b:BTC'] });
+    assert.match(asked[0]!, /\/api\/v2\/prints\?from=1&to=10&min=100000&max=500001&inst=a%3ABTC,b%3ABTC$/, 'no size of the row is left out');
+    assert.deepEqual([knows.prints.length, knows.floor, knows.final, knows.everyone], [3, 100_000.4, true, undefined], 'taken at its word: whole from the size asked for');
+    await getPrintsOf(1, 9, 307.5, { max: 1_230, ids: ['a:BTC'] }); assert.match(asked.at(-1)!, /&min=307&max=1230&/);
+    says = {};
+    const older = await getPrintsOf(1, 9, 100_000, { max: 500_000, ids: ['a:BTC', 'b:BTC'] });
+    assert.deepEqual([older.prints.map(p => p.usd), older.floor, older.everyone?.length], [[200_000], 100_000, 3]);
+    await getPrintsOf(1, 9, 100_000, { max: Infinity, ids: ['a:BTC'] }); assert.ok(!asked.at(-1)!.includes('max='));
   } finally { globalThis.fetch = original; }
 });
 
@@ -126,6 +144,40 @@ test('long/short questions go on the live socket once its server says it answers
       answered.then(s => assert.deepEqual([s.status, s.pending, s.points.length], ['ok', true, 1])),
       assert.rejects(failed, /busy/), assert.rejects(cancelled, /cancelled/), assert.rejects(late, /live-timeout/), assert.rejects(dropped, /live-timeout|live-closed/),
     ]);
+  } finally { Object.assign(globalThis, saved); }
+});
+
+test('the page is told on every connection whether its server can heal: by its hello, and a server without a hello cannot', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+  const saved = { WebSocket: globalThis.WebSocket, location: globalThis.location, window: (globalThis as { window?: unknown }).window };
+  Object.assign(globalThis, { WebSocket: FakeSocket, location: { protocol: 'http:', host: '127.0.0.1:8787' }, window: globalThis });
+  FakeSocket.instances = [];
+  const said: boolean[] = [], healed: number[] = [];
+  const handlers = { onOpen() {}, onClose() {}, onLevels() {}, onTick() {}, onLayers() {}, onPrints() {}, onHealed: () => { healed.push(said.length); }, onServer: (s: { heals: boolean }) => { said.push(s.heals); } };
+  const next = () => { t.mock.timers.tick(60_000); const s = FakeSocket.instances.at(-1)!; s.open(); return s; };
+  try {
+    const live = connectLive(handlers), first = FakeSocket.instances[0]!;
+    first.open();
+    assert.deepEqual(said, [], 'nothing is said for it before it speaks');
+    first.receive(JSON.stringify({ t: 'hello', ls: true, lt: true }));
+    assert.deepEqual(said, [false], 'the hello of a server from before self-healing');
+    t.mock.timers.tick(10_000);
+    assert.deepEqual(said, [false], 'said once a connection');
+    first.drop();
+    const second = next();
+    second.receive(JSON.stringify({ t: 'hello', ls: true, lt: true, healRev: 0 }));
+    assert.deepEqual(said, [false, true], 'one that has healed nothing yet can');
+    second.drop();
+    const third = next();
+    t.mock.timers.tick(2_900);
+    assert.equal(said.length, 2);
+    t.mock.timers.tick(200);
+    assert.deepEqual(said, [false, true, false], 'one that says no hello at all is older still');
+    third.drop();
+    const fourth = next();
+    fourth.receive(JSON.stringify({ t: 'hello', ls: true, lt: true, healRev: 3 }));
+    assert.deepEqual([said.at(-1), healed.length], [true, 1], 'and what it healed meanwhile is read again, as before');
+    live.close();
   } finally { Object.assign(globalThis, saved); }
 });
 

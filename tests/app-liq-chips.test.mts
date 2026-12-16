@@ -172,9 +172,12 @@ test('held sideways, the kinds and the range keep apart: measured, the kinds clo
   assert.ok(tab.includes("const FIT_STEPS = ['compact', 'crowded', 'stacked'] as const;"));
   assert.ok(tab.includes('for (const step of FIT_STEPS) { if (!(room() < ROW_ROOM)) return; root.classList.toggle(step, true); }'));
   const L = 'html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"])';
-  assert.ok(css.includes(`${L} .liq-verdict { min-width: 12ch; }`), 'measured with room for the verdict before its numbers come');
+  assert.ok(css.includes(`${L} .pane.liq:not(.stacked) .liq-verdict { order: -1; margin-right: -10px; }`), 'the verdict comes and goes on the range\'s free side');
+  assert.ok(tab.includes('if (this.#whose.textContent !== text) { this.#whose.textContent = text; this.#fitRow(); }'), 'and the row is measured again when it does');
+  assert.equal(tab.match(/#whose\.textContent = /g)?.length, 1, 'it is written nowhere else');
   assert.ok(css.includes(`${L} .pane.liq.compact:not(.stacked) .liq-mark { display: none; }`));
   assert.ok(css.includes(`${L} .pane.liq.crowded:not(.stacked) .liq-verdict > :is(.liq-whose, .liq-ratio) { display: none; }`), 'the screen reader\'s line stays');
+  assert.ok(css.includes(`${L} .pane.liq.crowded:not(.stacked) .liq-meta .liq-range button { width: 41px; padding: 0; font-size: 12px; }`), 'room for the four-corner key: with the chips at 46 px Turkish and Russian lost a row of the ladder at 667 px');
   assert.ok(css.includes(`${L} .pane.liq.stacked .liq-meta { grid-row: 3;`));
   assert.ok(css.includes(`${L}:has(> .pane.liq.stacked) { grid-template-rows: auto auto auto auto auto minmax(0, 1fr) auto; }`));
   // The summary's side names, where the amounts would not fit beside them: measured on a new size and as the figures change, read aloud still.

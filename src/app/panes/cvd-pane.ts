@@ -2,7 +2,7 @@ import { PALETTES, type Palette, paletteOf } from '../theme.ts';
 import { el } from '../dom.ts';
 import { helpButton } from '../help.ts';
 import { clock, clockSeconds, price as fmtPrice, startOfDay } from '../format.ts';
-import { paintInfoBox, type InfoLine } from '../infobox.ts';
+import { measureInfoBox, paintInfoBox, type InfoLine } from '../infobox.ts';
 import { emptyScopeMessage, kindOf, type Kind } from '../scope.ts';
 import { isPhone, layoutMode, onLayoutMode } from '../device.ts';
 import { GestureRecognizer, axisPinchScale, bindTouch, type GestureHandlers, type Pt } from '../touch.ts';
@@ -18,7 +18,7 @@ import { selectRow, sizeRow, switchRow, numberRow, togglePanel, note, heading, t
 import { settingsIcon } from '../pane-tune.ts';
 import { flowHistoryRows } from '../size-history/switch.ts';
 import { COMMON_SIZES, SIZE_FLOOR_USD, SIZE_MAX_USD, sizeText } from '../sizes.ts';
-import { scaledUsd, unscaledUsd } from '../coin.ts';
+import { currentCoin, scaledUsd, unscaledUsd } from '../coin.ts';
 import type { AppState, Store } from '../store.ts';
 import type { Hub } from '../hub.ts';
 import type { View } from '../view.ts';
@@ -26,7 +26,12 @@ import { Ranker } from '../cvd/rank.ts';
 import { aggregateFamilies, buildModel, type CvdModel, type LaneLine } from '../cvd/model.ts';
 import { SIZE_TFS, buildSizeModel, sizeTf, type SizeModel } from '../cvd/sizes.ts';
 import { FootprintData, type FootprintLoad } from './footprint.ts';
-import { MAX_PROFILE_INSTRUMENTS } from '../../shared/footprint.ts';
+import { MAX_PROFILE_INSTRUMENTS, SIZE_EDGES } from '../../shared/footprint.ts';
+import { PRINT_FLOOR_USD } from '../../shared/prints.ts';
+import type { FlowLit, FlowPick } from '../size-history/chart-link.ts';
+import { BANDS } from '../size-history/model.ts';
+import { rowPick, stretchOf, type RowSource } from '../cvd/row-pick.ts';
+import { rowNote } from '../cvd/row-note.ts';
 import { HEIGHT_MODES, locateRow, maxScroll, rowHeights, type RowLayout } from '../cvd/layout.ts';
 import { CVD_SPANS, CVD_SPAN_MS, RANK_MS, RANK_WINDOWS, type CvdSettings, type CvdSpan, type RankWindow } from '../cvd/settings.ts';
 import { aggregateHover, aggregateLabel, flowWindows, heroLabel, labelHeight, rowHover, rowLabel, sizeRowHover, sizeRowLabel, windowName, type FlowCursor, type FlowWindows, type LabelLine } from '../cvd/text.ts';
@@ -42,7 +47,7 @@ import { t } from '../i18n.ts';
 import { DRAG_MIN_PX, selects } from '../range/selection.ts';
 import { drawVenueMark } from '../venue-marks.ts';
 import type { RangeTool } from '../range/tool.ts';
-import { pageNow, replaying } from '../replay/clock.ts';
+import { pageNow, replaying, replayPace } from '../replay/clock.ts';
 import { flowEndChange, type FlowEnd } from '../cvd/flash.ts';
 import { FitGrid } from '../ui/fit-grid.ts';
 import { pixelRatio, sharpens } from '../pixel-ratio.ts';
@@ -51,6 +56,13 @@ import { linesView, type FlowView } from '../tns/model.ts';
 
 const SANS = 'ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif', MONO = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
 const PAD = 6, LINE_H = 12;
+/**
+ * A pointer crosses the column all the time: it rests on a row this long, within so many px, before the first one lights its orders on the map. From
+ * then on the next row lights at once, also after the pointer was on none for a moment (the top row, the price).
+ */
+const ROW_REST_MS = 150, ROW_REST_PX = 8, ROW_WARM_MS = 1_500;
+/** How far the box may stand higher than it did without what it says of the map, where it has no room beside the pointer. */
+const ROW_RAISE_PX = 12;
 /** The label column: a third of the pane, within these limits. */
 const GUTTER_MIN = 76, GUTTER_MAX = 120;
 const MIN_ROW = 56, MIN_AGG = 92, PRICE_H = 44;
@@ -71,7 +83,9 @@ export interface CvdSnapshot { rows: string[]; scroll: number; maxScroll: number
   /** The x of the line drawn for the pointer of another pane (null when there is none), and the time the pointer of this one has shared. */
   sharedX: number | null; sharedTime: number | null;
   /** The Sizes view's rows as drawn (empty in the other views), and the bars' timeframe they were read from. */
-  sizes: string[]; sizeTf: string | null }
+  sizes: string[]; sizeTf: string | null;
+  /** The row whose orders the map lights, and what the map told of it. */
+  row: { key: string; from: number; to: number; min: number; max: number; lit: FlowLit | null } | null }
 
 const fit = (ctx: CanvasRenderingContext2D, text: string, width: number): string => {
   if (ctx.measureText(text).width <= width) return text;
@@ -146,6 +160,25 @@ export class CvdPane {
   #layout: RowLayout | null = null;
   #scroll = 0;
   #hover: { x: number; y: number } | null = null;
+  /**
+   * The row the pointer rests on, whose orders the map lights (cvd/row-pick.ts), and what the map says of them: the mouse's and the pen's, never a
+   * finger's. `#beside`: the map shows none of the column's window. `#moving`: a drag is under way, which is no pointing.
+   */
+  #pointed: FlowPick | null = null; #lit: FlowLit | null = null; #beside = false; #moving = false;
+  #rest: { key: string; x: number; y: number; at: number } | null = null; #restTimer = 0; #warmUntil = -Infinity;
+  #sizeIds: readonly string[] = [];
+  /** Another row is pointed at, or none (set by the page). */
+  onPick: (() => void) | null = null;
+  get pick(): FlowPick | null { return this.#pointed; }
+  /** A row's orders are on the map, this one's or the last one's while this one is read (set by the page). */
+  rowLit = false;
+  /** The stretch lit, for the map to shade while it shows more than that. */
+  get bar(): { from: number; to: number; held: boolean } | null {
+    const at = this.#pointed?.row, { t0, t1 } = this.view, slack = Math.max(2_000, 0.005 * (t1 - t0)); // it is drawn once a second, the map more often
+    return at && this.rowLit && (at.start > t0 + slack || at.end < Math.min(t1, pageNow()) - slack) ? { from: at.start, to: at.end, held: false } : null;
+  }
+  /** What the map shows of the row: said in its box. */
+  said(pick: FlowPick, lit: FlowLit): void { if (pick === this.#pointed) { this.#lit = lit; this.invalidate(); } }
   /**
    * A finger on a phone (`bindTouch`): where it scrubs now (a drag across the lines, or a press held and moved), and the moment a tap or a hold
    * pinned (it stays until the next tap, and moves left with the lines as time passes). What it points at is read out under the header.
@@ -393,14 +426,15 @@ export class CvdPane {
   }
   /** Trades that printed just now, for the blink of the dot rows. */
   flash(prints: readonly Print[]): void { this.#strip.flash(prints); }
-  dispose(): void { window.clearInterval(this.#timer); window.clearTimeout(this.#flashTimer); this.#stopFling(); for (const off of this.#off) off(); this.#off = []; this.#strip.dispose(); this.#fit?.disconnect(); }
+  dispose(): void { window.clearInterval(this.#timer); window.clearTimeout(this.#restTimer); this.#point(null); window.clearTimeout(this.#flashTimer); this.#stopFling(); for (const off of this.#off) off(); this.#off = []; this.#strip.dispose(); this.#fit?.disconnect(); }
 
   /** What the last frame drew. */
   get snapshot(): CvdSnapshot {
     const layout = this.#layout, model = this.#model;
     return { rows: model?.rows.map(r => r.key) ?? [], scroll: this.#scroll, maxScroll: layout ? maxScroll(layout, this.#h) : 0, heights: layout ? { agg: layout.agg, price: layout.price, rows: layout.rows } : { agg: 0, price: 0, rows: [] },
       spanMs: model ? model.t1 - model.t0 : 0, columns: model?.columns ?? 0, empty: this.#empty, gutter: this.#gutter, price: this.#priceStats(), since: this.#since, notice: this.#noticeRows, sharedX: this.#sharedX, sharedTime: this.store.state.hover?.source === 'cvd' ? this.store.state.hover.t : null,
-      sizes: this.#view() === 'sizes' ? this.#sizeModel?.rows.map(r => r.key) ?? [] : [], sizeTf: this.#view() === 'sizes' ? this.#sizeShownTf : null };
+      sizes: this.#view() === 'sizes' ? this.#sizeModel?.rows.map(r => r.key) ?? [] : [], sizeTf: this.#view() === 'sizes' ? this.#sizeShownTf : null,
+      row: this.#pointed?.row ? { key: this.#pointed.row.key, from: this.#pointed.row.start, to: this.#pointed.row.end, min: this.#pointed.min, max: this.#pointed.max, lit: this.#lit } : null };
   }
   get model(): CvdModel | null { return this.#model; }
   /** What the dot rows last drew. */
@@ -556,7 +590,7 @@ export class CvdPane {
       if (e.pointerType === 'touch' || (e.button !== 0 && e.pointerType === 'mouse')) return;
       const at = local(e), time = this.#timeAt(at.x);
       if (this.range && time !== null && at.x >= this.#plot.x && selects(this.range.armed, e)) {
-        selecting = { x: at.x }; this.range.begin({ t: time, p: null }); c.setPointerCapture(e.pointerId); return;
+        selecting = { x: at.x }; this.#moving = true; this.range.begin({ t: time, p: null }); c.setPointerCapture(e.pointerId); this.invalidate(); return;
       }
       const { y } = local(e); drag = { y, scroll: this.#scroll };
       c.setPointerCapture(e.pointerId);
@@ -565,7 +599,7 @@ export class CvdPane {
       if (e.pointerType === 'touch') return;
       const { x, y } = local(e);
       if (selecting) { const time = this.#timeAt(x); if (time !== null) this.range?.move({ t: time, p: null }); this.#shareTime(x); return; }
-      if (drag && this.#layout && maxScroll(this.#layout, this.#h) > 0 && Math.abs(y - drag.y) > 4) this.#scrollTo(drag.scroll - (y - drag.y));
+      if (drag && this.#layout && maxScroll(this.#layout, this.#h) > 0 && Math.abs(y - drag.y) > 4) { this.#moving = true; this.#scrollTo(drag.scroll - (y - drag.y)); }
       else this.#hover = { x, y };
       c.style.cursor = drag && Math.abs(y - drag.y) > 4 ? 'grabbing' : 'crosshair';
       this.#shareTime(x);
@@ -573,6 +607,7 @@ export class CvdPane {
     });
     const release = (e: PointerEvent) => {
       if (e.pointerType === 'touch') return;
+      this.#moving = false;
       const sel = selecting;
       if (sel) {
         selecting = null; const { x } = local(e), time = this.#timeAt(x);
@@ -723,6 +758,7 @@ export class CvdPane {
     const tf = this.#sizeTf = sizeTf(model.t1 - model.t0, model.columns, this.#sizeTf);
     const lanes = aggregateFamilies(this.hub.flow, flowIds(s, this.hub.flow.ids), id => kindOf(s.markets, id)).aggregate.flatMap(f => f.lanes);
     const ids = { spot: lanes.filter(l => l.kind === 'spot').map(l => l.id).sort().slice(0, MAX_PROFILE_INSTRUMENTS), perp: lanes.filter(l => l.kind === 'perp').map(l => l.id).sort().slice(0, MAX_PROFILE_INSTRUMENTS) };
+    this.#sizeIds = [...ids.spot, ...ids.perp];
     // Held by last use: the one asked now goes last, so the oldest other goes first when more than three are held.
     let held = this.#sizeBars.get(tf);
     if (held) this.#sizeBars.delete(tf);
@@ -787,7 +823,7 @@ export class CvdPane {
   // ---- drawing --------------------------------------------------------------------------------------------------------------------
 
   #render(): void {
-    if (!this.#flowOn() || this.#w < 60 || this.#h < 60) return;
+    if (!this.#flowOn() || this.#w < 60 || this.#h < 60) { this.#point(null); return; }
     const s = this.store.state, cfg = s.cvd, now = pageNow(), p = this.#palette, ctx = this.#ctx;
     this.#ranker.refreshMs = cfg.refreshMin * 60_000; this.#ranker.auto = cfg.auto;
     const span = this.#span(), phone = isPhone();
@@ -903,8 +939,43 @@ export class CvdPane {
     if (this.#empty) { ctx.fillStyle = p.muted; ctx.font = `12px ${SANS}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(this.#empty, this.#w / 2, Math.min(this.#h - 20, top + 36)); }
     this.#paintRange(ctx, p, plot, model);
     this.#sharedX = this.#sharedLineX(); this.#paintSharedLine();
+    this.#pointRow(model, sizes, layout);
     this.#paintHover(ctx, p, model, layout, plot, w);
     if (phone) this.#updateReadout(model);
+  }
+
+  // ---- the row pointed at, on the map ---------------------------------------------------------------------------------------------
+
+  #point(pick: FlowPick | null): void {
+    if (pick === this.#pointed) return;
+    // The same row a little later: what was said of it stands until the map says more.
+    if (!pick?.row || pick.row.key !== this.#pointed?.row?.key) this.#lit = null;
+    this.#pointed = pick; this.onPick?.();
+  }
+  /** What a row adds up: a size's orders on every market of the top row, or every order of an exchange the recording keeps one by one. */
+  #rowSource(model: CvdModel, sizes: SizeModel | null, index: number): RowSource | null {
+    const coin = currentCoin().coin, of = (what: string, min: number, max: number, ids: readonly string[], orders = true): RowSource | null => ids.length ? { key: `${what}|${coin}|${min}|${max}|${ids.join(',')}`, min, max, ids, orders } : null;
+    if (!sizes) { const row = model.rows[index]; return row ? of('venue', scaledUsd(PRINT_FLOOR_USD), Infinity, row.lanes.map(l => l.id)) : null; }
+    const band = BANDS[sizes.rows[index]?.band ?? -1];
+    return band ? of('size', scaledUsd(SIZE_EDGES[band[0]]!), band[1] + 1 < SIZE_EDGES.length ? scaledUsd(SIZE_EDGES[band[1] + 1]!) : Infinity, this.#sizeIds, band[0] > 0) : null;
+  }
+  /** The row under the pointer is the map's to light: after a short rest the first time, then each as the pointer comes to it. */
+  #pointRow(model: CvdModel, sizes: SizeModel | null, layout: RowLayout): void {
+    const at = this.#moving || isPhone() ? null : this.#hover, hit = at && locateRow(layout, this.#scroll, this.#h, at.y), now = performance.now();
+    const row = hit?.kind === 'row' && !this.#empty ? this.#rowSource(model, sizes, hit.index) : null;
+    this.#beside = false;
+    if (!at) this.#warmUntil = -Infinity;
+    if (!at || !row) { this.#rest = null; this.#point(null); return; }
+    if (now >= this.#warmUntil) {
+      const rest = this.#rest;
+      if (!rest || rest.key !== row.key || Math.hypot(at.x - rest.x, at.y - rest.y) > ROW_REST_PX) this.#rest = { key: row.key, x: at.x, y: at.y, at: now };
+      const left = this.#rest!.at + ROW_REST_MS - now;
+      if (left > 0) { window.clearTimeout(this.#restTimer); this.#restTimer = window.setTimeout(() => { this.invalidate(); }, Math.ceil(left)); this.#point(null); return; }
+    }
+    this.#warmUntil = now + ROW_WARM_MS; // longer than between two drawings, which come once a second under a still pointer
+    const stretch = stretchOf({ t0: model.t0, t1: model.t1, live: this.#atLive, replay: replayPace(), since: this.#since }, this.view);
+    this.#beside = !stretch;
+    this.#point(stretch && rowPick(this.#pointed, row, stretch));
   }
 
   /** The Range tool's selection, as a lightly shaded band across the rows between dashed edges, where the column shows its time. */
@@ -1321,15 +1392,28 @@ export class CvdPane {
     let lines: InfoLine[];
     // Over the plot the box reads the pointer's column (its last value: stamped with the column's end); over the labels, the windows alone.
     const cursor: FlowCursor | null = inPlot ? { column: col, time: model.t0 + (col + 1) / model.columns * (model.t1 - model.t0) } : null;
-    if (hit.kind === 'agg') lines = aggregateHover(model, w, cursor);
+    // What the map shows of the row's orders; `plain`: the box without it, which it must not cover more of the rows below than.
+    const lit = !hover.touch && hit.kind === 'row' && (this.#pointed || this.#beside) ? rowNote({ pick: this.#pointed, lit: this.#lit, follows: this.#span() === 'map' }) : [];
+    let plain: InfoLine[] | null = null;
+    if (hit.kind === 'agg') {
+      lines = aggregateHover(model, w, cursor);
+      // It lights nothing itself, and says what does.
+      if (!hover.touch && !isPhone()) { plain = lines; lines = [...lines, { text: t('Point at a row below to light its orders on the chart.'), color: 'muted', wrap: true, rule: true }]; }
+    }
     else if (hit.kind === 'price') { const v = this.#priceAtTime(time); lines = [{ text: t('Price'), bold: true }, { text: clock(time, true), color: 'muted' }, { label: t('Price here'), text: Number.isFinite(v) ? fmtPrice(v) : '–', rule: true }]; }
     else if (this.#view() === 'sizes') {
       const row = this.#sizeModel?.rows[hit.index];
       if (!row) return;
-      lines = sizeRowHover(row, this.#sizeWindows ?? w, cursor, this.#sizeModel!.tfMs);
+      const box = (said: readonly InfoLine[]): InfoLine[] => sizeRowHover(row, this.#sizeWindows ?? w, cursor, this.#sizeModel!.tfMs, said);
+      lines = box(lit); if (lit.length) plain = box([]);
     }
-    else lines = rowHover(model.rows[hit.index]!, w, cursor);
-    paintInfoBox(ctx, lines, hover.x, hover.y, { x0: 0, y0: 0, x1: this.#w, y1: this.#h }, p, { placement: hover.touch ? 'up' : 'down' });
+    else { lines = rowHover(model.rows[hit.index]!, w, cursor, lit); if (lit.length) plain = rowHover(model.rows[hit.index]!, w, cursor); }
+    let raise = 0;
+    if (plain) {
+      const box = measureInfoBox(ctx, lines), beside = hover.x + 14 + box.w <= this.#w || hover.x - 14 - box.w >= 0;
+      raise = Math.max(0, Math.min(box.h - measureInfoBox(ctx, plain).h, beside ? Infinity : ROW_RAISE_PX));
+    }
+    paintInfoBox(ctx, lines, hover.x, hover.y - raise, { x0: 0, y0: 0, x1: this.#w, y1: this.#h }, p, { placement: hover.touch ? 'up' : 'down' });
   }
 
   /** A dot on each of the chart's lines where the cursor is (the flow of each kind and the price), ringed in the panel's colour so it stands off the line. */

@@ -388,11 +388,11 @@ test('prints() and liquidations() heal corroborated gaps, ignore permanently dis
   const from = OPEN - 4 * HOUR, to = OPEN, gapFrom = OPEN - 2 * HOUR, gapTo = OPEN - 1 * HOUR;
 
   // Put archived prints & liquidations both inside the gap and outside the gap (and for a disabled venue OKX outside the gap).
-  const OKX = 'okx:BTC-USDT-SWAP';
+  const OKX = 'okx:BTC-USDT-SWAP', HL = 'hyperliquid:BTC-PERP';
   putChart(files, 'cbig', [
     {
       hour: gapFrom, names: [PERP, SPOT_A, OKX],
-      columns: [new Float32Array([0]), new Uint32Array([10_000, 20_000]), new Uint8Array([1, 2]), new Float64Array([90_000, 90_010]), new Float64Array([500_000, 600_000]), new Uint32Array([2, 1]), new Float32Array([89_990, 90_010]), new Float32Array([90_010, 90_010])],
+      columns: [new Float32Array([300_000]), new Uint32Array([10_000, 20_000]), new Uint8Array([1, 2]), new Float64Array([90_000, 90_010]), new Float64Array([500_000, 600_000]), new Uint32Array([2, 1]), new Float32Array([89_990, 90_010]), new Float32Array([90_010, 90_010])],
     },
     {
       hour: OPEN - 3 * HOUR, names: [PERP, OKX],
@@ -428,9 +428,10 @@ test('prints() and liquidations() heal corroborated gaps, ignore permanently dis
     kind: 'server' as const,
     footprint: async () => ({ step: 4, fine: 1, bars: [{ t: OPEN - 4 * HOUR, rows: [], buyUsd: 1, sellUsd: 1, minutes: 60 }, { t: OPEN - 3 * HOUR, rows: [], buyUsd: 1, sellUsd: 1, minutes: 60 }, { t: OPEN - 1 * HOUR, rows: [], buyUsd: 1, sellUsd: 1, minutes: 60 }] }),
     prints: async () => [...ownPrints],
+    printsOf: async (_from: number, _to: number, min: number, only: { ids: readonly string[] }) => ({ prints: ownPrints.filter(p => only.ids.includes(p.id)), floor: min, final: true, everyone: ownPrints }),
     liquidations: async () => [...ownLiqs],
     flow: async () => ({ from, to, instruments: [] }),
-    coverage: makeCoverage((id, m) => (id === PERP || id === SPOT_A) ? (m >= gapFrom && m < gapTo ? 'missing' : 'recorded') : 'missing', clock),
+    coverage: makeCoverage((id, m) => id === HL ? 'recorded' : (id === PERP || id === SPOT_A) ? (m >= gapFrom && m < gapTo ? 'missing' : 'recorded') : 'missing', clock),
   } as unknown as DataSource;
 
   const asked: string[] = [];
@@ -449,6 +450,11 @@ test('prints() and liquidations() heal corroborated gaps, ignore permanently dis
   assert.equal(prints.length, 3, '1 local print + 2 healed gap prints (disabled OKX outside gap NOT injected)');
   assert.ok(prints.some(p => p.id === SPOT_A && p.t === gapFrom + 20_000), 'Binance spot print emitted under active binancespot alias');
   assert.ok(!prints.some(p => p.id === OKX && p.t < gapFrom), 'disabled OKX print outside gap excluded');
+  // Of some markets: the hole of one of them is filled, from the size its hours' files hold them all; another's hole is nothing to a row without it.
+  // (Hyperliquid's recording went on through it here.)
+  const some = async (ids: string[]) => { const got = await source.printsOf!(OPEN - 3 * HOUR, to, 10_000, { max: Infinity, ids }); return [got.prints.map(p => p.usd), got.floor, got.everyone !== undefined]; };
+  assert.deepEqual(await some([PERP]), [[400_000, 500_000], 300_000, false]); assert.deepEqual(await some([HL]), [[], 10_000, false], 'what the hole lacks of the other is not handed on to its row');
+  assert.equal((await source.printsOf!(gapTo, to, 10_000, { max: Infinity, ids: [HL] })).everyone, ownPrints, 'after the hole it is');
 
   const liqs = await source.liquidations!(from, to, 10_000);
   assert.equal(liqs.length, 3, '2 local liqs + 1 genuinely missed gap liq (exact & fuzzy dups dropped, disabled OKX outside gap excluded)');

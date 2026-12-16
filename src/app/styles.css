@@ -755,6 +755,8 @@ dialog.coins p { margin: 4px 0; max-width: 46ch; }
 .hovercard .c-above .hc-label, .hovercard .c-below .hc-label, .hovercard .c-buy .hc-label, .hovercard .c-sell .hc-label, .hovercard .c-muted .hc-label { color: var(--muted); }
 .tip { position: fixed; inset: auto; margin: 0; max-width: 300px; padding: 7px 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--text); color: var(--bg); font-size: 11.5px; line-height: 1.4; box-shadow: 3px 3px 0 var(--shadow); white-space: pre-line; pointer-events: none; opacity: 0; transition: opacity .12s ease-out; z-index: 200; }
 .tip.on { opacity: 1; }
+/* The keys of the button a tip is about, after its words. */
+.tip kbd { display: inline-block; margin-left: 2px; padding: 0 5px; border: 1px solid currentColor; border-radius: var(--radius); font: 600 10.5px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: nowrap; }
 .tip:not(:popover-open):not(.on) { display: none; }
 /* The small "?" that explains a part of the page. */
 .author-body { display: flex; flex-direction: column; gap: 10px; }
@@ -1644,12 +1646,46 @@ html[data-frame="textmode"] .toolbar.cockpit .notify-key { width: 14px; }
 .panel .tier-test button.tier-buy::before { border-bottom: 6px solid currentColor; }
 .panel .tier-test button.tier-sell::before { border-top: 6px solid currentColor; }
 
-/* The keyboard shortcuts list (toolbar.ts openShortcuts). */
-.keys-list h4 { margin: 10px 0 4px; }
-.keys-list h4:first-child { margin-top: 0; }
-.keys-row { display: flex; align-items: center; gap: 10px; padding: 2px 0; }
-.keys-caps { display: inline-flex; gap: 4px; min-width: 76px; }
-.keys-pairs { flex-wrap: wrap; gap: 6px 12px; }
+/* The keyboard shortcuts list (keys-panel.ts). Each column is one grid, so every name starts at one edge whatever the caps before it. The caps' column
+   is as wide as the widest cap in it in the language shown (Umschalt+F10): a cap keeps its words on one line and its own width, and two that do not fit
+   side by side (Shift+F10, Menu key) stand one under the other. */
+.keys-list { display: grid; grid-template-columns: minmax(20px, min-content) minmax(0, 1fr); column-gap: 8px; align-content: start; }
+.keys-list > * { grid-column: 1 / -1; }
+.keys-list h4 { margin: 12px 0 4px; }
+.panel-body > .keys-list:first-child > h4 { margin-top: 2px; }
+.keys-row { display: grid; grid-template-columns: subgrid; align-items: center; padding: 2px 0; }
+.keys-caps { display: flex; flex-wrap: wrap; gap: 4px; }
+.keys-list kbd { flex: none; white-space: nowrap; }
+.keys-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 24px; }
+/* Room for a key and Home beside each other, whichever key that is and in whatever face a language's caps are. */
+.keys-columns > .keys-list:last-child { grid-template-columns: minmax(84px, min-content) minmax(0, 1fr); }
+/* Where the two do not fit they are one column under the other, with one edge for the names of both. */
+@media (max-width: 720px) {
+  .keys-columns { grid-template-columns: minmax(84px, min-content) minmax(0, 1fr); column-gap: 8px; }
+  .keys-columns > .keys-list { display: contents; }
+}
+/* Short names stand beside their keys in columns: the timeframes in one row, the panes and the rest under each other. */
+.keys-pairs { display: flex; flex-wrap: wrap; gap: 4px 18px; padding: 2px 0; }
+.keys-pair { display: flex; align-items: center; gap: 8px; }
+:is(.keys-group-panels, .keys-group-more) .keys-pairs { display: grid; grid-template-columns: repeat(auto-fill, minmax(156px, 1fr)); gap: 4px 12px; }
+/* A key that can be changed is a button, raised as a key is; a fixed one is flat. One of the person's own is underlined in the accent, one without a
+   key is an empty place, and the one waiting for a press is lit. */
+.keys-key { flex: none; display: block; padding: 0; border: 0; background: none; box-shadow: none; text-shadow: none; }
+.keys-key kbd { display: block; cursor: pointer; }
+.keys-list kbd.fixed { border: 1px solid transparent; border-image: none; background: none; color: var(--muted); }
+.keys-key.none kbd { border-style: dashed; border-image: none; background: none; color: var(--muted); }
+:root:not([data-frame="bevel"]) .keys-key.none kbd { border-bottom-width: 1px; margin-bottom: 1px; }
+[data-frame="bevel"] .keys-key.none kbd { border-color: var(--muted); }
+.keys-key.own:not(.none) kbd { box-shadow: inset 0 -2px 0 var(--ui); }
+:root .keys-key:hover kbd { border-color: var(--text); }
+:root .keys-key.waits kbd { border-color: var(--ui); border-style: solid; border-image: none; background: var(--ui); color: var(--on-ui, #fff); }
+/* The strip under the title is there and as high whatever it says and offers, so the list never moves. */
+.panel-tools.keys-strip { flex-wrap: nowrap; justify-content: space-between; min-height: 44px; padding-block: 4px; }
+.keys-said { min-width: 0; }
+.keys-actions { flex: none; display: flex; gap: 6px; }
+.keys-foot { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 12px; padding-top: 8px; border-top: 1px solid var(--line); }
+.keys-foot .panel-note { margin: 0; }
+.keys-foot button { flex: none; }
 /* Saved layouts (layouts/panel.ts). */
 .layout-save { display: flex; gap: 6px; margin: 10px 0 2px; }
 .layout-name { flex: 1; min-width: 0; padding: 3px 6px; font: inherit; }

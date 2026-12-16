@@ -1,4 +1,4 @@
-import { connectLive, type LiveConnection, getAbsorption, getAbsorptionProfile, getBootstrap, getCandles, getColumns, getCoverage, getFlow, getFlowMinutes, getFootprint, getLiquidations, getLongShort, getOi, getOiProfile, getPriceHistory, getPrintSums, getPrints, getProfile, getRange, getSizes, getValueAreas } from './net.ts';
+import { connectLive, type LiveConnection, getAbsorption, getAbsorptionProfile, getBootstrap, getCandles, getColumns, getCoverage, getFlow, getFlowMinutes, getFootprint, getLiquidations, getLongShort, getOi, getOiProfile, getPriceHistory, getPrintSums, getPrints, getPrintsOf, getProfile, getRange, getSizes, getValueAreas } from './net.ts';
 import type { BootstrapState, DataSource, VenueCatalog, VenueControl, VenueEntry } from './source.ts';
 import { stateOfStatus } from './venue-notice.ts';
 import { currentCoin } from './coin.ts';
@@ -131,6 +131,7 @@ export class ServerSource implements DataSource {
     return asked;
   };
   prints = getPrints;
+  printsOf = getPrintsOf;
   liquidations = getLiquidations;
   printSums = getPrintSums;
   columns = getColumns;

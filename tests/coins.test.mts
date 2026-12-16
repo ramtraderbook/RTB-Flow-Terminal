@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { BTC, COIN_VENUES, KEEP_MARKETS, MARKET_LISTS, MIN_MARKETS, ONLY_BTC, buildCatalogue, fetchLists, instrumentIdFor, parseCatalogue, scaleOf, steadyTier, tierFor, unitOf, type Catalogue, type CoinVenue, type ListRow } from '../src/shared/coins.ts';
+import { BTC, COIN_VENUES, KEEP_MARKETS, MARKET_LISTS, MIN_MARKETS, ONLY_BTC, buildCatalogue, fetchLists, hyperliquidContexts, hyperliquidDex, instrumentIdFor, isSingleMarket, parseCatalogue, scaleOf, steadyTier, tierFor, unitOf, type Catalogue, type CoinVenue, type ListRow } from '../src/shared/coins.ts';
 import { CoinList } from '../src/server/v2/coin-list.mts';
 
 const NOW = Date.UTC(2026, 9, 7, 12);
@@ -103,6 +103,29 @@ test('the tier follows the coin\'s volume against BTC\'s, and does not flip at t
   assert.equal(coinOf(c, 'BIG')!.tier, 0, 'half of BTC\'s volume is BTC\'s floors');
 });
 
+test('the stock-index markets are offered from Hyperliquid alone, and a failed read of their list keeps them', async () => {
+  const xyz = [{ universe: [{ name: 'xyz:XYZ100' }, { name: 'xyz:TSLA' }, { name: 'xyz:SP500' }] }, [{ markPx: '26100', dayNtlVlm: '4.8e8' }, { markPx: '400', dayNtlVlm: '1e8' }, { markPx: '6940', dayNtlVlm: '5.2e8' }]];
+  const own = [{ universe: [{ name: 'BTC' }] }, [{ markPx: '80000', dayNtlVlm: '1e9' }]];
+  const rows = MARKET_LISTS.hyperliquid.read([own, xyz], NOW);
+  assert.deepEqual(rows.map(r => [r.coin, r.listing.symbol, r.price]), [['BTC', 'BTC', 80_000], ['XYZ100', 'xyz:XYZ100', 26_100], ['SP500', 'xyz:SP500', 6_940]], 'only the two named, never the exchange\'s other markets');
+  // Another exchange's contract of the same name, at the same price, is not added to it.
+  const day = lists({}); day.hyperliquid!.push(...rows.slice(1)); day.bitget!.push(row('SP500', 6_945, 1.2e6));
+  const first = buildCatalogue(day, null, NOW).catalogue, sp = coinOf(first, 'SP500')!;
+  assert.deepEqual(sp.markets, { hyperliquid: { symbol: 'xyz:SP500', unit: 1 } });
+  assert.equal(instrumentIdFor('hyperliquid', sp), 'hyperliquid:xyz:SP500-PERP');
+  assert.deepEqual(parseCatalogue(JSON.parse(JSON.stringify(first))), first, 'the name with its exchange is read back');
+  const later = buildCatalogue(lists({}), first, NOW + 86_400_000).catalogue;
+  assert.deepEqual(coinOf(later, 'SP500'), sp, 'their list unread today: yesterday\'s entry stands');
+  // That list failing is not Hyperliquid's failure.
+  const got = await fetchLists(async (url, init) => { if (init?.body.includes('"dex"')) throw new Error('500'); if (url.includes('hyperliquid')) return own; throw new Error('off'); }, NOW);
+  assert.deepEqual(got.hyperliquid!.map(r => r.coin), ['BTC']);
+  // And without Hyperliquid's own markets there is no list of Hyperliquid's, whatever the second holds.
+  assert.deepEqual(MARKET_LISTS.hyperliquid.read([[], xyz], NOW), []);
+  assert.equal((await fetchLists(async (url, init) => init?.body.includes('"dex"') ? xyz : url.includes('hyperliquid') ? {} : [], NOW)).hyperliquid, null);
+  assert.deepEqual([hyperliquidDex('xyz:SP500'), hyperliquidDex('kPEPE')], ['xyz', null]);
+  assert.deepEqual([hyperliquidContexts('xyz:SP500'), hyperliquidContexts('BTC')], [{ type: 'metaAndAssetCtxs', dex: 'xyz' }, { type: 'metaAndAssetCtxs' }]);
+});
+
 test('a list read from JSON drops what it cannot use and keeps the rest', () => {
   assert.equal(parseCatalogue({ version: 2, coins: [] }), null);
   assert.equal(parseCatalogue('nonsense'), null);
@@ -120,7 +143,7 @@ test('a list read from JSON drops what it cannot use and keeps the rest', () => 
 
 test('every market is asked once and a failing one is null', async () => {
   const asked: string[] = [];
-  const got = await fetchLists(async url => { asked.push(url); if (url.includes('bybit')) throw new Error('403'); return url.includes('okx') ? { data: [] } : []; }, NOW);
+  const got = await fetchLists(async (url, init) => { asked.push(url + (init?.body ?? '')); if (url.includes('bybit')) throw new Error('403'); return url.includes('okx') ? { data: [] } : []; }, NOW);
   assert.equal(got.bybit, null); assert.equal(got.bybitspot, null);
   assert.equal(got.okx, null, 'a list that yields nothing is a failed one');
   assert.equal(new Set(asked).size, asked.length);
@@ -131,7 +154,8 @@ test('the shipped coin list is a list, BTC first, every coin on nine markets or 
   assert.ok(shipped, 'src/app/public/coins.json parses');
   assert.equal(shipped.coins[0]!.coin, 'BTC');
   assert.ok(shipped.coins.length > 100, `${shipped.coins.length} coins`);
-  for (const c of shipped.coins.slice(1)) assert.ok(Object.keys(c.markets).length >= KEEP_MARKETS, c.coin);
+  for (const c of shipped.coins.slice(1)) assert.ok(isSingleMarket(c.coin) || Object.keys(c.markets).length >= KEEP_MARKETS, c.coin);
+  for (const coin of ['SP500', 'XYZ100']) assert.deepEqual(Object.keys(shipped.coins.find(c => c.coin === coin)?.markets ?? {}), ['hyperliquid'], coin);
   assert.equal(instrumentIdFor('hyperliquid', BTC), 'hyperliquid:BTC-PERP');
   assert.equal(instrumentIdFor('binance', shipped.coins.find(c => c.coin === 'PEPE')!), 'binance:1000PEPEUSDT');
 });
