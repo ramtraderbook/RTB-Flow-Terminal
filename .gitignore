@@ -4,6 +4,9 @@ data/*.sqlite*
 data/runtime/
 data/logs/
 data/rtb/
+data/rtb-archive/
+data/exports/
+data/backups/
 .env
 .env.*
 !.env.example
