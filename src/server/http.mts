@@ -54,7 +54,7 @@ import { planRetainedBudget } from '../core/retained-budget.mts';
 import { normalizeServerRamLimits } from './retained-budget.mts';
 import { ProcessMemoryMonitor } from './process-memory.mts';
 import { checkRequest, guardRequest } from './request-guard.mts';
-import { heatmapArchiveDir as resolveHeatmapArchiveDir } from '../rtb/archive/location.mts';
+import { heatmapArchiveDir as resolveHeatmapArchiveDir, orderflowArchiveDir as resolveOrderflowArchiveDir } from '../rtb/archive/location.mts';
 import { isHeatmapArchiveRequest, serveHeatmapArchive } from '../rtb/archive/serve.mts';
 
 function errorMessage(error: unknown): string { return error instanceof Error ? error.message : String(error); }
@@ -1226,7 +1226,8 @@ export function createLocalServer({
   processMemoryRead = undefined,
   activeCandleInstrumentIds = [],
   heatmapArchiveDir = resolveHeatmapArchiveDir(),
-}: LocalServerOptions & { heatmapArchiveDir?: string } = {}) {
+  orderflowArchiveDir = resolveOrderflowArchiveDir(),
+}: LocalServerOptions & { heatmapArchiveDir?: string; orderflowArchiveDir?: string } = {}) {
   let state = initialState as RuntimeState;
   state.tailRecoveryRevision ??= 0;
   const startupCandleIds = new Set((activeCandleInstrumentIds instanceof Set || Array.isArray(activeCandleInstrumentIds) ? [...activeCandleInstrumentIds] : [])
@@ -2680,7 +2681,7 @@ export function createLocalServer({
       // The public path is an alias for local data, not a cross-site UI asset.
       const access = checkRequest({ headers: req.headers, method: req.method, url: '/api/rtb-archive' });
       if (!access.ok) { json(res, { ok: false, error: 'forbidden', reason: access.reason }, 403); return; }
-      void serveHeatmapArchive(req, res, heatmapArchiveDir).catch(() => {
+      void serveHeatmapArchive(req, res, heatmapArchiveDir, orderflowArchiveDir).catch(() => {
         if (res.headersSent) res.destroy(); else json(res, { error: 'Heatmap archive unavailable' }, 500);
       });
       return;

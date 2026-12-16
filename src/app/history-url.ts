@@ -29,6 +29,12 @@ export function localDepthArchiveUrl(coin: string, origin: string, search = ''):
     ? resolveSameOriginBase('/rtb-archive/btc', origin) : '';
 }
 
+/** The local order-flow archive is a different dataset on the same guarded server route. */
+export function localOrderflowArchiveUrl(coin: string, origin: string, search = ''): string {
+  return coin === 'BTC' && new URLSearchParams(search).get('history') !== 'off'
+    ? resolveSameOriginBase('/rtb-archive/orderflow/btc', origin) : '';
+}
+
 /**
  * The history address for a coin in use, or '' when there is none: a local service may stand in while testing (`?history=http://127.0.0.1:8791/v1`,
  * or one coin's folder there, `.../v1/btc`, which names the same service), and `?history=off` turns it off.

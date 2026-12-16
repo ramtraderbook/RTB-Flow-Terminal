@@ -57,6 +57,7 @@ import { coinHas, dataBase, mayDownload } from './data/access.ts';
 import { ChartHistory } from './archive/chart-history.ts';
 import { HEAL_URL, HealMember, isLoopbackOrigin } from './archive/heal-member.ts';
 import { attachLocalDepthArchive } from './archive/local-depth.ts';
+import { attachLocalOrderflow } from './archive/local-orderflow.ts';
 import type { SetId } from './data/csv.ts';
 import { liveDepthView, liveSplit, plusOn, setPhoneDrawn, setWarmViews, viewKey } from './liq-view.ts';
 import { phoneDrawnViews, WARM_VIEWS } from './liq-chips.ts';
@@ -213,8 +214,11 @@ async function main(): Promise<void> {
   // Same-origin local depth history, filled lazily without replacing a recorded window.
   const tileHealer = attachLocalDepthArchive(source, choice.coin.coin, location.origin, location.search);
   const hub = new Hub(store, source, { paced: true });
-  // A membership's older history: the source answers from weeks back (archive/chart-history.ts).
-  const older = hub.older = plusTiers() && choice.coin.coin === 'BTC' && dataBase('BTC') ? new ChartHistory(source, { base: dataBase('BTC'), pass: () => plusEnt() >= PLUS_ENT ? plus().pass() : null, gone: () => plusEnt() < PLUS_ENT && plus().state !== 'checking', phone: memoryClass(isHandheldPhone(), isTablet()) !== 'desktop' }) : null;
+  // A server page has only its own chart archive. Browser pages still use the separate hosted membership path.
+  const archivePhone = memoryClass(isHandheldPhone(), isTablet()) !== 'desktop';
+  const ownOlder = attachLocalOrderflow(source, choice.coin.coin, location.origin, location.search, { phone: archivePhone });
+  const older = hub.older = source.kind === 'server' ? ownOlder : plusTiers() && choice.coin.coin === 'BTC' && dataBase('BTC')
+    ? new ChartHistory(source, { base: dataBase('BTC'), pass: () => plusEnt() >= PLUS_ENT ? plus().pass() : null, gone: () => plusEnt() < PLUS_ENT && plus().state !== 'checking', phone: archivePhone }) : null;
   // The flow keeps its coins beside its dollars while the page writes sizes in coins (units.ts).
   hub.flow.setCoins(store.state.units === 'coin');
   const wake = new ScreenWake(); wake.set(store.state.keepAwake);
@@ -244,7 +248,7 @@ async function main(): Promise<void> {
   if (plusTiers()) void served.now().then(s => { if (s.local && s.mcp !== null) aiMember.start(plus()); });
   // Local server SQLite self-healing (Plus, BTC on verified loopback ONLY, independent of AiMember and HLM_MCP).
   const onLoopback = isLoopbackOrigin();
-  const healMember = plusTiers() && onLoopback && source.kind === 'server' && choice.coin.coin === 'BTC' ? new HealMember(plus()) : null;
+  const healMember = !ownOlder && plusTiers() && onLoopback && source.kind === 'server' && choice.coin.coin === 'BTC' ? new HealMember(plus()) : null;
   setPlusHeal(() => healMember);
   if (healMember) {
     void served.now().then(s => { if (s.local && onLoopback) healMember.start(plus()); });
@@ -374,7 +378,7 @@ async function main(): Promise<void> {
   if (older) {
     older.onChange = revoked => { hub.olderChanged(revoked === true); heat.olderChanged(); cvd.olderChanged(); liqDays.forget(); script.olderChanged(); bars.invalidate(); sizes.invalidate(); };
     older.onFlowChange = () => { hub.flowChanged(); };
-    plus().subscribe(() => older.memberChanged());
+    if (!ownOlder) plus().subscribe(() => older.memberChanged());
   }
   hub.onHealed = (from, to, ids) => {
     older?.invalidateRange(from, to, ids);

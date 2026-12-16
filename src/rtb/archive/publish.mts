@@ -35,7 +35,7 @@ export function archivedInputDays(root: string, kind: DailyKind): ReadonlySet<nu
   return new Set(filesOf(root).filter(file => file.kind === kind).map(file => file.day));
 }
 
-function atomicWrite(path: string, data: string | Uint8Array): void {
+export function atomicWrite(path: string, data: string | Uint8Array): void {
   const pending = `${path}.${randomUUID()}.tmp`, fd = openSync(pending, 'wx');
   try {
     try { writeFileSync(fd, data); fsyncSync(fd); }
@@ -132,14 +132,18 @@ export function publishArchive(root: string, maxDays?: number): PublishedArchive
     if (!existsSync(final)) renameSync(staging, final);
     atomicWrite(join(root, ARCHIVE_POINTER), `${JSON.stringify(pointer)}\n`);
     pruneInputs(root, all, names);
-    // Retain one prior generation for in-flight reads. Never remove anything that is not a generated snapshot directory.
-    for (const entry of readdirSync(snapshots, { withFileTypes: true })) {
-      if (entry.isDirectory() && GENERATION.test(entry.name) && entry.name !== generation && entry.name !== previous?.generation) {
-        rmSync(join(snapshots, entry.name), { recursive: true });
-      }
-    }
+    pruneSnapshots(snapshots, generation, previous?.generation);
     return pointer;
   } finally { if (existsSync(staging)) rmSync(staging, { recursive: true }); }
+}
+
+/** Retain one prior generation for in-flight reads; other directories are not archive generations. */
+export function pruneSnapshots(snapshots: string, generation: string, previous?: string): void {
+  for (const entry of readdirSync(snapshots, { withFileTypes: true })) {
+    if (entry.isDirectory() && GENERATION.test(entry.name) && entry.name !== generation && entry.name !== previous) {
+      rmSync(join(snapshots, entry.name), { recursive: true });
+    }
+  }
 }
 
 function pruneInputs(root: string, all: readonly Daily[], keep: readonly string[]): void {

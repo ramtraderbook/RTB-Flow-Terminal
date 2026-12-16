@@ -1,6 +1,7 @@
 import { TIMEFRAMES } from '../../shared/series.ts';
 import { LIQUIDATIONS_PER_ANSWER, type Liquidation } from '../../shared/liquidations.ts';
 import { PRINTS_PER_ANSWER, type Print } from '../../shared/prints.ts';
+import { RETENTION_MS } from '../../shared/recorder.ts';
 import type { FlowFrame, FlowMinutesFrame, FlowMinutesSeries } from '../../shared/flow.ts';
 import type { Bar } from '../footprint/types.ts';
 import type { DataSource, FootprintResponse } from '../source.ts';
@@ -46,19 +47,21 @@ const ROW_STEP = 4;
 /** The markets the recorder records. */
 const MARKETS = ARCHIVED_MARKETS;
 
-export interface ChartHistoryOptions {
-  /** The folder of the members' list (`…/v1/data/btc`). */
+export type ChartHistoryOptions = {
+  /** BTC folder containing latest.json. */
   base: string;
-  /** The pass of a membership that opens it, or null. */
-  pass: () => string | null;
-  /** Whether there is no such membership, rather than one whose pass is being renewed: what was read with it is let go at once. */
-  gone?: () => boolean;
   phone?: boolean;
   fetch?: (url: string, init?: RequestInit) => Promise<Response>;
   now?: () => number;
-}
+} & ({ local: true; pass?: never; gone?: never } | {
+  local?: false;
+  /** The pass of a membership that opens the hosted list, or null. */
+  pass: () => string | null;
+  /** Whether the membership is gone rather than awaiting renewal. */
+  gone?: () => boolean;
+});
 
-interface Info { first: number; through: number; spans: Readonly<Record<string, number>>; link: string; at: number; member: number }
+interface Info { first: number; through: number; spans: Readonly<Record<string, number>>; link: string; at: number; member: number; generation?: string }
 interface HeldFile {
   file: Promise<Map<number, ChartBlock>>;
   resolved?: Map<number, ChartBlock>;
@@ -102,9 +105,11 @@ export class ChartHistory {
   #lastFlowAsk: { ids: string[]; from: number; to: number } | null = null;
 
   constructor(private readonly source: DataSource, private readonly options: ChartHistoryOptions) {
-    this.#fetch = options.fetch ?? ((url, init) => fetch(url, init));
+    const fetchArchive = options.fetch ?? ((url: string, init?: RequestInit) => fetch(url, init));
+    this.#fetch = options.local ? (url, init) => fetchArchive(url, { ...init, mode: 'same-origin', redirect: 'error' }) : fetchArchive;
     this.#now = options.now ?? Date.now;
-    this.#gaps = source.kind === 'server' && source.coverage ? new TradeGapCache(source.coverage.bind(source), this.#now) : null;
+    // Own history extends only the range older than the recorder. Hosted gap healing keeps its separate contract.
+    this.#gaps = !options.local && source.kind === 'server' && source.coverage ? new TradeGapCache(source.coverage.bind(source), this.#now) : null;
     this.#own = {
       footprint: source.footprint.bind(source),
       prints: source.prints.bind(source),
@@ -135,7 +140,7 @@ export class ChartHistory {
 
   /** The membership may have changed. */
   memberChanged(): void {
-    if (this.options.pass() !== null) { void this.#refresh(); return; }
+    if (this.options.local || this.options.pass() !== null) { void this.#refresh(); return; }
     this.#refused = null;
     if (!(this.options.gone?.() ?? true)) return;
     this.#member++; this.#reading = null; this.#files.clear(); this.#bytes = 0; this.#flowBg.clear(); this.#gaps?.clear();
@@ -178,23 +183,35 @@ export class ChartHistory {
   }
 
   #refresh(): Promise<void> {
-    const pass = this.options.pass();
-    if (pass === null || pass === this.#refused || this.#now() < this.#restUntil) return Promise.resolve();
+    const pass = this.options.local ? null : this.options.pass();
+    if ((!this.options.local && (pass === null || pass === this.#refused)) || this.#now() < this.#restUntil) return Promise.resolve();
     if (this.#reading) return this.#reading;
     const reading: Promise<void> = this.#read(pass, this.#member).catch(() => this.#rest()).finally(() => { if (this.#reading === reading) this.#reading = null; });
     return this.#reading = reading;
   }
 
-  async #read(pass: string, member: number): Promise<void> {
-    const answer = await this.#fetch(`${this.options.base}/latest.json`, { cache: 'no-store', signal: AbortSignal.timeout(15_000), headers: { authorization: `Bearer ${pass}` } });
+  async #read(pass: string | null, member: number): Promise<void> {
+    const answer = await this.#fetch(`${this.options.base}/latest.json`, { cache: 'no-store', signal: AbortSignal.timeout(15_000),
+      ...(pass === null ? {} : { headers: { authorization: `Bearer ${pass}` } }) });
     if (member !== this.#member) return;
-    if (answer.status === 403) { this.#refused = pass; this.#member++; this.#files.clear(); this.#bytes = 0; this.#flowBg.clear(); this.#gaps?.clear(); this.#set(null); return; }
+    if (!this.options.local && answer.status === 403) { this.#refused = pass; this.#member++; this.#files.clear(); this.#bytes = 0; this.#flowBg.clear(); this.#gaps?.clear(); this.#set(null); return; }
     if (!answer.ok) throw new Error(`the chart history answered ${answer.status}`);
-    const { first, through, sets, link } = await answer.json() as { first?: unknown; through?: unknown; sets?: unknown; link?: unknown };
+    const { first, through, sets, link, generation } = await answer.json() as { first?: unknown; through?: unknown; sets?: unknown; link?: unknown; generation?: unknown };
     const spans = sets as Record<string, number>, whole = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v > 0;
-    if (!whole(first) || !whole(through) || typeof link !== 'string' || !LINK.test(link) || !sets || typeof sets !== 'object' || !Object.values(spans).every(whole)) throw new Error('the chart history answered something else');
+    if (!whole(first) || !whole(through) || !sets || typeof sets !== 'object' || !Object.values(spans).every(whole)) throw new Error('the chart history answered something else');
     if (member !== this.#member) return;
-    this.#set({ first, through, spans, link: new URL(link, this.options.base).href, at: this.#now(), member });
+    if (this.options.local) {
+      // Do not honor links supplied by an own-data manifest. Derive the root from the same-origin BTC folder.
+      if (first >= through || !Object.values(spans).every(n => n >= HOUR && n % HOUR === 0)) throw new Error('invalid local chart archive range');
+      const revision = typeof generation === 'string' && /^[a-f0-9]{64}$/.test(generation) ? generation : undefined;
+      const changed = this.#info && this.#info.generation !== revision;
+      if (changed) { this.#member++; this.#files.clear(); this.#bytes = 0; }
+      this.#set({ first, through, spans, link: new URL('../', `${this.options.base}/`).href, at: this.#now(), member: this.#member, generation: revision });
+      if (changed) this.onChange(false);
+    } else {
+      if (typeof link !== 'string' || !LINK.test(link)) throw new Error('the chart history answered something else');
+      this.#set({ first, through, spans, link: new URL(link, this.options.base).href, at: this.#now(), member });
+    }
   }
 
   /** Something failed: nothing more is asked for a while, and then what was answered without it is asked again once recovery succeeds. */
@@ -288,8 +305,12 @@ export class ChartHistory {
     return files.flatMap(f => [...f.values()]).filter(block => block.hour < to && block.hour + HOUR > from).sort((a, b) => a.hour - b.hour);
   }
 
-  #names(ids: readonly string[], preferred?: ReadonlySet<string>): NameOf { return nameOfFor(ids, preferred); }
-  #every: NameOf = archived => archived === SPOT.archived && this.source.kind === 'server' ? SPOT.server : archived;
+  #names(ids: readonly string[], preferred?: ReadonlySet<string>): NameOf {
+    if (!this.options.local) return nameOfFor(ids, preferred);
+    const names = new Set(ids);
+    return id => names.has(id) ? id : undefined;
+  }
+  #every: NameOf = archived => !this.options.local && archived === SPOT.archived && this.source.kind === 'server' ? SPOT.server : archived;
 
   // ---- Where the source's own recording takes over ----------------------------------------------------------------------------------------
 
@@ -300,6 +321,8 @@ export class ChartHistory {
    */
   #split(info: Info): Promise<number> {
     const now = this.#now();
+    // The local path reads the recorder first even at this edge; a late prune cannot give its recorded data to the archive.
+    if (this.options.local) return Promise.resolve(Math.min(info.through, Math.floor((now - RETENTION_MS) / MINUTE) * MINUTE));
     if (!this.#splitAt || now - this.#splitAt.at >= SPLIT_MS * (this.source.kind === 'server' ? 5 : 1)) {
       const from = Math.floor((now - SOURCE_REACH_MS) / HOUR) * HOUR;
       const hour = this.#own.footprint(MARKETS.join(','), '1h', from, Math.ceil(now / HOUR) * HOUR, SUMS_STEP, [], undefined, false, true, 'high').then(answer => {
@@ -320,8 +343,17 @@ export class ChartHistory {
     const [inst, tf, from, to, rowStep, cuts, budget, venues, sums, priority] = args, info = this.#known(), tfMs = TIMEFRAMES[tf];
     // Rows asked with no budget are about the source's own recording alone (the traps read it on its finest).
     if (!info || !tfMs || (budget === undefined && rowStep < SUMS_STEP) || to <= info.first || !(to > from)) return this.#own.footprint(...args);
-    const hour = await this.#split(info), bar = Math.ceil(hour / tfMs) * tfMs, split = bar <= info.through ? bar : hour;
+    const hour = await this.#split(info), bar = (this.options.local ? Math.floor : Math.ceil)(hour / tfMs) * tfMs, split = bar <= info.through ? bar : hour;
     const ids = inst.split(',').filter(Boolean);
+    if (this.options.local && from < split) {
+      const live = await this.#own.footprint(...args);
+      // A budgeted answer can leave an older local slice unexamined; let the caller request that slice before filling it.
+      if (live.from !== undefined && live.from > from) return live;
+      const end = live.bars.reduce((at, b) => Math.min(at, b.t), Math.min(to, split));
+      if (end <= from) return live;
+      try { return { ...live, ...await this.#older(info, ids, tfMs, from, end, rowStep, sums === true, live) }; }
+      catch { return live; }
+    }
     let answer: FootprintResponse;
     if (from >= split) {
       answer = await this.#own.footprint(...args);
@@ -512,6 +544,14 @@ export class ChartHistory {
     const info = this.#known();
     if (!info || to <= info.first) return this.#own.prints(from, to, min);
     const split = await this.#split(info);
+    if (this.options.local) {
+      const own = await this.#own.prints(from, to, min), end = own.reduce((at, p) => Math.min(at, p.t), Math.min(to, split));
+      if (end <= from) return own;
+      const older: Print[] = [];
+      const blocks = await this.#blocks(info, end - from > FINE_PRINTS_MS ? 'cbigwide' : 'cbig', from, end).catch(() => []);
+      for (const b of blocks) printsIn(b, this.#every, from, end, min ?? 0, older);
+      return largest([...older, ...own], PRINTS_PER_ANSWER);
+    }
     let own: Print[], olderList: Print[] = [];
     if (from >= split) {
       own = await this.#own.prints(from, to, min);
@@ -571,6 +611,14 @@ export class ChartHistory {
     const info = this.#known(), ownFn = this.#own.liquidations!;
     if (!info || to <= info.first) return ownFn(from, to, min);
     const split = await this.#split(info);
+    if (this.options.local) {
+      const own = await ownFn(from, to, min), end = own.reduce((at, p) => Math.min(at, p.t), Math.min(to, split));
+      if (end <= from) return own;
+      const older: Liquidation[] = [];
+      const blocks = await this.#blocks(info, 'cliq', from, end).catch(() => []);
+      for (const b of blocks) liquidationsIn(b, this.#every, from, end, min ?? 0, older);
+      return largest([...older, ...own], LIQUIDATIONS_PER_ANSWER);
+    }
     let own: Liquidation[], olderList: Liquidation[] = [];
     if (from >= split) {
       own = await ownFn(from, to, min);
@@ -731,14 +779,16 @@ export class ChartHistory {
     }
 
     let blocks: ChartBlock[];
-    try { blocks = await this.#blocks(info, 'cflow', a, Math.min(end, info.through)); } catch (error) { if (this.#own.flowMinutes) return own; throw error; }
+    const archiveEnd = this.options.local ? Math.min(end, await this.#split(info)) : Math.min(end, info.through);
+    if (archiveEnd <= a) return own;
+    try { blocks = await this.#blocks(info, 'cflow', a, archiveEnd); } catch (error) { if (this.#own.flowMinutes) return own; throw error; }
     const held = new Map<string, FlowMinutesSeries>(), firsts = new Map<string, number>(), mine = new Map(own.instruments.map(s => [s.id, s]));
     const series = (id: string): FlowMinutesSeries => {
       let s = held.get(id);
       if (!s) { s = { id, t0: a, buy: new Float32Array(n), sell: new Float32Array(n), px: new Float32Array(n), lo: new Float32Array(n), hi: new Float32Array(n) }; held.set(id, s); }
       return s;
     };
-    for (const b of blocks) eachFlowMinute(b, this.#names(ids), a, end, (id, t, buy, sell, px) => {
+    for (const b of blocks) eachFlowMinute(b, this.#names(ids), a, archiveEnd, (id, t, buy, sell, px) => {
       const s = series(id), i = (t - a) / MINUTE, delta = buy - sell;
       if (!firsts.has(id) || i < firsts.get(id)!) firsts.set(id, i);
       s.buy[i] = buy; s.sell[i] = sell; s.px[i] = px;

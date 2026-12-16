@@ -91,8 +91,8 @@ Commands:
   rtb backup               Create a verified online daily backup now.
   rtb backups              List daily backups.
   rtb restore <name|latest> [-Yes]  Stop, preserve current files and restore a backup.
-  rtb archive [-ImportFlowData]  Publish completed UTC days from the newest verified backup;
-                           optionally import RTB Flow Data using RTB_FLOW_DEPTH_DB (read-only).
+  rtb archive [-ImportFlowData]  Publish heatmap and order-flow UTC days from the newest verified backup;
+                           optionally import Flow Data depth using RTB_FLOW_DEPTH_DB (read-only).
   rtb install-backup [-WhatIf] / uninstall-backup [-WhatIf]  Manage daily backup task.
   rtb help                 Show this help.
 

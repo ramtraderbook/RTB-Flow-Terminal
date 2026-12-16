@@ -3,13 +3,16 @@ import { createRequire } from 'node:module';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { DAY_MS } from '../../../src/rtb/archive/build-tiles.mts';
 import { openFlowDepth, openTerminalBackup, type SqliteDepthSource } from '../../../src/rtb/archive/depth-sources.mts';
-import { heatmapArchiveDir, readArchiveStatus, type PublishedArchive } from '../../../src/rtb/archive/location.mts';
+import { heatmapArchiveDir, orderflowArchiveDir, readArchiveStatus, type PublishedArchive } from '../../../src/rtb/archive/location.mts';
 import { archivedInputDays, publishArchive, utcDay, withArchiveLock, writeDaily, type DailyKind } from '../../../src/rtb/archive/publish.mts';
 import type { HistoryColumn } from '../../../src/shared/history-hour.ts';
+import { ORDER_SECTIONS } from '../../../src/rtb/orderflow/day.mts';
+import { orderDays, publishOrderflow, writeOrderDay } from '../../../src/rtb/orderflow/publish.mts';
+import { openTerminalOrderflow } from '../../../src/rtb/orderflow/terminal.mts';
 
 const args = process.argv.slice(2);
 const command = args.shift(), repo = resolve(args.shift() ?? process.cwd());
-const root = heatmapArchiveDir(repo);
+const root = heatmapArchiveDir(repo), orderRoot = orderflowArchiveDir(repo);
 const backupRoot = resolve(repo, process.env.RTB_BACKUP_DIR || 'data/backups');
 const logRoot = resolve(repo, process.env.RTB_LOG_DIR || 'data/logs');
 const NAME = /^\d{4}-\d{2}-\d{2}_\d{4}$/;
@@ -26,10 +29,10 @@ function canonical(path: string): string {
   if (parent === path) throw new Error('Configured archive volume does not exist');
   return join(canonical(parent), basename(path));
 }
-function assertSeparateArchive(): void {
-  const archive = canonical(root);
+function assertSeparateArchive(path: string, other: string): void {
+  const archive = canonical(path);
   const history = process.env.HISTORY_DB?.trim(), data = process.env.RTB_DATA_DIR?.trim();
-  const forbidden = [join(repo, 'data/runtime'), backupRoot, ...(history && history !== ':memory:' ? [dirname(resolve(repo, history))] : []),
+  const forbidden = [join(repo, 'data/runtime'), backupRoot, other, ...(history && history !== ':memory:' ? [dirname(resolve(repo, history))] : []),
     ...(data ? [resolve(repo, data)] : [])];
   const contains = (parent: string, child: string): boolean => {
     const path = relative(parent, child);
@@ -40,13 +43,13 @@ function assertSeparateArchive(): void {
   }
 }
 
-function report(summary: PublishedArchive | null): string {
-  if (!summary) return 'Heatmap archive: none';
+function report(summary: PublishedArchive | null, label = 'Heatmap archive'): string {
+  if (!summary) return `${label}: none`;
   const bytes = summary.inputBytes + summary.tileBytes;
-  return `Heatmap archive: ${summary.first}\u2192${summary.last}, ${(bytes / (1 << 20)).toFixed(2)} MiB`;
+  return `${label}: ${summary.first}\u2192${summary.last}, ${(bytes / (1 << 20)).toFixed(2)} MiB`;
 }
 
-function verifiedBackup(named?: string): { path: string; created: number } {
+function verifiedBackup(named?: string): { path: string; history?: string; created: number } {
   const daily = join(backupRoot, 'daily');
   const name = named ?? readdirSync(daily, { withFileTypes: true }).filter(x => x.isDirectory() && NAME.test(x.name)).map(x => x.name).sort().at(-1);
   if (!name || basename(name) !== name || !NAME.test(name)) throw new Error('No completed nightly backup found');
@@ -56,7 +59,7 @@ function verifiedBackup(named?: string): { path: string; created: number } {
   const manifest = verifier.verifySnapshot(path) as { createdAt?: unknown; files?: { name?: unknown }[] };
   const created = typeof manifest.createdAt === 'string' ? Date.parse(manifest.createdAt) : NaN;
   if (!Number.isFinite(created) || !manifest.files?.some(file => file.name === 'depth-v2.sqlite')) throw new Error('Verified backup has no Terminal depth store');
-  return { path: join(path, 'depth-v2.sqlite'), created };
+  return { path: join(path, 'depth-v2.sqlite'), ...(manifest.files?.some(file => file.name === 'history.sqlite') ? { history: join(path, 'history.sqlite') } : {}), created };
 }
 
 function ingest(db: SqliteDepthSource, kind: DailyKind, at: number, days: number, minDay: number): void {
@@ -75,8 +78,32 @@ function ingest(db: SqliteDepthSource, kind: DailyKind, at: number, days: number
   } finally { db.close(); }
 }
 
+function ingestOrderflow(backup: { path: string; history?: string; created: number }, maxDays?: number): PublishedArchive | null {
+  return withArchiveLock(orderRoot, () => {
+    const db = openTerminalOrderflow(backup.path, backup.history);
+    try {
+      const previous = readArchiveStatus(orderRoot), seen = orderDays(orderRoot);
+      const end = Math.floor(backup.created / DAY_MS) * DAY_MS;
+      const minDay = previous && maxDays !== undefined ? Date.parse(previous.last) - (maxDays - 1) * DAY_MS : -Infinity;
+      // OI has a month of retention. The depth DB only contributes where it holds observed rows.
+      for (let day = Math.max(end - 31 * DAY_MS, minDay); day < end; day += DAY_MS) {
+        if (seen.has(day)) continue;
+        const input = db.read(day);
+        if (!ORDER_SECTIONS.some(k => input[k].length)) continue;
+        const bytes = writeOrderDay(orderRoot, input);
+        const line = `${utcDay(day)} order flow: ${ORDER_SECTIONS.map(k => `${k}=${input[k].length}`).join(', ')}, ${bytes} bytes exact daily input`;
+        log(line); console.log(line);
+      }
+      return publishOrderflow(orderRoot, maxDays);
+    } finally { db.close(); }
+  });
+}
+
 try {
-  if (command === 'status' && !args.length) console.log(report(readArchiveStatus(root)));
+  if (command === 'status' && !args.length) {
+    console.log(report(readArchiveStatus(root)));
+    console.log(report(readArchiveStatus(orderRoot), 'Order-flow archive'));
+  }
   else if (command === 'archive') {
     let backupName: string | undefined, flow = false;
     while (args.length) {
@@ -89,7 +116,8 @@ try {
     if (maxDays !== undefined && (!Number.isSafeInteger(maxDays) || maxDays < 1)) throw new Error('RTB_ARCHIVE_MAX_DAYS must be a positive whole number');
     const flowPath = process.env.RTB_FLOW_DEPTH_DB?.trim();
     if (flow && !flowPath) throw new Error('Set RTB_FLOW_DEPTH_DB before using -ImportFlowData');
-    assertSeparateArchive();
+    assertSeparateArchive(root, orderRoot);
+    assertSeparateArchive(orderRoot, root);
     const backup = verifiedBackup(backupName);
     const result = withArchiveLock(root, () => {
       const previous = readArchiveStatus(root);
@@ -100,6 +128,8 @@ try {
     });
     const line = report(result);
     log(line); console.log(line);
+    const orders = report(ingestOrderflow(backup, maxDays), 'Order-flow archive');
+    log(orders); console.log(orders);
   } else throw new Error('Usage: archive CLI <archive|status> <repo> [--backup name|--import-flow-data]');
 } catch (error) {
   const text = error instanceof Error ? error.message : String(error);

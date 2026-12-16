@@ -15,6 +15,7 @@
     "src/server/**/*.mts",
     "src/server/**/*.d.ts",
     "src/rtb/archive/**/*.mts",
+    "src/rtb/orderflow/**/*.mts",
     "src/core/**/*.mts",
     "src/adapters/**/*.mts",
     "src/analytics/**/*.ts",

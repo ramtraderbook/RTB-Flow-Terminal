@@ -8,6 +8,7 @@ import { ARCHIVE_POINTER, GENERATION, missing, SNAPSHOTS } from './location.mts'
 
 const archivePrefix = '/rtb-archive';
 const asset = /^\/rtb-archive\/(btc\/(?:latest\.json|t\/(\d{1,4})\/(?:head|\d{13})\.bin))$/;
+const orders = /^\/rtb-archive\/orderflow\/(btc\/(?:latest\.json|(?:cbars|crows|cwide|crowswide|cflow|cbig|cbigwide|cliq|m1)\/\d{13}\.bin))$/;
 
 /** Match the raw target before URL normalization can hide a `..` in the archive prefix. */
 export function isHeatmapArchiveRequest(req: IncomingMessage): boolean {
@@ -21,14 +22,15 @@ function notFound(res: ServerResponse): void {
 }
 
 /** Called after the server request guard. Only the published BTC assets can be read. */
-export async function serveHeatmapArchive(req: IncomingMessage, res: ServerResponse, root: string): Promise<void> {
+export async function serveHeatmapArchive(req: IncomingMessage, res: ServerResponse, root: string, orderflow?: string): Promise<void> {
   if (req.method !== 'GET' && req.method !== 'HEAD') {
     res.writeHead(405, { allow: 'GET, HEAD', 'cache-control': 'no-store' }); res.end(); return;
   }
-  const match = asset.exec(req.url?.split('?')[0] ?? '');
-  if (!match || (match[2] && !TILE_LEVELS.includes(Number(match[2])))) { notFound(res); return; }
+  const pathName = req.url?.split('?')[0] ?? '', chart = orders.exec(pathName), match = chart ?? asset.exec(pathName);
+  const dir = chart ? orderflow : root;
+  if (!dir || !match || (match[2] && !TILE_LEVELS.includes(Number(match[2])))) { notFound(res); return; }
   try {
-    const base = await realpath(root), pointerPath = join(base, ARCHIVE_POINTER);
+    const base = await realpath(dir), pointerPath = join(base, ARCHIVE_POINTER);
     if (await realpath(pointerPath) !== pointerPath) { notFound(res); return; }
     const status = JSON.parse(await readFile(pointerPath, 'utf8')) as { generation?: unknown } | null;
     if (!status || typeof status.generation !== 'string' || !GENERATION.test(status.generation)) { notFound(res); return; }
@@ -40,7 +42,7 @@ export async function serveHeatmapArchive(req: IncomingMessage, res: ServerRespo
       const info = await file.stat();
       if (!info.isFile() || info.size > MAX_FILE_BYTES) { notFound(res); return; }
       const etag = `"${status.generation}-${match[1]!.replaceAll('/', '-')}"`;
-      const headers = { 'content-type': match[2] ? 'application/octet-stream' : 'application/json; charset=utf-8',
+      const headers = { 'content-type': match[1]!.endsWith('.bin') ? 'application/octet-stream' : 'application/json; charset=utf-8',
         'cache-control': 'no-cache', 'cross-origin-resource-policy': 'same-origin', etag };
       // The fixed URL can change when a historical import or retention updates it. Revalidate (304) rather than caching stale bytes.
       if (req.headers['if-none-match']?.split(',').some(tag => tag.trim() === etag)) {

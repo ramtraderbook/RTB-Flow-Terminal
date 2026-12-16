@@ -75,6 +75,7 @@ function Show-RtbHeatmapArchiveStatus {
     $node = Get-Command node -ErrorAction SilentlyContinue
     if ($null -eq $node) { Write-Host 'Heatmap archive: unavailable (Node.js not found)'; return }
     if ($Config.Contains('RTB_ARCHIVE_DIR')) { $env:RTB_ARCHIVE_DIR = [string]$Config['RTB_ARCHIVE_DIR'] }
+    if ($Config.Contains('RTB_ORDERFLOW_ARCHIVE_DIR')) { $env:RTB_ORDERFLOW_ARCHIVE_DIR = [string]$Config['RTB_ORDERFLOW_ARCHIVE_DIR'] }
     & $node.Source $entry status $script:RtbRepoRoot
     if ($LASTEXITCODE -ne 0) { Write-Host 'Heatmap archive: unavailable' }
 }

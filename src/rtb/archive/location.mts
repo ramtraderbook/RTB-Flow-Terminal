@@ -21,6 +21,10 @@ export function heatmapArchiveDir(repo = process.cwd(), configured = process.env
   return resolve(repo, configured?.trim() || 'data/rtb-archive/heatmap');
 }
 
+export function orderflowArchiveDir(repo = process.cwd(), configured = process.env.RTB_ORDERFLOW_ARCHIVE_DIR): string {
+  return resolve(repo, configured?.trim() || 'data/rtb-archive/orderflow');
+}
+
 export function readArchiveStatus(root: string): PublishedArchive | null {
   let content: string;
   try { content = readFileSync(join(root, ARCHIVE_POINTER), 'utf8'); }
