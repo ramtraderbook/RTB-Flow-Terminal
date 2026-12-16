@@ -93,16 +93,24 @@ test('archived session streams trades, events and OI with imported-market proven
   d.prints.push({ id: A, t: old + 1, side: 'buy', price: 99, usd: 125000 });
   d.liquidations.push({ id: A, t: old + 2, side: 'short', price: 99, usd: 1000, reported: 99, kind: 'fill' });
   d.oi.push({ instrument_id: A, interval_ms: MIN, bucket_start: old, bucket_end: old + MIN, close_base: 80, close_quote: 7920, last_observation_timestamp: old });
+  d.oi.push({ instrument_id: A, interval_ms: 2 * MIN, bucket_start: old + MIN, bucket_end: old + 3 * MIN, close_base: 999, close_quote: null, last_observation_timestamp: old + 2 * MIN });
   writeOrderDay(root, d); publishOrderflow(root);
   await withSession(async rpc => {
-    const one = await call(rpc, { from: old, to: old + 2 * MIN, include_walls: false, instrument: A });
+    const one = await call(rpc, { from: old, to: old + 3 * MIN, include_walls: false, instrument: A });
     assert.deepEqual(one.flow.total, [125000, 0, 125000, 0, 125000, 125000, 100]);
     assert.equal((one.prints as unknown[]).length, 1);
     assert.deepEqual(one.liquidations.total, { longUsd: null, shortUsd: 1000 });
     assert.deepEqual(one.archivedOpenInterest, [{ instrument: A, intervalMinutes: 1, bars: 1, firstBase: 80, lastBase: 80, firstQuote: 7920, lastQuote: 7920 }]);
+    const oi = (one.sources as { metric: string; resolution: { minutes: number }; gaps: string[][] }[]).filter(s => s.metric === 'oi');
+    const fmt = (t: number) => new Date(t).toISOString().slice(0, 16) + 'Z';
+    assert.deepEqual(oi.map(s => [s.resolution.minutes, s.gaps]), [[1, [[fmt(old + MIN), fmt(old + 3 * MIN)]]]]);
     const mixed = await call(rpc, { from: old, to, include_walls: false, instrument: A });
     assert.deepEqual(mixed.flow.total, [325000, 500000, -175000, -175000, 325000, -175000, 100]);
-    assert.ok((mixed.sources as { source: string; markets: string[] }[]).some(s => s.source === 'rtb archive: imported CryptoHFTData' && s.markets.join() === A));
+    const sources = mixed.sources as { source: string; metric: string; markets: string[] }[];
+    assert.ok(sources.some(s => s.source === 'rtb archive: imported CryptoHFTData' && s.markets.join() === A));
+    for (const metric of ['price', 'prints', 'liquidations', 'absorption']) {
+      assert.ok(sources.some(s => s.source === 'live recorder' && s.metric === metric && s.markets.join() === A), metric);
+    }
     assert.ok(mixed.coverage.flow!.gaps.length > 0);
   }, root);
 });

@@ -15,6 +15,7 @@ const NAME = /^(\d{4}-\d{2}-\d{2})\.(terminal|flow)\.([a-f0-9]{64})\.rtd\.gz$/;
 interface Daily { day: number; kind: DailyKind; name: string; hash: string }
 const sha = (bytes: string | Uint8Array): string => createHash('sha256').update(bytes).digest('hex');
 export const utcDay = (t: number): string => new Date(t).toISOString().slice(0, 10);
+const generationOf = (names: readonly string[]) => sha(`rtb-archive-v2\n${names.join('\n')}`);
 
 const RESERVE = 10 * 1024 ** 3;
 function availableBytes(root: string): number {
@@ -142,27 +143,24 @@ function sourceFor(root: string, inputs: readonly Daily[], kind: DailyKind): Dep
 /** Publish the manifest and all packs as one generation. Readers never see a partially written snapshot. Caller holds the lock. */
 export function publishArchive(root: string, maxDays?: number, available = availableBytes): PublishedArchive | null {
   if (maxDays !== undefined && (!Number.isSafeInteger(maxDays) || maxDays < 1)) throw new Error('RTB_ARCHIVE_MAX_DAYS must be a positive whole number');
+  const snapshots = join(root, SNAPSHOTS);
+  cleanArchiveStaging(snapshots);
   const all = filesOf(root);
   if (!all.length) return readArchiveStatus(root);
   const last = all.at(-1)!.day;
   const inputs = maxDays === undefined ? all : all.filter(input => (last - input.day) / DAY_MS < maxDays);
-  const names = inputs.map(f => f.name), generation = sha(`rtb-archive-v1\n${names.join('\n')}`);
+  const names = inputs.map(f => f.name), generation = generationOf(names);
   const previous = readArchiveStatus(root);
   if (previous?.generation === generation && existsSync(join(root, SNAPSHOTS, generation, 'btc', 'latest.json'))) {
-    pruneInputs(root, all, names);
+    archiveCleanup('heatmap input retention', () => pruneInputs(root, all, names));
     return previous;
   }
-  const snapshots = join(root, SNAPSHOTS);
   mkdirSync(snapshots, { recursive: true });
-  // The writer lock excludes another staging build; these directories never had a published pointer.
-  for (const entry of readdirSync(snapshots, { withFileTypes: true })) {
-    if (entry.isDirectory() && /^staging-[A-Za-z0-9]{6}$/.test(entry.name)) rmSync(join(snapshots, entry.name), { recursive: true });
-  }
   const seen = new Set(previous?.inputs), kept = new Set(names);
   const changed = new Set(inputs.filter(file => !seen.has(file.name)).map(file => file.day));
   for (const name of seen) if (!kept.has(name)) changed.add(Date.parse(name.slice(0, 10)));
   const haveTerminal = inputs.some(f => f.kind === 'terminal'), haveFlow = inputs.some(f => f.kind === 'flow');
-  const reuse = !!previous && haveTerminal === previous.inputs.some(name => name.includes('.terminal.')) &&
+  const reuse = !!previous && previous.generation === generationOf(previous.inputs) && haveTerminal === previous.inputs.some(name => name.includes('.terminal.')) &&
     haveFlow === previous.inputs.some(name => name.includes('.flow.'));
   const priorLast = previous?.inputs.at(-1), boundary = priorLast ? Date.parse(priorLast.slice(0, 10)) : last;
   const inputBytes = (file: Daily) => statSync(join(root, DAYS, file.name)).size;
@@ -198,10 +196,26 @@ export function publishArchive(root: string, maxDays?: number, available = avail
     // Recover a complete directory left behind if the writer stopped between directory rename and pointer commit.
     if (!existsSync(final)) renameSync(staging, final);
     atomicWrite(join(root, ARCHIVE_POINTER), manifest);
-    pruneInputs(root, all, names);
-    pruneSnapshots(snapshots, generation, previous?.generation);
+    archiveCleanup('heatmap input retention', () => pruneInputs(root, all, names));
+    archiveCleanup('heatmap snapshot retention', () => pruneSnapshots(snapshots, generation, previous?.generation));
     return pointer;
-  } finally { if (existsSync(staging)) rmSync(staging, { recursive: true }); }
+  } finally { archiveCleanup('heatmap staging cleanup', () => rmSync(staging, { recursive: true, force: true })); }
+}
+
+export function archiveCleanup(action: string, work: () => void): void {
+  try { work(); } catch (error) { console.warn(`Archive warning: ${action} failed`, error); }
+}
+
+/** Called under the archive writer lock; stage directories were never visible through the pointer. */
+export function cleanArchiveStaging(snapshots: string): void {
+  archiveCleanup('staging scan', () => {
+    let entries;
+    try { entries = readdirSync(snapshots, { withFileTypes: true }); }
+    catch (error) { if (missing(error)) return; throw error; }
+    for (const entry of entries) if (entry.isDirectory() && !entry.isSymbolicLink() && /^staging-[A-Za-z0-9]{6}$/.test(entry.name)) {
+      archiveCleanup('abandoned staging cleanup', () => rmSync(join(snapshots, entry.name), { recursive: true, force: true }));
+    }
+  });
 }
 
 /** Retain one prior generation for in-flight reads; other directories are not archive generations. */

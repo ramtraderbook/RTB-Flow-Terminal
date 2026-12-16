@@ -78,6 +78,7 @@ export function depthSinceOf(held: ReadonlyMap<string, number>, ids: readonly st
 
 export class ArchiveColumns {
   #info: TilesInfo | null = null;
+  #epoch = 0;
   #held = new Map<string, Held>();
   #bytes = 0;
   #flying = new Set<string>();
@@ -99,7 +100,16 @@ export class ArchiveColumns {
   constructor(private readonly base: string, private readonly fetchTile: TileFetch = (url, init) => fetch(url, init), private readonly now: () => number = Date.now, private readonly budget = ARCHIVE_BYTES, private readonly schedule: Schedule = realSchedule) {}
 
   /** The service's `tiles` section (from the `latest.json` the history import read), or null when it has none. `silent`: do not emit `onChange(null)`. */
-  setInfo(info: TilesInfo | null, silent = false): void { this.#info = info; if (info && !silent) { this.#wholeChange = true; this.#schedule(); } }
+  setInfo(info: TilesInfo | null, silent = false): void {
+    const old = this.#info;
+    if (old && (!info || old.first !== info.first || old.generation !== info.generation || old.packSpan !== info.packSpan)) {
+      this.#epoch++;
+      this.#held.clear(); this.#failed.clear(); this.#ranges.clear(); this.#pending.clear();
+      this.#bytes = 0; this.#queue = [];
+    }
+    this.#info = info;
+    if (info && !silent) { this.#wholeChange = true; this.#schedule(); }
+  }
   get info(): TilesInfo | null { return this.#info; }
   /** Where the archive's depth begins (its oldest window), or null when there is none. */
   first(): number | null { return this.#info ? this.#info.first : null; }
@@ -287,11 +297,16 @@ export class ArchiveColumns {
     while (this.#flying.size < ARCHIVE_PARALLEL && this.#queue.length) {
       const url = this.#queue.shift()!;
       this.#flying.add(url);
-      void this.#fetch(url).finally(() => { this.#flying.delete(url); this.#pump(); });
+      const epoch = this.#epoch;
+      void this.#fetch(url, epoch).finally(() => {
+        this.#flying.delete(url);
+        if (epoch !== this.#epoch && this.#ranges.has(url)) this.#want(url);
+        this.#pump();
+      });
     }
   }
 
-  async #fetch(url: string): Promise<void> {
+  async #fetch(url: string, epoch: number): Promise<void> {
     const abort = new AbortController(), cancel = this.schedule(() => abort.abort(), FETCH_DEADLINE_MS);
     // The deadline ends the wait whether or not the fetch heeds its signal.
     const gaveUp = new Promise<never>((_, reject) => { abort.signal.addEventListener('abort', () => reject(new Error('deadline')), { once: true }); });
@@ -300,11 +315,13 @@ export class ArchiveColumns {
     try {
       // A head is revalidated (it changes each hour, and an unchanged one costs a 304); a pack never changes.
       const r = await Promise.race([this.fetchTile(url, { signal: abort.signal, cache: head ? 'no-cache' : 'default' }), gaveUp]);
+      if (epoch !== this.#epoch) { abort.abort(); return; }
       if (r.status === 404) { this.#keep(url, null, MISSING_FRESH_MS); this.#failed.delete(url); return; }
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
       const announced = Number(r.headers?.get('content-length') ?? NaN);
       if (announced > MAX_FILE_BYTES) { abort.abort(); throw new Error('too large'); }
       const bytes = await Promise.race([bodyOf(r, MAX_FILE_BYTES, abort), gaveUp]);
+      if (epoch !== this.#epoch) return;
       const range = this.#ranges.get(url), file = decodeTile(bytes, this.#info?.packSpan);
       if (!file || (range && file.level !== range.level)) throw new Error('not a tile file');
       this.#keep(url, bytes, head ? HEAD_FRESH_MS : Infinity);
@@ -318,6 +335,7 @@ export class ArchiveColumns {
       this.#arrived({ level: range.level, from: Math.min(range.from, file.packStart), to: Math.max(range.to, end) });
       this.#ranges.set(url, { level: range.level, from: file.packStart, to: end });
     } catch {
+      if (epoch !== this.#epoch) return;
       // Never held as empty: tried again after a while, a little longer each time, while the view needs it.
       const tries = (this.#failed.get(url)?.tries ?? 0) + 1, wait = RETRY_MS[Math.min(tries, RETRY_MS.length) - 1]!;
       this.#failed.set(url, { tries, retryAt: this.now() + wait });

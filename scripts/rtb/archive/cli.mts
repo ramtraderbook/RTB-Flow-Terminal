@@ -6,6 +6,7 @@ import { openFlowDepth, openTerminalBackup, type SqliteDepthSource } from '../..
 import { heatmapArchiveDir, orderflowArchiveDir, readArchiveStatus, type PublishedArchive } from '../../../src/rtb/archive/location.mts';
 import { archivedInputDays, publishArchive, utcDay, withArchiveLock, writeDaily, type DailyKind } from '../../../src/rtb/archive/publish.mts';
 import type { HistoryColumn } from '../../../src/shared/history-hour.ts';
+import { RETENTION_MS } from '../../../src/shared/recorder.ts';
 import { ORDER_SECTIONS } from '../../../src/rtb/orderflow/day.mts';
 import { orderDays, publishOrderflow, writeOrderDay } from '../../../src/rtb/orderflow/publish.mts';
 import { openTerminalOrderflow } from '../../../src/rtb/orderflow/terminal.mts';
@@ -62,11 +63,15 @@ function verifiedBackup(named?: string): { path: string; history?: string; creat
   return { path: join(path, 'depth-v2.sqlite'), ...(manifest.files?.some(file => file.name === 'history.sqlite') ? { history: join(path, 'history.sqlite') } : {}), created };
 }
 
+const UTC_DAY_SETTLE_MS = 2 * 3_600_000;
+const settledEnd = (at: number) => Math.floor((at - UTC_DAY_SETTLE_MS) / DAY_MS) * DAY_MS;
+const terminalStart = (at: number) => Math.ceil((at - RETENTION_MS) / DAY_MS) * DAY_MS;
+
 function ingest(db: SqliteDepthSource, kind: DailyKind, at: number, days: number, minDay: number): void {
   try {
     const present = archivedInputDays(root, kind), books = db.books();
-    const end = Math.floor(at / DAY_MS) * DAY_MS;
-    for (let day = Math.max(end - days * DAY_MS, minDay); day < end; day += DAY_MS) {
+    const end = settledEnd(at), start = kind === 'terminal' ? terminalStart(at) : end - days * DAY_MS;
+    for (let day = Math.max(start, minDay); day < end; day += DAY_MS) {
       if (present.has(day) || !db.observedSlots(day, day + DAY_MS, books)) continue;
       const rows: HistoryColumn[] = [];
       for (const book of books) for (const row of db.read(book, day, day + DAY_MS)) rows.push(row);
@@ -83,10 +88,10 @@ function ingestOrderflow(backup: { path: string; history?: string; created: numb
     const db = openTerminalOrderflow(backup.path, backup.history);
     try {
       const previous = readArchiveStatus(orderRoot), seen = orderDays(orderRoot);
-      const end = Math.floor(backup.created / DAY_MS) * DAY_MS;
+      const end = settledEnd(backup.created);
       const minDay = previous && maxDays !== undefined ? Date.parse(previous.last) - (maxDays - 1) * DAY_MS : -Infinity;
-      // OI has a month of retention. The depth DB only contributes where it holds observed rows.
-      for (let day = Math.max(end - 31 * DAY_MS, minDay); day < end; day += DAY_MS) {
+      // Daily inputs are immutable across metrics; do not freeze a day pruned by the shortest retention even if it still holds OI.
+      for (let day = Math.max(terminalStart(backup.created), minDay); day < end; day += DAY_MS) {
         if (seen.has(day)) continue;
         const input = db.read(day);
         if (!ORDER_SECTIONS.some(k => input[k].length)) continue;
@@ -119,17 +124,31 @@ try {
     assertSeparateArchive(root, orderRoot);
     assertSeparateArchive(orderRoot, root);
     const backup = verifiedBackup(backupName);
-    const result = withArchiveLock(root, () => {
+    const edge = terminalStart(backup.created);
+    if (edge > backup.created - RETENTION_MS) {
+      const line = `${utcDay(edge - DAY_MS)}: skipped partial retention edge for new Terminal inputs`;
+      console.log(line);
+      try { log(line); } catch { /* publication reports log failures separately */ }
+    }
+    const attempt = (label: string, publish: () => PublishedArchive | null): void => {
+      try {
+        const line = report(publish(), label);
+        console.log(line); log(line);
+      } catch (error) {
+        process.exitCode = 1;
+        const line = `${label}: failed: ${error instanceof Error ? error.message : String(error)}`;
+        console.error(line);
+        try { log(line); } catch { /* a failed log must not prevent the other archive from running */ }
+      }
+    };
+    attempt('Heatmap archive', () => withArchiveLock(root, () => {
       const previous = readArchiveStatus(root);
       const minDay = previous && maxDays !== undefined ? Date.parse(previous.last) - (maxDays - 1) * DAY_MS : -Infinity;
       ingest(openTerminalBackup(backup.path), 'terminal', backup.created, 8, minDay);
       if (flow && flowPath) ingest(openFlowDepth(resolve(repo, flowPath)), 'flow', Date.now(), 14, minDay);
       return publishArchive(root, maxDays);
-    });
-    const line = report(result);
-    log(line); console.log(line);
-    const orders = report(ingestOrderflow(backup, maxDays), 'Order-flow archive');
-    log(orders); console.log(orders);
+    }));
+    attempt('Order-flow archive', () => ingestOrderflow(backup, maxDays));
   } else throw new Error('Usage: archive CLI <archive|status> <repo> [--backup name|--import-flow-data]');
 } catch (error) {
   const text = error instanceof Error ? error.message : String(error);

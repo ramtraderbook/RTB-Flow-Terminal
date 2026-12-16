@@ -19,7 +19,7 @@ import { parseTilesInfo, type TilesInfo } from './tiles.ts';
  */
 
 const MINUTE = 60_000;
-/** How often `latest.json` may be re-checked when an unhealed recent gap lies past `info.through`. */
+/** How often `latest.json` may be rechecked while an unresolved gap is requested. */
 const REFRESH_MS = 20 * MINUTE;
 /** Backoff after a failed `latest.json` read (and 5x when `latest.json` carries no `tiles` section). */
 const RETRY_MS = 60_000;
@@ -29,6 +29,8 @@ export interface TileGapHealerOptions {
   base: string;
   useManifestBooks?: boolean;
   sameOriginOnly?: boolean;
+  /** Only heal at resolutions actually recorded in the archive. */
+  exactTileResolution?: boolean;
   fetch?: (url: string, init?: RequestInit) => Promise<Response>;
   now?: () => number;
   /** Custom worker factory for tests (null runs `ArchiveColumns` inline). */
@@ -229,13 +231,17 @@ export class TileGapHealer {
   }
 
   #syncArchiveView(stepMs: number): void {
-    const tileStep = stepMs === MINUTE ? 2 * MINUTE : stepMs;
+    const tileStep = this.#tileStep(stepMs);
     const windows: HeldWindow[] = [];
     for (const [s, spans] of this.#openGaps) {
-      if ((s === MINUTE ? 2 * MINUTE : s) !== tileStep) continue;
+      if (this.#tileStep(s) !== tileStep) continue;
       for (const g of spans) windows.push({ from: g.from, to: g.to });
     }
     this.#archive.view(tileStep, windows);
+  }
+
+  #tileStep(stepMs: number): number {
+    return stepMs === MINUTE && !this.options.exactTileResolution ? 2 * MINUTE : stepMs;
   }
 
   #archiveView(stepMs: number, _windows: readonly HeldWindow[]): void {
@@ -247,11 +253,9 @@ export class TileGapHealer {
   #onArchiveChange(change: ArchiveChange): void {
     // Never forward whole-view `null` invalidations (`expireWhole()`): healing works strictly through narrow `fillOnly` range arrivals.
     if (!change || !this.#listener || this.#disabled) return;
-    const targets = change.level === 2 ? [2 * MINUTE, MINUTE] : [change.level * MINUTE];
+    const targets = change.level === 2 && !this.options.exactTileResolution ? [2 * MINUTE, MINUTE] : [change.level * MINUTE];
     for (const stepMs of targets) {
-      const spans = this.#openGaps.get(stepMs);
-      if (!spans?.length) continue;
-      for (const g of spans) {
+      for (const g of this.#openGaps.get(stepMs) ?? []) {
         const lo = Math.max(change.from, g.from), hi = Math.min(change.to, g.to);
         if (hi > lo) this.#listener({ level: stepMs / MINUTE, from: lo, to: hi });
       }
@@ -267,9 +271,12 @@ export class TileGapHealer {
   async #columns(ids: string[], from: number, to: number, stepMs: number, close = false, early = false): Promise<ColumnsFrame> {
     const healGen = this.#healGen;
     const frame = await this.#ownColumns(ids, from, to, stepMs, close, early);
-    if (close || this.#disabled || healGen !== this.#healGen) return frame;
+    if (close || (this.options.exactTileResolution && stepMs < 2 * MINUTE) || this.#disabled || healGen !== this.#healGen) return frame;
     const archIds = ids.filter(id => !this.#bookIds || this.#bookIds.has(id));
-    if (!archIds.length) return frame;
+    if (!archIds.length) {
+      if (this.options.sameOriginOnly && this.#now() - this.#infoAt >= REFRESH_MS) void this.#refreshInfo();
+      return frame;
+    }
     const now = this.#now(), safeCeiling = Math.floor((now - 2 * MINUTE) / stepMs) * stepMs;
     const scanLo = Math.ceil(from / stepMs) * stepMs, scanHi = Math.min(to, safeCeiling);
     const gaps = findArchivedColumnGaps(frame, archIds, from, to, stepMs, safeCeiling, this.#bookIds);
@@ -284,15 +291,20 @@ export class TileGapHealer {
     const updated = updateGapSpans(this.#openGaps.get(stepMs) ?? [], archIds, scanLo, scanHi, gaps);
     this.#setOpenGaps(stepMs, updated);
 
-    // Lazy `latest.json` load: only fetched once a real column gap is seen (or refreshed when an unhealed gap lies past `through`).
+    // Load lazily; a correction can fill a historical gap without advancing the right edge.
     if (!this.#info) {
       void this.#refreshInfo();
       return frame;
     }
-    const tileStepMs = stepMs === MINUTE && this.#info.levels.includes(2) ? 2 * MINUTE : stepMs;
-    const closedEnd = Math.floor(this.#info.through / tileStepMs) * tileStepMs;
-    if (gaps.some(g => g.to > closedEnd) && now - this.#infoAt >= REFRESH_MS) {
-      void this.#refreshInfo();
+    if (this.options.sameOriginOnly) {
+      if (now - this.#infoAt >= REFRESH_MS && now >= this.#retryAt) {
+        void this.#refreshInfo();
+        return frame;
+      }
+    } else {
+      const tileStepMs = stepMs === MINUTE && this.#info.levels.includes(2) ? 2 * MINUTE : stepMs;
+      const closedEnd = Math.floor(this.#info.through / tileStepMs) * tileStepMs;
+      if (gaps.some(g => g.to > closedEnd) && now - this.#infoAt >= REFRESH_MS) void this.#refreshInfo();
     }
 
     // Keep ALL instruments of `frame` together on transfer: `/api/v2/columns` decodes each batch zero-copy onto one shared `ArrayBuffer`,
@@ -367,7 +379,7 @@ export class TileGapHealer {
 
     // Trim ONLY the timestamps actually delivered by `instruments` so any still-downloading middle pack stays tracked until it lands.
     if (instruments.length) {
-      const tileStepMs = stepMs === MINUTE ? 2 * MINUTE : stepMs;
+      const tileStepMs = this.#tileStep(stepMs);
       const coveredEnd = Math.min(to, Math.floor(this.#info.through / tileStepMs) * tileStepMs);
       const current = this.#openGaps.get(stepMs) ?? [];
       this.#setOpenGaps(stepMs, trimDeliveredGaps(current, instruments, from, coveredEnd, stepMs));
@@ -400,6 +412,10 @@ export class TileGapHealer {
     if (!answer.ok) throw new Error(`tiles latest.json answered ${answer.status}`);
     const body = await answer.json() as { tiles?: unknown; steps?: unknown };
     const next = parseTilesInfo(body.tiles);
+    if (next && this.options.sameOriginOnly) {
+      const version = /^"([a-f0-9]{64})-btc-latest\.json"$/.exec(answer.headers.get('etag') ?? '')?.[1];
+      if (version) next.generation = version;
+    }
     if (!next) { this.#retryAt = this.#now() + 5 * RETRY_MS; return; }
     const prev = this.#info;
     this.#info = next;
@@ -412,7 +428,8 @@ export class TileGapHealer {
         ids: g.ids.filter(id => this.#bookIds!.has(id)),
       })).filter(g => g.ids.length > 0));
     }
-    if (!prev || next.through > prev.through) {
+    if (!prev || next.through !== prev.through || next.first !== prev.first || next.generation !== prev.generation ||
+      next.packSpan !== prev.packSpan || next.levels.join(',') !== prev.levels.join(',')) {
       // Silent setInfo: never triggers Hub `expireWhole()`, instead warms only `#openGaps` packs directly.
       this.#archive.setInfo(next, true);
       this.#warmOpenGaps();

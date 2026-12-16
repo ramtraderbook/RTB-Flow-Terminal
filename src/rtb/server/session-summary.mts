@@ -70,7 +70,7 @@ async function readPrice(data: SessionData, ids: string[], win: RtbWindow, live:
     const change = last[4] - first[1];
     return { price: { instrument, source, open: sig(first[1]), high: sig(high), low: sig(low), close: sig(last[4]), changePct: pct(change / first[1] * 100),
       first: minuteTime(first[0]), last: minuteTime(last[0]) }, change: bars.length >= 2 ? change : null,
-      coverage: coverageOf([instrument], win, (_id, t) => held.has(t), MAX_GAPS) };
+      liveHeld: (_id: string, t: number) => held.has(t), coverage: coverageOf([instrument], win, (_id, t) => held.has(t), MAX_GAPS) };
   };
   if (old.prices.size) for (const id of ordered) {
     const archived = old.prices.get(id);
@@ -83,7 +83,7 @@ async function readPrice(data: SessionData, ids: string[], win: RtbWindow, live:
     const m = combined.get(id)!, change = m.close - m.open;
     return { price: { instrument: id, source: 'flow_minute_marks', open: sig(m.open), high: sig(m.high), low: sig(m.low), close: sig(m.close),
       changePct: pct(change / m.open * 100), first: minuteTime(m.first), last: minuteTime(m.last) }, change: m.count >= 2 ? change : null,
-      coverage: coverageOf([id], win, (_id, t) => seen.has(t) || old.presence.price.has(id, t), MAX_GAPS) };
+      liveHeld: (_id: string, t: number) => seen.has(t), coverage: coverageOf([id], win, (_id, t) => seen.has(t) || old.presence.price.has(id, t), MAX_GAPS) };
   }
   for (const id of ordered) {
     const bars = live.to > live.from ? await data.mcp.candlesPaced(id, MINUTE, live.from, live.to) : [];
@@ -97,7 +97,7 @@ async function readPrice(data: SessionData, ids: string[], win: RtbWindow, live:
     }
     if (bars.length) return report(id, bars, 'flow_minute_marks');
   }
-  return { price: null, change: null, coverage: coverageOf([], win, () => false, MAX_GAPS) };
+  return { price: null, change: null, liveHeld: () => false, coverage: coverageOf([], win, () => false, MAX_GAPS) };
 }
 
 type Event = { t: number; id: string; usd: number };
@@ -146,19 +146,22 @@ async function readLiquidations(data: SessionData, ids: string[], win: RtbWindow
   });
   const observed = [...new Set([...reporting, ...minuteHits.keys(), ...old.sources.filter(p => p.metric === 'liquidations').flatMap(p => p.markets)])].sort();
   const round = (n: number | null) => n === null ? null : usd(n);
-  return { summary: { total: { longUsd: round(total.longUsd), shortUsd: round(total.shortUsd) },
+  return { liveHeld: (id: string, t: number) => minuteHits.get(id)?.has(t) ?? false,
+    summary: { total: { longUsd: round(total.longUsd), shortUsd: round(total.shortUsd) },
     byVenue: [...venues].map(([venue, v]) => [venue, round(v.longUsd), round(v.shortUsd)]), top: [...rows.top, ...old.liquidations].sort(largestFirst).slice(0, top).map(eventRow) },
     coverage: { ...coverageOf(observed, win, (id, t) => (minuteHits.get(id)?.has(t) ?? false) || old.presence.liquidations.has(id, t), MAX_GAPS), basis: 'stored_event_minutes',
       reporting: reporting.map(id => [id, LIQUIDATION_COVERAGE[venueOf(id)]]), capped: rows.capped } };
 }
 
-function printCoverage(data: SessionData, ids: string[], win: RtbWindow, live: RtbWindow, old: ArchivedSession, capped: boolean) {
+function printCoverage(data: SessionData, ids: string[], win: RtbWindow, live: RtbWindow, old: ArchivedSession, capped: boolean,
+  eventMinutes: Map<string, Set<number>>) {
   const minutes = new Map<string, Set<number>>();
   for (const id of ids) for (const [from, to] of data.tradeCoverage.covered(id, live.from, live.to)) {
     for (let t = Math.ceil(from / MINUTE) * MINUTE; t + MINUTE <= to; t += MINUTE) mark(minutes, id, t);
   }
-  return { ...coverageOf(ids, win, (id, t) => (minutes.get(id)?.has(t) ?? false) || old.presence.prints.has(id, t), MAX_GAPS),
-    basis: old.sources.some(p => p.metric === 'prints') ? 'trade_listener_or_stored_print_minutes' : 'trade_listener_not_print_feed', capped };
+  return { liveHeld: (id: string, t: number) => (minutes.get(id)?.has(t) ?? false) || (eventMinutes.get(id)?.has(t) ?? false),
+    coverage: { ...coverageOf(ids, win, (id, t) => (minutes.get(id)?.has(t) ?? false) || old.presence.prints.has(id, t), MAX_GAPS),
+      basis: old.sources.some(p => p.metric === 'prints') ? 'trade_listener_or_stored_print_minutes' : 'trade_listener_not_print_feed', capped } };
 }
 
 async function readAbsorptions(data: SessionData, ids: string[], win: RtbWindow, live: RtbWindow, old: ArchivedSession, top: number) {
@@ -169,7 +172,9 @@ async function readAbsorptions(data: SessionData, ids: string[], win: RtbWindow,
   for (const m of minutes) if (m.t < win.to) mark(held, m.id, m.t);
   for (const [id, floor] of Object.entries(old.floors)) floors[id] = Math.max(floor, floors[id] ?? 0);
   const events = [...groups.map(g => ({ ...g, t: g.t0, usd: peakOf(g) })), ...old.absorption].sort(largestFirst).slice(0, top).map(eventRow);
-  return { events, coverage: { ...coverageOf(ids, win, (id, t) => (held.get(id)?.has(t) ?? false) || old.presence.absorption.has(id, t), MAX_GAPS), basis: 'settled_absorption_minutes', capped, floors } };
+  const coverage = { ...coverageOf(ids, win, (id, t) => (held.get(id)?.has(t) ?? false) || old.presence.absorption.has(id, t), MAX_GAPS), basis: 'settled_absorption_minutes', capped, floors };
+  for (const g of groups) mark(held, g.id, minuteOf(g.t0));
+  return { events, coverage, liveHeld: (id: string, t: number) => held.get(id)?.has(t) ?? false };
 }
 
 /** The one instrument list in the header gives every coverage count its identity without repeating dozens of IDs per source. */
@@ -193,26 +198,40 @@ async function sessionSummary(data: SessionData, profileOf: ProfileReader, args:
   const ids = instrumentsOf(args, markets, 'data');
   const old = await archiveSession(archive, ids, win, live.from, top);
   const flow = readFlow(data, ids, win, live, old), price = await readPrice(data, ids, win, live, flow.series, old);
-  const prints = await scanEvents(live, new Set(ids), top, PRINTS_PER_ANSWER, ORDER_SLICE_MS, data.mcp.prints);
+  const printed = new Map<string, Set<number>>();
+  const prints = await scanEvents(live, new Set(ids), top, PRINTS_PER_ANSWER, ORDER_SLICE_MS, data.mcp.prints, p => mark(printed, p.id, minuteOf(p.t)));
+  const print = printCoverage(data, ids, win, live, old, prints.capped, printed);
   const liquidations = await readLiquidations(data, ids, win, live, old, top);
   const absorption = await readAbsorptions(data, ids, win, live, old, top);
   const profile = await profileOf(ids, win);
   const walls = include && win.to - win.from <= 7 * DAY ? await readBookWalls(data, ids.filter(id => depthIds.includes(id)), win, 5) : null;
   const parts = [...profile.sources, ...old.sources, ...(walls?.sources ?? [])];
-  if (live.from < live.to) parts.push(sourcePart(LIVE, 'flow', ids, live.from, live.to, (id, t) => data.flow.hasMinute(id, t)));
+  const liveDetails: SourcePart[] = [];
+  if (live.from < live.to) {
+    parts.push(sourcePart(LIVE, 'flow', ids, live.from, live.to, (id, t) => data.flow.hasMinute(id, t)));
+    const addLive = (metric: string, markets: string[], held: (id: string, t: number) => boolean, storedAs: string) => {
+      const p = sourcePart(LIVE, metric, markets, live.from, live.to, held, { minutes: 1, storedAs });
+      if (p.source) liveDetails.push(p);
+    };
+    if (price.price) addLive('price', [price.price.instrument], price.liveHeld, price.price.source);
+    addLive('prints', ids, print.liveHeld, 'trade listener or stored print minutes');
+    addLive('liquidations', ids, liquidations.liveHeld, 'stored event minutes');
+    addLive('absorption', ids, absorption.liveHeld, 'settled minutes or stored groups');
+  }
   parts.push(...sourceHoles(parts, 'flow', ids, win));
   parts.sort((a, b) => a.from.localeCompare(b.from));
-  const sources = parts.length > 16 ? [...parts.slice(0, 15), parts.at(-1)!] : parts.slice();
+  const free = 16 - liveDetails.length;
+  const sources = [...(parts.length > free ? [...parts.slice(0, free - 1), parts.at(-1)!] : parts), ...liveDetails];
   const divergence = price.change !== null && flow.delta !== null && price.change * flow.delta < 0
     ? price.change > 0 ? 'price_up_delta_down' : 'price_down_delta_up' : null;
   const result = { coin: data.coin, instruments: ids, from: minuteTime(win.from), to: minuteTime(win.to), clipped: win.clipped,
     price: price.price, flow: flow.flow, divergence, eventColumns: EVENT_COLUMNS, absorptionColumns: [...EVENT_COLUMNS.slice(0, -1), 'peakUsd'],
     prints: [...prints.top, ...old.prints].sort(largestFirst).slice(0, top).map(eventRow), liquidations: liquidations.summary, absorptions: absorption.events,
-    ...(old.oi.length ? { archivedOpenInterest: old.oi } : {}), sources, omittedSources: parts.length - sources.length,
+    ...(old.oi.length ? { archivedOpenInterest: old.oi } : {}), sources, omittedSources: parts.length + liveDetails.length - sources.length,
     profile: { step: profile.step, poc: profile.poc, vah: profile.vah, val: profile.val },
     walls: walls?.walls ?? null, wallStep: walls?.step ?? null, omittedWalls: walls?.omittedWalls ?? null,
     ...(include && !walls ? { wallsNote: 'Walls require a window of at most 7 days.' } : {}),
-    coverage: { price: compact(price.coverage, ids), flow: compact(flow.coverage, ids), prints: compact(printCoverage(data, ids, win, live, old, prints.capped), ids),
+    coverage: { price: compact(price.coverage, ids), flow: compact(flow.coverage, ids), prints: compact(print.coverage, ids),
       liquidations: compact(liquidations.coverage, ids), absorption: compact(absorption.coverage, ids), footprint: compact(profile.coverage, ids),
       depth: walls ? compact(walls.coverage, ids) : null }, truncatedForSize: false };
   for (;;) {
@@ -224,7 +243,12 @@ async function sessionSummary(data: SessionData, profileOf: ProfileReader, args:
     if (events.length > 1) { events.pop(); if (events === result.walls) result.omittedWalls!++; continue; }
     const coverage = Object.values(result.coverage).filter(c => c !== null).sort((a, b) => b.gaps.length - a.gaps.length)[0]!;
     if (coverage.gaps.length) { coverage.gaps.pop(); coverage.omittedGaps++; continue; }
-    if (sources.length > 1) { sources.pop(); result.omittedSources++; continue; }
+    if (sources.length > 1) {
+      let index = sources.length - 1;
+      while (index >= 0 && liveDetails.includes(sources[index]!)) index--;
+      sources.splice(index < 0 ? sources.length - 1 : index, 1);
+      result.omittedSources++; continue;
+    }
     if (old.oi.length > 1) { old.oi.pop(); continue; }
     throw new AskError('the session metadata is too large; select fewer instruments');
   }

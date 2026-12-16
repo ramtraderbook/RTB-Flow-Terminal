@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
@@ -72,6 +72,25 @@ test('publication is idempotent and keeps old data if a later build fails; exten
   const retained = publishArchive(root, 1)!;
   assert.equal(retained.first, '2026-01-03');
   assert.deepEqual(readdirSync(join(root, 'days')).map(f => f.slice(0, 10)), ['2026-01-03']);
+});
+
+test('restart cleans staging even when unchanged; failed retention does not fail a committed publication', t => {
+  const root = scratch(t), first = writeDaily(root, DAY, 'terminal', rowsOf(DAY, 12));
+  const old = publishArchive(root);
+  mkdirSync(join(root, 'snapshots', 'staging-ABC123'));
+  assert.deepEqual(publishArchive(root), old);
+  assert.ok(!readdirSync(join(root, 'snapshots')).includes('staging-ABC123'));
+  writeDaily(root, END, 'terminal', rowsOf(END, 20));
+  const warnings = t.mock.method(console, 'warn', () => {});
+  const obstacle = join(root, 'days', first.name);
+  let moved = false;
+  const next = publishArchive(root, 1, () => {
+    if (!moved) { moved = true; renameSync(obstacle, `${obstacle}.fixture`); mkdirSync(obstacle); }
+    return Infinity;
+  });
+  assert.equal(next?.first, '2026-01-03');
+  assert.deepEqual(archiveStatus(root), next);
+  assert.equal(warnings.mock.callCount(), 1);
 });
 
 test('low archive disk space refuses before building and leaves the published generation intact', t => {

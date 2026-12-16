@@ -7,5 +7,5 @@ export function attachLocalDepthArchive(source: DataSource, coin: string, origin
   options: Pick<TileGapHealerOptions, 'now' | 'spawn' | 'fetch'> = {}): TileGapHealer | null {
   const base = source.kind === 'server' ? localDepthArchiveUrl(coin, origin, search) : '';
   if (!base) return null;
-  return new TileGapHealer(source, { ...options, base, useManifestBooks: true, sameOriginOnly: true });
+  return new TileGapHealer(source, { ...options, base, useManifestBooks: true, sameOriginOnly: true, exactTileResolution: true });
 }

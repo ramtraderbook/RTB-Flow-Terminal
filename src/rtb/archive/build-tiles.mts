@@ -15,6 +15,8 @@ type Minute = HistoryColumn & { own?: true };
 export interface DepthSource {
   provenance: readonly string[];
   minBinUsd?: number;
+  /** Floor for fallback-only windows when this source combines own and fallback minutes. */
+  fallbackMinBinUsd?: number;
   /** Read recorded UTC minutes of one book in [from, to), never creating rows for gaps. */
   read(book: string, from: number, to: number): readonly Minute[];
 }
@@ -23,7 +25,8 @@ export interface DepthSource {
 export function preferOwn(own: DepthSource, fallback: DepthSource): DepthSource {
   return {
     provenance: [...own.provenance, ...fallback.provenance],
-    minBinUsd: Math.min(own.minBinUsd ?? MIN_BIN_USD, fallback.minBinUsd ?? MIN_BIN_USD),
+    minBinUsd: own.minBinUsd ?? MIN_BIN_USD,
+    fallbackMinBinUsd: fallback.minBinUsd ?? MIN_BIN_USD,
     read(book, from, to) {
       const minutes = new Map(fallback.read(book, from, to).map(row => [row.column.t, row]));
       for (const row of own.read(book, from, to)) minutes.set(row.column.t, { ...row, own: true });
@@ -107,10 +110,18 @@ export function buildTiles({ columns, books, from, to, outDir, sample, reuse, ad
       result.lastMinute = Math.max(result.lastMinute ?? -Infinity, last.column.t);
       steps.set(book, last.step);
       if (!needsMerge) continue;
-      const rec = new DepthRecorder({ now: () => hi, retentionMs: BLOCK_MS, minBinUsd: columns.minBinUsd, mergedCacheBins: 0,
-        store: { load: () => rows.map(({ column, step }) => ({ instrumentId: book, column, step })),
-          save: () => { throw new Error('Archive recorder cannot save'); }, prune: () => { throw new Error('Archive recorder cannot prune'); } },
-      });
+      const recorders = new Map<number, DepthRecorder>();
+      const recorder = (floor: number) => {
+        let rec = recorders.get(floor);
+        if (!rec) {
+          rec = new DepthRecorder({ now: () => hi, retentionMs: BLOCK_MS, minBinUsd: floor, mergedCacheBins: 0,
+            store: { load: () => rows.map(({ column, step }) => ({ instrumentId: book, column, step })),
+              save: () => { throw new Error('Archive recorder cannot save'); }, prune: () => { throw new Error('Archive recorder cannot prune'); } },
+          });
+          recorders.set(floor, rec);
+        }
+        return rec;
+      };
       for (const { level, files } of levels) {
         const ms = level * COLUMN_MS;
         let at = 0;
@@ -121,7 +132,13 @@ export function buildTiles({ columns, books, from, to, outDir, sample, reuse, ad
           const p = packStartOf(t, level, PACK_SPAN), file = files.get(p)!;
           if (reused.has(file)) { at = end; continue; }
           const { lo: i, hi: j, step } = gridRun(rows, at, end);
-          const [merged] = rec.query(book, rows[i]!.column.t, rows[j - 1]!.column.t + COLUMN_MS, ms);
+          let floor = columns.minBinUsd ?? MIN_BIN_USD;
+          if (columns.fallbackMinBinUsd !== undefined) {
+            let hasOwn = false;
+            for (let k = i; k < j && !hasOwn; k++) hasOwn = rows[k]!.own === true;
+            if (!hasOwn) floor = columns.fallbackMinBinUsd;
+          }
+          const [merged] = recorder(floor).query(book, rows[i]!.column.t, rows[j - 1]!.column.t + COLUMN_MS, ms);
           if (!merged || merged.t !== t) throw new Error(`Could not merge ${book} at ${t}`);
           const prior = file.books.at(-1);
           if (prior?.[0] !== book) {

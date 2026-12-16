@@ -50,11 +50,19 @@ function Invoke-RtbBackup {
     foreach ($line in $output) { Write-Host $line }
     if ($backupCode -ne 0) { return $backupCode }
     $verified = @($output | Where-Object { $_ -match '^verified \d{4}-\d{2}-\d{2}_\d{4}:' })
-    if ($verified.Count -ne 1) { Write-RtbInfo 'Could not identify the just-verified backup.' 'Red'; return 1 }
-    $name = [regex]::Match([string]$verified[0], '^verified (\d{4}-\d{2}-\d{2}_\d{4}):').Groups[1].Value
-    $depth = Join-Path (Join-Path (Join-Path (Get-RtbBackupRoot) 'daily') $name) 'depth-v2.sqlite'
-    if (-not (Test-Path -LiteralPath $depth -PathType Leaf)) { return 0 }
-    return (Invoke-RtbHeatmapArchive -BackupName $name -ArchiveNode $node -Configured)
+    try {
+        if ($verified.Count -ne 1) { throw 'Could not identify the just-verified backup.' }
+        $name = [regex]::Match([string]$verified[0], '^verified (\d{4}-\d{2}-\d{2}_\d{4}):').Groups[1].Value
+        $depth = Join-Path (Join-Path (Join-Path (Get-RtbBackupRoot) 'daily') $name) 'depth-v2.sqlite'
+        if (-not (Test-Path -LiteralPath $depth -PathType Leaf)) {
+            Write-RtbInfo 'Archive: skipped (no depth store in verified backup).' 'Yellow' -Log
+        } else {
+            $code = Invoke-RtbHeatmapArchive -BackupName $name -ArchiveNode $node -Configured
+            if ($code -eq 0) { Write-RtbInfo 'Archive: completed.' -Log }
+            else { Write-RtbInfo "Archive: failed (exit $code); verified backup kept." 'Yellow' -Log }
+        }
+    } catch { Write-RtbInfo ("Archive: failed; verified backup kept. " + $_.Exception.Message) 'Yellow' -Log }
+    return 0
 }
 function Invoke-RtbHeatmapArchive {
     param([string]$BackupName, [string]$ArchiveNode, [switch]$Configured, [switch]$Flow)

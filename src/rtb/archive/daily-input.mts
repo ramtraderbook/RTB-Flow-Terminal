@@ -1,4 +1,4 @@
-import { gunzipSync, gzipSync } from 'node:zlib';
+import { compressArchiveDay, inflateArchiveDay, MAX_INFLATED_DAY_BYTES } from './input-limits.mts';
 import type { HistoryColumn } from '../../shared/history-hour.ts';
 import { LT_LENGTH } from '../../shared/lt-sample.ts';
 import { COLUMN_MS } from '../../shared/recorder.ts';
@@ -7,7 +7,7 @@ import { DAY_MS } from './build-tiles.mts';
 // RTD1 inside gzip: UTC midnight (i64), book count (u16), then UTF-8 id + u16 minute count per book.
 // A minute is minute-of-day (u16), sample count (u16), native step (f64), bin count (u32),
 // tracker sample count (u16), and exact little-endian arrays: i32 bins, f32 bid, f32 ask, optional f32 tracker.
-const MAGIC = 'RTD1', HEADER = 14, MINUTE_HEADER = 18, MAX_DAILY_BYTES = 256 << 20;
+const MAGIC = 'RTD1', HEADER = 14, MINUTE_HEADER = 18;
 const UTF8 = new TextDecoder('utf-8', { fatal: true });
 
 function checkDay(day: number): void {
@@ -40,7 +40,7 @@ export function encodeDay(day: number, rows: readonly HistoryColumn[]): Buffer {
     books.at(-1)!.count++;
     length += MINUTE_HEADER + 12 * c.bins.length + (c.lt ? 4 * LT_LENGTH : 0);
   }
-  if (books.length > 65535 || length > MAX_DAILY_BYTES) throw new Error('Archive day too large');
+  if (books.length > 65535 || length > MAX_INFLATED_DAY_BYTES) throw new Error('Archive day too large');
   const bytes = Buffer.allocUnsafe(length);
   bytes.write(MAGIC, 0, 'ascii'); bytes.writeBigInt64LE(BigInt(day), 4); bytes.writeUInt16LE(books.length, 12);
   let at = HEADER;
@@ -54,11 +54,11 @@ export function encodeDay(day: number, rows: readonly HistoryColumn[]): Buffer {
       for (const side of c.lt ? [c.bid, c.ask, c.lt] : [c.bid, c.ask]) for (const usd of side) at = bytes.writeFloatLE(usd, at);
     }
   }
-  return gzipSync(bytes, { level: 4 });
+  return compressArchiveDay(bytes);
 }
 
 export function decodeDay(gzip: Uint8Array): { day: number; rows: HistoryColumn[] } {
-  return parseDepthDay(gunzipSync(gzip, { maxOutputLength: MAX_DAILY_BYTES }));
+  return parseDepthDay(inflateArchiveDay(gzip));
 }
 
 export function parseDepthDay(bytes: Buffer, slice?: { ids: ReadonlySet<string>; from: number; to: number }): { day: number; rows: HistoryColumn[] } {

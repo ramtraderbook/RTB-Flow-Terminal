@@ -19,7 +19,7 @@ export const MAX_PACK_WINDOWS = 128;
 export const LEVEL_RATIO = 1.01;
 
 /** `latest.json`'s `tiles` section: levels and the pack span in minutes, `through` (the hours folded so far) and `first` (the oldest window) in ms. */
-export interface TilesInfo { v: 1; levels: number[]; packSpan: number; through: number; first: number }
+export interface TilesInfo { v: 1; levels: number[]; packSpan: number; through: number; first: number; generation?: string }
 
 /** The `tiles` section of a `latest.json` answer, or null when it has none or it is not one this page reads. */
 export function parseTilesInfo(raw: unknown): TilesInfo | null {

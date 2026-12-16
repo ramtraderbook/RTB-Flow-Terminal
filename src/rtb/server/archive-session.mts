@@ -23,9 +23,11 @@ export async function archiveSession(reader: OrderArchive | undefined, ids: stri
   const flows = new Map(ids.map(id => [venueOf(id), emptyPath()])), total = emptyPath(), selected = new Set(ids);
   const prices = new Map<string, Marks>();
   const prints: Print[] = [], liquidations: Liquidation[] = [], absorption: (Event & { id: string; side: string; price: number })[] = [];
-  const liqTotals = new Map<string, { longUsd: number | null; shortUsd: number | null }>(), oi = new Map<string, OiSpan>();
+  const liqTotals = new Map<string, { longUsd: number | null; shortUsd: number | null }>();
+  type OiDay = { source: string; from: number; to: number; marks: MinuteMarks };
+  const oi = new Map<string, { span: OiSpan; days: Map<number, OiDay> }>();
   const presence = { flow: new MinuteMarks(win.from, win.to), price: new MinuteMarks(win.from, win.to), prints: new MinuteMarks(win.from, win.to),
-    liquidations: new MinuteMarks(win.from, win.to), absorption: new MinuteMarks(win.from, win.to), oi: new MinuteMarks(win.from, win.to) };
+    liquidations: new MinuteMarks(win.from, win.to), absorption: new MinuteMarks(win.from, win.to) };
   const sources: SourcePart[] = [], floors: Record<string, number> = Object.create(null);
   const stop = Math.min(win.to, liveFrom);
   if (reader && stop > win.from) for await (const { source, data } of reader.days(win.from, stop, { sections: ['flow', 'prints', 'liquidations', 'absorption', 'absorptionMinutes', 'coverage', 'oi'], ids })) {
@@ -71,21 +73,29 @@ export async function archiveSession(reader: OrderArchive | undefined, ids: stri
     for (const c of data.coverage) if (c.metric === 'trades' && selected.has(c.inst)) {
       for (let t = Math.max(from, Math.ceil(c.from / M) * M); t + M <= Math.min(to, c.to); t += M) mark('prints', c.inst, t);
     }
-    let oiResolution = 0;
-    for (const r of data.oi) {
+    for (const r of data.oi.sort((a, b) => a.bucket_start - b.bucket_start)) {
       const id = r.instrument_id;
       if (!inside(id, r.bucket_start) || r.bucket_end > to || !(r.interval_ms > 0) || !Number.isFinite(r.close_base)) continue;
       const intervalMinutes = r.interval_ms / M;
-      const held = oi.get(id);
-      if (!held || intervalMinutes < held.intervalMinutes) oi.set(id, { instrument: id, intervalMinutes, bars: 1,
-        firstBase: r.close_base, lastBase: r.close_base, firstQuote: r.close_quote, lastQuote: r.close_quote });
-      else if (intervalMinutes === held.intervalMinutes) { held.bars++; held.lastBase = r.close_base; held.lastQuote = r.close_quote; }
-      mark('oi', id, Math.floor(r.bucket_start / M) * M); oiResolution = Math.max(oiResolution, intervalMinutes);
+      let held = oi.get(id);
+      if (held && intervalMinutes > held.span.intervalMinutes) continue;
+      if (!held || intervalMinutes < held.span.intervalMinutes) {
+        held = { span: { instrument: id, intervalMinutes, bars: 0, firstBase: r.close_base, lastBase: r.close_base,
+          firstQuote: r.close_quote, lastQuote: r.close_quote }, days: new Map() };
+        oi.set(id, held);
+      }
+      held.span.bars++; held.span.lastBase = r.close_base; held.span.lastQuote = r.close_quote;
+      let selectedDay = held.days.get(data.day);
+      if (!selectedDay) { selectedDay = { source, from, to, marks: new MinuteMarks(from, to) }; held.days.set(data.day, selectedDay); }
+      for (let t = Math.ceil(r.bucket_start / M) * M; t + M <= r.bucket_end; t += M) selectedDay.marks.mark(id, t);
     }
     for (const [metric, marks] of day) addSource(sources, sourcePart(source, metric, ids, from, to, marks.has,
-      { minutes: metric === 'oi' ? oiResolution : 1, storedAs: 'exact daily input' }));
+      { minutes: 1, storedAs: 'exact daily input' }));
+  }
+  for (const [id, { span, days }] of oi) for (const { source, from, to, marks } of days.values()) {
+    addSource(sources, sourcePart(source, 'oi', [id], from, to, marks.has, { minutes: span.intervalMinutes, storedAs: 'exact daily input' }));
   }
   return { flows, total, prices, prints: prints.sort(largestFirst).slice(0, top), liquidations: liquidations.sort(largestFirst).slice(0, top),
-    liqTotals, floors, absorption: absorption.sort(largestFirst).slice(0, top), oi: [...oi.values()], presence, sources };
+    liqTotals, floors, absorption: absorption.sort(largestFirst).slice(0, top), oi: [...oi.values()].map(v => v.span), presence, sources };
 }
 export type ArchivedSession = Awaited<ReturnType<typeof archiveSession>>;

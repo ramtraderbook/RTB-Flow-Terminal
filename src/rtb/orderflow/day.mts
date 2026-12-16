@@ -1,4 +1,4 @@
-import { gunzipSync, gzipSync } from 'node:zlib';
+import { compressArchiveDay, inflateArchiveDay, MAX_INFLATED_DAY_BYTES } from '../archive/input-limits.mts';
 import type { AbsorptionGroup, AbsorptionMinute } from '../../shared/absorption.ts';
 import type { CoverageRow } from '../../shared/coverage.ts';
 import type { FootprintMinuteRow } from '../../shared/footprint.ts';
@@ -59,7 +59,9 @@ function check(value: unknown): asserts value is OrderflowDay {
 
 export function encodeOrderDay(day: OrderflowDay): Buffer {
   check(day);
-  return gzipSync(Buffer.from(JSON.stringify(day)), { level: 4 });
+  const raw = JSON.stringify(day);
+  if (Buffer.byteLength(raw) > MAX_INFLATED_DAY_BYTES) throw new Error('Archive day exceeds inflated size limit');
+  return compressArchiveDay(Buffer.from(raw));
 }
 
 export function parseOrderDay(bytes: Buffer): OrderflowDay {
@@ -69,5 +71,5 @@ export function parseOrderDay(bytes: Buffer): OrderflowDay {
 }
 
 export function decodeOrderDay(bytes: Uint8Array): OrderflowDay {
-  return parseOrderDay(gunzipSync(bytes, { maxOutputLength: 512 << 20 }));
+  return parseOrderDay(inflateArchiveDay(bytes));
 }

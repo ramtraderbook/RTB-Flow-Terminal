@@ -41,7 +41,7 @@ const cases = {
   flow: [['buy_usd', 'sell_usd', 'delta_usd', 'last_price'], ['100', '30', '70', '110']],
   prints: [['side', 'price', 'usd', 'lo', 'hi', 'fills'], ['buy', '105', '40000', '', '', '']],
   liquidations: [['side', 'price', 'usd', 'reported_price', 'kind'], ['short', '110', '200', '109', 'bankruptcy']],
-  absorptions: [['side', 'price', 'peak_usd', 'steps_json'], ['sell', '105', '800']],
+  absorptions: [['side', 'price', 'peak_usd', 'steps_json'], ['sell', '105', '100']],
   oi: [['interval_ms', 'open_base', 'high_base', 'low_base', 'close_base', 'close_quote'], ['60000', '2', '5', '1', '4', '420']],
   depth: [['window_minutes', 'price_lo', 'price_hi', 'bid_usd', 'ask_usd', 'samples'], ['1', '100', '120', '600', '700', '2']],
 } as const;
@@ -86,6 +86,17 @@ test('live footprint wins on the same instrument-minute and forbidden paths/caps
   await assert.rejects(exportCsv(env, { ...args, dataset: 'depth' }), /price window/);
   await assert.rejects(exportCsv(env, { ...args, dataset: 'depth', from: T - 32 * D, price_from: 100, price_to: 140, price_step: 10 }), /31 days/);
   assert.deepEqual(readdirSync(root), previous);
+});
+
+test('export quota refuses before starting a new file and leaves earlier exports untouched', async t => {
+  const env = fixture(t), args = { dataset: 'flow', from: T, to: T + M };
+  const first = await exportCsv(env, args);
+  const initial = process.env.RTB_EXPORTS_MAX_GB;
+  process.env.RTB_EXPORTS_MAX_GB = '0.000000001';
+  try { await assert.rejects(exportCsv(env, args), /exports quota/); }
+  finally { if (initial === undefined) delete process.env.RTB_EXPORTS_MAX_GB; else process.env.RTB_EXPORTS_MAX_GB = initial; }
+  assert.equal(readdirSync(join(env.repo, 'data', 'exports')).length, 1);
+  assert.ok(readFileSync(join(first.folder, 'manifest.json')).length);
 });
 
 test('an exports junction cannot redirect the writer outside the repository export folder', async t => {
@@ -140,4 +151,10 @@ test('Node CLI uses the loopback exporter and lists completed exports without op
   const [size, folder] = listed.stdout.trim().split('\t');
   assert.ok(Number(size) > 0);
   assert.equal(folder, summary.folder);
+  await assert.rejects(cli('remove', env.repo, '../elsewhere'), /Invalid export folder name/);
+  const removed = await cli('remove', env.repo, summary.folder.split(/[\\/]/).at(-1));
+  assert.match(removed.stdout, /Removed 1 export/);
+  assert.equal((await cli('list', env.repo)).stdout.trim(), 'No CSV exports.');
+  await cli('export', 'flow', `--port=${addr.port}`, `--from=${T}`, `--to=${T + M}`);
+  assert.match((await cli('prune', env.repo, '1')).stdout, /Removed 1 export/);
 });

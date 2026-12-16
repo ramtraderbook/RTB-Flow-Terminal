@@ -9,7 +9,7 @@ import { MIN, minute, type Dataset, type PriceWindow, type Sample } from './sche
 export const printRow = (r: Print): Sample => ({ id: r.id, t: r.t, minutes: 1, rows: [[r.side, r.price, r.usd, r.lo, r.hi, r.n]] });
 export const liquidationRow = (r: Liquidation): Sample => ({ id: r.id, t: r.t, minutes: 1, rows: [[r.side, r.price, r.usd, r.reported, r.kind]] });
 export const absorptionRow = (r: AbsorptionGroup): Sample => ({ id: r.id, t: r.t0, minutes: 1,
-  rows: [[r.side, r.price, r.steps[0]?.[1], JSON.stringify(r.steps)]] });
+  rows: [[r.side, r.price, r.steps[0]?.[0], JSON.stringify(r.steps)]] });
 export const emptyRow = (id: string, t: number): Sample => ({ id, t, minutes: 1, rows: [] });
 
 export function* orderRows(day: OrderSlice, dataset: Dataset, ids: ReadonlySet<string>, from: number, to: number): Generator<Sample> {

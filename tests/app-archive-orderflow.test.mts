@@ -76,6 +76,30 @@ test('local footprint joins archive minutes and live minutes inside an hourly se
   assert.deepEqual(reads, [cutoff, cutoff]);
 });
 
+test('a fully observed hourly seam retains all 60 minutes and takes the live side only once', async () => {
+  const bar = T + 12 * H, cutoff = bar + 37 * M, day = emptyOrderDay(T), files = new Map<string, Uint8Array>();
+  for (let i = 0; i < 60; i++) day.footprint.push({ inst: ID, t: bar + i * M, step: 4, bins: [[10, i < 37 ? 10 : 999, 0]], stats: null });
+  writeOrderflowFiles(day, (key, bytes) => files.set(key, bytes));
+  const mine = source(), reads: number[] = [];
+  mine.footprint = async (_id, tf, from, to, _step, _cuts, _budget, _venues, sums) => {
+    assert.equal(tf, '1h'); assert.equal(to, bar + H); reads.push(from);
+    // Like a real read, an untrimmed source request would count overlap before the seam.
+    const minutes = (to - from) / M, buyUsd = minutes * 20;
+    return { step: 4, fine: 4, from, bars: [{ t: bar, buyUsd, sellUsd: 0, rows: sums ? [] : [[40, buyUsd, 0]], minutes }] };
+  };
+  attachLocalOrderflow(mine, 'BTC', BASE, '', { now: () => cutoff + 7 * DAY, fetch: async url => {
+    if (url.endsWith('latest.json')) return Response.json({ first: T, through: T + DAY, sets: ORDER_SETS });
+    const data = files.get(url.replace(`${BASE}/rtb-archive/orderflow/`, ''));
+    return data ? new Response(Uint8Array.from(data).buffer) : new Response(null, { status: 404 });
+  } });
+  await wait();
+  for (const sums of [true, false]) {
+    const result = await mine.footprint(ID, '1h', bar, bar + H, 4, [], 100, false, sums);
+    assert.deepEqual(result.bars.map(b => [b.t, b.minutes, b.buyUsd, b.rows]), [[bar, 60, 830, sums ? [] : [[40, 830, 0]]]]);
+  }
+  assert.deepEqual(reads, [cutoff, cutoff]);
+});
+
 test('local phone print scan reads one file at a time and keeps the global top 5000', async () => {
   const files = new Map<string, Uint8Array>(), prints = [];
   const days = 5, end = T + days * DAY;

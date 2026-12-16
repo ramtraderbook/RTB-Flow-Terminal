@@ -1,0 +1,64 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { test, type TestContext } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { readArchiveStatus } from '../src/rtb/archive/location.mts';
+
+const D = 86_400_000, T = Date.UTC(2026, 0, 9), H = 3_600_000;
+function fixture(t: TestContext, created: number, days: number[]) {
+  const repo = mkdtempSync(join(tmpdir(), 'rtb-archive-cli-'));
+  t.after(() => rmSync(repo, { recursive: true, force: true }));
+  const scripts = join(repo, 'scripts', 'rtb'), backups = join(repo, 'backups'), logs = join(repo, 'logs');
+  const backup = join(backups, 'daily', '2026-01-09_0100');
+  const heat = join(repo, 'heat'), orders = join(repo, 'orders');
+  mkdirSync(scripts, { recursive: true }); mkdirSync(backup, { recursive: true }); mkdirSync(heat);
+  writeFileSync(join(scripts, 'snapshot-verify.mjs'), `export function verifySnapshot() { return ${JSON.stringify({
+    createdAt: new Date(created).toISOString(), files: [{ name: 'depth-v2.sqlite' }],
+  })}; }`);
+  const db = new DatabaseSync(join(backup, 'depth-v2.sqlite'));
+  db.exec('CREATE TABLE footprint_minutes (inst TEXT, t INTEGER, step REAL, rows TEXT, stats TEXT); CREATE TABLE depth_columns (inst TEXT, t INTEGER, n INTEGER, step REAL, data BLOB)');
+  for (const day of days) {
+    db.prepare('INSERT INTO footprint_minutes VALUES (?, ?, ?, ?, NULL)').run('binance:BTCUSDT', day, 10, '[[100,500,0]]');
+    const bin = Buffer.alloc(12); bin.writeInt32LE(100); bin.writeFloatLE(500, 4);
+    db.prepare('INSERT INTO depth_columns VALUES (?, ?, ?, ?, ?)').run('binance:BTCUSDT', day, 1, 10, bin);
+  }
+  db.close();
+  const run = () => spawnSync(process.execPath, [fileURLToPath(new URL('../scripts/rtb/archive/cli.mjs', import.meta.url)), 'archive', repo], {
+    encoding: 'utf8', env: { ...process.env, RTB_ARCHIVE_DIR: heat, RTB_ORDERFLOW_ARCHIVE_DIR: orders, RTB_BACKUP_DIR: backups, RTB_LOG_DIR: logs,
+      RTB_ARCHIVE_MAX_DAYS: '', RTB_DATA_DIR: '', HISTORY_DB: '' },
+  });
+  const log = () => {
+    const now = new Date(), date = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    return readFileSync(join(logs, `rtb-live-${date}.log`), 'utf8');
+  };
+  return { heat, orders, run, log };
+}
+
+test('heatmap failure is logged and still allows order-flow publication', t => {
+  const f = fixture(t, T + 3 * H, [T - D]);
+  writeFileSync(join(f.heat, 'current.json'), 'broken');
+  const result = f.run();
+  assert.equal(result.status, 1, result.stderr);
+  assert.match(result.stderr, /Heatmap archive: failed/);
+  assert.match(result.stdout, /Order-flow archive: 2026-01-08/);
+  assert.match(f.log(), /Heatmap archive: failed/);
+  assert.match(f.log(), /Order-flow archive: 2026-01-08/);
+  assert.equal(readArchiveStatus(f.orders)?.first, '2026-01-08');
+});
+
+test('nightly inputs skip the unsettled day and the partially pruned retention edge', t => {
+  const f = fixture(t, T + H, [T - 7 * D, T - 2 * D, T - D]);
+  const result = f.run();
+  assert.equal(result.status, 0, result.stderr);
+  for (const root of [f.heat, f.orders]) {
+    const status = readArchiveStatus(root);
+    assert.equal(status?.first, '2026-01-07');
+    assert.equal(status?.last, '2026-01-07');
+    assert.equal(status?.inputs.length, 1);
+  }
+  assert.match(f.log(), /2026-01-02.*partial retention edge/);
+});

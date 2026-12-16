@@ -8,7 +8,7 @@ import type { HistoryColumn } from '../../shared/history-hour.ts';
 
 // Only these three footprint cell fields are consumed by the server's historical profile and CSV.
 export type OrderSlice = Omit<OrderflowDay, 'footprint'> & { footprint: { inst: string; t: number; step: number; bins: Float64Array<ArrayBuffer> }[] };
-export type OrderProjection = { sections: readonly (keyof Omit<OrderflowDay, 'v' | 'day' | 'provenance'>)[]; ids: readonly string[] };
+export type OrderProjection = { sections: readonly (keyof Omit<OrderflowDay, 'v' | 'day' | 'provenance'>)[]; ids: readonly string[]; oiFrom?: number };
 export interface OrderJob { kind: 'order'; path: string; sha: string; from: number; to: number; projection: OrderProjection }
 export interface DepthJob { kind: 'depth'; day: number; inputs: { path: string; sha: string }[]; from: number; to: number; ids: readonly string[] }
 export interface DepthResult { present: boolean; rows: (HistoryColumn & { input: number })[] }
@@ -67,7 +67,7 @@ port.on('message', async (job: ArchiveJob) => {
     if (wanted.has('absorption')) slice.absorption = data.absorption.filter(r => inside(r.id, r.t0));
     if (wanted.has('absorptionMinutes')) slice.absorptionMinutes = data.absorptionMinutes.filter(r => inside(r.id, r.t));
     if (wanted.has('coverage')) slice.coverage = data.coverage.filter(r => ids.has(r.inst) && r.from < to && r.to > from);
-    if (wanted.has('oi')) slice.oi = data.oi.filter(r => inside(r.instrument_id, r.bucket_start) && r.bucket_end <= to);
+    if (wanted.has('oi')) slice.oi = data.oi.filter(r => ids.has(r.instrument_id) && r.bucket_start >= (projection.oiFrom ?? from) && r.bucket_end <= to);
     port.postMessage({ data: slice }, slice.footprint.map(r => r.bins.buffer));
   } catch (error) { port.postMessage({ data: null, error: error instanceof Error ? error.message : String(error) }); }
 });

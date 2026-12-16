@@ -17,6 +17,8 @@ param(
     [string]$PriceFrom,
     [string]$PriceTo,
     [string]$PriceStep,
+    [string]$Prune,
+    [string]$Remove,
     [int]$Lines = 100
 )
 dynamicparam {
@@ -56,8 +58,8 @@ $script:ServerPidFile = Join-Path $script:StateDir 'server.pid'
 $script:StopRequestFile = Join-Path $script:StateDir 'stop.request'
 
 function Write-RtbInfo {
-    param([string]$Text, [string]$Color = '')
-    if ($script:LogManagedPreflight) {
+    param([string]$Text, [string]$Color = '', [switch]$Log)
+    if ($Log -or $script:LogManagedPreflight) {
         try {
             [void][System.IO.Directory]::CreateDirectory($script:LogDir)
             $path = Join-Path $script:LogDir (Get-RtbLogFileName -Date (Get-Date))
@@ -104,7 +106,7 @@ Commands:
                            optionally import Flow Data depth using RTB_FLOW_DEPTH_DB (read-only).
   rtb export <dataset> -From <UTC> -To <UTC> [-Instrument id[,id]] [-Gzip]
                            Export from the local recorder and archives. Depth also takes -PriceFrom, -PriceTo and -PriceStep.
-  rtb exports              List completed local CSV exports with sizes in bytes.
+  rtb exports [-Prune <days> | -Remove <name>]  List or remove completed CSV exports.
   rtb install-backup [-WhatIf] / uninstall-backup [-WhatIf]  Manage daily backup task.
   rtb help                 Show this help.
 
@@ -1117,7 +1119,10 @@ function Invoke-RtbCsv {
         if (-not (Test-Path -LiteralPath $entry -PathType Leaf)) { throw 'CSV command not built. Run npm run build:tools.' }
         $node = (Get-Command node -ErrorAction Stop).Source
         if ($Action -eq 'list') {
-            & $node $entry list $script:RtbRepoRoot | Out-Host
+            if ($Prune -and $Remove) { throw 'Use -Prune or -Remove, not both.' }
+            if ($Prune) { & $node $entry prune $script:RtbRepoRoot $Prune | Out-Host }
+            elseif ($Remove) { & $node $entry remove $script:RtbRepoRoot $Remove | Out-Host }
+            else { & $node $entry list $script:RtbRepoRoot | Out-Host }
         } else {
             if (-not $Dataset -or -not $From -or -not $To) { throw 'Supply a dataset, -From and -To.' }
             $port = Resolve-RtbPort -Config (Get-RtbConfigOrExit) -ProcessPort $env:PORT

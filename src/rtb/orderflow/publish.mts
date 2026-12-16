@@ -3,7 +3,7 @@ import { copyFileSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSyn
 import { dirname, join } from 'node:path';
 import { DAY_MS } from '../archive/build-tiles.mts';
 import { ARCHIVE_POINTER, missing, readArchiveStatus, SNAPSHOTS, type PublishedArchive } from '../archive/location.mts';
-import { atomicWrite, pruneSnapshots, utcDay } from '../archive/publish.mts';
+import { archiveCleanup, atomicWrite, cleanArchiveStaging, pruneSnapshots, utcDay } from '../archive/publish.mts';
 import { decodeOrderDay, encodeOrderDay, ORDER_SECTIONS, type OrderflowDay } from './day.mts';
 import { ORDER_SETS, writeOrderflowFiles } from './chart-writer.mts';
 
@@ -49,15 +49,18 @@ function paths(day: number): string[] {
 /** Stage a new immutable generation, reusing already-published daily assets by hard link where available. Caller holds the writer lock. */
 export function publishOrderflow(root: string, maxDays?: number): PublishedArchive | null {
   if (maxDays !== undefined && (!Number.isSafeInteger(maxDays) || maxDays < 1)) throw new Error('RTB_ARCHIVE_MAX_DAYS must be a positive whole number');
+  const snapshots = join(root, SNAPSHOTS);
+  cleanArchiveStaging(snapshots);
   const all = inputsOf(root), old = readArchiveStatus(root);
   if (!all.length) return old;
   const last = all.at(-1)!.day, kept = maxDays === undefined ? all : all.filter(r => (last - r.day) / DAY_MS < maxDays);
-  const names = kept.map(d => d.name), generation = sha(`rtb-orderflow-hlmx-v1\n${names.join('\n')}`), snapshots = join(root, SNAPSHOTS);
+  const names = kept.map(d => d.name), generation = sha(`rtb-orderflow-hlmx-v1\n${names.join('\n')}`);
   const expire = (): void => {
     const keep = new Set(names);
     for (const d of all) if (!keep.has(d.name)) unlinkSync(join(root, DAYS, d.name));
   };
-  if (old?.generation === generation && existsSync(join(snapshots, generation, 'btc/latest.json'))) { expire(); return old; }
+  const pruneInputs = () => archiveCleanup('order-flow input retention', expire);
+  if (old?.generation === generation && existsSync(join(snapshots, generation, 'btc/latest.json'))) { pruneInputs(); return old; }
   mkdirSync(snapshots, { recursive: true });
   const stage = mkdtempSync(join(snapshots, 'staging-'));
   const put = (relative: string, bytes: Uint8Array): void => {
@@ -102,7 +105,8 @@ export function publishOrderflow(root: string, maxDays?: number): PublishedArchi
     const final = join(snapshots, generation);
     if (!existsSync(final)) renameSync(stage, final);
     atomicWrite(join(root, ARCHIVE_POINTER), `${JSON.stringify(next)}\n`);
-    expire(); pruneSnapshots(snapshots, generation, old?.generation);
+    pruneInputs();
+    archiveCleanup('order-flow snapshot retention', () => pruneSnapshots(snapshots, generation, old?.generation));
     return next;
-  } finally { if (existsSync(stage)) rmSync(stage, { recursive: true }); }
+  } finally { archiveCleanup('order-flow staging cleanup', () => rmSync(stage, { recursive: true, force: true })); }
 }

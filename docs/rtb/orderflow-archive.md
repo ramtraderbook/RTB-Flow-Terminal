@@ -1,6 +1,6 @@
 # RTB order-flow archive
 
-`rtb archive` and the existing daily backup job publish completed UTC days from the Terminal’s verified SQLite backup, never the active recorder. The default destination is `data/rtb-archive/orderflow/` (`RTB_ORDERFLOW_ARCHIVE_DIR` overrides it). Keep it separate from heatmap, backups, and the live recorder. `rtb status` reports the active date range and combined exact-input and delivery size. Both archives honor `RTB_ARCHIVE_MAX_DAYS`; unset keeps all days.
+`rtb archive` and the existing daily backup job publish completed UTC days from the Terminal’s verified SQLite backup, never the active recorder. The default destination is `data/rtb-archive/orderflow/` (`RTB_ORDERFLOW_ARCHIVE_DIR` overrides it). Keep it separate from heatmap, backups, and the live recorder. `rtb status` reports the active date range and combined exact-input and delivery size. Both archives honor `RTB_ARCHIVE_MAX_DAYS`; unset keeps all published days. New Terminal inputs include only days that ended at least two hours before backup creation and started within the recorder’s seven-day retention. The partially pruned edge day is skipped, including on the first run; older OI alone is not frozen as if it were a full order-flow input.
 
 ## Exact inputs and delivery
 

@@ -8,7 +8,24 @@ import { historyUrl } from '../src/app/history-url.ts';
 import { encodeTile } from '../src/rtb/archive/encode-tile.mts';
 import { buildTiles, preferOwn, type DepthSource } from '../src/rtb/archive/build-tiles.mts';
 import { flowMinutes } from '../src/rtb/archive/depth-sources.mts';
-import { COLUMN_MS as M } from '../src/shared/recorder.ts';
+import { COLUMN_MS as M, MIN_BIN_USD } from '../src/shared/recorder.ts';
+
+test('an imported book does not lower the native recorder floor for another book', t => {
+  const root = mkdtempSync(join(tmpdir(), 'rtb-book-floor-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const from = Date.UTC(2026, 0, 1), to = from + 1440 * M, native = 'bybit:BTCUSDT', imported = 'binance:BTCUSDT';
+  const source = (id: string, minBinUsd: number): DepthSource => ({ provenance: [id], minBinUsd,
+    read: (book, a, b) => book === id && a <= from && b > from + M ? [0, 1].map(i => ({ inst: id, step: 10, column: {
+      t: from + i * M, n: 1, bins: Int32Array.from({ length: 400 }, (_, k) => 5000 + k),
+      bid: new Float32Array(400).fill(MIN_BIN_USD * 0.5), ask: new Float32Array(400),
+    } })) : [],
+  });
+  const seen = new Map<string, number>();
+  buildTiles({ columns: preferOwn(source(native, MIN_BIN_USD), source(imported, 0)), books: [native, imported], from, to, outDir: root,
+    sample: (path, book, c) => { if (/[\\/]t[\\/]2[\\/]/.test(path)) seen.set(book, c.bins.length); },
+  });
+  assert.deepEqual(seen, new Map([[imported, 400], [native, 300]]));
+});
 
 const DAY = 1440 * M, end = Date.UTC(2026, 0, 2), start = end - DAY;
 const id = 'binance:BTCUSDT';

@@ -103,6 +103,33 @@ Assert-Equal ($taskOutput -match 'Priority:\s+4') $true 'task: normal priority s
 $nodePath = (Get-Command node -ErrorAction Stop).Source
 Assert-Equal ($taskOutput.Contains($nodePath)) $true 'task: absolute Node path shown'
 
+& {
+    . (Join-Path $PSScriptRoot 'Backup.ps1')
+    $NodePath = 'MockBackupNode'
+    function Test-Path { return $true }
+    function Get-RtbConfigOrExit { return @{} }
+    function Apply-RtbConfigToProcess { param($Config) }
+    function Get-RtbBackupRoot { return $PSScriptRoot }
+    function Write-RtbInfo { param($Message, $Color) $archiveStatus.Add($Message) }
+    function MockBackupNode {
+        $global:LASTEXITCODE = $backupExit
+        if ($backupExit -eq 0) { 'verified 2026-01-01_0300: fixture' }
+    }
+    function Invoke-RtbHeatmapArchive {
+        param($BackupName, $ArchiveNode, [switch]$Configured)
+        $archiveCalls.Add($BackupName)
+        return 2
+    }
+    $archiveCalls = [Collections.Generic.List[string]]::new()
+    $archiveStatus = [Collections.Generic.List[string]]::new()
+    $backupExit = 0
+    Assert-Equal (Invoke-RtbBackup) 0 'backup: archive failure does not fail a verified backup'
+    Assert-Equal ($archiveStatus -join '; ') 'Archive: failed (exit 2); verified backup kept.' 'backup: archive failure reported separately'
+    $backupExit = 3
+    Assert-Equal (Invoke-RtbBackup) 3 'backup: original failure retained'
+    Assert-Equal ($archiveCalls -join ',') '2026-01-01_0300' 'backup: archive only called for a verified backup'
+}
+
 if ($script:Failures -gt 0) {
     Write-Host "SELFTEST FAILED: $($script:Failures) failed, $($script:Passed) passed"
     exit 1

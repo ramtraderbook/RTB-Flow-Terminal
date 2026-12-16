@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -9,6 +9,7 @@ import { HistoryStore } from '../src/server/history.mts';
 import { addRows, addTotals, eachFlowMinute, liquidationsIn, printsIn, readChartFile, type OlderBars } from '../src/app/archive/chart-files.ts';
 import { decodeHour } from '../src/shared/history-hour.ts';
 import { decodeOrderDay, encodeOrderDay, emptyOrderDay } from '../src/rtb/orderflow/day.mts';
+import { encodeDay, decodeDay } from '../src/rtb/archive/daily-input.mts';
 import { writeOrderflowFiles } from '../src/rtb/orderflow/chart-writer.mts';
 import { publishOrderflow, writeOrderDay } from '../src/rtb/orderflow/publish.mts';
 
@@ -39,7 +40,9 @@ test('exact daily inputs round trip and publishing another day leaves the first 
   const one = publishOrderflow(root)!;
   const old = readFileSync(join(root, 'snapshots', one.generation, `btc/cbars/${T}.bin`));
   const pointer = readFileSync(join(root, 'current.json'));
+  mkdirSync(join(root, 'snapshots', 'staging-ABC123'));
   assert.deepEqual(publishOrderflow(root), one);
+  assert.ok(!readdirSync(join(root, 'snapshots')).includes('staging-ABC123'));
   assert.deepEqual(readFileSync(join(root, 'current.json')), pointer);
   writeOrderDay(root, second);
   const newPath = join(root, 'days', readdirSync(join(root, 'days')).find(f => f.startsWith('2026-01-02.'))!);
@@ -52,6 +55,15 @@ test('exact daily inputs round trip and publishing another day leaves the first 
   assert.deepEqual([two.first, two.last], ['2026-01-01', '2026-01-02']);
   assert.deepEqual(readFileSync(join(root, 'snapshots', two.generation, `btc/cbars/${T}.bin`)), old);
   assert.equal(publishOrderflow(root, 1)!.first, '2026-01-02');
+});
+
+test('both daily decoders reject compressed payloads beyond the exact-input reader limit', () => {
+  const padded = Buffer.alloc((128 << 20) + 1);
+  for (const [encoded, decode] of [[encodeOrderDay(emptyOrderDay(T)), decodeOrderDay], [encodeDay(T, []), decodeDay]] as const) {
+    encoded.copy(padded);
+    assert.throws(() => decode(padded), /archive day exceeds compressed size limit/i);
+    padded.fill(0, 0, encoded.length);
+  }
 });
 
 test('delivery files are read by existing HLMX and HLMC readers, retaining market IDs and sparse masks', () => {
