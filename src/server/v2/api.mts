@@ -47,6 +47,7 @@ import type { BookConnector, Market } from '../../shared/connector.ts';
 import { FLOW_STORE_MS } from '../../shared/flow.ts';
 import { MCP_PATH, mcpServer } from './mcp.mts';
 import { mcpInstructions, mcpTools, type McpData } from './mcp-tools.mts';
+import { rtbMcpTools } from '../../rtb/server/mcp-tools.mts';
 import { MEMBER_PATH, Membership } from './member.mts';
 import { HEAL_PATH, LocalHealer, type HealEvent, type HealThread } from './healer.mts';
 import { BAR_SLICE_MS, LIQUIDATION_SLICE_MS, ORDER_SLICE_MS, largestPaced, readPaced } from './paced-read.mts';
@@ -1203,7 +1204,8 @@ export function attachV2(app: App, options: V2Options, recordings: V2Recordings 
     books: () => liveBooks(Date.now()),
     ...(member ? { member } : {}),
   };
-  const mcpRoute = mcp ? mcpServer({ info: { name: 'liquiditymapper', title: 'LiquidityMapperFast (local recorder)', version: '1.0.0' }, instructions: mcpInstructions(mcpData), tools: mcpTools(mcpData) }) : null;
+  // RTB extension seam: append local tools without changing the MCP transport or membership tools.
+  const mcpRoute = mcp ? mcpServer({ info: { name: 'liquiditymapper', title: 'LiquidityMapperFast (local recorder)', version: '1.0.0' }, instructions: mcpInstructions(mcpData), tools: [...mcpTools(mcpData), ...rtbMcpTools({ now: mcpData.now, coin: mcpData.coin, keepMs: RETENTION_MS, footprint })] }) : null;
 
   return {
     recorder, footprint, coverage, prints, liquidations, flow, absorption, extra, healer,
