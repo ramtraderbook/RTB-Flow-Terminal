@@ -133,6 +133,33 @@ Before rebooting Windows or updating, run `.\rtb stop`: Windows shutdown,
 without closing SQLite stores. Never close the `-Visible` window with its X;
 use `.\rtb stop` or Ctrl+C.
 
+## Daily backup
+
+`rtb install-backup -WhatIf` previews the `RTB Daily Backup` task; an elevated
+`rtb install-backup` installs it for 03:30 server time. `rtb uninstall-backup`
+removes that task. `rtb backup` runs a backup now and `rtb backups` lists them.
+The task stores SQLite online snapshots and JSON state files in
+`data/backups/daily/`, and keeps the newest three verified backups. A verified
+backup has at least one SQLite database; every listed file must match its size
+and SHA-256, and every database must pass SQLite's `quick_check`. A run with
+no SQLite database fails without pruning; invalid snapshots are labelled in
+`rtb backups` and excluded from retention and restore. Results are appended to
+the daily RTB log. `rtb status`
+reports the last backup and warns when it is older than 36 hours.
+
+To restore, inspect `rtb backups`, then run `rtb restore latest` or
+`rtb restore <name>` and retype the displayed name to confirm. `-Yes` bypasses
+confirmation. Restore requests the managed graceful stop and aborts if it
+fails; it moves current data files, including WAL and SHM files, to a new
+`data/backups/before-restore-.../` folder before copying the verified backup,
+then starts the server and prints status. The file swap holds the launcher's
+instance lock; if copying or verification fails, it attempts to roll back the
+original files. If a move, copy, rollback or start fails, leave the server
+stopped and inspect the preserved folder before proceeding.
+
+These backups are on the same disk: they do **not** protect against disk or
+server loss. An off-machine copy can be added later.
+
 ## Weekly upstream review
 
 `rtb upstream` fetches `upstream` and writes `data/rtb/upstream/upstream-YYYY-MM-DD.md`: incoming and local commits, affected areas and predicted conflicts. It never merges. `rtb status` reads the latest report without fetching. `rtb install-upstream-check -WhatIf` previews the separate Saturday 09:00 server-time task; install or remove it with `rtb install-upstream-check` / `rtb uninstall-upstream-check` in an elevated shell. Failures are recorded in `data/rtb/upstream/errors.log`.

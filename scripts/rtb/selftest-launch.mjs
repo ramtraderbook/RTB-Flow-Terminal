@@ -76,7 +76,7 @@ try {
     const logsDir = path.join(logsRoot, 'data', 'logs');
     fs.mkdirSync(logsScripts, { recursive: true });
     fs.mkdirSync(logsDir, { recursive: true });
-    for (const name of ['rtb.ps1', 'RtbLib.ps1', 'Upstream.ps1', 'launch.mjs', 'host-server.ps1']) fs.copyFileSync(path.join(here, name), path.join(logsScripts, name));
+    for (const name of ['rtb.ps1', 'RtbLib.ps1', 'Upstream.ps1', 'Backup.ps1', 'launch.mjs', 'host-server.ps1']) fs.copyFileSync(path.join(here, name), path.join(logsScripts, name));
     const stamp = date => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
     const dateFile = path.join(tempRoot, 'test-log-date');
     fs.writeFileSync(dateFile, '2026-03-15');
@@ -149,7 +149,7 @@ try {
     const missingRoot = path.join(tempRoot, 'missing-repo');
     const missingScripts = path.join(missingRoot, 'scripts', 'rtb');
     fs.mkdirSync(missingScripts, { recursive: true });
-    for (const name of ['rtb.ps1', 'RtbLib.ps1', 'Upstream.ps1']) fs.copyFileSync(path.join(here, name), path.join(missingScripts, name));
+    for (const name of ['rtb.ps1', 'RtbLib.ps1', 'Upstream.ps1', 'Backup.ps1']) fs.copyFileSync(path.join(here, name), path.join(missingScripts, name));
     const syntheticConfig = path.join(tempRoot, 'synthetic-config.txt');
     fs.writeFileSync(syntheticConfig, 'BAD LINE WITHOUT EQUALS\n');
     function preflightProbe(name, nodePath, configPath) {
@@ -166,7 +166,7 @@ try {
     check(noNode.result.status === 1 && noNode.log.includes('Node.js executable not found'), 'missing Node preflight is logged');
     const noBuild = preflightProbe('build', process.execPath, path.join(tempRoot, 'absent-config'));
     check(noBuild.result.status === 1 && noBuild.log.includes('Build output missing'), 'missing build preflight is logged');
-    const lockHash = createHash('sha256').update(tempRoot.toLowerCase()).digest('hex').slice(0, 16);
+    const lockHash = createHash('sha256').update(fs.realpathSync.native(tempRoot).toLowerCase()).digest('hex').slice(0, 16);
     const lockServer = net.createServer(socket => socket.destroy());
     await new Promise((resolve, reject) => lockServer.once('error', reject).listen(`\\\\.\\pipe\\rtb-flow-terminal-${lockHash}`, resolve));
     try {

@@ -1,0 +1,129 @@
+# Daily backup operations; the recorder is never stopped by a backup.
+function Get-RtbBackupRoot {
+    if (-not [string]::IsNullOrWhiteSpace($env:RTB_BACKUP_DIR)) { return [IO.Path]::GetFullPath($env:RTB_BACKUP_DIR) }
+    return (Join-Path $script:RtbRepoRoot 'data/backups')
+}
+function Get-RtbBackupDataDir {
+    if (-not [string]::IsNullOrWhiteSpace($env:RTB_DATA_DIR)) { return [IO.Path]::GetFullPath($env:RTB_DATA_DIR) }
+    $config = Get-RtbConfigOrExit
+    $history = if ($config.Contains('HISTORY_DB')) { [string]$config['HISTORY_DB'] } else { [string]$env:HISTORY_DB }
+    if ([string]::IsNullOrWhiteSpace($history) -or $history.Trim() -eq ':memory:') { return (Join-Path $script:RtbRepoRoot 'data/runtime') }
+    $history = $history.Trim()
+    if (-not [IO.Path]::IsPathRooted($history)) { $history = Join-Path $script:RtbRepoRoot $history }
+    return [IO.Path]::GetDirectoryName([IO.Path]::GetFullPath($history))
+}
+function Get-RtbBackups {
+    $daily = Join-Path (Get-RtbBackupRoot) 'daily'
+    if (-not (Test-Path -LiteralPath $daily -PathType Container)) { return }
+    $node = Get-Command node -ErrorAction Stop
+    $json = & $node.Source --no-warnings (Join-Path $PSScriptRoot 'snapshot-verify.mjs') list $daily
+    if ($LASTEXITCODE -ne 0) { throw 'backup list verification failed' }
+    return ($json | ConvertFrom-Json)
+}
+function Show-RtbBackups {
+    $list = @(Get-RtbBackups)
+    if ($list.Count -eq 0) { Write-Host 'Backups: none'; return 0 }
+    foreach ($item in $list) {
+        if ($item.Valid) { Write-Host ($item.Name + ' (' + (Format-RtbBytes -Bytes $item.Bytes) + ', verified)') }
+        else { Write-Host ($item.Name + ' (invalid)') }
+    }
+    return 0
+}
+function Show-RtbBackupStatus {
+    $latest = @(Get-RtbBackups) | Where-Object { $_.Valid } | Select-Object -First 1
+    if ($null -eq $latest) { Write-Host 'Last backup: none'; return }
+    $line = 'Last backup: ' + $latest.Name + ' (' + (Format-RtbBytes -Bytes $latest.Bytes) + ', verified)'
+    Write-Host $line
+    try {
+        $date = [datetime]::ParseExact($latest.Name, 'yyyy-MM-dd_HHmm', [Globalization.CultureInfo]::InvariantCulture)
+        if (((Get-Date) - $date).TotalHours -gt 36) { Write-RtbInfo 'Warning: last backup is older than 36 hours.' 'Yellow' }
+    } catch { Write-RtbInfo 'Warning: last backup date is invalid.' 'Yellow' }
+}
+function Invoke-RtbBackup {
+    $config = Get-RtbConfigOrExit
+    Apply-RtbConfigToProcess -Config $config
+    $node = $NodePath
+    if ([string]::IsNullOrWhiteSpace($node)) { $cmd = Get-Command node -ErrorAction SilentlyContinue; if ($null -ne $cmd) { $node = $cmd.Source } }
+    if ([string]::IsNullOrWhiteSpace($node) -or -not (Test-Path -LiteralPath $node -PathType Leaf)) { Write-RtbInfo 'Node.js executable not found.' 'Red'; return 1 }
+    & $node (Join-Path $PSScriptRoot 'backup.mjs')
+    return [int]$LASTEXITCODE
+}
+function Test-RtbBackupFiles {
+    param($Item)
+    $node = Get-Command node -ErrorAction Stop
+    & $node.Source --no-warnings (Join-Path $PSScriptRoot 'snapshot-verify.mjs') verify $Item.Path 2>$null | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw 'backup invalid or not verified' }
+}
+function Restore-RtbBackup {
+    param([string]$Name, [switch]$Confirmed, [switch]$WithoutServer)
+    try {
+        $list = @(Get-RtbBackups | Where-Object { $_.Valid })
+        $item = if ($Name -eq 'latest') { $list | Select-Object -First 1 } else { $list | Where-Object { $_.Name -ceq $Name } | Select-Object -First 1 }
+        if ($null -eq $item) { throw 'backup missing or not verified' }
+        Test-RtbBackupFiles $item
+        $data = Get-RtbBackupDataDir
+        $root = Get-RtbBackupRoot
+        if ($WithoutServer) {
+            $temp = [IO.Path]::GetFullPath([IO.Path]::GetTempPath()).TrimEnd('\') + '\'
+            if (-not $data.StartsWith($temp, [StringComparison]::OrdinalIgnoreCase) -or -not $root.StartsWith($temp, [StringComparison]::OrdinalIgnoreCase)) { throw '-NoServer requires temporary data and backup directories' }
+        }
+        if (-not $Confirmed) {
+            try { $answer = Read-Host ("Confirm restore by typing $($item.Name)") } catch { throw 'confirmation required' }
+            if ($answer -cne $item.Name) { throw 'confirmation did not match' }
+        }
+        if (-not $WithoutServer) {
+            if ((Stop-RtbServer) -ne 0) { throw 'managed graceful stop failed; restore aborted' }
+        }
+        $node = Get-Command node -ErrorAction Stop
+        $oldData = $env:RTB_DATA_DIR
+        $oldRoot = $env:RTB_BACKUP_DIR
+        try {
+            $env:RTB_DATA_DIR = $data
+            $env:RTB_BACKUP_DIR = $root
+            $previousPreference = $ErrorActionPreference
+            $ErrorActionPreference = 'Continue'
+            try {
+                & $node.Source (Join-Path $PSScriptRoot 'restore.mjs') $item.Name 2>&1 | ForEach-Object { Write-Host $_ }
+                $code = $LASTEXITCODE
+            } finally { $ErrorActionPreference = $previousPreference }
+        } finally {
+            [Environment]::SetEnvironmentVariable('RTB_DATA_DIR', $oldData, 'Process')
+            [Environment]::SetEnvironmentVariable('RTB_BACKUP_DIR', $oldRoot, 'Process')
+        }
+        if ($code -ne 0) { throw 'restore file phase failed; server not started' }
+        if (-not $WithoutServer) {
+            if ((Start-RtbServer) -ne 0) { throw 'restore copied data, but server start failed' }
+            Show-RtbStatus
+        }
+        return 0
+    } catch { Write-RtbInfo ('Restore failed: ' + $_.Exception.Message) 'Red'; return 1 }
+}
+function Install-RtbBackupTask {
+    param([switch]$DryRun)
+    try {
+        $user = [Security.Principal.WindowsIdentity]::GetCurrent().Name
+        $node = [IO.Path]::GetFullPath((Get-Command node -ErrorAction Stop).Source)
+        $args = '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + $script:RtbScript + '" backup -NodePath "' + $node + '"'
+        $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument $args -WorkingDirectory $script:RtbRepoRoot
+        $trigger = New-ScheduledTaskTrigger -Daily -At '03:30'
+        $principal = New-ScheduledTaskPrincipal -UserId $user -LogonType S4U -RunLevel Highest
+        $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit (New-TimeSpan -Hours 1) -MultipleInstances IgnoreNew -StartWhenAvailable
+        $settings.Priority = 4
+        $task = New-ScheduledTask -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Description 'Daily verified online SQLite backup.'
+        Write-Host "Task name: RTB Daily Backup`nAction: powershell.exe $args`nTrigger: daily 03:30 server time`nPrincipal: $user, S4U, Highest`nSettings: priority 4, execution limit 1 hour, no restart, IgnoreNew, StartWhenAvailable"
+        if ($DryRun) { Write-Host '-WhatIf: task was NOT registered.'; return 0 }
+        if (-not (Test-RtbElevated)) { throw 'requires an elevated (Administrator) PowerShell' }
+        Register-ScheduledTask -TaskName 'RTB Daily Backup' -InputObject $task -Force -ErrorAction Stop | Out-Null
+        Write-Host 'Installed RTB Daily Backup.'; return 0
+    } catch { Write-RtbInfo ('Cannot install backup task: ' + $_.Exception.Message) 'Red'; return 1 }
+}
+function Uninstall-RtbBackupTask {
+    param([switch]$DryRun)
+    if ($DryRun) { Write-Host 'Would remove RTB Daily Backup; -WhatIf: task was NOT removed.'; return 0 }
+    if (-not (Test-RtbElevated)) { Write-RtbInfo 'Requires an elevated (Administrator) PowerShell.' 'Red'; return 1 }
+    try {
+        $task = Get-ScheduledTask -TaskName 'RTB Daily Backup' -ErrorAction SilentlyContinue
+        if ($null -ne $task) { Unregister-ScheduledTask -TaskName 'RTB Daily Backup' -Confirm:$false -ErrorAction Stop }
+        Write-Host 'RTB Daily Backup removed or not installed.'; return 0
+    } catch { Write-RtbInfo ('Cannot remove backup task: ' + $_.Exception.Message) 'Red'; return 1 }
+}

@@ -1,6 +1,8 @@
 param(
     [Parameter(Position = 0)]
     [string]$Command = 'help',
+    [switch]$Yes,
+    [switch]$NoServer,
     [switch]$Visible,
     [switch]$Follow,
     [switch]$Fetch,
@@ -10,23 +12,27 @@ param(
     [int]$Lines = 100
 )
 dynamicparam {
-    if ($Command -eq 'run') {
+    if ($Command -eq 'run' -or $Command -eq 'backup' -or $Command -eq 'restore') {
         $parameters = New-Object System.Management.Automation.RuntimeDefinedParameterDictionary
         $attributes = New-Object 'System.Collections.ObjectModel.Collection[System.Attribute]'
-        $attributes.Add((New-Object System.Management.Automation.ParameterAttribute))
-        $parameter = New-Object System.Management.Automation.RuntimeDefinedParameter('NodePath', [string], $attributes)
-        $parameters.Add('NodePath', $parameter)
+        $attribute = New-Object System.Management.Automation.ParameterAttribute
+        if ($Command -eq 'restore') { $attribute.Position = 1; $parameterName = 'BackupName' } else { $parameterName = 'NodePath' }
+        $attributes.Add($attribute)
+        $parameter = New-Object System.Management.Automation.RuntimeDefinedParameter($parameterName, [string], $attributes)
+        $parameters.Add($parameterName, $parameter)
         return $parameters
     }
 }
 
 begin {
 $NodePath = if ($PSBoundParameters.ContainsKey('NodePath')) { [string]$PSBoundParameters['NodePath'] } else { '' }
+$BackupName = if ($PSBoundParameters.ContainsKey('BackupName')) { [string]$PSBoundParameters['BackupName'] } else { '' }
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 
 . (Join-Path $PSScriptRoot 'RtbLib.ps1')
 . (Join-Path $PSScriptRoot 'Upstream.ps1')
+. (Join-Path $PSScriptRoot 'Backup.ps1')
 
 $script:RtbRepoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $script:RtbScript = Join-Path $PSScriptRoot 'rtb.ps1'
@@ -81,6 +87,10 @@ Commands:
   rtb upstream             Fetch upstream and write a review report; never merge.
   rtb install-upstream-check [-WhatIf]  Install the weekly report task (Administrator).
   rtb uninstall-upstream-check [-WhatIf]  Remove the weekly report task.
+  rtb backup               Create a verified online daily backup now.
+  rtb backups              List daily backups.
+  rtb restore <name|latest> [-Yes]  Stop, preserve current files and restore a backup.
+  rtb install-backup [-WhatIf] / uninstall-backup [-WhatIf]  Manage daily backup task.
   rtb help                 Show this help.
 
 Before rebooting or updating, run .\rtb stop. Windows shutdown, Task Scheduler End
@@ -507,6 +517,7 @@ function Show-RtbStatus {
 
     Write-Host ("Git: " + (Get-GitSummary -DoFetch:$DoFetch))
     Write-Host (Get-RtbUpstreamStatus -ReportDir (Join-Path $script:RtbRepoRoot 'data/rtb/upstream'))
+    Show-RtbBackupStatus
     exit 0
 }
 
@@ -1085,6 +1096,11 @@ function Uninstall-RtbUpstreamTask {
 
 $cmd = if ([string]::IsNullOrWhiteSpace($Command)) { 'help' } else { $Command.Trim().ToLowerInvariant() }
 switch ($cmd) {
+    'backup' { exit (Invoke-RtbBackup) }
+    'backups' { exit (Show-RtbBackups) }
+    'restore' { exit (Restore-RtbBackup -Name $BackupName -Confirmed:$Yes -WithoutServer:$NoServer) }
+    'install-backup' { exit (Install-RtbBackupTask -DryRun:$WhatIf) }
+    'uninstall-backup' { exit (Uninstall-RtbBackupTask -DryRun:$WhatIf) }
     'upstream' {
         $repo = $script:RtbRepoRoot
         if (-not [string]::IsNullOrWhiteSpace($env:RTB_UPSTREAM_TEST_ROOT)) { $repo = [IO.Path]::GetFullPath($env:RTB_UPSTREAM_TEST_ROOT) }

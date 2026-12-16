@@ -80,26 +80,51 @@ function quoteWindowsArg(value) {
   return '"' + text.replace(/(\\*)"/g, '$1$1\\"').replace(/(\\+)$/, '$1$1') + '"';
 }
 
+export function resolveDataDir(cwd, history) {
+  // Match main.mts: HISTORY_DB is resolved relative to the server's cwd.
+  const configured = history || path.join(cwd, 'data', 'runtime', 'history.sqlite');
+  const normalized = String(configured).trim();
+  return normalized && normalized !== ':memory:'
+    ? path.dirname(path.resolve(cwd, normalized))
+    : path.join(cwd, 'data', 'runtime');
+}
+
+export function instancePipeName(dataDir) {
+  // Resolve the nearest existing ancestor too: the data directory may not
+  // exist until after the first launcher has already acquired its lock.
+  let ancestor = path.resolve(dataDir);
+  const suffix = [];
+  while (!fs.existsSync(ancestor)) {
+    const parent = path.dirname(ancestor);
+    if (parent === ancestor) break;
+    suffix.unshift(path.basename(ancestor));
+    ancestor = parent;
+  }
+  const canonical = path.join(fs.realpathSync.native(ancestor), ...suffix);
+  const hash = createHash('sha256').update(canonical.toLowerCase()).digest('hex').slice(0, 16);
+  return `\\\\.\\pipe\\rtb-flow-terminal-${hash}`;
+}
+
+export async function acquireInstanceLock(dataDir) {
+  const lock = net.createServer(socket => socket.destroy());
+  await new Promise((resolve, reject) => {
+    lock.once('error', reject);
+    lock.listen(instancePipeName(dataDir), () => {
+      lock.removeListener('error', reject);
+      resolve();
+    });
+  });
+  return lock;
+}
+
 export async function runLauncher(options = {}) {
   const repoRoot = options.repoRoot ?? defaultRepoRoot;
   const cwd = path.resolve(options.cwd ?? repoRoot);
   const history = options.env?.HISTORY_DB ?? process.env.HISTORY_DB;
-  // Match main.mts: HISTORY_DB is resolved relative to the server's cwd.
-  const configured = history || path.join(cwd, 'data', 'runtime', 'history.sqlite');
-  const normalized = String(configured).trim();
-  const dataDir = normalized && normalized !== ':memory:'
-    ? path.dirname(path.resolve(cwd, normalized))
-    : path.join(cwd, 'data', 'runtime');
-  const hash = createHash('sha256').update(dataDir.toLowerCase()).digest('hex').slice(0, 16);
-  const lock = net.createServer(socket => socket.destroy());
+  const dataDir = resolveDataDir(cwd, history);
+  let lock;
   try {
-    await new Promise((resolve, reject) => {
-      lock.once('error', reject);
-      lock.listen(`\\\\.\\pipe\\rtb-flow-terminal-${hash}`, () => {
-        lock.removeListener('error', reject);
-        resolve();
-      });
-    });
+    lock = await acquireInstanceLock(dataDir);
   } catch (error) {
     if (error.code !== 'EADDRINUSE') throw error;
     console.error(`RTB Flow Terminal is already running for ${dataDir}`);
