@@ -62,8 +62,12 @@ export function encodeOrderDay(day: OrderflowDay): Buffer {
   return gzipSync(Buffer.from(JSON.stringify(day)), { level: 4 });
 }
 
-export function decodeOrderDay(bytes: Uint8Array): OrderflowDay {
-  const value: unknown = JSON.parse(gunzipSync(bytes, { maxOutputLength: 512 << 20 }).toString('utf8'));
+export function parseOrderDay(bytes: Buffer): OrderflowDay {
+  const value: unknown = JSON.parse(bytes.toString('utf8'));
   check(value);
   return value;
+}
+
+export function decodeOrderDay(bytes: Uint8Array): OrderflowDay {
+  return parseOrderDay(gunzipSync(bytes, { maxOutputLength: 512 << 20 }));
 }

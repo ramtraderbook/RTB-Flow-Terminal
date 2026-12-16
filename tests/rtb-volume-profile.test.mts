@@ -1,6 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { AddressInfo } from 'node:net';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { emptyOrderDay } from '../src/rtb/orderflow/day.mts';
+import { publishOrderflow, writeOrderDay } from '../src/rtb/orderflow/publish.mts';
 import { QuotaLedger } from '../src/core/quota.mts';
 import { HistoryStore } from '../src/server/history.mts';
 import { createLocalServer } from '../src/server/http.mts';
@@ -18,9 +23,9 @@ const small: Fill[] = [
   [PERP, 2, 120, 'sell', 30], [SPOT, 1, 119, 'sell', 20], [SPOT, 2, 120, 'buy', 15],
 ];
 
-async function withFootprint(fills: Fill[], run: (rpc: Rpc) => Promise<void>): Promise<void> {
+async function withFootprint(fills: Fill[], run: (rpc: Rpc) => Promise<void>, orderflow?: string): Promise<void> {
   const app = createLocalServer({ history: new HistoryStore({ filePath: ':memory:' }), quota: new QuotaLedger({ filePath: ':memory:' }), persistFixture: false });
-  const v2 = installV2(app, { dataDir: '', persist: false, mcp: true });
+  const v2 = installV2(app, { dataDir: '', persist: false, mcp: true, rtbArchives: { orderflow } });
   try {
     assert.equal(v2.footprint.ingest(fills.map(([instrumentId, minute, price, side, notionalUsd], tradeId) => ({
       instrumentId, tradeId, price, side, notionalUsd, sourceTimestamp: from + minute * MIN + 1,
@@ -52,6 +57,27 @@ async function call(rpc: Rpc, args: Record<string, unknown>, error?: string) {
   return JSON.parse(text) as Record<string, unknown>;
 }
 
+test('profile spans a historical import and a live overlap without multiplying volume', async t => {
+  const root = mkdtempSync(join(tmpdir(), 'rtb-profile-archive-'));
+  t.after(() => rmSync(root, { force: true, recursive: true }));
+  const D = 1440 * MIN, recent = Math.floor(from / D) * D - 2 * D, old = recent - 8 * D;
+  const a = emptyOrderDay(old, 'CryptoHFTData'), b = emptyOrderDay(recent);
+  a.footprint.push({ inst: PERP, t: old, step: 100, bins: [[1, 150, 25]], stats: null });
+  b.footprint.push({ inst: PERP, t: recent + MIN, step: 10, bins: [[10, 9_000, 0]], stats: null });
+  writeOrderDay(root, a); writeOrderDay(root, b); publishOrderflow(root);
+  await withFootprint([[PERP, (recent + MIN - from) / MIN, 100, 'buy', 25]], async rpc => {
+    const ancient = await call(rpc, { from: old, to: old + 2 * MIN });
+    assert.deepEqual(ancient.totals, { buy: 150, sell: 25, delta: 125 });
+    const mixed = await call(rpc, { from: old, to: recent + 2 * MIN });
+    assert.deepEqual(mixed.totals, { buy: 175, sell: 25, delta: 150 });
+    const parts = mixed.sources as { source: string | null; markets: string[]; gaps: unknown[] }[];
+    assert.ok(parts.some(p => p.source === 'rtb archive: imported CryptoHFTData' && p.markets.join() === PERP));
+    assert.ok(parts.some(p => p.source === 'live recorder' && p.markets.join() === PERP));
+    assert.ok(parts.some(p => p.gaps.length > 0));
+    await call(rpc, { from: old - 100 * D, to: old }, 'the window must not exceed 90 days');
+  }, root);
+});
+
 const gaps = (runs: [number, number][]) => runs.map(([a, b]) => [utc(from + a * MIN), utc(from + b * MIN)]);
 
 test('the local recorder lists the closed-world read-only profile tool', () => withFootprint([], async rpc => {
@@ -70,6 +96,7 @@ test('one venue: USD delta by price, POC, adjacent value area and actual footpri
     rows: [[125, 0, 30, 30, -30], [115, 40, 10, 50, 30], [105, 0, 20, 20, -20]],
     poc: 115, vah: 130, val: 110, totals: { buy: 40, sell: 60, delta: -20 },
     coverage: { requestedMinutes: 4, queriedMinutes: 4, recordedMinutes: 2, completeMinutes: 2, gaps: gaps([[1, 2], [3, 4]]), omittedGaps: 0, byInstrument: [[PERP, 2]] },
+    sources: [{ source: 'live recorder', metric: 'footprint', from: utc(from), to: utc(to), markets: [PERP], resolution: { minutes: 1, priceStepUsd: 0.0005 }, gaps: gaps([[1, 2], [3, 4]]), omittedGaps: 0 }],
   });
 }));
 

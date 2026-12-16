@@ -58,7 +58,10 @@ export function encodeDay(day: number, rows: readonly HistoryColumn[]): Buffer {
 }
 
 export function decodeDay(gzip: Uint8Array): { day: number; rows: HistoryColumn[] } {
-  const bytes = gunzipSync(gzip, { maxOutputLength: MAX_DAILY_BYTES });
+  return parseDepthDay(gunzipSync(gzip, { maxOutputLength: MAX_DAILY_BYTES }));
+}
+
+export function parseDepthDay(bytes: Buffer): { day: number; rows: HistoryColumn[] } {
   if (bytes.length < HEADER || bytes.toString('ascii', 0, 4) !== MAGIC) throw new Error('Not an RTD1 archive day');
   const day = Number(bytes.readBigInt64LE(4));
   checkDay(day);

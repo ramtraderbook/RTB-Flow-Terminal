@@ -7,7 +7,11 @@ import { COLUMN_MS as MINUTE, SAMPLE_MS, type Column, type DepthRecorder } from 
 import { ANSWER_CHARS, AskError, choice, count, fit, minuteTime, pct, refusal, sig, usd, type Args } from '../../server/v2/mcp-ask.mts';
 import type { McpTool, McpToolResult } from '../../server/v2/mcp.mts';
 import { TURN_MS, letGo, slicesOf } from '../../server/v2/paced-read.mts';
-import { instrumentsOf, timeSchema, windowOf, type RtbClock, type RtbWindow } from './mcp-inputs.mts';
+import { instrumentsOf, liveEdge, timeSchema, windowOf, type RtbClock, type RtbWindow } from './mcp-inputs.mts';
+
+import { LIVE } from './archive-reader.mts';
+import { addSource, MinuteMarks, sourcePart, type SourcePart } from './archive-sources.mts';
+import { depthArchiveReader, type DepthObservation } from './depth-archive-reader.mts';
 
 const MAX_WALLS = 50, MAX_GAPS = 32, DEFAULT_FLOOR = 250_000, MEDIAN_MULTIPLE = 4;
 const SIDES = ['bid', 'ask'] as const;
@@ -22,16 +26,17 @@ export interface WallData extends RtbClock {
 
 interface Cell { total: number; parts: Map<string, number> }
 interface Observation {
-  id: string; step: number; column: Column;
+  id: string; step: number; column: Column; source: string; minutes: number;
   bidFar: number; askFar: number; bestBid: number; bestAsk: number;
 }
 interface Frame { mid: number; books: Observation[]; cells: Record<Side, Map<number, Cell>> }
 interface Wall {
   bin: number; side: Side; first: number; last: number; firstDistance: number; lastDistance: number;
   peak: number; sum: number; venues: Set<string>; seen: Cell; dense: boolean;
+  step: number; archived: boolean; minutes: number; windows: number;
 }
 interface Contributor { id: string; shrank: boolean; priceAway: boolean }
-type Ending = 'depth_gap' | 'last_queried_minute' | 'insufficient_depth_samples' | 'outside_observed_book' | 'not_a_clear_drop' | Contributor[];
+type Ending = 'source_boundary' | 'depth_gap' | 'last_queried_minute' | 'insufficient_depth_samples' | 'outside_observed_book' | 'not_a_clear_drop' | Contributor[];
 interface Candidate { wall: Wall; ending: Ending }
 
 const med = (ordered: number[]): number => {
@@ -41,7 +46,7 @@ const med = (ordered: number[]): number => {
 const midpoint = (bin: number, step: number): number => (bin + 0.5) * step;
 const distance = (price: number, mid: number): number => Math.abs(price - mid) * 100 / mid;
 
-function observe(id: string, c: Column, step: number): Observation | null {
+function observe(id: string, c: Column, step: number, source: string, minutes: number): Observation | null {
   let bidFar = Infinity, askFar = -Infinity, bestBid = -Infinity, bestAsk = Infinity;
   for (let i = 0; i < c.bins.length; i++) {
     const bin = c.bins[i]!;
@@ -49,7 +54,7 @@ function observe(id: string, c: Column, step: number): Observation | null {
     if (c.ask[i]! > 0) { askFar = Math.max(askFar, bin); bestAsk = Math.min(bestAsk, bin); }
   }
   return Number.isFinite(bestBid) && Number.isFinite(bestAsk) && step > 0
-    ? { id, column: c, step, bidFar: bidFar * step, askFar: (askFar + 1) * step, bestBid: midpoint(bestBid, step), bestAsk: midpoint(bestAsk, step) }
+    ? { id, column: c, step, source, minutes, bidFar: bidFar * step, askFar: (askFar + 1) * step, bestBid: midpoint(bestBid, step), bestAsk: midpoint(bestAsk, step) }
     : null;
 }
 
@@ -98,7 +103,10 @@ const byPeak = (a: Candidate, b: Candidate) => b.wall.peak - a.wall.peak || a.wa
 /** Scan one on-disk read slice at a time; retain only live episodes and the best ended ones. */
 async function scan(data: WallData, ids: string[], win: ReturnType<typeof windowOf>, sides: readonly Side[], within: number, min: number | undefined, limit: number) {
   const { from, to } = win;
-  const steps = ids.map(id => data.depth.steps.get(id) ?? 0), step = Math.max(0, ...steps);
+  const steps = ids.map(id => data.depth.steps.get(id) ?? 0);
+  let step = Math.max(0, ...steps);
+  const root = data.rtbArchives?.heatmap, archive = root ? depthArchiveReader(root) : undefined, selected = new Set(ids);
+  const sources: SourcePart[] = [], edge = liveEdge(data);
   const counts = ids.map(() => 0), gaps: [string, string][] = [];
   let recordedMinutes = 0, completeMinutes = 0, usableMinutes = 0, fullySampledMinutes = 0, omittedGaps = 0, gapFrom = -1, found = 0;
   const kept: Candidate[] = [], active = { bid: new Map<number, Wall>(), ask: new Map<number, Wall>() };
@@ -116,20 +124,39 @@ async function scan(data: WallData, ids: string[], win: ReturnType<typeof window
   };
   let turn = performance.now(), previous: Observation[] = [];
   for (const [a, b] of slicesOf(from, to, 60 * MINUTE)) {
-    const columns: Map<number, Column>[] = [];
-    for (const id of ids) {
+    const columns = new Map<string, Map<number, DepthObservation>>();
+    let hasLive = false;
+    for (const [i, id] of ids.entries()) {
       if (performance.now() - turn >= TURN_MS) { await letGo(); turn = performance.now(); }
-      columns.push(new Map(data.depth.query(id, a, b).map(c => [c.t, c])));
+      const rows = new Map<number, DepthObservation>();
+      for (const column of data.depth.query(id, a, b)) if (column.n > 0) {
+        rows.set(column.t, { inst: id, column, step: steps[i]!, source: LIVE, minutes: 1, storedAs: 'minute averages' });
+        hasLive = true;
+      }
+      columns.set(id, rows);
     }
+    for (const row of await archive?.read(selected, a, b) ?? []) {
+      if (row.minutes > 1 && (hasLive || row.column.t + row.minutes * MINUTE > edge)) continue;
+      const rows = columns.get(row.inst)!;
+      if (!rows.has(row.column.t)) rows.set(row.column.t, row);
+    }
+    const bands = new Map<string, { row: DepthObservation; marks: MinuteMarks }>();
+    for (const rows of columns.values()) for (const row of rows.values()) {
+      const key = `${row.source}|${row.minutes}|${row.step}`, band = bands.get(key) ?? { row, marks: new MinuteMarks(a, b) };
+      band.marks.mark(row.inst, row.column.t); bands.set(key, band);
+    }
+    if (!bands.size) addSource(sources, sourcePart(null, 'depth', ids, a, b, () => false));
+    for (const { row, marks } of bands.values()) addSource(sources, sourcePart(row.source, 'depth', ids, a, b, marks.has,
+      { minutes: row.minutes, priceStepUsd: row.step || undefined, storedAs: row.storedAs }));
     for (let t = a; t < b; t += MINUTE) {
       if (performance.now() - turn >= TURN_MS) { await letGo(); turn = performance.now(); }
       const books: Observation[] = [];
       let present = 0;
       for (let i = 0; i < ids.length; i++) {
-        const c = columns[i]!.get(t);
-        if (!c?.n) continue;
+        const row = columns.get(ids[i]!)?.get(t);
+        if (!row?.column.n) continue;
         counts[i]!++; present++;
-        const book = observe(ids[i]!, c, steps[i]!);
+        const book = observe(ids[i]!, row.column, row.step, row.source, row.minutes);
         if (book) books.push(book);
       }
       if (present) recordedMinutes++;
@@ -137,12 +164,18 @@ async function scan(data: WallData, ids: string[], win: ReturnType<typeof window
       const complete = books.length > 0 && books.length === ids.length;
       if (complete) closeGap(t); else if (gapFrom < 0) gapFrom = t;
       // A market dropping out or returning must not look like a fall or rise in its bucket. A stable subset can still show observed walls.
-      if (books.length !== previous.length || books.some((book, i) => book.id !== previous[i]?.id)) {
-        for (const side of sides) { for (const wall of active[side].values()) end(wall, 'depth_gap'); active[side].clear(); }
+      const cohortChanged = books.length !== previous.length || books.some((book, i) => book.id !== previous[i]?.id);
+      const nativeStep = Math.max(step, ...books.map(b => b.step));
+      const sourceChanged = nativeStep !== step || books.some((b, i) => previous[i] && (b.source !== previous[i]!.source || b.minutes !== previous[i]!.minutes));
+      if (cohortChanged || sourceChanged) {
+        for (const side of sides) { for (const wall of active[side].values()) end(wall, sourceChanged ? 'source_boundary' : 'depth_gap'); active[side].clear(); }
       }
+      step = nativeStep;
       if (!books.length) { previous = []; continue; }
+      const duration = Math.min(...books.map(b => b.minutes));
+      const historical = books.some(b => b.source !== LIVE);
       usableMinutes++;
-      const frame = frameOf(books, step, within, sides), sampledFully = complete && dense(frame);
+      const frame = frameOf(books, step, within, sides), sampledFully = complete && duration === 1 && dense(frame);
       if (sampledFully) fullySampledMinutes++;
       for (const side of sides) {
         const cells = frame.cells[side], ongoing = active[side];
@@ -155,23 +188,26 @@ async function scan(data: WallData, ids: string[], win: ReturnType<typeof window
         for (const [bin, cell] of cells) {
           if (cell.total < threshold) continue;
           const d = distance(midpoint(bin, step), frame.mid);
-          const wall = ongoing.get(bin) ?? { bin, side, first: t, last: t, firstDistance: d, lastDistance: d, peak: 0, sum: 0, venues: new Set<string>(), seen: cell, dense: sampledFully };
-          wall.last = t; wall.lastDistance = d; wall.peak = Math.max(wall.peak, cell.total); wall.sum += cell.total; wall.seen = cell; wall.dense = sampledFully;
+          const wall = ongoing.get(bin) ?? { bin, side, first: t, last: t, firstDistance: d, lastDistance: d, peak: 0, sum: 0, venues: new Set<string>(), seen: cell, dense: sampledFully, step, archived: historical, minutes: duration, windows: 0 };
+          wall.last = t; wall.lastDistance = d; wall.peak = Math.max(wall.peak, cell.total); wall.sum += cell.total;
+          wall.seen = cell; wall.dense = sampledFully; wall.windows++; wall.archived ||= historical;
           for (const id of cell.parts.keys()) wall.venues.add(familyKey(venueOfInstrument(id)));
           ongoing.set(bin, wall);
         }
       }
       previous = books;
+      t += (duration - 1) * MINUTE;
     }
   }
   closeGap(to);
   // A last qualifying minute proves presence in that minute, not that the order was there at the exact end timestamp.
   for (const side of sides) for (const wall of active[side].values()) end(wall, previous.length === ids.length ? 'last_queried_minute' : 'depth_gap');
-  return { kept, step, found, coverage: { requestedMinutes: win.requestedMinutes, queriedMinutes: (to - from) / MINUTE,
+  return { kept, step, found, sources, coverage: { requestedMinutes: win.requestedMinutes, queriedMinutes: (to - from) / MINUTE,
     recordedMinutes, completeMinutes, usableMinutes, fullySampledMinutes, gaps, omittedGaps, byInstrument: ids.map((id, i): [string, number] => [id, counts[i]!]) } };
 }
 
 async function classify(data: WallData, { wall, ending }: Candidate, step: number) {
+  if (wall.archived) return { outcome: 'unclear', evidence: 'archived_depth_only' };
   if (!Array.isArray(ending)) return { outcome: ending === 'last_queried_minute' ? 'still_resting' : 'unclear', evidence: ending };
   const from = wall.last, to = from + 2 * MINUTE;
   const lo = wall.bin * step, hi = lo + step;
@@ -203,26 +239,32 @@ async function classify(data: WallData, { wall, ending }: Candidate, step: numbe
 }
 
 export async function readBookWalls(data: WallData, ids: string[], win: RtbWindow, limit: number, side: Side | 'both' = 'both', within = 3, min?: number) {
-  const { kept, coverage, step, found } = await scan(data, ids, win, side === 'both' ? SIDES : [side], within, min, limit);
+  const { kept, coverage, step, found, sources: parts } = await scan(data, ids, win, side === 'both' ? SIDES : [side], within, min, limit);
+  const sources = parts.slice(0, 16);
+  let omittedSources = parts.length - sources.length;
   const walls = [];
   for (const c of kept) {
-    const w = c.wall, lifetimeMinutes = (w.last - w.first) / MINUTE + 1;
-    walls.push({ price: sig(midpoint(w.bin, step), 12), side: w.side, peakUsd: usd(w.peak), averageUsd: usd(w.sum / lifetimeMinutes),
+    const w = c.wall, lifetimeMinutes = (w.last - w.first) / MINUTE + w.minutes;
+    walls.push({ price: sig(midpoint(w.bin, w.step), 12), side: w.side, peakUsd: usd(w.peak), averageUsd: usd(w.sum / w.windows),
+      ...(w.archived || step !== w.step ? { resolutionMinutes: w.minutes, step: w.step } : {}),
       firstSeen: minuteTime(w.first), lastSeen: minuteTime(w.last), lifetimeMinutes, venues: [...w.venues].sort(),
-      firstDistancePct: pct(w.firstDistance), lastDistancePct: pct(w.lastDistance), ...await classify(data, c, step) });
+      firstDistancePct: pct(w.firstDistance), lastDistancePct: pct(w.lastDistance), ...await classify(data, c, w.step) });
   }
   for (;;) {
     const answer = { coin: data.coin, instruments: ids, from: minuteTime(win.from), to: minuteTime(win.to), clipped: win.clipped,
-      side, step: step || null, withinPct: within, minUsd: min ?? null, omittedWalls: found - walls.length, walls, coverage };
+      side, step: step || null, withinPct: within, minUsd: min ?? null, omittedWalls: found - walls.length, walls, coverage, sources, ...(omittedSources ? { omittedSources } : {}) };
     if (fit(answer).text.length <= ANSWER_CHARS) return answer;
     if (walls.length > 1) walls.pop();
     else if (coverage.gaps.length) { coverage.gaps.pop(); coverage.omittedGaps++; }
+    else if (sources.length > 1) { sources.pop(); omittedSources++; }
     else throw new AskError('the depth metadata is too large; select fewer instruments');
   }
 }
 
 async function bookWalls(data: WallData, args: Args): Promise<McpToolResult> {
-  const win = windowOf(args, data), ids = instrumentsOf(args, Object.keys(data.depth.coverage()), 'depth');
+  const archive = data.rtbArchives?.heatmap ? depthArchiveReader(data.rtbArchives.heatmap) : undefined;
+  const win = windowOf(args, data, !!archive?.markets.length, 7);
+  const ids = instrumentsOf(args, [...new Set([...Object.keys(data.depth.coverage()), ...(archive?.markets ?? [])])], 'depth');
   const side = choice(args.side, 'side', ['bid', 'ask', 'both'] as const, 'both');
   const { min_usd: min, within_pct: within = 3 } = args;
   if (min !== undefined && (typeof min !== 'number' || !Number.isFinite(min) || min <= 0)) throw new AskError('min_usd must be a positive finite number');
@@ -233,7 +275,7 @@ async function bookWalls(data: WallData, args: Args): Promise<McpToolResult> {
 
 export function bookWallTool(data: WallData): McpTool {
   return { name: 'rtb_book_walls', title: 'Large resting liquidity from local depth',
-    description: 'Finds BTC wall episodes by USD on local minute-average depth; reports coverage and whether a disappearing bucket looks pulled, filled, or unclear. No hosted data and no exact order lifetimes.',
+    description: 'Finds BTC wall episodes by USD on local minute-average depth; reports coverage and whether a disappearing bucket looks pulled, filled, or unclear. Recorder and published depth archives only, up to 7 days per request. Archived walls are observations, not classified removals or exact order lifetimes.',
     inputSchema: { type: 'object', additionalProperties: false, required: ['from', 'to'], properties: {
       instrument: { type: 'string', description: 'One recorded market id; omit both instrument selectors for all held depth markets.' },
       instruments: { type: 'array', minItems: 1, maxItems: MAX_PROFILE_INSTRUMENTS, items: { type: 'string' }, description: 'Recorded market ids, instead of instrument.' },

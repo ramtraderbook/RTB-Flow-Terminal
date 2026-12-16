@@ -48,6 +48,7 @@ import { FLOW_STORE_MS } from '../../shared/flow.ts';
 import { MCP_PATH, mcpServer } from './mcp.mts';
 import { mcpInstructions, mcpTools, type McpData } from './mcp-tools.mts';
 import { rtbMcpTools } from '../../rtb/server/mcp-tools.mts';
+import { heatmapArchiveDir, orderflowArchiveDir } from '../../rtb/archive/location.mts';
 import { MEMBER_PATH, Membership } from './member.mts';
 import { HEAL_PATH, LocalHealer, type HealEvent, type HealThread } from './healer.mts';
 import { BAR_SLICE_MS, LIQUIDATION_SLICE_MS, ORDER_SLICE_MS, largestPaced, readPaced } from './paced-read.mts';
@@ -58,7 +59,7 @@ type App = ReturnType<typeof createLocalServer>;
 /** `oiSampling`: read the open interest of the venues the feed manager does not (oi-sampler.mts); a live server only, never a test. */
 /** `fullDepthMake`: how the full-depth owner makes its connector (full-depth.mts; tests give a fake that opens no socket). */
 /** `mcp`: serve the door for AI apps at `/mcp` (mcp.mts); on unless `HLM_MCP=0`. */
-export interface V2Options { dataDir: string; liveMs?: number; persist?: boolean; heartbeatMs?: number; oiSampling?: boolean; priceHistoryGet?: Fetcher; fullDepthMake?: (market: Market) => BookConnector; mcp?: boolean; healStart?: () => HealThread; healReadyDelayMs?: number }
+export interface V2Options { dataDir: string; liveMs?: number; persist?: boolean; heartbeatMs?: number; oiSampling?: boolean; priceHistoryGet?: Fetcher; fullDepthMake?: (market: Market) => BookConnector; mcp?: boolean; rtbArchives?: { orderflow?: string; heatmap?: string }; healStart?: () => HealThread; healReadyDelayMs?: number }
 export interface V2Handle {
   recorder: DepthRecorder; footprint: FootprintRecorder; coverage: TradeCoverage; prints: PrintStream; liquidations: LiquidationStream; flow: FlowRecorder; absorption: AbsorptionRecorder; extra: ExtraVenues; healer: LocalHealer; close(): void; handle(req: IncomingMessage, res: ServerResponse): boolean;
   /** Where the door for AI apps is served (`/mcp`), or null when it is off. */
@@ -1205,7 +1206,7 @@ export function attachV2(app: App, options: V2Options, recordings: V2Recordings 
     ...(member ? { member } : {}),
   };
   // RTB extension seam: append local tools without changing the MCP transport or membership tools.
-  const mcpRoute = mcp ? mcpServer({ info: { name: 'liquiditymapper', title: 'LiquidityMapperFast (local recorder)', version: '1.0.0' }, instructions: mcpInstructions(mcpData), tools: [...mcpTools(mcpData), ...rtbMcpTools({ now: mcpData.now, coin: mcpData.coin, keepMs: RETENTION_MS, footprint, depth: recorder, tradeCoverage: coverage, absorption, mcp: mcpData, flow })] }) : null;
+  const mcpRoute = mcp ? mcpServer({ info: { name: 'liquiditymapper', title: 'LiquidityMapperFast (local recorder)', version: '1.0.0' }, instructions: mcpInstructions(mcpData), tools: [...mcpTools(mcpData), ...rtbMcpTools({ now: mcpData.now, coin: mcpData.coin, keepMs: RETENTION_MS, footprint, depth: recorder, tradeCoverage: coverage, absorption, mcp: mcpData, flow, rtbArchives: options.rtbArchives ?? { orderflow: orderflowArchiveDir(), heatmap: heatmapArchiveDir() } })] }) : null;
 
   return {
     recorder, footprint, coverage, prints, liquidations, flow, absorption, extra, healer,

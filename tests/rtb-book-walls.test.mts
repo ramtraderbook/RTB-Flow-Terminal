@@ -1,6 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { AddressInfo } from 'node:net';
+import { mkdtempSync, rmSync, unlinkSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { publishArchive, writeDaily } from '../src/rtb/archive/publish.mts';
 import { QuotaLedger } from '../src/core/quota.mts';
 import { HistoryStore } from '../src/server/history.mts';
 import { createLocalServer } from '../src/server/http.mts';
@@ -40,9 +44,9 @@ function sample(v2: V2Handle, { tradeCoverage = true, partial = false, absorptio
 }
 
 type Rpc = (method: string, params?: unknown) => Promise<{ result?: { tools?: { name: string; annotations: { readOnlyHint: boolean; openWorldHint: boolean } }[]; content?: { type: string; text: string }[]; isError?: boolean }; error?: unknown }>;
-async function withWalls(run: (rpc: Rpc) => Promise<void>, fixture: Fixture = {}): Promise<void> {
+async function withWalls(run: (rpc: Rpc) => Promise<void>, fixture: Fixture = {}, heatmap?: string): Promise<void> {
   const app = createLocalServer({ history: new HistoryStore({ filePath: ':memory:' }), quota: new QuotaLedger({ filePath: ':memory:' }), persistFixture: false });
-  const v2 = installV2(app, { dataDir: '', persist: false, mcp: true });
+  const v2 = installV2(app, { dataDir: '', persist: false, mcp: true, rtbArchives: { heatmap } });
   try {
     sample(v2, fixture);
     await new Promise<void>(resolve => app.server.listen(0, '127.0.0.1', resolve));
@@ -67,8 +71,31 @@ async function call(rpc: Rpc, input: Record<string, unknown>, error?: string) {
   const text = content[0]!.text;
   assert.ok(text.length <= ANSWER_CHARS);
   if (error !== undefined) assert.equal(text, JSON.stringify({ error }));
-  return JSON.parse(text) as { instruments: string[]; walls: Wall[]; coverage: unknown; step: number; omittedWalls: number };
+  return JSON.parse(text) as { instruments: string[]; walls: Wall[]; coverage: unknown; step: number; omittedWalls: number; sources: { source: string | null; markets: string[]; resolution: { minutes: number; storedAs?: string } }[] };
 }
+
+test('older walls prefer exact imported columns, then mark the two-minute fallback as quantized', async t => {
+  const root = mkdtempSync(join(tmpdir(), 'rtb-wall-archive-'));
+  t.after(() => rmSync(root, { force: true, recursive: true }));
+  const D = 1440 * MIN, old = Math.floor(from / D) * D - 10 * D;
+  const input = writeDaily(root, old, 'flow', [0, 1, 2, 3].map(i => ({ inst: A, step: 100, column: {
+    t: old + i * MIN, n: 2, bins: Int32Array.of(990, 999, 1002), bid: Float32Array.of(i < 2 ? 800000 : 1000, 5000, 0), ask: Float32Array.of(0, 0, 5000),
+  } })));
+  publishArchive(root);
+  await withWalls(async rpc => {
+    const args = { instrument: A, from: old, to: old + 4 * MIN, within_pct: 3, min_usd: 250000 };
+    const got = await call(rpc, args);
+    assert.equal(got.walls[0]?.peakUsd, 800000);
+    assert.equal(got.walls[0]?.evidence, 'archived_depth_only');
+    assert.ok(got.sources.some(s => s.source === 'rtb archive: imported RTB Flow Data' && s.resolution.minutes === 1 && s.markets.join() === A));
+    unlinkSync(join(root, 'days', input.name));
+    const fallback = await call(rpc, args);
+    assert.ok(Math.abs((fallback.walls[0]?.peakUsd ?? 0) - 800000) < 4000);
+    assert.equal(fallback.walls[0]?.lifetimeMinutes, 2);
+    assert.ok(fallback.sources.some(s => s.resolution.minutes === 2 && s.resolution.storedAs === 'quantized HLMT'));
+    await call(rpc, { ...args, to: old + 8 * D }, 'the window must not exceed 7 days');
+  }, {}, root);
+});
 
 test('the existing local MCP server lists the read-only, closed-world wall tool', () => withWalls(async rpc => {
   const tool = (await rpc('tools/list')).result?.tools?.find(t => t.name === NAME);

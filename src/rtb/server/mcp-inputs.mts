@@ -3,7 +3,8 @@ import { COLUMN_MS } from '../../shared/recorder.ts';
 import { AskError, minuteTime, timeOf, type Args } from '../../server/v2/mcp-ask.mts';
 import type { McpData } from '../../server/v2/mcp-tools.mts';
 
-export type RtbClock = Pick<McpData, 'now' | 'keepMs' | 'coin'>;
+export type RtbClock = Pick<McpData, 'now' | 'keepMs' | 'coin'> & { rtbArchives?: { orderflow?: string; heatmap?: string } };
+export const liveEdge = (d: RtbClock): number => Math.ceil((d.now() - d.keepMs) / COLUMN_MS) * COLUMN_MS;
 
 export const timeSchema = { type: ['string', 'number'], description: 'ISO 8601 UTC or epoch milliseconds.' };
 
@@ -24,13 +25,16 @@ export function instrumentsOf(args: Args, recorded: string[], metric = 'footprin
 const ceilMinute = (t: number) => Math.ceil(t / COLUMN_MS) * COLUMN_MS;
 const floorMinute = (t: number) => Math.floor(t / COLUMN_MS) * COLUMN_MS;
 
-export function windowOf(args: Args, { now, keepMs }: RtbClock) {
+export function windowOf(args: Args, { now, keepMs }: RtbClock, archive = false, maxDays = 90) {
   const start = timeOf(args.from, 'from'), end = timeOf(args.to, 'to'), clock = now();
   if (start === null || end === null) throw new AskError('from and to are required');
   if (start > 8.64e15 || end > 8.64e15) throw new AskError('from and to must be valid dates');
   const a = ceilMinute(start), b = floorMinute(end);
-  const from = Math.max(a, ceilMinute(clock - keepMs)), to = Math.min(b, floorMinute(clock));
-  if (to <= from) throw new AskError('the window is empty: from must be before to and include a whole minute within the last 7 days');
+  if (b - a > maxDays * 1440 * COLUMN_MS) throw new AskError(`the window must not exceed ${maxDays} days`);
+  const from = archive ? a : Math.max(a, ceilMinute(clock - keepMs)), to = Math.min(b, floorMinute(clock));
+  if (to <= from) throw new AskError(archive
+    ? 'the window is empty: from must be before to and include a whole closed minute'
+    : 'the window is empty: from must be before to and include a whole minute within the last 7 days');
   return { from, to, clipped: from !== start || to !== end, requestedMinutes: (b - a) / COLUMN_MS };
 }
 

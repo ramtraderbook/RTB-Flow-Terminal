@@ -89,7 +89,8 @@ export function publishOrderflow(root: string, maxDays?: number): PublishedArchi
       const input = decodeOrderDay(bytes);
       if (input.day !== d.day) throw new Error('Order-flow day does not match its filename');
       for (const r of [...input.footprint, ...input.flow, ...input.coverage]) books.add(r.inst);
-      for (const r of [...input.prints, ...input.liquidations]) books.add(r.id);
+      for (const r of [...input.prints, ...input.liquidations, ...input.absorption, ...input.absorptionMinutes]) books.add(r.id);
+      for (const r of input.oi) books.add(r.instrument_id);
       writeOrderflowFiles(input, (p, bytes) => { chartAt(d.day, p); put(p, bytes); });
     }
     const first = kept[0]!.day, ids = [...books].sort();

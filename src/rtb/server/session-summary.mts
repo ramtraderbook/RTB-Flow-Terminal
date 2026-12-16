@@ -1,5 +1,10 @@
 import { peakOf } from '../../shared/absorption.ts';
-import { familyKey, venueOfInstrument } from '../../shared/families.ts';
+import { venueOfInstrument } from '../../shared/families.ts';
+import { addMinute, addPrice, emptyPath, venueOf } from './archive-flow.mts';
+import { archiveSession, largestFirst, type ArchivedSession } from './archive-session.mts';
+import { DAY, LIVE, orderflowReader } from './archive-reader.mts';
+import { sourceHoles, sourcePart, type SourcePart } from './archive-sources.mts';
+import { depthArchiveReader } from './depth-archive-reader.mts';
 import type { FlowRecorder } from '../../shared/flow.ts';
 import { MAX_PROFILE_INSTRUMENTS, type FootprintRecorder } from '../../shared/footprint.ts';
 import { LIQUIDATION_COVERAGE, LIQUIDATIONS_PER_ANSWER, type Liquidation } from '../../shared/liquidations.ts';
@@ -10,12 +15,11 @@ import type { McpData } from '../../server/v2/mcp-tools.mts';
 import type { McpTool } from '../../server/v2/mcp.mts';
 import { LIQUIDATION_SLICE_MS, ORDER_SLICE_MS, TURN_MS, letGo, slicesOf } from '../../server/v2/paced-read.mts';
 import { readBookWalls, type WallData } from './book-walls.mts';
-import { coverageOf, instrumentsOf, timeSchema, windowOf, type RtbWindow } from './mcp-inputs.mts';
+import { coverageOf, instrumentsOf, liveEdge, timeSchema, windowOf, type RtbWindow } from './mcp-inputs.mts';
 
 const MAX_TOP = 20, MAX_GAPS = 12;
 const FLOW_COLUMNS = ['buyUsd', 'sellUsd', 'deltaUsd', 'cvdMinUsd', 'cvdMaxUsd', 'cvdCloseUsd', 'volumeSharePct'];
 const EVENT_COLUMNS = ['at', 'venue', 'instrument', 'side', 'price', 'usd'];
-const venueOf = (id: string) => familyKey(venueOfInstrument(id));
 const minuteOf = (t: number) => Math.floor(t / MINUTE) * MINUTE;
 
 export interface SessionData extends WallData {
@@ -24,23 +28,18 @@ export interface SessionData extends WallData {
   footprint: WallData['footprint'] & Pick<FootprintRecorder, 'instruments'>;
 }
 type Coverage = ReturnType<typeof coverageOf>;
-type ProfileReader = (ids: string[], win: RtbWindow) => Promise<{ step: number | null; poc: number | null; vah: number | null; val: number | null; coverage: Coverage }>;
-
-function path() { return { buy: 0, sell: 0, close: 0, min: 0, max: 0, seen: false }; }
-function addMinute(p: ReturnType<typeof path>, buy: number, sell: number): void {
-  p.buy += buy; p.sell += sell; p.close = p.buy - p.sell;
-  p.min = Math.min(p.min, p.close); p.max = Math.max(p.max, p.close); p.seen = true;
-}
+type ProfileReader = (ids: string[], win: RtbWindow) => Promise<{ step: number | null; poc: number | null; vah: number | null; val: number | null; coverage: Coverage; sources: SourcePart[] }>;
 
 /** An actual minute can be zero; a zero-filled slot without a row in the recorder is a gap. */
-function readFlow(data: SessionData, ids: string[], win: RtbWindow) {
-  const frame = data.mcp.flowMinutes(ids, win.from, win.to), series = new Map(frame.instruments.map(s => [s.id, s]));
-  const paths = new Map(ids.map(id => [venueOf(id), path()])), total = path();
+function readFlow(data: SessionData, ids: string[], win: RtbWindow, live: RtbWindow, old: ArchivedSession) {
+  const frame = live.to > live.from ? data.mcp.flowMinutes(ids, live.from, live.to) : { instruments: [] };
+  const series = new Map(frame.instruments.map(s => [s.id, s]));
+  const paths = old.flows, total = old.total;
   const venues = [...paths.entries()].map(([venue, p]) => ({ venue, p, buy: 0, sell: 0, seen: false }));
   const indices = new Map(venues.map((v, i) => [v.venue, i]));
   const lanes = ids.map(id => ({ id, row: series.get(id), v: venues[indices.get(venueOf(id))!]! }));
-  const coverage = coverageOf(ids, win, (id, t) => data.flow.hasMinute(id, t), MAX_GAPS);
-  for (let t = win.from; t < win.to; t += MINUTE) {
+  const coverage = coverageOf(ids, win, (id, t) => t >= live.from ? data.flow.hasMinute(id, t) : old.presence.flow.has(id, t), MAX_GAPS);
+  for (let t = live.from; t < live.to; t += MINUTE) {
     let buy = 0, sell = 0, seen = false;
     for (const lane of lanes) {
       if (!data.flow.hasMinute(lane.id, t)) continue;
@@ -54,14 +53,14 @@ function readFlow(data: SessionData, ids: string[], win: RtbWindow) {
     if (seen) addMinute(total, buy, sell);
   }
   const gross = total.buy + total.sell;
-  const rowOf = (p: ReturnType<typeof path>) => p.seen ? [usd(p.buy), usd(p.sell), usd(p.close), usd(p.min), usd(p.max), usd(p.close), gross > 0 ? pct(100 * (p.buy + p.sell) / gross) : null] : null;
+  const rowOf = (p: ReturnType<typeof emptyPath>) => p.seen ? [usd(p.buy), usd(p.sell), usd(p.close), usd(p.min), usd(p.max), usd(p.close), gross > 0 ? pct(100 * (p.buy + p.sell) / gross) : null] : null;
   return { flow: { columns: FLOW_COLUMNS, total: rowOf(total), byVenue: venues.map(v => [v.venue, ...(rowOf(v.p) ?? FLOW_COLUMNS.map(() => null))]) },
     coverage, delta: total.seen ? total.close : null, series };
 }
 
 type PriceBar = [t: number, open: number, high: number, low: number, close: number, ...rest: (number | undefined)[]];
 
-async function readPrice(data: SessionData, ids: string[], win: RtbWindow, series: ReturnType<typeof readFlow>['series']) {
+async function readPrice(data: SessionData, ids: string[], win: RtbWindow, live: RtbWindow, series: ReturnType<typeof readFlow>['series'], old: ArchivedSession) {
   const ordered = ids.includes('binance:BTCUSDT') ? ['binance:BTCUSDT', ...ids.filter(id => id !== 'binance:BTCUSDT')] : ids;
   const report = (instrument: string, bars: PriceBar[], source: 'local_1m_candles' | 'flow_minute_marks') => {
     const first = bars[0]!, last = bars.at(-1)!;
@@ -73,8 +72,21 @@ async function readPrice(data: SessionData, ids: string[], win: RtbWindow, serie
       first: minuteTime(first[0]), last: minuteTime(last[0]) }, change: bars.length >= 2 ? change : null,
       coverage: coverageOf([instrument], win, (_id, t) => held.has(t), MAX_GAPS) };
   };
+  if (old.prices.size) for (const id of ordered) {
+    const archived = old.prices.get(id);
+    if (!archived) continue;
+    const combined = new Map([[id, { ...archived }]]), flow = series.get(id), seen = new Set<number>();
+    if (flow) for (let i = 0; i < flow.px.length; i++) {
+      const p = flow.px[i]!, t = flow.t0 + i * MINUTE;
+      if (p > 0) { seen.add(t); addPrice(combined, id, t, p); }
+    }
+    const m = combined.get(id)!, change = m.close - m.open;
+    return { price: { instrument: id, source: 'flow_minute_marks', open: sig(m.open), high: sig(m.high), low: sig(m.low), close: sig(m.close),
+      changePct: pct(change / m.open * 100), first: minuteTime(m.first), last: minuteTime(m.last) }, change: m.count >= 2 ? change : null,
+      coverage: coverageOf([id], win, (_id, t) => seen.has(t) || old.presence.price.has(id, t), MAX_GAPS) };
+  }
   for (const id of ordered) {
-    const bars = await data.mcp.candlesPaced(id, MINUTE, win.from, win.to);
+    const bars = live.to > live.from ? await data.mcp.candlesPaced(id, MINUTE, live.from, live.to) : [];
     if (bars.length) return report(id, bars, 'local_1m_candles');
   }
   for (const id of ordered) {
@@ -89,7 +101,6 @@ async function readPrice(data: SessionData, ids: string[], win: RtbWindow, serie
 }
 
 type Event = { t: number; id: string; usd: number };
-const largestFirst = (a: Event, b: Event) => b.usd - a.usd || b.t - a.t;
 
 /** Use the existing paced MCP event accessors. Split a capped slice before filtering or totaling, never sum a parent and its children. */
 async function scanEvents<T extends Event>(win: RtbWindow, ids: Set<string>, top: number, cap: number, slice: number,
@@ -117,39 +128,48 @@ function mark(known: Map<string, Set<number>>, id: string, t: number): void {
   set.add(t);
 }
 
-async function readLiquidations(data: SessionData, ids: string[], win: RtbWindow, top: number) {
+async function readLiquidations(data: SessionData, ids: string[], win: RtbWindow, live: RtbWindow, old: ArchivedSession, top: number) {
   const kinds = new Map(data.mcp.markets().map(m => [m.id, m.kind]));
   const reporting = ids.filter(id => LIQUIDATION_COVERAGE[venueOf(id)] && kinds.get(id) !== 'spot' && !venueOfInstrument(id).endsWith('spot') && !id.endsWith(':spot'));
   const minuteHits = new Map<string, Set<number>>();
   const total = { longUsd: null as number | null, shortUsd: null as number | null };
   const venues = new Map<string, typeof total>([...new Set(ids.map(venueOf))].map(venue => [venue, { longUsd: null, shortUsd: null }]));
-  const rows = await scanEvents<Liquidation>(win, new Set(ids), top, LIQUIDATIONS_PER_ANSWER, LIQUIDATION_SLICE_MS, data.mcp.liquidations, l => {
+  for (const [v, c] of old.liqTotals) {
+    venues.set(v, { ...c });
+    if (c.longUsd !== null) total.longUsd = (total.longUsd ?? 0) + c.longUsd;
+    if (c.shortUsd !== null) total.shortUsd = (total.shortUsd ?? 0) + c.shortUsd;
+  }
+  const rows = await scanEvents<Liquidation>(live, new Set(ids), top, LIQUIDATIONS_PER_ANSWER, LIQUIDATION_SLICE_MS, data.mcp.liquidations, l => {
     mark(minuteHits, l.id, minuteOf(l.t));
     const key = l.side === 'long' ? 'longUsd' : 'shortUsd', market = venues.get(venueOf(l.id))!;
     market[key] = (market[key] ?? 0) + l.usd; total[key] = (total[key] ?? 0) + l.usd;
   });
-  const observed = [...new Set([...reporting, ...minuteHits.keys()])].sort();
+  const observed = [...new Set([...reporting, ...minuteHits.keys(), ...old.sources.filter(p => p.metric === 'liquidations').flatMap(p => p.markets)])].sort();
   const round = (n: number | null) => n === null ? null : usd(n);
   return { summary: { total: { longUsd: round(total.longUsd), shortUsd: round(total.shortUsd) },
-    byVenue: [...venues].map(([venue, v]) => [venue, round(v.longUsd), round(v.shortUsd)]), top: rows.top.map(eventRow) },
-    coverage: { ...coverageOf(observed, win, (id, t) => minuteHits.get(id)?.has(t) ?? false, MAX_GAPS), basis: 'stored_event_minutes',
+    byVenue: [...venues].map(([venue, v]) => [venue, round(v.longUsd), round(v.shortUsd)]), top: [...rows.top, ...old.liquidations].sort(largestFirst).slice(0, top).map(eventRow) },
+    coverage: { ...coverageOf(observed, win, (id, t) => (minuteHits.get(id)?.has(t) ?? false) || old.presence.liquidations.has(id, t), MAX_GAPS), basis: 'stored_event_minutes',
       reporting: reporting.map(id => [id, LIQUIDATION_COVERAGE[venueOf(id)]]), capped: rows.capped } };
 }
 
-function printCoverage(data: SessionData, ids: string[], win: RtbWindow, capped: boolean) {
+function printCoverage(data: SessionData, ids: string[], win: RtbWindow, live: RtbWindow, old: ArchivedSession, capped: boolean) {
   const minutes = new Map<string, Set<number>>();
-  for (const id of ids) for (const [from, to] of data.tradeCoverage.covered(id, win.from, win.to)) {
+  for (const id of ids) for (const [from, to] of data.tradeCoverage.covered(id, live.from, live.to)) {
     for (let t = Math.ceil(from / MINUTE) * MINUTE; t + MINUTE <= to; t += MINUTE) mark(minutes, id, t);
   }
-  return { ...coverageOf(ids, win, (id, t) => minutes.get(id)?.has(t) ?? false, MAX_GAPS), basis: 'trade_listener_not_print_feed', capped };
+  return { ...coverageOf(ids, win, (id, t) => (minutes.get(id)?.has(t) ?? false) || old.presence.prints.has(id, t), MAX_GAPS),
+    basis: old.sources.some(p => p.metric === 'prints') ? 'trade_listener_or_stored_print_minutes' : 'trade_listener_not_print_feed', capped };
 }
 
-async function readAbsorptions(data: SessionData, ids: string[], win: RtbWindow, top: number) {
-  const { groups, minutes, capped, floors } = await data.absorption.query(ids, ids.map(() => 0), win.from, win.to, top, win.from);
+async function readAbsorptions(data: SessionData, ids: string[], win: RtbWindow, live: RtbWindow, old: ArchivedSession, top: number) {
+  const { groups, minutes, capped, floors } = live.from < live.to
+    ? await data.absorption.query(ids, ids.map(() => 0), live.from, live.to, top, live.from)
+    : { groups: [], minutes: [], capped: [], floors: {} as Record<string, number> };
   const held = new Map<string, Set<number>>();
   for (const m of minutes) if (m.t < win.to) mark(held, m.id, m.t);
-  const events = groups.map(g => ({ ...g, t: g.t0, usd: peakOf(g) })).sort(largestFirst).slice(0, top).map(eventRow);
-  return { events, coverage: { ...coverageOf(ids, win, (id, t) => held.get(id)?.has(t) ?? false, MAX_GAPS), basis: 'settled_absorption_minutes', capped, floors } };
+  for (const [id, floor] of Object.entries(old.floors)) floors[id] = Math.max(floor, floors[id] ?? 0);
+  const events = [...groups.map(g => ({ ...g, t: g.t0, usd: peakOf(g) })), ...old.absorption].sort(largestFirst).slice(0, top).map(eventRow);
+  return { events, coverage: { ...coverageOf(ids, win, (id, t) => (held.get(id)?.has(t) ?? false) || old.presence.absorption.has(id, t), MAX_GAPS), basis: 'settled_absorption_minutes', capped, floors } };
 }
 
 /** The one instrument list in the header gives every coverage count its identity without repeating dozens of IDs per source. */
@@ -160,28 +180,39 @@ function compact<T extends Coverage>(coverage: T, ids: readonly string[]) {
 }
 
 async function sessionSummary(data: SessionData, profileOf: ProfileReader, args: Args) {
-  const win = windowOf(args, data);
+  const archive = data.rtbArchives?.orderflow ? orderflowReader(data.rtbArchives.orderflow) : undefined;
+  const depthArchive = data.rtbArchives?.heatmap ? depthArchiveReader(data.rtbArchives.heatmap) : undefined;
+  const win = windowOf(args, data, !!(archive?.markets.length || depthArchive?.markets.length));
+  const live = { ...win, from: Math.min(win.to, Math.max(win.from, liveEdge(data))) };
   if (args.top !== undefined && typeof args.top !== 'number') throw new AskError(`top must be a whole number from 1 to ${MAX_TOP}`);
   const top = count(args.top, 'top', 10, MAX_TOP);
   const { include_walls: include = true } = args;
   if (typeof include !== 'boolean') throw new AskError('include_walls must be a boolean');
-  const depthIds = Object.keys(data.depth.coverage());
-  const markets = [...new Set([...data.mcp.candleMarkets(), ...data.flow.instruments, ...data.footprint.instruments, ...depthIds])];
+  const depthIds = [...new Set([...Object.keys(data.depth.coverage()), ...(depthArchive?.markets ?? [])])];
+  const markets = [...new Set([...data.mcp.candleMarkets(), ...data.flow.instruments, ...data.footprint.instruments, ...depthIds, ...(archive?.markets ?? [])])];
   const ids = instrumentsOf(args, markets, 'data');
-  const flow = readFlow(data, ids, win), price = await readPrice(data, ids, win, flow.series);
-  const prints = await scanEvents(win, new Set(ids), top, PRINTS_PER_ANSWER, ORDER_SLICE_MS, data.mcp.prints);
-  const liquidations = await readLiquidations(data, ids, win, top);
-  const absorption = await readAbsorptions(data, ids, win, top);
+  const old = await archiveSession(archive, ids, win, live.from, top);
+  const flow = readFlow(data, ids, win, live, old), price = await readPrice(data, ids, win, live, flow.series, old);
+  const prints = await scanEvents(live, new Set(ids), top, PRINTS_PER_ANSWER, ORDER_SLICE_MS, data.mcp.prints);
+  const liquidations = await readLiquidations(data, ids, win, live, old, top);
+  const absorption = await readAbsorptions(data, ids, win, live, old, top);
   const profile = await profileOf(ids, win);
-  const walls = include ? await readBookWalls(data, ids.filter(id => depthIds.includes(id)), win, 5) : null;
+  const walls = include && win.to - win.from <= 7 * DAY ? await readBookWalls(data, ids.filter(id => depthIds.includes(id)), win, 5) : null;
+  const parts = [...profile.sources, ...old.sources, ...(walls?.sources ?? [])];
+  if (live.from < live.to) parts.push(sourcePart(LIVE, 'flow', ids, live.from, live.to, (id, t) => data.flow.hasMinute(id, t)));
+  parts.push(...sourceHoles(parts, 'flow', ids, win));
+  parts.sort((a, b) => a.from.localeCompare(b.from));
+  const sources = parts.length > 16 ? [...parts.slice(0, 15), parts.at(-1)!] : parts.slice();
   const divergence = price.change !== null && flow.delta !== null && price.change * flow.delta < 0
     ? price.change > 0 ? 'price_up_delta_down' : 'price_down_delta_up' : null;
   const result = { coin: data.coin, instruments: ids, from: minuteTime(win.from), to: minuteTime(win.to), clipped: win.clipped,
     price: price.price, flow: flow.flow, divergence, eventColumns: EVENT_COLUMNS, absorptionColumns: [...EVENT_COLUMNS.slice(0, -1), 'peakUsd'],
-    prints: prints.top.map(eventRow), liquidations: liquidations.summary, absorptions: absorption.events,
+    prints: [...prints.top, ...old.prints].sort(largestFirst).slice(0, top).map(eventRow), liquidations: liquidations.summary, absorptions: absorption.events,
+    ...(old.oi.length ? { archivedOpenInterest: old.oi } : {}), sources, omittedSources: parts.length - sources.length,
     profile: { step: profile.step, poc: profile.poc, vah: profile.vah, val: profile.val },
     walls: walls?.walls ?? null, wallStep: walls?.step ?? null, omittedWalls: walls?.omittedWalls ?? null,
-    coverage: { price: compact(price.coverage, ids), flow: compact(flow.coverage, ids), prints: compact(printCoverage(data, ids, win, prints.capped), ids),
+    ...(include && !walls ? { wallsNote: 'Walls require a window of at most 7 days.' } : {}),
+    coverage: { price: compact(price.coverage, ids), flow: compact(flow.coverage, ids), prints: compact(printCoverage(data, ids, win, live, old, prints.capped), ids),
       liquidations: compact(liquidations.coverage, ids), absorption: compact(absorption.coverage, ids), footprint: compact(profile.coverage, ids),
       depth: walls ? compact(walls.coverage, ids) : null }, truncatedForSize: false };
   for (;;) {
@@ -192,14 +223,16 @@ async function sessionSummary(data: SessionData, profileOf: ProfileReader, args:
     const events = lists[0]!;
     if (events.length > 1) { events.pop(); if (events === result.walls) result.omittedWalls!++; continue; }
     const coverage = Object.values(result.coverage).filter(c => c !== null).sort((a, b) => b.gaps.length - a.gaps.length)[0]!;
-    if (!coverage.gaps.length) throw new AskError('the session metadata is too large; select fewer instruments');
-    coverage.gaps.pop(); coverage.omittedGaps++;
+    if (coverage.gaps.length) { coverage.gaps.pop(); coverage.omittedGaps++; continue; }
+    if (sources.length > 1) { sources.pop(); result.omittedSources++; continue; }
+    if (old.oi.length > 1) { old.oi.pop(); continue; }
+    throw new AskError('the session metadata is too large; select fewer instruments');
   }
 }
 
 export function sessionSummaryTool(data: SessionData, profileOf: ProfileReader): McpTool {
   return { name: 'rtb_session_summary', title: 'Summarize a local BTC session',
-    description: 'Recorded BTC price, taker flow and divergence, large orders, liquidations, absorption, volume levels and optional book walls over a range. Local data only; gaps reported by source.',
+    description: 'Recorded BTC price, taker flow and divergence, large orders, liquidations, absorption, volume levels and optional book walls over a range. Local recorder and published archives only, up to 90 days per request; gaps reported by source.',
     inputSchema: { type: 'object', additionalProperties: false, required: ['from', 'to'], properties: {
       instrument: { type: 'string', description: 'One recorded market id; omit both instrument selectors for all held BTC markets.' },
       instruments: { type: 'array', minItems: 1, maxItems: MAX_PROFILE_INSTRUMENTS, items: { type: 'string' }, description: 'Recorded market ids, instead of instrument.' },

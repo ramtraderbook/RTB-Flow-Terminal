@@ -1,6 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { AddressInfo } from 'node:net';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { emptyOrderDay } from '../src/rtb/orderflow/day.mts';
+import { publishOrderflow, writeOrderDay } from '../src/rtb/orderflow/publish.mts';
 import { cloneFixtureState } from '../src/core/fixture-state.mts';
 import { QuotaLedger } from '../src/core/quota.mts';
 import { HistoryStore } from '../src/server/history.mts';
@@ -48,10 +53,10 @@ function seed(app: App, v2: V2Handle) {
 }
 
 type Rpc = (method: string, params?: unknown) => Promise<{ result?: { tools?: { name: string; annotations: { readOnlyHint: boolean; openWorldHint: boolean } }[]; content?: { type: string; text: string }[]; isError?: boolean }; error?: unknown }>;
-async function withSession(run: (rpc: Rpc) => Promise<void>): Promise<void> {
+async function withSession(run: (rpc: Rpc) => Promise<void>, orderflow?: string): Promise<void> {
   const state = { ...cloneFixtureState(), candles: {} };
   const app = createLocalServer({ state, history: new HistoryStore({ filePath: ':memory:' }), quota: new QuotaLedger({ filePath: ':memory:' }), persistFixture: false });
-  const v2 = installV2(app, { dataDir: '', persist: false, mcp: true });
+  const v2 = installV2(app, { dataDir: '', persist: false, mcp: true, rtbArchives: { orderflow } });
   try {
     seed(app, v2);
     await new Promise<void>(resolve => app.server.listen(0, '127.0.0.1', resolve));
@@ -77,6 +82,30 @@ async function call(rpc: Rpc, args: Record<string, unknown>, error?: string, nam
   return JSON.parse(text) as Summary;
 }
 const args = { from, to, top: 2 };
+
+test('archived session streams trades, events and OI with imported-market provenance', async t => {
+  const root = mkdtempSync(join(tmpdir(), 'rtb-session-old-'));
+  t.after(() => rmSync(root, { force: true, recursive: true }));
+  const D = 1440 * MIN, old = Math.floor(from / D) * D - 10 * D, d = emptyOrderDay(old, 'CryptoHFTData');
+  const seconds = new Float32Array(180); seconds[0] = 125000; seconds[120] = 99;
+  d.flow.push({ inst: A, t: old, seconds: Buffer.from(seconds.buffer).toString('base64') });
+  d.footprint.push({ inst: A, t: old, step: 10, bins: [[9, 125000, 0]], stats: null });
+  d.prints.push({ id: A, t: old + 1, side: 'buy', price: 99, usd: 125000 });
+  d.liquidations.push({ id: A, t: old + 2, side: 'short', price: 99, usd: 1000, reported: 99, kind: 'fill' });
+  d.oi.push({ instrument_id: A, interval_ms: MIN, bucket_start: old, bucket_end: old + MIN, close_base: 80, close_quote: 7920, last_observation_timestamp: old });
+  writeOrderDay(root, d); publishOrderflow(root);
+  await withSession(async rpc => {
+    const one = await call(rpc, { from: old, to: old + 2 * MIN, include_walls: false, instrument: A });
+    assert.deepEqual(one.flow.total, [125000, 0, 125000, 0, 125000, 125000, 100]);
+    assert.equal((one.prints as unknown[]).length, 1);
+    assert.deepEqual(one.liquidations.total, { longUsd: null, shortUsd: 1000 });
+    assert.deepEqual(one.archivedOpenInterest, [{ instrument: A, intervalMinutes: 1, bars: 1, firstBase: 80, lastBase: 80, firstQuote: 7920, lastQuote: 7920 }]);
+    const mixed = await call(rpc, { from: old, to, include_walls: false, instrument: A });
+    assert.deepEqual(mixed.flow.total, [325000, 500000, -175000, -175000, 325000, -175000, 100]);
+    assert.ok((mixed.sources as { source: string; markets: string[] }[]).some(s => s.source === 'rtb archive: imported CryptoHFTData' && s.markets.join() === A));
+    assert.ok(mixed.coverage.flow!.gaps.length > 0);
+  }, root);
+});
 
 test('lists the local read-only session tool', () => withSession(async rpc => {
   const tool = (await rpc('tools/list')).result?.tools?.find(t => t.name === NAME);

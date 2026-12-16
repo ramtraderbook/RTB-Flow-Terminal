@@ -6,6 +6,9 @@ import type { McpTool, McpToolResult } from '../../server/v2/mcp.mts';
 import { bookWallTool, type WallData } from './book-walls.mts';
 import { coverageOf, instrumentsOf, timeSchema, windowOf, type RtbClock, type RtbWindow } from './mcp-inputs.mts';
 import { sessionSummaryTool, type SessionData } from './session-summary.mts';
+import { LIVE, orderflowReader } from './archive-reader.mts';
+import { archiveProfile } from './archive-profile.mts';
+import { sourceHoles, sourcePart } from './archive-sources.mts';
 
 const MINUTE = 60_000, HOUR = 60 * MINUTE;
 const MAX_ROWS = 300;
@@ -68,25 +71,43 @@ async function readProfile(data: ProfileData, ids: string[], win: RtbWindow, ste
   const footprint = data.footprint;
   // Use the same paced local read as the by-price route. Read each native grid once; align cell centres on the common grid without inventing fills.
   await footprint.prepare(ids, win.from, win.to, HOUR);
-  const coverage = coverageOf(ids, win, (id, t) => footprint.holds(id, t));
+  const liveHeld = (id: string, t: number) => footprint.holds(id, t);
   const { instruments } = await footprint.profileYielding(ids, win.from, win.to, 0);
-  if (instruments.some((i, n) => i.minutes !== coverage.byInstrument[n]![1])) throw new AskError('footprint coverage changed during the read; try again');
-  const profile = priceProfile(instruments, step, area);
+  const liveCoverage = coverageOf(ids, win, liveHeld);
+  if (instruments.some((i, n) => i.minutes !== liveCoverage.byInstrument[n]![1])) throw new AskError('footprint coverage changed during the read; try again');
+  const root = data.rtbArchives?.orderflow;
+  const archived = await archiveProfile(root ? orderflowReader(root) : undefined, ids, win, liveHeld, step);
+  const coverage = archived.sources.length ? coverageOf(ids, win, (id, t) => liveHeld(id, t) || archived.held.has(id, t)) : liveCoverage;
+  const firstLive = Math.min(...instruments.map(i => i.first ?? Infinity));
+  const sources = [...archived.sources];
+  if (firstLive < win.to || !sources.length) {
+    const fine = Math.max(...instruments.map(i => i.step), 0);
+    sources.push(sourcePart(firstLive < win.to ? LIVE : null, 'footprint', ids,
+      sources.length ? firstLive : win.from, win.to, liveHeld, { minutes: 1, ...(fine > 0 ? { priceStepUsd: fine } : {}) }));
+  }
+  sources.push(...sourceHoles(sources, 'footprint', ids, win));
+  sources.sort((a, b) => a.from.localeCompare(b.from));
+  let omittedSources = Math.max(0, sources.length - 16);
+  if (omittedSources) sources.splice(15, omittedSources);
+  const profile = priceProfile([...instruments, ...archived.instruments], step, area);
   for (;;) {
     const price = profile.atStep();
     const answer = { coin: data.coin, instruments: ids, from: minuteTime(win.from), to: minuteTime(win.to), clipped: win.clipped,
       step: price.step, merged: price.merged, valueArea: area, columns: ['price', 'buy', 'sell', 'total', 'delta'],
       rows: price.rows, poc: price.poc, vah: price.vah, val: price.val, totals: profile.totals,
-      ...(ids.length > 1 ? { byVenue: profile.byVenue } : {}), coverage };
+      ...(ids.length > 1 ? { byVenue: profile.byVenue } : {}), coverage, sources, ...(omittedSources ? { omittedSources } : {}) };
     if (fit(answer).text.length <= ANSWER_CHARS) return answer;
     if (price.rows.length > 1) profile.coarsen();
     else if (coverage.gaps.length) { coverage.gaps.pop(); coverage.omittedGaps++; }
+    else if (sources.length > 1) { sources.pop(); omittedSources++; }
     else throw new AskError('the profile metadata is too large; select fewer instruments');
   }
 }
 
 async function volumeProfile(data: ProfileData, args: Args): Promise<McpToolResult> {
-  const win = windowOf(args, data), ids = instrumentsOf(args, data.footprint.instruments);
+  const archive = data.rtbArchives?.orderflow ? orderflowReader(data.rtbArchives.orderflow) : undefined;
+  const win = windowOf(args, data, !!archive?.markets.length);
+  const ids = instrumentsOf(args, [...new Set([...data.footprint.instruments, ...(archive?.markets ?? [])])]);
   const { step, value_area: area = 0.7 } = args;
   if (step !== undefined && (typeof step !== 'number' || !Number.isFinite(step) || step <= 0)) throw new AskError('step must be a positive finite number');
   if (typeof area !== 'number' || !(area > 0 && area <= 1)) throw new AskError('value_area must be greater than 0 and at most 1');
@@ -96,7 +117,7 @@ async function volumeProfile(data: ProfileData, args: Args): Promise<McpToolResu
 /** RTB tools are local-only and use the recorder lane, never the membership data source. */
 export function rtbMcpTools(data: ProfileData & WallData & SessionData): McpTool[] {
   return [{ name: 'rtb_volume_profile', title: 'Volume by price from the local footprint',
-    description: 'BTC taker buys, sells and delta in USD by price, POC, value area and footprint coverage. Free and local only; whole closed minutes from the last 7 days. Price buckets are merged as needed to fit the answer.',
+    description: 'BTC taker buys, sells and delta in USD by price, POC, value area and footprint coverage. Free and local only; whole closed minutes from the recorder and published archives (up to 90 days per request). Price buckets are merged as needed to fit the answer.',
     inputSchema: { type: 'object', additionalProperties: false, required: ['from', 'to'], properties: {
       instrument: { type: 'string', description: 'One recorded market id (see get_coverage); omit both instrument selectors for all held footprint markets.' },
       instruments: { type: 'array', minItems: 1, maxItems: MAX_PROFILE_INSTRUMENTS, items: { type: 'string' }, description: 'Recorded market ids, instead of instrument.' },
