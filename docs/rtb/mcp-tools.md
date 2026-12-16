@@ -98,3 +98,30 @@ Each wall returns the bucket midpoint (`price`), `side`, `peakUsd`, `averageUsd`
 - `unclear`: A missing market or unusable book (`depth_gap`), incomplete sampling, the bucket leaving recorded reach or the configured band, too small a drop, missing trade coverage, or possible price contact without matching fill evidence. A missing absorption group is never evidence by itself.
 
 Coverage separates minutes requested and queried from minutes with any depth (`recordedMinutes`), depth on all selected markets (`completeMinutes`), at least one usable two-sided book (`usableMinutes`), and usable books with all 12 samples per selected market (`fullySampledMinutes`). `byInstrument` lists `[id, minuteCount]`. `gaps` gives up to 32 UTC intervals `[start, end)` without usable depth for the full selection; `omittedGaps` counts additional intervals. Minutes with some usable books can show observed walls, but the tool does not infer a removal across a gap in the full selection. Use a smaller range or select fewer markets to inspect gaps in detail.
+
+## `rtb_session_summary`
+
+A read-only summary of local BTC recordings, with no membership or hosted data. `from` and exclusive `to` are required (ISO 8601 UTC or epoch milliseconds). The tool uses whole closed minutes inside the requested window and the **7-day** retention. Set `instrument` for one market, `instruments` for up to 48, or omit both for all locally held BTC markets. Duplicate IDs count once. `top` defaults to 10 and accepts 1–20. `include_walls` defaults to `true`; set it to `false` to skip the depth scan.
+
+Example `tools/call` parameters (choose a window inside your recording):
+
+```json
+{
+  "name": "rtb_session_summary",
+  "arguments": {
+    "from": "2026-12-04T10:00Z",
+    "to": "2026-12-04T11:00Z",
+    "instruments": ["binance:BTCUSDT", "bybit:BTCUSDT"],
+    "top": 5,
+    "include_walls": false
+  }
+}
+```
+
+- **Price:** `open`, `high`, `low`, `close`, percent change, and the first and last observed minute from one market. The tool prefers local 1-minute candles and checks Binance BTCUSDT perpetual first when selected. If none of the selected markets has candles for the window, it uses the first selected market with local flow minute marks. A mark is the volume-weighted price of that minute’s last traded second; fallback OHLC uses first, highest, lowest and last **marks**, not trade extrema. It identifies the source and never stitches markets together.
+- **Flow:** Total and per-venue market buy USD, sell USD, delta, observed minute-close cumulative delta min/max/close, and share of observed volume in percent. `flow.columns` names the totals’ fields; `flow.byVenue` adds the venue name in the first position. Paths start from zero and add only available observations; missing minutes are not samples. Cross-venue extrema are from the combined minute closes, not the sum of individual extrema. Fields are `null` when there is no observation; volume share is `null` with no positive volume.
+- **Divergence:** `price_up_delta_down` or `price_down_delta_up` when the observed price change and recorded delta have opposite signs. This needs at least two price minutes. It is not a trading signal or a claim about missing data; inspect coverage before drawing conclusions.
+- **Events:** `prints` lists the largest stored market orders (recorder floor $25,000 on BTC). `liquidations` gives total observed `longUsd` and `shortUsd`, per-venue rows `[venue, longUsd, shortUsd]`, and the largest reported events. `null` means a side has no observed event, not zero liquidations. `absorptions` lists the strongest retained groups by peak credited USD. The result names the event columns; the absorption side is the taker’s side, while the liquidation side is the position closed. Totals and ranking use the selected instruments. Events are ordered by size; if a read reaches the recorder’s cap even after splitting to minutes, its section says `capped` and totals are lower bounds.
+- **Profile and walls:** The profile reuses `rtb_volume_profile` for POC, VAH and VAL on its default grid and 70% value area. Walls reuse `rtb_book_walls` for the top five from selected instruments with local depth. `wallStep` gives the grid and `omittedWalls` reports additional walls. If skipped, the wall fields and `coverage.depth` are `null`.
+
+`coverage` is separate for price, flow, prints, liquidations, absorption, footprint, and depth. `recordedMinutes` counts minutes with an observation from at least one source in that section; `completeMinutes` counts minutes with observations for every applicable instrument, not continuous event-feed uptime. `minutesByInstrument` follows the top-level `instruments` order (`null` means not applicable to that section). Gaps are UTC `[start, end)` intervals lacking the section’s observation on at least one applicable source; a gap list may omit intervals, counted in `omittedGaps`. Flow and footprint count actual rows, price counts actual candles or marks, and absorption counts settled minute records; its recording floors and capped groups are reported. Prints use trade-listener coverage as a proxy, not a separate print-feed record. Liquidation coverage counts minutes with stored events only; it cannot tell quiet from missing. `reporting` names known reporters and identifies Binance’s throttling. If the combined answer exceeds the MCP size budget, lower-ranked events and some gap intervals may be left out (`truncatedForSize`). No missing trades, liquidations, or price points are filled in.

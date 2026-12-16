@@ -7,7 +7,7 @@ import { COLUMN_MS as MINUTE, SAMPLE_MS, type Column, type DepthRecorder } from 
 import { ANSWER_CHARS, AskError, choice, count, fit, minuteTime, pct, refusal, sig, usd, type Args } from '../../server/v2/mcp-ask.mts';
 import type { McpTool, McpToolResult } from '../../server/v2/mcp.mts';
 import { TURN_MS, letGo, slicesOf } from '../../server/v2/paced-read.mts';
-import { instrumentsOf, timeSchema, windowOf, type RtbClock } from './mcp-inputs.mts';
+import { instrumentsOf, timeSchema, windowOf, type RtbClock, type RtbWindow } from './mcp-inputs.mts';
 
 const MAX_WALLS = 50, MAX_GAPS = 32, DEFAULT_FLOOR = 250_000, MEDIAN_MULTIPLE = 4;
 const SIDES = ['bid', 'ask'] as const;
@@ -168,7 +168,7 @@ async function scan(data: WallData, ids: string[], win: ReturnType<typeof window
   // A last qualifying minute proves presence in that minute, not that the order was there at the exact end timestamp.
   for (const side of sides) for (const wall of active[side].values()) end(wall, previous.length === ids.length ? 'last_queried_minute' : 'depth_gap');
   return { kept, step, found, coverage: { requestedMinutes: win.requestedMinutes, queriedMinutes: (to - from) / MINUTE,
-    recordedMinutes, completeMinutes, usableMinutes, fullySampledMinutes, gaps, omittedGaps, byInstrument: ids.map((id, i) => [id, counts[i]!]) } };
+    recordedMinutes, completeMinutes, usableMinutes, fullySampledMinutes, gaps, omittedGaps, byInstrument: ids.map((id, i): [string, number] => [id, counts[i]!]) } };
 }
 
 async function classify(data: WallData, { wall, ending }: Candidate, step: number) {
@@ -202,13 +202,7 @@ async function classify(data: WallData, { wall, ending }: Candidate, step: numbe
   return { outcome: 'pulled', evidence: 'no_recorded_touch' };
 }
 
-async function bookWalls(data: WallData, args: Args): Promise<McpToolResult> {
-  const win = windowOf(args, data), ids = instrumentsOf(args, Object.keys(data.depth.coverage()), 'depth');
-  const side = choice(args.side, 'side', ['bid', 'ask', 'both'] as const, 'both');
-  const { min_usd: min, within_pct: within = 3 } = args;
-  if (min !== undefined && (typeof min !== 'number' || !Number.isFinite(min) || min <= 0)) throw new AskError('min_usd must be a positive finite number');
-  if (typeof within !== 'number' || !(within > 0 && within <= 10)) throw new AskError('within_pct must be greater than 0 and at most 10');
-  const limit = count(args.limit, 'limit', 20, MAX_WALLS);
+export async function readBookWalls(data: WallData, ids: string[], win: RtbWindow, limit: number, side: Side | 'both' = 'both', within = 3, min?: number) {
   const { kept, coverage, step, found } = await scan(data, ids, win, side === 'both' ? SIDES : [side], within, min, limit);
   const walls = [];
   for (const c of kept) {
@@ -218,13 +212,23 @@ async function bookWalls(data: WallData, args: Args): Promise<McpToolResult> {
       firstDistancePct: pct(w.firstDistance), lastDistancePct: pct(w.lastDistance), ...await classify(data, c, step) });
   }
   for (;;) {
-    const answer = fit({ coin: data.coin, instruments: ids, from: minuteTime(win.from), to: minuteTime(win.to), clipped: win.clipped,
-      side, step: step || null, withinPct: within, minUsd: min ?? null, omittedWalls: found - walls.length, walls, coverage });
-    if (answer.text.length <= ANSWER_CHARS) return answer;
+    const answer = { coin: data.coin, instruments: ids, from: minuteTime(win.from), to: minuteTime(win.to), clipped: win.clipped,
+      side, step: step || null, withinPct: within, minUsd: min ?? null, omittedWalls: found - walls.length, walls, coverage };
+    if (fit(answer).text.length <= ANSWER_CHARS) return answer;
     if (walls.length > 1) walls.pop();
     else if (coverage.gaps.length) { coverage.gaps.pop(); coverage.omittedGaps++; }
     else throw new AskError('the depth metadata is too large; select fewer instruments');
   }
+}
+
+async function bookWalls(data: WallData, args: Args): Promise<McpToolResult> {
+  const win = windowOf(args, data), ids = instrumentsOf(args, Object.keys(data.depth.coverage()), 'depth');
+  const side = choice(args.side, 'side', ['bid', 'ask', 'both'] as const, 'both');
+  const { min_usd: min, within_pct: within = 3 } = args;
+  if (min !== undefined && (typeof min !== 'number' || !Number.isFinite(min) || min <= 0)) throw new AskError('min_usd must be a positive finite number');
+  if (typeof within !== 'number' || !(within > 0 && within <= 10)) throw new AskError('within_pct must be greater than 0 and at most 10');
+  const limit = count(args.limit, 'limit', 20, MAX_WALLS);
+  return fit(await readBookWalls(data, ids, win, limit, side, within, min));
 }
 
 export function bookWallTool(data: WallData): McpTool {

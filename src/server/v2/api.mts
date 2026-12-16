@@ -1205,7 +1205,7 @@ export function attachV2(app: App, options: V2Options, recordings: V2Recordings 
     ...(member ? { member } : {}),
   };
   // RTB extension seam: append local tools without changing the MCP transport or membership tools.
-  const mcpRoute = mcp ? mcpServer({ info: { name: 'liquiditymapper', title: 'LiquidityMapperFast (local recorder)', version: '1.0.0' }, instructions: mcpInstructions(mcpData), tools: [...mcpTools(mcpData), ...rtbMcpTools({ now: mcpData.now, coin: mcpData.coin, keepMs: RETENTION_MS, footprint, depth: recorder, tradeCoverage: coverage, absorption })] }) : null;
+  const mcpRoute = mcp ? mcpServer({ info: { name: 'liquiditymapper', title: 'LiquidityMapperFast (local recorder)', version: '1.0.0' }, instructions: mcpInstructions(mcpData), tools: [...mcpTools(mcpData), ...rtbMcpTools({ now: mcpData.now, coin: mcpData.coin, keepMs: RETENTION_MS, footprint, depth: recorder, tradeCoverage: coverage, absorption, mcp: mcpData, flow })] }) : null;
 
   return {
     recorder, footprint, coverage, prints, liquidations, flow, absorption, extra, healer,
