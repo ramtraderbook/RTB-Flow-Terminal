@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { closeSync, existsSync, fsyncSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { closeSync, existsSync, fsyncSync, linkSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, renameSync, rmSync, statfsSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { dirname, join, relative } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import type { HistoryColumn } from '../../shared/history-hour.ts';
 import { buildTiles, DAY_MS, preferOwn, type DepthSource } from './build-tiles.mts';
 import { decodeDay, encodeDay } from './daily-input.mts';
@@ -14,6 +15,20 @@ const NAME = /^(\d{4}-\d{2}-\d{2})\.(terminal|flow)\.([a-f0-9]{64})\.rtd\.gz$/;
 interface Daily { day: number; kind: DailyKind; name: string; hash: string }
 const sha = (bytes: string | Uint8Array): string => createHash('sha256').update(bytes).digest('hex');
 export const utcDay = (t: number): string => new Date(t).toISOString().slice(0, 10);
+
+const RESERVE = 10 * 1024 ** 3;
+function availableBytes(root: string): number {
+  const { bavail, bsize } = statfsSync(root, { bigint: true });
+  return Number(bavail * bsize);
+}
+function admitSpace(root: string, required: number, available = availableBytes): void {
+  const free = available(root);
+  if (!(free >= required)) {
+    const message = `Heatmap archive: insufficient free space (${free} bytes available; need ${required} bytes incl. recorder reserve)`;
+    console.error(message);
+    throw new Error(message);
+  }
+}
 
 function filesOf(root: string): Daily[] {
   const out: Daily[] = [];
@@ -52,15 +67,39 @@ export function writeDaily(root: string, day: number, kind: DailyKind, rows: rea
   if (existing && existing.name !== name) throw new Error(`Archive day already recorded: ${date} ${kind}`);
   const days = join(root, DAYS);
   mkdirSync(days, { recursive: true });
-  if (!existing) atomicWrite(join(days, name), bytes);
+  if (!existing) {
+    admitSpace(root, RESERVE + bytes.byteLength);
+    atomicWrite(join(days, name), bytes);
+  }
   return { name, bytes: bytes.byteLength };
 }
 
 export function withArchiveLock<T>(root: string, work: () => T): T {
   mkdirSync(root, { recursive: true });
-  const lock = join(root, '.writer.lock'), fd = openSync(lock, 'wx');
-  try { writeFileSync(fd, `${process.pid}\n`); return work(); }
-  finally { closeSync(fd); unlinkSync(lock); }
+  const lock = join(root, '.writer.lock');
+  // An OS-backed transaction serializes writers and stale-marker recovery. The OS releases it on kill/reboot.
+  // Keep the guard file: deleting a lock inode can let a second writer lock a different inode.
+  const guard = new DatabaseSync(join(root, '.writer.guard.sqlite'));
+  try {
+    try { guard.exec('BEGIN EXCLUSIVE'); }
+    catch (error) { throw new Error('Cannot acquire archive writer lock', { cause: error }); }
+    if (existsSync(lock)) {
+      const marker = readFileSync(lock, 'utf8').trim();
+      // A new-format marker can only be orphaned once we hold the guard. Respect a live legacy writer.
+      if (!/^guarded:\d+:\d+$/.test(marker)) {
+        const pid = Number(marker);
+        if (/^\d+$/.test(marker) && Number.isSafeInteger(pid) && pid > 0) {
+          try { process.kill(pid, 0); throw new Error(`Archive writer ${pid} is still running`); }
+          catch (error) { if (!(error && typeof error === 'object' && 'code' in error && error.code === 'ESRCH')) throw error; }
+        } else if (Date.now() - statSync(lock).mtimeMs < 60_000) throw new Error('Archive writer lock has no owner yet');
+      }
+      unlinkSync(lock);
+      console.warn('Recovered stale archive writer lock:', lock);
+    }
+    const fd = openSync(lock, 'wx');
+    try { writeFileSync(fd, `guarded:${process.pid}:${Date.now()}\n`); return work(); }
+    finally { closeSync(fd); unlinkSync(lock); }
+  } finally { guard.close(); }
 }
 
 function readInput(root: string, input: Daily): HistoryColumn[] {
@@ -101,7 +140,7 @@ function sourceFor(root: string, inputs: readonly Daily[], kind: DailyKind): Dep
 }
 
 /** Publish the manifest and all packs as one generation. Readers never see a partially written snapshot. Caller holds the lock. */
-export function publishArchive(root: string, maxDays?: number): PublishedArchive | null {
+export function publishArchive(root: string, maxDays?: number, available = availableBytes): PublishedArchive | null {
   if (maxDays !== undefined && (!Number.isSafeInteger(maxDays) || maxDays < 1)) throw new Error('RTB_ARCHIVE_MAX_DAYS must be a positive whole number');
   const all = filesOf(root);
   if (!all.length) return readArchiveStatus(root);
@@ -115,22 +154,50 @@ export function publishArchive(root: string, maxDays?: number): PublishedArchive
   }
   const snapshots = join(root, SNAPSHOTS);
   mkdirSync(snapshots, { recursive: true });
+  // The writer lock excludes another staging build; these directories never had a published pointer.
+  for (const entry of readdirSync(snapshots, { withFileTypes: true })) {
+    if (entry.isDirectory() && /^staging-[A-Za-z0-9]{6}$/.test(entry.name)) rmSync(join(snapshots, entry.name), { recursive: true });
+  }
+  const seen = new Set(previous?.inputs), kept = new Set(names);
+  const changed = new Set(inputs.filter(file => !seen.has(file.name)).map(file => file.day));
+  for (const name of seen) if (!kept.has(name)) changed.add(Date.parse(name.slice(0, 10)));
+  const haveTerminal = inputs.some(f => f.kind === 'terminal'), haveFlow = inputs.some(f => f.kind === 'flow');
+  const reuse = !!previous && haveTerminal === previous.inputs.some(name => name.includes('.terminal.')) &&
+    haveFlow === previous.inputs.some(name => name.includes('.flow.'));
+  const priorLast = previous?.inputs.at(-1), boundary = priorLast ? Date.parse(priorLast.slice(0, 10)) : last;
+  const inputBytes = (file: Daily) => statSync(join(root, DAYS, file.name)).size;
+  const estimate = inputs.filter(f => !reuse || changed.has(f.day) || Math.abs(f.day - boundary) <= 3 * DAY_MS)
+    .reduce((sum, file) => sum + inputBytes(file), 0);
+  admitSpace(root, Math.max(RESERVE, 3 * estimate), available);
   const staging = mkdtempSync(join(snapshots, 'staging-'));
   try {
-    const books = new Set(previous?.books), seen = new Set(previous?.inputs);
+    const books = new Set(previous?.books);
     for (const file of inputs) if (!seen.has(file.name)) for (const row of readInput(root, file)) books.add(row.inst);
     const terminal = sourceFor(root, inputs, 'terminal'), flow = sourceFor(root, inputs, 'flow');
-    const haveTerminal = inputs.some(f => f.kind === 'terminal'), haveFlow = inputs.some(f => f.kind === 'flow');
     const built = buildTiles({ outDir: staging, from: inputs[0]!.day, to: last + DAY_MS, books: [...books],
-      columns: haveTerminal ? haveFlow ? preferOwn(terminal, flow) : terminal : flow });
+      columns: haveTerminal ? haveFlow ? preferOwn(terminal, flow) : terminal : flow,
+      admit: bytes => admitSpace(root, RESERVE + bytes, available),
+      reuse: reuse ? (path, from, to) => {
+        for (let day = Math.floor(from / DAY_MS) * DAY_MS; day < to; day += DAY_MS) if (changed.has(day)) return;
+        const prior = join(snapshots, previous.generation, relative(staging, path));
+        if (!existsSync(prior)) return;
+        const bytes = statSync(prior).size;
+        mkdirSync(dirname(path), { recursive: true });
+        // If this filesystem does not support hard links, rebuild under the same per-write admission check.
+        try { linkSync(prior, path); } catch { return; }
+        return bytes;
+      } : undefined,
+    });
     if (built.firstMinute === null || built.lastMinute === null) throw new Error('No observed minutes in archive inputs');
     const pointer: PublishedArchive = { v: 1, generation, first: utcDay(built.firstMinute), last: utcDay(built.lastMinute),
-      inputBytes: inputs.reduce((sum, file) => sum + statSync(join(root, DAYS, file.name)).size, 0),
+      inputBytes: inputs.reduce((sum, file) => sum + inputBytes(file), 0),
       tileBytes: built.manifestBytes + built.packs.reduce((sum, pack) => sum + pack.bytes, 0), inputs: names, books: [...books].sort() };
+    const manifest = `${JSON.stringify(pointer)}\n`;
+    admitSpace(root, RESERVE + Buffer.byteLength(manifest), available);
     const final = join(snapshots, generation);
     // Recover a complete directory left behind if the writer stopped between directory rename and pointer commit.
     if (!existsSync(final)) renameSync(staging, final);
-    atomicWrite(join(root, ARCHIVE_POINTER), `${JSON.stringify(pointer)}\n`);
+    atomicWrite(join(root, ARCHIVE_POINTER), manifest);
     pruneInputs(root, all, names);
     pruneSnapshots(snapshots, generation, previous?.generation);
     return pointer;

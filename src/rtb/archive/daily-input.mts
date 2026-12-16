@@ -61,7 +61,7 @@ export function decodeDay(gzip: Uint8Array): { day: number; rows: HistoryColumn[
   return parseDepthDay(gunzipSync(gzip, { maxOutputLength: MAX_DAILY_BYTES }));
 }
 
-export function parseDepthDay(bytes: Buffer): { day: number; rows: HistoryColumn[] } {
+export function parseDepthDay(bytes: Buffer, slice?: { ids: ReadonlySet<string>; from: number; to: number }): { day: number; rows: HistoryColumn[] } {
   if (bytes.length < HEADER || bytes.toString('ascii', 0, 4) !== MAGIC) throw new Error('Not an RTD1 archive day');
   const day = Number(bytes.readBigInt64LE(4));
   checkDay(day);
@@ -80,8 +80,10 @@ export function parseDepthDay(bytes: Buffer): { day: number; rows: HistoryColumn
       const t = day + bytes.readUInt16LE(at) * COLUMN_MS, n = bytes.readUInt16LE(at + 2), step = bytes.readDoubleLE(at + 4);
       const size = bytes.readUInt32LE(at + 12), ltN = bytes.readUInt16LE(at + 16);
       at += MINUTE_HEADER;
-      if (t <= last || at + 12 * size + (ltN ? 4 * LT_LENGTH : 0) > bytes.length) throw new Error('Invalid archive minute bounds');
+      const end = at + 12 * size + (ltN ? 4 * LT_LENGTH : 0);
+      if (t <= last || t >= day + DAY_MS || end > bytes.length || n < 1 || n > 12 || ltN > n || !Number.isFinite(step) || step <= 0) throw new Error('Invalid archive minute bounds');
       last = t;
+      if (slice && (!slice.ids.has(inst) || t < slice.from || t >= slice.to)) { at = end; continue; }
       const bins = Int32Array.from({ length: size }, () => { const v = bytes.readInt32LE(at); at += 4; return v; });
       const column = { t, n, bins, bid: floats(size), ask: floats(size), ...(ltN ? { ltN, lt: floats(LT_LENGTH) } : {}) };
       const row = { inst, step, column };

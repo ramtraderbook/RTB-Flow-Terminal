@@ -41,6 +41,8 @@ interface Options {
   columns: DepthSource; books: readonly string[]; from: number; to: number; outDir: string;
   /** Observe the first window per book in each pack, with its exact source minutes, for independent verification. */
   sample?: (packPath: string, book: string, merged: Column, minutes: readonly Minute[], step: number) => void;
+  reuse?: (path: string, from: number, to: number) => number | undefined;
+  admit?: (bytes: number) => void;
 }
 
 function checkMinutes(rows: readonly Minute[], book: string, from: number, to: number): void {
@@ -65,7 +67,7 @@ function gridRun(rows: readonly Minute[], start: number, end: number): { lo: num
 }
 
 /** Build a BTC tile snapshot from complete UTC days. Extending it requires the original minutes again, not quantized prior packs. */
-export function buildTiles({ columns, books, from, to, outDir, sample }: Options): TileBuild {
+export function buildTiles({ columns, books, from, to, outDir, sample, reuse, admit }: Options): TileBuild {
   if (!Number.isSafeInteger(from) || !Number.isSafeInteger(to) || from < 0 || from % DAY_MS || to % DAY_MS ||
     from >= to || to > Date.now()) throw new Error('Tile range must be completed UTC days');
   const ids = [...new Set(books)].sort(), base = join(outDir, 'btc'), latestPath = join(base, 'latest.json');
@@ -88,6 +90,13 @@ export function buildTiles({ columns, books, from, to, outDir, sample }: Options
       }
       return { level, files };
     });
+    const reused = new Map<EncFile, number>();
+    if (reuse) for (const { level, files } of levels) for (const file of files.values()) {
+      if (file.head) continue;
+      const bytes = reuse(packUrl(base, level, file.packStart), file.packStart, file.through);
+      if (bytes !== undefined) reused.set(file, bytes);
+    }
+    const needsMerge = levels.some(({ files }) => [...files.values()].some(file => !reused.has(file)));
     for (const book of ids) {
       const rows = lo < hi ? [...columns.read(book, lo, hi)].sort((a, b) => a.column.t - b.column.t) : [];
       if (!rows.length) continue;
@@ -97,6 +106,7 @@ export function buildTiles({ columns, books, from, to, outDir, sample }: Options
       result.firstMinute = Math.min(result.firstMinute ?? Infinity, first.column.t);
       result.lastMinute = Math.max(result.lastMinute ?? -Infinity, last.column.t);
       steps.set(book, last.step);
+      if (!needsMerge) continue;
       const rec = new DepthRecorder({ now: () => hi, retentionMs: BLOCK_MS, minBinUsd: columns.minBinUsd, mergedCacheBins: 0,
         store: { load: () => rows.map(({ column, step }) => ({ instrumentId: book, column, step })),
           save: () => { throw new Error('Archive recorder cannot save'); }, prune: () => { throw new Error('Archive recorder cannot prune'); } },
@@ -108,10 +118,11 @@ export function buildTiles({ columns, books, from, to, outDir, sample }: Options
           const t = Math.floor(rows[at]!.column.t / ms) * ms;
           let end = at + 1;
           while (end < rows.length && rows[end]!.column.t < t + ms) end++;
+          const p = packStartOf(t, level, PACK_SPAN), file = files.get(p)!;
+          if (reused.has(file)) { at = end; continue; }
           const { lo: i, hi: j, step } = gridRun(rows, at, end);
           const [merged] = rec.query(book, rows[i]!.column.t, rows[j - 1]!.column.t + COLUMN_MS, ms);
           if (!merged || merged.t !== t) throw new Error(`Could not merge ${book} at ${t}`);
-          const p = packStartOf(t, level, PACK_SPAN), file = files.get(p)!;
           const prior = file.books.at(-1);
           if (prior?.[0] !== book) {
             file.books.push([book, []]);
@@ -124,9 +135,12 @@ export function buildTiles({ columns, books, from, to, outDir, sample }: Options
     }
     for (const { level, files } of levels) for (const file of files.values()) {
       const path = file.head ? headUrl(base, level) : packUrl(base, level, file.packStart);
+      const existing = reused.get(file);
+      if (existing !== undefined) { result.packs.push({ level, path, bytes: existing }); continue; }
       const bytes = encodeTile(file);
       if (bytes.byteLength > MAX_FILE_BYTES) throw new Error(`Tile exceeds the reader's ${MAX_FILE_BYTES}-byte cap: ${path}`);
       mkdirSync(dirname(path), { recursive: true });
+      admit?.(bytes.byteLength);
       writeFileSync(path, new Uint8Array(bytes));
       result.packs.push({ level, path, bytes: bytes.byteLength });
     }
@@ -138,7 +152,8 @@ export function buildTiles({ columns, books, from, to, outDir, sample }: Options
     steps: Object.fromEntries([...steps].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)), tiles: info,
     archive: { from, to, provenance: columns.provenance, minutes: result.minutes, firstMinute: result.firstMinute, lastMinute: result.lastMinute } };
   const manifest = JSON.stringify(latest) + '\n';
-  writeFileSync(latestPath, manifest);
   result.manifestBytes = Buffer.byteLength(manifest);
+  admit?.(result.manifestBytes);
+  writeFileSync(latestPath, manifest);
   return result;
 }

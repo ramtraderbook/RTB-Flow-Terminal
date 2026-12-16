@@ -25,7 +25,7 @@ export async function archiveProfile(reader: OrderArchive | undefined, ids: stri
       maps.set(id, next);
     }
   };
-  if (reader) for await (const { source, data } of reader.days(win.from, win.to)) {
+  if (reader) for await (const { source, data } of reader.days(win.from, win.to, { sections: ['footprint'], ids })) {
     const from = Math.max(win.from, data.day), to = Math.min(win.to, data.day + DAY);
     const minute = new MinuteMarks(from, to), steps = new Map<string, number>();
     let turn = performance.now();
@@ -37,8 +37,9 @@ export async function archiveProfile(reader: OrderArchive | undefined, ids: stri
       while (grid < step) widen();
       let rows = maps.get(inst);
       if (!rows) { rows = new Map(); maps.set(inst, rows); }
-      for (const [bin, buy, sell] of bins) {
-        add(rows, rowOf((bin + 0.5) * step, grid), buy, sell);
+      for (let i = 0; i < bins.length; i += 3) {
+        if (i % 3072 === 0 && performance.now() - turn >= 12) { await letGo(); turn = performance.now(); }
+        add(rows, rowOf((bins[i]! + 0.5) * step, grid), bins[i + 1]!, bins[i + 2]!);
         while (rows.size > MAX_BUCKETS) { widen(); rows = maps.get(inst)!; }
       }
     }

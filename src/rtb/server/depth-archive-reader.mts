@@ -1,11 +1,10 @@
-import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { decodeTile, packMs, packStartOf, parseTilesInfo, type TilesInfo } from '../../app/archive/tiles.ts';
 import type { HistoryColumn } from '../../shared/history-hour.ts';
-import { parseDepthDay } from '../archive/daily-input.mts';
+import { readArchiveJob } from './archive-worker-client.mts';
 import { FLOW_BOOK } from '../archive/depth-sources.mts';
 import { readArchiveStatus, SNAPSHOTS } from '../archive/location.mts';
-import { DAY, importedSource, inflateDay, readArchiveBytes, TERMINAL } from './archive-reader.mts';
+import { DAY, importedSource, readArchiveBytes, TERMINAL } from './archive-reader.mts';
 
 const M = 60_000, STEP = 2, MAX_TILE = 16 << 20;
 const INPUT = /^(\d{4}-\d{2}-\d{2})\.(terminal|flow)\.([a-f0-9]{64})\.rtd\.gz$/;
@@ -23,24 +22,7 @@ export function depthArchiveReader(root: string) {
     list.push({ name, kind: m[2]!, hash: m[3]! }); published.set(day, list);
   }
   const btc = status ? join(root, SNAPSHOTS, status.generation, 'btc') : '';
-  let stamp = -1, loaded: DepthObservation[] = [], present = false, info: TilesInfo | null | undefined;
-  async function exact(day: number) {
-    if (day === stamp) return;
-    stamp = day; present = false; loaded = [];
-    const byKey = new Map<string, DepthObservation>();
-    const inputs = published.get(day) ?? [];
-    // Terminal is the last writer on duplicate exact minutes. A valid gap inside an input is not a request for lossy tiles.
-    for (const f of [...inputs].sort((a, b) => a.kind.localeCompare(b.kind))) {
-      const path = join(root, 'days', f.name);
-      if (existsSync(path)) present = true;
-      const bytes = await readArchiveBytes(path, undefined, f.hash);
-      if (!bytes) continue;
-      const d = parseDepthDay(await inflateDay(bytes));
-      if (d.day !== day) continue;
-      for (const r of d.rows) byKey.set(`${r.inst}|${r.column.t}`, { ...r, source: f.kind === 'terminal' ? TERMINAL : FLOW, minutes: 1, storedAs: 'exact daily input' });
-    }
-    loaded = [...byKey.values()];
-  }
+  let info: TilesInfo | null | undefined;
   async function tiles(day: number, ids: ReadonlySet<string>, from: number, to: number): Promise<DepthObservation[]> {
     const attributes = new Set(published.get(day)?.map(r => r.kind) ?? []);
     if (!btc || !attributes.size) return [];
@@ -74,12 +56,14 @@ export function depthArchiveReader(root: string) {
       const out: DepthObservation[] = [];
       for (let day = Math.floor(from / DAY) * DAY; day < to; day += DAY) {
         if (!published.has(day)) continue;
-        await exact(day);
         const a = Math.max(from, day), b = Math.min(to, day + DAY);
-        if (present) for (const r of loaded) {
-          if (ids.has(r.inst) && r.column.t >= a && r.column.t < b) out.push(r);
-        }
-        else out.push(...await tiles(day, ids, a, b));
+        // Terminal replaces duplicate exact minutes. An exact input's gaps do not fall back to lossy tiles.
+        const files = [...published.get(day)!].sort((x, y) => x.kind.localeCompare(y.kind));
+        const inputs = files.map(f => ({ path: join(root, 'days', f.name), sha: f.hash }));
+        const { present, rows } = await readArchiveJob({ kind: 'depth', day, inputs, ids: [...ids], from: a, to: b });
+        if (present) for (const { input, ...row } of rows) {
+          out.push({ ...row, source: files[input]!.kind === 'terminal' ? TERMINAL : FLOW, minutes: 1, storedAs: 'exact daily input' });
+        } else out.push(...await tiles(day, ids, a, b));
       }
       return out;
     },

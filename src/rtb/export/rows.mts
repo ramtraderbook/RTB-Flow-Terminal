@@ -2,7 +2,7 @@ import type { HistoryColumn } from '../../shared/history-hour.ts';
 import type { Print } from '../../shared/prints.ts';
 import type { Liquidation } from '../../shared/liquidations.ts';
 import type { AbsorptionGroup } from '../../shared/absorption.ts';
-import type { OrderflowDay } from '../orderflow/day.mts';
+import type { OrderSlice } from '../server/archive-worker.mts';
 import { addPrice, minuteTotals, type Marks } from '../server/archive-flow.mts';
 import { MIN, minute, type Dataset, type PriceWindow, type Sample } from './schema.mts';
 
@@ -12,11 +12,16 @@ export const absorptionRow = (r: AbsorptionGroup): Sample => ({ id: r.id, t: r.t
   rows: [[r.side, r.price, r.steps[0]?.[1], JSON.stringify(r.steps)]] });
 export const emptyRow = (id: string, t: number): Sample => ({ id, t, minutes: 1, rows: [] });
 
-export function* orderRows(day: OrderflowDay, dataset: Dataset, ids: ReadonlySet<string>, from: number, to: number): Generator<Sample> {
+export function* orderRows(day: OrderSlice, dataset: Dataset, ids: ReadonlySet<string>, from: number, to: number): Generator<Sample> {
   const inRange = (id: string, t: number) => ids.has(id) && t >= from && t < to;
   if (dataset === 'footprint') for (const r of day.footprint) {
     if (!inRange(r.inst, r.t)) continue;
-    function* rows() { for (const [bin, buy, sell] of r.bins) yield [bin * r.step, (bin + 1) * r.step, buy, sell, buy - sell]; }
+    function* rows() {
+      for (let i = 0; i < r.bins.length; i += 3) {
+        const bin = r.bins[i]!, buy = r.bins[i + 1]!, sell = r.bins[i + 2]!;
+        yield [bin * r.step, (bin + 1) * r.step, buy, sell, buy - sell];
+      }
+    }
     yield { id: r.inst, t: r.t, minutes: 1, step: r.step, rows: rows() };
   }
   if (dataset === 'flow' || dataset === 'candles') for (const r of day.flow) {

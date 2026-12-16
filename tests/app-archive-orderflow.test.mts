@@ -48,6 +48,65 @@ test('same-origin server chart archive requires no pass, ignores hosted override
   assert.deepEqual([flow.buy[0], flow.buy[1], flow.buy[DAY / M]], [125, 0, 700]);
 });
 
+test('local footprint joins archive minutes and live minutes inside an hourly seam candle', async () => {
+  const cutoff = T + 12 * H + 37 * M, bar = T + 12 * H, now = cutoff + 7 * DAY;
+  const day = emptyOrderDay(T), files = new Map<string, Uint8Array>();
+  for (const [t, buy] of [[bar, 100], [cutoff - M, 200], [cutoff, 9000]] as const) {
+    day.footprint.push({ inst: ID, t, step: 4, bins: [[10, buy, 0]], stats: null });
+  }
+  writeOrderflowFiles(day, (key, bytes) => files.set(key, bytes));
+  const mine = source(), reads: number[] = [];
+  mine.footprint = async (_id, _tf, from, to, _step, _cuts, _budget, _venues, sums) => {
+    reads.push(from);
+    return { step: 4, fine: 4, from, bars: from <= cutoff && cutoff < to ? [
+      { t: bar, buyUsd: 400, sellUsd: 0, buyCoin: 10, sellCoin: 0, rows: sums ? [] : [[40, 400, 0]], minutes: 1 },
+    ] : [] };
+  };
+  attachLocalOrderflow(mine, 'BTC', BASE, '', { now: () => now, fetch: async url => {
+    if (url.endsWith('latest.json')) return Response.json({ first: T, through: T + DAY, sets: ORDER_SETS });
+    const data = files.get(url.replace(`${BASE}/rtb-archive/orderflow/`, ''));
+    return data ? new Response(Uint8Array.from(data).buffer) : new Response(null, { status: 404 });
+  } });
+  await wait();
+  for (const sums of [true, false]) {
+    const result = await mine.footprint(ID, '1h', bar, bar + H, 4, [], 100, false, sums);
+    assert.deepEqual(result.bars.map(b => [b.t, b.buyUsd, b.minutes]), [[bar, 700, 3]]);
+    if (!sums) assert.deepEqual(result.bars[0]!.rows, [[40, 700, 0]]);
+  }
+  assert.deepEqual(reads, [cutoff, cutoff]);
+});
+
+test('local phone print scan reads one file at a time and keeps the global top 5000', async () => {
+  const files = new Map<string, Uint8Array>(), prints = [];
+  const days = 5, end = T + days * DAY;
+  for (let d = 0; d < days; d++) {
+    const day = emptyOrderDay(T + d * DAY);
+    for (let h = 0; h < 24; h++) for (let i = 0; i < 100; i++) {
+      day.prints.push({ id: ID, t: day.day + h * H + i, usd: 25_000 + (i * 3 + d * 2 + h) % 70, price: 99, side: 'buy' });
+    }
+    prints.push(...day.prints);
+    writeOrderflowFiles(day, (key, bytes) => { if (key.includes('/cbigwide/')) files.set(key, bytes); });
+  }
+  const mine = source(); mine.prints = async () => [];
+  let inFlight = 0, peak = 0, requested = 0;
+  new ChartHistory(mine, { base: `${BASE}/rtb-archive/orderflow/btc`, local: true, phone: true, now: () => end + 7 * DAY,
+    fetch: async url => {
+      if (url.endsWith('latest.json')) return Response.json({ first: T, through: end, sets: ORDER_SETS });
+      peak = Math.max(peak, ++inFlight); requested++;
+      try {
+        await new Promise(resolve => setTimeout(resolve, 2));
+        const data = files.get(url.replace(`${BASE}/rtb-archive/orderflow/`, ''));
+        assert.ok(data);
+        return new Response(Uint8Array.from(data).buffer);
+      } finally { inFlight--; }
+    } });
+  await wait();
+  const got = await mine.prints(T, end, 25_000);
+  assert.equal(peak, 1);
+  assert.equal(requested, days);
+  assert.deepEqual(got, prints.sort((a, b) => b.usd - a.usd).slice(0, 5000).sort((a, b) => a.t - b.t));
+});
+
 test('hosted path still requires a bearer pass and rejects a manifest without the hosted secret link', async () => {
   const mine = source(); let pass: string | null = null; const auth: (string | null)[] = [];
   const chart = new ChartHistory(mine, { base: 'https://example.invalid/v1/data/btc', pass: () => pass, now: () => T + DAY,

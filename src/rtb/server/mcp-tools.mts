@@ -8,7 +8,7 @@ import { coverageOf, instrumentsOf, timeSchema, windowOf, type RtbClock, type Rt
 import { sessionSummaryTool, type SessionData } from './session-summary.mts';
 import { LIVE, orderflowReader } from './archive-reader.mts';
 import { archiveProfile } from './archive-profile.mts';
-import { sourceHoles, sourcePart } from './archive-sources.mts';
+import { MinuteMarks, sourceHoles, sourcePart } from './archive-sources.mts';
 
 const MINUTE = 60_000, HOUR = 60 * MINUTE;
 const MAX_ROWS = 300;
@@ -71,10 +71,18 @@ async function readProfile(data: ProfileData, ids: string[], win: RtbWindow, ste
   const footprint = data.footprint;
   // Use the same paced local read as the by-price route. Read each native grid once; align cell centres on the common grid without inventing fills.
   await footprint.prepare(ids, win.from, win.to, HOUR);
-  const liveHeld = (id: string, t: number) => footprint.holds(id, t);
+  const snapshot = new MinuteMarks(win.from, win.to);
+  const liveCoverage = coverageOf(ids, win, (id, t) => {
+    if (!footprint.holds(id, t)) return false;
+    snapshot.mark(id, t); return true;
+  });
+  const liveHeld = snapshot.has;
   const { instruments } = await footprint.profileYielding(ids, win.from, win.to, 0);
-  const liveCoverage = coverageOf(ids, win, liveHeld);
   if (instruments.some((i, n) => i.minutes !== liveCoverage.byInstrument[n]![1])) throw new AskError('footprint coverage changed during the read; try again');
+  // The yielded scan must agree with the snapshot before we use its minutes to exclude archive rows.
+  for (const id of ids) for (let t = win.from; t < win.to; t += MINUTE) {
+    if (footprint.holds(id, t) !== liveHeld(id, t)) throw new AskError('footprint coverage changed during the read; try again');
+  }
   const root = data.rtbArchives?.orderflow;
   const archived = await archiveProfile(root ? orderflowReader(root) : undefined, ids, win, liveHeld, step);
   const coverage = archived.sources.length ? coverageOf(ids, win, (id, t) => liveHeld(id, t) || archived.held.has(id, t)) : liveCoverage;

@@ -159,12 +159,13 @@ export function addRow(rows: Map<number, OlderRow>, row: number, id: string | nu
 // ---- Events ---------------------------------------------------------------------------------------------------------------------------
 
 /** The large trades of an hour in [from, to) from `min` dollars up. */
-export function printsIn(b: ChartBlock, nameOf: NameOf, from: number, to: number, min: number, out: Print[]): void {
+export function printsIn(b: ChartBlock, nameOf: NameOf, from: number, to: number, min: number, out: Print[] | ((print: Print) => void)): void {
+  const take = typeof out === 'function' ? out : (print: Print) => out.push(print);
   const t = u32(b, 1), who = new Uint8Array(b.columns[2]!), price = f64(b, 3), usd = f64(b, 4), n = u32(b, 5), lo = f32(b, 6), hi = f32(b, 7);
   for (let i = 0; i < t.length; i++) {
     const at = b.hour + t[i]!, id = nameOf(b.names[who[i]! >> 1] ?? '');
     if (id === undefined || at < from || at >= to || usd[i]! < min) continue;
-    out.push({ t: at, id, side: who[i]! & 1 ? 'buy' : 'sell', price: price[i]!, usd: usd[i]!, ...(n[i]! > 0 ? { lo: Math.min(lo[i]!, price[i]!), hi: Math.max(hi[i]!, price[i]!), n: n[i]! } : {}) });
+    take({ t: at, id, side: who[i]! & 1 ? 'buy' : 'sell', price: price[i]!, usd: usd[i]!, ...(n[i]! > 0 ? { lo: Math.min(lo[i]!, price[i]!), hi: Math.max(hi[i]!, price[i]!), n: n[i]! } : {}) });
   }
 }
 

@@ -5,10 +5,10 @@ import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { createGzip } from 'node:zlib';
 import { AskError, type Args } from '../../server/v2/mcp-ask.mts';
-import { LIVE, orderflowReader, TERMINAL } from '../server/archive-reader.mts';
+import { LIVE, orderflowReader, TERMINAL, type OrderArchive } from '../server/archive-reader.mts';
 import { depthArchiveReader } from '../server/depth-archive-reader.mts';
 import { venueOf } from '../server/archive-flow.mts';
-import { COLUMNS, DAY, HOUR, MIN, datasetOf, exportQuestion, minute, type Cell, type ExportData, type Sample } from './schema.mts';
+import { COLUMNS, HOUR, MIN, datasetOf, exportQuestion, minute, type Cell, type ExportData, type Sample } from './schema.mts';
 import { depthRow, orderRows } from './rows.mts';
 
 export type { ExportData } from './schema.mts';
@@ -27,6 +27,11 @@ async function directory(path: string): Promise<void> {
   const st = await lstat(path);
   if (!st.isDirectory() || st.isSymbolicLink()) throw new AskError('invalid export directory');
 }
+
+const sections: Record<Exclude<keyof typeof COLUMNS, 'depth'>, Parameters<OrderArchive['days']>[2]['sections']> = {
+  footprint: ['footprint'], flow: ['flow'], candles: ['flow'], prints: ['prints', 'coverage'], liquidations: ['liquidations'],
+  absorptions: ['absorption', 'absorptionMinutes'], oi: ['oi'],
+};
 
 interface Resolution { source: string; minutes: number; nativePriceStep?: number; basis?: string }
 interface SourceSpan extends Resolution { instrument: string; from: string; to: string }
@@ -75,12 +80,12 @@ export async function exportCsv(data: ExportData, args: Args) {
       for await (const r of data.live(q.dataset, q.ids, a, Math.min(q.to, a + HOUR), q.price)) yield* emit(r, LIVE);
     }
     const ids = new Set(q.ids);
-    if (order) for await (const { source, data: day } of order.days(q.from, q.to)) {
+    if (order && q.dataset !== 'depth') for await (const { source, data: day } of order.days(q.from, q.to, { ids: q.ids, sections: sections[q.dataset] })) {
       for (const r of orderRows(day, q.dataset, ids, q.from, q.to)) yield* emit(r, source);
     }
     const price = q.price;
-    if (depth && price) for (let t = Math.floor(q.from / DAY) * DAY; t < q.to; t += DAY) {
-      for (const r of await depth.read(ids, Math.max(t, q.from), Math.min(t + DAY, q.to))) yield* emit(depthRow(r, price, r.minutes, r.storedAs), r.source);
+    if (depth && price) for (let t = Math.floor(q.from / HOUR) * HOUR; t < q.to; t += HOUR) {
+      for (const r of await depth.read(ids, Math.max(t, q.from), Math.min(t + HOUR, q.to))) yield* emit(depthRow(r, price, r.minutes, r.storedAs), r.source);
     }
   }
   const root = resolve(data.repo, 'data'), exports = join(root, 'exports');

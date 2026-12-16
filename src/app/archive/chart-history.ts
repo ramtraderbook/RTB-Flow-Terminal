@@ -274,7 +274,7 @@ export class ChartHistory {
       entry.final = pastSettle && (reachedEnd || tries >= STALE_MAX_TRIES || (set === 'cliq' && blocks.size > 0));
       for (const b of blocks.values()) for (const c of b.columns) entry.bytes += c.byteLength;
       this.#bytes += entry.bytes;
-      for (const [old, file] of this.#files) { if (this.#bytes <= CACHE_BYTES[this.options.phone ? 'phone' : 'desktop']) break; if (old !== key && file.bytes) { this.#files.delete(old); this.#bytes -= file.bytes; } }
+      for (const [old, file] of this.#files) { if (this.#bytes <= CACHE_BYTES[this.options.phone ? 'phone' : 'desktop']) break; if (file.bytes) { this.#files.delete(old); this.#bytes -= file.bytes; } }
     }, () => { if (this.#files.get(key) === entry) this.#files.delete(key); this.#rest(); });
     return entry.file;
   }
@@ -343,16 +343,15 @@ export class ChartHistory {
     const [inst, tf, from, to, rowStep, cuts, budget, venues, sums, priority] = args, info = this.#known(), tfMs = TIMEFRAMES[tf];
     // Rows asked with no budget are about the source's own recording alone (the traps read it on its finest).
     if (!info || !tfMs || (budget === undefined && rowStep < SUMS_STEP) || to <= info.first || !(to > from)) return this.#own.footprint(...args);
-    const hour = await this.#split(info), bar = (this.options.local ? Math.floor : Math.ceil)(hour / tfMs) * tfMs, split = bar <= info.through ? bar : hour;
+    const hour = await this.#split(info), bar = Math.ceil(hour / tfMs) * tfMs, split = bar <= info.through ? bar : hour;
     const ids = inst.split(',').filter(Boolean);
-    if (this.options.local && from < split) {
-      const live = await this.#own.footprint(...args);
-      // A budgeted answer can leave an older local slice unexamined; let the caller request that slice before filling it.
-      if (live.from !== undefined && live.from > from) return live;
-      const end = live.bars.reduce((at, b) => Math.min(at, b.t), Math.min(to, split));
-      if (end <= from) return live;
-      try { return { ...live, ...await this.#older(info, ids, tfMs, from, end, rowStep, sums === true, live) }; }
-      catch { return live; }
+    if (this.options.local) {
+      if (from >= hour) return this.#own.footprint(...args);
+      // Partition the minute input, not the candle output. Both sources may contribute to the seam candle.
+      const live = to <= hour ? await this.#grid(args) : await this.#own.footprint(inst, tf, hour, to, rowStep, cuts, budget, venues, sums, priority);
+      if (to > hour && live.from !== undefined && live.from > hour) return live;
+      try { return { ...live, ...await this.#older(info, ids, tfMs, from, Math.min(to, hour), rowStep, sums === true, live) }; }
+      catch { return this.#own.footprint(...args); }
     }
     let answer: FootprintResponse;
     if (from >= split) {
@@ -524,12 +523,22 @@ export class ChartHistory {
 
   /** The bars of [from, to) from the files, put before the source's. */
   async #older(info: Info, ids: string[], tfMs: number, from: number, to: number, rowStep: number, sums: boolean, live: FootprintResponse): Promise<Pick<FootprintResponse, 'step' | 'fine' | 'bars' | 'from' | 'venues'>> {
-    const wide = tfMs % WIDE_MS === 0 && to % WIDE_MS === 0, most = MOST[sums ? 'sums' : 'rows'][wide ? 'wide' : 'fine'];
-    const back = to - from > most ? Math.floor((to - most) / tfMs) * tfMs : from, reach = back <= info.first ? from : Math.max(from, back), unit = wide ? 15 : 1;
+    const aligned = Math.floor(to / WIDE_MS) * WIDE_MS;
+    const wide = tfMs % WIDE_MS === 0 && (to === aligned || (this.options.local && aligned > from));
+    const most = MOST[sums ? 'sums' : 'rows'][wide ? 'wide' : 'fine'];
+    const back = to - from > most ? Math.floor((to - most) / tfMs) * tfMs : from, reach = back <= info.first ? from : Math.max(from, back);
     const step = live.step > 0 ? live.step : ROW_STEP * Math.max(1, Math.round(rowStep / ROW_STEP)), names = this.#names(ids), bars: OlderBars = new Map();
-    const [totals, rows] = await Promise.all([this.#blocks(info, wide ? 'cwide' : 'cbars', reach, to), sums ? [] : this.#blocks(info, wide ? 'crowswide' : 'crows', reach, to)]);
-    for (const b of totals) addTotals(bars, b, unit, names, reach, to, tfMs);
-    for (const b of rows) addRows(bars, b, unit, names, reach, to, tfMs, step);
+    const take = async (lo: number, hi: number, coarse: boolean) => {
+      const [totals, rows] = await Promise.all([this.#blocks(info, coarse ? 'cwide' : 'cbars', lo, hi), sums ? [] : this.#blocks(info, coarse ? 'crowswide' : 'crows', lo, hi)]);
+      for (const b of totals) addTotals(bars, b, coarse ? 15 : 1, names, lo, hi, tfMs);
+      for (const b of rows) addRows(bars, b, coarse ? 15 : 1, names, lo, hi, tfMs, step);
+    };
+    const start = wide && this.options.local ? Math.ceil(Math.max(reach, info.first) / WIDE_MS) * WIDE_MS : reach;
+    if (wide && start < aligned) {
+      if (reach < start) await take(reach, start, false);
+      await take(start, aligned, true);
+      if (aligned < to) await take(aligned, to, false);
+    } else await take(reach, to, false);
     const venues = sums || ids.length < 2 ? null : [...live.venues ?? []], after: Bar[] = [];
     for (const bar of live.bars) {
       const cut = bars.get(bar.t);
@@ -537,7 +546,33 @@ export class ChartHistory {
       if (cut) bars.set(bar.t, joined(cut, bar, step, venues)); else after.push(bar);
     }
     const before = [...bars.values()].sort((a, b) => a.t - b.t).map(b => barOf(b, step, sums, venues));
-    return { step: sums ? live.step : step, fine: live.fine > 0 ? live.fine : ROW_STEP, bars: [...before, ...after], from: reach, ...(venues ? { venues } : {}) };
+    return { step: sums ? live.step : step, fine: live.fine > 0 ? live.fine : ROW_STEP, bars: [...before, ...after].sort((a, b) => a.t - b.t), from: reach, ...(venues ? { venues } : {}) };
+  }
+
+  #printTail = Promise.resolve();
+  #localPrints(info: Info, own: Print[], from: number, to: number, min: number): Promise<Print[]> {
+    const run = this.#printTail.then(async () => {
+      const set = to - from > FINE_PRINTS_MS ? 'cbigwide' : 'cbig';
+      const span = info.spans[set], a = Math.max(from, info.first), b = Math.min(to, info.through);
+      if (!span || !(b > a)) return own;
+      const kept: Print[] = [];
+      const take = (trade: Print) => {
+        kept.push(trade);
+        if (kept.length === 2 * PRINTS_PER_ANSWER) kept.sort((x, y) => y.usd - x.usd).length = PRINTS_PER_ANSWER;
+      };
+      try {
+        for (const start of fileStarts(span, a, b)) {
+          const blocks = await this.#file(info, set, start);
+          if (info.member !== this.#member) return own;
+          for (const block of [...blocks.values()].sort((x, y) => x.hour - y.hour)) {
+            if (block.hour < b && block.hour + HOUR > a) printsIn(block, this.#every, from, to, min, take);
+          }
+        }
+      } catch { return own; }
+      return largest([...kept, ...own], PRINTS_PER_ANSWER);
+    });
+    this.#printTail = run.then(() => {}, () => {});
+    return run;
   }
 
   async #prints(from: number, to: number, min?: number): Promise<Print[]> {
@@ -547,10 +582,7 @@ export class ChartHistory {
     if (this.options.local) {
       const own = await this.#own.prints(from, to, min), end = own.reduce((at, p) => Math.min(at, p.t), Math.min(to, split));
       if (end <= from) return own;
-      const older: Print[] = [];
-      const blocks = await this.#blocks(info, end - from > FINE_PRINTS_MS ? 'cbigwide' : 'cbig', from, end).catch(() => []);
-      for (const b of blocks) printsIn(b, this.#every, from, end, min ?? 0, older);
-      return largest([...older, ...own], PRINTS_PER_ANSWER);
+      return this.#localPrints(info, own, from, end, min ?? 0);
     }
     let own: Print[], olderList: Print[] = [];
     if (from >= split) {

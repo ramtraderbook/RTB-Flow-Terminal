@@ -28,7 +28,7 @@ export async function archiveSession(reader: OrderArchive | undefined, ids: stri
     liquidations: new MinuteMarks(win.from, win.to), absorption: new MinuteMarks(win.from, win.to), oi: new MinuteMarks(win.from, win.to) };
   const sources: SourcePart[] = [], floors: Record<string, number> = Object.create(null);
   const stop = Math.min(win.to, liveFrom);
-  if (reader && stop > win.from) for await (const { source, data } of reader.days(win.from, stop)) {
+  if (reader && stop > win.from) for await (const { source, data } of reader.days(win.from, stop, { sections: ['flow', 'prints', 'liquidations', 'absorption', 'absorptionMinutes', 'coverage', 'oi'], ids })) {
     const from = Math.max(win.from, data.day), to = Math.min(stop, data.day + DAY);
     const day = new Map<keyof typeof presence, MinuteMarks>();
     const inside = (id: string, t: number): boolean => selected.has(id) && t >= from && t < to;

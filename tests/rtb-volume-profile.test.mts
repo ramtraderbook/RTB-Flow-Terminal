@@ -11,6 +11,7 @@ import { HistoryStore } from '../src/server/history.mts';
 import { createLocalServer } from '../src/server/http.mts';
 import { installV2 } from '../src/server/v2/api.mts';
 import { ANSWER_CHARS } from '../src/server/v2/mcp-ask.mts';
+import type { FootprintRecorder } from '../src/shared/footprint.ts';
 
 const NAME = 'rtb_volume_profile', PERP = 'binance:BTCUSDT', SPOT = 'coinbase:BTC-USD';
 const MIN = 60_000, from = Math.floor(Date.now() / MIN) * MIN - 15 * MIN, to = from + 4 * MIN;
@@ -23,13 +24,14 @@ const small: Fill[] = [
   [PERP, 2, 120, 'sell', 30], [SPOT, 1, 119, 'sell', 20], [SPOT, 2, 120, 'buy', 15],
 ];
 
-async function withFootprint(fills: Fill[], run: (rpc: Rpc) => Promise<void>, orderflow?: string): Promise<void> {
+async function withFootprint(fills: Fill[], run: (rpc: Rpc) => Promise<void>, orderflow?: string, hook?: (footprint: FootprintRecorder) => void): Promise<void> {
   const app = createLocalServer({ history: new HistoryStore({ filePath: ':memory:' }), quota: new QuotaLedger({ filePath: ':memory:' }), persistFixture: false });
   const v2 = installV2(app, { dataDir: '', persist: false, mcp: true, rtbArchives: { orderflow } });
   try {
     assert.equal(v2.footprint.ingest(fills.map(([instrumentId, minute, price, side, notionalUsd], tradeId) => ({
       instrumentId, tradeId, price, side, notionalUsd, sourceTimestamp: from + minute * MIN + 1,
     }))), fills.length);
+    hook?.(v2.footprint);
     await new Promise<void>(resolve => app.server.listen(0, '127.0.0.1', resolve));
     const { port } = app.server.address() as AddressInfo;
     await run(async (method, params) => {
@@ -76,6 +78,29 @@ test('profile spans a historical import and a live overlap without multiplying v
     assert.ok(parts.some(p => p.gaps.length > 0));
     await call(rpc, { from: old - 100 * D, to: old }, 'the window must not exceed 90 days');
   }, root);
+});
+
+test('pruning a live minute during an archive read does not add its archive copy', async t => {
+  const root = mkdtempSync(join(tmpdir(), 'rtb-profile-prune-'));
+  t.after(() => rmSync(root, { force: true, recursive: true }));
+  const day = emptyOrderDay((Math.floor(from / (1440 * MIN)) - 2) * 1440 * MIN);
+  const at = day.day + MIN;
+  day.footprint.push({ inst: PERP, t: at, step: 10, bins: [[10, 9000, 0]], stats: null });
+  writeOrderDay(root, day); publishOrderflow(root);
+  let pruned = false;
+  await withFootprint([[PERP, (at - from) / MIN, 100, 'buy', 25]], async rpc => {
+    const answer = await call(rpc, { from: at, to: at + MIN });
+    assert.ok(pruned);
+    assert.deepEqual(answer.totals, { buy: 25, sell: 0, delta: 25 });
+  }, root, footprint => {
+    const holds = footprint.holds.bind(footprint), profile = footprint.profileYielding.bind(footprint);
+    t.mock.method(footprint, 'holds', (id: string, at: number) => !pruned && holds(id, at));
+    t.mock.method(footprint, 'profileYielding', async (...args: Parameters<typeof profile>) => {
+      const answer = await profile(...args);
+      setImmediate(() => { pruned = true; });
+      return answer;
+    });
+  });
 });
 
 const gaps = (runs: [number, number][]) => runs.map(([a, b]) => [utc(from + a * MIN), utc(from + b * MIN)]);

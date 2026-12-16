@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
+import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { decodeTile } from '../src/app/archive/tiles.ts';
 import { buildTiles, DAY_MS } from '../src/rtb/archive/build-tiles.mts';
 import { decodeDay, encodeDay } from '../src/rtb/archive/daily-input.mts';
-import { archiveStatus, publishArchive, writeDaily } from '../src/rtb/archive/publish.mts';
+import { archiveStatus, publishArchive, withArchiveLock, writeDaily } from '../src/rtb/archive/publish.mts';
 import { createLocalServer } from '../src/server/http.mts';
 import { HistoryStore } from '../src/server/history.mts';
 import { QuotaLedger } from '../src/core/quota.mts';
@@ -60,14 +61,46 @@ test('publication is idempotent and keeps old data if a later build fails; exten
   const direct = join(root, 'control');
   const expected = buildTiles({ outDir: direct, books: [ID], from: DAY, to: END + DAY_MS,
     columns: { provenance: ['Terminal nightly backup (native grid)'], read: (id, from, to) => [...first, ...later].filter(r => r.inst === id && r.column.t >= from && r.column.t < to) } });
+  let linked = 0;
   for (const pack of expected.packs) {
-    const relative = pack.path.slice(direct.length + 1);
-    assert.deepEqual(readFileSync(join(root, 'snapshots', two.generation, relative)), readFileSync(pack.path), relative);
+    const relative = pack.path.slice(direct.length + 1), current = join(root, 'snapshots', two.generation, relative);
+    assert.deepEqual(readFileSync(current), readFileSync(pack.path), relative);
+    if (!relative.endsWith('head.bin') && statSync(current).nlink > 1) linked++;
   }
+  assert.ok(linked > 0, 'unchanged sealed packs should be hard linked');
   assert.equal(two.inputBytes, input.bytes + saved.length);
   const retained = publishArchive(root, 1)!;
   assert.equal(retained.first, '2026-01-03');
   assert.deepEqual(readdirSync(join(root, 'days')).map(f => f.slice(0, 10)), ['2026-01-03']);
+});
+
+test('low archive disk space refuses before building and leaves the published generation intact', t => {
+  const root = scratch(t);
+  writeDaily(root, DAY, 'terminal', rowsOf(END - M, 12));
+  const old = publishArchive(root);
+  const before = readdirSync(join(root, 'snapshots'));
+  writeDaily(root, END, 'terminal', rowsOf(END, 20));
+  assert.throws(() => publishArchive(root, undefined, () => 1), /insufficient free space/);
+  assert.deepEqual(archiveStatus(root), old);
+  assert.deepEqual(readdirSync(join(root, 'snapshots')), before);
+});
+
+test('writer guard refuses overlap and recovers a marker left by an interrupted writer', t => {
+  const root = scratch(t);
+  const mod = new URL('../src/rtb/archive/publish.mjs', import.meta.url).href;
+  const child = spawnSync(process.execPath, ['--input-type=module', '-e',
+    `import { withArchiveLock } from ${JSON.stringify(mod)}; withArchiveLock(${JSON.stringify(root)}, () => process.exit(23));`], { encoding: 'utf8' });
+  assert.equal(child.status, 23, child.stderr);
+  assert.ok(readFileSync(join(root, '.writer.lock'), 'utf8').trim(), 'abrupt exit must leave an owner marker to recover');
+  const warnings = t.mock.method(console, 'warn', () => {});
+  assert.equal(withArchiveLock(root, () => {
+    assert.throws(() => withArchiveLock(root, () => assert.fail('second writer entered')), /Cannot acquire archive writer lock/);
+    return 'recovered';
+  }), 'recovered');
+  assert.equal(warnings.mock.callCount(), 1);
+  assert.throws(() => readFileSync(join(root, '.writer.lock')), { code: 'ENOENT' });
+  writeFileSync(join(root, '.writer.lock'), `${process.pid}\n`);
+  assert.throws(() => withArchiveLock(root, () => assert.fail('overlapping legacy writer')), /still running/);
 });
 
 test('local server serves only archive assets with the existing request guard and no traversal', async t => {
