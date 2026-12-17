@@ -36,6 +36,7 @@ import { fitText, wrapText } from '../text-fit.ts';
 import { fitScale, steadyScale } from '../liq-math.ts';
 import { paintCurveFills, paintInnerCurves, paintKindBar } from '../liq-paint.ts';
 import { dayNumber, depthStartLines, depthStartShown } from '../depth-start.ts';
+import { watchArchiveNotice, withArchiveNotice } from '../../rtb/archive/notice.ts'; // RTB: optional legend row for the local depth archive.
 import { LIQ_PROFILE_ROWS, binsBetween, captionPlace, dollarPriceOf, levelsInCoins, liqCurves, liqProfile, liqStanding, onTheWay, partsBetween, partsSaid, profileMaxima, rowInCoins, rulerMax, beyondView, seamStats, standingBelow, standingBetween, standingBins, standingSaid, TAKE_DASH, type CurvePoint, type Lane, type LiqLevels, type LiqRow, type LiqParts, type LiqSet, type LiqStanding } from '../liq-levels.ts';
 import { SPLIT_COLUMN_W, captionKeepOut, cornerSpan, laneNames, laneNamesStep, liqColumnWidth, ownScalesOf, pinnedCaptions, placeCaptions, scaleRuns, scalesOfRuns, splitHeadsOf, splitWidth, stripePlan, subColumnsOf, subIndexAt, whyLines, type LaneName, type NamesStep, type Rect, type StripePlan, type Sub, type SubScale } from '../liq-split.ts';
 import { MAP_PLOT_FLOOR } from '../layouts/dock-model.ts';
@@ -1122,6 +1123,7 @@ export class HeatPane {
   #secondsRuns: { key: string; runs: number[][] } | null = null;
 
   constructor(host: HTMLElement, private store: Store, private hub: Hub, private kernels: Kernels) {
+    watchArchiveNotice(hub.source, () => this.invalidate()); // RTB: repaint when manifest coverage changes.
     this.root.className = 'pane heat';
     this.#pulse.className = 'pulse';
     this.#dustCanvas.className = 'dust';
@@ -2780,7 +2782,7 @@ export class HeatPane {
     // swatches. Left out of `#legendNeed`, so the corner tools never change their look as a drag brings the line in or out.
     const scriptsH = scriptRows ? scriptRows * lineH + 2 : 0, depthTop = 6 + textH + positionsH + scriptsH, since = this.hub.depthSince();
     const depth = depthStartShown(since, this.view.t0, this.view.t1) ? this.#depthRow(wide, since, room, dy) : null;
-    const depthLines = depth?.lines ?? [], depthW = depth?.width ?? 0;
+    const { lines: depthLines, width: depthW } = withArchiveNotice(this.hub.source, state, this.view, () => this.#enabledIds(), wide, room, () => dy ? undefined : this.#cornerTools(this.plotW)?.x0, depth) ?? { lines: [], width: 0 }; // RTB: append to the existing depth legend layout.
     ctx.font = '600 12px ui-sans-serif, system-ui, sans-serif';
     const shownTitle = fitText(wide, phone ? `${name}  ${state.timeframe}` : title, room - tailW), titleW = wide(shownTitle);
     // The room the legend wants beside the corner tools, in steps (a candle's figures a pixel wider must not judge the tools again).

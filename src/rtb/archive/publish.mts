@@ -15,7 +15,7 @@ const NAME = /^(\d{4}-\d{2}-\d{2})\.(terminal|flow)\.([a-f0-9]{64})\.rtd\.gz$/;
 interface Daily { day: number; kind: DailyKind; name: string; hash: string }
 const sha = (bytes: string | Uint8Array): string => createHash('sha256').update(bytes).digest('hex');
 export const utcDay = (t: number): string => new Date(t).toISOString().slice(0, 10);
-const generationOf = (names: readonly string[]) => sha(`rtb-archive-v2\n${names.join('\n')}`);
+const generationOf = (names: readonly string[], version = 3) => sha(`rtb-archive-v${version}\n${names.join('\n')}`);
 
 const RESERVE = 10 * 1024 ** 3;
 function availableBytes(root: string): number {
@@ -116,7 +116,7 @@ function sourceFor(root: string, inputs: readonly Daily[], kind: DailyKind): Dep
   // The builder visits one aligned 4096-minute block at a time; it intersects at most four UTC days.
   const held = new Map<number, Map<string, HistoryColumn[]>>();
   return {
-    provenance: [kind === 'terminal' ? TERMINAL_PROVENANCE : FLOW_PROVENANCE], ...(kind === 'flow' ? { minBinUsd: 0 } : {}),
+    provenance: [kind === 'terminal' ? TERMINAL_PROVENANCE : FLOW_PROVENANCE], ...(kind === 'flow' ? { minBinUsd: 0, imported: true } : {}),
     read(book, from, to) {
       const rows: HistoryColumn[] = [];
       for (let day = Math.floor(from / DAY_MS) * DAY_MS; day < to; day += DAY_MS) {
@@ -179,11 +179,13 @@ export function publishArchive(root: string, maxDays?: number, available = avail
   const changed = new Set(inputs.filter(file => !seen.has(file.name)).map(file => file.day));
   for (const name of seen) if (!kept.has(name)) changed.add(Date.parse(name.slice(0, 10)));
   const haveTerminal = inputs.some(f => f.kind === 'terminal'), haveFlow = inputs.some(f => f.kind === 'flow');
-  const reuse = !!previous && previous.generation === generationOf(previous.inputs) && haveTerminal === previous.inputs.some(name => name.includes('.terminal.')) &&
+  // V2 has identical tile bytes; V3 adds only manifest coverage.
+  const reuse = !!previous && (previous.generation === generationOf(previous.inputs) || previous.generation === generationOf(previous.inputs, 2)) && haveTerminal === previous.inputs.some(name => name.includes('.terminal.')) &&
     haveFlow === previous.inputs.some(name => name.includes('.flow.'));
   const priorLast = previous?.inputs.at(-1), boundary = priorLast ? Date.parse(priorLast.slice(0, 10)) : last;
   const inputBytes = (file: Daily) => statSync(join(root, DAYS, file.name)).size;
-  const estimate = inputs.filter(f => !reuse || changed.has(f.day) || Math.abs(f.day - boundary) <= 3 * DAY_MS)
+  const metadataOnly = reuse && !changed.size;
+  const estimate = metadataOnly ? 0 : inputs.filter(f => !reuse || changed.has(f.day) || Math.abs(f.day - boundary) <= 3 * DAY_MS)
     .reduce((sum, file) => sum + inputBytes(file), 0);
   admitSpace(root, Math.max(RESERVE, 3 * estimate), available);
   const staging = mkdtempSync(join(snapshots, 'staging-'));
@@ -194,6 +196,7 @@ export function publishArchive(root: string, maxDays?: number, available = avail
     const built = buildTiles({ outDir: staging, from: inputs[0]!.day, to: last + DAY_MS, books: [...books],
       columns: haveTerminal ? haveFlow ? preferOwn(terminal, flow) : terminal : flow,
       admit: bytes => admitSpace(root, RESERVE + bytes, available),
+      reuseHead: metadataOnly,
       reuse: reuse ? (path, from, to) => {
         for (let day = Math.floor(from / DAY_MS) * DAY_MS; day < to; day += DAY_MS) if (changed.has(day)) return;
         const prior = join(snapshots, previous.generation, relative(staging, path));

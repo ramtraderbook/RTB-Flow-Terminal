@@ -1,3 +1,4 @@
+import { archiveManifestArrived } from '../../rtb/archive/notice-coverage.ts'; // RTB: observe the manifest already fetched by this healer.
 import type { ColumnSet, ColumnsFrame } from '../../shared/columns.ts';
 import type { DataSource } from '../source.ts';
 import { ArchiveClient, type ArchiveWorker } from './archive-client.ts';
@@ -417,6 +418,7 @@ export class TileGapHealer {
       if (version) next.generation = version;
     }
     if (!next) { this.#retryAt = this.#now() + 5 * RETRY_MS; return; }
+    archiveManifestArrived(this, body); // RTB: update legend metadata from this validated response.
     const prev = this.#info;
     this.#info = next;
     this.#infoAt = this.#now();

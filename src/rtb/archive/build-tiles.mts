@@ -5,6 +5,7 @@ import { headUrl, packMs, packStartOf, packUrl, packWindows, TILE_LEVELS, type T
 import type { HistoryColumn, HistoryLatest } from '../../shared/history-hour.ts';
 import { COLUMN_MS, DepthRecorder, MIN_BIN_USD, type Column } from '../../shared/recorder.ts';
 import { encodeTile, type EncFile } from './encode-tile.mts';
+import type { ArchiveBook, ArchiveCoverage } from './notice-coverage.ts';
 
 export const DAY_MS = 1440 * COLUMN_MS;
 // Keep fine packs small for the existing client's per-file and cache budgets.
@@ -14,6 +15,9 @@ const BLOCK_MS = Math.max(...TILE_LEVELS) * COLUMN_MS;
 type Minute = HistoryColumn & { own?: true };
 export interface DepthSource {
   provenance: readonly string[];
+  imported?: boolean;
+  /** Keep each retained row's origin when combining sources. */
+  origin?: (row: Minute) => Pick<ArchiveBook, 'provenance' | 'imported'>;
   minBinUsd?: number;
   /** Floor for fallback-only windows when this source combines own and fallback minutes. */
   fallbackMinBinUsd?: number;
@@ -23,10 +27,13 @@ export interface DepthSource {
 
 /** Own minutes replace fallback minutes, even when the own book was recorded empty. */
 export function preferOwn(own: DepthSource, fallback: DepthSource): DepthSource {
+  const ownOrigin = { provenance: own.provenance, imported: own.imported === true };
+  const fallbackOrigin = { provenance: fallback.provenance, imported: fallback.imported === true };
   return {
     provenance: [...own.provenance, ...fallback.provenance],
     minBinUsd: own.minBinUsd ?? MIN_BIN_USD,
     fallbackMinBinUsd: fallback.minBinUsd ?? MIN_BIN_USD,
+    origin: row => row.own ? ownOrigin : fallbackOrigin,
     read(book, from, to) {
       const minutes = new Map(fallback.read(book, from, to).map(row => [row.column.t, row]));
       for (const row of own.read(book, from, to)) minutes.set(row.column.t, { ...row, own: true });
@@ -45,6 +52,7 @@ interface Options {
   /** Observe the first window per book in each pack, with its exact source minutes, for independent verification. */
   sample?: (packPath: string, book: string, merged: Column, minutes: readonly Minute[], step: number) => void;
   reuse?: (path: string, from: number, to: number) => number | undefined;
+  reuseHead?: boolean;
   admit?: (bytes: number) => void;
 }
 
@@ -69,8 +77,20 @@ function gridRun(rows: readonly Minute[], start: number, end: number): { lo: num
   return { lo, hi, step };
 }
 
+function intervals(days: ReadonlyMap<number, ReadonlyMap<string, ArchiveBook>>): ArchiveCoverage[] {
+  const spans: ArchiveCoverage[] = [];
+  let previous = '';
+  for (const [from, entries] of [...days].sort(([a], [b]) => a - b)) {
+    const key = [...entries.keys()].sort(), signature = key.join('\n'), last = spans.at(-1);
+    if (last && last.to === from && signature === previous) last.to += DAY_MS;
+    else spans.push({ from, to: from + DAY_MS, books: key.map(id => entries.get(id)!) });
+    previous = signature;
+  }
+  return spans;
+}
+
 /** Build a BTC tile snapshot from complete UTC days. Extending it requires the original minutes again, not quantized prior packs. */
-export function buildTiles({ columns, books, from, to, outDir, sample, reuse, admit }: Options): TileBuild {
+export function buildTiles({ columns, books, from, to, outDir, sample, reuse, reuseHead, admit }: Options): TileBuild {
   if (!Number.isSafeInteger(from) || !Number.isSafeInteger(to) || from < 0 || from % DAY_MS || to % DAY_MS ||
     from >= to || to > Date.now()) throw new Error('Tile range must be completed UTC days');
   const ids = [...new Set(books)].sort(), base = join(outDir, 'btc'), latestPath = join(base, 'latest.json');
@@ -82,7 +102,9 @@ export function buildTiles({ columns, books, from, to, outDir, sample, reuse, ad
     if (prior?.from !== from || typeof prior.to !== 'number' || prior.to > to) throw new Error('Use a new archive directory to change the start or shorten a snapshot');
   }
   const result: TileBuild = { from, to, firstMinute: null, lastMinute: null, minutes: 0, manifestBytes: 0, packs: [] };
-  const steps = new Map<string, number>();
+  const steps = new Map<string, number>(), coverage = new Map<number, Map<string, ArchiveBook>>();
+  const defaultOrigin = { provenance: columns.provenance, imported: columns.imported === true };
+  const originOf = columns.origin ?? (() => defaultOrigin);
   for (let start = packStartOf(from, TILE_LEVELS.at(-1)!, PACK_SPAN); start <= to; start += BLOCK_MS) {
     const lo = Math.max(from, start), hi = Math.min(to, start + BLOCK_MS);
     const levels = TILE_LEVELS.map(level => {
@@ -95,8 +117,8 @@ export function buildTiles({ columns, books, from, to, outDir, sample, reuse, ad
     });
     const reused = new Map<EncFile, number>();
     if (reuse) for (const { level, files } of levels) for (const file of files.values()) {
-      if (file.head) continue;
-      const bytes = reuse(packUrl(base, level, file.packStart), file.packStart, file.through);
+      if (file.head && !reuseHead) continue;
+      const bytes = reuse(file.head ? headUrl(base, level) : packUrl(base, level, file.packStart), file.packStart, file.through);
       if (bytes !== undefined) reused.set(file, bytes);
     }
     const needsMerge = levels.some(({ files }) => [...files.values()].some(file => !reused.has(file)));
@@ -109,6 +131,18 @@ export function buildTiles({ columns, books, from, to, outDir, sample, reuse, ad
       result.firstMinute = Math.min(result.firstMinute ?? Infinity, first.column.t);
       result.lastMinute = Math.max(result.lastMinute ?? -Infinity, last.column.t);
       steps.set(book, last.step);
+      for (let i = 0; i < rows.length; ) {
+        const row = rows[i]!, day = Math.floor(row.column.t / DAY_MS) * DAY_MS, origin = originOf(row);
+        let entries = coverage.get(day);
+        if (!entries) coverage.set(day, entries = new Map());
+        const entry = { id: book, step: row.step, ...origin };
+        entries.set(JSON.stringify(entry), entry);
+        // A run only contributes its book/grid/provider combination once per UTC day.
+        while (++i < rows.length) {
+          const next = rows[i]!;
+          if (next.column.t >= day + DAY_MS || next.step !== row.step || originOf(next) !== origin) break;
+        }
+      }
       if (!needsMerge) continue;
       const recorders = new Map<number, DepthRecorder>();
       const recorder = (floor: number) => {
@@ -167,7 +201,7 @@ export function buildTiles({ columns, books, from, to, outDir, sample, reuse, ad
   // There are no m1 hour files in this archive; only the tiles section advertises depth.
   const latest: HistoryLatest & { archive: object } = { v: 1, coin: 'BTC', first: null, last: null, open: null,
     steps: Object.fromEntries([...steps].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)), tiles: info,
-    archive: { from, to, provenance: columns.provenance, minutes: result.minutes, firstMinute: result.firstMinute, lastMinute: result.lastMinute } };
+    archive: { from, to, provenance: columns.provenance, coverage: intervals(coverage), minutes: result.minutes, firstMinute: result.firstMinute, lastMinute: result.lastMinute } };
   const manifest = JSON.stringify(latest) + '\n';
   result.manifestBytes = Buffer.byteLength(manifest);
   admit?.(result.manifestBytes);
