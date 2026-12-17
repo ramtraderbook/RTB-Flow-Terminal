@@ -56,6 +56,7 @@ import { ProcessMemoryMonitor } from './process-memory.mts';
 import { checkRequest, guardRequest } from './request-guard.mts';
 import { heatmapArchiveDir as resolveHeatmapArchiveDir, orderflowArchiveDir as resolveOrderflowArchiveDir } from '../rtb/archive/location.mts';
 import { isHeatmapArchiveRequest, serveHeatmapArchive } from '../rtb/archive/serve.mts';
+import { sendStaticAsset } from './static-assets.mts';
 
 function errorMessage(error: unknown): string { return error instanceof Error ? error.message : String(error); }
 
@@ -112,7 +113,6 @@ const MAX_PROVIDER_FLIGHT_KEY_BYTES = 1_024;
 const PROVIDER_FLIGHT_ENTRY_OVERHEAD_BYTES = 512;
 export const MAX_DIAGNOSTICS_CACHE_BYTES = 256 * 1024;
 const DIAGNOSTICS_CACHE_STAGING_ALLOWANCE_BYTES = MAX_DIAGNOSTICS_CACHE_BYTES * 2 + 32 * 1024;
-const contentTypes: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.webmanifest': 'application/manifest+json; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.wasm': 'application/wasm' };
 
 export function parseFixtureFeedCount(value: unknown, max = 64) {
   const numeric = Number(value ?? 0);
@@ -427,12 +427,14 @@ export function sendRetiredServiceWorker(res: JsonResponseSink & NodeJS.Writable
   res.end(RETIRED_SERVICE_WORKER);
 }
 export interface UiStaticRoots { builtRoot?: string; sourceRoot?: string; }
+interface UiStaticOptions extends UiStaticRoots { headers?: IncomingMessage['headers']; }
 type UiStaticResponse = JsonResponseSink & NodeJS.WritableStream;
 /** Resolve local UI assets without treating authored TypeScript as a browser bundle. */
 export function sendUiStaticResponse(res: UiStaticResponse, pathname: string, {
   builtRoot = path.join(process.cwd(), 'dist'),
   sourceRoot = sourceWebRoot,
-}: UiStaticRoots = {}) {
+  headers = {},
+}: UiStaticOptions = {}) {
   const builtUiAvailable = fs.existsSync(path.join(builtRoot, 'index.html'));
   if (!builtUiAvailable && (pathname === '/' || pathname === '/index.html')) {
     return json(res, {
@@ -443,10 +445,15 @@ export function sendUiStaticResponse(res: UiStaticResponse, pathname: string, {
   }
   const root = builtUiAvailable ? builtRoot : sourceRoot;
   let file = safeStaticPath(root, pathname);
-  if ((!file || !fs.existsSync(file)) && root !== sourceRoot) file = safeStaticPath(sourceRoot, pathname);
-  if (!file || !fs.existsSync(file) || fs.statSync(file).isDirectory()) return json(res, { error: 'not found' }, 404);
-  res.writeHead(200, { 'content-type': contentTypes[path.extname(file).toLowerCase()] || 'application/octet-stream', 'cache-control': 'no-store' });
-  fs.createReadStream(file).pipe(res);
+  let fromBuild = builtUiAvailable;
+  if ((!file || !fs.existsSync(file)) && root !== sourceRoot) {
+    file = safeStaticPath(sourceRoot, pathname);
+    fromBuild = false;
+  }
+  if (!file || !fs.existsSync(file)) return json(res, { error: 'not found' }, 404);
+  const stat = fs.statSync(file);
+  if (stat.isDirectory()) return json(res, { error: 'not found' }, 404);
+  sendStaticAsset(res, file, stat, fromBuild ? builtRoot : null, headers);
 }
 // An address ending in '/' is that folder's index.html (`/plus/`, `/privacy/`: the site's other pages, as GitHub Pages serves them), under the
 // same guard against leaving the root.
@@ -1091,7 +1098,7 @@ async function route(req: IncomingMessage, res: ServerResponse, state: RuntimeSt
     return json(res, { error: 'HyperTracker is disabled; configure a verified provider before refreshing', kind: requestedKind, quota: quota.snapshot() }, 503);
   }
   if (req.method === 'GET' && url.pathname === '/sw.js') return sendRetiredServiceWorker(res);
-  if (req.method === 'GET') return sendUiStaticResponse(res, url.pathname);
+  if (req.method === 'GET') return sendUiStaticResponse(res, url.pathname, { headers: req.headers });
   return json(res, { error: 'method not allowed' }, 405);
 }
 
