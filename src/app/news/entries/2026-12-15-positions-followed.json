@@ -1,0 +1,20 @@
+{
+ "id": "2026-12-15-positions-followed",
+ "date": "2026-12-15",
+ "kind": "new",
+ "plus": true,
+ "text": {
+  "en": "Point at a +PnL circle: a line follows the position from where it was opened to where it closed. The bubble of a large market order on Hyperliquid says which group its trader is in, seconds after the trade.",
+  "de": "Zeige auf einen +PnL-Kreis: Eine Linie folgt der Position von der Eröffnung bis zur Schließung. Die Blase einer großen Market-Order auf Hyperliquid sagt Sekunden nach dem Trade, in welcher Gruppe der Trader ist.",
+  "es": "Señala un círculo +PnL: una línea sigue la posición desde donde se abrió hasta donde se cerró. La burbuja de una orden a mercado grande en Hyperliquid dice, segundos después, en qué grupo está su trader.",
+  "fr": "Pointez un cercle +PnL : une ligne suit la position de son ouverture à sa fermeture. La bulle d'un gros ordre au marché sur Hyperliquid dit, quelques secondes après, dans quel groupe se trouve le trader.",
+  "it": "Punta un cerchio +PnL: una linea segue la posizione da dove è stata aperta a dove è stata chiusa. La bolla di un grande ordine a mercato su Hyperliquid dice, dopo pochi secondi, in quale gruppo si trova il trader.",
+  "ja": "+PnL の円を指すと、ポジションを建てた所から決済した所まで線でたどれます。Hyperliquid の大口の成行注文のバブルには、約定から数秒でトレーダーのグループが表示されます。",
+  "ko": "+PnL 원을 가리키면 포지션을 연 곳부터 종료한 곳까지 선이 따라갑니다. Hyperliquid의 큰 시장가 주문 버블은 체결 몇 초 뒤 그 트레이더가 어느 그룹인지 알려 줍니다.",
+  "pt": "Aponte para um círculo +PnL: uma linha segue a posição de onde foi aberta até onde fechou. A bolha de uma ordem a mercado grande na Hyperliquid diz, segundos depois, em que grupo está o trader.",
+  "ru": "Наведите указатель на кружок +PnL: линия тянется за позицией от открытия до закрытия. Пузырь крупного рыночного ордера на Hyperliquid уже через секунды после сделки говорит, в какой группе трейдер.",
+  "tr": "Bir +PnL dairesinin üzerine gelin: bir çizgi, pozisyonu açıldığı yerden kapandığı yere kadar izler. Hyperliquid'deki büyük bir piyasa emrinin balonu, işlemden saniyeler sonra trader'ın hangi grupta olduğunu söyler.",
+  "uk": "Наведіть вказівник на коло +PnL: лінія тягнеться за позицією від відкриття до закриття. Бульбашка великого ринкового ордера на Hyperliquid уже за секунди після угоди каже, у якій групі трейдер.",
+  "zh": "指向一个 +PnL 圆圈，会有一条线从开仓处一直跟到平仓处。Hyperliquid 上大额市价单的气泡，会在成交后几秒内显示这位交易者属于哪个分组。"
+ }
+}

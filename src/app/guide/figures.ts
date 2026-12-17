@@ -575,7 +575,7 @@ const footprint: Scene = {
   },
 };
 
-// ---- the +PnL positions and Plus (Karl, 2026-12-07; designed with Astra, Neon, Sol and the advisor) ------------------------------------
+// ---- the PnL positions and Plus (Karl, 2026-12-07; designed with Astra, Neon, Sol and the advisor) ------------------------------------
 
 /** The sentence at the top of a scene, in a strip of its own: the last one `rows` begins by `u`, come in over a quarter of a second. */
 const STRIP = 44;

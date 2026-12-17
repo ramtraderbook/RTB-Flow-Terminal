@@ -218,6 +218,8 @@ export class CvdPane {
   readonly #sizeLoad: FootprintLoad = (inst, tf, from, to, rows, lines, budget, venues, sums) => this.hub.footprint(inst, tf, from, to, rows, lines, budget, venues, sums);
   /** The source has more than it answered (a membership's older history): the sizes are asked for again. */
   olderChanged(): void { for (const pair of [...this.#sizeBars.values(), this.#rankBars]) { pair.spot.forget(); pair.perp.forget(); } this.invalidate(); }
+  /** Hours of the recorded history over [from, to) came in late: their sizes are asked for again, and drawn as held until then. */
+  lateHours(from: number, to: number): void { for (const pair of [...this.#sizeBars.values(), this.#rankBars]) { pair.spot.again(from, to); pair.perp.again(from, to); } this.invalidate(); }
   /** The span buttons' cell, which only the flow view has. */
   #cells: HTMLElement | null = null;
   #shownView: FlowView | null = null;

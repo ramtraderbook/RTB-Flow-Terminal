@@ -10,6 +10,8 @@ import { bucketAt, bucketSpan, gapText, timeText, type TimeGap, type TimeRows } 
 import { timeWords } from './registry.ts';
 import { orderLines, type StripOrders } from './strip-orders.ts';
 import { TIMEFRAMES } from '../../shared/series.ts';
+import { candleMinPx } from '../candle-shape.ts';
+import { screenRatio } from '../pixel-ratio.ts';
 
 /**
  * The volume strip along the bottom of the map as a profile by time (Karl, 2026-10-20: "I want the bottom to be a profile as well for
@@ -116,6 +118,13 @@ export function stripTimeframe(tfMs: number, span: number, pw: number, min = STR
   const [name, ms] = longer.find(([, ms]) => wide(ms)) ?? longer[longer.length - 1] ?? own;
   return { ms, name };
 }
+
+/**
+ * The length of the candles the map draws, and of every bar that stands under one: the volume strip's, the open interest pane's, the Long/Short
+ * pane's net bars. The chart's own while a slot has room for a candle on this screen (`candleMinPx`, candle-shape.ts), else the shortest longer
+ * one that has. One function on purpose, so a bar never stands under another candle than its own; by the screen's ratio, not a sharp picture's.
+ */
+export const drawnTimeframe = (tfMs: number, span: number, pw: number): { ms: number; name: string } => stripTimeframe(tfMs, span, pw, candleMinPx(screenRatio()));
 
 /** Whether a candle says who bought (its taker buys at index 7). */
 const saysWho = (c: CandleRow): boolean => c[7] !== undefined && c[5] >= 0;

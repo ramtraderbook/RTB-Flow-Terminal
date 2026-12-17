@@ -149,7 +149,7 @@
 .pd-vis .pd-v-bnd { stroke: var(--ui); stroke-dasharray: 3 3; }
 .pd-vis-tag { margin: 6px 0 0; color: var(--muted); font-size: 11px; text-align: right; }
 
-/* ---- under the tiers only: the +PnL positions (the feature picture and the demo's scene) and trader groups side by side (the demo's scene).
+/* ---- under the tiers only: the PnL positions (the feature picture and the demo's scene) and trader groups side by side (the demo's scene).
    Their classes appear nowhere else, so the demo and pictures without the tiers are drawn as before. The dots as the layer draws them
    (positions/layer.ts): a translucent disc and a firmer rim, the small ones soft, the large ones a faint fill with a firm rim. ---- */
 .pd-vis .pd-v-trace { fill: none; stroke: var(--text); stroke-width: 1.2; stroke-linejoin: round; opacity: .8; }
@@ -360,7 +360,7 @@
   .pd-gr .pd-gr-scan { animation: none; transform: translateY(var(--gr-up, -26px)); opacity: .7; }
 }
 
-/* ---- +PnL positions chronological 3-day sweep (visuals.ts `positionsPicture`) ---- */
+/* ---- PnL positions chronological 3-day sweep (visuals.ts `positionsPicture`) ---- */
 .pd-po .pd-po-sweep { animation: pd-po-wipe 8.5s cubic-bezier(.38, 0, .2, 1) -3.4s infinite; }
 .pd-po .pd-po-beam { animation: pd-po-beam 8.5s cubic-bezier(.38, 0, .2, 1) -3.4s infinite; }
 @keyframes pd-po-wipe {

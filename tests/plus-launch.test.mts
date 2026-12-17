@@ -1,6 +1,6 @@
 // The launch of the tiers (wave 2, 2026-12-02): what the page says once Plus is $10 a month through Patreon. Free: the live liquidation levels,
 // the last 7 UTC days of Depth history, each trader group on its own, stops and take profits, liquidations beside stops, everything else. Plus:
-// Depth history older than that, trader groups side by side, and the +PnL positions on the chart (named as the Chart deck's button).
+// Depth history older than that, trader groups side by side, and the PnL positions on the chart (named as the Chart deck's button).
 // Every surface that says so is the visitor's own to open: nothing here opens by itself.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -14,7 +14,7 @@ import { FakeElement, FakePage } from './fake-dom.mts';
 
 const read = (file: string): string => fs.readFileSync(file, 'utf8');
 /** What Plus adds besides, named as the Chart deck's button names it (positions/toggle.ts): one clause on every launch surface. */
-const POSITIONS = 'the +PnL positions on the chart';
+const POSITIONS = 'the PnL positions on the chart';
 
 /** A membership with no Plus (no key), as the presentation reads it. */
 const nobody = { state: 'none' as const, until: null, why: '', unverified: false, pass: () => null, subscribe: () => () => {} };
@@ -54,9 +54,9 @@ test('the presentation under the tiers: what Plus adds by name, the offer and th
     assert.deepEqual(ids, ['px-f-history', 'px-f-groups', 'px-f-positions', 'px-f-trades', 'px-f-heal']);
     assert.match(body.querySelector('#px-f-history')!.parentElement!.textContent, /Without Plus, today and the previous 7 UTC days\./);
     assert.match(body.querySelector('#px-f-history')!.parentElement!.textContent, /Views wider than 120 days, read as four-hour rows, are part of Plus too\./);
-    assert.match(body.querySelector('#px-f-positions')!.parentElement!.textContent, /On a computer, the chart shows the \+PnL traders' BTC positions at entry price and opening time: each dot is a position still open when its day ended\. Under the chart, the \+PnL traders' new positions, per 6 hours\. All as of the recorded snapshots\./);
+    assert.match(body.querySelector('#px-f-positions')!.parentElement!.textContent, /On a computer, the chart shows the BTC positions of traders in profit or at a loss, at entry price and opening time: each dot is a position still open when its day ended\. Under the chart, their new positions, per 6 hours\. All as of the recorded snapshots\./);
     assert.equal(body.querySelector('#px-f-groups')!.textContent, 'Trader groups side by side');
-    assert.equal(body.querySelector('#px-f-positions')!.textContent, '+PnL positions', 'the section is named as the button');
+    assert.equal(body.querySelector('#px-f-positions')!.textContent, 'PnL positions', 'the section is named as the button');
     assert.ok(!body.textContent.includes('Stops and take profits'), 'no section sells what is free');
     // The access card: the offer and Patreon's page, and beside them a member's login.
     const access = body.querySelector('.px-access')!;
@@ -105,7 +105,7 @@ test('the About panel: the map needs no account, and Plus is a Patreon membershi
   assert.ok(!/checkout/.test(author));
 });
 
-test('every launch surface names the +PnL positions as the Chart deck\'s button does, and none keeps the old words', () => {
+test('every launch surface names the PnL positions as the Chart deck\'s button does, and none keeps the old words', () => {
   // The old words sold the layer as a count of how many positions are open now. It draws each day's count of the positions open at its end, and
   // since 2026-12-15 follows each one to its close: a box's lines say which of them are still open (the guide's "Every line at once"), never the
   // market's open positions as a whole.
@@ -116,7 +116,7 @@ test('every launch surface names the +PnL positions as the Chart deck\'s button 
   }
 });
 
-test('under the tiers the +PnL positions section keeps a host for its picture beside its words, as the others do; without them there is no such section', () => {
+test('under the tiers the PnL positions section keeps a host for its picture beside its words, as the others do; without them there is no such section', () => {
   for (const tiers of [true, false]) {
     const { page, done } = sheet(tiers);
     try {
@@ -133,7 +133,7 @@ test('under the tiers the +PnL positions section keeps a host for its picture be
   assert.match(entry, /mountSide\(visuals\.groups\)/, 'a phone\'s sheet splits the Liq tab\'s ladder');
 });
 
-test('the +PnL positions\' help and guide say what a dot is, how its position goes on, and why some stand away from the price; the guide, on which screens', () => {
+test('the PnL positions\' help and guide say what a dot is, how its position goes on, and why some stand away from the price; the guide, on which screens', () => {
   const p = HELP.positions, help = [p.tip, ...p.body, ...(p.rows ?? []).flat(), ...(p.sections ?? []).flatMap(s => [s.title, ...s.text])].join('\n');
   const guide = SECTIONS.find(s => s.id === 'positions')!.blocks.map(b => b.t === 'keys' ? b.rows.flat().join(' ') : (b as { text?: string }).text ?? '').join('\n');
   for (const [name, words] of [['help', help], ['guide', guide]] as const) {

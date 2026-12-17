@@ -4,6 +4,7 @@ import type { ColumnSet } from '../../shared/columns.ts';
 import { BROWSER_RETENTION_MS, COLUMN_MS, RETENTION_MS } from '../../shared/recorder.ts';
 import { settledBefore } from '../column-holds.ts';
 import { marketInfo, type MarketInfo } from './inputs.ts';
+import { TIMEFRAMES } from '../../shared/series.ts';
 import { binsKept, keptWindows, type DepthBook, type DepthMessage, type DepthTag, type Window } from './depth.ts';
 
 /**
@@ -115,6 +116,20 @@ export class DepthFeed {
   #retryAt = 0;
 
   constructor(private hub: Hub, private changed: () => void, private readTimeoutMs = READ_TIMEOUT_MS) {}
+
+  /**
+   * The recording has more of the windows before `to` than it answered (hours of the recorded history that came in late): they are read again
+   * from there back, the newest first as ever, and used as held until then.
+   */
+  again(to: number): void {
+    this.#late++;
+    for (const [key, era] of [[this.#key, this.#era] as const, ...this.#kept]) {
+      const tf = TIMEFRAMES[key]; if (!tf) continue;
+      for (const held of era.books.values()) held.readFrom = Math.max(held.readFrom, Math.ceil(to / tf) * tf);
+    }
+  }
+  /** Counts the times that happened: an answer asked for before one does not count as having read those windows. */
+  #late = 0;
 
   /** The revision a run reads, for the timeframe it is for; null while nothing has been asked. */
   get tag(): DepthTag | null { return this.#key ? { key: this.#key, revision: this.#era.revision } : null; }
@@ -257,7 +272,7 @@ export class DepthFeed {
     let ok = false;
     try {
       for (let end = to, chunk = FIRST_CHUNK; end > from;) {
-        const start = Math.max(from, end - chunk * tf);
+        const start = Math.max(from, end - chunk * tf), known = this.#late;
         let sets: ColumnSet[], timer: ReturnType<typeof setTimeout> | undefined;
         try {
           const late = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error('timeout')), this.readTimeoutMs); });
@@ -299,7 +314,7 @@ export class DepthFeed {
           if (!held) { held = { info: marketInfo(state.markets, id), step: 0, close: false, windows: new Map(), readFrom: Infinity, bornAt: now }; era.books.set(id, held); }
           // The windows from `start` on are held only where this answer joins those held before it (a read under way while old windows were
           // let go, or past a gap, leaves the windows below it to the next read).
-          if (back && !regridded.has(id) && end >= Math.min(held.readFrom, to)) held.readFrom = Math.min(held.readFrom, Math.max(start, era.keepFrom));
+          if (back && known === this.#late && !regridded.has(id) && end >= Math.min(held.readFrom, to)) held.readFrom = Math.min(held.readFrom, Math.max(start, era.keepFrom));
           // A book held and asked for that answered nothing has no windows over [start, end) any more.
           if (answered.has(id) || !held.windows.size) continue;
           for (const t of [...held.windows.keys()]) if (t >= start && t < end) held.windows.delete(t);

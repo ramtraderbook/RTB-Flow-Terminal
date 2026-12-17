@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-08-zoom-out-other-coins",
+ "date": "2026-12-08",
+ "kind": "fixed",
+ "text": {
+  "en": "Zooming far out on a coin other than BTC no longer freezes the page or empties the heatmap.",
+  "de": "Weites Herauszoomen bei einem anderen Coin als BTC friert die Seite nicht mehr ein und leert die Heatmap nicht mehr.",
+  "es": "Alejar mucho el zoom en una moneda distinta de BTC ya no congela la página ni vacía el mapa de calor.",
+  "fr": "Dézoomer loin sur une autre crypto que BTC ne fige plus la page et ne vide plus la heatmap.",
+  "it": "Allontanare molto lo zoom su una moneta diversa da BTC non blocca più la pagina e non svuota più la heatmap.",
+  "ja": "BTC 以外のコインで大きくズームアウトしても、ページが固まったりヒートマップが空になったりしなくなりました。",
+  "ko": "BTC가 아닌 코인에서 크게 축소해도 페이지가 멈추거나 히트맵이 비지 않습니다.",
+  "pt": "Afastar muito o zoom em uma moeda que não seja o BTC não trava mais a página nem esvazia o mapa de calor.",
+  "ru": "Сильное отдаление на монетах, кроме BTC, больше не подвешивает страницу и не опустошает тепловую карту.",
+  "tr": "BTC dışındaki bir coinde çok uzaklaştırmak artık sayfayı dondurmuyor ve ısı haritasını boşaltmıyor.",
+  "uk": "Сильне віддалення на монетах, крім BTC, більше не підвішує сторінку й не спорожнює теплову карту.",
+  "zh": "在 BTC 以外的币种上大幅缩小时，页面不再卡住，热力图也不再变空白。"
+ }
+}

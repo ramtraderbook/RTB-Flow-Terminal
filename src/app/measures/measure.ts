@@ -56,6 +56,8 @@ export interface BandHub extends FlowLoader {
   };
   readonly absorptionCut: ReadonlyMap<string, number>;
   readonly absorptionState: 'ready' | 'unavailable' | 'failed';
+  /** Counts the times hours of the recorded history came in late: a question asked before one is another question now. */
+  readonly late?: number;
 }
 
 /** The absorption marks' thresholds by instrument (heat-pane.ts `#absorptionContext`). */

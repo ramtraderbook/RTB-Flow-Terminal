@@ -1,5 +1,5 @@
 /**
- * The +PnL positions on the map: a dot per position, at its opening time and the entry price it was first seen at (one whose life is not on record, at
+ * The PnL positions on the map: a dot per position, at its opening time and the entry price it was first seen at (one whose life is not on record, at
  * its average entry, and only while open at its day's end: lives.ts), those closed since fainter and behind the rest, its size by its value on one fixed scale (`dotRadius`, the approved mock's: a radius of 3.3 px for $2K, 6.4 for $200K,
  * 10.6 for $1M, 20 from $5M), longs in the buy colour and shorts in the sell colour (new longs buy, new shorts sell), drawn first on the map's
  * overlay so the candles and everything else stay crisp in front.

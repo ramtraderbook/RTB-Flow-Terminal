@@ -323,6 +323,15 @@ class InstrumentState {
   readonly minutes = new Map<number, MinuteState>();
 }
 
+/** The start of the oldest fill, run, window or minute of `s` that is not settled yet (Infinity: none). */
+function unsettledFrom(s: InstrumentState): number {
+  let from = s.held[0]?.t ?? Infinity;
+  for (const run of s.runs.values()) from = Math.min(from, run.fills[0]!.t);
+  for (const win of s.windows.values()) from = Math.min(from, win.start);
+  for (const t of s.minutes.keys()) from = Math.min(from, t);
+  return from;
+}
+
 /** Detects absorption candidates on every fill and keeps them with the per-minute window statistics (see the module comment). */
 export class AbsorptionRecorder {
   readonly #instruments = new Map<string, InstrumentState>();
@@ -340,6 +349,8 @@ export class AbsorptionRecorder {
   #unsavedMinutes: AbsorptionMinute[] = [];
   readonly #store: AbsorptionStore | null;
   #hydrating = false;
+  /** How many times minutes were adopted (`adopt`): what `hydrate` read meanwhile may lack them, and is read again. */
+  #adopted = 0;
   #warming = false;
   /** Questions reading the store now (`profile`): packing ahead waits for them. */
   #asking = 0;
@@ -540,6 +551,27 @@ export class AbsorptionRecorder {
   close(): void { this.#closed = true; this.step(true); this.flush(); this.#store?.close(); }
 
   /**
+   * Minutes recorded elsewhere, whole and with their groups, that came in while this recorder runs, in its store already
+   * (`DepthRecorder.adopt`): those of the stretch memory answers for take the place of what it holds of them; the store answers the rest. A
+   * minute the live feeds have not settled yet (the one the page opened in) stays theirs. None is handed on as new. How many memory took.
+   */
+  adopt(found: readonly { minute: AbsorptionMinute; groups: readonly AbsorptionGroup[] }[]): number {
+    const from = this.#memoryFrom, minutes: AbsorptionMinute[] = [], groups: AbsorptionGroup[] = [], openFrom = new Map<string, number>();
+    this.#adopted++;
+    for (const { minute, groups: list } of found) {
+      const s = this.#state(minute.id);
+      let open = openFrom.get(minute.id);
+      if (open === undefined) openFrom.set(minute.id, open = unsettledFrom(s));
+      if (minute.t + MINUTE <= from || minute.t + MINUTE > open) continue;
+      if (minute.t >= from) minutes.push(minute);
+      for (const g of list) if (g.t0 >= from) groups.push(g);
+      s.settledUntil = Math.max(s.settledUntil, minute.t + MINUTE);
+    }
+    this.#archive.replace(minutes, groups);
+    return minutes.length;
+  }
+
+  /**
    * Read back, newest first, what memory is to hold and only the store has (a page opens with two hours and holds its day): a quarter of an
    * hour of groups and minutes at a time, each installed whole before memory answers for it, so a question asked meanwhile is answered by
    * memory and the store together as before. It stops when the store fails (a later call goes on from where it got to) or the recorder
@@ -555,10 +587,10 @@ export class AbsorptionRecorder {
         const end = this.#memoryFrom, cutoff = this.now() - this.#memoryMs;
         if (this.#closed || !(end > cutoff)) break;
         const start = Math.max(cutoff, Math.ceil(end / HYDRATE_STEP_MS) * HYDRATE_STEP_MS - HYDRATE_STEP_MS);
-        const groups: AbsorptionGroup[] = [], minutes: AbsorptionMinute[] = [];
+        const groups: AbsorptionGroup[] = [], minutes: AbsorptionMinute[] = [], adopted = this.#adopted;
         await store.eachHour(null, [], start, end, (g, m) => { for (const x of g) groups.push(x); for (const x of m) minutes.push(x); });
-        // Closed meanwhile, or memory moved (it let go of its oldest part): nothing of this read is installed.
-        if (this.#closed || this.#memoryFrom !== end) continue;
+        // Closed meanwhile, or memory moved (it let go of its oldest part), or the store took more: nothing of this read is installed.
+        if (this.#closed || this.#memoryFrom !== end || this.#adopted !== adopted) continue;
         const from = Math.max(start, this.now() - this.#memoryMs);
         for (const g of groups) if (g.t0 >= from && g.t0 < end) this.#archive.addGroup(g);
         for (const m of minutes) if (m.t >= from && m.t < end) { this.#archive.addMinute(m); const s = this.#state(m.id); s.settledUntil = Math.max(s.settledUntil, m.t + MINUTE); }

@@ -2,6 +2,7 @@ import { gridStepFor } from './grid.ts';
 import { levelsOf } from './profile.ts';
 import { KeptCache } from './kept-cache.ts';
 import { Loading } from './loading.ts';
+import { fullerFootprintMinute } from './recording-merge.ts';
 
 const MINUTE = 60_000, HOUR = 3_600_000;
 const RETENTION_MS = 7 * 24 * 3_600_000;
@@ -378,6 +379,13 @@ export function adaptFootprintStep(row: FootprintMinuteRow, localStep: number): 
   return { inst: row.inst, t: row.t, step: localStep, bins, stats: row.stats };
 }
 
+/** Whether a minute recorded on `rowStep` can be held on `localStep` (`adaptFootprintStep`): the same step, or a whole multiple of it. */
+export function footprintFits(rowStep: number, localStep: number | undefined): boolean {
+  if (localStep === undefined || !(rowStep > 0) || !(localStep >= rowStep)) return false;
+  const ratio = localStep / rowStep;
+  return Math.abs(ratio - Math.round(ratio)) <= 1e-9;
+}
+
 /** The sums the recorder works out from a stored minute's rows as `load` gives them: what a store keeps beside the rows (`FootprintMinuteRow.sum`). */
 export function storedSum(row: FootprintMinuteRow): MinuteSum { const { bins, counted } = binsOfRow(row); return sumOf(bins, counted, row.step); }
 
@@ -603,6 +611,61 @@ export class FootprintRecorder {
     }
     return committed;
   }
+  /**
+   * Minutes recorded elsewhere that came in while this recorder runs, stored already by whoever read them (`DepthRecorder.adopt`): each is
+   * taken where none is held or it is the fuller copy (`fullerFootprintMinute`), rows, sums and statistics together, on the step held (a
+   * finer one added up onto it; a market of which nothing was held takes theirs). For a recorder that holds its whole retention in memory
+   * (the page's); a server backfills with `heal`. The minutes it took.
+   */
+  adopt(rows: readonly FootprintMinuteRow[]): FootprintMinuteRow[] {
+    const now = this.now(), cutoff = Math.max(this.#cutoff, now - this.#retentionMs), open = Math.floor(now / MINUTE) * MINUTE, taken: FootprintMinuteRow[] = [];
+    for (const given of rows) {
+      if (given.t < cutoff || given.t >= open || !(given.step > 0)) continue;
+      const row = adaptFootprintStep(given, this.#steps.get(given.inst) ?? given.step);
+      if (!row) continue;
+      const held = this.#stored(row.inst, row.t);
+      if (held && !fullerFootprintMinute(held, row)) continue;
+      const stats = current(row.stats), minuteStats = this.#minuteStats(row.inst);
+      if (stats) minuteStats.set(row.t, stats); else minuteStats.delete(row.t);
+      this.#steps.set(row.inst, row.step);
+      const { bins, counted } = binsOfRow(row);
+      this.#minute(row.inst).set(row.t, bins);
+      this.#minuteSums(row.inst).set(row.t, sumOf(bins, counted, row.step));
+      this.#hours.get(row.inst)?.delete(Math.floor(row.t / HOUR) * HOUR);
+      taken.push(row);
+    }
+    return taken;
+  }
+
+  /**
+   * Hold `id` on `step`, a whole multiple of the step it is recorded on, from here on: for a market of which only the minutes since the page
+   * opened are held, once an hour recorded on the coarser step comes in (a step is never made finer). Its minutes are written again on it.
+   * False, and nothing changed, where the steps do not go into each other.
+   */
+  restep(id: string, step: number): boolean {
+    const from = this.#steps.get(id);
+    if (from === undefined || !footprintFits(from, step)) return false;
+    if (from === step) return true;
+    const minutes = this.#minutes.get(id) ?? new Map<number, Bins>();
+    if (minutes.size !== (this.#sums.get(id)?.size ?? 0)) return false;   // some are in the store alone
+    for (const t of minutes.keys()) {
+      const { bins, counted } = binsOfRow(adaptFootprintStep(this.#stored(id, t)!, step)!);
+      minutes.set(t, bins);
+      this.#minuteSums(id).set(t, sumOf(bins, counted, step));
+      this.#dirty.add(`${id}|${t}`);
+    }
+    this.#steps.set(id, step); this.#hours.delete(id);
+    return true;
+  }
+
+  /** The minute of `id` held in memory, as it is stored; undefined when it is not. */
+  #stored(id: string, t: number): FootprintMinuteRow | undefined {
+    const bins = this.#minutes.get(id)?.get(t);
+    if (!bins) return undefined;
+    const counted = this.#sums.get(id)?.get(t)?.counted === true;
+    return { inst: id, t, step: this.#steps.get(id)!, bins: [...bins].map(([bin, [buy, sell, buyN, sellN]]): StoredBin => counted ? [bin, buy, sell, buyN, sellN] : [bin, buy, sell]), stats: copyStats(this.#stats.get(id)?.get(t)) };
+  }
+
   /** The first and the last minute recorded for `id` (Infinity and -Infinity when none is). */
   #recordedSpan(id: string): { first: number; last: number } {
     let first = Infinity, last = -Infinity;
@@ -738,11 +801,8 @@ export class FootprintRecorder {
     for (const key of [...this.#dirty]) {
       const at = key.lastIndexOf('|'), id = key.slice(0, at), t = Number(key.slice(at + 1));
       if (t >= open && !(final && store)) continue;
-      const bins = this.#minutes.get(id)?.get(t);
-      if (bins && store) {
-        const counted = this.#sums.get(id)?.get(t)?.counted === true;
-        rows.push({ inst: id, t, step: this.#steps.get(id)!, bins: [...bins].map(([bin, [buy, sell, buyN, sellN]]): StoredBin => counted ? [bin, buy, sell, buyN, sellN] : [bin, buy, sell]), stats: copyStats(this.#stats.get(id)?.get(t)) });
-      }
+      const row = store ? this.#stored(id, t) : undefined;
+      if (row) rows.push(row);
       if (t < open) settled.push(key);
     }
     store?.save(rows, cutoff);

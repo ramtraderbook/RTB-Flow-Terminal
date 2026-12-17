@@ -1,5 +1,5 @@
 /**
- * The Chart deck's "+PnL positions" (under the tiers only; the toolbar holds it where the page hands it over, `Toolbar.placePositions`): a
+ * The Chart deck's "PnL positions" (under the tiers only; the toolbar holds it where the page hands it over, `Toolbar.placePositions`): a
  * split button, its lamp lit while the layer is on, with a small New mark, and its key opening a panel whose first row is the switch, then
  * whose positions (group-pick.ts) and the smallest one shown (the pane's header offers both) and how they stand. Below Plus's level the button wears the Plus
  * mark instead, and a press, the visitor's own, opens the Plus panel (`togglePlus`, the locks' opener); so does the panel's button. Nothing
@@ -29,12 +29,12 @@ export interface PositionsToggle { readonly root: HTMLElement; sync(): void; off
 export function createPositionsToggle(positions: Positions, status: () => string | null): PositionsToggle {
   const prefs = positions.prefs;
   const main = el('button', { type: 'button', class: 'led-btn pos-btn', tip: positionsTip() });
-  const label = el('span', { textContent: t('+PnL positions') });
+  const label = el('span', { textContent: t('PnL positions') });
   const fresh = el('span', { class: 'plus-tag pos-new', textContent: t('New') });
   const lock = el('span', { class: 'plus-tag locked pos-lock', textContent: PLUS_NAME, hidden: true });
   fresh.setAttribute('aria-hidden', 'true'); lock.setAttribute('aria-hidden', 'true');
   main.append(label, fresh, lock);
-  const keyLabel = `${t('Settings')}: ${t('+PnL positions')}`;
+  const keyLabel = `${t('Settings')}: ${t('PnL positions')}`;
   const key = el('button', { type: 'button', class: 'split-cfg', ariaLabel: keyLabel, tip: keyLabel });
   const root = el('span', { class: 'split pos-split' }, main, key);
   let panel: Panel | null = null, who: GroupPick | null = null;
@@ -51,7 +51,7 @@ export function createPositionsToggle(positions: Positions, status: () => string
     if (positions.switchState === 'locked') {
       const see = el('button', { type: 'button', class: 'pos-see', textContent: t('See what Plus adds') });
       see.onclick = () => { togglePlus(see); };
-      body.append(note(t('The +PnL positions are part of Plus: BTC positions on Hyperliquid, by opening time and average entry price.')), see);
+      body.append(note(t('The PnL positions are part of Plus: BTC positions on Hyperliquid, by opening time and average entry price.')), see);
       return;
     }
     const said = status();
@@ -62,7 +62,9 @@ export function createPositionsToggle(positions: Positions, status: () => string
     const why = el('button', { type: 'button', class: 'pos-why', textContent: t('What became of a position?') });
     why.onclick = () => { openHelpAt(why, 'positions', 'why'); };
     body.append(
-      switchRow(t('Show +PnL positions'), positionsTip(), v.on, on => { prefs.set({ on }); }),
+      switchRow(t('Show PnL positions'), positionsTip(), v.on, on => { prefs.set({ on }); }),
+      // The pane alone: its x closes it and leaves the circles, and this brings it back (with the layer, where that is off: there is nothing to see of it else).
+      switchRow(t('Pane under the chart'), t('The counts, the market orders and the trader groups. Without it, the positions stay on the chart.'), v.on && v.pane, pane => { prefs.set(pane ? { pane, on: true } : { pane }); }),
       heading(t('Traders')),
       (who = new GroupPick(() => positions, group => { prefs.set({ group }); })).root,
       note(t('+PnL: traders in profit. −PnL: traders at a loss.')),
@@ -71,7 +73,7 @@ export function createPositionsToggle(positions: Positions, status: () => string
     );
     if (said) body.append(note(said));
   };
-  key.onclick = () => { panel = togglePanel(key, { title: t('+PnL positions'), width: 380, align: 'left', onClose: () => { panel = who = null; } }, build); };
+  key.onclick = () => { panel = togglePanel(key, { title: t('PnL positions'), width: 380, align: 'left', onClose: () => { panel = who = null; } }, build); };
 
   const sync = (): void => {
     const state = positions.switchState, on = state === 'on', locked = state === 'locked';

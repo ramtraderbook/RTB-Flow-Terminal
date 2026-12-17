@@ -91,8 +91,8 @@ export function barsAt(bars: readonly CandleRow[]): (start: number) => CandleRow
  */
 export class ScriptData {
   #caches = new Map<string, FlowCache>();
-  #liqDays = new Map<number, LiquidationDay & { at: number }>();
-  #liqLoading = new Set<number>();
+  #liqDays = new Map<number, LiquidationDay & { at: number; stale?: boolean }>();
+  #liqLoading = new Set<number>(); #liqGen = 0;
   #liqRetry = new Map<number, number>();
   /** Counts what has landed, so a reader can tell new inputs from the same ones. */
   version = 0;
@@ -235,6 +235,12 @@ export class ScriptData {
 
   /** The source has more liquidations than it answered (a membership's older history): the days are asked for again. */
   olderChanged(): void { this.#liqDays.clear(); this.#liqRetry.clear(); this.version++; this.changed(); }
+  /** Hours of the recorded history over [from, to) came in late: the liquidation days and the order book there are read again, and used as held until then. */
+  lateHours(from: number, to: number): void {
+    this.#liqGen++;
+    for (const [day, held] of this.#liqDays) if (day + DAY_MS > from && day < to) held.stale = true;
+    this.depth.again(to); this.version++; this.changed();
+  }
 
   /**
    * Ask for the liquidation days the candles reach (not before what the source keeps, nor before the recording started), two at a time;
@@ -248,12 +254,12 @@ export class ScriptData {
     const wall = Date.now();
     for (let day = Math.floor((to - 1) / DAY_MS) * DAY_MS; day >= Math.floor(from / DAY_MS) * DAY_MS && this.#liqLoading.size < 2; day -= DAY_MS) {
       const held = this.#liqDays.get(day);
-      if (this.#liqLoading.has(day) || wall < (this.#liqRetry.get(day) ?? 0) || (held && (held.to >= day + DAY_MS || wall - held.at < 30_000))) continue;
+      if (this.#liqLoading.has(day) || wall < (this.#liqRetry.get(day) ?? 0) || (held && !held.stale && (held.to >= day + DAY_MS || wall - held.at < 30_000))) continue;
       this.#liqLoading.add(day);
-      const asked = Date.now();
+      const asked = Date.now(), gen = this.#liqGen;
       source.liquidations(day, day + DAY_MS).then(rows => {
         this.#liqRetry.delete(day);
-        this.#liqDays.set(day, { rows, cut: rows.length >= LIQUIDATIONS_PER_ANSWER, to: Math.min(day + DAY_MS, asked), at: Date.now() });
+        this.#liqDays.set(day, { rows, cut: rows.length >= LIQUIDATIONS_PER_ANSWER, to: Math.min(day + DAY_MS, asked), at: Date.now(), ...(gen !== this.#liqGen ? { stale: true } : {}) });
         this.version++;
       }, () => { this.#liqRetry.set(day, Date.now() + 15_000); }).finally(() => { this.#liqLoading.delete(day); this.changed(); });
     }

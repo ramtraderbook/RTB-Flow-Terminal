@@ -1,4 +1,4 @@
-/* The +PnL positions (positions/, under the tiers only): the Chart deck's button, the pane's header and the block inspector. */
+/* The PnL positions (positions/, under the tiers only): the Chart deck's button, the pane's header and the block inspector. */
 
 /* The button's marks: New beside the name, or the Plus mark below Plus's level. */
 .pos-btn .plus-tag { margin-left: 5px; }
@@ -175,7 +175,7 @@
 @media (pointer: coarse) { :root .panel button.gf-row { min-height: 42px; } }
 
 /* "Who closed?" in the Range panel's positions card (range-card.ts): steady min-height while loading so nothing shifts under the pointer. */
-.pos-range .pr-wc { margin-top: 12px; padding-top: 10px; border-top: 1px solid color-mix(in srgb, var(--line) 80%, transparent); min-height: 128px; box-sizing: border-box; }
+.pos-range .pr-wc { margin-top: 12px; padding-top: 10px; border-top: 1px solid color-mix(in srgb, var(--line) 80%, transparent); min-height: 146px; box-sizing: border-box; }
 .pos-range .pr-wc-loading { display: flex; align-items: center; }
 :root .panel .pos-range .pr-wc h4 { margin: 0 0 4px; }
 .pos-range .pr-wc-total { margin: 0 0 6px; font-weight: 650; }

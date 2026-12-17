@@ -5,7 +5,7 @@
  * - The comparison: trader groups side by side in the liquidation column (liq-view.ts `compareLocked`).
  * - The Depth pane's history older than the free days (Addendum A, Karl, 2026-12-02: "the plus plan can offer more history for the depth
  *   chart"): locked as it was before 11-24, the closed stretch hatched with the lock at its end (lower-panes.ts), opened only by a click.
- * - The +PnL positions (positions/switch.ts): the Chart deck's layer and its pane, whose files are read only with a pass of level 10.
+ * - The PnL positions (positions/switch.ts): the Chart deck's layer and its pane, whose files are read only with a pass of level 10.
  */
 import type { LiqAccess } from '../liq-history.ts';
 import { FREE_PASS, PLUS_ENT, freeFrom, plusFree, plusOnSale, plusTiers } from './config.ts';

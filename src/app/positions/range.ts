@@ -1,5 +1,5 @@
 /**
- * What the Range tool says of the +PnL positions in a selection (Karl, 2026-12-07: "the plus feature data should stand out ... charts, insights,
+ * What the Range tool says of the PnL positions in a selection (Karl, 2026-12-07: "the plus feature data should stand out ... charts, insights,
  * even animations based on real data"), worked out with no page: `range-card.ts` lays it out, `tests/app-positions-range.test.mts` holds it.
  * Designed with Astra, Neon and the advisor over three rounds.
  *

@@ -1,5 +1,5 @@
 /**
- * Where the +PnL positions stand on the page, as one rule for the Chart deck's button, its panel, the pane and the map (owner's go-ahead,
+ * Where the PnL positions stand on the page, as one rule for the Chart deck's button, its panel, the pane and the map (owner's go-ahead,
  * 2026-12-02: Plus under the tiers opens with them).
  *
  * - `hidden`: without the tiers (`PLUS_TIERS` off: the page is as it was), without a levels service to read them from, and on a phone, which
@@ -27,8 +27,9 @@ export function pressPositions(state: PositionsSwitch, otherCoin: boolean): 'swi
 }
 
 /**
- * Whether the pane stands under the map: switched on, wherever the button is offered, and on BTC (owner, 2026-12-08: on another coin it stood
- * open and empty). The switch itself is kept, so coming back to BTC brings the pane back; a replay or Plus gone leaves it there, saying why.
+ * Whether the layer stands, the circles on the map and the pane under it: switched on, wherever the button is offered, and on BTC (owner, 2026-12-08: on
+ * another coin the pane stood open and empty). The switch itself is kept, so coming back to BTC brings it back; a replay or Plus gone leaves the pane there,
+ * saying why. The pane can be closed on its own (`PositionsSettings.pane`, `Positions.paneShown`): the circles stay.
  */
 export function positionsStand(o: { state: PositionsSwitch; on: boolean; absent: PositionsAbsent }): boolean {
   return o.state !== 'hidden' && o.on && o.absent !== 'other-coin';

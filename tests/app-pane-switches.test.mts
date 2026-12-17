@@ -49,7 +49,7 @@ test('a theme previewed by hover repaints every pane, the Funding and Flow histo
   assert.match(main, /const themed = \[heat, ladder, depth, oi, delta, ls, funding, lt, bars, sizes, script, cvd, candle, liq\];/);
   // The Depth panes made since the page was built (depth-copies.ts) are in the list a preview and a picked theme repaint; one is drawn in the
   // palette of the moment it is made.
-  // Under the tiers the +PnL positions' layer and pane too (positions/): nothing joins without them.
+  // Under the tiers the PnL positions' layer and pane too (positions/): nothing joins without them.
   assert.match(main, /const themedAll = \(\): \{ setPalette\(name: string\): void \}\[\] => \[\.\.\.themed, \.\.\.depthCopies\.values\(\), \.\.\.\(positions \? \[positions\] : \[\]\), \.\.\.\(positionsPane \? \[positionsPane\] : \[\]\)\];/);
   assert.equal(main.match(/for \(const p of themedAll\(\)\) p\.setPalette\(/g)?.length, 2, 'the preview and a picked theme');
   assert.equal(main.match(/for \(const p of themed\) p\.setPalette\(/g)?.length, 1, 'the first paint, before any copy is made');

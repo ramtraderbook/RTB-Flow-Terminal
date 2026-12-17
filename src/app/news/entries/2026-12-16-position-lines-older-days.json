@@ -1,0 +1,20 @@
+{
+ "id": "2026-12-16-position-lines-older-days",
+ "date": "2026-12-16",
+ "kind": "better",
+ "plus": true,
+ "text": {
+  "en": "The lines of PnL positions now go back to 23 October, and they no longer stop at midnight: each runs on until its position closes.",
+  "de": "Die Linien der PnL-Positionen reichen jetzt bis zum 23. Oktober zurück und enden nicht mehr um Mitternacht: Jede läuft weiter, bis ihre Position geschlossen wird.",
+  "es": "Las líneas de las posiciones PnL se remontan ahora al 23 de octubre y ya no se cortan a medianoche: cada una sigue hasta que se cierra su posición.",
+  "fr": "Les lignes des positions PnL remontent maintenant jusqu'au 23 octobre et ne s'arrêtent plus à minuit : chacune continue jusqu'à la fermeture de sa position.",
+  "it": "Le linee delle posizioni PnL ora risalgono fino al 23 ottobre e non si fermano più a mezzanotte: ognuna prosegue finché la sua posizione non viene chiusa.",
+  "ja": "PnL ポジションの線が10月23日までさかのぼれるようになり、午前0時で途切れることもなくなりました。どの線もポジションが決済されるまで続きます。",
+  "ko": "PnL 포지션의 선이 이제 10월 23일까지 거슬러 올라가고, 자정에 끊기지 않습니다. 각 선은 포지션이 종료될 때까지 이어집니다.",
+  "pt": "As linhas das posições PnL agora voltam até 23 de outubro e não param mais à meia-noite: cada uma continua até a posição ser fechada.",
+  "ru": "Линии позиций PnL теперь уходят назад до 23 октября и больше не обрываются в полночь: каждая идёт, пока её позиция не закроется.",
+  "tr": "PnL pozisyonlarının çizgileri artık 23 Ekim'e kadar geri gidiyor ve gece yarısında kesilmiyor: her biri, pozisyonu kapanana kadar sürüyor.",
+  "uk": "Лінії позицій PnL тепер сягають 23 жовтня й більше не обриваються опівночі: кожна тягнеться, доки її позиція не закриється.",
+  "zh": "PnL 仓位的线现在可以回溯到 10 月 23 日，也不再在午夜中断：每条线会一直延续到仓位平仓。"
+ }
+}

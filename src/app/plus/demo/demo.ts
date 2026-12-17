@@ -5,7 +5,7 @@
  * `mountDemo(host, { control, tiers })` builds it into `host`. `control(host, store)` is the levels control to put beside the chart (the app's
  * own); without it the demo uses its built-in one (`control.ts`). Either reads and writes the demo's store only. `tiers` (the page passes
  * `plusTiers()`): the four scenes of what Plus adds instead of the six (scenes.ts `TIERS_SCENES`), the chart's views for them (the +PnL beside
- * the −PnL traders, the +PnL positions; `DemoView`), and a row of four scene buttons. Without it nothing of that is built: the demo is the one
+ * the −PnL traders, the PnL positions; `DemoView`), and a row of four scene buttons. Without it nothing of that is built: the demo is the one
  * it always was. A view a scene set holds until another scene sets one; the person using the control goes back to the plain chart.
  *
  * Playing: the tour starts once, the first time the demo is at least 45 % in view, unless the browser asks for reduced motion; reduced

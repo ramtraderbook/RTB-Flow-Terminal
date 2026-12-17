@@ -35,6 +35,7 @@
     "reference": "npm run build:tools && node build/tools/scripts/script-reference.mjs",
     "report:venues": "npm run build:tools && node build/tools/scripts/venue-report.mjs",
     "parity": "npm run build:tools && node build/tools/scripts/parity.mjs",
+    "news:check": "npm run build:tools && node build/tools/scripts/news-check.mjs",
     "i18n:template": "npm run build:tools && node build/tools/scripts/i18n-keys.mjs",
     "i18n:guide": "npm run build:tools && node build/tools/scripts/i18n-guide.mjs"
   },

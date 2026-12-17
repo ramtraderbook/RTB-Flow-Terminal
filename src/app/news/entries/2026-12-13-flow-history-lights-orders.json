@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-13-flow-history-lights-orders",
+ "date": "2026-12-13",
+ "kind": "new",
+ "text": {
+  "en": "Point at a bar of Flow history and the large orders or liquidations it is made of light up on the chart. Click the bar to keep them lit.",
+  "de": "Zeige auf einen Balken im Flow-Verlauf, und die großen Orders oder Liquidationen, aus denen er besteht, leuchten im Chart auf. Klicke auf den Balken, damit sie hervorgehoben bleiben.",
+  "es": "Señala una barra del Historial de flujo y las órdenes grandes o liquidaciones que la forman se iluminan en el gráfico. Haz clic en la barra para dejarlas iluminadas.",
+  "fr": "Pointez une barre de l'Historique du flux : les gros ordres ou les liquidations qui la composent s'allument sur le graphique. Cliquez sur la barre pour les garder allumés.",
+  "it": "Punta una barra dello Storico del flusso e i grandi ordini o le liquidazioni che la compongono si accendono sul grafico. Clicca la barra per tenerli accesi.",
+  "ja": "フロー履歴のバーを指すと、その中身の大口注文や清算がチャートで光ります。バーをクリックすると、そのまま残ります。",
+  "ko": "플로우 이력의 막대를 가리키면 그 막대를 이루는 큰 주문이나 청산이 차트에서 강조됩니다. 막대를 클릭하면 강조된 채로 남습니다.",
+  "pt": "Aponte para uma barra do Histórico do fluxo e as ordens grandes ou liquidações que a formam se acendem no gráfico. Clique na barra para mantê-las acesas.",
+  "ru": "Наведите указатель на столбик «Истории потока», и крупные ордера или ликвидации, из которых он состоит, подсветятся на графике. Щёлкните по столбику, чтобы они остались подсвеченными.",
+  "tr": "“Akış geçmişi”nde bir çubuğun üzerine gelin; onu oluşturan büyük emirler ya da tasfiyeler grafikte öne çıkar. Öyle kalmaları için çubuğa tıklayın.",
+  "uk": "Наведіть вказівник на стовпчик «Історії потоку», і великі ордери або ліквідації, з яких він складається, підсвітяться на графіку. Клацніть стовпчик, щоб вони лишилися підсвіченими.",
+  "zh": "指向“资金流历史”的一根柱，构成它的大额订单或强平会在图表上亮起。点击这根柱可保持高亮。"
+ }
+}

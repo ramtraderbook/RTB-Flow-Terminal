@@ -7,7 +7,7 @@ import { openRecordings, type Recordings, type StoredColumn } from './idb.ts';
 import type { FeedsIn, FeedsOut, RpcCall } from './protocol.ts';
 import { PREVIEW_MS, waitOf } from './waits.ts';
 import { frameOf } from './levels-frame.ts';
-import { heldOf, importHistory, readLatest } from './history-import.ts';
+import { heldOf, importHistory, readLatest, type HistoryRows, type ImportTotals } from './history-import.ts';
 import { PHONE_RECENT_HOURS, historyWork, importSince, type MemoryClass } from '../history-window.ts';
 import { parseTilesInfo, type TilesInfo } from '../archive/tiles.ts';
 import { CONTIGUOUS_GAP_MS } from '../../shared/columns.ts';
@@ -104,19 +104,67 @@ async function init(selected: string[] | null, known: string[] | null, persist: 
   // The engine runs whatever becomes of them: a failure here is not the engine's.
   // The newest minutes come first: the map is drawn from them while the rest is read.
   const newest = (columns: StoredColumn[]): void => { if (next.preview({ load: () => columns })) previewIn(); };
-  try { await readRecordings(database, lock, history, historyHours, memory, gridSteps, tiles, newest); }
+  const late = new LateHours(next);
+  let rest: Promise<void> | undefined;
+  try { rest = (await readRecordings(database, lock, history, historyHours, memory, gridSteps, tiles, newest, late)).rest; }
   catch (error) { console.warn('the recordings could not be read:', error); }
-  try { next.attach(recordings, gridSteps); }
+  // No task runs between the import's word and this hand-over, so every hour goes either into the recordings before it or to the engine after.
+  try { next.attach(recordings, gridSteps, rest !== undefined); }
   catch (error) { console.error('the recordings could not be handed to the engine:', error); }
+  late.begin();
   // A pass of the live feeds first: the hand-over and the questions held for it each take a moment of this thread.
   setTimeout(() => { historyDone = true; historyIn(); post({ type: 'history', tiles: tiles.info, hourBooks: tiles.hourBooks, ...(columnsEarly ? { columnsEarly: true } : {}) }); }, 0);
+  if (rest) { await rest; late.say(); }
+}
+
+/**
+ * The page hears of the hours that come in late this long after the first of them, then after 4 s, 8 s, and every 16 s at most, and once more
+ * when no more will come: each word of it makes every pane ask again, so a slow line costs a few rounds of questions rather than one an hour.
+ */
+const LATE_FIRST_MS = 1_000, LATE_AGAIN_MS = 4_000, LATE_MOST_MS = 16_000;
+/**
+ * The hours of the recorded history that come in once the engine runs: into it and its recordings, and the page told where they are, several
+ * at a time.
+ */
+class LateHours {
+  /** The engine has its recordings: what the import adds from here on goes to it. */
+  on = false;
+  #from = Infinity; #to = -Infinity; #found: { tiles: TilesInfo | null; hourBooks: boolean } | null = null;
+  #timer: ReturnType<typeof setTimeout> | null = null; #saidAt = -Infinity; #again = LATE_AGAIN_MS;
+  constructor(private readonly engine: Engine) {}
+
+  begin(): void { this.on = true; }
+  addColumns(kept: Recordings, columns: Parameters<Recordings['importColumns']>[0]): number {
+    const taken = this.engine.lateColumns(columns);
+    for (const { inst, step, column } of taken) kept.columns.save(inst, column, step);
+    return taken.length;
+  }
+  async addRows(kept: Recordings, rows: HistoryRows): Promise<number> {
+    const taken = kept.lateRows(rows, this.engine.holds);
+    await this.engine.lateRows(taken, () => new Promise<void>(resolve => setTimeout(resolve, 0)));
+    return Object.values(taken).reduce((sum, list: readonly unknown[]) => sum + list.length, 0);
+  }
+  landed(hour: number): void { this.#from = Math.min(this.#from, hour); this.#to = Math.max(this.#to, hour + 3_600_000); this.#soon(); }
+  found(tiles: TilesInfo | null, hourBooks: boolean): void { this.#found = { tiles, hourBooks }; this.#soon(); }
+  #soon(): void { this.#timer ??= setTimeout(() => this.say(), Math.max(LATE_FIRST_MS, this.#saidAt + this.#again - performance.now())); }
+  /** Tell the page now what it has not heard of yet, if anything. */
+  say(): void {
+    if (this.#timer) clearTimeout(this.#timer); this.#timer = null;
+    const any = this.#to > this.#from, found = this.#found;
+    if (!any && !found) return;
+    if (this.#saidAt > -Infinity) this.#again = Math.min(LATE_MOST_MS, this.#again * 2);
+    this.#saidAt = performance.now();
+    post({ type: 'late', from: any ? this.#from : 0, to: any ? this.#to : 0, ...(found ?? {}) });
+    this.#from = Infinity; this.#to = -Infinity; this.#found = null;
+  }
 }
 
 /**
  * Open the recordings and read the recorded history into them (`gridSteps`: the service's grid for books they hold nothing of; `newest`: the
- * map's newest minutes, given before the rest is read).
+ * map's newest minutes, given before the rest is read). What of the history has not come in time is read on behind the page into `late`:
+ * `rest` settles once it is in, or given up.
  */
-async function readRecordings(database: string, lock: string, history: string, historyHours: number, memory: MemoryClass, gridSteps: Map<string, number>, tiles: { info: TilesInfo | null; hourBooks: boolean }, newest: (columns: StoredColumn[]) => void): Promise<void> {
+async function readRecordings(database: string, lock: string, history: string, historyHours: number, memory: MemoryClass, gridSteps: Map<string, number>, tiles: { info: TilesInfo | null; hourBooks: boolean }, newest: (columns: StoredColumn[]) => void, late: LateHours): Promise<{ rest?: Promise<void> }> {
   // A write that fails is tried again (the status bar says so meanwhile); only a newer page taking the database over ends the saving here.
   let failing = false;
   const events = {
@@ -137,7 +185,7 @@ async function readRecordings(database: string, lock: string, history: string, h
   try { recordings = await openRecordings(database, opened - BROWSER_RETENTION_MS, () => recording, events, { since: opened - PREVIEW_MS, take: newest }, limit); }
   catch (error) { console.warn('recordings are not kept this session:', error); }
   post({ type: 'recordings', persisted: recordings !== null });
-  if (!recordings) return;
+  if (!recordings) return {};
   // Ask the browser not to evict the recordings when disk is short (it may decline, and some browsers ask the person).
   void navigator.storage?.persist?.().catch(() => false);
   claimRecorder(lock);
@@ -148,19 +196,31 @@ async function readRecordings(database: string, lock: string, history: string, h
     const kept = recordings, now = Date.now(), since = importSince(now, historyHours, BROWSER_RETENTION_MS), held = heldOf(kept.columns.load(since), kept.heldCoverage(), kept.importedHours(), kept.staleHours()), epoch = kept.writeEpoch();
     // What its own recordings brought is spent: the history brings its newest minutes within what is left.
     const left = Number.isFinite(work) ? Math.max(0, work - kept.work) : Infinity;
-    const done = await importHistory({ url: history, held, add: columns => kept.importColumns(columns), addRows: rows => kept.importRows(rows), since, now, work: left, ...(latest ? { latest } : {}) });
-    if (done.error || done.failed) console.warn('recorded history:', done.error ?? `${done.failed} hours could not be read`);
-    if (done.over) console.info(`recorded history: ${done.over} hours read without their older footprint and large trades, past what this device holds`);
-    if (done.read?.length) void kept.markImported(done.read, epoch);
-    if (done.columns || done.rows) console.info(`recorded history: ${done.columns} map minutes and ${done.rows} other records from ${done.hours} hours`);
+    // Whether its hours carry the coin's book minutes (book steps named): a coin kept as tiles alone (ETH, SOL) has its day from the tiles too.
+    const hourBooks = (steps: Record<string, number> | undefined): boolean => Object.keys(steps ?? {}).length > 0;
+    const done = await importHistory({
+      url: history, held, since, now, work: left, ...(latest ? { latest } : {}),
+      add: columns => late.on ? late.addColumns(kept, columns) : kept.importColumns(columns),
+      addRows: rows => late.on ? late.addRows(kept, rows) : kept.importRows(rows),
+      landed: (hour, sealed) => { late.landed(hour); if (sealed) void kept.markImported([hour], epoch); },
+      foundLate: found => late.found(found.tiles, found.tiles ? hourBooks(found.steps) : true),
+    });
+    const say = (what: ImportTotals & { error?: string }): void => {
+      if (what.error || what.failed) console.warn('recorded history:', what.error ?? `${what.failed} hours could not be read`);
+      if (what.over) console.info(`recorded history: ${what.over} hours read without their older footprint and large trades, past what this device holds`);
+      if (what.columns || what.rows) console.info(`recorded history: ${what.columns} map minutes and ${what.rows} other records from ${what.hours} hours`);
+    };
+    if (done.rest) console.info(done.steps ? `recorded history: the page opens on ${done.hours} hours, ${done.waiting} more are read behind it` : `recorded history: the page opens without it (${done.error}), it is asked for again behind it`); else say(done);
+    if (done.read.length) void kept.markImported(done.read, epoch);
     // A book this page holds nothing of (and was given nothing of in time) records on the service's grid, so the next visit can show
     // the service's minutes with its own.
     for (const [inst, step] of Object.entries(done.steps ?? {})) if (!held.steps.has(inst)) gridSteps.set(inst, step);
     // The long history's tiles, from the same latest.json: the page reads the windows before its day from them (app/archive/).
     tiles.info = done.tiles ?? null;
-    // Whether its hours carry the coin's book minutes (book steps named): a coin kept as tiles alone (ETH, SOL) has its day from the tiles too.
-    if (tiles.info) tiles.hourBooks = Object.keys(done.steps ?? {}).length > 0;
+    if (tiles.info) tiles.hourBooks = hourBooks(done.steps);
+    if (done.rest) return { rest: done.rest.then(say) };
   }
+  return {};
 }
 
 async function answer(call: RpcCall, run: Engine): Promise<{ result: unknown; transfer: Transferable[] }> {

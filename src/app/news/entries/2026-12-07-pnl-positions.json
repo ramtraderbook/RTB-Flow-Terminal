@@ -1,0 +1,20 @@
+{
+ "id": "2026-12-07-pnl-positions",
+ "date": "2026-12-07",
+ "kind": "new",
+ "plus": true,
+ "text": {
+  "en": "PnL positions, a button above the chart: the BTC positions of traders in profit on Hyperliquid, each a circle at the time it was opened and its average entry price.",
+  "de": "„PnL-Positionen“, ein Button über dem Chart: die BTC-Positionen von Tradern im Gewinn auf Hyperliquid, jede als Kreis zu ihrer Eröffnungszeit und bei ihrem durchschnittlichen Einstiegspreis.",
+  "es": "«Posiciones PnL», un botón sobre el gráfico: las posiciones en BTC de los traders en ganancias en Hyperliquid, cada una como un círculo en su hora de apertura y su precio medio de entrada.",
+  "fr": "« Positions PnL », un bouton au-dessus du graphique : les positions BTC des traders en gain sur Hyperliquid, chacune représentée par un cercle à son heure d'ouverture et à son prix d'entrée moyen.",
+  "it": "«Posizioni PnL», un pulsante sopra il grafico: le posizioni in BTC dei trader in profitto su Hyperliquid, ognuna un cerchio all'ora di apertura e al prezzo medio di entrata.",
+  "ja": "チャートの上の「PnL ポジション」ボタンで、Hyperliquid で利益の出ているトレーダーの BTC ポジションを表示できます。それぞれが、建てた時刻と平均建値の位置に円で示されます。",
+  "ko": "차트 위의 ‘PnL 포지션’ 버튼으로 Hyperliquid에서 수익 중인 트레이더의 BTC 포지션을 봅니다. 포지션마다 열린 시각과 평균 진입가 위치에 원으로 표시됩니다.",
+  "pt": "“Posições PnL”, um botão acima do gráfico: as posições em BTC dos traders no lucro na Hyperliquid, cada uma um círculo no horário de abertura e no preço médio de entrada.",
+  "ru": "«Позиции PnL», кнопка над графиком: позиции по BTC трейдеров в прибыли на Hyperliquid, каждая — кружок в точке времени открытия и средней цены входа.",
+  "tr": "Grafiğin üstündeki “PnL pozisyonları” düğmesi: Hyperliquid'de kârda olan trader'ların BTC pozisyonları, her biri açıldığı saatte ve ortalama giriş fiyatında bir daire.",
+  "uk": "«Позиції PnL», кнопка над графіком: позиції з BTC трейдерів у прибутку на Hyperliquid, кожна — коло в точці часу відкриття та середньої ціни входу.",
+  "zh": "图表上方的“PnL 仓位”按钮：显示 Hyperliquid 上盈利交易者的 BTC 仓位，每个仓位是一个圆，位于其开仓时间和平均入场价处。"
+ }
+}

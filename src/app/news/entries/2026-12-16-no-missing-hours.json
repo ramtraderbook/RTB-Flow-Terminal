@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-16-no-missing-hours",
+ "date": "2026-12-16",
+ "kind": "fixed",
+ "text": {
+  "en": "Opening the page no longer leaves empty hours in the heatmap, the large trades and the flow lines: hours that are slow to load now fill in by themselves, without a reload.",
+  "de": "Beim Öffnen der Seite bleiben in der Heatmap, bei den großen Trades und in den Flow-Linien keine leeren Stunden mehr: Stunden, die langsam laden, füllen sich jetzt von selbst, ohne Neuladen.",
+  "es": "Al abrir la página ya no quedan horas vacías en el mapa de calor, las operaciones grandes y las líneas de flujo: las horas que tardan en cargar ahora se completan solas, sin recargar.",
+  "fr": "À l'ouverture de la page, il ne reste plus d'heures vides dans la heatmap, les gros trades et les lignes de flux : les heures lentes à charger se remplissent maintenant toutes seules, sans recharger la page.",
+  "it": "All'apertura della pagina non restano più ore vuote nella heatmap, nei trade grandi e nelle linee del flusso: le ore lente a caricarsi ora si completano da sole, senza ricaricare.",
+  "ja": "ページを開いたときに、ヒートマップや大きな約定、フローの線に空白の時間帯が残らなくなりました。読み込みに時間がかかる時間帯も、再読み込みせずに自動で埋まります。",
+  "ko": "페이지를 열 때 히트맵과 큰 체결, 플로우 선에 빈 시간이 더 이상 남지 않습니다. 늦게 불러오는 시간대도 새로고침 없이 저절로 채워집니다.",
+  "pt": "Ao abrir a página, não ficam mais horas vazias no mapa de calor, nas operações grandes e nas linhas do fluxo: as horas que demoram a carregar agora se completam sozinhas, sem recarregar.",
+  "ru": "При открытии страницы на тепловой карте, в крупных сделках и в линиях потока больше не остаётся пустых часов: часы, которые грузятся медленно, теперь заполняются сами, без перезагрузки.",
+  "tr": "Sayfa açıldığında ısı haritasında, büyük işlemlerde ve akış çizgilerinde artık boş saatler kalmıyor: yavaş yüklenen saatler, sayfayı yenilemeden kendiliğinden doluyor.",
+  "uk": "Після відкриття сторінки на тепловій карті, у великих угодах і в лініях потоку більше не лишається порожніх годин: години, що завантажуються повільно, тепер заповнюються самі, без перезавантаження.",
+  "zh": "打开页面时，热力图、大额成交和资金流线不再留下空白时段：加载较慢的时段现在会自动补齐，无需刷新。"
+ }
+}

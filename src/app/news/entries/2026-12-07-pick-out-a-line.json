@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-07-pick-out-a-line",
+ "date": "2026-12-07",
+ "kind": "new",
+ "text": {
+  "en": "In the Long/Short pane, and in Funding with Every venue, point at a row of the table to bring its line forward. Click the row to hide or show the line.",
+  "de": "Zeige im Long/Short-Bereich, und bei Funding mit „Alle Börsen“, auf eine Zeile der Tabelle, um ihre Linie hervorzuheben. Ein Klick auf die Zeile blendet die Linie aus oder ein.",
+  "es": "En el panel Largo/Corto, y en Financiación con «Todas las bolsas», señala una fila de la tabla para destacar su línea. Haz clic en la fila para ocultar o mostrar la línea.",
+  "fr": "Dans le volet Long/Short, et dans Financement avec « Toutes les plateformes », pointez une ligne du tableau pour mettre sa courbe en avant. Cliquez sur la ligne pour masquer ou afficher la courbe.",
+  "it": "Nel pannello Long/Short, e in Funding con «Tutti gli exchange», punta una riga della tabella per portare in primo piano la sua linea. Clicca la riga per nascondere o mostrare la linea.",
+  "ja": "ロング/ショート ペインと、「全取引所」を選んだ資金調達率ペインで、表の行を指すとその線が前面に出ます。行をクリックすると線を隠したり戻したりできます。",
+  "ko": "롱/숏 패널, 그리고 ‘모든 거래소’를 고른 펀딩비 패널에서 표의 행을 가리키면 그 선이 앞으로 나옵니다. 행을 클릭하면 선을 숨기거나 다시 볼 수 있습니다.",
+  "pt": "No painel Long/Short, e em Financiamento com “Todas as exchanges”, aponte para uma linha da tabela para destacar a curva dela. Clique na linha para ocultar ou mostrar a curva.",
+  "ru": "На панели «Лонг/Шорт», а в «Финансировании» при выборе «Все биржи», наведите указатель на строку таблицы, чтобы вывести её линию вперёд. Щёлкните по строке, чтобы скрыть или показать линию.",
+  "tr": "Long/Short panelinde ve “Tüm borsalar” seçiliyken Fonlama panelinde, tablonun bir satırının üzerine gelince çizgisi öne çıkar. Satıra tıklamak çizgiyi gizler ya da gösterir.",
+  "uk": "На панелі «Лонг/Шорт», а у «Фінансуванні» з вибором «Усі біржі», наведіть вказівник на рядок таблиці, щоб вивести його лінію вперед. Клацніть рядок, щоб сховати або показати лінію.",
+  "zh": "在多空比面板，以及选择“所有交易所”时的资金费率面板中，指向表格的一行可让它的线置前。点击这一行可隐藏或显示这条线。"
+ }
+}

@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-16-hours-count-as-recorded",
+ "date": "2026-12-16",
+ "kind": "fixed",
+ "text": {
+  "en": "Opening the page again no longer marks hours as “not recorded” although their trades are there: their blocks in the Tape count as complete, and the Volume profile keeps its lines for the day and the sessions.",
+  "de": "Wer die Seite erneut öffnet, sieht Stunden, deren Trades vorliegen, nicht mehr als „nicht aufgezeichnet“ markiert: Ihre Blöcke im Tape gelten als vollständig, und das Volumenprofil behält seine Linien für den Tag und die Sessions.",
+  "es": "Al volver a abrir la página, ya no aparecen como «no grabado» horas cuyas operaciones sí están: sus bloques en la Cinta cuentan como completos y el Perfil de volumen conserva sus líneas del día y de las sesiones.",
+  "fr": "En rouvrant la page, des heures dont les transactions sont bien là ne sont plus marquées « non enregistré » : leurs blocs dans le Ruban comptent comme complets, et le Profil de volume garde ses lignes du jour et des sessions.",
+  "it": "Riaprendo la pagina, le ore di cui ci sono le operazioni non risultano più «non registrato»: i loro blocchi nel Nastro contano come completi e il Profilo del volume conserva le linee del giorno e delle sessioni.",
+  "ja": "ページを開き直したとき、約定がそろっている時間帯が「記録なし」と表示されなくなりました。歩み値ではその時間帯のブロックが完全なものとして扱われ、出来高プロファイルの日やセッションの線も消えません。",
+  "ko": "페이지를 다시 열 때 체결이 모두 있는 시간대가 더 이상 ‘기록 없음’으로 표시되지 않습니다. 테이프에서는 그 시간대의 블록이 온전한 것으로 집계되고, 거래량 프로파일의 일 및 세션 선도 사라지지 않습니다.",
+  "pt": "Ao abrir a página de novo, horas cujas operações estão lá não aparecem mais como “não gravado”: seus blocos na Fita contam como completos, e o Perfil de volume mantém as linhas do dia e das sessões.",
+  "ru": "При повторном открытии страницы часы, сделки которых на месте, больше не помечаются как «не записано»: их блоки в Ленте считаются полными, а Профиль объёма сохраняет линии дня и сессий.",
+  "tr": "Sayfa yeniden açıldığında, işlemleri elde olan saatler artık “kaydedilmedi” diye işaretlenmiyor: Şerit'teki blokları tam sayılıyor ve Hacim profili günün ve seansların çizgilerini koruyor.",
+  "uk": "Після повторного відкриття сторінки години, угоди яких на місці, більше не позначаються як «не записано»: їхні блоки у Стрічці вважаються повними, а Профіль обсягу зберігає лінії дня та сесій.",
+  "zh": "再次打开页面时，成交数据齐全的小时不再被标为“未录制”：逐笔中这些时间的块算作完整，成交量分布也会保留当日和各时段的线。"
+ }
+}

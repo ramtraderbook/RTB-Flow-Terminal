@@ -1,4 +1,4 @@
-/** How the +PnL positions stand, in one line for the Chart deck button's panel (the pane says the same on its own plot). */
+/** How the PnL positions stand, in one line for the Chart deck button's panel (the pane says the same on its own plot). */
 import { t } from '../i18n.ts';
 import type { Positions } from './positions.ts';
 
@@ -6,8 +6,8 @@ const two = (n: number): string => String(n).padStart(2, '0');
 
 export function positionsStatus(p: Pick<Positions, 'absent' | 'source'>): string | null {
   const absent = p.absent;
-  if (absent === 'other-coin') return t('+PnL positions are for BTC only for now.');
-  if (absent === 'replay') return t('+PnL positions show the live market only.');
+  if (absent === 'other-coin') return t('PnL positions are for BTC only for now.');
+  if (absent === 'replay') return t('PnL positions show the live market only.');
   if (absent === 'locked') return null;
   switch (p.source.load()) {
     case 'refused': return t('The server did not accept this browser\'s Plus. Plus is checked again shortly.');

@@ -36,14 +36,14 @@ export const PHONE_TITLE = 'px-f-groups';
 export function hero(titleId: string, ...extra: HTMLElement[]): HTMLElement {
   return el('header', { class: 'px-hero' },
     el('h1', { id: titleId, textContent: t('More context for Hyperliquid BTC') }),
-    el('p', { class: 'px-sub', textContent: plusTiers() ? t('The whole BTC liquidation-level history, trader groups side by side, and the +PnL positions on the chart.')
+    el('p', { class: 'px-sub', textContent: plusTiers() ? t('The whole BTC liquidation-level history, trader groups side by side, and the PnL positions on the chart.')
       : t('Full liquidation history, stops, take profits and trader groups.') }),
     el('div', { class: 'px-avail' }, el('span', { class: 'px-pill', textContent: availability() }), ...extra));
 }
 
 /**
  * The feature sections: words, and a host for each one's picture (the demo module's visuals). Under the tiers what Plus adds: the whole
- * Depth history, trader groups side by side, the +PnL positions and the trade history on the chart; the positions named as the Chart deck's button (its picture: dots along the price and
+ * Depth history, trader groups side by side, the PnL positions and the trade history on the chart; the positions named as the Chart deck's button (its picture: dots along the price and
  * the 6-hour blocks under them, `positions`); stops and take profits are free then, so their section and picture go (`layers` null). Without
  * the tiers there is no positions section and no host for it (`positions` null). On a phone (`phone`, under the tiers alone) each is a picture
  * with a sentence under it, the trader groups first: theirs is the lock a phone shows (the Liq tab's), and what is drawn on a computer only
@@ -79,7 +79,7 @@ export function features(day: (time: number) => string, phone = false): Features
   if (phone && tiers) return { hosts, setFirst, root: [
     section(PHONE_TITLE, t('Trader groups side by side'), [el('p', { textContent: t('Everyone, the +PnL and the −PnL traders beside each other on the Liq tab, two or all three. Each group on its own stays free.') })], hosts.groups),
     section('px-f-history', t('The whole history'), [since], hosts.history), trades(),
-    section('px-f-positions', t('+PnL positions'), [el('p', { textContent: t('On a computer: where the +PnL traders opened their BTC positions, drawn on the chart.') })], null),
+    section('px-f-positions', t('PnL positions'), [el('p', { textContent: t('On a computer: where traders in profit and traders at a loss opened their BTC positions, drawn on the chart.') })], null),
     section('px-f-heal', t('Self-healing local history'), [el('p', { textContent: t('On a computer: your local copy automatically fills missed BTC hours from the last 48 hours straight into its local database.') })], null)] };
   const cohorts = (): HTMLElement => el('p', { textContent: t('+PnL traders: the wallets in HyperTracker\'s four cohorts with a positive all-time perp profit.') });
   return {
@@ -88,7 +88,7 @@ export function features(day: (time: number) => string, phone = false): Features
       section('px-f-history', t('The whole history'), [since, el('p', { textContent: t('Views wider than 120 days, read as four-hour rows, are part of Plus too.') })], hosts.history),
       section('px-f-groups', t('Trader groups side by side'), [el('p', { textContent: t('Two trader groups beside each other in the liquidation column, or all three: Everyone beside the +PnL traders, or the +PnL traders beside the −PnL traders. Each group on its own stays free.') }),
         cohorts()], hosts.groups),
-      section('px-f-positions', t('+PnL positions'), [el('p', { textContent: t('On a computer, the chart shows the +PnL traders\' BTC positions at entry price and opening time: each dot is a position still open when its day ended. Under the chart, the +PnL traders\' new positions, per 6 hours. All as of the recorded snapshots.') })], hosts.positions ?? host()),
+      section('px-f-positions', t('PnL positions'), [el('p', { textContent: t('On a computer, the chart shows the BTC positions of traders in profit or at a loss, at entry price and opening time: each dot is a position still open when its day ended. Under the chart, their new positions, per 6 hours. All as of the recorded snapshots.') })], hosts.positions ?? host()),
       trades(),
       section('px-f-heal', t('Self-healing local history'), [
         el('p', { textContent: t('Shut down or sleep your PC while running your own local copy and your local recording leaves a gap. With Plus, the local recorder automatically fills missed BTC hours from the last 48 hours straight into its local database.') }),

@@ -8,8 +8,17 @@
  */
 let held: number | null = null;
 
+/** The screen's ratio, whatever a sharp picture sizes the canvases at: what decides what is drawn, so a picture shows the candles the screen does. */
+export const screenRatio = (): number => (typeof window === 'undefined' ? 1 : window.devicePixelRatio) || 1;
 /** The ratio the canvases are sized at now. */
-export const pixelRatio = (): number => held ?? ((typeof window === 'undefined' ? 1 : window.devicePixelRatio) || 1);
+export const pixelRatio = (): number => held ?? screenRatio();
+
+/**
+ * How many device pixels a canvas takes that starts `from` CSS pixels into the page and is `length` long: the browser puts both of its edges on
+ * whole device pixels, so on a screen of 1.25 or 1.5 that can be one more or one less than its length alone gives, and a canvas of another size
+ * is drawn scaled to it, every thin line in it blurred (measured 2026-12-16 at 1.25: not one column of a canvas reached the screen as drawn).
+ */
+export const deviceLength = (from: number, length: number, ratio: number): number => Math.max(1, Math.round((from + length) * ratio) - Math.round(from * ratio));
 
 /** A pane that can be sized and drawn at once: `resize` sizes its canvases from `pixelRatio()`, `paint` draws it in full, in this task. */
 export interface Sharpened { resize(): void; paint(): void }

@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-11-cell-details",
+ "date": "2026-12-11",
+ "kind": "better",
+ "text": {
+  "en": "Right-click the heatmap and choose Cell details to see what rested at that price and moment, and on which exchanges. The card no longer opens by itself.",
+  "de": "Mach einen Rechtsklick auf die Heatmap und wähle „Zellendetails“, um zu sehen, was zu diesem Preis und Zeitpunkt im Buch lag und an welchen Börsen. Die Karte öffnet sich nicht mehr von selbst.",
+  "es": "Haz clic con el botón derecho en el mapa de calor y elige «Detalles de la celda» para ver qué había en ese precio y momento, y en qué exchanges. La tarjeta ya no se abre sola.",
+  "fr": "Faites un clic droit sur la heatmap et choisissez « Détails de la cellule » pour voir ce qui attendait à ce prix et à ce moment, et sur quelles plateformes. La fiche ne s'ouvre plus toute seule.",
+  "it": "Fai clic destro sulla heatmap e scegli «Dettagli della cella» per vedere che cosa c'era a quel prezzo e in quel momento, e su quali exchange. La scheda non si apre più da sola.",
+  "ja": "ヒートマップを右クリックして「セルの詳細」を選ぶと、その価格・その時刻に置かれていた注文と取引所がわかります。カードが勝手に開くことはなくなりました。",
+  "ko": "히트맵을 오른쪽 클릭해 ‘셀 세부 정보’를 고르면 그 가격, 그 순간에 걸려 있던 주문과 거래소를 볼 수 있습니다. 카드는 이제 저절로 열리지 않습니다.",
+  "pt": "Clique com o botão direito no mapa de calor e escolha “Detalhes da célula” para ver o que havia naquele preço e momento, e em quais exchanges. O cartão não abre mais sozinho.",
+  "ru": "Щёлкните правой кнопкой по тепловой карте и выберите «Детали ячейки», чтобы увидеть, что стояло на этой цене в этот момент и на каких биржах. Карточка больше не открывается сама.",
+  "tr": "Isı haritasına sağ tıklayıp “Hücre ayrıntıları”nı seçin: o fiyatta ve o anda nelerin, hangi borsalarda beklediğini görürsünüz. Kart artık kendiliğinden açılmıyor.",
+  "uk": "Клацніть правою кнопкою по тепловій карті й виберіть «Деталі комірки», щоб побачити, що стояло на цій ціні в цей момент і на яких біржах. Картка більше не відкривається сама.",
+  "zh": "右键单击热力图，选择“单元格详情”，即可查看该价格、该时刻有哪些挂单，以及在哪些交易所。卡片不再自动弹出。"
+ }
+}

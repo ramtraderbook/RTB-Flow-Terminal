@@ -1,5 +1,5 @@
 /**
- * The +PnL positions in the Range panel: what `range.ts` works out, laid out. One element the tool puts first in the map's summary (and alone in
+ * The PnL positions in the Range panel: what `range.ts` works out, laid out. One element the tool puts first in the map's summary (and alone in
  * the positions pane's), written again only when what it says changes, so nothing moves under a pointer while a live selection goes on.
  *
  * Its heading holds the choice of traders, the page's one (the pane's header and the layer's panel offer the same), and stays put: a press redraws what
@@ -99,7 +99,7 @@ export class PositionsRange implements RangeLead {
   /** The positions pane's own summary: as above, or why there is none. */
   paneLines(sel: RangeSelection): RangeLine[] {
     const lines = this.lines(sel);
-    return lines.length ? lines : [{ key: 'positions-none', kind: 'note', tone: 'muted', cells: [positionsStatus(this.positions) ?? t('The +PnL positions are part of Plus.')] }];
+    return lines.length ? lines : [{ key: 'positions-none', kind: 'note', tone: 'muted', cells: [positionsStatus(this.positions) ?? t('The PnL positions are part of Plus.')] }];
   }
   made(sel: RangeSelection): void {
     this.gone();
@@ -215,6 +215,7 @@ export class PositionsRange implements RangeLead {
       el('h4', {}, words.heading, el('span', { class: 'pr-wc-span', textContent: words.span })),
       el('p', { class: `pr-wc-total ${sideCls}` }, el('span', { class: 'pr-wc-by', textContent: split === 'size' ? t('By size') : t('By profit') }), words.total),
       list,
+      words.rows.some(r => r.usual) ? el('p', { class: 'pr-wc-note', textContent: t('Usual: the median pace of the 28 days before') }) : '',
     ));
   }
   /** The motion a selection waits for, once its days are in and their prices too (or have been waited for long enough). */

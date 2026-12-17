@@ -1,0 +1,20 @@
+{
+ "id": "2026-12-16-pnl-positions-name",
+ "date": "2026-12-16",
+ "kind": "better",
+ "plus": true,
+ "text": {
+  "en": "The +PnL positions button is now called PnL positions: it shows the positions of traders at a loss as well as of those in profit.",
+  "de": "Die Schaltfläche +PnL-Positionen heißt jetzt PnL-Positionen: Sie zeigt die Positionen von Tradern im Verlust ebenso wie die von Tradern im Gewinn.",
+  "es": "El botón Posiciones +PnL se llama ahora Posiciones PnL: muestra tanto las posiciones de los traders en pérdidas como las de los que van en ganancias.",
+  "fr": "Le bouton Positions +PnL s'appelle maintenant Positions PnL : il montre les positions des traders en perte comme celles des traders en gain.",
+  "it": "Il pulsante Posizioni +PnL ora si chiama Posizioni PnL: mostra le posizioni dei trader in perdita come quelle dei trader in profitto.",
+  "ja": "「+PnL ポジション」ボタンの名前が「PnL ポジション」に変わりました。利益が出ているトレーダーだけでなく、損失が出ているトレーダーのポジションも表示します。",
+  "ko": "‘+PnL 포지션’ 버튼의 이름이 ‘PnL 포지션’으로 바뀌었습니다. 수익 중인 트레이더뿐 아니라 손실 중인 트레이더의 포지션도 보여 줍니다.",
+  "pt": "O botão Posições +PnL agora se chama Posições PnL: ele mostra tanto as posições dos traders no prejuízo quanto as dos traders no lucro.",
+  "ru": "Кнопка «Позиции +PnL» теперь называется «Позиции PnL»: она показывает позиции трейдеров в убытке так же, как и трейдеров в прибыли.",
+  "tr": "+PnL pozisyonları düğmesinin adı artık PnL pozisyonları: kârdaki trader'ların yanında zarardaki trader'ların pozisyonlarını da gösterir.",
+  "uk": "Кнопка «Позиції +PnL» тепер називається «Позиції PnL»: вона показує позиції трейдерів у збитку так само, як і трейдерів у прибутку.",
+  "zh": "“+PnL 仓位”按钮现在改名为“PnL 仓位”：它既显示盈利交易者的仓位，也显示亏损交易者的仓位。"
+ }
+}

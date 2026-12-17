@@ -28,7 +28,7 @@ import { HL_MAX_DAYS, HL_PERIOD_MS, HL_ROLLUP_MS, HlSides, hlAt, hlColor, hlFixe
 import { HL_SPLITS, HL_UNITS, type HlSplit, type HlUnit, type LsNetGroups, type LsView } from '../hl-split.ts';
 import { NET_BAR_MS, netBarAt, netBarMs, netBars, netGaps, netGapsBy, netLean, netReadingsFixed, netReadingsLive, type NetBar, type NetGap, type NetGroup, type NetLean } from '../hl-net.ts';
 import { paintGaps } from './depth-gaps.ts';
-import { stripTimeframe } from '../measures/volume-strip.ts';
+import { drawnTimeframe } from '../measures/volume-strip.ts';
 import { rateTicks, tickText } from './funding-pane.ts';
 import { mixHex, rgb } from '../theme.ts';
 import { segmented } from '../ui.ts';
@@ -745,7 +745,7 @@ export class LsPane extends TimePane {
    */
   #netPaint(state: AppState, now: number, tf: number, readout: Element | null): void {
     const { ctx, palette: p, view: v } = this, pw = this.plotW, ph = this.h, live = state.lsNetGroups === 'live';
-    const barMs = netBarMs(stripTimeframe(tf, v.t1 - v.t0, pw).ms);
+    const barMs = netBarMs(drawnTimeframe(tf, v.t1 - v.t0, pw).ms);
     const { bars, gaps, fixed } = this.#net(state, now, barMs);
     // One series: no line to pick out or hide, and no Range summary (Range sums up the long shares, which this view does not draw).
     this.#rowKeys = []; this.#drawable = []; this.#menuLines = [];

@@ -1,5 +1,5 @@
 /**
- * What a 6-hour block of the +PnL positions says. `blockCard` is the pop-up at the pointer, as every pane's (Karl, 2026-12-07: the whole box had
+ * What a 6-hour block of the PnL positions says. `blockCard` is the pop-up at the pointer, as every pane's (Karl, 2026-12-07: the whole box had
  * stood over the map, on the dots the block lights); `blockTable` and `blockLines` are the pane's table, which takes its place; and the
  * inspector is the box of a block pinned while there is no table: its UTC time, the leading side in words and in that side's colour, the
  * positions seen open in the block and still open per side with their value, and a small histogram of the average entry prices of those still

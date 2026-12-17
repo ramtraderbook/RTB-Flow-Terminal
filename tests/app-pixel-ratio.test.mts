@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { paintAt, pixelRatio, sharpens, sharpScale } from '../src/app/pixel-ratio.ts';
+import { deviceLength, paintAt, pixelRatio, screenRatio, sharpens, sharpScale } from '../src/app/pixel-ratio.ts';
 import { capturePageSharp } from '../src/app/screenshot/capture.ts';
 import { sources } from '../scripts/i18n-keys.mts';
 
@@ -27,7 +27,7 @@ test('every named pane is sized at the sharp ratio and drawn, then sized and dra
   sharpens({ resize: () => log.push(`c resize ${pixelRatio()}`), paint: () => log.push(`c paint ${pixelRatio()}`) });
   assert.equal(pixelRatio(), 1, 'the screen\'s (1 where there is no window)');
   paintAt(2);
-  assert.equal(pixelRatio(), 2);
+  assert.equal(pixelRatio(), 2); assert.equal(screenRatio(), 1, 'what is drawn goes by the screen\'s: a sharp picture shows the same candles');
   // All are sized before any is drawn: a pane that draws from another's size finds it sized.
   assert.deepEqual(log, ['a resize 2', 'c resize 2', 'a paint 2', 'c paint 2']);
   log.length = 0;
@@ -53,4 +53,13 @@ test('no module of the page reads the screen\'s pixel ratio for its canvases but
   const readers = sources().filter(s => fs.readFileSync(s.file, 'utf8').includes('devicePixelRatio')).map(s => s.rel.split('\\').join('/'));
   assert.deepEqual(readers.filter(r => !allowed.has(r)), []);
   assert.ok(readers.includes('pixel-ratio.ts'), 'the scan sees the page');
+});
+
+test('a canvas has as many pixels as the screen gives its box, both edges rounded', () => {
+  assert.equal(deviceLength(0, 900, 1), 900); assert.equal(deviceLength(301, 800, 2), 1600);
+  assert.equal(deviceLength(22, 802, 1.25), 1002, 'from 27.5 to 1030: one fewer than 802 alone rounds to');
+  for (const ratio of [1, 1.1, 1.25, 1.5, 1.75, 2.625]) for (let from = 0; from < 40; from += 0.5) {
+    // Two boxes side by side share an edge: their pixels add up to the two together's.
+    assert.equal(deviceLength(from, 333, ratio) + deviceLength(from + 333, 444, ratio), deviceLength(from, 777, ratio));
+  }
 });

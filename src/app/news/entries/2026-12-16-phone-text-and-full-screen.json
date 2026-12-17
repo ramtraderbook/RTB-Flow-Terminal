@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-16-phone-text-and-full-screen",
+ "date": "2026-12-16",
+ "kind": "better",
+ "text": {
+  "en": "On a phone, the help and the guide have larger text, and A− and A+ change its size. A double tap on the Liq tab's chart fills the whole screen with it.",
+  "de": "Auf dem Handy haben Hilfe und Anleitung größeren Text, und A− und A+ ändern seine Größe. Ein Doppeltipp auf den Chart im Tab „Liq“ zeigt ihn auf dem ganzen Bildschirm.",
+  "es": "En un móvil, la ayuda y la guía tienen un texto más grande, y A− y A+ cambian su tamaño. Un doble toque en el gráfico de la pestaña «Liq» lo lleva a toda la pantalla.",
+  "fr": "Sur un téléphone, l'aide et le guide ont un texte plus grand, et A− et A+ en changent la taille. Un double appui sur le graphique de l'onglet « Liq » l'étend à tout l'écran.",
+  "it": "Su un telefono, l'aiuto e la guida hanno un testo più grande, e A− e A+ ne cambiano la dimensione. Un doppio tocco sul grafico della scheda «Liq» lo porta a tutto schermo.",
+  "ja": "スマートフォンで、ヘルプとガイドの文字が大きくなり、A− と A+ で大きさを変えられます。「清算」タブのチャートをダブルタップすると、画面いっぱいに広がります。",
+  "ko": "스마트폰에서 도움말과 가이드의 글자가 커졌고, A−와 A+로 크기를 바꿀 수 있습니다. ‘청산’ 탭의 차트를 두 번 탭하면 화면 전체로 커집니다.",
+  "pt": "No celular, a ajuda e o guia têm texto maior, e A− e A+ mudam o tamanho. Um toque duplo no gráfico da aba “Liq” faz com que ele ocupe a tela inteira.",
+  "ru": "На телефоне текст справки и руководства стал крупнее, а A− и A+ меняют его размер. Двойное касание графика на вкладке «Ликв.» раскрывает его на весь экран.",
+  "tr": "Telefonda yardım ve kılavuz metni daha büyük; A− ve A+ boyutunu değiştirir. “Tasfiye” sekmesindeki grafiğe çift dokunmak onu tüm ekrana yayar.",
+  "uk": "На телефоні текст довідки й посібника став більшим, а A− та A+ змінюють його розмір. Подвійний дотик до графіка на вкладці «Лікв.» розгортає його на весь екран.",
+  "zh": "手机上，帮助和指南的文字更大，A− 和 A+ 可调整大小。在“强平”标签页的图表上双击，图表会铺满整个屏幕。"
+ }
+}

@@ -426,6 +426,9 @@ export function planImport(held: Held, incoming: readonly HistoryColumn[], since
   return [...chosen.values()];
 }
 
+/** Whether [from, to) of a market's trades is held well enough not to be read again, by its stretches of trade coverage. */
+export const holdsTrades = (stretches: readonly { from: number; to: number }[], from: number, to: number): boolean => coveredMs(union(stretches, from, to), from, to) >= COVERED * (to - from);
+
 /**
  * The hours worth reading: inside the retention, held by the service, and not already held by the page for every book it records, or for
  * every instrument whose trades it records (the page's own trade coverage: a page that held the books while a trade socket was down still
@@ -446,7 +449,7 @@ export function hoursToRead(latest: HistoryLatest, held: Held, since: number, no
       let have = 0;
       for (let t = start; t < end; t += COLUMN_MS) if ((held.samples.get(`${inst}|${t}`) ?? 0) >= HELD_SAMPLES) have++;
       return have < COVERED * minutes;
-    }) || trades.some(inst => coveredMs(union(held.trades.get(inst) ?? [], start, end), start, end) < COVERED * (end - start));
+    }) || trades.some(inst => !holdsTrades(held.trades.get(inst) ?? [], start, end));
   };
   if (Number.isFinite(from) && Number.isFinite(to)) for (let h = from; h <= to && out.length <= 25; h += HOUR_MS) if (!held.imported.has(h) && (held.again.has(h) || wanted(h))) out.push(h);
   return out;
@@ -503,16 +506,35 @@ export function planCoverage(state: TradeImport, rows: Pick<HistoryRows, 'covera
   return rows.coverage.filter(row => { const step = fileSteps.get(row.inst); return step === undefined || step === state.steps.get(row.inst); });
 }
 
-export function clipCoverage(rows: readonly CoverageRow[], holds: (hour: number) => boolean, start: (inst: string) => number | undefined): CoverageRow[] {
+/**
+ * Where one file's record of each market begins, for the markets it holds footprint minutes of on the page's step (`steps`): the first whole
+ * minute in the file's hour of the stretch that recorded the market's first footprint minute, so an hour begins with its first minute and a
+ * market that traded late in it counts from where it was listened to. Where no stretch holds that minute whole, the run that wrote it began
+ * inside it, and the record begins with the minute after. Only the file's own stretches say so: they are cut where the page left the file's
+ * older part out (`decodeHour`), while a newer file names a long stretch by a start this page may hold nothing of.
+ */
+export function recordedFrom(rows: Pick<HistoryRows, 'hour' | 'footprint' | 'coverage'>, steps: ReadonlyMap<string, number>): Map<string, number> {
+  const first = new Map<string, number>(), out = new Map<string, number>();
+  for (const { inst, t, step } of rows.footprint) if (step === steps.get(inst) && !(t >= (first.get(inst) ?? Infinity))) first.set(inst, t);
+  for (const [inst, t] of first) out.set(inst, t + COLUMN_MS);
+  for (const { inst, metric, from, to } of rows.coverage) {
+    const t = first.get(inst);
+    if (metric === 'trades' && t !== undefined && from <= t && to >= t + COLUMN_MS) out.set(inst, Math.min(out.get(inst)!, Math.max(rows.hour ?? t, Math.ceil(from / COLUMN_MS) * COLUMN_MS)));
+  }
+  return out;
+}
+
+/** The stretches over the hours the page holds of each market (`holds`), from where its record begins (`start`): a seam stays with the part it is in. */
+export function clipCoverage(rows: readonly CoverageRow[], holds: (hour: number, inst: string) => boolean, start: (inst: string) => number | undefined): CoverageRow[] {
   const out: CoverageRow[] = [];
   for (const row of rows) {
     const first = start(row.inst);
     if (first === undefined) continue;
     const begin = Math.max(row.from, first);
     for (let hour = Math.floor(begin / HOUR_MS) * HOUR_MS; hour < row.to;) {
-      if (!holds(hour)) { hour += HOUR_MS; continue; }
+      if (!holds(hour, row.inst)) { hour += HOUR_MS; continue; }
       let end = hour + HOUR_MS;
-      while (end < row.to && holds(end)) end += HOUR_MS;
+      while (end < row.to && holds(end, row.inst)) end += HOUR_MS;
       const from = Math.max(begin, hour), to = Math.min(row.to, end);
       if (!(to > from)) { hour = end; continue; }
       const inside = (seam: SeamTrade | undefined): seam is SeamTrade => seam !== undefined && seam.t >= from && seam.t < to;

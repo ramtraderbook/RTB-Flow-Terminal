@@ -46,7 +46,7 @@ export async function openCoinDialog(opts: { liq?: boolean; positions?: boolean 
   if (!dialog.isConnected) return;
   const here = currentCoin().coin, total = COIN_VENUES.length;
   const search = el('input', { type: 'search', placeholder: t('Search coins'), ariaLabel: t('Search coins'), autocomplete: 'off', spellcheck: false });
-  const btcOnly = [...(opts.liq ? [t('Liq levels')] : []), ...(opts.positions ? [t('+PnL positions')] : [])];
+  const btcOnly = [...(opts.liq ? [t('Liq levels')] : []), ...(opts.positions ? [t('PnL positions')] : [])];
   const indexes: Readonly<Record<string, string>> = { SP500: t('S&P 500 index'), XYZ100: t('US 100 index') };
   const tags = (coin: string): string[] => coin === 'BTC' ? btcOnly : isSingleMarket(coin) ? [indexes[coin] ?? coin] : [];
   const rows = el('div', { class: 'coin-list', role: 'listbox' });
@@ -70,8 +70,8 @@ export async function openCoinDialog(opts: { liq?: boolean; positions?: boolean 
     if (list.coins.some(c => isSingleMarket(c.coin))) notes.push(el('p', { class: 'muted', textContent: t("SP500 and XYZ100 follow US stock indexes. They trade on Hyperliquid, so the page shows Hyperliquid's data alone for them.") }));
   } else notes.push(el('p', { class: 'muted', textContent: t('The coin list could not be read, so only BTC is offered.') }));
   if (here !== 'BTC') notes.push(el('p', { class: 'muted', textContent: t("Size settings (trade bubbles, absorption, sounds, size rows) follow the coin's volume: on {coin} they are {factor} of BTC's.", { coin: here, factor: scaleText(sizeScale()) }) }));
-  const btcNote = opts.liq && opts.positions ? t('Liquidation levels and +PnL positions are for BTC only for now.') : opts.liq ? t('Liquidation levels are for BTC only for now.')
-    : opts.positions ? t('+PnL positions are for BTC only for now.') : '';
+  const btcNote = opts.liq && opts.positions ? t('Liquidation levels and PnL positions are for BTC only for now.') : opts.liq ? t('Liquidation levels are for BTC only for now.')
+    : opts.positions ? t('PnL positions are for BTC only for now.') : '';
   dialog.replaceChildren(el('h3', { textContent: t('Coin') }), ...(btcNote ? [el('p', { class: 'coin-liq-note', textContent: btcNote })] : []), search, rows, ...notes, el('div', { class: 'row' }, close));
   if (!compactBar()) search.focus();
 }

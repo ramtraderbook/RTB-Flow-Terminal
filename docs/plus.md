@@ -16,10 +16,10 @@ Since the launch of the tiers (`PLUS_TIERS`, below) Plus is $10 a month through 
 | Hyperliquid's lines in the Long/Short pane | free |
 | Trader groups side by side: Everyone \| +PnL, +PnL \| −PnL, all three (the comparison lock, `liq-view.ts` `compareLocked`) | Plus |
 | The BTC liquidation-level history before the free days (today and the 7 UTC days before), and the four-hour rollups a view wider than 120 days reads (`/v1/plus/btc/*-4h.json`) | Plus |
-| The +PnL positions, on a computer (the Chart deck's "+PnL positions"): a dot per BTC position still open at its day's closing snapshot, at average entry price and recorded opening minute, and a pane of the new positions per 6 hours; the +PnL traders' by default, the −PnL traders' and everyone's too (the levels service's `/v1/plus/btc/positions*` routes) | Plus |
+| The PnL positions, on a computer (the Chart deck's "PnL positions"): a dot per BTC position still open at its day's closing snapshot, at average entry price and recorded opening minute, and a pane of the new positions per 6 hours; the +PnL traders' by default, the −PnL traders' and everyone's too (the levels service's `/v1/plus/btc/positions*` routes) | Plus |
 | The trade history on the chart: BTC's footprint, Bar stats, flow and delta, Flow history, volume, large trades and liquidations from before what the page holds itself, back to early November 2026 (`src/app/archive/`; the history recorder's files behind secret links, `/v1/data/btc/latest.json`) | Plus |
 
-Before the launch (Plus free, 2026-11-24 to the launch) everything above was open to everyone, except the +PnL positions, which came with
+Before the launch (Plus free, 2026-11-24 to the launch) everything above was open to everyone, except the PnL positions, which came with
 the tiers.
 
 ## What the levels show (one choice for the page)
@@ -377,20 +377,22 @@ Plus through Patreon: $10 a month, logged in with Patreon instead of a key typed
 - **The presentation under the tiers** (the Plus page and the sheet pass `plusTiers()` as `mountDemo`'s `tiers`). The demo walks through
   what Plus adds, not what is free, in four scenes (`TIERS_SCENES`): the liquidation levels once, the history scrolled back into its Plus
   part, the +PnL traders beside the −PnL traders on one dollar scale, as the real split draws those two (the column split in two, `DemoView`
-  `pair`), and the +PnL positions (their dots over the trace and their 6-hour blocks where the Depth pane stands, with the pane's title and
+  `pair`), and the PnL positions (their dots over the trace and their 6-hour blocks where the Depth pane stands, with the pane's title and
   key, `positions`). No scene teaches stops or take profits, which are free; the control keeps their switches, and the person using it
   brings the plain column back. The groups' picture under the tiers draws the +PnL traders beside the −PnL traders on one dollar scale too
   (`mountVisuals`' `tiers`; before the tiers it is everyone beside the profitable traders, as it was). The positions section has its picture (`visuals.ts`): the last three days' price, a dot for each position still open when its day ended at
   its entry price and opening time, and the 6-hour blocks under them (the outline first seen, the fill still open). Both draw made-up
   positions along the demo's trace (`demo/positions.ts`, seeded, with the layer's size scale and size classes repeated and held equal by a
   test). Without the tiers none of it is built: the demo and its pictures are as before, element for element.
-- **The +PnL positions** (`src/app/positions/`, `panes/positions-pane.ts`; the levels service's positions pane). Built only under the tiers:
-  without them no button, pane, hook or request exists. The Chart deck's "+PnL positions" (after Liq levels, with a New mark) is a split
+- **The PnL positions** (`src/app/positions/`, `panes/positions-pane.ts`; the levels service's positions pane). Built only under the tiers:
+  without them no button, pane, hook or request exists. The Chart deck's "PnL positions" (after Liq levels, with a New mark) is a split
   button: below level 10 it wears the Plus mark and a press, the visitor's own, opens the Plus panel (`togglePlus`); its key opens a panel
   with the switch, whose positions (+PnL, −PnL, Everyone; +PnL by default) and the smallest one drawn (`minUsd`, any size by default, also the
   pane header's Size: the dots, the entry prices and Range leave the smaller out, the 6-hour blocks cannot). Where the panes keep the desktop's arrangement under the
   compact bar (a touch-first wide screen), the same button stands in the Settings sheet's Chart tiles, after Liq levels. The setting is
-  `lmf.positions` (`{v, on, group}`), written only on a change and never in a backup. Where positions are followed until they close (below)
+  `lmf.positions` (`{v, on, group}`), written only on a change and never in a backup. The pane's ✕ closes the pane alone
+  (`pane`, kept; Karl, 2026-12-16): the circles and the button's lamp stay, a note offers Undo, and the button's panel has a switch, Pane under
+  the chart, that brings it back; a closed pane lets go of what it lit and asks for no market orders. Where Plus has gone, its ✕ switches the layer off. Where positions are followed until they close (below)
   the map draws a dot per position at the price it was first seen at, those closed since faint; on a day without such a file, one per position still open at its
   day's closing snapshot (today: at the latest snapshot) at its recorded opening minute and average entry price (adding to a position moves the average, so its dot can
   stand away from the candle it was opened in; the panel's question and the help explain it), longs in the buy colour and shorts
@@ -489,7 +491,7 @@ Plus through Patreon: $10 a month, logged in with Patreon instead of a key typed
   size, leverage or liquidation price. For trying the page against files of one's own, `?lives=http://127.0.0.1:<port>` on a page of this
   computer reads these files alone from there, without a pass; any other page or address is left out (`livesPreview`).
 - **The launch words** (wave 2). Under the tiers the Plus page and the presentation say "$10 a month through Patreon", name the three
-  things Plus adds (the whole BTC liquidation-level history, trader groups side by side, and the +PnL positions, named as the Chart deck's
+  things Plus adds (the whole BTC liquidation-level history, trader groups side by side, and the PnL positions, named as the Chart deck's
   button; no section for stops and take profits, which are free), give the offer with the Inner Circle tier and a "Join on Patreon" link to
   the membership page (a new tab, on the visitor's click) beside "Already a member?" and the login, and list what stays free; the foot says
   payments and refunds are Patreon's. Off the tiers the app's words are those of Plus free ("Free for now"). The About panel, the toolbar's

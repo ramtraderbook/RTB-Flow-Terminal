@@ -1,0 +1,20 @@
+{
+ "id": "2026-12-16-last-checked",
+ "date": "2026-12-16",
+ "kind": "better",
+ "plus": true,
+ "text": {
+  "en": "A position's box now says when the position was last checked. Tags such as 2.4× after a group's name say what they compare: its last 24 hours with its usual day over 28 days.",
+  "de": "Die Infobox einer Position sagt jetzt, wann sie zuletzt geprüft wurde. Zusätze wie 2,4× hinter dem Namen einer Gruppe sagen, was sie vergleichen: ihre letzten 24 Stunden mit ihrem üblichen Tag aus 28 Tagen.",
+  "es": "El cuadro de una posición dice ahora cuándo se comprobó por última vez. Las etiquetas como 2,4× junto al nombre de un grupo dicen qué comparan: sus últimas 24 horas con su día habitual en 28 días.",
+  "fr": "L'encadré d'une position dit maintenant quand elle a été vérifiée pour la dernière fois. Les étiquettes comme 2,4× après le nom d'un groupe disent ce qu'elles comparent : ses dernières 24 heures et son jour habituel sur 28 jours.",
+  "it": "Il riquadro di una posizione ora dice quando è stata controllata l'ultima volta. Le etichette come 2,4× dopo il nome di un gruppo dicono che cosa confrontano: le sue ultime 24 ore con il suo giorno abituale su 28 giorni.",
+  "ja": "ポジションのボックスに、最後に確認した時刻が出るようになりました。グループ名の後の 2.4× などのタグは、何を比べているかを示します。直近24時間と、過去28日のふだんの1日です。",
+  "ko": "포지션 상자가 이제 마지막으로 확인한 시각을 알려 줍니다. 그룹 이름 뒤의 2.4× 같은 태그는 무엇을 비교하는지 말해 줍니다. 최근 24시간과 지난 28일의 평소 하루입니다.",
+  "pt": "A caixa de uma posição agora diz quando ela foi verificada pela última vez. Etiquetas como 2,4× depois do nome de um grupo dizem o que comparam: as últimas 24 horas dele com o dia habitual dele em 28 dias.",
+  "ru": "Окошко позиции теперь говорит, когда её проверяли в последний раз. Метки вроде 2,4× после названия группы говорят, что они сравнивают: её последние 24 часа с её обычным днём за 28 дней.",
+  "tr": "Bir pozisyonun kutusu artık en son ne zaman kontrol edildiğini söylüyor. Bir grubun adından sonraki 2,4× gibi etiketler neyi karşılaştırdıklarını söylüyor: grubun son 24 saati ile önceki 28 günün olağan bir gününü.",
+  "uk": "Віконце позиції тепер каже, коли її перевіряли востаннє. Позначки на кшталт 2,4× після назви групи кажуть, що вони порівнюють: її останні 24 години з її звичайним днем за 28 днів.",
+  "zh": "仓位的提示框现在会说明上次检查的时间。分组名称后的标签（例如 2.4×）会说明比较的是什么：该分组最近 24 小时与其 28 天里的平常一天。"
+ }
+}

@@ -1,7 +1,7 @@
 /**
  * The pictures of Plus's features, for the Plus page and the presentation's feature sections, drawn from the demo's made-up numbers and
  * labelled so: the history (the whole of it with Plus, the last 7 days free), the three layers side by side, two trader groups on one dollar
- * scale, and under the tiers the +PnL positions (dots along the price, the 6-hour blocks under them). The groups are everyone beside the
+ * scale, and under the tiers the PnL positions (dots along the price, the 6-hour blocks under them). The groups are everyone beside the
  * profitable traders on the page before the tiers (as it always was), and under the tiers the +PnL traders beside the −PnL traders, the two
  * parts of everyone, as the real split draws those two on one dollar scale (everyone beside the +PnL traders takes a scale each there).
  * Still pictures: nothing moves, nothing is timed.
@@ -215,7 +215,7 @@ function groupsPicture(s: SVGSVGElement, d: DemoData, tiers = false): void {
 }
 
 function positionsPicture(s: SVGSVGElement, d: DemoData): void {
-  // The last three days: the price, a dot for each +PnL position still open when its day ended, and under them the 6-hour blocks (the
+  // The last three days: the price, a dot for each PnL position still open when its day ended, and under them the 6-hour blocks (the
   // outline first seen, the fill still open), as the positions layer and its pane draw them.
   // Animated chronologically left-to-right across the 3 days with a luminous Plus scan line (no extra <circle> nodes so dot count stays exact).
   const uid = `pdpo${++visAnimSeq}`;
@@ -585,7 +585,7 @@ const PICTURES = {
   history: { h: 150, cls: 'pd-vis pd-hl pd-hs', name: () => t('Timeline: the whole history with Plus, the last 7 days free'), draw: historyPicture },
   layers: { h: 156, cls: 'pd-vis pd-ch', name: () => t('Liquidations, stops and take profits as three separate layers'), draw: layersPicture },
   groups: { h: 178, cls: 'pd-vis pd-ch pd-hl pd-gr', name: () => t('Everyone and +PnL traders: liquidation and stop levels at each price, on one dollar scale'), draw: groupsPicture },
-  positions: { h: 192, cls: 'pd-vis pd-hl pd-po', name: () => t('+PnL positions: a dot for each position still open when its day ended, at entry price and opening time along the price, and per 6 hours the positions seen and those still open'), draw: positionsPicture },
+  positions: { h: 192, cls: 'pd-vis pd-hl pd-po', name: () => t('PnL positions: a dot for each position still open when its day ended, at entry price and opening time along the price, and per 6 hours the positions seen and those still open'), draw: positionsPicture },
   trades: { h: 208, cls: 'pd-vis pd-hl pd-tr', name: () => t('Trade history on the chart: BTC footprint, volume, delta, large trades and liquidations extended back to November 2026 with Plus'), draw: tradesPicture },
   heal: { h: 222, cls: 'pd-vis pd-hl', name: () => t('Self-healing local history: downtime gap in heatmap, CVD flow, orders and local SQLite database filled automatically by Plus'), draw: healPicture },
 } as const;
@@ -594,7 +594,7 @@ const PICTURES = {
 const TIERS_GROUPS = { name: () => t('+PnL and −PnL traders: liquidation and stop levels at each price, on one dollar scale'), draw: (s: SVGSVGElement, d: DemoData): void => { groupsPicture(s, d, true); } };
 
 /**
- * Draw the pictures into the hosts given (each optional; the +PnL positions' only under the tiers, which alone give it a host), each with its
+ * Draw the pictures into the hosts given (each optional; the PnL positions' only under the tiers, which alone give it a host), each with its
  * "Illustrative data" label under it: their frames at once, what they show as soon as the made-up numbers are here (`whenData`). `destroy()`
  * stops waiting and takes them out again. `tiers` (the page passes `plusTiers()`): the groups' picture of the tiers (`TIERS_GROUPS`); without
  * it every picture is the one it always was.

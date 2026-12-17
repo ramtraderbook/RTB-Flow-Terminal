@@ -151,7 +151,7 @@ export class RangeTool {
   #lastMs = 0;
   #timer = 0;
   #stopping = false;
-  /** What leads the map's summary (the +PnL positions while they are drawn): its lines, and what becomes of a selection. */
+  /** What leads the map's summary (the PnL positions while they are drawn): its lines, and what becomes of a selection. */
   lead: RangeLead | null = null;
   /** The panes that sum up a stretch in their own terms (provider.ts), and which summary the panel shows: the map's, or a pane's. */
   readonly #providers = new Map<RangePane, RangeProvider>();
@@ -441,6 +441,13 @@ export class RangeTool {
     });
   }
   #heldFrame = 0;
+
+  /** Hours of the recorded history over [from, to) came in late: a selection that reaches into them has its figures taken again. */
+  lateHours(from: number, to: number): void {
+    const sel = this.store.state.range;
+    if (!sel || sel.draft || !this.#panel || this.#context !== 'map' || !(sel.t0 < to && sel.t1 > from)) return;
+    this.#oiKey = ''; void this.#gather(sel, false);
+  }
 
   /** Gather everything for `sel` and show it; `fresh` when it is a new selection rather than a live one taken again. */
   async #gather(sel: RangeSelection, fresh: boolean): Promise<void> {

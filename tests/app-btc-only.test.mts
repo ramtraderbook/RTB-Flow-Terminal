@@ -12,9 +12,9 @@ const read = (file: string): string => fs.readFileSync(file, 'utf8');
 test('the coin picker says it above the list and names the levels on BTC\'s row, while they are on and have an address', () => {
   const dialog = read('src/app/coin-dialog.ts'), toolbar = read('src/app/toolbar.ts');
   assert.match(dialog, /export async function openCoinDialog\(opts: \{ liq\?: boolean; positions\?: boolean \} = \{\}\): Promise<void>/);
-  assert.match(dialog, /const btcNote = opts\.liq && opts\.positions \? t\('Liquidation levels and \+PnL positions are for BTC only for now\.'\) : opts\.liq \? t\('Liquidation levels are for BTC only for now\.'\)\s+: opts\.positions \? t\('\+PnL positions are for BTC only for now\.'\) : '';/);
+  assert.match(dialog, /const btcNote = opts\.liq && opts\.positions \? t\('Liquidation levels and \PnL positions are for BTC only for now\.'\) : opts\.liq \? t\('Liquidation levels are for BTC only for now\.'\)\s+: opts\.positions \? t\('\PnL positions are for BTC only for now\.'\) : '';/);
   assert.match(dialog, /dialog\.replaceChildren\(el\('h3', \{ textContent: t\('Coin'\) \}\), \.\.\.\(btcNote \? \[el\('p', \{ class: 'coin-liq-note', textContent: btcNote \}\)\] : \[\]\), search, rows,/, 'above the search and the list, not under sixty rows');
-  assert.match(dialog, /const btcOnly = \[\.\.\.\(opts\.liq \? \[t\('Liq levels'\)\] : \[\]\), \.\.\.\(opts\.positions \? \[t\('\+PnL positions'\)\] : \[\]\)\];/);
+  assert.match(dialog, /const btcOnly = \[\.\.\.\(opts\.liq \? \[t\('Liq levels'\)\] : \[\]\), \.\.\.\(opts\.positions \? \[t\('\PnL positions'\)\] : \[\]\)\];/);
   assert.match(dialog, /coin === 'BTC' \? btcOnly : isSingleMarket\(coin\)/);
   assert.match(dialog, /tags\(c\.coin\)\.map\(textContent => el\('span', \{ class: 'coin-tag', textContent \}\)\)/);
   // The condition is the Liq tab's own: the levels on, with an address to be read from.

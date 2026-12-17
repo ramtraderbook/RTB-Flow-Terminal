@@ -182,7 +182,7 @@ test('the whole import against a stand-in service: the hours it lacks, then a fi
     return { ok: false, status: 404, json: async () => null, arrayBuffer: async () => new ArrayBuffer(0) };
   };
   const added: HistoryColumn[] = [];
-  const done = await importHistory({ url: 'https://h.test/v1/btc', held: heldOf([]), add: c => { added.push(...c); return c.length; }, since: HOUR - 3 * HOUR_MS, now: HOUR + 30 * 60_000, fetcher });
+  const done = await importHistory({ url: 'https://h.test/v1/btc', held: heldOf([]), add: c => { added.push(...c); return c.length; }, since: HOUR - 3 * HOUR_MS, now: HOUR + 30 * 60_000, fetcher, retryMs: [] });
   assert.equal(done.columns, 33);
   assert.equal(added.length, 33);
   assert.equal(done.hours, 1);
@@ -190,7 +190,7 @@ test('the whole import against a stand-in service: the hours it lacks, then a fi
   assert.ok(asked.includes('latest.json') && asked.includes(`${HOUR}.bin`));
   // A service that never answers: the import gives up at its budget and says so.
   const slow = (_url: string, init: { signal: AbortSignal }) => new Promise<never>((_, reject) => init.signal.addEventListener('abort', () => reject(new Error('aborted'))));
-  const late = await importHistory({ url: 'https://h.test/v1/btc', held: heldOf([]), add: () => 0, since: HOUR - HOUR_MS, now: HOUR, budgetMs: 50, fetcher: slow });
+  const late = await importHistory({ url: 'https://h.test/v1/btc', held: heldOf([]), add: () => 0, since: HOUR - HOUR_MS, now: HOUR, budgetMs: 50, latestMs: 100, fetcher: slow, retryMs: [] });
   assert.equal(late.columns, 0);
   assert.ok(late.error);
 });
@@ -249,7 +249,7 @@ test('newest hours first, a stalled latest.json gives up at its own deadline, th
   assert.deepEqual(done.steps, steps, 'a step that is not a positive number is dropped');
   const stalled = (url: string, init: { signal: AbortSignal }) => url.endsWith('/latest.json') ? new Promise<never>((_, reject) => init.signal.addEventListener('abort', () => reject(new Error('aborted')))) : fetcher(url);
   const started = Date.now();
-  const late = await importHistory({ url: 'https://h.test/v1/btc', held: heldOf([]), add: () => 0, since: HOUR - HOUR_MS, now: HOUR, latestMs: 40, budgetMs: 5_000, fetcher: stalled });
+  const late = await importHistory({ url: 'https://h.test/v1/btc', held: heldOf([]), add: () => 0, since: HOUR - HOUR_MS, now: HOUR, latestMs: 40, budgetMs: 5_000, fetcher: stalled, retryMs: [] });
   assert.ok(late.error && Date.now() - started < 1_000, 'gave up at the latest.json deadline, not the whole budget');
 });
 
@@ -268,7 +268,7 @@ test('a latest.json asked for while the recordings were read back is the one the
   assert.ok(done.columns > 0 && done.error === undefined, 'the hours it names are read');
   assert.deepEqual(done.steps, steps);
   const refused = async () => ({ ok: false, status: 503, json: async () => null, arrayBuffer: async () => new ArrayBuffer(0) });
-  const failed = await importHistory({ url: 'https://h.test/v1/btc', held: heldOf([]), add: () => 0, since: HOUR - HOUR_MS, now: HOUR, fetcher, latest: readLatest('https://h.test/v1/btc', { fetcher: refused }) });
+  const failed = await importHistory({ url: 'https://h.test/v1/btc', held: heldOf([]), add: () => 0, since: HOUR - HOUR_MS, now: HOUR, fetcher, latest: readLatest('https://h.test/v1/btc', { fetcher: refused }), retryMs: [] });
   assert.equal(failed.error, 'latest.json: HTTP 503');
   assert.equal(failed.hours, 0);
 });

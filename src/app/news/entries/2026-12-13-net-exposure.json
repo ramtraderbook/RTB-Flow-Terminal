@@ -1,0 +1,20 @@
+{
+ "id": "2026-12-13-net-exposure",
+ "date": "2026-12-13",
+ "kind": "new",
+ "plus": true,
+ "text": {
+  "en": "The Long/Short pane has a second view on BTC, Net exposure by PnL: which lean further long or short, the traders in profit or those at a loss.",
+  "de": "Der Long/Short-Bereich hat bei BTC eine zweite Ansicht, „Netto-Exposure nach PnL“: wer stärker long oder short steht, die Trader im Gewinn oder die im Verlust.",
+  "es": "El panel Largo/Corto tiene una segunda vista en BTC, «Exposición neta por PnL»: quiénes están más en largo o en corto, los traders en ganancias o los que van en pérdidas.",
+  "fr": "Le volet Long/Short a une deuxième vue sur BTC, « Exposition nette par PnL » : qui penche le plus long ou short, les traders en gain ou ceux en perte.",
+  "it": "Il pannello Long/Short ha una seconda vista su BTC, «Esposizione netta per PnL»: chi è più sbilanciato long o short, i trader in profitto o quelli in perdita.",
+  "ja": "ロング/ショート ペインに BTC 用の2つ目の表示「PnL 別ネットエクスポージャー」ができました。利益の出ているトレーダーと損失の出ているトレーダーの、どちらがよりロングまたはショートに傾いているかを示します。",
+  "ko": "롱/숏 패널에 BTC용 두 번째 보기인 ‘PnL별 순 익스포저’가 생겼습니다. 수익 중인 트레이더와 손실 중인 트레이더 중 어느 쪽이 롱이나 숏으로 더 기울었는지 보여 줍니다.",
+  "pt": "O painel Long/Short tem uma segunda visualização no BTC, “Exposição líquida por PnL”: quem está mais long ou short, os traders no lucro ou os que estão no prejuízo.",
+  "ru": "На панели «Лонг/Шорт» для BTC есть второй вид, «Чистая позиция по PnL»: кто сильнее в лонге или в шорте, трейдеры в плюсе или в минусе.",
+  "tr": "Long/Short panelinde BTC için ikinci bir görünüm var, “PnL'ye göre net pozisyon”: kârdaki trader'lar mı zarardakiler mi daha çok long ya da short.",
+  "uk": "На панелі «Лонг/Шорт» для BTC є другий вигляд, «Чиста позиція за PnL»: хто сильніше в лонгу чи в шорті, трейдери в плюсі чи в мінусі.",
+  "zh": "多空比面板在 BTC 上有了第二种视图“按盈亏划分的净敞口”：看盈利的交易者和亏损的交易者，哪一方更偏多或更偏空。"
+ }
+}

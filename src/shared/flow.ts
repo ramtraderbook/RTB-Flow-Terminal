@@ -1,5 +1,6 @@
 import type { TradeLike } from './footprint.ts';
 import { Loading } from './loading.ts';
+import { fullerFlowMinute } from './recording-merge.ts';
 
 /**
  * Taker flow at one-second resolution: how many USD were bought and sold at market, per instrument, per second, and the volume-weighted
@@ -77,6 +78,10 @@ function priceOf(bins: Float64Array, index: number): number {
   const priced = bins[index]! + bins[60 + index]! - (bins.length > BINS ? bins[BINS + index]! : 0);
   return priced > 0 ? priced / qty : 0;
 }
+
+/** A minute's bins as they are stored. */
+const rowOf = (inst: string, t: number, bins: Float64Array): FlowMinuteRow =>
+  ({ inst, t, buy: Float32Array.from(bins.subarray(0, 60)), sell: Float32Array.from(bins.subarray(60, 120)), px: Float32Array.from({ length: 60 }, (_, i) => priceOf(bins, i)) });
 
 /** Per-instrument, per-second taker buy and sell USD, and the volume-weighted price of each second. */
 export class FlowRecorder {
@@ -173,6 +178,23 @@ export class FlowRecorder {
     return committed.map(r => r.t);
   }
 
+  /**
+   * Minutes recorded elsewhere that came in while this recorder runs, stored already by whoever read them (`DepthRecorder.adopt`): each joins
+   * what is held second by second, the fuller copy (`fullerFlowMinute`), and nothing of it is handed on as new (`take`). How many it took.
+   */
+  adopt(rows: readonly FlowMinuteRow[]): number {
+    const now = this.now(), memoryFrom = now - this.#memoryMs, open = Math.floor(now / MINUTE) * MINUTE;
+    let taken = 0;
+    for (const row of rows) {
+      if (row.buy.length !== 60 || row.sell.length !== 60 || row.t < now - this.#storeMs || row.t >= open) continue;
+      const bins = this.#minutes.get(row.inst)?.get(row.t);
+      const merged = fullerFlowMinute(bins && rowOf(row.inst, row.t, bins), row);
+      if (!merged) continue;
+      this.#takeRow(merged, memoryFrom); taken++;
+    }
+    return taken;
+  }
+
   /** Add every trade not seen before. Returns the number accepted. */
   ingest(trades: Iterable<TradeLike>): number {
     let accepted = 0;
@@ -234,7 +256,7 @@ export class FlowRecorder {
       const at = key.lastIndexOf('|'), id = key.slice(0, at), t = Number(key.slice(at + 1));
       if (t >= open && !(final && store)) continue;
       const bins = this.#minutes.get(id)?.get(t);
-      if (bins && store) rows.push({ inst: id, t, buy: Float32Array.from(bins.subarray(0, 60)), sell: Float32Array.from(bins.subarray(60, 120)), px: Float32Array.from({ length: 60 }, (_, i) => priceOf(bins, i)) });
+      if (bins && store) rows.push(rowOf(id, t, bins));
       if (t < open) settled.push(key);
     }
     store?.save(rows, now - this.#storeMs);

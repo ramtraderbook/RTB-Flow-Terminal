@@ -1,5 +1,5 @@
 /**
- * The +PnL positions' files, read from the levels service only with a pass of Plus's level (without one nothing is asked for, not even a
+ * The PnL positions' files, read from the levels service only with a pass of Plus's level (without one nothing is asked for, not even a
  * link), and through the tab's data link as the Depth history's are (`plus/link.ts`, Addendum B, 2026-12-02): the Worker only hands out the
  * link, and the files come from the edge's cache with no pass sent. A sealed day's two files never change and are read with the browser's
  * `default` cache; the index and today's two files are revalidated (`no-cache`). A link refused is dropped and a new one asked for once,

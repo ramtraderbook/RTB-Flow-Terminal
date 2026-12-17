@@ -67,7 +67,7 @@ export function lifeLines(life: Life, o: { now: number; price: number | null; tr
     const from = clock(end.from, true), to = clock(end.to, true), sameDay = from.slice(0, -5) === to.slice(0, -5);
     lines.push(from === to ? { label: t('Closed'), text: to } : { label: t('Closed between'), text: t('{from} and {to}', { from, to: clock(end.to, !sameDay) }), ...(shut === null ? { rule: true } : {}) });
   } else if (stale) {
-    lines.push({ label: t('Still open at'), text: clock(life.asOf, true), rule: true });
+    lines.push({ label: t('Last checked'), text: clock(life.asOf, true), rule: true });
   } else {
     const ms = o.now - life.t, span = lastedText(ms), n = longerThan(o.held, ms);
     lines.push({ label: t('Open for'), text: n >= 6 ? t('{span} · longer than {n} in 10', { span, n }) : span, rule: true });

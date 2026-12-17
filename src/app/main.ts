@@ -72,6 +72,8 @@ import { ScriptPane } from './panes/script-pane.ts';
 import { CandlePane } from './panes/candle-pane.ts';
 import { foldPatch, matchShortcut, scopePatch, showPatch, timeframePatch, togglePatch } from './shortcuts.ts';
 import { KEYS_KEY, keyCaps, keysFromStorage, shortcuts } from './keys.ts';
+import { SEEN_KEY } from './news/news.ts';
+import { newsSeen } from './news/seen.ts';
 import { ReplayBar } from './replay/bar.ts';
 import { pageNow, replaying } from './replay/clock.ts';
 import { DrawController } from './draw/controller.ts';
@@ -280,7 +282,7 @@ async function main(): Promise<void> {
   statusbar.placeMeter(meter.root);
   meter.setGraphics(heat.gl instanceof HeatCanvas ? heat.gl.cause : 'webgl2');
   toolbar.placeRecenter(heat.root);
-  // The +PnL positions (positions/), under the tiers only (`PLUS_TIERS`): without them nothing of it is built, asked for or drawn, and the
+  // The PnL positions (positions/), under the tiers only (`PLUS_TIERS`): without them nothing of it is built, asked for or drawn, and the
   // Chart deck is as it was. Read with a pass of Plus's level alone; the gate's refusal hands the pass back as the Depth history does.
   // The level is read once per pass (the switch and the reader ask several times a frame), as tiers.ts reads it for the Depth history.
   let levelHeld = { pass: '', ent: 0 };
@@ -293,7 +295,7 @@ async function main(): Promise<void> {
     listed: () => { const index = positionFiles.index; return index?.lives ? { lives: index.lives, today: index.today } : null; },
   }) : null;
   const positions = positionFiles && followed ? new Positions(
-    { tiers: plusTiers, service: () => !!liqLevelsUrl(), phone: isPhone, ent: () => levelOf(plus().pass()), coin: () => currentCoin().coin, replay: replaying, price: () => store.state.mark.price, bubbles: () => heat.bubblesDrawn },
+    { tiers: plusTiers, service: () => !!liqLevelsUrl(), phone: isPhone, ent: () => levelOf(plus().pass()), coin: () => currentCoin().coin, replay: replaying, price: () => store.state.mark.price, bubbles: () => heat.bubblesDrawn, live: () => heat.liveArea },
     new PositionsPrefs(), positionFiles, new LivesSource(followed), new LiveOrders(followed),
   ) : null;
   // Shared group-flows reader for "Unusual for this group" and Range "Who closed?" (Plus, BTC only, asked only when open).
@@ -396,6 +398,14 @@ async function main(): Promise<void> {
     heat.olderChanged(); cvd.olderChanged(); bars.invalidate(); sizes.invalidate(); lt.invalidate();
     for (const d of depthAll()) d.refresh();
   };
+  hub.onLate = (from, to) => {
+    older?.invalidateRange(from, to);
+    liqDays.again(from, to);
+    cvd.trades.invalidateRange(from, to);
+    heat.lateHours(from, to); cvd.lateHours(from, to); script.lateHours(from, to); bars.invalidate(); sizes.invalidate(); lt.invalidate();
+    for (const d of depthAll()) d.lateHours(from, to);
+    alerts.lateHours(); range.lateHours(from, to);
+  };
   // Plus coming or going changes what the levels show (the free view without it, `liq-view.ts`): the map, the Liq tab and the Depth pane draw again.
   plus().subscribe(() => { heat.invalidate(); liq.invalidate(); for (const d of depthAll()) d.refresh(); });
   // Every pane drawn in the page's palette: a theme picked, or previewed by hover, repaints them all (one list, so none is left in the old one).
@@ -439,7 +449,8 @@ async function main(): Promise<void> {
     env: () => ({ width: window.innerWidth, height: chart.clientHeight || Math.max(400, window.innerHeight - 200), held: scriptRows(store.state) ? ['script' as const] : [] }),
   });
   arrange.onClose = id => { if (id === 'script') script.switchOffPane(); else if (isDepthPane(id)) closeDepthPane(id); else layouts.hide(id, arrange.title(id)); }; arrange.onOpen = id => layouts.setPane(id, true);
-  // The positions' pane; its close switches the layer off, as the Chart deck's button does. It joins the layout after the first `layout()`
+  // The positions' pane; its close puts away the pane alone (Karl, 2026-12-16): the circles stay on the map, the Chart deck's button stays lit, and the
+  // button's settings bring the pane back (a page whose Plus has gone shows no circles: there the close switches the layer off). It joins the layout after the first `layout()`
   // (below), out of sight until then.
   if (positions) {
     const pane = positionsPane = new PositionsPane(chart, store, heat.view, heat, positions, groupFlows, liveFlows);
@@ -447,7 +458,12 @@ async function main(): Promise<void> {
     pane.onHold = () => { sizes.letGo(); };
     pane.flowHeld = () => sizes.held;
     const closeOthers = arrange.onClose;
-    arrange.onClose = id => { if (id === 'positions') positions.prefs.set({ on: false }); else closeOthers(id); };
+    arrange.onClose = id => { 
+      if (id !== 'positions') { closeOthers(id); return; }
+      if (positions.absent === 'locked') { positions.prefs.set({ on: false }); return; }
+      positions.prefs.set({ pane: false });
+      toast(t('The pane is closed, the positions stay on the chart. The settings beside the PnL positions button bring it back.'), { action: { label: t('Undo'), run: () => { positions.prefs.set({ pane: true }); } } });
+    };
     positions.source.listen(() => { heat.invalidate(); pane.invalidate(); positionsToggle?.offer(); });
     groupFlows?.subscribe(() => { pane.invalidate(); pane.syncGroups(); });
     liveFlows?.subscribe(() => { pane.invalidate(); });
@@ -559,7 +575,7 @@ async function main(): Promise<void> {
   const range = new RangeTool(store, hub); range.anchorOf = () => toolbar.rangeButton; range.mapWindow = () => ({ t0: heat.view.t0, t1: heat.view.t1 });
   heat.range = range; cvd.range = range; for (const pane of [depth, oi, delta, ls, funding, lt, bars, script]) pane.useRange(range);
   toolbar.onRange = () => range.toggle();
-  // The +PnL positions first in the panel while they are drawn, and the pane's own summary: whole 6-hour blocks (positions/range-card.ts).
+  // The PnL positions first in the panel while they are drawn, and the pane's own summary: whole 6-hour blocks (positions/range-card.ts).
   if (positions && positionsPane) {
     const pane = positionsPane, prices = new DayPrices(() => priceTarget(currentCoin(), store.state.marketId, 'perp')?.id ?? '',
       (id, from, to) => hub.source.priceHistory ? hub.source.priceHistory(id, '1h', from, to).then(a => a.candles) : Promise.resolve([]), () => { range.refreshHeld(); heat.invalidate(); });
@@ -576,8 +592,8 @@ async function main(): Promise<void> {
     pane.useRange(range); range.lead = card; card.onChosen = () => range.redraw();
     range.useProvider({
       pane: 'positions',
-      title: () => positions.prefs.value.view === 'flow' ? t('Market orders') : t('+PnL positions'),
-      shown: () => positions.shown,
+      title: () => positions.prefs.value.view === 'flow' ? t('Market orders') : t('PnL positions'),
+      shown: () => positions.paneShown,
       barMs: () => positions.prefs.value.view === 'flow' ? pane.flowBarMs() : BLOCK_MS,
       lines: (sel, shown) => {
         if (positions.prefs.value.view !== 'flow') return card.paneLines(sel);
@@ -916,6 +932,8 @@ async function main(): Promise<void> {
     if (e.key === RESTORED_KEY) { store.stopSaving(); window.location.reload(); return; }
     // (No name: everything was cleared.)
     if (e.key === KEYS_KEY || e.key === null) keysFromStorage();
+    // Another tab opened What's new: the dot goes here too.
+    if (e.key === SEEN_KEY) newsSeen.reread();
     // Another tab made, changed or deleted a theme of one's own: known here too, and drawn again where it is the one on the screen; a deleted one
     // leaves the page for the built-in Light or Dark of its kind, as Delete does in the tab it was deleted in (docs/guides/your-setup.md), and the
     // light-or-dark key forgets it.
@@ -1013,8 +1031,8 @@ async function main(): Promise<void> {
     if (!isPhone() && !depthIds.includes('depth')) depth.root.hidden = true;
     for (const [n, pane] of depthCopies) pane.root.hidden = !s.show.depth || isPhone() || !depthIds.includes(depthCopyId(n));
     script.root.hidden = !scriptRows(s);
-    // The positions' pane stands while its layer is on, on a desktop (positions/switch.ts), once it has joined the layout.
-    if (positions && positionsPane && positionsJoined) positionsPane.root.hidden = !positions.shown;
+    // The positions' pane stands while its layer is on and it was not closed alone, on a desktop (positions/switch.ts), once it has joined the layout.
+    if (positions && positionsPane && positionsJoined) positionsPane.root.hidden = !positions.paneShown;
     // The two side panels vanish and return at once: nothing is rebuilt, a hidden column is simply not laid out (a closed one leaves an edge tab).
     // A phone's Tape tab shows the column's list with the column switched off too (its Flow tab goes with the switch): there it stays in the page.
     arrange.sides({ cvd: s.show.cvd || isPhone(), book: s.show.book });
@@ -1194,8 +1212,8 @@ async function main(): Promise<void> {
   // The positions' pane joins the layout now that every pane stands as its switch says, right under the map (or where a saved order put it).
   // Joining saves the layout: joined while every pane was still open, it fitted them all into the column and saved each at its least height.
   if (positions && positionsPane) {
-    positionsPane.root.hidden = !positions.shown;
-    arrange.addStrip({ id: 'positions', root: positionsPane.root, height: isCoarse() ? 100 : 90 /* a finger's taller header leaves the table room for its headings */, min: 76, head: positionsPane.header, closeLabel: t('Switch off +PnL positions') }, arrange.asked('positions') ? null : 'heat');
+    positionsPane.root.hidden = !positions.paneShown;
+    arrange.addStrip({ id: 'positions', root: positionsPane.root, height: isCoarse() ? 100 : 90 /* a finger's taller header leaves the table room for its headings */, min: 76, head: positionsPane.header, closeLabel: t('Close this pane. The positions stay on the chart.') }, arrange.asked('positions') ? null : 'heat');
     positionsJoined = true;
     layout();
   }

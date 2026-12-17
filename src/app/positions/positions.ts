@@ -1,5 +1,5 @@
 /**
- * The +PnL positions as one thing the page holds under the tiers (`PLUS_TIERS`): the visitor's setting, the files read for it, the dots drawn
+ * The PnL positions as one thing the page holds under the tiers (`PLUS_TIERS`): the visitor's setting, the files read for it, the dots drawn
  * on the map and the block lit in the pane. Made only under the tiers (main.ts), so a page without them builds, asks and draws nothing of it.
  */
 import { price as priceText } from '../format.ts';
@@ -29,7 +29,7 @@ import { pageNow } from '../replay/clock.ts';
 import type { InfoLine } from '../infobox.ts';
 import { inCoins } from '../units.ts';
 import { areaOf, inBox, memberKey, membersIn, traceOf, type AreaTraces, type Member, type Trace, type TraceBox } from './traces.ts';
-import { paintTraces, ringOf, traceAt, type FullGeom, type TraceGeom } from './traces-paint.ts';
+import { paintTraces, ringOf, traceAt, type Area, type FullGeom, type TraceGeom } from './traces-paint.ts';
 import { openWords } from './traces-words.ts';
 
 /** The dot pointed at; `gone`: closed since; `opened`: the trade that opened it, where it was read from the trades: its own moment. */
@@ -43,6 +43,8 @@ export interface PositionsEnv {
   price?: () => number;
   /** The trades' bubbles on the map, in the plot's px: the words on a position's line stand clear of them. */
   bubbles?: () => readonly (Round & { print?: { t: number; id: string } })[];
+  /** The map's Live button in the plot's px, null while it is away: the words by the ring at the price now stand clear of it. */
+  live?: () => Area | null;
 }
 /** What is under the pointer, as its box and what it draws on the pointer's layer; `moving`: its line is still running. */
 export interface Pointed { lines: InfoLine[]; moving: boolean; /** The line, where it runs on from what is pointed at, and whether its box would better stand over it. */ line?: LifeRun['px']; over?: boolean; paint(ctx: CanvasRenderingContext2D): void }
@@ -154,8 +156,10 @@ export class Positions {
   }
 
   get switchState(): PositionsSwitch { return positionsSwitch({ tiers: this.env.tiers(), service: this.env.service(), phone: this.env.phone(), ent: this.env.ent(), on: this.prefs.value.on }); }
-  /** Whether the pane stands under the map (`positionsStand`): switched on, on BTC, wherever the button is offered (a locked one says why it draws nothing). */
+  /** Whether the layer stands (`positionsStand`): switched on, on BTC, wherever the button is offered (a locked one's pane says why it draws nothing). */
   get shown(): boolean { return positionsStand({ state: this.switchState, on: this.prefs.value.on, absent: this.absent }); }
+  /** Whether its pane stands under the map: the layer does, and the visitor has not closed the pane alone (the circles stay without it). */
+  get paneShown(): boolean { return this.shown && this.prefs.value.pane; }
   /** Whether a member could have them here or on BTC: what the coin picker says is BTC's alone. */
   get offered(): boolean { const state = this.switchState; return state === 'on' || state === 'off'; }
   /** Why nothing is drawn although shown, or null. */
@@ -671,7 +675,7 @@ export class Positions {
       const p = this.#palette;
       const quiet = this.#hushed && !this.#pick, veil = (key: string, items: readonly Member[]): void => { this.layer.spot(ctx, { view, pw, ph, palette: p, dpr, sets: this.drawnSets(), pick: { key, items, span: this.#traces!, back: 0, veil: TRACE_VEIL } }); };
       if (!this.#pick && !quiet) veil(`traces|${held.key}`, held.members);
-      const full = paintTraces(ctx, area, { view, pw, ph, palette: p, now: area.at, mark: area.sum.mark, added: area.traces.length <= 3 ? t('added') : '', open: openWords(area.sum, inCoins()), bubbles: this.env.bubbles?.(), box: this.#traces });
+      const full = paintTraces(ctx, area, { view, pw, ph, palette: p, now: area.at, mark: area.sum.mark, added: area.traces.length <= 3 ? t('added') : '', open: openWords(area.sum, inCoins()), bubbles: this.env.bubbles?.(), live: this.env.live?.() ?? null, box: this.#traces });
       if (quiet) veil('traces|quiet', []);
       this.#traceDrawn = { area, full };
     }

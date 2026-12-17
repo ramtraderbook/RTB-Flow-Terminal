@@ -332,6 +332,10 @@ export class Hub {
   onRecovered: (id: string, from: number, to: number) => void = () => {};
   /** The local server committed healed SQLite history over `[from, to)` for `ids`: invalidate browser gap caches and refresh panes. */
   onHealed: (from: number, to: number, ids: string[]) => void = () => {};
+  /** Hours of the recorded history over [from, to) came in after the page opened (`LiveHandlers.onLate`): the panes' own loaders ask for them again. */
+  onLate: (from: number, to: number) => void = () => {};
+  /** Counts those times: a question asked before one is another question now (`BandHub.late`). */
+  late = 0;
   /** What the local server says of itself each time the page connects to it (`LiveHandlers.onServer`). */
   onServer: (server: { heals: boolean }) => void = () => {};
   /** The live connection's handle, so the dust can be asked for or stopped. */
@@ -684,17 +688,21 @@ export class Hub {
   healed(from: number, to: number, ids: string[]): void {
     this.#healGen++;
     this.onHealed(from, to, ids);
+    if (ids.length) {
+      for (const id of ids) this.#dropValueAreas(id, from, to);
+    } else {
+      this.valueAreas.clear(); this.windowProfiles.clear();
+    }
+    this.#changedWithin(from, to, ids);
+  }
+  /** The source holds more of [from, to) for `ids` (all where none is named) than it answered: what was asked of it is asked for again, and drawn as held until then. */
+  #changedWithin(from: number, to: number, ids: string[]): void {
     this.ltLane.invalidateRange(from, to, ids);
     this.#flowGen++; this.#flowMinutesGen++;
     this.flow.invalidate(); this.flow.forgetMinutes();
     this.#flowMinutesRetryAt = 0;
     this.#forgetPrints(); this.#liquidationsWindow = null;
     if (this.whale) this.whale.at = 0;
-    if (ids.length) {
-      for (const id of ids) this.#dropValueAreas(id, from, to);
-    } else {
-      this.valueAreas.clear(); this.windowProfiles.clear();
-    }
     this.#tradedAsked = '';
     this.#columns.expireRange(from, to, ids);
     this.#columnsStale = true;
@@ -703,6 +711,28 @@ export class Hub {
     this.onLiquidationsChanged();
     this.onTraded();
     this.onColumns();
+  }
+  /**
+   * Hours of the recorded history over [from, to) came in after the page opened (the browser reads on behind it what had not come in time,
+   * browser/history-import.ts): everything asked of that stretch is asked for again, the open interest and the recording's beginning with it.
+   */
+  lateHours(from: number, to: number): void {
+    this.#healGen++; this.late++;
+    this.onLate(from, to);
+    // Asked for again as one whose window is still under way, and drawn meanwhile.
+    for (const [key, w] of this.valueAreas) if (w.from < to && w.to > from) this.valueAreas.set(key, { ...w, final: false, at: 0 });
+    for (const [key, w] of this.windowProfiles) if (w.answer.from < to && w.answer.to > from) this.windowProfiles.set(key, { ...w, final: false, at: 0 });
+    for (const column of this.#metricColumns.values()) { column.asked = ''; column.window = null; }
+    this.#tradedWindow = null;
+    // The absorption groups and minutes answered so far claim the whole window: that claim goes, the groups stay on the map until the answer.
+    this.#absorptionCover = null;
+    this.#changedWithin(from, to, []);
+    this.#readOiAgain(); void this.refreshMarkets();
+  }
+  /** Read the open interest whole again: the source has more readings than it answered. */
+  #readOiAgain(): void {
+    this.#oiGen++; this.#olderGen++; this.#oiHeld = null; this.#oiPool.clear(); this.#oiOlder = null; this.#olderEmpty = null; this.#olderWant = null; this.#fineHeld = null;
+    void this.loadOi().catch(() => undefined);
   }
   /** Oldest recorded depth minute across instruments (ms), or 0 when nothing is recorded. */
   recordedSince = 0;
@@ -822,9 +852,10 @@ export class Hub {
       // (read whole once, then only its newest bars), and the recording begins earlier than it said. Columns answered from the newest
       // recordings alone (`columnsEarly`) are asked for whole again, as when the long history's tiles come (drawn meanwhile).
       onHistory: columnsEarly => {
-        this.flow.invalidate(); this.onFlowChanged(); this.#oiGen++; this.#olderGen++; this.#oiHeld = null; this.#oiPool.clear(); this.#oiOlder = null; this.#olderEmpty = null; this.#olderWant = null; void this.loadOi().catch(() => undefined); void this.refreshMarkets();
+        this.flow.invalidate(); this.onFlowChanged(); this.#readOiAgain(); void this.refreshMarkets();
         if (columnsEarly) { this.#columns.expireWhole(); this.#columnsStale = true; this.onColumns(); }
       },
+      onLate: (from, to) => this.lateHours(from, to),
       onDepthFrom: () => this.onDepthFrom(),
       onPrints: items => {
         const live = items.flatMap(row => { const p = fromWire(row); return p ? [p] : []; });
@@ -1269,12 +1300,12 @@ export class Hub {
   async #readFineWhole(key: string, parts: readonly OiPart[], now: number): Promise<void> {
     // An inverse market's minutes at the one price the bars on screen are at now: a whole read replaces them all, so they stay one price
     // within themselves, and close to the bars' (kept at their first price, they drifted from them with the price all session).
-    const span = this.#fineSpan(this.store.state);
+    const span = this.#fineSpan(this.store.state), late = this.late;
     const read = await Promise.all(parts.map(async part => ({ id: part.id, ...(part.usdAt ? { usdAt: part.usdAt } : {}), bars: await this.oiBars(part.id, '1m', now - span(part.id), now + MINUTE, part.usdAt).catch((): OiBar[] => []) })));
     if (!this.#fineStill(key)) return;
     const pushed = this.#fineDuring;
     this.store.set({ oiFine: read.map(part => withPushed(part, pushed, MINUTE)) });
-    this.#fineHeld = { key, at: now, tailAt: now };
+    this.#fineHeld = late === this.late ? { key, at: now, tailAt: now } : null;
   }
   async #readFineTail(key: string, now: number): Promise<void> {
     // A market with no reading held (none yet, or none in the source's reach) is left to its pushes and the next whole read: asking it for the
@@ -1720,13 +1751,13 @@ export class Hub {
     // The minutes: all of the span for an instrument whose minutes are not held, else the last few (the stream has brought the rest).
     const need = Math.floor(now / MIN) * MIN - (sdMinutes + 1) * MIN;
     const since = held && held.minutesFrom <= need && askIds.every(id => held.ids.has(id)) ? Math.max(need, now - 3 * MIN) : need;
-    const connection = this.#connection;
+    const connection = this.#connection, healGen = this.#healGen;
     this.#absorptionLoading = true;
     this.source.absorption(askIds, mins, askFrom, to, ABSORPTION_PER_INSTRUMENT, since).then(
       answer => {
         // The answer covers its window for the connection it was asked on (one that reached the live edge is kept current by the stream), and
         // the book takes what it claims with its groups: a whole window in place of the one it claimed, some instruments into the one it claims.
-        const current = connection === this.#connection, claimed = new Map(askIds.map((id, i) => [id, mins[i]!]));
+        const current = connection === this.#connection && healGen === this.#healGen, claimed = new Map(askIds.map((id, i) => [id, mins[i]!]));
         if (!current) this.absorption.load(answer);
         else if (covered) this.absorption.extend(answer, claimed, askFrom);
         else this.absorption.load(answer, { from: askFrom, to: to >= now ? Infinity : to, mins: claimed });
@@ -1755,14 +1786,14 @@ export class Hub {
     const since = Math.floor(now / MINUTE) * MINUTE - (sdMinutes + 1) * MINUTE;
     const ask = held && held.minutesFrom <= since ? ids.filter(id => !held.ids.has(id)) : [...ids];
     if (!ask.length) return;
-    const connection = this.#connection;
+    const connection = this.#connection, healGen = this.#healGen;
     this.#absorptionLoading = true;
     this.source.absorption(ask, ask.map(() => Number.MAX_SAFE_INTEGER), now - MINUTE, now, 1, since).then(
       answer => {
         // No cover: the answer claims no groups.
         this.absorption.load(answer);
         this.absorptionState = 'ready';
-        if (connection === this.#connection) this.#absorptionCover = { sd: sdMinutes, minutesFrom: Math.min(since, held?.minutesFrom ?? Infinity), ids: new Set([...(held?.ids ?? []), ...ask]) };
+        if (connection === this.#connection && healGen === this.#healGen) this.#absorptionCover = { sd: sdMinutes, minutesFrom: Math.min(since, held?.minutesFrom ?? Infinity), ids: new Set([...(held?.ids ?? []), ...ask]) };
         this.onAbsorptionChanged();
       },
       (error: unknown) => {
@@ -1795,11 +1826,12 @@ export class Hub {
     }
     this.#vaLoading = true;
     const started = performance.now();
-    const asked = Date.now();
+    const asked = Date.now(), healGen = this.#healGen;
     this.source.valueAreas([...ids], batch, step, share).then(answer => {
       this.#vaLastMs = performance.now() - started; this.valueAreasState = 'ready';
-      const at = Date.now(), clock = answer.asOf ?? asked;
-      answer.windows.forEach((w, i) => this.valueAreas.set(valueAreaKey(ids, step, share, batch[i]!), { ...w, at, asOf: clock, final: clock >= w.to + VALUE_AREA_SETTLE_MS }));
+      // An answer asked before the recording changed is asked for again at the next look.
+      const same = healGen === this.#healGen, at = same ? Date.now() : 0, clock = answer.asOf ?? asked;
+      answer.windows.forEach((w, i) => this.valueAreas.set(valueAreaKey(ids, step, share, batch[i]!), { ...w, at, asOf: clock, final: same && clock >= w.to + VALUE_AREA_SETTLE_MS }));
       // A bound on what is held: the oldest answers go first.
       if (this.valueAreas.size > 600) for (const key of [...this.valueAreas.keys()].slice(0, this.valueAreas.size - 500)) this.valueAreas.delete(key);
       this.onTraded();
@@ -1826,9 +1858,10 @@ export class Hub {
     const w = [...windows].sort((a, b) => b.to - a.to).find(x => { const held = this.windowProfiles.get(windowProfileKey(ids, step, x)); return !held || (!held.final && now - held.at >= 60_000); });
     if (!w) return;
     this.#wpLoading = true;
-    const { from, to } = askedSpan(w.from, w.to), key = windowProfileKey(ids, step, w);
+    const { from, to } = askedSpan(w.from, w.to), key = windowProfileKey(ids, step, w), healGen = this.#healGen;
     this.source.profile([...ids], from, to, step).then(answer => {
-      this.windowProfiles.set(key, { answer, at: Date.now(), final: Date.now() >= w.to + VALUE_AREA_SETTLE_MS });
+      const same = healGen === this.#healGen;
+      this.windowProfiles.set(key, { answer, at: same ? Date.now() : 0, final: same && Date.now() >= w.to + VALUE_AREA_SETTLE_MS });
       // A bound on what is held (20 windows of each session at most are drawn): the oldest answers go first.
       if (this.windowProfiles.size > 200) for (const k of [...this.windowProfiles.keys()].slice(0, this.windowProfiles.size - 150)) this.windowProfiles.delete(k);
       this.onTraded();

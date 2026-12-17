@@ -86,7 +86,7 @@ test('panes covered by a maximized one draw nothing and put their cards away, bu
   assert.match(lower, /this\.#covered = on;\r?\n\s+if \(!on\) \{ this\.invalidate\(\); return; \}\r?\n\s+this\.#endPan\(\);\r?\n\s+paneFrames\.cancel\(this\.#job\);/, 'a drawing asked for before it was covered is let go');
   assert.match(lower, /if \(this\.#pinned\) this\.#unpin\(\);\r?\n\s+this\.undrawn\(\);/);
   const main = fs.readFileSync('src/app/main.ts', 'utf8');
-  // The +PnL positions' pane under the tiers only (positions/).
+  // The PnL positions' pane under the tiers only (positions/).
   assert.match(main, /const covers = \{ bars, sizes, depth, oi, delta, ls, funding, lt, script, \.\.\.\(positionsPane \? \{ positions: positionsPane \} : \{\}\) \} as const;/);
   assert.match(main, /id !== null && id !== pid && !\(pid === 'delta' && id === 'heat'\)/);
 });

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { IMBALANCE_RATIO, barFraction, candleBody, footprintLayout, heatmapShare, imbalance, readBar, validStats, volText, type Bar } from '../src/app/panes/footprint.ts';
+import { candleBody } from '../src/app/candle-shape.ts';
+import { IMBALANCE_RATIO, barFraction, footprintLayout, heatmapShare, imbalance, readBar, validStats, volText, type Bar } from '../src/app/panes/footprint.ts';
 
 test('a row gets a bar only when one side dominates, on the dominant side', () => {
   assert.equal(imbalance(5.9e6, 13.4e6), 'sell', 'left number (sell) larger');

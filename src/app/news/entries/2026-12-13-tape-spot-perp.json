@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-13-tape-spot-perp",
+ "date": "2026-12-13",
+ "kind": "better",
+ "text": {
+  "en": "The Tape now follows Both, Spot and Perp in the top bar: with Spot chosen it lists spot orders alone.",
+  "de": "Das Tape richtet sich jetzt nach „Beide“, „Spot“ und „Perp“ in der oberen Leiste: Ist „Spot“ gewählt, zeigt es nur Spot-Orders.",
+  "es": "La Cinta responde ahora a «Ambos», «Spot» y «Perp» de la barra superior: con «Spot» elegido solo muestra órdenes de spot.",
+  "fr": "Le Ruban suit désormais « Les deux », « Spot » et « Perp » de la barre du haut : avec « Spot », il ne liste que les ordres spot.",
+  "it": "Il Nastro segue ora «Entrambi», «Spot» e «Perp» nella barra in alto: con «Spot» elenca solo gli ordini spot.",
+  "ja": "歩み値が、上のバーの「両方」「現物」「無期限」に従うようになりました。「現物」を選ぶと、現物の注文だけが並びます。",
+  "ko": "이제 테이프가 위쪽 바의 ‘둘 다’, ‘현물’, ‘무기한’을 따릅니다. ‘현물’을 고르면 현물 주문만 나옵니다.",
+  "pt": "A Fita agora segue “Ambos”, “Spot” e “Perp” na barra superior: com “Spot” escolhido, ela lista só ordens spot.",
+  "ru": "Лента теперь учитывает выбор «Обе», «Спот» или «Перп» в верхней панели: при выборе «Спот» в ней только спотовые ордера.",
+  "tr": "Şerit artık üst çubuktaki “İkisi”, “Spot” ve “Perp” seçimine uyuyor: “Spot” seçiliyken yalnızca spot emirleri listeler.",
+  "uk": "Стрічка тепер зважає на вибір «Обидва», «Спот» чи «Перп» у верхній панелі: коли вибрано «Спот», у ній лише спотові ордери.",
+  "zh": "逐笔现在会跟随顶部栏的“两者”“现货”“永续”：选择“现货”时，只列出现货订单。"
+ }
+}

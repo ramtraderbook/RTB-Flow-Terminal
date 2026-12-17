@@ -408,6 +408,11 @@ html[data-bar="compact"] .panel :is(.help-body, .help-inline) .help-h { margin-t
 html[data-bar="compact"] .panel .help-rows { display: block; margin-top: .65em; }
 html[data-bar="compact"] .panel .help-rows dt:not(:first-child) { margin-top: .55em; }
 html[data-bar="compact"] .panel .help-rows dd { color: var(--text); }
+/* What's new: the kind stands over its text, for the same reason. */
+html[data-bar="compact"] .panel .news-day li { display: block; }
+html[data-bar="compact"] .panel .news-text { display: block; font-size: var(--read); line-height: 1.5; }
+html[data-bar="compact"] .panel .news-kind { font-size: calc(var(--read) * .8); }
+html[data-bar="compact"] .panel .news-day > ul { row-gap: .8em; font-size: var(--read); }
 html[data-bar="compact"] .panel :is(.help-body, .help-inline) .more { margin-top: 1em; font-size: min(var(--read), 18px); white-space: normal; }
 /* The keys: the foot of the sheet, under the thumb, half of it each. The foot stands on the screen's lower edge whatever the text does. */
 .text-size { display: flex; }

@@ -65,7 +65,7 @@ function oiWorker(): TimeWorker {
     work(q, last) {
       const { from: of, to: ot } = q.whole;
       const oiIds = q.ids.filter(oiInstrument).slice(0, MAX_PROFILE_INSTRUMENTS), base = oiIds.join(','), askFrom = Math.floor((of - 10 * MINUTE) / MINUTE) * MINUTE, askTo = Math.ceil(ot / MINUTE) * MINUTE + MINUTE;
-      series.ensure(base, askFrom, askTo, q.live, async () => ({ ids: base, parts: (await Promise.all(oiIds.map(async id => ({ id, ...await q.hub.oiSeries(id, '1m', askFrom, askTo).catch(() => ({ bars: [] as OiBar[] })) })))).filter(p => p.bars.length) }), q.loaded);
+      series.ensure(`${base}|${q.hub.late ?? 0}`, askFrom, askTo, q.live, async () => ({ ids: base, parts: (await Promise.all(oiIds.map(async id => ({ id, ...await q.hub.oiSeries(id, '1m', askFrom, askTo).catch(() => ({ bars: [] as OiBar[] })) })))).filter(p => p.bars.length) }), q.loaded);
       const { step, limit } = bucketFor(q.span, q.pw, MINUTE), coins = inCoins();
       const key = `o|${step}|${of}|${ot}|${q.second}|${series.version}|${q.hub.flow.loads}|${coins ? 'coins' : 'usd'}`;
       if (last?.key === key) return last;

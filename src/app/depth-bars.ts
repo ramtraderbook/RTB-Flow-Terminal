@@ -95,7 +95,9 @@ export class DepthBars {
   readonly #bars = new Map<number, { bid: number; ask: number }>();
   /** Candles read before they were whole: read again once they are. */
   readonly #open = new Set<number>();
-  #busy = false; #liveAt = 0; #failedAt = 0;
+  #busy = false; #liveAt = 0; #failedAt = 0; #tf = 0;
+  /** The stretch that came in late while a question was out (`again`): its candles are marked once the answer is in. */
+  #late: BarSpan | null = null;
   version = 0;
   #judged: { key: string; flags: Uint8Array } | null = null;
 
@@ -105,13 +107,23 @@ export class DepthBars {
   get size(): number { return this.#bars.size; }
 
   /**
+   * The recording has more of [from, to) than it answered (hours of the recorded history that came in late): the candles held there are read
+   * again as those read before they were whole are, and judged as held until then.
+   */
+  again(from: number, to: number): void {
+    if (this.#busy) { this.#late = this.#late ? { from: Math.min(this.#late.from, from), to: Math.max(this.#late.to, to) } : { from, to }; return; }
+    const have = this.#have, tf = this.#tf; if (!have || !(tf > 0)) return;
+    for (let t = Math.max(have.from, Math.floor(from / tf) * tf); t < Math.min(have.to, to); t += tf) this.#open.add(t);
+  }
+
+  /**
    * Make sure the candles of `need` are held, asking for what is not; `now` is the real time (the forming candle is the one holding it).
    * `need` must not reach past the forming candle (`neededBars` with `until`): the future holds no recording. `changed` is called once
    * an answer has been taken in.
    */
   ensure(ids: readonly string[], range: number, tf: number, need: BarSpan, now: number, changed: () => void): void {
     const key = `${[...ids].sort().join(',')}|${range}|${tf}`;
-    if (key !== this.#key) { this.#key = key; this.#have = null; this.#bars.clear(); this.#open.clear(); this.#liveAt = 0; this.version++; }
+    if (key !== this.#key) { this.#key = key; this.#tf = tf; this.#have = null; this.#bars.clear(); this.#open.clear(); this.#liveAt = 0; this.version++; }
     if (this.#busy || !ids.length || now - this.#failedAt < 30_000) return;
     const forming = Math.floor(now / tf) * tf, ask = this.#next(need, tf, now, forming);
     if (!ask) return;
@@ -128,7 +140,7 @@ export class DepthBars {
       if (ask.from <= forming && forming < ask.to) this.#liveAt = now;
       this.#hold(got, need, tf);
       this.version++; changed();
-    }, () => { this.#failedAt = now; }).finally(() => { this.#busy = false; });
+    }, () => { this.#failedAt = now; }).finally(() => { this.#busy = false; const late = this.#late; this.#late = null; if (late) this.again(late.from, late.to); });
   }
 
   /** What to ask next (see the class), or null. */

@@ -126,6 +126,20 @@ export class TradeCoverage {
   }
 
   /**
+   * Stretches recorded elsewhere that came in while this record runs, stored already by whoever read them (`DepthRecorder.adopt`), as the start
+   * takes them: live ones, recorded live there. A stretch handed on again as it grew (the same start) is held once, the longest.
+   */
+  adopt(rows: readonly CoverageRow[]): void {
+    for (const row of rows) {
+      if (row.metric !== 'trades' || !(row.to > row.from)) continue;
+      const span: Held = { from: row.from, to: row.to, kind: row.kind, ...(row.first ? { first: row.first } : {}), ...(row.last ? { last: row.last } : {}) };
+      const list = this.#list(row.inst), open = this.#open.get(row.inst)?.span, at = list.findIndex(s => s.from === row.from && s !== open);
+      if (at < 0) { list.push(span); list.sort((a, b) => a.from - b.from); }
+      else if (row.to > list[at]!.to) { this.#dirty.delete(list[at]!); list[at] = span; }
+    }
+  }
+
+  /**
    * Persist and install recovered trade coverage strictly inside uncovered time for `id`.
    * Clips every incoming span against `complement(covered)` and existing `t0` keys, persists via transactional `INSERT OR IGNORE`
    * (`insertMissing`) first so a live stretch's `(inst, metric, t0)` primary key can never be overwritten, and installs only committed spans

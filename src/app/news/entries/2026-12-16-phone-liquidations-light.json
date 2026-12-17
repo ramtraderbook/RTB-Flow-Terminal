@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-16-phone-liquidations-light",
+ "date": "2026-12-16",
+ "kind": "new",
+ "text": {
+  "en": "On a phone, the border of the Liq tab's chart lights up when liquidations come in, beside the price they happened at. This is part of Waves, in Settings.",
+  "de": "Auf dem Handy leuchtet der Rand des Charts im Tab „Liq“ auf, wenn Liquidationen hereinkommen, neben dem Preis, bei dem sie ausgelöst wurden. Das gehört zu „Wellen“ in den Einstellungen.",
+  "es": "En un móvil, el borde del gráfico de la pestaña «Liq» se ilumina cuando llegan liquidaciones, junto al precio al que ocurrieron. Forma parte de «Ondas», en Ajustes.",
+  "fr": "Sur un téléphone, le bord du graphique de l'onglet « Liq » s'illumine quand des liquidations arrivent, à côté du prix auquel elles ont eu lieu. Cela fait partie de « Ondes », dans les réglages.",
+  "it": "Su un telefono, il bordo del grafico della scheda «Liq» si illumina quando arrivano liquidazioni, accanto al prezzo a cui sono avvenute. Fa parte di «Onde», nelle impostazioni.",
+  "ja": "スマートフォンで、清算が発生すると「清算」タブのチャートの縁が、その価格の横で光ります。設定の「ウェーブ」の一部です。",
+  "ko": "스마트폰에서 청산이 들어오면 ‘청산’ 탭 차트의 테두리가 청산이 일어난 가격 옆에서 빛납니다. 설정의 ‘파동’에 포함된 기능입니다.",
+  "pt": "No celular, a borda do gráfico da aba “Liq” se ilumina quando chegam liquidações, ao lado do preço em que aconteceram. Faz parte de “Ondas”, nas configurações.",
+  "ru": "На телефоне край графика на вкладке «Ликв.» загорается, когда приходят ликвидации, рядом с ценой, по которой они прошли. Это часть «Волн» в настройках.",
+  "tr": "Telefonda, tasfiyeler geldiğinde “Tasfiye” sekmesindeki grafiğin kenarı, gerçekleştikleri fiyatın yanında ışıldar. Bu, ayarlardaki “Dalgalar”ın bir parçasıdır.",
+  "uk": "На телефоні край графіка на вкладці «Лікв.» спалахує, коли надходять ліквідації, поруч із ціною, за якою вони пройшли. Це частина «Хвиль» у налаштуваннях.",
+  "zh": "手机上，有强平发生时，“强平”标签页图表的边框会在对应价格旁亮起。这是设置中“波纹”的一部分。"
+ }
+}

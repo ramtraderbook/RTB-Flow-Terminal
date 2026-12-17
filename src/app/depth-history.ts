@@ -291,12 +291,18 @@ export class DepthHistory {
   /** How long the last question for older days took (ms), and its answer's size in bins, for the pane's measurements. */
   lastMs = 0; lastBins = 0;
   constructor(private readonly ask: ColumnsAsk, private readonly changed: () => void, private readonly clock: () => number = Date.now) {}
+  /**
+   * The recording has more of the windows from `from` on than it answered (hours of the recorded history that came in late): they are asked for
+   * again with the next tail, and ranked as held until then.
+   */
+  again(from: number): void { this.#again = Math.min(this.#again, from); }
+  #again = Infinity;
   /** Whether every one of `ids` has had its older days read too (until then a moment with no rank may still get one: "…", not "–"). */
   wholeFor(ids: readonly string[]): boolean { return ids.every(id => this.#whole.has(id)); }
   /** The history as held now, once every one of `ids` has at least its recent hours (else null), asking for what is missing. */
   get(ids: readonly string[], radii: readonly number[]): BandHistory | null {
     const key = radii.join(',');
-    if (!this.#h || this.#h.key !== key) { this.#h = new BandHistory(key, [], radii); this.#recent.clear(); this.#whole.clear(); this.#tailTo = 0; }
+    if (!this.#h || this.#h.key !== key) { this.#h = new BandHistory(key, [], radii); this.#recent.clear(); this.#whole.clear(); this.#tailTo = 0; this.#again = Infinity; }
     // The list of books settles first (the venues connect one by one as the page opens): a book asked for alone is centred on its own price,
     // not on the price the others agree on, so the first questions wait until the list has stood for SETTLE_MS.
     const idsKey = [...ids].sort().join(',');
@@ -307,16 +313,21 @@ export class DepthHistory {
       const fresh = ids.filter(id => !this.#recent.has(id)), older = ids.filter(id => this.#recent.has(id) && !this.#whole.has(id));
       if (fresh.length) void this.#fetch(fresh, split, closed, 'recent');
       else if (older.length) void this.#fetch(older, closed - RANK_SPAN_MS, split, 'whole');
-      else if (closed > this.#tailTo) void this.#fetch([...this.#recent], Math.max(h.n0 * step, this.#tailTo - step), closed, 'tail');
+      else if (closed > this.#tailTo || this.#again < closed) {
+        const again = this.#again, from = Math.max(h.n0 * step, Math.min(this.#tailTo, Math.floor(again / step) * step) - step);
+        this.#again = Infinity;
+        void this.#fetch([...this.#recent], from, closed, 'tail').then(ok => { if (!ok) this.again(again); });
+      }
     }
     return ids.length && h.count && ids.every(id => this.#recent.has(id)) ? h : null;
   }
-  async #fetch(books: string[], from: number, to: number, kind: 'recent' | 'whole' | 'tail'): Promise<void> {
+  /** Whether the answer was taken (false: it failed, or other bands were chosen meanwhile). */
+  async #fetch(books: string[], from: number, to: number, kind: 'recent' | 'whole' | 'tail'): Promise<boolean> {
     const h = this.#h!; this.#busy = true;
     const t0 = this.clock();
     try {
       const frame = await this.ask(books, from, to, h.step);
-      if (this.#h !== h) return;
+      if (this.#h !== h) return true;
       h.addBooks(books);
       h.put(frame, from, to, new Set(books));
       h.trim(this.clock() - RANK_SPAN_MS - h.step);
@@ -324,7 +335,8 @@ export class DepthHistory {
       if (kind === 'whole') { for (const id of books) this.#whole.add(id); this.lastMs = this.clock() - t0; this.lastBins = frame.instruments.reduce((s, i) => s + i.bins.length, 0); }
       if (kind !== 'whole') this.#tailTo = Math.max(this.#tailTo, to);
       this.changed();
-    } catch { this.#failedAt = this.clock(); }
+      return true;
+    } catch { this.#failedAt = this.clock(); return false; }
     finally { this.#busy = false; }
   }
 }

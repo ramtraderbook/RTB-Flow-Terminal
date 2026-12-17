@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { candleHolding, newestCandle, sameButLast, zoomedCandles } from '../src/app/zoomed-candles.ts';
 import { priceWindow } from '../src/app/price-history.ts';
-import { stripTimeframe } from '../src/app/measures/volume-strip.ts';
+import { drawnTimeframe } from '../src/app/measures/volume-strip.ts';
 import type { CandleRow } from '../src/app/store.ts';
 
 const H = 3_600_000, D = 24 * H;
@@ -57,10 +58,19 @@ test('the candle holding a moment, found among longer candles', () => {
   assert.equal(candleHolding(rows, 4 * H, -1), undefined);
 });
 
-test('the candles drawn are the Volume bars\' length: the shortest at least two pixels wide', () => {
-  assert.equal(stripTimeframe(H, 20 * D, 1_500).ms, H, '3.1 px: the chart\'s own');
-  assert.equal(stripTimeframe(H, 45 * D, 1_500).ms, 4 * H, '1.4 px an hour: four hours');
-  assert.equal(stripTimeframe(H, 400 * D, 1_500).ms, D);
+test('the candles drawn are the Volume bars\' length: the shortest with room for a body, its wick and a gap on this screen', () => {
+  const g = globalThis as { window?: unknown }, held = g.window, on = (ratio: number, days: number) => { g.window = { devicePixelRatio: ratio }; return drawnTimeframe(H, days * D, 1_500).ms; };
+  try {
+    assert.equal(on(1, 15.6), H, '4.006 px: the chart\'s own'); assert.equal(on(1, 15.7), 4 * H, '3.98 px an hour on a plain screen: four hours');
+    assert.equal(on(1.5, 23.4), H); assert.equal(on(1.5, 23.5), 4 * H);
+    assert.equal(on(2, 31.2), H, '2.003 px on a screen of two'); assert.equal(on(2, 31.3), 4 * H, 'never under two pixels');
+    assert.equal(on(1, 400), D);
+  } finally { if (held === undefined) delete g.window; else g.window = held; }
+});
+
+test('every bar under the map is as long as the candle over it: one function says how long', () => {
+  const read = (file: string): string => fs.readFileSync(`src/app/${file}`, 'utf8');
+  for (const file of ['panes/heat-pane.ts', 'panes/lower-panes.ts', 'panes/ls-pane.ts']) { assert.match(read(file), /drawnTimeframe\(/, file); assert.doesNotMatch(read(file), /\bstripTimeframe\(/, file); }
 });
 
 test('zoomed out past one read of the chart\'s candles, the price history is read at the length of the candles drawn', () => {

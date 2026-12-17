@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-10-lane-shading",
+ "date": "2026-12-10",
+ "kind": "new",
+ "text": {
+  "en": "Choose how the liquidation levels are shaded: open Liq levels, then Scales. Balanced shows where the money is, Steps compares rows by shade, Local lights up what stands out from its neighbours.",
+  "de": "Wähle, wie die Liquidationsniveaus schattiert werden: Öffne „Liq-Niveaus“, dann „Skalen“. „Ausgeglichen“ zeigt, wo das Geld liegt, „Stufen“ vergleicht Zeilen nach Schattierung, „Lokal“ hebt hervor, was sich von den Nachbarn abhebt.",
+  "es": "Elige cómo se sombrean los niveles de liquidación: abre «Niveles liq.» y luego «Escalas». «Equilibrado» muestra dónde está el dinero, «Escalones» compara filas por su tono y «Local» ilumina lo que destaca entre sus vecinas.",
+  "fr": "Choisissez la teinte des niveaux de liquidation : ouvrez « Niveaux liq. », puis « Échelles ». « Équilibré » montre où est l'argent, « Paliers » compare les lignes par leur teinte, « Local » éclaire ce qui se démarque de ses voisines.",
+  "it": "Scegli come sono ombreggiati i livelli di liquidazione: apri «Livelli liq.», poi «Scale». «Bilanciato» mostra dov'è il denaro, «Gradini» confronta le righe per tonalità, «Locale» accende ciò che spicca tra i vicini.",
+  "ja": "清算レベルの濃淡の付け方を選べます。「清算レベル」を開き、「目盛り」へ。「均衡」は資金のある場所を、「段階」は濃さで行どうしの比較を、「ローカル」は周りより目立つ行を示します。",
+  "ko": "청산 레벨의 음영을 고를 수 있습니다. ‘청산 레벨’을 열고 ‘눈금’을 여세요. ‘균형’은 돈이 어디 있는지, ‘단계’는 음영으로 행끼리의 비교를, ‘로컬’은 주변보다 두드러진 곳을 보여 줍니다.",
+  "pt": "Escolha como os níveis de liquidação são sombreados: abra “Níveis liq.” e depois “Escalas”. “Equilibrado” mostra onde está o dinheiro, “Degraus” compara linhas pelo tom, “Local” acende o que se destaca das vizinhas.",
+  "ru": "Выберите, как закрашены уровни ликвидаций: откройте «Уровни ликв.», затем «Шкалы». «Баланс» показывает, где деньги, «Ступени» сравнивают строки по оттенку, «Локально» выделяет то, что заметно среди соседей.",
+  "tr": "Tasfiye seviyelerinin nasıl tonlanacağını seçin: “Tasfiye sev.”, ardından “Ölçekler”. “Dengeli” paranın nerede olduğunu gösterir, “Basamaklar” satırları tona göre karşılaştırır, “Yerel” komşularından ayrılanı öne çıkarır.",
+  "uk": "Виберіть, як зафарбовано рівні ліквідацій: відкрийте «Рівні лікв.», потім «Шкали». «Збалансовано» показує, де гроші, «Сходинки» порівнюють рядки за відтінком, «Локально» виділяє те, що помітне серед сусідів.",
+  "zh": "可以选择强平价位的深浅画法：打开“强平价位”，再打开“刻度”。“均衡”显示资金在哪里，“阶梯”按深浅比较各行，“局部”突出比邻近行更显眼的价位。"
+ }
+}

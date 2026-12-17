@@ -1,5 +1,5 @@
 /**
- * The +PnL positions in the Plus demo and in their feature picture, made up: positions opened along the demo's price trace, each at its entry
+ * The PnL positions in the Plus demo and in their feature picture, made up: positions opened along the demo's price trace, each at its entry
  * price and opening time, with its value and side and whether it was still open when its day ended; and per 6-hour block, how many of each
  * side were first seen in it and how many of those were still open (the outline and the fill of the layer's pane). From one seeded
  * generator, so the same on every load and in every test: nothing of it is market data, and nothing is fetched.

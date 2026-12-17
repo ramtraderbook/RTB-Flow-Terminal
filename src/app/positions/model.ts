@@ -1,5 +1,5 @@
 /**
- * The +PnL positions' arithmetic, with no page: the bars of a 6-hour block for the chosen traders, the count scale of a view, the leading side
+ * The PnL positions' arithmetic, with no page: the bars of a 6-hour block for the chosen traders, the count scale of a view, the leading side
  * in words, which dots a view draws (culled to it, merged where they coincide) and how large (one fixed scale), and a block's entry prices as
  * a histogram. `positions-pane.ts` and `layer.ts` draw what this works out; `tests/app-positions.test.mts` holds it.
  */

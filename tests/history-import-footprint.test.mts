@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { clipCoverage, decodeHour, footprintVolume, fullerFootprint, heldOf, hoursToRead, ownsMinute, ownsTime, planAbsorption, planCoverage, planFootprint, tradeImport, within } from '../src/app/browser/history-import.ts';
+import { clipCoverage, decodeHour, footprintVolume, fullerFootprint, heldOf, hoursToRead, ownsMinute, ownsTime, planAbsorption, planCoverage, planFootprint, recordedFrom, tradeImport, within } from '../src/app/browser/history-import.ts';
 import { statsText, type FootprintMinuteRow } from '../src/shared/footprint.ts';
 import { importedMark, staleMark } from '../src/app/browser/idb.ts';
 import type { AbsorptionGroup, AbsorptionMinute } from '../src/shared/absorption.ts';
@@ -158,6 +158,27 @@ test('a restart onto the footprint build: the old run\'s stretch is claimed only
   const parts = clipCoverage([old, fresh], h => footprintHours.has(h), () => firstMinute + 60_000);
   // Nothing of the old run's stretch (it ends before the new run's second minute), and the new one from its second minute on.
   assert.deepEqual(parts.map(r => [r.from - HOUR, r.to - HOUR]), [[2 * H + 660_000, 3 * H]]);
+});
+
+test('a market\'s record begins with its file\'s hour where one run recorded it on into that hour, and never before what the page took of the file', () => {
+  const steps = new Map([['a', 0.5], ['b', 0.5]]), M = 60_000;
+  const stretch = (inst: string, from: number, to: number): CoverageRow => ({ inst, metric: 'trades', from: HOUR + from, to: HOUR + to, kind: 'live' });
+  const begins = (footprint: FootprintMinuteRow[], coverage: CoverageRow[]): unknown => [...recordedFrom({ hour: HOUR, footprint, coverage }, steps)].map(([inst, t]) => [inst, (t - HOUR) / M]);
+  const minute = (inst: string, n: number, step = 0.5): FootprintMinuteRow => fpRow(inst, HOUR + n * M, 1, step);
+  // Every file names a stretch by where the run began, three hours before this one, and ends it a little later each time.
+  const run = [stretch('a', -3 * HOUR_MS + 54_271, 5 * M), stretch('a', -3 * HOUR_MS + 54_271, HOUR_MS)];
+  assert.deepEqual(begins([minute('a', 1), minute('a', 0)], run), [['a', 0]], 'the hour begins with its first minute');
+  assert.deepEqual(begins([minute('a', 7)], run), [['a', 0]], 'a quiet market was listened to from the hour\'s start');
+  // A run that began inside the hour: its first minute is not whole, even for a market that traded only later.
+  const later = [stretch('a', 9 * M + 52_228, HOUR_MS)];
+  assert.deepEqual(begins([minute('a', 9)], later), [['a', 10]]);
+  assert.deepEqual(begins([minute('a', 20)], later), [['a', 10]]);
+  // A run that kept no footprint ended at 0:10, where one that does took over: nothing of the first.
+  assert.deepEqual(begins([minute('a', 10)], [stretch('a', -HOUR_MS, 10 * M), stretch('a', 10 * M + 500, HOUR_MS)]), [['a', 11]]);
+  // A phone that took the file from 0:40 on holds its stretches from there.
+  assert.deepEqual(begins([minute('a', 41)], [stretch('a', 40 * M, HOUR_MS)]), [['a', 40]]);
+  // Another step than the page's, another market's stretch, none at all.
+  assert.deepEqual(begins([minute('a', 0, 1), minute('b', 3)], run), [['b', 4]]);
 });
 
 /** The hour hlm-history's own encoder writes for this test (rows.rs `page_fixture_hour_with_both_footprint_layouts`, bytes pinned there). */

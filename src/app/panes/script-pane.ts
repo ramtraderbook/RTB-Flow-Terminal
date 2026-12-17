@@ -166,6 +166,8 @@ export class ScriptPane extends TimePane {
 
   /** The source has more than it answered (a membership's older history): the scripts read again. */
   olderChanged(): void { this.#data.olderChanged(); }
+  /** Hours of the recorded history over [from, to) came in late: the scripts read them again. */
+  lateHours(from: number, to: number): void { this.#data.lateHours(from, to); }
 
   constructor(host: HTMLElement, store: Store, view: View, private hub: Hub) {
     super(host, store, view, 'script');

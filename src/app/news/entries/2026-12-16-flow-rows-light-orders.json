@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-16-flow-rows-light-orders",
+ "date": "2026-12-16",
+ "kind": "new",
+ "text": {
+  "en": "In the flow column, point at a row of By venue or By size: its orders light up on the chart, where they happened. This needs a mouse.",
+  "de": "Zeige in der Flow-Spalte auf eine Zeile von „Nach Börse“ oder „Nach Größe“: Ihre Orders leuchten im Chart dort auf, wo sie stattfanden. Dafür braucht es eine Maus.",
+  "es": "En la columna de flujo, señala una fila de «Por exchange» o «Por tamaño»: sus órdenes se iluminan en el gráfico, donde ocurrieron. Hace falta un ratón.",
+  "fr": "Dans la colonne de flux, pointez une ligne de « Par plateforme » ou « Par taille » : ses ordres s'allument sur le graphique, là où ils ont eu lieu. Il faut une souris.",
+  "it": "Nella colonna del flusso, punta una riga di «Per exchange» o «Per dimensione»: i suoi ordini si accendono sul grafico, dove sono avvenuti. Serve un mouse.",
+  "ja": "フロー列の「取引所別」や「サイズ別」の行を指すと、その注文がチャート上の約定した場所で光ります。マウスが必要です。",
+  "ko": "플로우 열의 ‘거래소별’이나 ‘크기별’에서 행을 가리키면 그 주문이 차트에서 체결된 자리에 강조됩니다. 마우스가 필요합니다.",
+  "pt": "Na coluna de fluxo, aponte para uma linha de “Por exchange” ou “Por tamanho”: as ordens dela se acendem no gráfico, onde aconteceram. É preciso um mouse.",
+  "ru": "В колонке потока наведите указатель на строку «По биржам» или «По размеру»: её ордера подсветятся на графике там, где они прошли. Для этого нужна мышь.",
+  "tr": "Akış sütununda “Borsaya göre” ya da “Boyuta göre” görünümünde bir satırın üzerine gelin: emirleri, grafikte gerçekleştikleri yerde öne çıkar. Bunun için fare gerekir.",
+  "uk": "У колонці потоку наведіть вказівник на рядок «За біржами» або «За розміром»: його ордери підсвітяться на графіку там, де вони пройшли. Для цього потрібна миша.",
+  "zh": "在资金流栏的“按交易所”或“按大小”中指向一行，这一行的订单会在图表上成交的位置亮起。需要使用鼠标。"
+ }
+}

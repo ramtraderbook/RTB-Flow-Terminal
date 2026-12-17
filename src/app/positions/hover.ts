@@ -66,10 +66,10 @@ export function profitAt(usd: number, entry: number, side: number, at: number): 
 export function dotLines(hit: DotHit, at: number | null): InfoLine[] {
   const d = hit.dots, i = hit.i, long = d.side[i]! > 0, usd = d.usd[i]!, entry = d.price[i]!, coins = inCoins();
   const size = !coins ? amount(usd) : at === null ? '' : `≈ ${amount(usd / at)}`, name = long ? t('Long') : t('Short');
-  const lines: InfoLine[] = [{ text: `${long ? '▲' : '▼'} ${name}${size ? ` · ${size}` : ''}`, bold: true, color: long ? 'below' : 'above' }];
+  const lines: InfoLine[] = [{ text: `${long ? '▲' : '▼'} ${name}${size ? ` · ${size}` : ''} · ${t('open then')}`, bold: true, color: long ? 'below' : 'above' }];
   const trader = traderOf(d, i);
   if (trader) lines.push({ label: t('Trader'), text: trader });
-  lines.push({ label: t('First seen'), text: clock(d.t[i]!, true) }, { label: t('Average entry'), text: priceText(entry, 1) }, { label: t('Still open at'), text: clock(d.anchor.asOf, true), rule: true });
+  lines.push({ label: t('First seen'), text: clock(d.t[i]!, true) }, { label: t('Average entry'), text: priceText(entry, 1) }, { label: t('Last checked'), text: clock(d.anchor.asOf, true), rule: true });
   if (at !== null) {
     const made = profitAt(usd, entry, d.side[i]!, at), pct = `${made.share < 0 ? '−' : '+'}${(Math.abs(made.share) * 100).toFixed(1)}%`;
     lines.push({ label: made.usd < 0 ? t('Loss then') : t('Profit then'), text: `≈ ${made.usd < 0 ? '−' : '+'}$${usdText(Math.abs(made.usd))} · ${pct}`, bold: true });

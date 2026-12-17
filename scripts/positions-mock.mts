@@ -1,5 +1,5 @@
 /**
- * A local stand-in for the levels service's +PnL positions routes, for work on the page (never deployed). It serves made-up files
+ * A local stand-in for the levels service's PnL positions routes, for work on the page (never deployed). It serves made-up files
  * (`positions-fixture.mts`) on the five routes with the service's headers (CORS with `Authorization` allowed and `Retry-After` exposed,
  * `private, no-store`, the dots gzip-encoded), and checks a pass the way the gate's rule reads (`v1.<payload>.<signature>` with `ent` 10 or
  * more and an `exp` ahead; the signature is not checked: no key is held here): 403 `{"error":"plus_required"}` otherwise.

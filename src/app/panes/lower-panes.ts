@@ -63,7 +63,7 @@ import { BAR_CUT_H, BAR_CUT_PX, barScale, cutGap } from '../bar-scale.ts';
 import { OiLongHistory, oiLongChain, oiLongPeriod, oiLongSeamOf, type OiLongAnchor, type OiLongHeld } from './oi-long.ts';
 import { binanceOiArchive } from '../../shared/oi-archive.ts';
 import { drawnStart, groupChanges, groupCandles, groupParts, groupUsd, groupVenues, groupWho, takerSidedShare, type OiGrouped } from './oi-group.ts';
-import { stripTimeframe } from '../measures/volume-strip.ts';
+import { drawnTimeframe } from '../measures/volume-strip.ts';
 import { DRAG_MIN_PX, selects, type RangePane } from '../range/selection.ts';
 import type { RangeTool } from '../range/tool.ts';
 import type { FlowBook } from '../flow-book.ts';
@@ -803,6 +803,8 @@ export class DepthPane extends TimePane {
   }
   /** The venues or the source changed: the bands are asked again. */
   refresh(): void { this.#sync(); this.#key = ''; this.invalidate(); this.rangeStale(); }
+  /** Hours of the recorded history over [from, to) came in late: the bands, the highlight's candles and the ranks read them again. */
+  lateHours(from: number, to: number): void { this.#bars.again(from, to); this.#bandHistory.again(from); this.refresh(); }
   /** The settings changed (here, a layout, another tab): the header shows them; only other bands are asked for (they are part of the request's key). */
   settingsChanged(): void { this.#sync(); this.invalidate(); this.rangeStale(); }
   /** Show the depth sound's switch as the settings have it (it is also in the Sounds panel). */
@@ -1859,9 +1861,9 @@ export class OiPane extends TimePane {
     const chartOi = chartParts.length > 1 ? chainedOi(oiSumOf(chartParts, chartTf)) : this.#oiAt(state.oi, chartTf), highlight = state.highlight;
     // The view's start, for older bars than the recent ones (Hub.oiReach: read once, kept).
     if (chartOi.length && !replaying()) this.reach(v.t0);
-    // Zoomed out, the map's longer candles (`stripTimeframe`, as the Volume strip): the bars are those candles, their changes and NL/NS parts
+    // Zoomed out, the map's longer candles (`drawnTimeframe`, as the Volume strip): the bars are those candles, their changes and NL/NS parts
     // the chart candles' added up (oi-group.ts), and everything below (hover, table, Highlights, the Range summary) reads them.
-    const drawnTf = stripTimeframe(chartTf, v.t1 - v.t0, pw), grouped = drawnTf.ms > chartTf && chartOi.length && !replaying() ? this.#grouped(chartOi, chartParts, chartTf, drawnTf.ms, state.candles) : null;
+    const drawnTf = drawnTimeframe(chartTf, v.t1 - v.t0, pw), grouped = drawnTf.ms > chartTf && chartOi.length && !replaying() ? this.#grouped(chartOi, chartParts, chartTf, drawnTf.ms, state.candles) : null;
     const tf = grouped ? drawnTf.ms : chartTf, parts = grouped ? grouped.parts : chartParts, oi = grouped ? grouped.oi : chartOi;
     const readout = this.head.querySelector('.readout');
     const say = (html: string): void => setHtml(readout, html);

@@ -36,6 +36,8 @@ import { buildGallery, newGalleryState } from './layouts/gallery.ts';
 import type { LayoutActions } from './layouts/actions.ts';
 import { TourInvite } from './tour/invite.ts';
 import { UpdateNotice } from './update-notice.ts';
+import { toggleNews } from './news/panel.ts';
+import { newsSeen } from './news/seen.ts';
 import type { BuildAnswer } from './update-check.ts';
 import { clampGoTo, formatDateTime, parseDateTime } from './price-line.ts';
 import { ABSORPTION_LIMITS, type AbsorptionSettings } from './absorption.ts';
@@ -205,9 +207,9 @@ export class Toolbar {
    * breaking into two rows on a 1,366 px screen; the Tour is the Guide's first button and the first visit's invitation). Lit while this
    * browser has Plus (under the tiers, a pass of Plus's level: `plusLit`); it opens what Plus is, and the way to it, on a click only.
    */
-  #plus = el('button', { type: 'button', class: 'plus-btn', textContent: PLUS_NAME, tip: plusTiers() ? t('Plus, through Patreon: trader groups side by side in the liquidation column, BTC liquidation-level history from before today and the previous {n} UTC days, and the +PnL positions on the chart. Everything else stays free.', { n: FREE_DAYS }) : t('Plus: the liquidation levels\' whole history, the liquidations of HyperTracker\'s +PnL traders, and stop and take-profit levels, for a monthly price that pays for the servers behind this page. Everything else stays free.'), onclick: () => { pressPlus(this.#plus); } });
+  #plus = el('button', { type: 'button', class: 'plus-btn', textContent: PLUS_NAME, tip: plusTiers() ? t('Plus, through Patreon: trader groups side by side in the liquidation column, BTC liquidation-level history from before today and the previous {n} UTC days, and the PnL positions on the chart. Everything else stays free.', { n: FREE_DAYS }) : t('Plus: the liquidation levels\' whole history, the liquidations of HyperTracker\'s +PnL traders, and stop and take-profit levels, for a monthly price that pays for the servers behind this page. Everything else stays free.'), onclick: () => { pressPlus(this.#plus); } });
   /** Says when the site serves a newer build than this tab runs (update-notice.ts): in the status bar on a computer, under the bar otherwise. */
-  readonly #update = new UpdateNotice();
+  readonly #update = new UpdateNotice(() => this.openNews());
   #shot = el('button', { type: 'button', class: 'icon-btn', ariaLabel: t('Screenshot'), tip: t('Take a picture of the chart: select an area or click a pane, draw on it, hide anything private with pixelate or blur, then copy or save it.'), onclick: () => { void lazy(() => import('./screenshot/editor.ts')).then(m => m?.startScreenshot()); } });
   #author = el('button', { type: 'button', class: 'author-btn', textContent: t('Author'), tip: t('Who made this, and where to find the code. Free to use, no account, open source.') });
   #scope = el('div', { class: 'seg scope', tip: t('Which markets the liquidity views draw. A filter on the enabled venues: it never switches a venue on or off.') });
@@ -399,6 +401,8 @@ export class Toolbar {
   #tapeView = el('button', { type: 'button', class: 'tape-view-btn', hidden: true, onclick: () => this.store.set({ phoneTape: this.store.state.phoneTape === 'chart' ? 'list' : 'chart' }) });
   /** The list of keyboard shortcuts (also the ? key); on the status bar, so a phone, which has no keyboard, does not show it. */
   #keys = el('button', { type: 'button', class: 'keys-btn', textContent: t('Keys'), tip: t('Keyboard shortcuts'), onclick: () => this.openShortcuts() });
+  /** What's new (news/panel.ts): in the status bar, and a tile of Settings on a compact bar. Its dot says the list has entries it was not opened for yet (`#lightNews`). */
+  #news = el('button', { type: 'button', class: 'news-btn', textContent: t('What\'s new'), onclick: () => this.openNews() });
   /** The data downloads (data/panel.ts), for the membership that has them (data/access.ts). */
   #data = el('button', { type: 'button', class: 'data-btn', textContent: t('Data'), tip: t('Download the recorded data'), hidden: !mayDownload(), onclick: () => this.openData() });
   /** The browser tab's switches (tab-title.ts): the price in its title, the candle under way as its icon. The status bar's key opens them; the Settings sheet holds them as rows. */
@@ -516,6 +520,7 @@ export class Toolbar {
     for (const end of ['pointerup', 'pointercancel'] as const) window.addEventListener(end, () => { this.#pressing = false; }, true);
     // The Guide's link to the tour starts it as the Tour button does (the bar unfolded for it).
     setTourStarter(() => this.startTour());
+    newsSeen.onChange = () => this.#lightNews(); this.#lightNews();
     // Plus coming or going while the Liquidation levels panel is open redraws it: its Plus tags lock or unlock, and its note says what is drawn.
     let wasOn = plusLit();
     const lit = (): void => {
@@ -878,6 +883,18 @@ export class Toolbar {
     togglePanel(this.#keys, { title: t('Keyboard shortcuts'), width: 720, align: 'right', onClose: () => stop() }, (tools, body) => { stop(); stop = buildKeysPanel(tools, body); });
   }
 
+  /** What changed on the page, day by day: from its button, Settings, or the notice that a newer version is out. */
+  openNews(): void {
+    this.#sheet?.close();
+    toggleNews(this.#news.isConnected && !compactBar() ? this.#news : this.#more);
+  }
+  /** The dot on What's new, laid over the button's corner: it changes no box. */
+  #lightNews(): void {
+    const unseen = newsSeen.unseen;
+    this.#news.toggleAttribute('data-unseen', unseen);
+    setTip(this.#news, unseen ? t('What changed on this page, day by day. The dot: there is something you have not looked at yet.') : t('What changed on this page, day by day'));
+  }
+
   /** Put the status buttons in the status bar's `host`, `leads` first (Run locally and Connect AI), and the update notice in its `notices`. */
   hostStatusControls(host: HTMLElement, notices: HTMLElement | null = null, leads: readonly HTMLElement[] = []): void { this.#statusHost = host; this.#statusNotices = notices; this.#statusLeads = leads; this.#arrange(); }
 
@@ -982,9 +999,9 @@ export class Toolbar {
 
   /** Put Recenter in a corner of the map `host` (on the full toolbar; the compact bar keeps it beside the timeframes). */
   placeRecenter(host: HTMLElement): void { this.#mapHost = host; this.#arrange(); }
-  /** The +PnL positions' split button (positions/toggle.ts), handed over by the page under the tiers only: the Chart deck holds it after Liq levels, on the full bar alone. */
+  /** The PnL positions' split button (positions/toggle.ts), handed over by the page under the tiers only: the Chart deck holds it after Liq levels, on the full bar alone. */
   #positions: HTMLElement | null = null;
-  /** Whether this visitor has the +PnL positions (a member, on a desktop): what the coin picker then says of them; set by the page. */
+  /** Whether this visitor has the PnL positions (a member, on a desktop): what the coin picker then says of them; set by the page. */
   positionsOffered: (() => boolean) | null = null;
   placePositions(button: HTMLElement | null): void { this.#positions = button; this.#arrange(); }
 
@@ -1020,7 +1037,7 @@ export class Toolbar {
       if (inCorner) { this.#mapTools.replaceChildren(this.#layoutCorner, this.#goto, this.#rangeCorner, ...(this.#drawCorner ? [this.#drawCorner] : []), this.#recenter, this.#mapMax); this.#mapHost!.prepend(this.#mapTools); }
       const host = this.#statusHost;
       // With a status bar the connection state and the language and theme buttons live there.
-      host?.replaceChildren(...this.#statusLeads, this.#data, this.#keys, this.#tab, this.#zone, this.#units, this.#language, this.#theme);
+      host?.replaceChildren(...this.#statusLeads, this.#data, this.#news, this.#keys, this.#tab, this.#zone, this.#units, this.#language, this.#theme);
       // A console of decks, each a framed group of what belongs together, at most two rows tall, wrapping as whole decks (Karl,
       // 2026-10-16: one wrapping row read as a jumble). The venues are switched from the Venues button, not listed as chips.
       setTip(this.#venuesButton!, t('Venues: switch each exchange on or off for the map, the book and the flow column, or choose which ones feed the page'));
@@ -1261,14 +1278,14 @@ export class Toolbar {
     this.#heatctl.replaceChildren();
     body.replaceChildren(
       ...own,
-      section('tools', t('Tools'), [tiles(this.#tour, ...(plan.range ? [this.#range] : []), this.#guide, ...(plan.screenshot ? [this.#shot] : []), this.#author, this.#install.root, ...(isPhone() ? [backup] : []), ...(isPhone() && plusPlaced() ? [fold] : []))]),
+      section('tools', t('Tools'), [tiles(this.#tour, ...(plan.range ? [this.#range] : []), this.#guide, this.#news, ...(plan.screenshot ? [this.#shot] : []), this.#author, this.#install.root, ...(isPhone() ? [backup] : []), ...(isPhone() && plusPlaced() ? [fold] : []))]),
       section('panels', t('Panels'), [this.#toggles, el('p', { class: 'sheet-note', textContent: t('Depth, OI, Delta, L/S and Stats each add a tab to the bar under the map.') })]),
       // A phone arranges its panes by tab; a touch tablet that keeps the desktop's arrangement has the layouts here, its map's corner being clear of buttons.
       ...(isPhone() ? [] : [section('layouts', t('Layouts'), [tiles(button(t('Layouts'), () => { this.#sheet?.close(); this.#openLayouts(this.#more); }, t('Layouts: choose a ready-made arrangement of the panels, or save your own')), backup)])]),
       // A tab that covers the map: its sections are on the Map tab, one press away (the sheet stays open, filled for the map).
       ...(plan.toMap ? [section('map', t('Map'), [el('p', { class: 'sheet-note', textContent: t('The chart and heatmap settings are on the Map tab.') }),
         tiles(button(t('Open the map'), () => { this.showMap?.(); this.#sheet?.body.querySelector('[data-sec="chart"]')?.scrollIntoView({ block: 'start' }); }))])] : []),
-      // The +PnL positions (under the tiers alone) after Liq levels, as in the Chart deck, where the panes keep the desktop's arrangement: a
+      // The PnL positions (under the tiers alone) after Liq levels, as in the Chart deck, where the panes keep the desktop's arrangement: a
       // touch-first wide screen has this sheet and not the deck, and the layer is drawn there (a phone leaves it out).
       ...(plan.map ? [section('chart', t('Chart'), [tiles(...(['footprint', 'trades', 'liquidations', ...(liqLevelsUrl() ? ['liqLevels'] as const : [])] as const).map(f => this.#splits![f]), ...(this.#positions && !isPhone() ? [this.#positions] : []), ...(['absorption', 'traded', 'tpo', 'keyLevels', 'vwap'] as const).map(f => this.#splits![f]), this.#scriptsSplit)])] : []),
       ...(plan.map ? [section('heatmap', t('Heatmap'), [

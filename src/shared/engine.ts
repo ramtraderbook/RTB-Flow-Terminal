@@ -1,6 +1,6 @@
 import type { ValuedBook } from './levels.ts';
 import { BROWSER_RETENTION_MS, COLUMN_MS, DepthRecorder, MIN_BIN_USD, SAMPLE_MS, STALE_MS, type Column, type ColumnStore } from './recorder.ts';
-import { FootprintRecorder, MAX_CUT_USD, MAX_CUTS, MAX_PROFILE_INSTRUMENTS, type FootprintStore, type ProfileAnswer, type RangeAnswer, type SizesAnswer, type ValueAreaAnswer } from './footprint.ts';
+import { FootprintRecorder, footprintFits, MAX_CUT_USD, MAX_CUTS, MAX_PROFILE_INSTRUMENTS, type FootprintMinuteRow, type FootprintStore, type ProfileAnswer, type RangeAnswer, type SizesAnswer, type ValueAreaAnswer } from './footprint.ts';
 import { PRINT_FLOOR_USD, PRINTS_PER_ANSWER, PrintStream, type Print, type PrintsOnly, type PrintStore } from './prints.ts';
 import type { PrintSumsAnswer } from './print-sums.ts';
 import { LIQUIDATION_FLOOR_USD, LIQUIDATIONS_PER_ANSWER, LiquidationStream, type Liquidation, type LiquidationEvent, type LiquidationStore } from './liquidations.ts';
@@ -8,17 +8,18 @@ import { OrderBuilder, orderRow, type MarketOrder } from './orders.ts';
 import { packTape, type TapeBatch } from './tape.ts';
 import { RecordedBefore } from './restart.ts';
 import { AbsorptionRecorder, GROUP_FLOOR_USD, type AbsorptionAnswer, type AbsorptionProfileAnswer, type AbsorptionGroup, type AbsorptionMinute, type AbsorptionStore } from './absorption.ts';
-import { FLOW_MEMORY_MS, FLOW_SEC, FlowRecorder, type FlowFrame, type FlowStore, type FlowUpdate } from './flow.ts';
+import { FLOW_MEMORY_MS, FLOW_SEC, FlowRecorder, type FlowFrame, type FlowMinuteRow, type FlowStore, type FlowUpdate } from './flow.ts';
 import { TIMEFRAMES, quoteRows, type Candle, type OiBar, type OiRow } from './series.ts';
 import { OI_PAGE_VENUES, OI_SAMPLE_VENUES, fetchCandles, fetchOiHistory, fetchOiReading, oiBars, venueOf, webGet, type Fetcher } from './history.ts';
 import { inverseOiId, oiInstrument, oiProfileOf, type OiProfileAnswer, type OiSeries } from './oi-profile.ts';
 import { oneSidedReading } from './oi-sides.ts';
 import { closeRead, filedAt } from './oi-close.ts';
+import { rebin } from './history-hour.ts';
 import { browserVenues, type BrowserVenue } from './venues.ts';
 import { BTC, SCALES, type Coin, type MarketVenue } from './coins.ts';
 import type { BookConnector, OiEvent, TradeEvent } from './connector.ts';
 import { packLt, type ColumnSet, type ColumnsFrame } from './columns.ts';
-import { MAX_COVERAGE_INSTRUMENTS, MAX_COVERAGE_SPAN_MS, TradeCoverage, coverageWindow, coveredMs, depthAnswer, recordedMinutes, tradeAnswer, type CoverageAnswer, type CoverageMetric, type CoverageStore } from './coverage.ts';
+import { MAX_COVERAGE_INSTRUMENTS, MAX_COVERAGE_SPAN_MS, TradeCoverage, coverageWindow, coveredMs, depthAnswer, recordedMinutes, tradeAnswer, type CoverageAnswer, type CoverageMetric, type CoverageRow, type CoverageStore } from './coverage.ts';
 import { RECOVERY_BUDGET, historySource, planRecovery, rebuildOrders, runRecovery, trimUnknown, webHistoryFetch, type HistoryFetch, type HistorySource, type HistoryTrade, type RecoveryBudget, type RecoveryResult } from './recovery.ts';
 
 /**
@@ -115,6 +116,26 @@ export interface EngineStores {
 }
 
 /**
+ * What the running engine holds of the trades, for the hours of the recorded history that come in after the recordings were handed over
+ * (`attach` `more`): they are judged by it and stored (app/browser/idb.ts `lateRows`), then given to the engine (`Engine.lateRows`).
+ */
+export interface EngineHolds {
+  /** The footprint step `inst`'s minutes recorded on `step` can be held on (this session's own moved onto theirs when they have to be), or undefined. */
+  footprintStep(inst: string, step: number): number | undefined;
+  /** Whether it holds `inst`'s footprint minute at `t`. */
+  holdsFootprint(inst: string, t: number): boolean;
+  /** Whether it recorded `inst`'s trades at `t` itself, since it started. */
+  recorded(inst: string, t: number): boolean;
+}
+/** What the recordings took of an hour that came in late. */
+export interface LateRows {
+  flow: FlowMinuteRow[]; footprint: FootprintMinuteRow[]; prints: Print[]; liquidations: Liquidation[]; oi: OiReading[]; coverage: CoverageRow[];
+  absorption: { minute: AbsorptionMinute; groups: AbsorptionGroup[] }[];
+}
+/** How many footprint minutes are taken at once (`lateRows`): an hour of eleven markets is 660, 100,000 rows, and the feeds' passes run in between. */
+const LATE_MINUTES = 60;
+
+/**
  * What an engine started without its recordings (`deferred`) was given until `attach`, in order: each trade and liquidation as it came (with
  * the price the liquidation was placed at), each pass's coverage of the trades and the books it sampled, and each time the market orders were
  * taken (the moment they were judged complete by, and whether all were: a flush), so the replay completes the same orders as the live run.
@@ -209,6 +230,8 @@ export class Engine {
   #oiUnsaved: OiReading[] = [];
   /** When this engine was made (its clock). */
   readonly #startedAt: number;
+  /** A trade stamped before this is not counted: hours still to come hold it (`attach` `more`). */
+  #countsFrom = -Infinity;
   /** The time of the note being played again (`attach`): the recorders read it as theirs meanwhile. */
   #replayAt: number | null = null;
   readonly #clock = (): number => this.#replayAt ?? this.#now();
@@ -295,7 +318,7 @@ export class Engine {
     // Minutes kept from before the footprint kept its lists of large orders get them from the prints kept beside them (a day at most, in
     // memory already: at once, where a server spreads it out).
     const unknown = this.footprints.unknownLists();
-    if (unknown) { const list: Print[] = []; this.printStream.eachIn(unknown.from, unknown.to, p => list.push(p)); this.footprints.fillLists(unknown.from, unknown.to, list); }
+    if (unknown) this.#fillLists(unknown.from, unknown.to);
     this.liquidationStream = new LiquidationStream(liquidations, now, retentionMs, LIQUIDATION_FLOOR_USD * scale);
     this.flows = new FlowRecorder(flow, now, Math.min(retentionMs, FLOW_MEMORY_MS), retentionMs);
     // It holds the whole day the page keeps, to answer the absorption column without reading the recordings (`start` reads it back).
@@ -305,6 +328,13 @@ export class Engine {
     for (const id of this.footprints.instruments) this.#loadedThrough.set(id, this.footprints.lastMinute(id) + COLUMN_MS);
     this.#recorded = new RecordedBefore(this.flows, this.footprints);
     this.#oiStore = oi;
+  }
+
+  /** Give the footprint minutes of [from, to) that came without their list of large orders the one the prints make. */
+  #fillLists(from: number, to: number): void {
+    const list: Print[] = [];
+    this.printStream.eachIn(from, to, p => list.push(p));
+    this.footprints.fillLists(from, to, list);
   }
 
   /**
@@ -338,6 +368,23 @@ export class Engine {
       this.#oiNewest.set(r.venue, Math.max(this.#oiNewest.get(r.venue) ?? 0, at));
     }
     for (const list of this.#oiLive.values()) list.sort((a, b) => Number(a.observationTimestamp) - Number(b.observationTimestamp));
+  }
+
+  /** Readings that came in late (`lateRows`), into the live series: a minute this engine read itself stays its own. */
+  #lateOi(rows: readonly OiReading[]): void {
+    const started = Math.floor(this.#startedAt / 60_000) * 60_000;
+    for (const venue of new Set(rows.map(r => r.venue))) {
+      let list = this.#oiLive.get(venue); if (!list) { list = []; this.#oiLive.set(venue, list); }
+      const held = new Map(list.map((row, i) => [Number(row.observationTimestamp), i]));
+      for (const stored of rows) {
+        if (stored.venue !== venue) continue;
+        const r = oneSidedReading(stored), minute = Math.floor(r.t / 60_000) * 60_000, i = held.get(minute);
+        const row: OiRow = { observationTimestamp: minute, base: r.base, ...(r.quote !== undefined ? { quote: r.quote } : {}) };
+        if (i === undefined) { held.set(minute, list.length); list.push(row); } else if (minute < started) list[i] = row;
+        this.#oiNewest.set(venue, Math.max(this.#oiNewest.get(venue) ?? 0, r.at ?? r.t));
+      }
+      list.sort((a, b) => Number(a.observationTimestamp) - Number(b.observationTimestamp));
+    }
   }
 
   /** Whether what comes is kept for `attach` (the recordings are still to come, and `NOTES_MAX` is not reached). */
@@ -385,10 +432,13 @@ export class Engine {
    * what came since the start is played into those recorders in order, each at its own time, as if the recordings had been there all along:
    * a trade they hold already is not counted again (shared/restart.ts), and nothing recorded live is lost. What the replay finds is not
    * handed on as new (the page asks for the history again: it was answered from the live recording meanwhile). Null: no recordings come
-   * (they could not be opened), and the recorders are built afresh all the same, so the trades held back (`RESENT_MS`) are taken.
+   * (they could not be opened), and the recorders are built afresh all the same, so the trades held back (`RESENT_MS`) are taken. `more`:
+   * hours of the recorded history are still to come (`lateColumns`, `lateRows`), which hold the trades from before the start: one sent
+   * again by its venue is not counted beside them.
    */
-  attach(stores: EngineStores | null, gridSteps?: ReadonlyMap<string, number>): void {
+  attach(stores: EngineStores | null, gridSteps?: ReadonlyMap<string, number>, more = false): void {
     if (!this.#waiting) return;
+    if (more) this.#countsFrom = this.#startedAt - RESENT_MS;
     const notes = this.#notes ?? [], full = this.#notesFull, live = this.recorder.steps;
     this.#waiting = false; this.#notes = null; this.#notesFull = false; this.#preview = null;
     this.#build(stores ?? { columns: null, footprint: null, prints: null, flow: null, absorption: null, coverage: null, liquidations: null, oi: null }, gridSteps);
@@ -427,6 +477,55 @@ export class Engine {
     this.#oiUnsaved = [];
     this.#lastStatus = ''; this.#lastTick = '';
     if (this.#timer) this.#hydrateLater();
+  }
+
+  // ---- Hours that come in late ----------------------------------------------------------------------------------------------------
+
+  /** What this engine holds, for judging an hour that comes in late. */
+  readonly holds: EngineHolds = {
+    footprintStep: (inst, step) => {
+      const held = this.footprints.step(inst);
+      if (held === undefined || held === step || this.footprints.restep(inst, step)) return step;
+      return footprintFits(step, held) ? held : undefined;
+    },
+    holdsFootprint: (inst, t) => this.footprints.holds(inst, t),
+    recorded: (inst, t) => t >= this.#startedAt && this.tradeCoverage.covered(inst, t, t + 1).length > 0,
+  };
+
+  /** Map minutes of the recorded history that came in late, into the running recorder: those it took, as it holds them. */
+  lateColumns(incoming: readonly { inst: string; step: number; column: Column }[]): { inst: string; step: number; column: Column }[] {
+    const books = new Map<string, { inst: string; step: number; columns: Column[] }>();
+    for (const { inst, step, column } of incoming) {
+      const key = `${inst}|${step}`; let book = books.get(key);
+      if (!book) { book = { inst, step, columns: [] }; books.set(key, book); }
+      book.columns.push(column);
+    }
+    return [...books.values()].flatMap(({ inst, step, columns }) => this.recorder.adopt(inst, step, columns, rebin).map(column => ({ inst, step: this.recorder.steps.get(inst)!, column })));
+  }
+
+  /**
+   * What the recordings took of such an hour, into the running recorders, a part at a time with other work let run between (`turn`); the
+   * stretches that say its trades were recorded last, once the trades are in. Nothing of it is handed on as new: the page is told once the
+   * hour is in, and asks for that stretch again.
+   */
+  async lateRows(rows: LateRows, turn: () => Promise<void>): Promise<void> {
+    let from = Infinity, to = -Infinity;
+    for (let i = 0; i < rows.footprint.length; i += LATE_MINUTES) {
+      for (const { inst, t } of this.footprints.adopt(rows.footprint.slice(i, i + LATE_MINUTES))) {
+        from = Math.min(from, t); to = Math.max(to, t + COLUMN_MS);
+        this.#loadedThrough.set(inst, Math.max(this.#loadedThrough.get(inst) ?? 0, t + COLUMN_MS));
+      }
+      await turn();
+    }
+    this.printStream.adopt(rows.prints);
+    if (to > from) this.#fillLists(from, to);
+    await turn();
+    this.flows.adopt(rows.flow);
+    this.liquidationStream.adopt(rows.liquidations);
+    this.#lateOi(rows.oi);
+    await turn();
+    this.absorption.adopt(rows.absorption);
+    this.tradeCoverage.adopt(rows.coverage);
   }
 
   // ---- Venues ---------------------------------------------------------------------------------------------------------------------
@@ -581,7 +680,7 @@ export class Engine {
    * venue sending its recent trades again after a reload) is counted nowhere a second time.
    */
   #take(trade: TradeEvent, orders: OrderBuilder, now: number): boolean {
-    if (this.#recorded.holds(trade.instrumentId, trade.t)) return false;
+    if (trade.t < this.#countsFrom || this.#recorded.holds(trade.instrumentId, trade.t)) return false;
     const row = { instrumentId: trade.instrumentId, tradeId: trade.tradeId, side: trade.side, price: trade.price, notionalUsd: trade.notionalUsd, sourceTimestamp: trade.t };
     this.flows.ingest([row]);
     // A trade seen before (a feed that replays after a reconnect) is in the footprint already, and must not count twice in the candle either.

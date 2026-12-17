@@ -990,7 +990,11 @@ export function capturePage(root: HTMLElement = document.body, scale = Math.max(
   walk({
     view: { x: 0, y: 0, w: width, h: height },
     ctx: () => ctx,
-    canvas: (node, rect, alpha, clip) => inState(ctx, alpha, clip, () => { try { ctx.drawImage(node, rect.x, rect.y, rect.w, rect.h); } catch { /* a tainted or lost canvas is skipped */ } }),
+    // On whole picture pixels, as the browser puts a canvas on the screen's: copied to a fraction of one, every thin line in it is blurred.
+    canvas: (node, rect, alpha, clip) => inState(ctx, alpha, clip, () => {
+      const x = Math.round(rect.x * scale) / scale, y = Math.round(rect.y * scale) / scale, r = Math.round((rect.x + rect.w) * scale) / scale, b = Math.round((rect.y + rect.h) * scale) / scale;
+      try { ctx.drawImage(node, x, y, r - x, b - y); } catch { /* a tainted or lost canvas is skipped */ }
+    }),
   }, root);
   return { canvas, scale, width, height };
 }

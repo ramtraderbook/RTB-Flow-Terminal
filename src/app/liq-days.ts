@@ -32,7 +32,7 @@ export const WARM_MS = 30 * 60_000;
  * shows, the Flow history's warm-up (`warm`, size-history/warm.ts) holds the days its row will read first.
  */
 export class LiquidationDays {
-  #days = new Map<number, LiquidationDay & { at: number }>();
+  #days = new Map<number, LiquidationDay & { at: number; stale?: boolean }>();
   #ids = '';
   #loading = new Set<number>();
   #version = 0;
@@ -71,7 +71,7 @@ export class LiquidationDays {
     for (const [key, want] of this.#wants) if (now - want.at > WANT_MS) this.#wants.delete(key);
     for (let day = Math.floor((to - 1) / DAY_MS) * DAY_MS; day >= Math.floor(from / DAY_MS) * DAY_MS && this.#loading.size < 2; day -= DAY_MS) {
       const held = this.#days.get(day);
-      if (this.#loading.has(day) || now < (this.#retry.get(day) ?? 0) || (held && (held.to >= day + DAY_MS || now - held.at < 30_000))) continue;
+      if (this.#loading.has(day) || now < (this.#retry.get(day) ?? 0) || (held && !held.stale && (held.to >= day + DAY_MS || now - held.at < 30_000))) continue;
       this.#load(day, ids);
     }
     // Only the days around a stretch some pane still needs, or the warm-up holds, are kept.
@@ -104,6 +104,17 @@ export class LiquidationDays {
 
   /** The source has more than it answered (the older history came): every day is asked for again. */
   forget(): void { this.#gen++; this.#days = new Map(); this.#retry = new Map(); this.#version++; }
+
+  /**
+   * Hours of the recorded history over [from, to) came in late: the days they are in are asked for again at the next look, and drawn as held
+   * until then.
+   */
+  again(from: number, to: number): void {
+    if (!(to > from)) return;
+    this.#gen++;
+    for (const [day, held] of this.#days) if (day + DAY_MS > from && day < to) held.stale = true;
+    for (const fn of this.#listeners) fn();
+  }
 
   /** Local SQLite self-healing committed history over `[from, to)`: drop only overlapping days and fence in-flight loads. */
   invalidateRange(from: number, to: number): void {

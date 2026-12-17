@@ -1,0 +1,20 @@
+{
+ "id": "2026-12-16-net-exposure-november",
+ "date": "2026-12-16",
+ "kind": "fixed",
+ "plus": true,
+ "text": {
+  "en": "Net exposure by PnL in the Long/Short pane had a gap in late November. Those days are there now.",
+  "de": "„Netto-Exposure nach PnL“ im Long/Short-Bereich hatte Ende November eine Lücke. Diese Tage sind jetzt da.",
+  "es": "«Exposición neta por PnL», en el panel Largo/Corto, tenía un hueco a finales de noviembre. Esos días ya están.",
+  "fr": "« Exposition nette par PnL », dans le volet Long/Short, avait un trou fin novembre. Ces jours y sont maintenant.",
+  "it": "«Esposizione netta per PnL», nel pannello Long/Short, aveva un vuoto a fine novembre. Ora quei giorni ci sono.",
+  "ja": "ロング/ショート ペインの「PnL 別ネットエクスポージャー」で11月下旬に抜けていた日が埋まりました。",
+  "ko": "롱/숏 패널의 ‘PnL별 순 익스포저’에서 11월 말에 비어 있던 날들이 채워졌습니다.",
+  "pt": "“Exposição líquida por PnL”, no painel Long/Short, tinha uma lacuna no fim de novembro. Agora esses dias estão lá.",
+  "ru": "В «Чистой позиции по PnL» на панели «Лонг/Шорт» был пропуск в конце ноября. Теперь эти дни на месте.",
+  "tr": "Long/Short panelindeki “PnL'ye göre net pozisyon” görünümünde kasım sonunda bir boşluk vardı. O günler artık yerinde.",
+  "uk": "У «Чистій позиції за PnL» на панелі «Лонг/Шорт» був пропуск наприкінці листопада. Тепер ці дні на місці.",
+  "zh": "多空比面板的“按盈亏划分的净敞口”在 11 月下旬有一段空缺，现在已补上。"
+ }
+}

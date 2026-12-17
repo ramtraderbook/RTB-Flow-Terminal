@@ -174,6 +174,26 @@ export class LiquidationStream {
     return committed.length;
   }
 
+  /**
+   * Liquidations recorded elsewhere that came in while this stream runs, in its store already (`DepthRecorder.adopt`): those of the stretch
+   * memory answers for join it. None is handed on as new. How many it took.
+   */
+  adopt(rows: readonly Liquidation[]): number {
+    const from = this.#recent[0]?.t ?? Infinity, cutoff = this.now() - this.#retentionMs;
+    let taken = 0, recent = false;
+    for (const l of rows) {
+      const key = liquidationKey(l);
+      if (l.t < cutoff || this.#seen.has(key)) continue;
+      taken++;
+      if (l.t >= from) { this.#seen.add(key); this.#recent.push(l); recent = true; }
+    }
+    if (recent) {
+      this.#recent.sort((a, b) => a.t - b.t);
+      if (this.#recent.length > MEMORY_MAX) this.#recent.splice(0, this.#recent.length - MEMORY_MAX);
+    }
+    return taken;
+  }
+
   /** Liquidations in [from, to) of at least `minUsd`, oldest first; when more than `limit` match, the largest `limit`. */
   query(from: number, to: number, minUsd = this.floorUsd, limit = LIQUIDATIONS_PER_ANSWER): Liquidation[] {
     const out: Liquidation[] = [];

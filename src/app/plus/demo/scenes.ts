@@ -40,7 +40,7 @@ export const SCENES: readonly Scene[] = [
 /**
  * The scenes under the tiers: what Plus adds, not what is free. The liquidation levels once, to say what the chart is; the history scrolled
  * back into its Plus part; the +PnL traders beside the −PnL traders on one dollar scale, as the real split draws those two (everyone beside
- * the +PnL traders takes a scale each there); and the +PnL positions over the trace, their 6-hour blocks
+ * the +PnL traders takes a scale each there); and the PnL positions over the trace, their 6-hour blocks
  * in the strip under it. Stops and take profits are free then, so no scene teaches them (the control keeps their switches).
  */
 const ONE_KIND = { liq: true, stops: false, takes: false, traders: 'everyone' } as const;
@@ -50,7 +50,7 @@ export const TIERS_SCENES: readonly Scene[] = [
     { t: 0, set: ONE_KIND, scrub: 1, view: 'one', caption: () => t('Scroll back through the whole history.') },
     { t: 900, scrubTo: 0.2, over: 4600 }] },
   { label: () => t('Side by side'), dur: 6000, steps: [{ t: 0, set: ONE_KIND, scrub: 1, view: 'pair', caption: () => t('The +PnL traders beside the −PnL traders, on one dollar scale.') }] },
-  { label: () => t('+PnL positions'), dur: 8000, steps: [
+  { label: () => t('PnL positions'), dur: 8000, steps: [
     { t: 0, set: ONE_KIND, scrub: 1, view: 'positions', caption: () => t('Each dot is a position still open when its day ended.') },
     { t: 4000, caption: () => t('Under the chart: the +PnL traders\' new positions, per 6 hours.') }] },
 ];

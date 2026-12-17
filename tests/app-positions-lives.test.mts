@@ -1031,7 +1031,7 @@ test('the pane is told by the trades and the checks themselves, never from the m
   assert.match(fs.readFileSync('src/app/main.ts', 'utf8'), /positions\.lives\?\.listen\(again\);/, 'the Range panel follows a day\'s lives for every selection, not a box alone');
   const pane = fs.readFileSync('src/app/panes/positions-pane.ts', 'utf8');
   assert.match(pane, /positions\.lives\?\.listen\(told\); positions\.live\?\.listen\(told\);/);
-  assert.match(pane, /if \(!positions\.shown \|\| this\.#inFlowView\) return; const key = positions\.circlesKey;/);
+  assert.match(pane, /if \(!positions\.paneShown \|\| this\.#inFlowView\) return; const key = positions\.circlesKey;/);
 });
 
 test('a circle and the dot of a day not followed are one by the dollars of then, also once that price has come; one no longer followed is closed only where a check that would have found it has been', async () => {

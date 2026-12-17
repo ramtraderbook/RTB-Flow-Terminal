@@ -46,7 +46,7 @@ export function setPlusFreeForTests(free: boolean | null): void { freeOverride =
  * The tiers (owner's go-ahead, 2026-12-02): Plus is $10 a month through Patreon, opened by logging in with Patreon (`patreon.ts`) instead of a
  * key typed in. The set made free on 11-24 stays free; what Plus opens is decided by the level its pass carries (`ent`, `plusEnt`): trader
  * groups side by side in the liquidation column (`liq-view.ts` `compareLocked`), the Depth pane's history older than the free days
- * (`tiers.ts`) and the +PnL positions (`positions/switch.ts`). On since the launch, flipped with the levels service's `plus_tiers` and the
+ * (`tiers.ts`) and the PnL positions (`positions/switch.ts`). On since the launch, flipped with the levels service's `plus_tiers` and the
  * Worker's Patreon routes; it counts only while Plus is free (`plusTiers`). Set back to false, the app's words go back to "Free for now",
  * but the terms, privacy and refund pages, the guide and the README describe Patreon: roll back by reverting the launch, not this line alone.
  */

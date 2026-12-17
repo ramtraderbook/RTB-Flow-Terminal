@@ -58,7 +58,7 @@ const MONO = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace', LIVE_GA
 const LIVE_DELAYED_MS = 60_000, MIN = 60_000;
 
 /**
- * The +PnL positions' pane (under the tiers; owner's go-ahead, 2026-12-02), under the map on its time axis: for each 6-hour UTC block, a pair
+ * The PnL positions' pane (under the tiers; owner's go-ahead, 2026-12-02), under the map on its time axis: for each 6-hour UTC block, a pair
  * of bars from a zero line, the longs' rising in the buy colour and the shorts' falling in the sell colour (new longs buy, new shorts sell).
  * A bar's outline counts the positions first seen open in the block, its fill those still open at the day's end, on one count scale for the
  * view; today's blocks are provisional (still open at the latest snapshot: dashed and lighter, said beside them with the snapshot's time).
@@ -69,7 +69,7 @@ const LIVE_DELAYED_MS = 60_000, MIN = 60_000;
  * under the pointer, here or on the map, else the newest in view. Pointing at its Longs or Shorts lights that side's bars here and its dots
  * on the map (the pinned block's, else every one), as the Depth pane's rows light their band (Karl, 2026-12-07). With Table off, or where no
  * table fits, the hovered block has the pop-up every pane has at the pointer, and a pinned one its inspector (inspector.ts). Shown while the
- * Chart deck's "+PnL positions" is on, on a desktop.
+ * Chart deck's "PnL positions" is on, on a desktop.
  */
 export class PositionsPane extends TimePane {
   protected override crossY = false;
@@ -279,7 +279,7 @@ export class PositionsPane extends TimePane {
     positions.prefs.subscribe(() => { size.set(positions.prefs.value.minUsd); });
     this.#moHelp.hidden = true;
     this.head.append(this.#viewSeg, this.#seg, this.#title, this.#posHelp, this.#moHelp, this.#legend, this.#liveSel, this.#flowNote, this.#plusLink, this.#sizes, this.#all8Btn, this.#splitSeg, this.#groupsBtn, this.#tableLabel);
-    addTune(this.head, [this.#liveSel, this.#sizes, this.#all8Btn, this.#splitSeg, this.#groupsBtn, this.#tableLabel], t('+PnL positions'), { fold: true });
+    addTune(this.head, [this.#liveSel, this.#sizes, this.#all8Btn, this.#splitSeg, this.#groupsBtn, this.#tableLabel], t('PnL positions'), { fold: true });
     this.#inspector.onClose = () => { this.#pin(null); };
     // Other traders, split or view switched: the block pinned goes, and the lane shown alone; a split change clears a band picked from the other split.
     let shown = `${positions.prefs.value.on}|${positions.prefs.value.group}|${positions.prefs.value.view}|${positions.prefs.value.groupsSplit}`;
@@ -355,18 +355,18 @@ export class PositionsPane extends TimePane {
     // What the trades or a check tell can change "not counted yet": drawn again with the map, only in New positions and only where the circles were worked
     // out again (most of the trades' files change nothing of them). Never from the map's own hook, which the pane's drawing itself calls.
     let circles = '';
-    const told = (): void => { if (!positions.shown || this.#inFlowView) return; const key = positions.circlesKey; if (key !== circles) { circles = key; this.invalidate(); } };
+    const told = (): void => { if (!positions.paneShown || this.#inFlowView) return; const key = positions.circlesKey; if (key !== circles) { circles = key; this.invalidate(); } };
     positions.lives?.listen(told); positions.live?.listen(told);
     // Today's files are read again every five minutes while the pane is drawn: drawn again each minute while shown, so a quiet page asks too.
-    window.setInterval(() => { if (this.positions.shown && document.visibilityState === 'visible') this.invalidate(); }, 60_000);
+    window.setInterval(() => { if (this.positions.paneShown && document.visibilityState === 'visible') this.invalidate(); }, 60_000);
     // Live flows tail: every 10 s while Market orders view is shown, visible, live and reaching the present; never while hidden or in another view.
     window.setInterval(() => {
-      if (!this.positions.shown || !this.#inFlowView || document.visibilityState !== 'visible' || replaying()) return;
+      if (!this.positions.paneShown || !this.#inFlowView || document.visibilityState !== 'visible' || replaying()) return;
       const v = this.view, now = Date.now();
       if (v.t0 <= now && v.t1 >= Math.floor(now / 60_000) * 60_000) this.invalidate();
     }, LIVE_FLOW_TAIL_MS);
     document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible' && this.positions.shown && this.#inFlowView) this.invalidate();
+      if (document.visibilityState === 'visible' && this.positions.paneShown && this.#inFlowView) this.invalidate();
       else if (document.visibilityState !== 'visible') this.#pauseLiveFlows();
     });
   }
@@ -608,14 +608,14 @@ export class PositionsPane extends TimePane {
     this.#syncGroupsButton();
     const absent = pos.absent;
     // The view buttons stand only over a table New positions draws (`#paint` shows them, or hides them where it draws none).
-    if (isFlow || absent || !pos.shown) this.#detailShown(null);
+    if (isFlow || absent || !pos.paneShown) this.#detailShown(null);
     if (isFlow) {
-      if (absent === 'locked' || absent === 'other-coin' || !pos.shown) {
+      if (absent === 'locked' || absent === 'other-coin' || !pos.paneShown) {
         this.#moPin = null; this.#moShown = false; this.#moCell = null; this.#moLock = null; this.#solo = null;
         this.#pauseLiveFlows();
         this.#lanesShown(false);
         setText(this.#flowNote, '');
-        this.#message(t('The +PnL positions are part of Plus.'));
+        this.#message(t('The PnL positions are part of Plus.'));
         this.#settle(null);
         return;
       }
@@ -624,11 +624,11 @@ export class PositionsPane extends TimePane {
     }
     this.#pauseLiveFlows();
     this.#lanesShown(false);
-    if (absent || !pos.shown) {
+    if (absent || !pos.paneShown) {
       this.#pinned = null; // nothing is drawn (a replay, another coin): no block stays held, or it took Esc and the arrow keys out of sight
       this.#legendOf(false);
-      this.#message(absent === 'replay' ? t('+PnL positions show the live market only.')
-        : t('The +PnL positions are part of Plus.'));
+      this.#message(absent === 'replay' ? t('PnL positions show the live market only.')
+        : t('The PnL positions are part of Plus.'));
       this.#settle(null);
       return;
     }
@@ -716,11 +716,11 @@ export class PositionsPane extends TimePane {
     for (const [id, { band, named }] of unusualLaneBands(this.#unusualRes, lanes, this.positions.prefs.value.groupsSplit)) {
       // The side by the dollars, as the times are worked out in them; the amount in the page's units.
       const times = (band.times ?? 0).toFixed(1), up = band.net > 0, mark = up ? '▲' : '▼';
-      const text = `${named ? `${traderName(band.key)} ` : ''}${mark} ${times}× · ${t('24 h')}`;
+      const text = `${named ? `${traderName(band.key)} ` : ''}${mark} ${times}× · ${t('24 h vs 28 d')}`;
       // The panel's own sentence for the group (Groups' words), then what it counts and what a press does.
       const figure = { amount: amount(Math.abs(inCoins() ? band.netCoin : band.net)) };
       const did = up ? t('Net bought {amount}', figure) : t('Net sold {amount}', figure);
-      const tip = `${t('Groups')} · ${traderName(band.key)} · ${t('last 24 hours')}: ${did} · ${t('{n}× its usual day', { n: times })}. ${t('Position change between snapshots, not the market orders drawn here. Press to open Groups.')}`;
+      const tip = `${t('Groups')} · ${traderName(band.key)} · ${t('last 24 hours')}: ${did} · ${t('{n}× its usual day', { n: times })}. ${t('Its usual is the median of the 28 days before.')} ${t('Position change between snapshots, not the market orders drawn here. Press to open Groups.')}`;
       out.set(id, { band, text, tip });
     }
     return out;

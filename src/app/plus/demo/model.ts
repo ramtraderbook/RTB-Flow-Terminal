@@ -10,7 +10,7 @@ import type { DemoLevels } from './store.ts';
 
 /**
  * What the chart shows beside the levels, under the tiers alone (scenes.ts `TIERS_SCENES`): the column as always (`one`), the column split
- * into the +PnL traders beside the −PnL traders on one dollar scale (`pair`), or the +PnL positions over the trace and their 6-hour blocks in the
+ * into the +PnL traders beside the −PnL traders on one dollar scale (`pair`), or the PnL positions over the trace and their 6-hour blocks in the
  * strip under it (`positions`).
  */
 export type DemoView = 'one' | 'pair' | 'positions';

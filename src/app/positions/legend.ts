@@ -1,5 +1,5 @@
 /**
- * The +PnL positions' rows in the map's legend (the approved mock's), under the title and the candle's figures: which colour is which side,
+ * The PnL positions' rows in the map's legend (the approved mock's), under the title and the candle's figures: which colour is which side,
  * whose positions they are and where each dot stands, the size scale (three rings of the dots' own sizes, `dotRadius`), the smallest position shown where the visitor set one, and in a sentence what
  * the group is and why a dot can stand away from the price (the help says more). The heat pane draws them in its legend's plate
  * (`positionsLegend`), so the liquidation levels' caption below the plate moves down with them; they wrap to the room the legend has beside

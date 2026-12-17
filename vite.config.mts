@@ -1,5 +1,6 @@
 import { defineConfig, type HtmlTagDescriptor, type Plugin } from 'vite';
 import path from 'node:path';
+import { newsFiles } from './scripts/news-files.mts';
 
 /**
  * The page's first script waits for its language and then imports the rest (`boot.ts`), and the rest starts the workers and the kernels:
@@ -39,7 +40,8 @@ export default defineConfig({
   // Relative URLs, so the build works from any folder: the site root, a GitHub Pages project path, or a file share.
   base: './',
   publicDir: path.resolve('src/app/public'),
-  plugins: [preloadChain()],
+  // What's new (src/app/news/): its entries put together into news/<language>.json.
+  plugins: [preloadChain(), newsFiles(path.resolve('src/app/news/entries'))],
   // Source maps embed the original TypeScript; HLM_SOURCEMAP=off leaves them out of a build that will be published (docs/deployment.md).
   build: { outDir: path.resolve('dist'), emptyOutDir: true, sourcemap: process.env.HLM_SOURCEMAP !== 'off', target: 'es2022' },
   // A language file is one big object that is only read: the page gets it as a JSON string to parse rather than as code to run.

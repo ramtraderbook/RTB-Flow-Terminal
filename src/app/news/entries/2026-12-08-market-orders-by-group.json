@@ -1,0 +1,20 @@
+{
+ "id": "2026-12-08-market-orders-by-group",
+ "date": "2026-12-08",
+ "kind": "new",
+ "plus": true,
+ "text": {
+  "en": "In the PnL positions pane, choose Market orders to see how much each group of traders bought and sold at market on Hyperliquid. For BTC.",
+  "de": "Wähle im Bereich „PnL-Positionen“ die Ansicht „Market-Orders“, um zu sehen, wie viel jede Trader-Gruppe auf Hyperliquid per Market-Order gekauft und verkauft hat. Für BTC.",
+  "es": "En el panel de Posiciones PnL, elige «Órdenes a mercado» para ver cuánto compró y vendió a mercado cada grupo de traders en Hyperliquid. Para BTC.",
+  "fr": "Dans le volet Positions PnL, choisissez « Ordres au marché » pour voir combien chaque groupe de traders a acheté et vendu au marché sur Hyperliquid. Pour BTC.",
+  "it": "Nel pannello Posizioni PnL scegli «Ordini a mercato» per vedere quanto ha comprato e venduto a mercato ogni gruppo di trader su Hyperliquid. Per BTC.",
+  "ja": "PnL ポジションのペインで「成行注文」を選ぶと、Hyperliquid で各トレーダーグループが成行でどれだけ売買したかが分かります。BTC が対象です。",
+  "ko": "PnL 포지션 패널에서 ‘시장가 주문’을 고르면 Hyperliquid에서 각 트레이더 그룹이 시장가로 얼마나 사고팔았는지 볼 수 있습니다. BTC가 대상입니다.",
+  "pt": "No painel Posições PnL, escolha “Ordens a mercado” para ver quanto cada grupo de traders comprou e vendeu a mercado na Hyperliquid. Para BTC.",
+  "ru": "На панели «Позиции PnL» выберите «Рыночные ордера», чтобы увидеть, сколько каждая группа трейдеров купила и продала по рынку на Hyperliquid. Для BTC.",
+  "tr": "PnL pozisyonları panelinde “Piyasa emirleri”ni seçerek her trader grubunun Hyperliquid'de piyasa emriyle ne kadar alıp sattığını görün. BTC için.",
+  "uk": "На панелі «Позиції PnL» виберіть «Ринкові ордери», щоб побачити, скільки кожна група трейдерів купила й продала за ринком на Hyperliquid. Для BTC.",
+  "zh": "在 PnL 仓位面板中选择“市价单”，可以看到各个交易者分组在 Hyperliquid 上用市价单买入和卖出了多少。适用于 BTC。"
+ }
+}

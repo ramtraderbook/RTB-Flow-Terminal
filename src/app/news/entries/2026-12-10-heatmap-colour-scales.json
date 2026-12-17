@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-10-heatmap-colour-scales",
+ "date": "2026-12-10",
+ "kind": "new",
+ "text": {
+  "en": "The heatmap has three colour scales, under Colour scale in its settings. Spot and perps apart, now the default, keeps spot walls visible beside the much larger perpetual books.",
+  "de": "Die Heatmap hat drei Farbskalen, in ihren Einstellungen unter „Farbskala“. „Spot und Perps getrennt“, jetzt der Standard, hält Spot-Wände neben den viel größeren Perpetual-Büchern sichtbar.",
+  "es": "El mapa de calor tiene tres escalas de color, en «Escala de color» de sus ajustes. «Spot y perps aparte», ahora la predeterminada, mantiene visibles los muros de spot junto a los libros de perpetuos, mucho mayores.",
+  "fr": "La heatmap a trois échelles de couleurs, sous « Échelle de couleurs » dans ses réglages. « Spot et perps séparés », désormais par défaut, garde les murs spot visibles à côté des carnets perpétuels, bien plus gros.",
+  "it": "La heatmap ha tre scale di colori, sotto «Scala di colori» nelle sue impostazioni. «Spot e perp separati», ora quella predefinita, tiene visibili i muri spot accanto ai book perpetui, molto più grandi.",
+  "ja": "ヒートマップのカラースケールが3種類になりました（ヒートマップの設定の「カラースケール」）。新しい既定の「現物と無期限を別々に」では、はるかに大きい無期限の板の横でも現物の壁が見えます。",
+  "ko": "히트맵에 색상 스케일이 세 가지 있습니다. 히트맵 설정의 ‘색상 스케일’에서 고르세요. 이제 기본값인 ‘현물·무기한 분리’는 훨씬 큰 무기한 호가창 옆에서도 현물 벽이 보이게 합니다.",
+  "pt": "O mapa de calor tem três escalas de cores, em “Escala de cores” nas configurações dele. “Spot e perps separados”, agora o padrão, mantém as paredes de spot visíveis ao lado dos livros de perpétuos, bem maiores.",
+  "ru": "У тепловой карты три цветовые шкалы: «Цветовая шкала» в её настройках. «Спот и перпы отдельно», теперь шкала по умолчанию, оставляет спотовые стены видными рядом с гораздо более крупными стаканами перпов.",
+  "tr": "Isı haritasının, ayarlarındaki “Renk ölçeği” altında üç renk ölçeği var. Artık varsayılan olan “Spot ve perp ayrı”, spot duvarlarını çok daha büyük perp emir defterlerinin yanında görünür tutar.",
+  "uk": "Теплова карта має три кольорові шкали: «Кольорова шкала» в її налаштуваннях. «Спот і перпи окремо», тепер шкала за замовчуванням, лишає спотові стіни видимими поруч із набагато більшими стаканами перпів.",
+  "zh": "热力图有三种颜色刻度，在它的设置中的“颜色刻度”里选择。现在默认的“现货与永续分开”，让现货挂单墙在大得多的永续订单簿旁依然可见。"
+ }
+}

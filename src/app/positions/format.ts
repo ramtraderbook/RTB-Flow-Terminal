@@ -1,5 +1,5 @@
 /**
- * The +PnL positions' files as the levels service serves them (hlm-levels `positions.rs`, 2026-12-02; its README, "The positions pane"),
+ * The PnL positions' files as the levels service serves them (hlm-levels `positions.rs`, 2026-12-02; its README, "The positions pane"),
  * checked at the boundary: every route answers a pass of Plus's level alone (`ent` 10 or more), `private, no-store`.
  *
  * - `positions-index.json`: `{v, coin, days, today}`, the sealed days held (`YYYY-MM-DD`) and today's day (null before the first snapshot); beside them, in a service

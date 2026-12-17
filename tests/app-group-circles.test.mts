@@ -289,7 +289,7 @@ test('what is held goes with what is drawn (Neon, round 3)', () => {
   assert.match(pane, /if \(next && blockIn\(next, this\.view, pageNow\(\)\)\) \{/, 'the arrows never carry the pin out of sight');
   assert.match(pane, /const pinned = this\.#pinned !== null \? bars\.find\(b => b\.start === this\.#pinned && blockIn\(b, v, now\)\) \?\? null : null/);
   assert.match(pane, /#paintFlow\(pw: number\): void \{\n {4}this\.#moShown = false;/, 'before the recording no bar is on show, so Esc lets go of the group too');
-  assert.match(pane, /if \(absent \|\| !pos\.shown\) \{\n {6}this\.#pinned = null;/, 'a replay draws no block: none stays held');
+  assert.match(pane, /if \(absent \|\| !pos\.paneShown\) \{\n {6}this\.#pinned = null;/, 'a replay draws no block: none stays held');
   assert.match(pane, /if \(this\.#solo === id && off\.includes\(id\)\) positions\.prefs\.set\(/, 'a lane switched off, asked for alone, is switched on');
   assert.match(pane, /seen\(laneById\(this\.#solo\)\)\?\.pick/);
   assert.match(pane, /lanes\.map\(l => `\$\{l\.id\}:\$\{l\.name\}`\)/, 'nicknames reach an open Range card');

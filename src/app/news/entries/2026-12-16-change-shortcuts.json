@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-16-change-shortcuts",
+ "date": "2026-12-16",
+ "kind": "new",
+ "text": {
+  "en": "The keyboard shortcuts can be changed: open Keys in the bottom bar, click a key and press another. Actions without a key can be given one.",
+  "de": "Die Tastenkürzel lassen sich ändern: Öffne „Tasten“ in der unteren Leiste, klicke auf eine Taste und drücke eine andere. Auch Aktionen ohne Taste können eine bekommen.",
+  "es": "Los atajos de teclado se pueden cambiar: abre «Teclas» en la barra inferior, haz clic en una tecla y pulsa otra. Las acciones sin tecla pueden recibir una.",
+  "fr": "Les raccourcis clavier peuvent être changés : ouvrez « Touches » dans la barre du bas, cliquez sur une touche et appuyez sur une autre. Les actions sans touche peuvent en recevoir une.",
+  "it": "Le scorciatoie da tastiera si possono cambiare: apri «Tasti» nella barra in basso, clicca un tasto e premine un altro. Anche le azioni senza tasto possono averne uno.",
+  "ja": "キーボードショートカットを変更できるようになりました。下部バーの「キー」を開き、キーをクリックして別のキーを押します。キーのない操作にも割り当てられます。",
+  "ko": "키보드 단축키를 바꿀 수 있습니다. 아래쪽 바의 ‘키’를 열고, 키를 클릭한 뒤 다른 키를 누르세요. 키가 없는 동작에도 키를 정할 수 있습니다.",
+  "pt": "Os atalhos de teclado podem ser mudados: abra “Teclas” na barra de baixo, clique em uma tecla e pressione outra. Ações sem tecla também podem ganhar uma.",
+  "ru": "Горячие клавиши можно менять: откройте «Клавиши» в нижней панели, нажмите на клавишу в списке, затем другую на клавиатуре. Клавишу можно дать и тем действиям, у которых её нет.",
+  "tr": "Klavye kısayolları değiştirilebilir: alt çubuktaki “Tuşlar”ı açın, bir tuşa tıklayın ve başka birine basın. Tuşu olmayan işlemlere de tuş verilebilir.",
+  "uk": "Гарячі клавіші можна змінювати: відкрийте «Клавіші» на нижній смузі, клацніть клавішу в списку й натисніть іншу. Клавішу можна дати й тим діям, які її не мають.",
+  "zh": "键盘快捷键可以更改了：打开底部栏的“快捷键”，点击一个按键，再按下新的键。没有快捷键的操作也可以设一个。"
+ }
+}

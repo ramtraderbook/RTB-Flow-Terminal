@@ -1117,10 +1117,10 @@ test('the module asks nothing of the network and touches none of the app\'s sett
   }
 });
 
-/* ==== under the tiers: the scenes of what Plus adds, the chart's views, the +PnL positions' picture ====================================== */
+/* ==== under the tiers: the scenes of what Plus adds, the chart's views, the PnL positions' picture ====================================== */
 
-test('under the tiers the scenes walk through what Plus adds: the levels once, the history into its Plus part, the groups side by side, the +PnL positions; none teaches stops or take profits', () => {
-  assert.deepEqual(TIERS_SCENES.map(s => s.label()), ['Liquidations', 'History', 'Side by side', '+PnL positions']);
+test('under the tiers the scenes walk through what Plus adds: the levels once, the history into its Plus part, the groups side by side, the PnL positions; none teaches stops or take profits', () => {
+  assert.deepEqual(TIERS_SCENES.map(s => s.label()), ['Liquidations', 'History', 'Side by side', 'PnL positions']);
   assert.deepEqual(TIERS_SCENES.flatMap(s => s.steps.flatMap(st => st.caption ? [st.caption()] : [])), [
     'Liquidation levels at each price.', 'Scroll back through the whole history.', 'The +PnL traders beside the −PnL traders, on one dollar scale.',
     'Each dot is a position still open when its day ended.', 'Under the chart: the +PnL traders\' new positions, per 6 hours.',
@@ -1169,7 +1169,7 @@ test('mounted under the tiers: four scene buttons; Side by side splits the colum
   try {
     m.page.run(200);
     const scenes = m.host.all().filter(e => e.classList.contains('pd-scene'));
-    assert.deepEqual(scenes.map(b => b.getAttribute('aria-label')), ['Scene 1: Liquidations', 'Scene 2: History', 'Scene 3: Side by side', 'Scene 4: +PnL positions']);
+    assert.deepEqual(scenes.map(b => b.getAttribute('aria-label')), ['Scene 1: Liquidations', 'Scene 2: History', 'Scene 3: Side by side', 'Scene 4: PnL positions']);
     assert.ok(byClass(m.host, 'pd-scenes').classList.contains('pd-scenes-4'), 'a row of four');
     const pair = byClass(m.host, 'pd-pair');
     assert.equal(pair.style.opacity, '0', 'the plain column first');
@@ -1190,11 +1190,11 @@ test('mounted under the tiers: four scene buttons; Side by side splits the colum
   } finally { m.handle.destroy(); m.page.uninstall(); }
 });
 
-test('mounted under the tiers: +PnL positions draws a dot for each position still open when its day ended over the trace, the largest first, and the 6-hour blocks where the Depth pane stands', () => {
+test('mounted under the tiers: PnL positions draws a dot for each position still open when its day ended over the trace, the largest first, and the 6-hour blocks where the Depth pane stands', () => {
   const m = mountedTiers();
   try {
     m.page.run(200);
-    byLabel(m.host, 'Scene 4: +PnL positions').fire('click');
+    byLabel(m.host, 'Scene 4: PnL positions').fire('click');
     m.page.run(100);
     const dots = byClass(m.host, 'pd-pdots'), strip = byClass(m.host, 'pd-pstrip');
     assert.equal(dots.style.opacity, '1'); assert.equal(strip.style.opacity, '1');
@@ -1227,7 +1227,7 @@ test('without the tiers the demo builds none of their views: six scenes in their
   } finally { m.handle.destroy(); m.page.uninstall(); }
 });
 
-test('the +PnL positions\' picture: the price, a dot for each position still open when its day ended (as many as the blocks\' fills), the layer\'s sizes, and the 6-hour blocks; labelled illustrative, nothing fetched or timed', () => {
+test('the PnL positions\' picture: the price, a dot for each position still open when its day ended (as many as the blocks\' fills), the layer\'s sizes, and the 6-hour blocks; labelled illustrative, nothing fetched or timed', () => {
   demoData();
   const page = new FakePage();
   page.install();

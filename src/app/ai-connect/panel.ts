@@ -49,11 +49,11 @@ function membership(member: AiMember, reposition: () => void): HTMLElement {
     const ent = plusEnt(), on = member.allowed;
     root.replaceChildren(heading(t('Your membership')));
     if (ent < PLUS_ENT) {
-      root.append(note(t('With Plus, your AI can also read the history of the liquidation levels, the trader groups, the +PnL positions and older trades. Log in with the Plus button first.')));
+      root.append(note(t('With Plus, your AI can also read the history of the liquidation levels, the trader groups, the PnL positions and older trades. Log in with the Plus button first.')));
       return;
     }
     root.append(
-      switchRow(t('Let my AI use my membership'), ent >= DOWNLOADS_ENT ? t('It can then read everything in Plus and download the data files to this computer.') : t('It can then read the history of the liquidation levels, the trader groups, the +PnL positions and older trades.'), on, value => { void member.set(value); }),
+      switchRow(t('Let my AI use my membership'), ent >= DOWNLOADS_ENT ? t('It can then read everything in Plus and download the data files to this computer.') : t('It can then read the history of the liquidation levels, the trader groups, the PnL positions and older trades.'), on, value => { void member.set(value); }),
       note(on && member.older ? t('Your recorder is too old for this. Update it and start it again: Run locally has the steps.') : on && member.failed ? t('No answer from the recorder yet. If this stays, update it and start it again.') : t('Your login stays in this browser. Your AI\'s access ends at most a day after this page was last open.')));
   };
   draw();

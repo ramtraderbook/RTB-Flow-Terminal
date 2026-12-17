@@ -1,7 +1,7 @@
 import type { CandleRow } from './store.ts';
 
 /**
- * Candles longer than the chart's, for a view zoomed out until the chart's own would be narrower than CANDLE_LINE_PX (a user, 2026-11-11:
+ * Candles longer than the chart's, for a view zoomed out until the chart's own have no room for a body and a wick (`candleMinPx`; a user, 2026-11-11:
  * "need to be able to see candles on higher zoom outs, and color them accordingly"; until then they turned into the line through the closes,
  * which shows neither a candle's range nor which way it went). The chart's candles are added up into the longer ones (the open of the first,
  * the highest high, the lowest low, the close of the last, the volumes summed), and before them stand the price history's own bars of that

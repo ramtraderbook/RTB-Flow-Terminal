@@ -102,15 +102,17 @@ const yearFormats = new Map<string, Intl.DateTimeFormat>();
  * A moment as an anchor gives it, on the page's clock: "Nov 4 14:23" this year, "Nov 4, 2024 14:23" in another (an anchor reaches ten years
  * back, and a date without its year would be read as this year's).
  */
-export function clockYear(t: number, now = Date.now()): string {
-  const d = onWall(t);
-  if (d.getUTCFullYear() === onWall(now).getUTCFullYear()) return clock(t, true);
+export function clockYear(t: number, now = Date.now(), which: TimeZone = zone): string {
+  const d = onWall(t, which);
+  if (d.getUTCFullYear() === onWall(now, which).getUTCFullYear()) return clock(t, true, which);
   const code = language(), time = `${two(d.getUTCHours())}:${two(d.getUTCMinutes())}`;
   if (code === 'en') return `${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}, ${d.getUTCFullYear()} ${time}`;
   let format = yearFormats.get(code);
   if (!format) { format = new Intl.DateTimeFormat(code, { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC' }); yearFormats.set(code, format); }
   return `${format.format(d)} ${time}`;
 }
+/** A UTC day ("2026-12-16") as the page writes a date, whatever clock the page is on: "Dec 16" this year, "Dec 16, 2025" in another. */
+export const dayText = (day: string, now = Date.now()): string => clockYear(Date.parse(`${day}T00:00:00Z`), now, 'utc').slice(0, -6);
 /**
  * A span's two ends on the page's clock, then the zone it writes in ("Nov 12 16:00 – Nov 13 14:00 UTC"): the first with its date, and its year
  * when that is not this year's; the second with its date when it falls on another day (a minute before the end decides) and its year when it

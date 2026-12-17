@@ -69,6 +69,12 @@ export type FeedsOut =
    * `columnsEarly`: the map's columns were answered meanwhile from the newest recordings alone (`Engine.preview`), to be asked again.
    */
   | { type: 'history'; tiles?: TilesInfo | null; hourBooks?: boolean; columnsEarly?: boolean }
+  /**
+   * Hours of the recorded history over [from, to) came in after `history` (a slow line, large files: browser/history-import.ts) and are in the
+   * recordings now: what was asked about that stretch is to be asked for again. With `tiles` and `hourBooks` where the service's
+   * `latest.json` came that late too (from and to are then equal while no hour is in).
+   */
+  | { type: 'late'; from: number; to: number; tiles?: TilesInfo | null; hourBooks?: boolean }
   /** Where the long history's depth begins (its tiles' first window), as soon as the service's `latest.json` says: well before its hours are read. */
   | { type: 'depthFrom'; first: number }
   /** The engine could not be started: nothing will be answered, so the page should say so instead of waiting. */

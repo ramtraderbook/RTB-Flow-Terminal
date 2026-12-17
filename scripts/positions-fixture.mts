@@ -1,5 +1,5 @@
 /**
- * Made-up +PnL positions files in the levels service's exact formats (hlm-levels `positions.rs`; the page's `src/app/positions/format.ts`):
+ * Made-up PnL positions files in the levels service's exact formats (hlm-levels `positions.rs`; the page's `src/app/positions/format.ts`):
  * the index, a day file and a dots file per sealed day, and today's pair. Seeded, so the same options give the same bytes; with `prices`
  * (15-minute candles, e.g. the exchange's real ones) the entries follow the real price path, else a random walk.
  *

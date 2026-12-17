@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-16-sharp-candles",
+ "date": "2026-12-16",
+ "kind": "fixed",
+ "text": {
+  "en": "Zoomed out, candles stay sharp: every wick sits in the middle of its candle, and all candles on the chart are equally wide.",
+  "de": "Beim Herauszoomen bleiben die Kerzen scharf: Jeder Docht sitzt in der Mitte seiner Kerze, und alle Kerzen im Chart sind gleich breit.",
+  "es": "Al alejar el zoom, las velas siguen nítidas: cada mecha queda en el centro de su vela y todas las velas del gráfico tienen el mismo ancho.",
+  "fr": "En dézoomant, les bougies restent nettes : chaque mèche est au milieu de sa bougie, et toutes les bougies du graphique ont la même largeur.",
+  "it": "Allontanando lo zoom, le candele restano nitide: ogni stoppino sta al centro della sua candela e tutte le candele del grafico hanno la stessa larghezza.",
+  "ja": "ズームアウトしても、ローソク足はくっきりしたままです。ヒゲは必ず実体の中央にあり、チャート上のローソク足はすべて同じ幅です。",
+  "ko": "축소해도 캔들이 또렷하게 보입니다. 꼬리는 항상 캔들 한가운데에 있고, 차트의 모든 캔들은 너비가 같습니다.",
+  "pt": "Com o zoom afastado, as velas continuam nítidas: cada pavio fica no meio da sua vela, e todas as velas do gráfico têm a mesma largura.",
+  "ru": "При отдалении свечи остаются чёткими: каждая тень стоит ровно посередине свечи, и все свечи на графике одинаковой ширины.",
+  "tr": "Uzaklaştırdığınızda mumlar net kalır: her fitil mumunun tam ortasındadır ve grafikteki tüm mumlar aynı genişliktedir.",
+  "uk": "При віддаленні свічки лишаються чіткими: кожна тінь стоїть рівно посередині свічки, і всі свічки на графіку однакової ширини.",
+  "zh": "缩小图表时，K 线依然清晰：每根影线都位于实体正中，图表上所有 K 线宽度一致。"
+ }
+}

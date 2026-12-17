@@ -208,6 +208,27 @@ export class PrintStream {
     return committed.length;
   }
 
+  /**
+   * Prints recorded elsewhere that came in while this stream runs, in its store already (`DepthRecorder.adopt`): their sums are added, and
+   * those of the stretch memory answers for (from its oldest print on) join it. None is handed on as new. How many it took.
+   */
+  adopt(prints: readonly Print[]): number {
+    const from = this.#recent[0]?.t ?? Infinity, cutoff = this.now() - this.#retentionMs, held = new Set<string>();
+    const key = (p: Print): string => `${p.id}|${p.t}|${p.price}|${p.usd}`;
+    if (prints.some(p => p.t >= from)) for (const p of this.#recent) held.add(key(p));
+    let taken = 0, recent = false;
+    for (const p of prints) {
+      if (p.t < cutoff || !(p.usd >= this.floorUsd) || held.has(key(p))) continue;
+      this.sums.add(p); taken++;
+      if (p.t >= from) { held.add(key(p)); this.#recent.push(p); recent = true; }
+    }
+    if (recent) {
+      this.#recent.sort((a, b) => a.t - b.t);
+      if (this.#recent.length > MEMORY_MAX) this.#recent.splice(0, this.#recent.length - MEMORY_MAX);
+    }
+    return taken;
+  }
+
   /** Prints in [from, to) of at least `minUsd`, oldest first, or `only` some of them; when more than `limit` match, the largest `limit` (see `largestPrints`). */
   query(from: number, to: number, minUsd = this.floorUsd, limit = PRINTS_PER_ANSWER, only?: PrintsOnly): Print[] {
     const out: Print[] = [];

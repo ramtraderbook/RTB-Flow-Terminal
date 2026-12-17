@@ -217,6 +217,10 @@ export function footprintWant(view: Bounds, tfMs: number): { from: number; to: n
   return { from: Math.floor((view.t0 - tfMs) / tfMs) * tfMs, to: Math.ceil((view.t1 + tfMs) / tfMs) * tfMs };
 }
 
+/** [from, to), and the stretch that holds two of them. */
+interface Stretch { from: number; to: number }
+const hull = (a: Stretch | null, b: Stretch): Stretch => a ? { from: Math.min(a.from, b.from), to: Math.max(a.to, b.to) } : { ...b };
+
 /**
  * Executions per candle (taker buy/sell USD by price row) for the visible window. A recorded bar does not change once it is settled, so
  * after the first look only the bars that still can are asked for again (every 5 s), and a window too long for one answer (a week of
@@ -259,17 +263,15 @@ export class FootprintData {
   #coins: boolean | null = null;
 
   /**
-   * Trades of the bars from `from` on changed in the recording (recovered from a venue's history): those bars are asked for again with the
-   * next look, settled or not, and the bars held stay drawn until the answer replaces them.
+   * The recording has more of [from, to) than it answered (hours of the recorded history that came in late): the bars held there are asked
+   * for again with the next look, settled or not, in slices as ever, and each stays drawn until its answer replaces it.
    */
-  refresh(from: number): void {
-    const h = this.#held, tfMs = TIMEFRAMES[this.#context.slice(this.#context.lastIndexOf('|') + 1)];
-    if (!h || !tfMs) return;
-    h.settled = Math.min(h.settled, Math.max(h.from, Math.floor(from / tfMs) * tfMs)); h.at = -Infinity;
-  }
+  again(from: number, to: number): void { if (to > from) this.#late = hull(this.#late, { from, to }); }
+  /** The stretch to be asked for again (`again`), or null. */
+  #late: Stretch | null = null;
 
   /** The source has more than it answered (the older history came): everything is asked for again, and the bars held stay drawn until then. */
-  forget(): void { this.#request++; this.#held = null; this.#busy = false; this.#retryAt = 0; }
+  forget(): void { this.#request++; this.#held = null; this.#busy = false; this.#retryAt = 0; this.#late = null; }
 
   /**
    * The span the bars held were answered for, [from, to), or null before the first answer: a candle inside it without a bar had no trades
@@ -289,7 +291,7 @@ export class FootprintData {
   /** No markets to count (Aggregated with every venue off, or none inside the filter): no bars, and nothing asked for. */
   clear(): void {
     if (this.#context === '' && !this.bars.size) return;
-    this.#context = ''; this.#request++; this.#held = null; this.#busy = false; this.#stepAsked = ''; this.bars = new Map(); this.venueOrder = []; this.step = 0; this.fine = 0; this.#totals = null; this.#coins = null; this.version++;
+    this.#context = ''; this.#request++; this.#held = null; this.#busy = false; this.#late = null; this.#stepAsked = ''; this.bars = new Map(); this.venueOrder = []; this.step = 0; this.fine = 0; this.#totals = null; this.#coins = null; this.version++;
   }
   /** The market and timeframe the bars belong to, and the number of the request whose answer counts. */
   #context = ''; #request = 0;
@@ -310,7 +312,7 @@ export class FootprintData {
     // Rows of another market or timeframe are not rows of this one, whatever the window: they go now, rather than being drawn until the new
     // ones come (or for good, if they never do). A request still out for the old context is left to finish, and its answer is ignored.
     const context = `${inst}|${tf}`;
-    if (context !== this.#context) { this.#context = context; this.bars = new Map(); this.venueOrder = []; this.step = 0; this.fine = 0; this.#held = null; this.#busy = false; this.#retryAt = 0; this.#stepAsked = ''; this.#totals = null; this.#coins = null; this.version++; }
+    if (context !== this.#context) { this.#context = context; this.bars = new Map(); this.venueOrder = []; this.step = 0; this.fine = 0; this.#held = null; this.#busy = false; this.#retryAt = 0; this.#late = null; this.#stepAsked = ''; this.#totals = null; this.#coins = null; this.version++; }
     const clock = performance.now();
     if (this.#busy || clock < this.#retryAt) return false;
     // No row size yet (`rowStep` 0: the markets' recorded step comes with their first answer). Asked as it is, the answer would hold every bar
@@ -326,7 +328,9 @@ export class FootprintData {
       for (const t of [...this.bars.keys()]) if (t < want.from || t >= want.to) this.bars.delete(t);
       h.from = Math.max(h.from, want.from); h.to = Math.min(h.to, want.to); this.version++;
     }
-    let ask: { from: number; to: number; kind: 'whole' | 'tail' | 'older' | 'redo' };
+    let ask: { from: number; to: number; kind: 'whole' | 'tail' | 'older' | 'redo' | 'late' };
+    // What came in late (`again`), as whole bars of those held; what is not held is asked for when the view needs it.
+    const late = h && this.#late ? { from: Math.max(h.from, Math.floor(this.#late.from / tfMs) * tfMs), to: Math.min(h.to, Math.ceil(this.#late.to / tfMs) * tfMs) } : null;
     // Bars without rows past both ends of what is held (zoomed out): one question for the whole view, rather than the newest bars and then the
     // older slice, two round trips each waiting behind whatever the source is busy with (2026-11-30, the local server after a zoom out: 8.7 s,
     // then 6.1 s). Such an answer is cheap (a week of thirteen markets is one), and the bars held stay drawn until it comes.
@@ -342,6 +346,8 @@ export class FootprintData {
       // before where it was asked are not taken, so a recheck begun inside a bar would leave that bar as it was.
       ask = { from: Math.min(Math.max(recheck ? Math.floor((h.settled - RECHECK_SPAN_MS) / tfMs) * tfMs : h.settled, h.from), h.to), to: Math.max(want.to, h.to), kind: 'tail' };
     }
+    // Before the older slice: those bars are on screen, with nothing in them or too little.
+    else if (!warm && late && late.to > late.from) ask = { ...late, kind: 'late' };
     else if (want.from < h.from) ask = { from: want.from, to: h.from, kind: 'older' };
     // Settled bars without the sums of the size lines asked (minutes whose lists the server fills in after it starts) are asked again, once
     // a minute and at most REDO_TRIES times, from the first of them to where the tail starts.
@@ -352,6 +358,9 @@ export class FootprintData {
     }
     else return false;
     this.#busy = true;
+    // A whole answer holds what had come in by now, a late one its stretch; what comes in while it is out is asked for after it.
+    const again = ask.kind === 'whole' || ask.kind === 'late' ? this.#late : null;
+    if (again) this.#late = null;
     const request = ++this.#request, asked = [...cuts];
     // Several markets (a comma list): each row's markets too, for the bar's pieces.
     load(inst, tf, ask.from, ask.to, this.sumsOnly ? SUMS_ROW_STEP : rowStep, asked, FOOTPRINT_BUDGET, !this.sumsOnly && inst.includes(','), this.sumsOnly, priority).then(body => {
@@ -364,7 +373,7 @@ export class FootprintData {
       const fresh = ask.kind === 'whole' || !held || body.step !== this.step;
       const bars = fresh ? new Map<number, Bar>() : this.bars;
       if (!fresh && ask.kind === 'tail') for (const t of [...bars.keys()]) if (t >= reached) bars.delete(t);
-      if (!fresh && ask.kind === 'redo') for (const t of [...bars.keys()]) if (t >= reached && t < ask.to) bars.delete(t);
+      if (!fresh && (ask.kind === 'redo' || ask.kind === 'late')) for (const t of [...bars.keys()]) if (t >= reached && t < ask.to) bars.delete(t);
       // Bars without rows keep none: a source from before `sums` answers each as one merged row at price 0, which priced in coins as if it traded
       // there (review 2026-11-27); its dollars are the bar's own.
       for (const bar of body.bars) if (bar.t >= reached && bar.t < ask.to) { const read = readBar(bar, asked.length, body.venues); bars.set(bar.t, this.sumsOnly ? { ...read, rows: [] } : read); }
@@ -377,6 +386,7 @@ export class FootprintData {
       else if (ask.kind === 'older') held.from = reached;
       // The bars it reached are replaced and what is held stays; an answer that stopped short leaves the older part for the next slice.
       else if (ask.kind === 'redo') held.redo.to = reached > ask.from ? reached : Infinity;
+      else if (ask.kind === 'late') { if (reached > ask.from) this.#late = hull(this.#late, { from: ask.from, to: reached }); }
       // A tail too long for one answer (the page was away): what it did not reach is asked for again as older slices.
       else { if (reached > ask.from) { for (const t of [...bars.keys()]) if (t < reached) bars.delete(t); held.from = reached; } held.to = ask.to; held.settled = Math.max(held.settled, settled); held.at = performance.now(); }
       // Held oldest first, as one answer gives them (an older slice lands after the newer ones).
@@ -385,6 +395,7 @@ export class FootprintData {
       if (this.#held) { let first = Infinity; if (asked.length) for (const [t, b] of this.bars) if (b.stats && !b.over && !b.older) { first = t; break; } this.#held.redo.from = first; if (first >= this.#held.redo.to) this.#held.redo.to = Infinity; } this.step = body.step; this.fine = body.fine; this.cuts = asked; this.version++; onLoad();
     }).catch(error => {
       if (request !== this.#request) return;
+      if (again) this.#late = hull(this.#late, again);
       // Asked again in five seconds, not on every frame.
       console.error('footprint load failed', error); this.#retryAt = performance.now() + FOOTPRINT_REFRESH_MS; this.tally.failures++;
     }).finally(() => { if (request === this.#request) this.#busy = false; });
@@ -416,9 +427,6 @@ export function imbalance(buy: number, sell: number): 'buy' | 'sell' | null {
   if (!(high > 0)) return null;
   return low === 0 || high / low >= IMBALANCE_RATIO ? (buy > sell ? 'buy' : 'sell') : null;
 }
-
-/** The width in px of a candle's body in a slot of `slotPx`: most of the slot, never more than 40 px. Every candle has it, the one still forming too. */
-export const candleBody = (slotPx: number): number => Math.max(1, Math.min(slotPx * 0.72, 40));
 
 /**
  * Geometry of one candle slot with the footprint on, as offsets from the slot's left edge: the candle body sits at the

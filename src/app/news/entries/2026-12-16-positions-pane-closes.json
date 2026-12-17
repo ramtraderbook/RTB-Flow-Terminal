@@ -1,0 +1,20 @@
+{
+ "id": "2026-12-16-positions-pane-closes",
+ "date": "2026-12-16",
+ "kind": "better",
+ "plus": true,
+ "text": {
+  "en": "The pane of PnL positions can be closed on its own: the positions stay on the chart. The settings beside the button bring it back.",
+  "de": "Der Bereich der PnL-Positionen lässt sich allein schließen: Die Positionen bleiben im Chart. Die Einstellungen neben der Schaltfläche bringen ihn zurück.",
+  "es": "El panel de Posiciones PnL se puede cerrar por separado: las posiciones siguen en el gráfico. Los ajustes junto al botón lo devuelven.",
+  "fr": "Le volet des Positions PnL se ferme séparément : les positions restent sur le graphique. Les réglages à côté du bouton le ramènent.",
+  "it": "Il pannello delle Posizioni PnL si può chiudere da solo: le posizioni restano sul grafico. Le impostazioni accanto al pulsante lo riportano.",
+  "ja": "PnL ポジションのペインだけを閉じられるようになりました。ポジションはチャートに残り、ボタンの横の設定からペインを戻せます。",
+  "ko": "PnL 포지션 창만 따로 닫을 수 있습니다. 포지션은 차트에 남고, 버튼 옆의 설정에서 창을 다시 열 수 있습니다.",
+  "pt": "O painel das Posições PnL pode ser fechado sozinho: as posições continuam no gráfico. As configurações ao lado do botão o trazem de volta.",
+  "ru": "Панель «Позиции PnL» можно закрыть отдельно: позиции останутся на графике. Вернуть её можно в настройках рядом с кнопкой.",
+  "tr": "PnL pozisyonları paneli tek başına kapatılabilir: pozisyonlar grafikte kalır. Düğmenin yanındaki ayarlar paneli geri getirir.",
+  "uk": "Панель «Позиції PnL» можна закрити окремо: позиції залишаться на графіку. Повернути її можна в налаштуваннях поруч із кнопкою.",
+  "zh": "“PnL 仓位”的面板现在可以单独关闭：仓位仍留在图表上。按钮旁的设置可以重新打开它。"
+ }
+}

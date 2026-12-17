@@ -142,7 +142,9 @@ export class Alerts {
   #timer: number | undefined;
   /** The depth sound: its minutes, what they were loaded for, and where the next question starts (the end of the last one asked). */
   readonly #depth = new DepthWatch();
-  #depthKey = ''; #depthTo = 0; #depthBusy = false; #depthWait = 0;
+  #depthKey = ''; #depthTo = 0; #depthBusy = false; #depthWait = 0; #depthGen = 0;
+  /** Hours of the recorded history came in late: the depth sound's hours are read again (its usual balance was worked out without them). */
+  lateHours(): void { this.#depthKey = ''; this.#depthGen++; }
   /** For the Sounds panel: complete minutes the depth sound holds, and whether it is still loading the hours before. Null while it is off. */
   depthState: { minutes: number; loading: boolean } | null = null;
   onChange: () => void = () => {};
@@ -336,10 +338,10 @@ export class Alerts {
     // Every minute before `settled` has been committed; the first question goes back the whole baseline, an hour at a time.
     const settled = Math.floor((now - DEPTH_SETTLE_MS) / MINUTE) * MINUTE, from = this.#depthTo || settled - rule.hours * HOUR;
     if (from >= settled) return;
-    const to = Math.min(settled, from + HOUR), reader = this.columns;
+    const to = Math.min(settled, from + HOUR), reader = this.columns, gen = this.#depthGen;
     this.#depthBusy = true;
     reader(ids, from, to).then(frame => {
-      if (key !== this.#depthKey) return;
+      if (key !== this.#depthKey || gen !== this.#depthGen) return;
       const minutes = depthMinutes(frame, from, to, rule.range);
       // Everything the first of these minutes is judged against stays until they all have been; only then are the older ones forgotten.
       this.#depth.add(minutes, from - rule.hours * HOUR);

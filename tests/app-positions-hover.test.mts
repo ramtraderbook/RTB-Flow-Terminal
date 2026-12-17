@@ -74,7 +74,8 @@ test('the box says the side and size, whose it is, its entry and what it had mad
   setUnits('usd');
   try {
     const lines = dotLines(hit, 47_025), text = lines.map(l => `${l.label ?? ''}|${l.text}`);
-    assert.equal(lines[0]!.text, '▼ Short · $1M');
+    assert.equal(lines[0]!.text, '▼ Short · $1M · open then');
+    assert.ok(lines.some(l => l.label === 'Last checked'), text.join('\n'));
     assert.equal(lines[0]!.color, 'above', 'a short sells');
     assert.ok(text.includes('Trader|+PnL'), text.join('\n'));
     assert.ok(text.some(l => l.startsWith('Average entry|47,500')), text.join('\n'));
@@ -84,8 +85,8 @@ test('the box says the side and size, whose it is, its entry and what it had mad
     // Its profit is no buying or selling: it keeps the text's colour.
     assert.ok(lines.filter(l => l.label).every(l => l.color === undefined || l.color === 'muted'));
     setUnits('coin');
-    assert.equal(dotLines(hit, null)[0]!.text, '▼ Short', 'no coins without a price');
-    assert.equal(dotLines(hit, 50_000)[0]!.text, '▼ Short · ≈ 20 BTC');
+    assert.equal(dotLines(hit, null)[0]!.text, '▼ Short · open then', 'no coins without a price');
+    assert.equal(dotLines(hit, 50_000)[0]!.text, '▼ Short · ≈ 20 BTC · open then');
   } finally { setUnits('usd'); }
 });
 

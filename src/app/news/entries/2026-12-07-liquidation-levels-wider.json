@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-07-liquidation-levels-wider",
+ "date": "2026-12-07",
+ "kind": "better",
+ "text": {
+  "en": "In the Depth pane, the liquidation levels now reach up to 25 % from the price, in six bands.",
+  "de": "Im Bereich „Tiefe“ reichen die Liquidationsniveaus jetzt bis zu einem Abstand von 25 % vom Preis, in sechs Bändern.",
+  "es": "En el panel Profundidad, los niveles de liquidación llegan ahora hasta un 25 % de distancia del precio, en seis bandas.",
+  "fr": "Dans le volet Profondeur, les niveaux de liquidation vont maintenant jusqu'à 25 % d'écart par rapport au prix, en six bandes.",
+  "it": "Nel pannello Profondità i livelli di liquidazione arrivano ora fino al 25 % dal prezzo, in sei bande.",
+  "ja": "デプス ペインの清算レベルが、価格から最大 25 % 離れたところまで、6つのバンドで見られるようになりました。",
+  "ko": "뎁스 패널의 청산 레벨이 이제 가격에서 최대 25 %까지, 여섯 개 밴드로 표시됩니다.",
+  "pt": "No painel Profundidade, os níveis de liquidação agora vão até 25 % de distância do preço, em seis bandas.",
+  "ru": "На панели «Глубина» уровни ликвидаций теперь видны на расстоянии до 25 % от цены, шестью полосами.",
+  "tr": "Derinlik panelinde tasfiye seviyeleri artık fiyattan %25 uzağa kadar, altı bant hâlinde gösteriliyor.",
+  "uk": "На панелі «Глибина» рівні ліквідацій тепер видно на відстані до 25 % від ціни, шістьма смугами.",
+  "zh": "深度面板中的强平价位现在最远可看到距价格 25 % 处，分为六个通道。"
+ }
+}

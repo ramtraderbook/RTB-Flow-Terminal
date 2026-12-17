@@ -1,0 +1,20 @@
+{
+ "id": "2026-12-16-area-position-lines",
+ "date": "2026-12-16",
+ "kind": "new",
+ "plus": true,
+ "text": {
+  "en": "Press Select and drag a box over the +PnL circles: the lines of all the positions in it are drawn at once, and a panel sums up how they went.",
+  "de": "Drücke „Auswählen“ und ziehe einen Rahmen über die +PnL-Kreise: Die Linien aller Positionen darin erscheinen auf einmal, und ein Panel fasst zusammen, wie sie gelaufen sind.",
+  "es": "Pulsa «Seleccionar» y arrastra un recuadro sobre los círculos +PnL: las líneas de todas sus posiciones se dibujan a la vez y un panel resume cómo les fue.",
+  "fr": "Appuyez sur « Sélection » et tracez un cadre sur les cercles +PnL : les lignes de toutes les positions qu'il contient se dessinent d'un coup, et un panneau résume ce qu'elles ont donné.",
+  "it": "Premi «Seleziona» e trascina un riquadro sui cerchi +PnL: le linee di tutte le posizioni al suo interno si disegnano insieme e un pannello riassume com'è andata.",
+  "ja": "「選択」を押して +PnL の円の上をドラッグして囲むと、その中のすべてのポジションの線が一度に描かれ、結果がパネルにまとまります。",
+  "ko": "‘선택’을 누르고 +PnL 원 위로 상자를 그리면, 그 안에 있는 모든 포지션의 선이 한 번에 그려지고 패널이 결과를 요약해 줍니다.",
+  "pt": "Pressione “Selecionar” e arraste uma caixa sobre os círculos +PnL: as linhas de todas as posições dentro dela são desenhadas de uma vez, e um painel resume como foram.",
+  "ru": "Нажмите «Выделить» и протяните рамку по кружкам +PnL: линии всех позиций внутри появятся сразу, а панель подведёт итог, как они прошли.",
+  "tr": "Seç'e basıp +PnL dairelerinin üzerinde sürükleyerek bir kutu çizin: içindeki tüm pozisyonların çizgileri bir arada çizilir ve bir panel nasıl gittiklerini özetler.",
+  "uk": "Натисніть «Виділити» й протягніть рамку по колах +PnL: лінії всіх позицій у ній з'являться разом, а панель підсумує, як вони пройшли.",
+  "zh": "按“选择”，在 +PnL 圆圈上拖出一个框：框内所有仓位的线会一次画出，面板会总结它们的结果。"
+ }
+}

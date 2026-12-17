@@ -62,7 +62,7 @@ function liquidationWorker(): TimeWorker {
   return {
     work(q, last) {
       const source = q.hub.source;
-      if (source.liquidations) held.ensure('', q.from, q.to, q.live, () => source.liquidations!(q.from, q.to), q.loaded);
+      if (source.liquidations) held.ensure(String(q.hub.late ?? 0), q.from, q.to, q.live, () => source.liquidations!(q.from, q.to), q.loaded);
       const { step, limit } = bucketFor(q.span, q.pw), coins = inCoins();
       const key = `l|${step}|${q.from}|${q.second}|${q.ids.join(',')}|${held.version}|${coins ? 'coins' : 'usd'}`;
       if (last?.key === key) return last;

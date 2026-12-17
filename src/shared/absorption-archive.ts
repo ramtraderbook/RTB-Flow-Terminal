@@ -66,6 +66,8 @@ export class AbsorptionArchive {
   readonly #minutes = new Map<number, (MinuteBlock | undefined)[]>();
   /** Where reads start: what began before was let go (`expire`). */
   #from = -Infinity;
+  /** A minute and an instrument number as one key (`replace`): a number is stored in 16 bits. */
+  readonly #slots = 65_536;
 
   #number(id: string): number {
     let i = this.#index.get(id);
@@ -107,6 +109,28 @@ export class AbsorptionArchive {
     block.have[slot] = 1;
     block.stats[slot * 4] = m.n; block.stats[slot * 4 + 1] = m.mean; block.stats[slot * 4 + 2] = m.m2; block.stats[slot * 4 + 3] = m.floor;
     return true;
+  }
+
+  /** Hold these minutes with their groups in place of whatever is held of each (a part of it, recorded by a page that was open for a part). */
+  replace(minutes: readonly AbsorptionMinute[], groups: readonly AbsorptionGroup[]): void {
+    const taken = new Set<number>();
+    for (const m of minutes) if (m.t >= this.#from) taken.add(Math.floor(m.t / MINUTE) * this.#slots + this.#number(m.id));
+    for (const hour of new Set(minutes.map(m => Math.floor(m.t / HOUR) * HOUR))) {
+      const chunk = this.#chunks.get(hour); if (!chunk) continue;
+      const gives = (i: number): boolean => taken.has(Math.floor(chunk.t0[i]! / MINUTE) * this.#slots + chunk.inst[i]!);
+      let given = false;
+      for (let i = 0; i < chunk.n && !given; i++) given = gives(i);
+      if (!given) continue;
+      const kept = new Chunk();
+      for (let i = 0; i < chunk.n; i++) if (!gives(i)) kept.push(chunk.inst[i]!, chunk.side[i]!, chunk.price[i]!, chunk.t0[i]!, chunk.steps(i));
+      this.#chunks.set(hour, kept);
+    }
+    for (const m of minutes) {
+      const hour = Math.floor(m.t / HOUR) * HOUR, block = this.#minutes.get(hour)?.[this.#number(m.id)];
+      if (block) block.have[Math.floor((m.t - hour) / MINUTE)] = 0;
+      if (m.t >= this.#from) this.addMinute(m);
+    }
+    for (const g of groups) this.addGroup(g);
   }
 
   /** Let go of the room grown in the hours that ended by `before` (no group comes to them any more but one read back, which grows it again). */

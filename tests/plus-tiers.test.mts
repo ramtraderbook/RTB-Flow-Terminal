@@ -1219,7 +1219,7 @@ test('Connect AI says a recorder from before the membership is too old, and one 
   } finally { done(); Object.assign(globalThis, saved); reset(); }
 });
 
-test('on a phone each line of the pop-up of a member closes it and opens its feature, +PnL positions (not on phones) left out (Karl, 2026-12-08)', () => {
+test('on a phone each line of the pop-up of a member closes it and opens its feature, PnL positions (not on phones) left out (Karl, 2026-12-08)', () => {
   const page = new FakePage(), done = page.install();
   try {
     reset();

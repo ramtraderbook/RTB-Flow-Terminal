@@ -3,7 +3,7 @@
  * price trace up to the live edge, the levels as lines right of it, the liquidation column (each price's bars, the running total as a curve,
  * take profits in a lane of their own or alone with a dashed curve), the price axis, and under it the Depth pane through the window with its
  * table, the free part of the history apart from the Plus part. Under the tiers (`createChart(true)`) it also builds the views of their
- * scenes (`DemoView`): the column split into the +PnL traders beside the −PnL traders on one dollar scale, and the +PnL positions, their dots over the
+ * scenes (`DemoView`): the column split into the +PnL traders beside the −PnL traders on one dollar scale, and the PnL positions, their dots over the
  * trace and their 6-hour blocks in place of the Depth pane; without the tiers none of those elements exists.
  */
 import { t } from '../../i18n.ts';
@@ -140,7 +140,7 @@ export function createChart(tiers = false): Chart {
 
   /**
    * The tiers' views, last over everything else (built only with them). The +PnL traders beside the −PnL traders: the column in two halves, each a
-   * group's bars and running total, named over it. The +PnL positions: their dots, and a strip of their 6-hour blocks where the Depth pane
+   * group's bars and running total, named over it. The PnL positions: their dots, and a strip of their 6-hour blocks where the Depth pane
    * stands, with the pane's title and, where it fits, its key.
    */
   function buildViews(L: Layout) {

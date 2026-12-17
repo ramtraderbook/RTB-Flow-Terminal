@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-16-stock-indexes",
+ "date": "2026-12-16",
+ "kind": "new",
+ "text": {
+  "en": "SP500 and XYZ100, two contracts that follow US stock indexes, can be opened like a coin. Choose them in the list that opens at the coin's name.",
+  "de": "SP500 und XYZ100, zwei Kontrakte auf US-Aktienindizes, lassen sich wie ein Coin öffnen. Wähle sie in der Liste, die sich am Namen des Coins öffnet.",
+  "es": "SP500 y XYZ100, dos contratos que siguen índices bursátiles de EE. UU., se abren como una moneda. Elígelos en la lista que se abre con el nombre de la moneda.",
+  "fr": "SP500 et XYZ100, deux contrats qui suivent des indices boursiers américains, s'ouvrent comme une crypto. Choisissez-les dans la liste qui s'ouvre en cliquant sur le nom de la crypto.",
+  "it": "SP500 e XYZ100, due contratti che seguono indici azionari statunitensi, si aprono come una moneta. Sceglili nell'elenco che si apre dal nome della moneta.",
+  "ja": "米国株価指数に連動する2つのコントラクト、SP500 と XYZ100 を、コインと同じように開けるようになりました。コイン名を押して出るリストから選べます。",
+  "ko": "미국 주가지수를 따르는 두 계약, SP500과 XYZ100을 코인처럼 열 수 있습니다. 코인 이름을 누르면 나오는 목록에서 고르세요.",
+  "pt": "SP500 e XYZ100, dois contratos que seguem índices de ações dos EUA, podem ser abertos como uma moeda. Escolha-os na lista que se abre no nome da moeda.",
+  "ru": "SP500 и XYZ100, два контракта на фондовые индексы США, теперь открываются как монета. Выберите их в списке, который открывается по названию монеты.",
+  "tr": "ABD hisse senedi endekslerini izleyen iki sözleşme, SP500 ve XYZ100, artık bir coin gibi açılabiliyor. Coinin adına basınca açılan listeden seçin.",
+  "uk": "SP500 і XYZ100, два контракти на фондові індекси США, тепер відкриваються як монета. Виберіть їх у списку, що відкривається за назвою монети.",
+  "zh": "SP500 和 XYZ100 是两个跟踪美国股票指数的合约，现在可以像币种一样打开。点币种名称，在列表里选择。"
+ }
+}
