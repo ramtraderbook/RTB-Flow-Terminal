@@ -39,3 +39,17 @@ node --experimental-transform-types scripts/rtb/archive/benchmark.mts <daily-bac
 ```
 
 On Node 24 the benchmark prefers December 15, 2026 if fully covered, otherwise the most complete recent completed day. Separate processes measure per-source peak RSS. The script creates packs and `REPORT.md` under the system temp directory's `rtb-archive-bench/`; move the previous report aside before rerunning. The report includes per-level bytes, timings, peak RSS, rows read, projections, and quantization error from decoding every pack and comparing sampled windows with directly summed minute columns.
+
+## CryptoHFT raw L2 one-day benchmark
+
+`src/rtb/archive/raw-l2-source.mts` reconstructs the Binance BTCUSDT perpetual book from CryptoHFT checkpoints and sequence-validated diffs (re-seeding on each checkpoint, treating sequence breaks and declared conversion-report gaps as unobserved samples, never fabricating them) and samples each 5-second book through `DepthRecorder` with its native grid step and `MIN_BIN_USD`, including Liquidity Tracker samples. It also maps liquidation rows to `OrderflowDay` (forced SELL → long liquidated, BUY → short liquidated, `kind: 'fill'`, USD floor 100). Provenance strings are `CryptoHFT via RTB Flow Data (raw L2)` and `CryptoHFT via RTB Flow Data (liquidations)`.
+
+Reproduce the isolated one-day benchmark (reads one day's read-only Parquet from configured paths, writes temporary archives only under `%TEMP%\rtb-cryptohft-bench\`, verifies the exact input and every tile/delivery with the existing decoders, and removes its temporary archives, keeping `REPORT.md`):
+
+```sh
+node --experimental-transform-types scripts/rtb/archive/benchmark-cryptohft.mts \
+  --day 2026-09-01 --python <pyarrow-python> --l2-root <depth_l2_raw-dir> \
+  --liquidations-dir <liquidations-dir>
+```
+
+The full 180-day heatmap import and the overlap precedence with the legacy $100 `flow` source are not wired into publication yet; the generated `REPORT.md` records the measurements and proposed plan.

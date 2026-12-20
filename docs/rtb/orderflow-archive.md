@@ -31,3 +31,7 @@ Read-only benchmark of the December 15, 2026 UTC day, using the newest verified 
 | **Total** | **278,322** | **36,889,985** |
 
 Reproduce the sizing with `node --experimental-transform-types scripts/rtb/archive/benchmark-orderflow.mts <daily-backups-dir> <YYYY-MM-DD>`.
+
+## CryptoHFT liquidations input
+
+`src/rtb/archive/raw-l2-source.mts` (`buildLiquidationDay`) converts Binance BTCUSDT perpetual liquidation rows into the `OrderflowDay` contract with provenance `CryptoHFT via RTB Flow Data (liquidations)`: the forced order side maps to the Terminal's position side (SELL → long liquidated, BUY → short liquidated), `kind` is `fill`, and rows below the $100 Terminal floor are omitted. The one-day benchmark `scripts/rtb/archive/benchmark-cryptohft.mts` writes such a day into a temporary order-flow archive, verifies the exact input and the delivered `cliq` file with the existing decoders, and reports output sizes and timing in `%TEMP%\rtb-cryptohft-bench\REPORT.md`.
