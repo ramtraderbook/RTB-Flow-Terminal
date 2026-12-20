@@ -21,7 +21,7 @@ let heldBytes = 0;
 async function depth({ inputs, day, ids, from, to }: DepthJob): Promise<void> {
   const selected = new Set(ids), rows = new Map<string, DepthResult['rows'][number]>();
   type BookRows = { terminal?: Map<number, DepthResult['rows'][number]>; cryptohft?: Map<number, DepthResult['rows'][number]>; flow?: Map<number, DepthResult['rows'][number]> };
-  const byBook = new Map<string, BookRows>();
+  const byBook = new Map<string, BookRows>(), rawBooks = new Set<string>();
   let present = false;
   for (const [input, { path, sha, kind }] of inputs.entries()) {
     try { await lstat(path); present = true; } catch (error) { if (missing(error)) continue; throw error; }
@@ -37,8 +37,10 @@ async function depth({ inputs, day, ids, from, to }: DepthJob): Promise<void> {
       const oldest = held.keys().next().value!;
       heldBytes -= held.get(oldest)!.length; held.delete(oldest);
     }
-    const parsed = parseDepthDay(raw, { ids: selected, from, to });
+    const sourceBooks = new Set<string>();
+    const parsed = parseDepthDay(raw, { ids: selected, from, to }, sourceBooks);
     if (parsed.day !== day) continue;
+    if (kind === 'cryptohft') for (const book of sourceBooks) rawBooks.add(book);
     const provider = kind === 'flow' ? 'flow' : kind === 'terminal' ? 'terminal' : kind === 'cryptohft' ? 'cryptohft' : null;
     for (const row of parsed.rows) {
       let books = byBook.get(row.inst);
@@ -52,10 +54,11 @@ async function depth({ inputs, day, ids, from, to }: DepthJob): Promise<void> {
       }
     }
   }
-  // Ranked precedence per book and day: Terminal minutes win; raw L2 replaces the $100 flow provider for that book-day.
+  // Ranked precedence per book and day: Terminal minutes win; raw L2 replaces the $100 flow provider for that book-day
+  // based on whole-day input metadata, even when the requested slice falls wholly inside a raw-L2 gap.
   for (const [inst, books] of byBook) {
-    const raw = books.cryptohft, flow = books.flow, terminal = books.terminal;
-    const chosen = raw && raw.size ? raw : flow && flow.size ? flow : null;
+    const raw = books.cryptohft, flow = rawBooks.has(inst) ? undefined : books.flow, terminal = books.terminal;
+    const chosen = rawBooks.has(inst) ? raw ?? null : flow && flow.size ? flow : null;
     const chosenRows = chosen ?? new Map<number, DepthResult['rows'][number]>();
     const merged = new Map<number, DepthResult['rows'][number]>(chosenRows);
     if (terminal) for (const [t, row] of terminal) merged.set(t, row);

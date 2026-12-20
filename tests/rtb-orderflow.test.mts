@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -11,7 +11,8 @@ import { decodeHour } from '../src/shared/history-hour.ts';
 import { decodeOrderDay, encodeOrderDay, emptyOrderDay } from '../src/rtb/orderflow/day.mts';
 import { encodeDay, decodeDay } from '../src/rtb/archive/daily-input.mts';
 import { writeOrderflowFiles } from '../src/rtb/orderflow/chart-writer.mts';
-import { publishOrderflow, writeOrderDay } from '../src/rtb/orderflow/publish.mts';
+import { publishOrderflow, readOrderDay, writeOrderDay } from '../src/rtb/orderflow/publish.mts';
+import { orderflowReader } from '../src/rtb/server/archive-reader.mts';
 
 const M = 60_000, H = 60 * M, DAY = 24 * H, T = Date.UTC(2026, 0, 1), A = 'gateio:BTC_USDT', B = 'binance:BTCUSDT';
 const buffer = (bytes: Uint8Array) => Uint8Array.from(bytes).buffer;
@@ -55,6 +56,104 @@ test('exact daily inputs round trip and publishing another day leaves the first 
   assert.deepEqual([two.first, two.last], ['2026-01-01', '2026-01-02']);
   assert.deepEqual(readFileSync(join(root, 'snapshots', two.generation, `btc/cbars/${T}.bin`)), old);
   assert.equal(publishOrderflow(root, 1)!.first, '2026-01-02');
+});
+
+test('replacing a day keeps the published input readable until commit and prunes it only after publication', async t => {
+  const root = mkdtempSync(join(tmpdir(), 'rtb-orders-replace-'));
+  t.after(() => rmSync(root, { force: true, recursive: true }));
+  const original = day(T);
+  writeOrderDay(root, original);
+  const first = publishOrderflow(root)!;
+  const oldName = first.inputs[0]!, pointer = readFileSync(join(root, 'current.json'));
+  const replacement = day(T);
+  replacement.liquidations.push({ id: A, t: T + 3 * M, side: 'short', price: 1001, usd: 777.5, reported: 1001, kind: 'fill' });
+  writeOrderDay(root, replacement, { replace: true });
+  assert.ok(existsSync(join(root, 'days', oldName)), 'published input stays on disk before commit');
+  assert.deepEqual(readFileSync(join(root, 'current.json')), pointer);
+  const readPublished = [];
+  for await (const { data } of orderflowReader(root).days(T, T + DAY, { sections: ['footprint', 'liquidations'], ids: [A, B] })) readPublished.push(data);
+  assert.equal(readPublished.length, 1);
+  assert.equal(readPublished[0]!.liquidations.length, original.liquidations.length, 'published snapshot remains readable while replacement is pending');
+  // A failed publication must leave the published input and pointer intact.
+  const bad = day(T + DAY);
+  writeOrderDay(root, bad);
+  const badPath = join(root, 'days', readdirSync(join(root, 'days')).find(name => name.startsWith('2026-01-02.'))!);
+  const saved = readFileSync(badPath);
+  writeFileSync(badPath, saved.subarray(0, -1));
+  assert.throws(() => publishOrderflow(root), /checksum/);
+  assert.ok(existsSync(join(root, 'days', oldName)));
+  assert.deepEqual(readFileSync(join(root, 'current.json')), pointer);
+  writeFileSync(badPath, saved);
+  // Successful publication switches the pointer to the replacement and then prunes the superseded input.
+  const second = publishOrderflow(root)!;
+  assert.notEqual(second.generation, first.generation);
+  assert.ok(!second.inputs.includes(oldName));
+  assert.ok(!existsSync(join(root, 'days', oldName)));
+  assert.deepEqual(readOrderDay(root, T)!.liquidations, replacement.liquidations);
+});
+
+test('leftover duplicate inputs are resolved deterministically and repaired without blocking publication', t => {
+  const root = mkdtempSync(join(tmpdir(), 'rtb-orders-duplicate-'));
+  t.after(() => rmSync(root, { force: true, recursive: true }));
+  writeOrderDay(root, day(T));
+  const first = publishOrderflow(root)!;
+  const oldName = first.inputs[0]!;
+  const next = day(T);
+  next.liquidations.push({ id: A, t: T + 3 * M, side: 'short', price: 1001, usd: 888.5, reported: 1001, kind: 'fill' });
+  writeOrderDay(root, next, { replace: true });
+  const names = readdirSync(join(root, 'days'));
+  assert.equal(names.length, 2);
+  const newName = names.find(name => name !== oldName)!;
+  const past = new Date(Date.now() - 60_000);
+  utimesSync(join(root, 'days', oldName), past, past);
+  const warn = t.mock.method(console, 'warn', () => {});
+  assert.deepEqual(readOrderDay(root, T)!.liquidations, next.liquidations, 'newest complete input wins');
+  const second = publishOrderflow(root)!;
+  assert.equal(second.inputs.length, 1);
+  assert.ok(second.inputs.includes(newName));
+  assert.ok(!existsSync(join(root, 'days', oldName)));
+  assert.ok(warn.mock.callCount() > 0);
+
+  // A higher-sequence incomplete duplicate still falls back to the published complete input and is cleaned up as a leftover.
+  const corruptName = `2026-01-01.999999.${'f'.repeat(64)}.rto.gz`;
+  writeFileSync(join(root, 'days', corruptName), 'not a complete order-flow day');
+  const third = publishOrderflow(root)!;
+  assert.deepEqual(third.inputs, second.inputs);
+  assert.ok(!existsSync(join(root, 'days', corruptName)));
+  assert.ok(existsSync(join(root, 'days', newName)));
+});
+
+test('resumed publisher selects a staged replacement by sequence for equal and reversed mtimes, pruning only after commit', t => {
+  t.mock.method(console, 'warn', () => {});
+  for (const mtimes of ['equal', 'reversed'] as const) {
+    const root = mkdtempSync(join(tmpdir(), `rtb-orders-mtime-${mtimes}-`));
+    t.after(() => rmSync(root, { force: true, recursive: true }));
+    const original = day(T);
+    original.liquidations[0]!.usd = 150;
+    writeOrderDay(root, original);
+    const first = publishOrderflow(root)!;
+    const oldName = first.inputs[0]!;
+    const replacement = day(T);
+    replacement.liquidations[0]!.usd = 250;
+    writeOrderDay(root, replacement, { replace: true });
+    const names = readdirSync(join(root, 'days'));
+    const newName = names.find(name => name !== oldName)!;
+    assert.equal(names.length, 2);
+    const fixed = new Date(Date.UTC(2026, 0, 5));
+    const oldTime = mtimes === 'equal' ? fixed : new Date(fixed.getTime() + 3_600_000);
+    const newTime = mtimes === 'equal' ? fixed : new Date(fixed.getTime() - 3_600_000);
+    utimesSync(join(root, 'days', oldName), oldTime, oldTime);
+    utimesSync(join(root, 'days', newName), newTime, newTime);
+    assert.deepEqual(readOrderDay(root, T)!.liquidations, replacement.liquidations, `${mtimes} mtimes: staged replacement wins`);
+    assert.ok(existsSync(join(root, 'days', oldName)), 'published input still present before commit');
+    assert.ok(existsSync(join(root, 'days', newName)), 'replacement not deleted before commit');
+    const second = publishOrderflow(root)!;
+    assert.deepEqual(second.inputs, [newName]);
+    assert.deepEqual((JSON.parse(readFileSync(join(root, 'current.json'), 'utf8')) as { inputs: string[] }).inputs, [newName]);
+    assert.ok(!existsSync(join(root, 'days', oldName)), 'superseded input pruned only after commit');
+    assert.ok(existsSync(join(root, 'days', newName)));
+    assert.deepEqual(readOrderDay(root, T)!.liquidations, replacement.liquidations);
+  }
 });
 
 test('both daily decoders reject compressed payloads beyond the exact-input reader limit', () => {

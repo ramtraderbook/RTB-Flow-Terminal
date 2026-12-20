@@ -20,7 +20,7 @@ export function orderflowReader(root: string): OrderArchive {
   const published = readArchiveStatus(root);
   const files = (published?.inputs ?? []).flatMap(name => {
     const m = ORDER_INPUT.exec(name);
-    return m ? [{ name, day: Date.parse(m[1]!), sha: m[2]! }] : [];
+    return m ? [{ name, day: Date.parse(m[1]!), sha: m[3]! }] : [];
   }).sort((a, b) => a.day - b.day);
   return {
     markets: published?.books ?? [],

@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync, readFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { test, type TestContext } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { readArchiveStatus } from '../src/rtb/archive/location.mts';
+import { emptyOrderDay } from '../src/rtb/orderflow/day.mts';
+import { publishOrderflow, readOrderDay, writeOrderDay } from '../src/rtb/orderflow/publish.mts';
 
 const D = 86_400_000, T = Date.UTC(2026, 0, 9), H = 3_600_000;
 function fixture(t: TestContext, created: number, days: number[]) {
@@ -35,7 +37,7 @@ function fixture(t: TestContext, created: number, days: number[]) {
     const now = new Date(), date = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
     return readFileSync(join(logs, `rtb-live-${date}.log`), 'utf8');
   };
-  return { heat, orders, run, log };
+  return { heat, orders, backup: join(backup, 'depth-v2.sqlite'), run, log };
 }
 
 test('heatmap failure is logged and still allows order-flow publication', t => {
@@ -48,6 +50,64 @@ test('heatmap failure is logged and still allows order-flow publication', t => {
   assert.match(f.log(), /Heatmap archive: failed/);
   assert.match(f.log(), /Order-flow archive: 2026-01-08/);
   assert.equal(readArchiveStatus(f.orders)?.first, '2026-01-08');
+});
+
+test('nightly order-flow ingestion composes the Terminal day into a liquidation-only imported input', t => {
+  const f = fixture(t, T + 3 * H, [T - D]);
+  const day = T - D;
+  const imported = emptyOrderDay(day, 'CryptoHFT via RTB Flow Data (liquidations)');
+  imported.liquidations.push({ id: 'binance:BTCUSDT', t: day + 1_000, side: 'long', price: 100, usd: 150, reported: 100, kind: 'fill' });
+  writeOrderDay(f.orders, imported);
+  publishOrderflow(f.orders);
+  const result = f.run();
+  assert.equal(result.status, 0, result.stderr);
+  const merged = readOrderDay(f.orders, day)!;
+  assert.equal(merged.footprint.length, 1, 'Terminal footprint is composed in');
+  assert.deepEqual(merged.liquidations, imported.liquidations, 'imported liquidations are preserved');
+  assert.ok(merged.provenance.includes('Terminal verified nightly backup'));
+  assert.ok(merged.provenance.includes('CryptoHFT via RTB Flow Data (liquidations)'));
+  assert.equal(readArchiveStatus(f.orders)?.first, '2026-01-08');
+  assert.equal(readdirSync(join(f.orders, 'days')).length, 1, 'superseded liquidation-only input is pruned after commit');
+  assert.match(f.log(), /2026-01-08 order flow: .*composed with imported liquidations/);
+});
+
+test('nightly skips reading the backup for an already Terminal-archived day and still archives newer days', t => {
+  const created = T + 3 * H, old = T - 2 * D, recent = T - D;
+  const f = fixture(t, created, [old, recent]);
+  const archived = emptyOrderDay(old);
+  archived.footprint.push({ inst: 'binance:BTCUSDT', t: old, step: 10, bins: [[100, 500, 0]], stats: null });
+  writeOrderDay(f.orders, archived);
+  publishOrderflow(f.orders);
+  // Corrupt the Terminal backup payload for the already Terminal-archived older day.
+  const backup = new DatabaseSync(f.backup);
+  backup.prepare('UPDATE footprint_minutes SET rows = ? WHERE t = ?').run('not json', old);
+  backup.close();
+  const result = f.run();
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(readArchiveStatus(f.orders)?.first, '2026-01-07');
+  assert.equal(readArchiveStatus(f.orders)?.last, '2026-01-08');
+  assert.match(f.log(), /2026-01-08 order flow:/);
+  assert.doesNotMatch(f.log(), /2026-01-07 order flow: failed/);
+  assert.equal(readOrderDay(f.orders, old)!.footprint.length, 1, 'already archived older day stays untouched');
+  assert.equal(readOrderDay(f.orders, recent)!.footprint.length, 1, 'newer day is still ingested');
+});
+
+test('a malformed older Terminal day is logged and skipped without aborting newer days or publication', t => {
+  const created = T + 3 * H, old = T - 2 * D, recent = T - D;
+  const f = fixture(t, created, [old, recent]);
+  const backup = new DatabaseSync(f.backup);
+  backup.prepare('UPDATE footprint_minutes SET rows = ? WHERE t = ?').run('not json', old);
+  backup.close();
+  const result = f.run();
+  assert.equal(result.status, 1, 'the failed day is reported');
+  assert.match(f.log(), /2026-01-07 order flow: failed:/);
+  assert.match(f.log(), /2026-01-08 order flow:/);
+  assert.match(f.log(), /Order-flow archive: 2026-01-08/);
+  const status = readArchiveStatus(f.orders);
+  assert.equal(status?.first, '2026-01-08');
+  assert.equal(status?.last, '2026-01-08');
+  assert.equal(readOrderDay(f.orders, recent)!.footprint.length, 1, 'newer day is still ingested');
+  assert.equal(readOrderDay(f.orders, old), null, 'failed older day is not archived');
 });
 
 test('nightly inputs skip the unsettled day and the partially pruned retention edge', t => {

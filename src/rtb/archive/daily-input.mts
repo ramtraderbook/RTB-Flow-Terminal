@@ -61,7 +61,7 @@ export function decodeDay(gzip: Uint8Array): { day: number; rows: HistoryColumn[
   return parseDepthDay(inflateArchiveDay(gzip));
 }
 
-export function parseDepthDay(bytes: Buffer, slice?: { ids: ReadonlySet<string>; from: number; to: number }): { day: number; rows: HistoryColumn[] } {
+export function parseDepthDay(bytes: Buffer, slice?: { ids: ReadonlySet<string>; from: number; to: number }, booksOut?: Set<string>): { day: number; rows: HistoryColumn[] } {
   if (bytes.length < HEADER || bytes.toString('ascii', 0, 4) !== MAGIC) throw new Error('Not an RTD1 archive day');
   const day = Number(bytes.readBigInt64LE(4));
   checkDay(day);
@@ -74,6 +74,7 @@ export function parseDepthDay(bytes: Buffer, slice?: { ids: ReadonlySet<string>;
     const inst = UTF8.decode(bytes.subarray(at, at + length)); at += length;
     if (inst <= priorBook) throw new Error('Archive books not ordered');
     priorBook = inst;
+    booksOut?.add(inst);
     const count = bytes.readUInt16LE(at); at += 2;
     let last = -Infinity;
     for (let i = 0; i < count; i++) {

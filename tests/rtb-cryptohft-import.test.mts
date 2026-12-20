@@ -11,7 +11,7 @@ import { readArchiveStatus } from '../src/rtb/archive/location.mts';
 import { assertArchiveSpace, publishArchive, withArchiveLock, withArchiveLockAsync, writeDaily } from '../src/rtb/archive/publish.mts';
 import { RAW_L2_LIQUIDATIONS_PROVENANCE, RAW_L2_PROVENANCE } from '../src/rtb/archive/raw-l2-source.mts';
 import { importCryptoHft, mergeLiquidationDay, type CryptoHftReaders } from '../src/rtb/archive/cryptohft-import.mts';
-import { emptyOrderDay, type OrderflowDay } from '../src/rtb/orderflow/day.mts';
+import { emptyOrderDay, TERMINAL_ORDERFLOW_PROVENANCE, type OrderflowDay } from '../src/rtb/orderflow/day.mts';
 import { publishOrderflow, readOrderDay, writeOrderDay } from '../src/rtb/orderflow/publish.mts';
 import { depthArchiveReader } from '../src/rtb/server/depth-archive-reader.mts';
 import type { HistoryColumn } from '../src/shared/history-hour.ts';
@@ -75,6 +75,21 @@ test('depth archive reader serves raw L2 exact minutes and suppresses the $100 f
   ]);
   assert.ok(Math.abs(rows.find(row => row.column.t === T)!.column.bid[0]! - 700) < 1);
   assert.equal(rows.find(row => row.column.t === T + M), undefined, 'flow copy does not fill a raw L2 gap');
+});
+
+test('exact depth reader keeps raw-L2 gap slices blank from whole-day ownership metadata', async t => {
+  const root = scratch(t);
+  writeDaily(root, T, 'flow', [depthRow(T, 0, 900, 100), depthRow(T, 1, 950, 100), depthRow(T, 2, 960, 100)]);
+  writeDaily(root, T, 'cryptohft', [depthRow(T, 0, 700), depthRow(T, 2, 800)]);
+  publishArchive(root);
+  const reader = depthArchiveReader(root);
+  const gap = await reader.read(new Set([A]), T + M, T + 2 * M);
+  assert.deepEqual(gap, [], 'a slice wholly inside a raw-L2 gap does not fall back to the $100 flow copy');
+  const wider = await reader.read(new Set([A]), T, T + 3 * M);
+  assert.deepEqual(wider.map(row => [row.column.t - T, row.step, row.storedAs]).sort((x, y) => (x[0] as number) - (y[0] as number)), [
+    [0, 20, 'exact daily input'],
+    [2 * M, 20, 'exact daily input'],
+  ]);
 });
 
 test('archive notice reads the winning step from coverage and never says $100 for native $20 raw L2', async t => {
@@ -216,6 +231,42 @@ test('liquidation import keeps Terminal own events per instrument-minute and pre
     log: () => {}, availableSpace: () => 1e12 });
   assert.deepEqual(again.calls.readLiquidations, []);
   assert.deepEqual(readFileSync(join(orders, 'days', readdirSync(join(orders, 'days')).find(name => name.startsWith('2026-01-02.'))!)), before);
+});
+
+test('importer defers within-retention liquidation days until Terminal archives, then composes both orders', async t => {
+  const base = scratch(t), heat = join(base, 'heat'), orders = join(base, 'orders');
+  const now = T + DAY + 3 * 3_600_000;
+  const deferredLog = logCapture();
+  const first = fakeReaders();
+  const deferred = await importCryptoHft({
+    heatmapRoot: heat, orderflowRoot: orders, depthDays: [], liquidationDays: [T], readers: first.readers,
+    log: deferredLog.log, now: () => now, availableSpace: () => 1e12,
+  });
+  assert.equal(deferred.liquidations.imported.length, 0);
+  assert.equal(deferred.liquidations.skipped.length, 1);
+  assert.equal(first.calls.readLiquidations.length, 0, 'deferred day is not read or written');
+  assert.equal(readOrderDay(orders, T), null);
+  assert.match(deferredLog.lines.join('\n'), /deferred.*Terminal day not yet archived/);
+
+  // Nightly Terminal archive runs after the deferred import; its day must be archived cleanly.
+  const own = emptyOrderDay(T);
+  own.footprint.push({ inst: A, t: T, step: 10, bins: [[10, 123, 45]], stats: null });
+  writeOrderDay(orders, own);
+  publishOrderflow(orders);
+  assert.equal(readArchiveStatus(orders)?.first, '2026-01-02');
+
+  // Import after nightly composes imported liquidations into the Terminal day without replacing its sections.
+  const second = fakeReaders();
+  const composed = await importCryptoHft({
+    heatmapRoot: heat, orderflowRoot: orders, depthDays: [], liquidationDays: [T], readers: second.readers,
+    log: () => {}, now: () => now, availableSpace: () => 1e12,
+  });
+  assert.equal(composed.liquidations.imported.length, 1);
+  const merged = readOrderDay(orders, T)!;
+  assert.deepEqual(merged.footprint, own.footprint);
+  assert.deepEqual(merged.liquidations.map(row => [row.id, row.t - T, row.usd]), [[A, 5_000, 150]]);
+  assert.ok(merged.provenance.includes(TERMINAL_ORDERFLOW_PROVENANCE));
+  assert.ok(merged.provenance.includes(RAW_L2_LIQUIDATIONS_PROVENANCE));
 });
 
 test('mergeLiquidationDay creates an imported liquidation-only day when none exists', () => {

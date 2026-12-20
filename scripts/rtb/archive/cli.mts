@@ -3,14 +3,14 @@ import { createRequire } from 'node:module';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { DAY_MS } from '../../../src/rtb/archive/build-tiles.mts';
 import { createCryptoHftReaders, listDepthDays, listLiquidationDays, lowerCurrentProcessPriority } from '../../../src/rtb/archive/cryptohft-reader.mts';
-import { importCryptoHft } from '../../../src/rtb/archive/cryptohft-import.mts';
+import { importCryptoHft, mergeLiquidationDay } from '../../../src/rtb/archive/cryptohft-import.mts';
 import { openFlowDepth, openTerminalBackup, type SqliteDepthSource } from '../../../src/rtb/archive/depth-sources.mts';
 import { heatmapArchiveDir, orderflowArchiveDir, readArchiveStatus, type PublishedArchive } from '../../../src/rtb/archive/location.mts';
 import { archivedInputDays, publishArchive, utcDay, withArchiveLock, writeDaily, type DailyKind } from '../../../src/rtb/archive/publish.mts';
 import type { HistoryColumn } from '../../../src/shared/history-hour.ts';
 import { RETENTION_MS } from '../../../src/shared/recorder.ts';
-import { ORDER_SECTIONS } from '../../../src/rtb/orderflow/day.mts';
-import { orderDays, publishOrderflow, writeOrderDay } from '../../../src/rtb/orderflow/publish.mts';
+import { ORDER_SECTIONS, TERMINAL_ORDERFLOW_PROVENANCE } from '../../../src/rtb/orderflow/day.mts';
+import { orderDays, publishOrderflow, readOrderDay, writeOrderDay } from '../../../src/rtb/orderflow/publish.mts';
 import { openTerminalOrderflow } from '../../../src/rtb/orderflow/terminal.mts';
 
 const args = process.argv.slice(2);
@@ -94,12 +94,31 @@ function ingestOrderflow(backup: { path: string; history?: string; created: numb
       const minDay = previous && maxDays !== undefined ? Date.parse(previous.last) - (maxDays - 1) * DAY_MS : -Infinity;
       // Daily inputs are immutable across metrics; do not freeze a day pruned by the shortest retention even if it still holds OI.
       for (let day = Math.max(terminalStart(backup.created), minDay); day < end; day += DAY_MS) {
-        if (seen.has(day)) continue;
-        const input = db.read(day);
-        if (!ORDER_SECTIONS.some(k => input[k].length)) continue;
-        const bytes = writeOrderDay(orderRoot, input);
-        const line = `${utcDay(day)} order flow: ${ORDER_SECTIONS.map(k => `${k}=${input[k].length}`).join(', ')}, ${bytes} bytes exact daily input`;
-        log(line); console.log(line);
+        const date = utcDay(day);
+        try {
+          let existing: ReturnType<typeof readOrderDay> = null;
+          if (seen.has(day)) {
+            // Read the existing input before the backup: an already Terminal-archived day never needs its Terminal payload touched.
+            existing = readOrderDay(orderRoot, day);
+            if (!existing || existing.provenance.includes(TERMINAL_ORDERFLOW_PROVENANCE)) continue;
+          }
+          const input = db.read(day);
+          if (!ORDER_SECTIONS.some(k => input[k].length)) continue;
+          let next = input, composed = false;
+          if (existing) {
+            // Compose the Terminal day into an imported liquidation-only input; Terminal own events win per instrument-minute.
+            next = mergeLiquidationDay(input, day, existing.liquidations, existing.provenance).day;
+            composed = true;
+          }
+          const bytes = writeOrderDay(orderRoot, next, composed ? { replace: true } : {});
+          const line = `${date} order flow: ${ORDER_SECTIONS.map(k => `${k}=${next[k].length}`).join(', ')}, ${bytes} bytes exact daily input${composed ? ' (composed with imported liquidations)' : ''}`;
+          log(line); console.log(line);
+        } catch (error) {
+          process.exitCode = 1;
+          const line = `${date} order flow: failed: ${error instanceof Error ? error.message : String(error)}`;
+          console.error(line);
+          try { log(line); } catch { /* one bad day must not stop later days or publication */ }
+        }
       }
       return publishOrderflow(orderRoot, maxDays);
     } finally { db.close(); }

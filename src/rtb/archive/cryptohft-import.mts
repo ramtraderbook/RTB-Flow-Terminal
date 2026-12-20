@@ -2,7 +2,8 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { HistoryColumn } from '../../shared/history-hour.ts';
 import type { Liquidation } from '../../shared/liquidations.ts';
-import { emptyOrderDay, type OrderflowDay } from '../orderflow/day.mts';
+import { RETENTION_MS } from '../../shared/recorder.ts';
+import { emptyOrderDay, TERMINAL_ORDERFLOW_PROVENANCE, type OrderflowDay } from '../orderflow/day.mts';
 import { orderDays, publishOrderflow, readOrderDay, writeOrderDay } from '../orderflow/publish.mts';
 import { DAY_MS } from './build-tiles.mts';
 import type { PublishedArchive } from './location.mts';
@@ -154,8 +155,16 @@ export async function importCryptoHft(options: CryptoHftImportOptions): Promise<
           liquidations.skipped.push({ day: date, manifest: manifest.checksum, reason: 'already imported' });
           continue;
         }
-        const imported = await readers.readLiquidations(day);
         const existing = readOrderDay(orderflowRoot, day);
+        const terminalArchived = existing?.provenance.includes(TERMINAL_ORDERFLOW_PROVENANCE) === true;
+        const terminalEdge = Math.ceil((now - RETENTION_MS) / DAY_MS) * DAY_MS;
+        if (!terminalArchived && day >= terminalEdge) {
+          // Defer creating or extending a day the nightly Terminal archive can still capture; otherwise it would block it.
+          log(`${date} CryptoHFT liquidations: deferred (Terminal day not yet archived; within recorder retention)`);
+          liquidations.skipped.push({ day: date, manifest: manifest.checksum, reason: 'deferred until Terminal day is archived' });
+          continue;
+        }
+        const imported = await readers.readLiquidations(day);
         const merged = mergeLiquidationDay(existing, day, imported, provenance);
         if (merged.changed) {
           const bytes = writeOrderDay(orderflowRoot, merged.day, { replace: true });

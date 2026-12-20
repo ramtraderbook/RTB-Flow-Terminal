@@ -7,12 +7,13 @@ import { archiveCleanup, atomicWrite, cleanArchiveStaging, pruneSnapshots, utcDa
 import { decodeOrderDay, encodeOrderDay, ORDER_SECTIONS, type OrderflowDay } from './day.mts';
 import { ORDER_SETS, writeOrderflowFiles } from './chart-writer.mts';
 
-export const ORDER_INPUT = /^(\d{4}-\d{2}-\d{2})\.([a-f0-9]{64})\.rto\.gz$/;
+// New inputs embed a per-day monotonic sequence before the content digest; legacy inputs without one are sequence 0.
+export const ORDER_INPUT = /^(\d{4}-\d{2}-\d{2})\.(?:([0-9]{1,15})\.)?([a-f0-9]{64})\.rto\.gz$/;
 const DAYS = 'days', HOUR = 3_600_000;
-interface Input { name: string; day: number; hash: string }
+interface Input { name: string; day: number; hash: string; seq: number }
 const sha = (v: string | Uint8Array): string => createHash('sha256').update(v).digest('hex');
 
-function inputsOf(root: string): Input[] {
+function scanInputs(root: string): Input[] {
   const out: Input[] = [];
   try {
     for (const f of readdirSync(join(root, DAYS), { withFileTypes: true })) {
@@ -20,11 +21,50 @@ function inputsOf(root: string): Input[] {
       if (!f.isFile() || !m) continue;
       const day = Date.parse(m[1]!);
       if (utcDay(day) !== m[1]) throw new Error('Invalid order-flow input date');
-      out.push({ name: f.name, day, hash: m[2]! });
+      out.push({ name: f.name, day, hash: m[3]!, seq: m[2] === undefined ? 0 : Number(m[2]) });
     }
   } catch (e) { if (!missing(e)) throw e; }
-  out.sort((a, b) => a.day - b.day);
-  if (out.some((v, i) => v.day === out[i - 1]?.day)) throw new Error('More than one input for an order-flow day');
+  out.sort((a, b) => a.day - b.day || a.seq - b.seq || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+  return out;
+}
+
+function completeInput(root: string, input: Input): boolean {
+  try {
+    const bytes = readFileSync(join(root, DAYS, input.name));
+    return sha(bytes) === input.hash && decodeOrderDay(bytes).day === input.day;
+  } catch { return false; }
+}
+
+/** Tolerate a leftover duplicate after an interrupted replacement: prefer the highest-sequence complete input (never filesystem mtime), then the published one on a legacy tie. */
+function inputsOf(root: string): Input[] {
+  const raw = scanInputs(root), byDay = new Map<number, Input[]>();
+  for (const input of raw) {
+    const list = byDay.get(input.day);
+    if (list) list.push(input); else byDay.set(input.day, [input]);
+  }
+  let published: Set<string> | null = null;
+  const out: Input[] = [];
+  for (const [day, list] of [...byDay].sort((a, b) => a[0] - b[0])) {
+    if (list.length === 1) { out.push(list[0]!); continue; }
+    if (!published) {
+      try { published = new Set(readArchiveStatus(root)?.inputs ?? []); }
+      catch { published = new Set(); }
+    }
+    const names = published;
+    const complete = list.filter(input => completeInput(root, input));
+    const pool = complete.length ? complete : list;
+    const ranked = [...pool].sort((a, b) => {
+      const seq = b.seq - a.seq;
+      if (seq) return seq;
+      const pub = Number(names.has(b.name)) - Number(names.has(a.name));
+      if (pub) return pub;
+      return a.name < b.name ? 1 : a.name > b.name ? -1 : 0;
+    });
+    const chosen = ranked[0]!;
+    const superseded = list.filter(input => input.name !== chosen.name).map(input => input.name).join(', ');
+    console.warn(`Order-flow archive: multiple inputs for ${utcDay(day)}; using ${chosen.name} (superseded: ${superseded})`);
+    out.push(chosen);
+  }
   return out;
 }
 export function orderDays(root: string): ReadonlySet<number> { return new Set(inputsOf(root).map(r => r.day)); }
@@ -32,15 +72,15 @@ export function orderDays(root: string): ReadonlySet<number> { return new Set(in
 /** An importer feeds the same typed input after composing a UTC day; updating a live-owned day is not implicit unless `replace` is requested. */
 export function writeOrderDay(root: string, input: OrderflowDay, options: { replace?: boolean } = {}): number {
   if (input.day + DAY_MS > Date.now() || !ORDER_SECTIONS.some(k => input[k].length)) throw new Error('Order-flow archive accepts only observed, completed UTC days');
-  const bytes = encodeOrderDay(input), hash = sha(bytes), name = `${utcDay(input.day)}.${hash}.rto.gz`;
+  const bytes = encodeOrderDay(input), hash = sha(bytes);
   const previous = inputsOf(root).find(r => r.day === input.day);
-  if (previous && previous.hash !== hash && !options.replace) throw new Error('Order-flow day already has different inputs');
-  const days = join(root, DAYS);
+  if (previous && previous.hash === hash) return bytes.length;
+  if (previous && !options.replace) throw new Error('Order-flow day already has different inputs');
+  const nextSeq = scanInputs(root).filter(r => r.day === input.day).reduce((max, r) => Math.max(max, r.seq), 0) + 1;
+  const days = join(root, DAYS), name = `${utcDay(input.day)}.${nextSeq}.${hash}.rto.gz`;
   mkdirSync(days, { recursive: true });
-  if (!previous || previous.hash !== hash) {
-    atomicWrite(join(days, name), bytes);
-    if (previous && previous.name !== name) unlinkSync(join(days, previous.name));
-  }
+  // Never unlink an input referenced by current.json here; publication prunes superseded inputs after committing the pointer.
+  atomicWrite(join(days, name), bytes);
   return bytes.length;
 }
 
@@ -71,7 +111,7 @@ export function publishOrderflow(root: string, maxDays?: number): PublishedArchi
   const names = kept.map(d => d.name), generation = sha(`rtb-orderflow-hlmx-v1\n${names.join('\n')}`);
   const expire = (): void => {
     const keep = new Set(names);
-    for (const d of all) if (!keep.has(d.name)) unlinkSync(join(root, DAYS, d.name));
+    for (const d of scanInputs(root)) if (!keep.has(d.name)) unlinkSync(join(root, DAYS, d.name));
   };
   const pruneInputs = () => archiveCleanup('order-flow input retention', expire);
   if (old?.generation === generation && existsSync(join(snapshots, generation, 'btc/latest.json'))) { pruneInputs(); return old; }
