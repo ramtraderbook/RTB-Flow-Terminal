@@ -2,6 +2,8 @@ import { appendFileSync, existsSync, mkdirSync, readdirSync, realpathSync } from
 import { createRequire } from 'node:module';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { DAY_MS } from '../../../src/rtb/archive/build-tiles.mts';
+import { createCryptoHftReaders, listDepthDays, listLiquidationDays, lowerCurrentProcessPriority } from '../../../src/rtb/archive/cryptohft-reader.mts';
+import { importCryptoHft } from '../../../src/rtb/archive/cryptohft-import.mts';
 import { openFlowDepth, openTerminalBackup, type SqliteDepthSource } from '../../../src/rtb/archive/depth-sources.mts';
 import { heatmapArchiveDir, orderflowArchiveDir, readArchiveStatus, type PublishedArchive } from '../../../src/rtb/archive/location.mts';
 import { archivedInputDays, publishArchive, utcDay, withArchiveLock, writeDaily, type DailyKind } from '../../../src/rtb/archive/publish.mts';
@@ -110,46 +112,88 @@ try {
     console.log(report(readArchiveStatus(orderRoot), 'Order-flow archive'));
   }
   else if (command === 'archive') {
-    let backupName: string | undefined, flow = false;
+    let backupName: string | undefined, flow = false, crypto = false, fromValue: string | undefined, toValue: string | undefined;
     while (args.length) {
-      const arg = args.shift();
-      if (arg === '--backup' && args.length === 1 && !backupName && !flow) backupName = args.shift();
-      else if (arg === '--import-flow-data' && !args.length && !backupName && !flow) flow = true;
-      else throw new Error('Invalid archive arguments');
+      const arg = args.shift()!;
+      if (arg === '--backup') { if (backupName !== undefined || !args.length) throw new Error('Invalid archive arguments'); backupName = args.shift()!; }
+      else if (arg === '--import-flow-data') { if (flow) throw new Error('Invalid archive arguments'); flow = true; }
+      else if (arg === '--import-cryptohft') { if (crypto) throw new Error('Invalid archive arguments'); crypto = true; }
+      else if (arg === '--from' || arg === '--to') {
+        if (!args.length) throw new Error('Invalid archive arguments');
+        const value = args.shift()!;
+        if (arg === '--from') { if (fromValue !== undefined) throw new Error('Invalid archive arguments'); fromValue = value; }
+        else { if (toValue !== undefined) throw new Error('Invalid archive arguments'); toValue = value; }
+      } else if (arg.startsWith('--from=') || arg.startsWith('--to=')) {
+        const value = arg.slice(arg.indexOf('=') + 1);
+        if (arg.startsWith('--from=')) { if (fromValue !== undefined) throw new Error('Invalid archive arguments'); fromValue = value; }
+        else { if (toValue !== undefined) throw new Error('Invalid archive arguments'); toValue = value; }
+      } else throw new Error('Invalid archive arguments');
     }
     const configured = process.env.RTB_ARCHIVE_MAX_DAYS?.trim(), maxDays = configured ? Number(configured) : undefined;
     if (maxDays !== undefined && (!Number.isSafeInteger(maxDays) || maxDays < 1)) throw new Error('RTB_ARCHIVE_MAX_DAYS must be a positive whole number');
-    const flowPath = process.env.RTB_FLOW_DEPTH_DB?.trim();
-    if (flow && !flowPath) throw new Error('Set RTB_FLOW_DEPTH_DB before using -ImportFlowData');
-    assertSeparateArchive(root, orderRoot);
-    assertSeparateArchive(orderRoot, root);
-    const backup = verifiedBackup(backupName);
-    const edge = terminalStart(backup.created);
-    if (edge > backup.created - RETENTION_MS) {
-      const line = `${utcDay(edge - DAY_MS)}: skipped partial retention edge for new Terminal inputs`;
-      console.log(line);
-      try { log(line); } catch { /* publication reports log failures separately */ }
-    }
-    const attempt = (label: string, publish: () => PublishedArchive | null): void => {
-      try {
-        const line = report(publish(), label);
-        console.log(line); log(line);
-      } catch (error) {
-        process.exitCode = 1;
-        const line = `${label}: failed: ${error instanceof Error ? error.message : String(error)}`;
-        console.error(line);
-        try { log(line); } catch { /* a failed log must not prevent the other archive from running */ }
+    if ((flow && crypto) || (backupName !== undefined && (flow || crypto))) throw new Error('Use -ImportCryptoHft on its own');
+    if ((fromValue !== undefined || toValue !== undefined) && !crypto) throw new Error('Use -From/-To with -ImportCryptoHft');
+    if (crypto) {
+      const l2Raw = process.env.RTB_CRYPTOHFT_L2_ROOT?.trim(), liquidationsRaw = process.env.RTB_FLOW_LIQUIDATIONS_DIR?.trim();
+      if (!l2Raw || !liquidationsRaw) throw new Error('Set RTB_CRYPTOHFT_L2_ROOT and RTB_FLOW_LIQUIDATIONS_DIR before using -ImportCryptoHft');
+      const l2Root = resolve(repo, l2Raw), liquidationsDir = resolve(repo, liquidationsRaw);
+      if (!existsSync(l2Root)) throw new Error('RTB_CRYPTOHFT_L2_ROOT does not exist');
+      if (!existsSync(liquidationsDir)) throw new Error('RTB_FLOW_LIQUIDATIONS_DIR does not exist');
+      assertSeparateArchive(root, orderRoot);
+      assertSeparateArchive(orderRoot, root);
+      const parseDate = (value: string, label: string): number => {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) throw new Error(`Invalid ${label} date: ${value}`);
+        const ms = Date.parse(`${value}T00:00:00Z`);
+        if (!Number.isFinite(ms) || utcDay(ms) !== value) throw new Error(`Invalid ${label} date: ${value}`);
+        return ms;
+      };
+      const fromMs = fromValue === undefined ? undefined : parseDate(fromValue, '-From');
+      const toMs = toValue === undefined ? undefined : parseDate(toValue, '-To');
+      if (fromMs !== undefined && toMs !== undefined && fromMs > toMs) throw new Error('-From must not be after -To');
+      const now = Date.now();
+      if (fromMs !== undefined && fromMs + DAY_MS > now) throw new Error('Cannot import the active or future UTC day');
+      if (toMs !== undefined && toMs + DAY_MS > now) throw new Error('Cannot import the active or future UTC day');
+      const python = process.env.RTB_CRYPTOHFT_PYTHON?.trim() || 'python';
+      lowerCurrentProcessPriority(python);
+      const depthDays = listDepthDays(l2Root, fromMs, toMs, now);
+      const liquidationDays = listLiquidationDays(liquidationsDir, fromMs, toMs, now);
+      const readers = createCryptoHftReaders({ python, l2Root, liquidationsDir });
+      const writeLog = (line: string): void => { console.log(line); log(line); };
+      const result = await importCryptoHft({ heatmapRoot: root, orderflowRoot: orderRoot, depthDays, liquidationDays, readers, maxDays, log: writeLog });
+      for (const line of [report(result.heatmap, 'Heatmap archive'), report(result.orderflow, 'Order-flow archive')]) { console.log(line); log(line); }
+    } else {
+      const flowPath = process.env.RTB_FLOW_DEPTH_DB?.trim();
+      if (flow && !flowPath) throw new Error('Set RTB_FLOW_DEPTH_DB before using -ImportFlowData');
+      assertSeparateArchive(root, orderRoot);
+      assertSeparateArchive(orderRoot, root);
+      const backup = verifiedBackup(backupName);
+      const edge = terminalStart(backup.created);
+      if (edge > backup.created - RETENTION_MS) {
+        const line = `${utcDay(edge - DAY_MS)}: skipped partial retention edge for new Terminal inputs`;
+        console.log(line);
+        try { log(line); } catch { /* publication reports log failures separately */ }
       }
-    };
-    attempt('Heatmap archive', () => withArchiveLock(root, () => {
-      const previous = readArchiveStatus(root);
-      const minDay = previous && maxDays !== undefined ? Date.parse(previous.last) - (maxDays - 1) * DAY_MS : -Infinity;
-      ingest(openTerminalBackup(backup.path), 'terminal', backup.created, 8, minDay);
-      if (flow && flowPath) ingest(openFlowDepth(resolve(repo, flowPath)), 'flow', Date.now(), 14, minDay);
-      return publishArchive(root, maxDays);
-    }));
-    attempt('Order-flow archive', () => ingestOrderflow(backup, maxDays));
-  } else throw new Error('Usage: archive CLI <archive|status> <repo> [--backup name|--import-flow-data]');
+      const attempt = (label: string, publish: () => PublishedArchive | null): void => {
+        try {
+          const line = report(publish(), label);
+          console.log(line); log(line);
+        } catch (error) {
+          process.exitCode = 1;
+          const line = `${label}: failed: ${error instanceof Error ? error.message : String(error)}`;
+          console.error(line);
+          try { log(line); } catch { /* a failed log must not prevent the other archive from running */ }
+        }
+      };
+      attempt('Heatmap archive', () => withArchiveLock(root, () => {
+        const previous = readArchiveStatus(root);
+        const minDay = previous && maxDays !== undefined ? Date.parse(previous.last) - (maxDays - 1) * DAY_MS : -Infinity;
+        ingest(openTerminalBackup(backup.path), 'terminal', backup.created, 8, minDay);
+        if (flow && flowPath) ingest(openFlowDepth(resolve(repo, flowPath)), 'flow', Date.now(), 14, minDay);
+        return publishArchive(root, maxDays);
+      }));
+      attempt('Order-flow archive', () => ingestOrderflow(backup, maxDays));
+    }
+  } else throw new Error('Usage: archive CLI <archive|status> <repo> [--backup name|--import-flow-data|--import-cryptohft --from YYYY-MM-DD --to YYYY-MM-DD]');
 } catch (error) {
   const text = error instanceof Error ? error.message : String(error);
   if (command === 'archive') { try { log(`failed: ${text}`); } catch { /* retain the original failure */ } }

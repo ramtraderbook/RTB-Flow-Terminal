@@ -9,6 +9,7 @@ From the built RTB checkout on Windows:
 ```powershell
 rtb archive
 rtb archive -ImportFlowData
+rtb archive -ImportCryptoHft [-From <YYYY-MM-DD>] [-To <YYYY-MM-DD>]
 rtb status
 ```
 
@@ -30,7 +31,7 @@ For the December 15, 2026 verification day, the Terminal's 9,447 recorded book-m
 
 Local-server pages discover the archive lazily at the fixed same-origin `/rtb-archive/btc/latest.json` URL. No external depth history URL or query override is tried if the archive is missing. `?history=off` disables it on that page; browser-only mode keeps its separate history configuration. The server serves only the BTC manifest and HLMT tiles behind the existing request guard. Stable URLs revalidate with ETags because an import or retention can change a historical pack. The archive worker uses the existing 48 MiB tile cache, 16 MiB per-file limit and four parallel requests for desktop and mobile.
 
-Own Terminal minutes replace Flow Data minutes at the same book and timestamp. A window cut by a grid change is marked `cut`: it uses one contiguous run on one grid, preferring the run containing the first Terminal minute when both sources occur. It does not interpret Flow's coarse buckets as native Terminal detail or sum the sources on overlap. On the page, the archive fills only missing local windows. A window without observations stays a gap; observed empty depth is not a gap.
+Provider precedence is ranked per book and day: **Terminal own > CryptoHFT raw L2 > RTB Flow Data $100**. Terminal minutes replace the selected imported provider at the same book and timestamp. Where the raw-L2 `cryptohft` input covers a book and UTC day, it replaces the `$100` `flow` input for that book (its gaps stay gaps and are never filled from the $100 copy); books or days without raw L2 still use `flow` where present. Legacy `.flow` files remain immutable in `days/` but contribute no rows for a book/day covered by `cryptohft`. A window cut by a grid change is marked `cut`: it uses one contiguous run on one grid, preferring the run containing the first authoritative Terminal minute when both sources occur. It does not interpret coarse buckets as native Terminal detail or sum the sources on overlap. On the page, the archive fills only missing local windows. A window without observations stays a gap; observed empty depth is not a gap. Manifest coverage and provenance record the winning provider, grid and import flag per interval (for example raw L2 at the native `$20` step instead of the legacy `$100` step), and the archive notice derives its step words from that coverage.
 
 ## Reproduce the one-day benchmark
 
@@ -52,4 +53,14 @@ node --experimental-transform-types scripts/rtb/archive/benchmark-cryptohft.mts 
   --liquidations-dir <liquidations-dir>
 ```
 
-The full 180-day heatmap import and the overlap precedence with the legacy $100 `flow` source are not wired into publication yet; the generated `REPORT.md` records the measurements and proposed plan.
+The batch import tooling is now `rtb archive -ImportCryptoHft` (see below); the generated `REPORT.md` records the one-day measurements and the proposed full-import plan.
+
+## CryptoHFT raw L2 and liquidation batch import
+
+Owner-approved historical import from CryptoHFT via RTB Flow Data (completed partitions only, read-only):
+
+- **Command:** `rtb archive -ImportCryptoHft` imports all available completed UTC days: raw L2 depth (2026-06-17 through 2026-12-13, 180 days) into the heatmap archive and liquidations (2025-06-28 through the last completed day) into the order-flow archive. `-From 2026-12-12 -To 2026-12-13` restricts both datasets to an inclusive completed UTC date range. `rtb.env` supplies the read-only source roots `RTB_CRYPTOHFT_L2_ROOT` (the `depth_l2_raw` directory containing `diff/`, `checkpoint/` and `reports/`) and `RTB_FLOW_LIQUIDATIONS_DIR` (the daily `YYYY-MM-DD.parquet` directory), plus optional `RTB_CRYPTOHFT_PYTHON` (a Python interpreter with `pyarrow`; defaults to `python`). No private paths are committed.
+- **Run it off-hours:** the measured one-day benchmark (2026-09-01) took about 42 s wall and 16 MB of heatmap output; 180 days extrapolate to about **2 hours** wall and **2.7 GB** total heatmap output (0.41 GiB exact daily inputs + 2.28 GiB tiles, about 102.8 GiB read from the read-only raw L2 source). Liquidations extrapolate to about **6 minutes** and **0.02 GB** for 443 days. Peak temporary memory is around 1 GiB per worker process.
+- **One day at a time, resumable:** workers process one completed UTC day sequentially, never the active/current or a future day, and hold both archive writer locks for the whole batch. A concurrent nightly `rtb archive` refuses cleanly with the existing writer-lock error. A free-disk precheck reuses the archive reserve before starting, each import writes one atomic exact daily input and atomically updates its per-archive `cryptohft-import.json` state (`v: 1`, per-day source manifest checksum), logs per-day lines to the daily `rtb log`, and publication happens once at the end (heatmap and order-flow manifests switch atomically). If a run is killed, rerunning `rtb archive -ImportCryptoHft` skips days already imported with the same source manifest and resumes the remaining days, publishing once at the end. Source manifests use the report plus diff/checkpoint shard names and sizes (liquidations use the file SHA-256), so resumed days are not re-read from Parquet.
+- **Priority:** the Node process sets itself to Windows `BelowNormal` priority through the configured Python helper and the Python Parquet reader sets its own process to `BelowNormal` (no-op on non-Windows), keeping the import from starving interactive work.
+- **Not in this step:** RTB Flow Data `aggTrades` → footprint/flow/prints is documented as future work in [orderflow-archive.md](orderflow-archive.md).

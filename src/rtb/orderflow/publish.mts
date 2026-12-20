@@ -29,16 +29,30 @@ function inputsOf(root: string): Input[] {
 }
 export function orderDays(root: string): ReadonlySet<number> { return new Set(inputsOf(root).map(r => r.day)); }
 
-/** An importer feeds the same typed input after composing a UTC day; updating a live-owned day is not implicit. */
-export function writeOrderDay(root: string, input: OrderflowDay): number {
+/** An importer feeds the same typed input after composing a UTC day; updating a live-owned day is not implicit unless `replace` is requested. */
+export function writeOrderDay(root: string, input: OrderflowDay, options: { replace?: boolean } = {}): number {
   if (input.day + DAY_MS > Date.now() || !ORDER_SECTIONS.some(k => input[k].length)) throw new Error('Order-flow archive accepts only observed, completed UTC days');
   const bytes = encodeOrderDay(input), hash = sha(bytes), name = `${utcDay(input.day)}.${hash}.rto.gz`;
   const previous = inputsOf(root).find(r => r.day === input.day);
-  if (previous && previous.hash !== hash) throw new Error('Order-flow day already has different inputs');
+  if (previous && previous.hash !== hash && !options.replace) throw new Error('Order-flow day already has different inputs');
   const days = join(root, DAYS);
   mkdirSync(days, { recursive: true });
-  if (!previous) atomicWrite(join(days, name), bytes);
+  if (!previous || previous.hash !== hash) {
+    atomicWrite(join(days, name), bytes);
+    if (previous && previous.name !== name) unlinkSync(join(days, previous.name));
+  }
   return bytes.length;
+}
+
+/** The exact day input held for a UTC day, verified against its published filename digest, or null when absent. */
+export function readOrderDay(root: string, day: number): OrderflowDay | null {
+  const input = inputsOf(root).find(r => r.day === day);
+  if (!input) return null;
+  const bytes = readFileSync(join(root, DAYS, input.name));
+  if (sha(bytes) !== input.hash) throw new Error(`Order-flow day checksum mismatch: ${input.name}`);
+  const decoded = decodeOrderDay(bytes);
+  if (decoded.day !== day) throw new Error('Order-flow day does not match its filename');
+  return decoded;
 }
 
 function paths(day: number): string[] {

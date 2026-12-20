@@ -10,7 +10,7 @@ import type { HistoryColumn } from '../../shared/history-hour.ts';
 export type OrderSlice = Omit<OrderflowDay, 'footprint'> & { footprint: { inst: string; t: number; step: number; bins: Float64Array<ArrayBuffer> }[] };
 export type OrderProjection = { sections: readonly (keyof Omit<OrderflowDay, 'v' | 'day' | 'provenance'>)[]; ids: readonly string[]; oiFrom?: number };
 export interface OrderJob { kind: 'order'; path: string; sha: string; from: number; to: number; projection: OrderProjection }
-export interface DepthJob { kind: 'depth'; day: number; inputs: { path: string; sha: string }[]; from: number; to: number; ids: readonly string[] }
+export interface DepthJob { kind: 'depth'; day: number; inputs: { path: string; sha: string; kind?: string }[]; from: number; to: number; ids: readonly string[] }
 export interface DepthResult { present: boolean; rows: (HistoryColumn & { input: number })[] }
 export type ArchiveJob = OrderJob | DepthJob;
 
@@ -20,8 +20,10 @@ const held = new Map<string, Buffer>();
 let heldBytes = 0;
 async function depth({ inputs, day, ids, from, to }: DepthJob): Promise<void> {
   const selected = new Set(ids), rows = new Map<string, DepthResult['rows'][number]>();
+  type BookRows = { terminal?: Map<number, DepthResult['rows'][number]>; cryptohft?: Map<number, DepthResult['rows'][number]>; flow?: Map<number, DepthResult['rows'][number]> };
+  const byBook = new Map<string, BookRows>();
   let present = false;
-  for (const [input, { path, sha }] of inputs.entries()) {
+  for (const [input, { path, sha, kind }] of inputs.entries()) {
     try { await lstat(path); present = true; } catch (error) { if (missing(error)) continue; throw error; }
     let raw = held.get(path);
     if (!raw) {
@@ -36,7 +38,28 @@ async function depth({ inputs, day, ids, from, to }: DepthJob): Promise<void> {
       heldBytes -= held.get(oldest)!.length; held.delete(oldest);
     }
     const parsed = parseDepthDay(raw, { ids: selected, from, to });
-    if (parsed.day === day) for (const row of parsed.rows) rows.set(`${row.inst}|${row.column.t}`, { ...row, input });
+    if (parsed.day !== day) continue;
+    const provider = kind === 'flow' ? 'flow' : kind === 'terminal' ? 'terminal' : kind === 'cryptohft' ? 'cryptohft' : null;
+    for (const row of parsed.rows) {
+      let books = byBook.get(row.inst);
+      if (!books) { books = {}; byBook.set(row.inst, books); }
+      if (provider) {
+        let minutes = books[provider];
+        if (!minutes) { minutes = new Map(); books[provider] = minutes; }
+        minutes.set(row.column.t, { ...row, input });
+      } else {
+        rows.set(`${row.inst}|${row.column.t}`, { ...row, input });
+      }
+    }
+  }
+  // Ranked precedence per book and day: Terminal minutes win; raw L2 replaces the $100 flow provider for that book-day.
+  for (const [inst, books] of byBook) {
+    const raw = books.cryptohft, flow = books.flow, terminal = books.terminal;
+    const chosen = raw && raw.size ? raw : flow && flow.size ? flow : null;
+    const chosenRows = chosen ?? new Map<number, DepthResult['rows'][number]>();
+    const merged = new Map<number, DepthResult['rows'][number]>(chosenRows);
+    if (terminal) for (const [t, row] of terminal) merged.set(t, row);
+    for (const [t, row] of merged) rows.set(`${inst}|${t}`, row);
   }
   const data = { present, rows: [...rows.values()] };
   const transfer: ArrayBuffer[] = [];

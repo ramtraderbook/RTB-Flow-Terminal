@@ -66,6 +66,8 @@ if (Get-Command Select-RtbEnv -ErrorAction SilentlyContinue) {
 }
 Assert-Equal ($null -ne $filtered -and $filtered['PORT'] -eq '9001' -and -not $filtered.Contains('PATH') -and -not $filtered.Contains('NODE_OPTIONS')) $true 'env: allowlist rejects PATH and NODE_OPTIONS'
 Assert-Equal ($null -ne $rejected -and $rejected.Count -eq 2) $true 'env: rejected keys are warned'
+$crypto = Select-RtbEnv -Config ([ordered]@{ RTB_CRYPTOHFT_L2_ROOT = 'l2'; RTB_FLOW_LIQUIDATIONS_DIR = 'liq'; RTB_CRYPTOHFT_PYTHON = 'py'; PATH = 'unsafe' }) -WarningAction SilentlyContinue
+Assert-Equal ($crypto['RTB_CRYPTOHFT_L2_ROOT'] -eq 'l2' -and $crypto['RTB_FLOW_LIQUIDATIONS_DIR'] -eq 'liq' -and $crypto['RTB_CRYPTOHFT_PYTHON'] -eq 'py' -and -not $crypto.Contains('PATH')) $true 'env: CryptoHFT keys are allowed'
 
 # --- port resolution --------------------------------------------------------
 Assert-Equal (Resolve-RtbPort -Config ([ordered]@{}) -ProcessPort $null) 8787 'port: default 8787'

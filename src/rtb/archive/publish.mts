@@ -3,15 +3,16 @@ import { closeSync, existsSync, fsyncSync, linkSync, mkdirSync, mkdtempSync, ope
 import { dirname, join, relative } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import type { HistoryColumn } from '../../shared/history-hour.ts';
-import { buildTiles, DAY_MS, preferOwn, type DepthSource } from './build-tiles.mts';
+import { MIN_BIN_USD } from '../../shared/recorder.ts';
+import { buildTiles, DAY_MS, type DepthSource } from './build-tiles.mts';
 import { decodeDay, encodeDay } from './daily-input.mts';
-import { FLOW_PROVENANCE, TERMINAL_PROVENANCE } from './depth-sources.mts';
+import { CRYPTOHFT_PROVENANCE, FLOW_PROVENANCE, TERMINAL_PROVENANCE } from './depth-sources.mts';
 import { ARCHIVE_POINTER, DATE, GENERATION, missing, readArchiveStatus, SNAPSHOTS, type PublishedArchive } from './location.mts';
 
 export { readArchiveStatus as archiveStatus };
-export type DailyKind = 'terminal' | 'flow';
+export type DailyKind = 'terminal' | 'cryptohft' | 'flow';
 const DAYS = 'days';
-const NAME = /^(\d{4}-\d{2}-\d{2})\.(terminal|flow)\.([a-f0-9]{64})\.rtd\.gz$/;
+const NAME = /^(\d{4}-\d{2}-\d{2})\.(terminal|cryptohft|flow)\.([a-f0-9]{64})\.rtd\.gz$/;
 interface Daily { day: number; kind: DailyKind; name: string; hash: string }
 const sha = (bytes: string | Uint8Array): string => createHash('sha256').update(bytes).digest('hex');
 export const utcDay = (t: number): string => new Date(t).toISOString().slice(0, 10);
@@ -29,6 +30,11 @@ function admitSpace(root: string, required: number, available = availableBytes):
     console.error(message);
     throw new Error(message);
   }
+}
+
+export function assertArchiveSpace(root: string, extraBytes = 0, available: (root: string) => number = availableBytes): void {
+  if (!Number.isFinite(extraBytes) || extraBytes < 0) throw new Error('Invalid archive space requirement');
+  admitSpace(root, RESERVE + extraBytes, available);
 }
 
 function filesOf(root: string): Daily[] {
@@ -75,7 +81,8 @@ export function writeDaily(root: string, day: number, kind: DailyKind, rows: rea
   return { name, bytes: bytes.byteLength };
 }
 
-export function withArchiveLock<T>(root: string, work: () => T): T {
+interface HeldLock { guard: DatabaseSync; lock: string }
+function acquireWriterLock(root: string): HeldLock {
   mkdirSync(root, { recursive: true });
   const lock = join(root, '.writer.lock');
   // An OS-backed transaction serializes writers and stale-marker recovery. The OS releases it on kill/reboot.
@@ -98,9 +105,22 @@ export function withArchiveLock<T>(root: string, work: () => T): T {
       console.warn('Recovered stale archive writer lock:', lock);
     }
     const fd = openSync(lock, 'wx');
-    try { writeFileSync(fd, `guarded:${process.pid}:${Date.now()}\n`); return work(); }
-    finally { closeSync(fd); unlinkSync(lock); }
-  } finally { guard.close(); }
+    try { writeFileSync(fd, `guarded:${process.pid}:${Date.now()}\n`); }
+    finally { closeSync(fd); }
+    return { guard, lock };
+  } catch (error) { guard.close(); throw error; }
+}
+function releaseWriterLock({ guard, lock }: HeldLock): void {
+  try { unlinkSync(lock); } finally { guard.close(); }
+}
+export function withArchiveLock<T>(root: string, work: () => T): T {
+  const held = acquireWriterLock(root);
+  try { return work(); } finally { releaseWriterLock(held); }
+}
+/** Async form for a batch importer: the writer lock stays held across awaits and refuses overlapping nightly writers. */
+export async function withArchiveLockAsync<T>(root: string, work: () => Promise<T>): Promise<T> {
+  const held = acquireWriterLock(root);
+  try { return await work(); } finally { releaseWriterLock(held); }
 }
 
 function readInput(root: string, input: Daily): HistoryColumn[] {
@@ -111,35 +131,77 @@ function readInput(root: string, input: Daily): HistoryColumn[] {
   return rows;
 }
 
-function sourceFor(root: string, inputs: readonly Daily[], kind: DailyKind): DepthSource {
-  const days = new Map(inputs.filter(file => file.kind === kind).map(file => [file.day, file]));
-  // The builder visits one aligned 4096-minute block at a time; it intersects at most four UTC days.
-  const held = new Map<number, Map<string, HistoryColumn[]>>();
-  return {
-    provenance: [kind === 'terminal' ? TERMINAL_PROVENANCE : FLOW_PROVENANCE], ...(kind === 'flow' ? { minBinUsd: 0, imported: true } : {}),
-    read(book, from, to) {
-      const rows: HistoryColumn[] = [];
-      for (let day = Math.floor(from / DAY_MS) * DAY_MS; day < to; day += DAY_MS) {
-        const input = days.get(day);
-        if (!input) continue;
-        let byBook = held.get(day);
-        if (!byBook) {
-          byBook = new Map();
-          for (const row of readInput(root, input)) {
-            let list = byBook.get(row.inst);
-            if (!list) { list = []; byBook.set(row.inst, list); }
-            list.push(row);
-          }
-        } else held.delete(day);
-        held.set(day, byBook);
-        if (held.size > 4) held.delete(held.keys().next().value!);
-        for (const row of byBook.get(book) ?? []) if (row.column.t >= from && row.column.t < to) rows.push(row);
+const PROVIDER_ORDER: readonly DailyKind[] = ['terminal', 'cryptohft', 'flow'];
+const PROVIDER_ORIGIN: Record<DailyKind, { provenance: readonly string[]; imported: boolean }> = {
+  terminal: { provenance: [TERMINAL_PROVENANCE], imported: false },
+  cryptohft: { provenance: [CRYPTOHFT_PROVENANCE], imported: true },
+  flow: { provenance: [FLOW_PROVENANCE], imported: true },
+};
+const PROVIDER_LABEL: Record<DailyKind, string> = { terminal: TERMINAL_PROVENANCE, cryptohft: CRYPTOHFT_PROVENANCE, flow: FLOW_PROVENANCE };
+
+type LoadedBooks = Map<DailyKind, Map<string, HistoryColumn[]>>;
+/** Ranked provider source: per book and day raw L2 replaces the $100 flow import (its gaps stay gaps); Terminal minutes always win. */
+function archiveSource(root: string, inputs: readonly Daily[]): DepthSource {
+  const byDay = new Map<number, Map<DailyKind, Daily>>();
+  for (const input of inputs) {
+    let day = byDay.get(input.day);
+    if (!day) { day = new Map(); byDay.set(input.day, day); }
+    day.set(input.kind, input);
+  }
+  const kinds = new Set(inputs.map(input => input.kind));
+  // The builder visits one aligned block at a time; hold at most four decoded UTC days.
+  const held = new Map<number, LoadedBooks>(), token = new WeakMap<object, DailyKind>();
+  function load(day: number): LoadedBooks | undefined {
+    const prior = held.get(day);
+    if (prior) { held.delete(day); held.set(day, prior); return prior; }
+    const files = byDay.get(day);
+    if (!files) return undefined;
+    const loaded: LoadedBooks = new Map();
+    for (const [kind, input] of files) {
+      if (!PROVIDER_ORDER.includes(kind)) continue;
+      const books = new Map<string, HistoryColumn[]>();
+      for (const row of readInput(root, input)) {
+        token.set(row, kind);
+        let list = books.get(row.inst);
+        if (!list) { list = []; books.set(row.inst, list); }
+        list.push(row);
       }
-      return rows;
+      loaded.set(kind, books);
+    }
+    held.set(day, loaded);
+    if (held.size > 4) held.delete(held.keys().next().value!);
+    return loaded;
+  }
+  return {
+    provenance: PROVIDER_ORDER.filter(kind => kinds.has(kind)).map(kind => PROVIDER_LABEL[kind]),
+    minBinUsdOf(rows, start, end) {
+      for (let k = start; k < end; k++) if (token.get(rows[k]!) !== 'flow') return MIN_BIN_USD;
+      return 0;
+    },
+    origin(row) {
+      const kind = token.get(row);
+      if (!kind) throw new Error('Archive source row has no provider');
+      return PROVIDER_ORIGIN[kind];
+    },
+    read(book, from, to) {
+      const out: HistoryColumn[] = [];
+      for (let day = Math.floor(from / DAY_MS) * DAY_MS; day < to; day += DAY_MS) {
+        const loaded = load(day);
+        if (!loaded) continue;
+        const terminal = loaded.get('terminal')?.get(book) ?? [];
+        const raw = loaded.get('cryptohft')?.get(book);
+        const flow = loaded.get('flow')?.get(book);
+        // Raw L2 replaces the $100 flow provider for this book and UTC day, even where raw L2 has a gap.
+        const chosen = raw && raw.length ? raw : flow && flow.length ? flow : [];
+        const selected = new Map<number, HistoryColumn>();
+        for (const row of chosen) if (row.column.t >= from && row.column.t < to) selected.set(row.column.t, row);
+        for (const row of terminal) if (row.column.t >= from && row.column.t < to) selected.set(row.column.t, row);
+        for (const row of selected.values()) out.push(row);
+      }
+      return out;
     },
   };
 }
-
 const SNAPSHOT_RENAME_RETRIES = 9;
 const SNAPSHOT_RENAME_BLOCKED = new Set(['EPERM', 'EACCES', 'EBUSY']);
 
@@ -178,10 +240,8 @@ export function publishArchive(root: string, maxDays?: number, available = avail
   const seen = new Set(previous?.inputs), kept = new Set(names);
   const changed = new Set(inputs.filter(file => !seen.has(file.name)).map(file => file.day));
   for (const name of seen) if (!kept.has(name)) changed.add(Date.parse(name.slice(0, 10)));
-  const haveTerminal = inputs.some(f => f.kind === 'terminal'), haveFlow = inputs.some(f => f.kind === 'flow');
   // V2 has identical tile bytes; V3 adds only manifest coverage.
-  const reuse = !!previous && (previous.generation === generationOf(previous.inputs) || previous.generation === generationOf(previous.inputs, 2)) && haveTerminal === previous.inputs.some(name => name.includes('.terminal.')) &&
-    haveFlow === previous.inputs.some(name => name.includes('.flow.'));
+  const reuse = !!previous && (previous.generation === generationOf(previous.inputs) || previous.generation === generationOf(previous.inputs, 2));
   const priorLast = previous?.inputs.at(-1), boundary = priorLast ? Date.parse(priorLast.slice(0, 10)) : last;
   const inputBytes = (file: Daily) => statSync(join(root, DAYS, file.name)).size;
   const metadataOnly = reuse && !changed.size;
@@ -192,9 +252,8 @@ export function publishArchive(root: string, maxDays?: number, available = avail
   try {
     const books = new Set(previous?.books);
     for (const file of inputs) if (!seen.has(file.name)) for (const row of readInput(root, file)) books.add(row.inst);
-    const terminal = sourceFor(root, inputs, 'terminal'), flow = sourceFor(root, inputs, 'flow');
     const built = buildTiles({ outDir: staging, from: inputs[0]!.day, to: last + DAY_MS, books: [...books],
-      columns: haveTerminal ? haveFlow ? preferOwn(terminal, flow) : terminal : flow,
+      columns: archiveSource(root, inputs),
       admit: bytes => admitSpace(root, RESERVE + bytes, available),
       reuseHead: metadataOnly,
       reuse: reuse ? (path, from, to) => {

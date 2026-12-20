@@ -65,7 +65,7 @@ function Invoke-RtbBackup {
     return 0
 }
 function Invoke-RtbHeatmapArchive {
-    param([string]$BackupName, [string]$ArchiveNode, [switch]$Configured, [switch]$Flow)
+    param([string]$BackupName, [string]$ArchiveNode, [switch]$Configured, [switch]$Flow, [switch]$CryptoHft, [string]$RangeFrom, [string]$RangeTo)
     if (-not $Configured) { Apply-RtbConfigToProcess -Config (Get-RtbConfigOrExit) }
     $entry = Join-Path $script:RtbRepoRoot 'build/tools/scripts/rtb/archive/cli.mjs'
     if (-not (Test-Path -LiteralPath $entry -PathType Leaf)) { Write-RtbInfo 'Heatmap archive command not built. Run npm run build:tools.' 'Red'; return 1 }
@@ -73,6 +73,11 @@ function Invoke-RtbHeatmapArchive {
     $args = @('archive', $script:RtbRepoRoot)
     if ($BackupName) { $args += @('--backup', $BackupName) }
     if ($Flow) { $args += '--import-flow-data' }
+    if ($CryptoHft) {
+        $args += '--import-cryptohft'
+        if ($RangeFrom) { $args += @('--from', $RangeFrom) }
+        if ($RangeTo) { $args += @('--to', $RangeTo) }
+    }
     & $ArchiveNode $entry @args | ForEach-Object { Write-Host $_ }
     return [int]$LASTEXITCODE
 }

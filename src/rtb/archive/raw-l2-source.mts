@@ -6,8 +6,10 @@ import { COLUMN_MS, DepthRecorder, MIN_BIN_USD, SAMPLE_MS, STALE_MS, type Column
 import { emptyOrderDay, type OrderflowDay } from '../orderflow/day.mts';
 import { DAY_MS } from './build-tiles.mts';
 
+import { CRYPTOHFT_PROVENANCE } from './depth-sources.mts';
+
 export const RAW_L2_BOOK = 'binance:BTCUSDT';
-export const RAW_L2_PROVENANCE = 'CryptoHFT via RTB Flow Data (raw L2)';
+export const RAW_L2_PROVENANCE = CRYPTOHFT_PROVENANCE;
 export const RAW_L2_LIQUIDATIONS_PROVENANCE = 'CryptoHFT via RTB Flow Data (liquidations)';
 
 export interface LevelArrays {

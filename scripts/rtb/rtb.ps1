@@ -10,6 +10,7 @@ param(
     [switch]$Managed,
     [switch]$Force,
     [switch]$ImportFlowData,
+    [switch]$ImportCryptoHft,
     [string]$From,
     [string]$To,
     [string[]]$Instrument,
@@ -102,8 +103,13 @@ Commands:
   rtb backup               Create a verified online daily backup now.
   rtb backups              List daily backups.
   rtb restore <name|latest> [-Yes]  Stop, preserve current files and restore a backup.
-  rtb archive [-ImportFlowData]  Publish heatmap and order-flow UTC days from the newest verified backup;
-                           optionally import Flow Data depth using RTB_FLOW_DEPTH_DB (read-only).
+  rtb archive [-ImportFlowData | -ImportCryptoHft [-From YYYY-MM-DD] [-To YYYY-MM-DD]]
+                           Publish heatmap and order-flow UTC days from the newest verified backup;
+                           -ImportFlowData imports Flow Data depth using RTB_FLOW_DEPTH_DB (read-only).
+                           -ImportCryptoHft imports CryptoHFT raw L2 (RTB_CRYPTOHFT_L2_ROOT) and
+                           liquidations (RTB_FLOW_LIQUIDATIONS_DIR) read-only, completed UTC days
+                           only, resumable, at below-normal priority (about 2 h and 2.7 GB for
+                           180 days; run off-hours).
   rtb export <dataset> -From <UTC> -To <UTC> [-Instrument id[,id]] [-Gzip]
                            Export from the local recorder and archives. Depth also takes -PriceFrom, -PriceTo and -PriceStep.
   rtb exports [-Prune <days> | -Remove <name>]  List or remove completed CSV exports.
@@ -1143,7 +1149,7 @@ switch ($cmd) {
     'export' { exit (Invoke-RtbCsv -Action export -Dataset $PSBoundParameters['Dataset']) }
     'exports' { exit (Invoke-RtbCsv -Action list) }
     'backup' { exit (Invoke-RtbBackup) }
-    'archive' { exit (Invoke-RtbHeatmapArchive -Flow:$ImportFlowData) }
+    'archive' { exit (Invoke-RtbHeatmapArchive -Flow:$ImportFlowData -CryptoHft:$ImportCryptoHft -RangeFrom $From -RangeTo $To) }
     'backups' { exit (Show-RtbBackups) }
     'restore' { exit (Restore-RtbBackup -Name $BackupName -Confirmed:$Yes -WithoutServer:$NoServer) }
     'install-backup' { exit (Install-RtbBackupTask -DryRun:$WhatIf) }

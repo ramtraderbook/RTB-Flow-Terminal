@@ -10,6 +10,7 @@ export const FLOW_STEP = 100;
 export const FLOW_SAMPLE_SECONDS = 30;
 export const TERMINAL_PROVENANCE = 'Terminal nightly backup (native grid)';
 export const FLOW_PROVENANCE = `RTB Flow Data (Binance BTCUSDT perpetual, USD ${FLOW_STEP} grid, ${FLOW_SAMPLE_SECONDS}s snapshots)`;
+export const CRYPTOHFT_PROVENANCE = 'CryptoHFT via RTB Flow Data (raw L2)';
 
 interface FlowRow { id: number; timestamp: number; priceLevel: number | null; bidQty: number | null; askQty: number | null }
 

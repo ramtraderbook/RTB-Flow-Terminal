@@ -33,9 +33,10 @@ export interface OiArchiveRow {
   [column: string]: string | number | null;
 }
 
+export const TERMINAL_ORDERFLOW_PROVENANCE = 'Terminal verified nightly backup';
 export const ORDER_SECTIONS = ['footprint', 'flow', 'prints', 'liquidations', 'absorption', 'absorptionMinutes', 'coverage', 'oi'] as const;
 
-export function emptyOrderDay(day: number, provenance = 'Terminal verified nightly backup'): OrderflowDay {
+export function emptyOrderDay(day: number, provenance = TERMINAL_ORDERFLOW_PROVENANCE): OrderflowDay {
   return { v: 1, day, provenance, footprint: [], flow: [], prints: [], liquidations: [], absorption: [], absorptionMinutes: [], coverage: [], oi: [] };
 }
 

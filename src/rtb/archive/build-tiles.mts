@@ -21,6 +21,8 @@ export interface DepthSource {
   minBinUsd?: number;
   /** Floor for fallback-only windows when this source combines own and fallback minutes. */
   fallbackMinBinUsd?: number;
+  /** Per-window bin floor when ranked providers need different floors (overrides minBinUsd/fallbackMinBinUsd). */
+  minBinUsdOf?: (rows: readonly Minute[], start: number, end: number) => number;
   /** Read recorded UTC minutes of one book in [from, to), never creating rows for gaps. */
   read(book: string, from: number, to: number): readonly Minute[];
 }
@@ -166,8 +168,8 @@ export function buildTiles({ columns, books, from, to, outDir, sample, reuse, re
           const p = packStartOf(t, level, PACK_SPAN), file = files.get(p)!;
           if (reused.has(file)) { at = end; continue; }
           const { lo: i, hi: j, step } = gridRun(rows, at, end);
-          let floor = columns.minBinUsd ?? MIN_BIN_USD;
-          if (columns.fallbackMinBinUsd !== undefined) {
+          let floor = columns.minBinUsdOf ? columns.minBinUsdOf(rows, i, j) : columns.minBinUsd ?? MIN_BIN_USD;
+          if (!columns.minBinUsdOf && columns.fallbackMinBinUsd !== undefined) {
             let hasOwn = false;
             for (let k = i; k < j && !hasOwn; k++) hasOwn = rows[k]!.own === true;
             if (!hasOwn) floor = columns.fallbackMinBinUsd;

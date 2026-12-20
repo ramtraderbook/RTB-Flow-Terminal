@@ -1,5 +1,6 @@
 import { join } from 'node:path';
 import { readArchiveStatus } from '../archive/location.mts';
+import { TERMINAL_ORDERFLOW_PROVENANCE } from '../orderflow/day.mts';
 import { ORDER_INPUT } from '../orderflow/publish.mts';
 import type { OrderSlice } from './archive-worker.mts';
 import { readArchiveJob, type OrderProjection } from './archive-worker-client.mts';
@@ -29,7 +30,7 @@ export function orderflowReader(root: string): OrderArchive {
         if (f.day >= to || f.day + DAY <= from) continue;
         const data = await readArchiveJob({ kind: 'order', path: join(root, 'days', f.name), sha: f.sha, from, to, projection });
         if (data?.day !== f.day) continue;
-        const source = data.provenance === 'Terminal verified nightly backup' ? TERMINAL : importedSource(data.provenance);
+        const source = data.provenance === TERMINAL_ORDERFLOW_PROVENANCE ? TERMINAL : importedSource(data.provenance);
         yield { source, data };
       }
     },
