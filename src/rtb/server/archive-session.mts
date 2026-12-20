@@ -1,7 +1,8 @@
 import { peakOf } from '../../shared/absorption.ts';
 import type { Liquidation } from '../../shared/liquidations.ts';
 import type { Print } from '../../shared/prints.ts';
-import { DAY, type OrderArchive } from './archive-reader.mts';
+import { DAY, sectionSourceLabel, type OrderArchive } from './archive-reader.mts';
+import type { OrderflowSection } from '../orderflow/day.mts';
 import { addPrice, addMinute, emptyPath, minuteTotals, venueOf, type Marks } from './archive-flow.mts';
 import { addSource, MinuteMarks, sourcePart, type SourcePart } from './archive-sources.mts';
 import type { RtbWindow } from './mcp-inputs.mts';
@@ -30,7 +31,8 @@ export async function archiveSession(reader: OrderArchive | undefined, ids: stri
     liquidations: new MinuteMarks(win.from, win.to), absorption: new MinuteMarks(win.from, win.to) };
   const sources: SourcePart[] = [], floors: Record<string, number> = Object.create(null);
   const stop = Math.min(win.to, liveFrom);
-  if (reader && stop > win.from) for await (const { source, data } of reader.days(win.from, stop, { sections: ['flow', 'prints', 'liquidations', 'absorption', 'absorptionMinutes', 'coverage', 'oi'], ids })) {
+  const metricSection: Record<keyof typeof presence, OrderflowSection> = { flow: 'flow', price: 'flow', prints: 'prints', liquidations: 'liquidations', absorption: 'absorption' };
+  if (reader && stop > win.from) for await (const { data } of reader.days(win.from, stop, { sections: ['flow', 'prints', 'liquidations', 'absorption', 'absorptionMinutes', 'coverage', 'oi'], ids })) {
     const from = Math.max(win.from, data.day), to = Math.min(stop, data.day + DAY);
     const day = new Map<keyof typeof presence, MinuteMarks>();
     const inside = (id: string, t: number): boolean => selected.has(id) && t >= from && t < to;
@@ -86,10 +88,10 @@ export async function archiveSession(reader: OrderArchive | undefined, ids: stri
       }
       held.span.bars++; held.span.lastBase = r.close_base; held.span.lastQuote = r.close_quote;
       let selectedDay = held.days.get(data.day);
-      if (!selectedDay) { selectedDay = { source, from, to, marks: new MinuteMarks(from, to) }; held.days.set(data.day, selectedDay); }
+      if (!selectedDay) { selectedDay = { source: sectionSourceLabel(data, 'oi'), from, to, marks: new MinuteMarks(from, to) }; held.days.set(data.day, selectedDay); }
       for (let t = Math.ceil(r.bucket_start / M) * M; t + M <= r.bucket_end; t += M) selectedDay.marks.mark(id, t);
     }
-    for (const [metric, marks] of day) addSource(sources, sourcePart(source, metric, ids, from, to, marks.has,
+    for (const [metric, marks] of day) addSource(sources, sourcePart(sectionSourceLabel(data, metricSection[metric]), metric, ids, from, to, marks.has,
       { minutes: 1, storedAs: 'exact daily input' }));
   }
   for (const [id, { span, days }] of oi) for (const { source, from, to, marks } of days.values()) {

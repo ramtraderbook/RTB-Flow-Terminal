@@ -68,6 +68,29 @@ test('raw L2 walker averages all twelve 5-second samples in a clean minute', () 
   near(c.ask[at(3930)]!, 2 * 78600);
 });
 
+test('raw L2 walker treats pu=-1 after a known previous id as unobserved until the next checkpoint', () => {
+  const w = new RawL2Reconstructor({ day: T });
+  w.pushCheckpoint({ t: T, lastU: 100, bids: levels([[78560, 1]]), asks: levels([[78600, 2]]) });
+  w.pushDiff({ t: T + 10_000, U: 101, u: 101, pu: 100, bids: levels([[78560, 2]]), asks: levels([]) });
+  w.pushDiff({ t: T + 12_000, U: 102, u: 102, pu: -1, bids: levels([[78560, 5]]), asks: levels([]) });
+  w.pushCheckpoint({ t: T + 40_000, lastU: 200, bids: levels([[78540, 3]]), asks: levels([[78620, 4]]) });
+  const c = w.finish().find(row => row.column.t === T)!.column;
+  assert.equal(c.n, 7);
+  assert.equal(w.stats.skippedSequence, 5);
+  assert.deepEqual(w.stats.sequenceGapSpans, [{ from: T + 12_000, to: T + 40_000 }]);
+});
+
+test('raw L2 walker rejects a U/u range gap even when pu matches the previous id', () => {
+  const w = new RawL2Reconstructor({ day: T });
+  w.pushCheckpoint({ t: T, lastU: 100, bids: levels([[78560, 1]]), asks: levels([[78600, 2]]) });
+  w.pushDiff({ t: T + 10_000, U: 101, u: 101, pu: 100, bids: levels([[78560, 2]]), asks: levels([]) });
+  w.pushDiff({ t: T + 12_000, U: 103, u: 105, pu: 101, bids: levels([[78560, 5]]), asks: levels([]) });
+  w.pushCheckpoint({ t: T + 40_000, lastU: 200, bids: levels([[78540, 3]]), asks: levels([[78620, 4]]) });
+  const c = w.finish().find(row => row.column.t === T)!.column;
+  assert.equal(c.n, 7);
+  assert.equal(w.stats.skippedSequence, 5);
+});
+
 test('raw liquidation rows map forced SELL to longs, BUY to shorts and keep Terminal floor and contract', () => {
   const rows = [
     { t: T + 20, price: 50_000, quantity: 0.003, side: 'SELL' },

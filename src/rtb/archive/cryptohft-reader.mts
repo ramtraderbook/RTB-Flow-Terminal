@@ -9,6 +9,8 @@ import type { CryptoHftReaders, DepthDayData, SourceManifest } from './cryptohft
 import { utcDay } from './publish.mts';
 import { RawL2Reconstructor, buildLiquidationDay, type DeclaredGap, type RawLiquidationRow } from './raw-l2-source.mts';
 
+export const PARQUET_TIMEOUT_MS = 30 * 60_000;
+export const PARQUET_IDLE_MS = 5 * 60_000;
 const DATE_NAME = /^\d{4}-\d{2}-\d{2}$/;
 const PARQUET_DATE = /^(\d{4}-\d{2}-\d{2})\.parquet$/;
 const sha = (bytes: string | Buffer | Uint8Array): string => createHash('sha256').update(bytes).digest('hex');
@@ -172,7 +174,9 @@ function floatsAt(bytes: Buffer, offset: number, count: number): Float64Array {
 }
 const int64 = (bytes: Buffer, offset: number): number => Number(bytes.readBigInt64LE(offset));
 
-async function streamDepthDay(python: string, day: string, l2Root: string, walker: RawL2Reconstructor): Promise<void> {
+export async function streamDepthDay(python: string, day: string, l2Root: string, walker: RawL2Reconstructor,
+  limits: { timeoutMs?: number; idleMs?: number } = {}): Promise<void> {
+  const timeoutMs = limits.timeoutMs ?? PARQUET_TIMEOUT_MS, idleMs = limits.idleMs ?? PARQUET_IDLE_MS;
   const child = spawn(python, ['-I', '-', 'depth', day, l2Root], { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
   let stderr = '';
   child.stderr.on('data', (chunk: Buffer) => { stderr += chunk.toString('utf8'); if (stderr.length > 8192) stderr = stderr.slice(-8192); });
@@ -184,9 +188,20 @@ async function streamDepthDay(python: string, day: string, l2Root: string, walke
   const queue = new ByteQueue();
   let ended = false, failure: Error | null = null;
   let wake: { resolve: () => void; reject: (error: Error) => void } | null = null;
+  let deadlineTimer: ReturnType<typeof setTimeout> | undefined, idleTimer: ReturnType<typeof setTimeout> | undefined;
   const notify = (): void => { if (wake) { const current = wake; wake = null; current.resolve(); } };
-  child.stdout.on('data', (chunk: Buffer) => { queue.push(chunk); notify(); });
-  child.stdout.on('end', () => { ended = true; notify(); });
+  const clearTimers = (): void => { if (deadlineTimer) clearTimeout(deadlineTimer); if (idleTimer) clearTimeout(idleTimer); deadlineTimer = idleTimer = undefined; };
+  const fail = (error: Error): void => { if (!failure) failure = error; child.kill(); notify(); };
+  const armIdle = (): void => {
+    if (idleTimer) clearTimeout(idleTimer);
+    idleTimer = setTimeout(() => fail(new Error(`Raw L2 Python reader produced no output for ${idleMs} ms for ${day}`)), idleMs);
+    (idleTimer as { unref?: () => void }).unref?.();
+  };
+  deadlineTimer = setTimeout(() => fail(new Error(`Raw L2 Python reader timed out after ${timeoutMs} ms for ${day}`)), timeoutMs);
+  (deadlineTimer as { unref?: () => void }).unref?.();
+  armIdle();
+  child.stdout.on('data', (chunk: Buffer) => { if (!failure) armIdle(); queue.push(chunk); notify(); });
+  child.stdout.on('end', () => { ended = true; if (idleTimer) { clearTimeout(idleTimer); idleTimer = undefined; } notify(); });
   child.stdout.on('error', (error: Error) => { failure = error; if (wake) { const current = wake; wake = null; current.reject(error); } });
   const waitMore = async (): Promise<void> => {
     if (failure) throw failure;
@@ -196,9 +211,11 @@ async function streamDepthDay(python: string, day: string, l2Root: string, walke
   };
   const readExact = async (n: number): Promise<Buffer> => {
     while (queue.length < n) {
+      if (failure) throw failure;
       if (ended && queue.length < n) throw new Error('Raw L2 Python stream ended early');
       await waitMore();
     }
+    if (failure) throw failure;
     const bytes = queue.take(n);
     if (!bytes) throw new Error('Raw L2 stream read failed');
     return bytes;
@@ -208,6 +225,7 @@ async function streamDepthDay(python: string, day: string, l2Root: string, walke
     if (!magic.equals(Buffer.from([0x52, 0x4c, 0x32, 0x42, 0x01]))) throw new Error('Unexpected raw L2 stream header');
     let done = false;
     while (!done) {
+      if (failure) throw failure;
       const kind = (await readExact(1))[0]!;
       if (kind === 0x53) {
         const length = (await readExact(4)).readUInt32LE(0);
@@ -242,18 +260,19 @@ async function streamDepthDay(python: string, day: string, l2Root: string, walke
       }
       throw new Error(`Unexpected raw L2 stream record type ${kind}`);
     }
+    if (failure) throw failure;
     const exit = await closed;
+    if (failure) throw failure;
     if (exit.code !== 0) throw new Error(`Raw L2 Python reader exited ${String(exit.code)}: ${stderr}`);
   } catch (error) {
     child.kill();
     try { await closed; } catch { /* retain the original failure */ }
     throw error;
-  }
+  } finally { clearTimers(); }
 }
-
 function readDeclaredGaps(l2Root: string, day: string, dayMs: number): DeclaredGap[] {
   const path = join(l2Root, 'reports', day, '_done.json');
-  if (!existsSync(path)) return [];
+  if (!existsSync(path)) throw new Error(`Missing depth conversion completion report for UTC day ${day}`);
   const report = recordOf(JSON.parse(readFileSync(path, 'utf8')) as unknown);
   if (report.day !== day) throw new Error('Depth conversion report is for another day');
   if (!Array.isArray(report.gaps)) throw new Error('Invalid depth conversion report gaps');
@@ -297,12 +316,17 @@ export function depthSourceManifest(l2Root: string, dayMs: number): SourceManife
   const diff = parquetFiles(join(l2Root, 'diff', date)), checkpoint = parquetFiles(join(l2Root, 'checkpoint', date));
   if (!diff.length || !checkpoint.length) throw new Error(`Missing CryptoHFT raw L2 shards for UTC day ${date}`);
   const reportPath = join(l2Root, 'reports', date, '_done.json');
-  let report: string | null = null, reportBytes = 0;
-  if (existsSync(reportPath)) { const bytes = readFileSync(reportPath); report = sha(bytes); reportBytes = bytes.length; }
+  const shardBytes = diff.reduce((sum, file) => sum + file.size, 0) + checkpoint.reduce((sum, file) => sum + file.size, 0);
+  if (!existsSync(reportPath)) {
+    return {
+      checksum: sha(JSON.stringify({ v: 1, day: date, diff, checkpoint, report: null })), bytes: shardBytes,
+      files: diff.length + checkpoint.length, ready: false, reason: 'depth conversion completion report missing',
+    };
+  }
+  const reportBytesRaw = readFileSync(reportPath), report = sha(reportBytesRaw);
   const checksum = sha(JSON.stringify({ v: 1, day: date, diff, checkpoint, report }));
   return {
-    checksum, bytes: diff.reduce((sum, file) => sum + file.size, 0) + checkpoint.reduce((sum, file) => sum + file.size, 0) + reportBytes,
-    files: diff.length + checkpoint.length + (report ? 1 : 0),
+    checksum, bytes: shardBytes + reportBytesRaw.length, files: diff.length + checkpoint.length + 1, ready: true,
   };
 }
 export function liquidationSourceManifest(liquidationsDir: string, dayMs: number): SourceManifest {
@@ -345,50 +369,69 @@ export function listLiquidationDays(liquidationsDir: string, fromMs: number | un
   return days.sort((a, b) => a - b);
 }
 
-export function createCryptoHftReaders({ python, l2Root, liquidationsDir }: { python: string; l2Root: string; liquidationsDir: string }): CryptoHftReaders {
-  const root = resolve(l2Root), liquidations = resolve(liquidationsDir);
+export function createCryptoHftReaders({ python, l2Root, liquidationsDir, timeoutMs, idleMs }: {
+  python: string; l2Root: string; liquidationsDir: string; timeoutMs?: number; idleMs?: number;
+}): CryptoHftReaders {
+  const root = resolve(l2Root), liquidations = resolve(liquidationsDir), limits = { timeoutMs, idleMs };
   return {
     depthManifest: day => depthSourceManifest(root, day),
     async readDepth(day): Promise<DepthDayData> {
       const date = utcDay(day);
       const gaps = readDeclaredGaps(root, date, day);
       const walker = new RawL2Reconstructor({ day, declaredGaps: gaps });
-      await streamDepthDay(python, date, root, walker);
+      await streamDepthDay(python, date, root, walker, limits);
       return { columns: walker.finish() };
     },
     liquidationManifest: day => liquidationSourceManifest(liquidations, day),
     async readLiquidations(day) {
       const path = join(liquidations, `${utcDay(day)}.parquet`);
       if (!existsSync(path)) throw new Error(`Missing CryptoHFT liquidation source for UTC day ${utcDay(day)}`);
-      const result = await runLiquidationsPython(python, path);
+      const result = await runLiquidationsPython(python, path, limits);
       return buildLiquidationDay(day, result).liquidations;
     },
   };
 }
 
-async function runLiquidationsPython(python: string, path: string): Promise<RawLiquidationRow[]> {
+async function runLiquidationsPython(python: string, path: string, limits: { timeoutMs?: number; idleMs?: number } = {}): Promise<RawLiquidationRow[]> {
+  const timeoutMs = limits.timeoutMs ?? PARQUET_TIMEOUT_MS, idleMs = limits.idleMs ?? PARQUET_IDLE_MS;
   const child = spawn(python, ['-I', '-', 'liquidations', path], { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
-  let stdout = '', stderr = '';
-  child.stdout.on('data', (chunk: Buffer) => { stdout += chunk.toString('utf8'); });
+  let stdout = '', stderr = '', failure: Error | null = null;
+  let deadlineTimer: ReturnType<typeof setTimeout> | undefined, idleTimer: ReturnType<typeof setTimeout> | undefined;
+  const clearTimers = (): void => { if (deadlineTimer) clearTimeout(deadlineTimer); if (idleTimer) clearTimeout(idleTimer); deadlineTimer = idleTimer = undefined; };
+  const fail = (error: Error): void => { if (!failure) failure = error; child.kill(); };
+  const armIdle = (): void => {
+    if (idleTimer) clearTimeout(idleTimer);
+    idleTimer = setTimeout(() => fail(new Error(`Liquidation Python reader produced no output for ${idleMs} ms`)), idleMs);
+    (idleTimer as { unref?: () => void }).unref?.();
+  };
+  deadlineTimer = setTimeout(() => fail(new Error(`Liquidation Python reader timed out after ${timeoutMs} ms`)), timeoutMs);
+  (deadlineTimer as { unref?: () => void }).unref?.();
+  armIdle();
+  child.stdout.on('data', (chunk: Buffer) => { if (!failure) armIdle(); stdout += chunk.toString('utf8'); });
   child.stderr.on('data', (chunk: Buffer) => { stderr += chunk.toString('utf8'); if (stderr.length > 8192) stderr = stderr.slice(-8192); });
   const closed = new Promise<{ code: number | null }>((resolve, reject) => {
-    child.once('error', reject);
-    child.once('close', code => resolve({ code }));
+    child.once('error', reject); child.once('close', code => resolve({ code }));
   });
   child.stdin.end(PY_SCRIPT);
-  const exit = await closed;
-  if (exit.code !== 0) throw new Error(`Liquidation Python reader exited ${String(exit.code)}: ${stderr}`);
-  const root = recordOf(JSON.parse(stdout) as unknown);
-  if (!Array.isArray(root.rows)) throw new Error('Invalid liquidation Python rows');
-  return root.rows.map(entry => {
-    if (!Array.isArray(entry) || entry.length < 4) throw new Error('Invalid liquidation Python row');
-    const [t, price, quantity, side] = entry as unknown[];
-    if (typeof t !== 'number' || !Number.isSafeInteger(t) || typeof price !== 'number' || !Number.isFinite(price) ||
-      typeof quantity !== 'number' || !Number.isFinite(quantity) || typeof side !== 'string') throw new Error('Invalid liquidation Python row');
-    return { t, price, quantity, side };
-  });
+  try {
+    const exit = await closed;
+    if (failure) throw failure;
+    if (exit.code !== 0) throw new Error(`Liquidation Python reader exited ${String(exit.code)}: ${stderr}`);
+    const root = recordOf(JSON.parse(stdout) as unknown);
+    if (!Array.isArray(root.rows)) throw new Error('Invalid liquidation Python rows');
+    return root.rows.map(entry => {
+      if (!Array.isArray(entry) || entry.length < 4) throw new Error('Invalid liquidation Python row');
+      const [t, price, quantity, side] = entry as unknown[];
+      if (typeof t !== 'number' || !Number.isSafeInteger(t) || typeof price !== 'number' || !Number.isFinite(price) ||
+        typeof quantity !== 'number' || !Number.isFinite(quantity) || typeof side !== 'string') throw new Error('Invalid liquidation Python row');
+      return { t, price, quantity, side };
+    });
+  } catch (error) {
+    child.kill();
+    try { await closed; } catch { /* retain the original failure */ }
+    throw error;
+  } finally { clearTimers(); }
 }
-
 /** Set this Windows Node process to BelowNormal priority through the configured Python helper (the Parquet child sets its own). */
 export function lowerCurrentProcessPriority(python: string): void {
   if (process.platform !== 'win32') return;

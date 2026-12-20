@@ -32,17 +32,33 @@ function canonical(path: string): string {
   if (parent === path) throw new Error('Configured archive volume does not exist');
   return join(canonical(parent), basename(path));
 }
+function containsPath(parent: string, child: string): boolean {
+  const path = relative(parent, child);
+  return path === '' || (!isAbsolute(path) && path !== '..' && !path.startsWith(`..${sep}`));
+}
+function configuredReadOnlyRoots(): string[] {
+  const roots: string[] = [];
+  const l2 = process.env.RTB_CRYPTOHFT_L2_ROOT?.trim(), liquidations = process.env.RTB_FLOW_LIQUIDATIONS_DIR?.trim();
+  const flowDb = process.env.RTB_FLOW_DEPTH_DB?.trim();
+  if (l2) roots.push(resolve(repo, l2));
+  if (liquidations) roots.push(resolve(repo, liquidations));
+  if (flowDb && flowDb !== ':memory:') roots.push(dirname(resolve(repo, flowDb)));
+  return roots;
+}
+function assertOutsideReadOnly(label: string, path: string, sourceRoots: readonly string[]): void {
+  const target = canonical(path);
+  for (const source of sourceRoots) {
+    const root = canonical(source);
+    if (containsPath(root, target) || containsPath(target, root)) throw new Error(`${label} must not overlap the read-only source root ${source}`);
+  }
+}
 function assertSeparateArchive(path: string, other: string): void {
   const archive = canonical(path);
   const history = process.env.HISTORY_DB?.trim(), data = process.env.RTB_DATA_DIR?.trim();
   const forbidden = [join(repo, 'data/runtime'), backupRoot, other, ...(history && history !== ':memory:' ? [dirname(resolve(repo, history))] : []),
-    ...(data ? [resolve(repo, data)] : [])];
-  const contains = (parent: string, child: string): boolean => {
-    const path = relative(parent, child);
-    return path === '' || (!isAbsolute(path) && path !== '..' && !path.startsWith(`..${sep}`));
-  };
+    ...(data ? [resolve(repo, data)] : []), ...configuredReadOnlyRoots()];
   for (const dir of forbidden.map(canonical)) {
-    if (contains(dir, archive) || contains(archive, dir)) throw new Error('RTB_ARCHIVE_DIR must be separate from the recorder and backup directories');
+    if (containsPath(dir, archive) || containsPath(archive, dir)) throw new Error('RTB_ARCHIVE_DIR must be separate from the recorder, backup and read-only source directories');
   }
 }
 
@@ -158,6 +174,8 @@ try {
       const l2Root = resolve(repo, l2Raw), liquidationsDir = resolve(repo, liquidationsRaw);
       if (!existsSync(l2Root)) throw new Error('RTB_CRYPTOHFT_L2_ROOT does not exist');
       if (!existsSync(liquidationsDir)) throw new Error('RTB_FLOW_LIQUIDATIONS_DIR does not exist');
+      const readOnlyRoots = configuredReadOnlyRoots();
+      for (const [label, path] of [['RTB_ARCHIVE_DIR', root], ['RTB_ORDERFLOW_ARCHIVE_DIR', orderRoot], ['RTB_LOG_DIR', logRoot]] as const) assertOutsideReadOnly(label, path, readOnlyRoots);
       assertSeparateArchive(root, orderRoot);
       assertSeparateArchive(orderRoot, root);
       const parseDate = (value: string, label: string): number => {
@@ -178,8 +196,10 @@ try {
       const liquidationDays = listLiquidationDays(liquidationsDir, fromMs, toMs, now);
       const readers = createCryptoHftReaders({ python, l2Root, liquidationsDir });
       const writeLog = (line: string): void => { console.log(line); log(line); };
-      const result = await importCryptoHft({ heatmapRoot: root, orderflowRoot: orderRoot, depthDays, liquidationDays, readers, maxDays, log: writeLog });
+      const result = await importCryptoHft({ heatmapRoot: root, orderflowRoot: orderRoot, depthDays, liquidationDays, readers, maxDays, log: writeLog, readOnlyRoots });
       for (const line of [report(result.heatmap, 'Heatmap archive'), report(result.orderflow, 'Order-flow archive')]) { console.log(line); log(line); }
+      const hint = 'Hint: the live server must run the new build before and after the import (npm run build, then rtb restart).';
+      console.log(hint); log(hint);
     } else {
       const flowPath = process.env.RTB_FLOW_DEPTH_DB?.trim();
       if (flow && !flowPath) throw new Error('Set RTB_FLOW_DEPTH_DB before using -ImportFlowData');

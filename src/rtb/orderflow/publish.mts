@@ -3,7 +3,7 @@ import { copyFileSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSyn
 import { dirname, join } from 'node:path';
 import { DAY_MS } from '../archive/build-tiles.mts';
 import { ARCHIVE_POINTER, missing, readArchiveStatus, SNAPSHOTS, type PublishedArchive } from '../archive/location.mts';
-import { archiveCleanup, atomicWrite, cleanArchiveStaging, pruneSnapshots, utcDay } from '../archive/publish.mts';
+import { archiveAvailableBytes, archiveCleanup, assertArchiveSpace, atomicWrite, cleanArchiveStaging, pruneSnapshots, utcDay } from '../archive/publish.mts';
 import { decodeOrderDay, encodeOrderDay, ORDER_SECTIONS, type OrderflowDay } from './day.mts';
 import { ORDER_SETS, writeOrderflowFiles } from './chart-writer.mts';
 
@@ -101,7 +101,7 @@ function paths(day: number): string[] {
 }
 
 /** Stage a new immutable generation, reusing already-published daily assets by hard link where available. Caller holds the writer lock. */
-export function publishOrderflow(root: string, maxDays?: number): PublishedArchive | null {
+export function publishOrderflow(root: string, maxDays?: number, available: (root: string) => number = archiveAvailableBytes): PublishedArchive | null {
   if (maxDays !== undefined && (!Number.isSafeInteger(maxDays) || maxDays < 1)) throw new Error('RTB_ARCHIVE_MAX_DAYS must be a positive whole number');
   const snapshots = join(root, SNAPSHOTS);
   cleanArchiveStaging(snapshots);
@@ -115,16 +115,32 @@ export function publishOrderflow(root: string, maxDays?: number): PublishedArchi
   };
   const pruneInputs = () => archiveCleanup('order-flow input retention', expire);
   if (old?.generation === generation && existsSync(join(snapshots, generation, 'btc/latest.json'))) { pruneInputs(); return old; }
+  // Re-check free space before order-flow staging (not only at batch start); each staged write and copy fallback checks again.
+  assertArchiveSpace(root, kept.reduce((sum, d) => sum + statSync(join(root, DAYS, d.name)).size, 0), available);
   mkdirSync(snapshots, { recursive: true });
   const stage = mkdtempSync(join(snapshots, 'staging-'));
+  let tileBytes = 0;
   const put = (relative: string, bytes: Uint8Array): void => {
+    assertArchiveSpace(root, bytes.byteLength, available);
     const path = join(stage, relative);
     mkdirSync(dirname(path), { recursive: true }); writeFileSync(path, bytes, { flag: 'wx' });
     tileBytes += bytes.byteLength;
   };
-  let tileBytes = 0, firstChart = Infinity, lastChart = -Infinity;
+  const bounds = new Map<string, { first: number; last: number }>();
+  let chartFirst = Infinity, chartLast = -Infinity, allFirst = Infinity, allLast = -Infinity;
   const chartAt = (day: number, path: string): void => {
-    if (!path.startsWith('btc/m1/')) { firstChart = Math.min(firstChart, day); lastChart = Math.max(lastChart, day); }
+    if (!path.startsWith('btc/')) return;
+    const set = path.split('/')[1]!;
+    if (set === 'm1' || !(set in ORDER_SETS)) return;
+    const held = bounds.get(set);
+    if (held) { if (day < held.first) held.first = day; if (day > held.last) held.last = day; }
+    else bounds.set(set, { first: day, last: day });
+    if (day < allFirst) allFirst = day;
+    if (day > allLast) allLast = day;
+    if (set !== 'cliq') {
+      if (day < chartFirst) chartFirst = day;
+      if (day > chartLast) chartLast = day;
+    }
   };
   try {
     const oldInputs = new Set(old?.inputs), books = new Set(old?.books);
@@ -136,7 +152,7 @@ export function publishOrderflow(root: string, maxDays?: number): PublishedArchi
           if (!existsSync(prior)) continue;
           const path = join(stage, p);
           mkdirSync(dirname(path), { recursive: true });
-          try { linkSync(prior, path); } catch { copyFileSync(prior, path); }
+          try { linkSync(prior, path); } catch { assertArchiveSpace(root, statSync(prior).size, available); copyFileSync(prior, path); }
           tileBytes += statSync(path).size; chartAt(d.day, p); reused = true;
         }
         if (reused) continue;
@@ -151,9 +167,15 @@ export function publishOrderflow(root: string, maxDays?: number): PublishedArchi
       writeOrderflowFiles(input, (p, bytes) => { chartAt(d.day, p); put(p, bytes); });
     }
     const first = kept[0]!.day, ids = [...books].sort();
+    const firstDay = Number.isFinite(chartFirst) ? chartFirst : allFirst;
+    const setBounds: Record<string, { first: number; last: number }> = {};
+    for (const set of Object.keys(ORDER_SETS)) {
+      const held = bounds.get(set);
+      setBounds[set] = held ? { first: held.first, last: held.last + DAY_MS } : { first: 0, last: 0 };
+    }
     put('btc/latest.json', Buffer.from(JSON.stringify({ v: 1, coin: 'BTC',
-      first: Number.isFinite(firstChart) ? firstChart : null, through: Number.isFinite(lastChart) ? lastChart + DAY_MS : null,
-      sets: ORDER_SETS, markets: ids, generation }) + '\n'));
+      first: Number.isFinite(firstDay) ? firstDay : null, through: Number.isFinite(allLast) ? allLast + DAY_MS : null,
+      sets: ORDER_SETS, bounds: setBounds, markets: ids, generation }) + '\n'));
     const next: PublishedArchive = { v: 1, generation, first: utcDay(first), last: utcDay(last), inputs: names, books: ids, tileBytes,
       inputBytes: kept.reduce((sum, d) => sum + statSync(join(root, DAYS, d.name)).size, 0) };
     const final = join(snapshots, generation);

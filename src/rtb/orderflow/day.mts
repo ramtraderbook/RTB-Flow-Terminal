@@ -21,6 +21,10 @@ export interface OrderflowDay {
   coverage: CoverageRow[];
   /** Native OHLC rows, including precise USD, interval, quality and timestamps, for server-side tools. */
   oi: OiArchiveRow[];
+  /** Per-dataset provenance when a day composes more than one source; sections absent here use `provenance`. */
+  provenanceBySection?: Partial<Record<OrderflowSection, string>>;
+  /** The Terminal's own liquidations kept before imported liquidation composition (lets a changed source replace only imported events). */
+  terminalLiquidations?: Liquidation[];
 }
 export interface OiArchiveRow {
   instrument_id: string;
@@ -35,6 +39,7 @@ export interface OiArchiveRow {
 
 export const TERMINAL_ORDERFLOW_PROVENANCE = 'Terminal verified nightly backup';
 export const ORDER_SECTIONS = ['footprint', 'flow', 'prints', 'liquidations', 'absorption', 'absorptionMinutes', 'coverage', 'oi'] as const;
+export type OrderflowSection = (typeof ORDER_SECTIONS)[number];
 
 export function emptyOrderDay(day: number, provenance = TERMINAL_ORDERFLOW_PROVENANCE): OrderflowDay {
   return { v: 1, day, provenance, footprint: [], flow: [], prints: [], liquidations: [], absorption: [], absorptionMinutes: [], coverage: [], oi: [] };
@@ -49,6 +54,16 @@ function check(value: unknown): asserts value is OrderflowDay {
   }
   const timestamp = (t: number): void => { if (!Number.isSafeInteger(t) || t < day.day! || t >= day.day! + DAY_MS) throw new Error('Order-flow row outside its day'); };
   for (const r of [...day.footprint!, ...day.flow!, ...day.prints!, ...day.liquidations!, ...day.absorptionMinutes!]) timestamp(r.t);
+  if (day.provenanceBySection !== undefined) {
+    if (!day.provenanceBySection || typeof day.provenanceBySection !== 'object' || Array.isArray(day.provenanceBySection)) throw new Error('Invalid order-flow section provenance');
+    for (const [section, provider] of Object.entries(day.provenanceBySection)) {
+      if (!ORDER_SECTIONS.includes(section as OrderflowSection) || typeof provider !== 'string' || !provider) throw new Error('Invalid order-flow section provenance');
+    }
+  }
+  if (day.terminalLiquidations !== undefined) {
+    if (!Array.isArray(day.terminalLiquidations)) throw new Error('Invalid Terminal liquidations');
+    for (const r of day.terminalLiquidations) timestamp(r.t);
+  }
   for (const r of day.absorption!) timestamp(r.t0);
   for (const r of day.coverage!) { timestamp(r.from); if (r.to <= r.from || r.to > day.day + DAY_MS) throw new Error('Order-flow coverage crosses its day'); }
   for (const r of day.oi!) {

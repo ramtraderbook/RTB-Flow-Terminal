@@ -1,19 +1,19 @@
 import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import type { HistoryColumn } from '../../shared/history-hour.ts';
 import type { Liquidation } from '../../shared/liquidations.ts';
 import { RETENTION_MS } from '../../shared/recorder.ts';
-import { emptyOrderDay, TERMINAL_ORDERFLOW_PROVENANCE, type OrderflowDay } from '../orderflow/day.mts';
+import { emptyOrderDay, TERMINAL_ORDERFLOW_PROVENANCE, type OrderflowDay, type OrderflowSection } from '../orderflow/day.mts';
 import { orderDays, publishOrderflow, readOrderDay, writeOrderDay } from '../orderflow/publish.mts';
 import { DAY_MS } from './build-tiles.mts';
-import type { PublishedArchive } from './location.mts';
+import { readArchiveStatus, type PublishedArchive } from './location.mts';
 import {
   archivedInputDays, assertArchiveSpace, atomicWrite, publishArchive, utcDay, withArchiveLockAsync, writeDaily,
   type DailyKind,
 } from './publish.mts';
 import { RAW_L2_LIQUIDATIONS_PROVENANCE } from './raw-l2-source.mts';
 
-export interface SourceManifest { checksum: string; bytes?: number; files?: number }
+export interface SourceManifest { checksum: string; bytes?: number; files?: number; ready?: boolean; reason?: string }
 export interface DepthDayData { columns: HistoryColumn[] }
 export interface CryptoHftReaders {
   depthManifest(day: number): SourceManifest;
@@ -32,6 +32,8 @@ export interface CryptoHftImportOptions {
   now?: () => number;
   availableSpace?: (root: string) => number;
   provenanceLiquidations?: string;
+  readOnlyRoots?: readonly string[];
+  readTimeoutMs?: number;
 }
 export interface ImportedDayRecord {
   day: string; manifest: string; bytes?: number; minutes?: number; events?: number; totalEvents?: number; input?: string; composed?: boolean; reason?: string;
@@ -46,8 +48,14 @@ interface StateDay { manifest: string; empty?: boolean }
 interface ImportState { v: 1; days: Record<string, StateDay> }
 
 const STATE_FILE = 'cryptohft-import.json';
+const DEFAULT_READ_TIMEOUT_MS = 45 * 60_000;
 const short = (value: string): string => value.length > 12 ? `${value.slice(0, 12)}...` : value;
 const completedDay = (day: number): boolean => Number.isSafeInteger(day) && day >= 0 && day % DAY_MS === 0 && day <= 8.64e15 - DAY_MS;
+const containsPath = (parent: string, child: string): boolean => {
+  const rel = relative(resolve(parent), resolve(child));
+  return rel === '' || (!isAbsolute(rel) && rel !== '..' && !rel.startsWith(`..${sep}`));
+};
+const overlaps = (a: string, b: string): boolean => containsPath(a, b) || containsPath(b, a);
 
 function stateFile(root: string): string { return join(root, STATE_FILE); }
 function readState(root: string): ImportState {
@@ -73,6 +81,25 @@ function checkedManifest(manifest: SourceManifest, label: string): SourceManifes
   if (!manifest || typeof manifest.checksum !== 'string' || !manifest.checksum) throw new Error(`CryptoHFT ${label}: invalid source manifest`);
   return manifest;
 }
+function retentionCutoff(days: readonly number[], previousLast: string | null | undefined, maxDays: number | undefined): number | null {
+  if (maxDays === undefined) return null;
+  let last = -Infinity;
+  if (previousLast) {
+    const parsed = Date.parse(`${previousLast}T00:00:00Z`);
+    if (Number.isFinite(parsed)) last = parsed;
+  }
+  for (const day of days) if (day > last) last = day;
+  if (!Number.isFinite(last)) return null;
+  return last - (maxDays - 1) * DAY_MS;
+}
+function withDeadline<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`${label} timed out after ${ms} ms`)), ms);
+    (timer as { unref?: () => void }).unref?.();
+  });
+  return Promise.race([promise, deadline]).finally(() => { if (timer) clearTimeout(timer); });
+}
 
 function liquidationKey(row: Liquidation): string { return `${row.t}|${row.id}|${row.side}|${row.price}|${row.usd}|${row.reported}|${row.kind}`; }
 const sameLiquidations = (a: readonly Liquidation[], b: readonly Liquidation[]): boolean =>
@@ -80,7 +107,8 @@ const sameLiquidations = (a: readonly Liquidation[], b: readonly Liquidation[]):
 
 /**
  * Compose imported CryptoHFT liquidations into an order-flow day. Terminal own events win per instrument-minute;
- * other day sections are preserved; a previously imported liquidation-only day is replaced/idempotent.
+ * other day sections are preserved; a previously imported liquidation-only day is replaced/idempotent; a changed
+ * source replaces only previously imported liquidation events while keeping the Terminal's own events.
  */
 export function mergeLiquidationDay(existing: OrderflowDay | null, day: number, imported: readonly Liquidation[],
   importedProvenance = RAW_L2_LIQUIDATIONS_PROVENANCE): { day: OrderflowDay; changed: boolean } {
@@ -97,18 +125,34 @@ export function mergeLiquidationDay(existing: OrderflowDay | null, day: number, 
     if (sameLiquidations(existing.liquidations, sorted)) return { day: existing, changed: false };
     return { day: { ...existing, liquidations: sorted }, changed: true };
   }
-  const ownMinutes = new Set(existing.liquidations.map(row => `${row.id}|${Math.floor(row.t / 60_000)}`));
+  const own = existing.terminalLiquidations ?? existing.liquidations;
+  const ownMinutes = new Set(own.map(row => `${row.id}|${Math.floor(row.t / 60_000)}`));
   const added = sorted.filter(row => !ownMinutes.has(`${row.id}|${Math.floor(row.t / 60_000)}`));
-  if (!added.length) return { day: existing, changed: false };
-  const liquidations = [...existing.liquidations, ...added].sort((a, b) => a.t - b.t);
+  const liquidations = [...own, ...added].sort((a, b) => a.t - b.t);
+  if (sameLiquidations(existing.liquidations, liquidations)) return { day: existing, changed: false };
+  const baseProvider = existing.provenance.includes(TERMINAL_ORDERFLOW_PROVENANCE)
+    ? TERMINAL_ORDERFLOW_PROVENANCE : existing.provenance.split(' + ')[0]!;
   const provenance = existing.provenance.includes(importedProvenance) ? existing.provenance : `${existing.provenance} + ${importedProvenance}`;
-  return { day: { ...existing, liquidations, provenance }, changed: true };
+  const provenanceBySection: Partial<Record<OrderflowSection, string>> = {
+    ...(existing.provenanceBySection ?? {}),
+    footprint: baseProvider, flow: baseProvider, prints: baseProvider,
+    absorption: baseProvider, absorptionMinutes: baseProvider, coverage: baseProvider, oi: baseProvider,
+    liquidations: provenance,
+  };
+  return { day: { ...existing, liquidations, provenance, provenanceBySection, terminalLiquidations: [...own] }, changed: true };
 }
 
 export async function importCryptoHft(options: CryptoHftImportOptions): Promise<CryptoHftImportResult> {
   const { heatmapRoot, orderflowRoot, readers } = options;
   const log = options.log ?? (() => {});
   const now = (options.now ?? Date.now)();
+  for (const [label, target] of [['heatmap archive', heatmapRoot], ['order-flow archive', orderflowRoot]] as const) {
+    for (const source of options.readOnlyRoots ?? []) {
+      if (overlaps(target, source)) throw new Error(`CryptoHFT ${label} must not overlap the read-only source root ${source}`);
+    }
+  }
+  const timeoutMs = options.readTimeoutMs ?? DEFAULT_READ_TIMEOUT_MS;
+  if (!(timeoutMs > 0) || !Number.isFinite(timeoutMs)) throw new Error('CryptoHFT readTimeoutMs must be a positive number');
   const depthDays = [...new Set(options.depthDays)].sort((a, b) => a - b);
   const liquidationDays = [...new Set(options.liquidationDays)].sort((a, b) => a - b);
   for (const day of [...depthDays, ...liquidationDays]) {
@@ -127,67 +171,85 @@ export async function importCryptoHft(options: CryptoHftImportOptions): Promise<
     const heatState = readState(heatmapRoot), orderState = readState(orderflowRoot);
     const depth = { imported: [] as ImportedDayRecord[], skipped: [] as ImportedDayRecord[] };
     const liquidations = { imported: [] as ImportedDayRecord[], skipped: [] as ImportedDayRecord[] };
-      for (const day of depthDays) {
-        const date = utcDay(day);
-        const manifest = checkedManifest(readers.depthManifest(day), `depth ${date}`);
-        const present = archivedInputDays(heatmapRoot, 'cryptohft').has(day);
-        const seen = heatState.days[date];
-        if (seen && seen.manifest === manifest.checksum && present) {
-          log(`${date} CryptoHFT depth: skipped (already imported, manifest ${short(manifest.checksum)})`);
-          depth.skipped.push({ day: date, manifest: manifest.checksum, reason: 'already imported' });
-          continue;
-        }
-        const data = await readers.readDepth(day);
-        if (!data.columns.length) throw new Error(`CryptoHFT depth ${date}: no observed minutes`);
-        const input = writeDailyForImport(heatmapRoot, day, data.columns);
-        heatState.days[date] = { manifest: manifest.checksum };
-        writeState(heatmapRoot, heatState);
-        log(`${date} CryptoHFT depth: ${data.columns.length} minutes, ${input.bytes} bytes exact daily input (manifest ${short(manifest.checksum)})`);
-        depth.imported.push({ day: date, manifest: manifest.checksum, bytes: input.bytes, minutes: data.columns.length, input: input.name });
+    const depthCutoff = retentionCutoff(depthDays, readArchiveStatus(heatmapRoot)?.last, options.maxDays);
+    const liquidationCutoff = retentionCutoff(liquidationDays, readArchiveStatus(orderflowRoot)?.last, options.maxDays);
+    for (const day of depthDays) {
+      const date = utcDay(day);
+      if (depthCutoff !== null && day < depthCutoff) {
+        log(`${date} CryptoHFT depth: skipped (outside RTB_ARCHIVE_MAX_DAYS retention)`);
+        depth.skipped.push({ day: date, manifest: '', reason: 'outside RTB_ARCHIVE_MAX_DAYS retention' });
+        continue;
       }
-      for (const day of liquidationDays) {
-        const date = utcDay(day);
-        const manifest = checkedManifest(readers.liquidationManifest(day), `liquidations ${date}`);
-        const present = orderDays(orderflowRoot).has(day);
-        const seen = orderState.days[date];
-        if (seen && seen.manifest === manifest.checksum && (present || seen.empty === true)) {
-          log(`${date} CryptoHFT liquidations: skipped (already imported, manifest ${short(manifest.checksum)})`);
-          liquidations.skipped.push({ day: date, manifest: manifest.checksum, reason: 'already imported' });
-          continue;
-        }
-        const existing = readOrderDay(orderflowRoot, day);
-        const terminalArchived = existing?.provenance.includes(TERMINAL_ORDERFLOW_PROVENANCE) === true;
-        const terminalEdge = Math.ceil((now - RETENTION_MS) / DAY_MS) * DAY_MS;
-        if (!terminalArchived && day >= terminalEdge) {
-          // Defer creating or extending a day the nightly Terminal archive can still capture; otherwise it would block it.
-          log(`${date} CryptoHFT liquidations: deferred (Terminal day not yet archived; within recorder retention)`);
-          liquidations.skipped.push({ day: date, manifest: manifest.checksum, reason: 'deferred until Terminal day is archived' });
-          continue;
-        }
-        const imported = await readers.readLiquidations(day);
-        const merged = mergeLiquidationDay(existing, day, imported, provenance);
-        if (merged.changed) {
-          const bytes = writeOrderDay(orderflowRoot, merged.day, { replace: true });
-          orderState.days[date] = { manifest: manifest.checksum };
-          writeState(orderflowRoot, orderState);
-          const line = `${date} CryptoHFT liquidations: ${imported.length} source events, ${merged.day.liquidations.length} total, ${bytes} bytes exact daily input${existing ? ' (composed with existing day)' : ''} (manifest ${short(manifest.checksum)})`;
-          log(line);
-          liquidations.imported.push({ day: date, manifest: manifest.checksum, bytes, events: imported.length, totalEvents: merged.day.liquidations.length, composed: existing !== null });
-        } else if (existing) {
-          orderState.days[date] = { manifest: manifest.checksum };
-          writeState(orderflowRoot, orderState);
-          log(`${date} CryptoHFT liquidations: skipped (existing day already covers imported events, manifest ${short(manifest.checksum)})`);
-          liquidations.skipped.push({ day: date, manifest: manifest.checksum, reason: 'existing day covers imported events' });
-        } else {
-          orderState.days[date] = { manifest: manifest.checksum, empty: true };
-          writeState(orderflowRoot, orderState);
-          log(`${date} CryptoHFT liquidations: skipped (source has no events, manifest ${short(manifest.checksum)})`);
-          liquidations.skipped.push({ day: date, manifest: manifest.checksum, reason: 'source has no events' });
-        }
+      const manifest = checkedManifest(readers.depthManifest(day), `depth ${date}`);
+      if (manifest.ready === false) {
+        const reason = manifest.reason ?? 'depth conversion completion report missing';
+        log(`${date} CryptoHFT depth: skipped (${reason})`);
+        depth.skipped.push({ day: date, manifest: manifest.checksum, reason });
+        continue;
       }
+      const present = archivedInputDays(heatmapRoot, 'cryptohft').has(day);
+      const seen = heatState.days[date];
+      if (seen && seen.manifest === manifest.checksum && present) {
+        log(`${date} CryptoHFT depth: skipped (already imported, manifest ${short(manifest.checksum)})`);
+        depth.skipped.push({ day: date, manifest: manifest.checksum, reason: 'already imported' });
+        continue;
+      }
+      const data = await withDeadline(readers.readDepth(day), timeoutMs, `CryptoHFT depth ${date}`);
+      if (!data.columns.length) throw new Error(`CryptoHFT depth ${date}: no observed minutes`);
+      const input = writeDailyForImport(heatmapRoot, day, data.columns);
+      heatState.days[date] = { manifest: manifest.checksum };
+      writeState(heatmapRoot, heatState);
+      log(`${date} CryptoHFT depth: ${data.columns.length} minutes, ${input.bytes} bytes exact daily input (manifest ${short(manifest.checksum)})`);
+      depth.imported.push({ day: date, manifest: manifest.checksum, bytes: input.bytes, minutes: data.columns.length, input: input.name });
+    }
+    for (const day of liquidationDays) {
+      const date = utcDay(day);
+      if (liquidationCutoff !== null && day < liquidationCutoff) {
+        log(`${date} CryptoHFT liquidations: skipped (outside RTB_ARCHIVE_MAX_DAYS retention)`);
+        liquidations.skipped.push({ day: date, manifest: '', reason: 'outside RTB_ARCHIVE_MAX_DAYS retention' });
+        continue;
+      }
+      const manifest = checkedManifest(readers.liquidationManifest(day), `liquidations ${date}`);
+      const present = orderDays(orderflowRoot).has(day);
+      const seen = orderState.days[date];
+      if (seen && seen.manifest === manifest.checksum && (present || seen.empty === true)) {
+        log(`${date} CryptoHFT liquidations: skipped (already imported, manifest ${short(manifest.checksum)})`);
+        liquidations.skipped.push({ day: date, manifest: manifest.checksum, reason: 'already imported' });
+        continue;
+      }
+      const existing = readOrderDay(orderflowRoot, day);
+      const terminalArchived = existing?.provenance.includes(TERMINAL_ORDERFLOW_PROVENANCE) === true;
+      const terminalEdge = Math.ceil((now - RETENTION_MS) / DAY_MS) * DAY_MS;
+      if (!terminalArchived && day >= terminalEdge) {
+        // Defer creating or extending a day the nightly Terminal archive can still capture; otherwise it would block it.
+        log(`${date} CryptoHFT liquidations: deferred (Terminal day not yet archived; within recorder retention)`);
+        liquidations.skipped.push({ day: date, manifest: manifest.checksum, reason: 'deferred until Terminal day is archived' });
+        continue;
+      }
+      const imported = await withDeadline(readers.readLiquidations(day), timeoutMs, `CryptoHFT liquidations ${date}`);
+      const merged = mergeLiquidationDay(existing, day, imported, provenance);
+      if (merged.changed) {
+        const bytes = writeOrderDay(orderflowRoot, merged.day, { replace: true });
+        orderState.days[date] = { manifest: manifest.checksum };
+        writeState(orderflowRoot, orderState);
+        const line = `${date} CryptoHFT liquidations: ${imported.length} source events, ${merged.day.liquidations.length} total, ${bytes} bytes exact daily input${existing ? ' (composed with existing day)' : ''} (manifest ${short(manifest.checksum)})`;
+        log(line);
+        liquidations.imported.push({ day: date, manifest: manifest.checksum, bytes, events: imported.length, totalEvents: merged.day.liquidations.length, composed: existing !== null });
+      } else if (existing) {
+        orderState.days[date] = { manifest: manifest.checksum };
+        writeState(orderflowRoot, orderState);
+        log(`${date} CryptoHFT liquidations: skipped (existing day already covers imported events, manifest ${short(manifest.checksum)})`);
+        liquidations.skipped.push({ day: date, manifest: manifest.checksum, reason: 'existing day covers imported events' });
+      } else {
+        orderState.days[date] = { manifest: manifest.checksum, empty: true };
+        writeState(orderflowRoot, orderState);
+        log(`${date} CryptoHFT liquidations: skipped (source has no events, manifest ${short(manifest.checksum)})`);
+        liquidations.skipped.push({ day: date, manifest: manifest.checksum, reason: 'source has no events' });
+      }
+    }
     // Per-day inputs are already durable; publication happens once after the whole batch succeeds, so a killed run resumes.
-    const heatmap = publishArchive(heatmapRoot, options.maxDays);
-    const orderflow = publishOrderflow(orderflowRoot, options.maxDays);
+    const heatmap = options.availableSpace ? publishArchive(heatmapRoot, options.maxDays, options.availableSpace) : publishArchive(heatmapRoot, options.maxDays);
+    const orderflow = options.availableSpace ? publishOrderflow(orderflowRoot, options.maxDays, options.availableSpace) : publishOrderflow(orderflowRoot, options.maxDays);
     log(`CryptoHFT import: depth ${depth.imported.length} imported, ${depth.skipped.length} skipped; liquidations ${liquidations.imported.length} imported, ${liquidations.skipped.length} skipped`);
     return { depth, liquidations, heatmap, orderflow };
   }));

@@ -177,6 +177,7 @@ export class RawL2Reconstructor {
   #checkpoint: { t: number; lastU: number } | null = null;
   #step: number | null = null;
   #prevU: number | null = null;
+  #strictU: boolean | null = null;
   #gap = false;
   #gapOpen: number | null = null;
   #recorder: DepthRecorder | null = null;
@@ -221,9 +222,17 @@ export class RawL2Reconstructor {
     if (!cp) return;
     if (cp.lastU >= 0) { if (diff.u <= cp.lastU) return; }
     else if (diff.t <= cp.t) return;
-    if (this.#prevU !== null && diff.pu !== -1 && diff.pu !== this.#prevU) {
-      if (!this.#gap) { this.#gap = true; this.#gapOpen = diff.t; }
+    const previous = this.#prevU;
+    let broken = diff.U > diff.u;
+    if (previous !== null) {
+      if (diff.pu === -1 || diff.pu !== previous || diff.u < previous) broken = true;
+      else {
+        // CryptoHFT futures shards continue by `pu`; only a stream that starts exactly at prev_u+1 uses the Binance spot U/u bridge guard.
+        if (this.#strictU === null) this.#strictU = diff.U === previous + 1 && previous + 1 <= diff.u;
+        if (this.#strictU && !(diff.U <= previous + 1 && previous + 1 <= diff.u)) { broken = true; this.#strictU = false; }
+      }
     }
+    if (broken && !this.#gap) { this.#gap = true; this.#gapOpen = diff.t; }
     this.#bids.applyDiff(diff.bids);
     this.#asks.applyDiff(diff.asks);
     this.#lastUpdateT = diff.t;

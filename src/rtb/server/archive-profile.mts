@@ -1,7 +1,7 @@
 import { type ProfileInstrument } from '../../shared/footprint.ts';
 import { rowOf } from '../../shared/profile.ts';
 import { letGo } from '../../server/v2/paced-read.mts';
-import { DAY, type OrderArchive } from './archive-reader.mts';
+import { DAY, sectionSourceLabel, type OrderArchive } from './archive-reader.mts';
 import { addSource, MinuteMarks, sourcePart, type SourcePart } from './archive-sources.mts';
 import type { RtbWindow } from './mcp-inputs.mts';
 
@@ -25,7 +25,8 @@ export async function archiveProfile(reader: OrderArchive | undefined, ids: stri
       maps.set(id, next);
     }
   };
-  if (reader) for await (const { source, data } of reader.days(win.from, win.to, { sections: ['footprint'], ids })) {
+  if (reader) for await (const { data } of reader.days(win.from, win.to, { sections: ['footprint'], ids })) {
+    const source = sectionSourceLabel(data, 'footprint');
     const from = Math.max(win.from, data.day), to = Math.min(win.to, data.day + DAY);
     const minute = new MinuteMarks(from, to), steps = new Map<string, number>();
     let turn = performance.now();

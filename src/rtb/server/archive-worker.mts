@@ -8,7 +8,7 @@ import type { HistoryColumn } from '../../shared/history-hour.ts';
 
 // Only these three footprint cell fields are consumed by the server's historical profile and CSV.
 export type OrderSlice = Omit<OrderflowDay, 'footprint'> & { footprint: { inst: string; t: number; step: number; bins: Float64Array<ArrayBuffer> }[] };
-export type OrderProjection = { sections: readonly (keyof Omit<OrderflowDay, 'v' | 'day' | 'provenance'>)[]; ids: readonly string[]; oiFrom?: number };
+export type OrderProjection = { sections: readonly (keyof Omit<OrderflowDay, 'v' | 'day' | 'provenance' | 'provenanceBySection' | 'terminalLiquidations'>)[]; ids: readonly string[]; oiFrom?: number };
 export interface OrderJob { kind: 'order'; path: string; sha: string; from: number; to: number; projection: OrderProjection }
 export interface DepthJob { kind: 'depth'; day: number; inputs: { path: string; sha: string; kind?: string }[]; from: number; to: number; ids: readonly string[] }
 export interface DepthResult { present: boolean; rows: (HistoryColumn & { input: number })[] }
@@ -80,6 +80,7 @@ port.on('message', async (job: ArchiveJob) => {
     const ids = new Set(projection.ids), wanted = new Set(projection.sections);
     const inside = (id: string, t: number) => ids.has(id) && t >= from && t < to;
     const slice: OrderSlice = { ...emptyOrderDay(data.day, data.provenance), footprint: [] };
+    if (data.provenanceBySection) slice.provenanceBySection = data.provenanceBySection;
     if (wanted.has('footprint')) for (const { inst, t, step, bins } of data.footprint) {
       if (!inside(inst, t)) continue;
       const cells = new Float64Array(bins.length * 3);

@@ -5,7 +5,8 @@ import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { createGzip } from 'node:zlib';
 import { AskError, type Args } from '../../server/v2/mcp-ask.mts';
-import { LIVE, orderflowReader, TERMINAL, type OrderArchive } from '../server/archive-reader.mts';
+import { LIVE, orderflowReader, sectionSourceLabel, TERMINAL, type OrderArchive } from '../server/archive-reader.mts';
+import type { OrderflowSection } from '../orderflow/day.mts';
 import { depthArchiveReader } from '../server/depth-archive-reader.mts';
 import { venueOf } from '../server/archive-flow.mts';
 import { COLUMNS, DAY, HOUR, MIN, datasetOf, exportQuestion, minute, type Cell, type ExportData, type Sample } from './schema.mts';
@@ -34,6 +35,7 @@ export async function exportCsv(data: ExportData, args: Args) {
   const dataset = args.dataset;
   if (!datasetOf(dataset)) throw new AskError('unknown CSV dataset');
   const order = dataset !== 'depth' && data.archives?.orderflow ? orderflowReader(data.archives.orderflow) : undefined;
+  const orderSection: OrderflowSection | null = dataset === 'flow' || dataset === 'candles' ? 'flow' : dataset === 'absorptions' ? 'absorption' : dataset === 'footprint' || dataset === 'prints' || dataset === 'liquidations' || dataset === 'oi' ? dataset : null;
   const depth = dataset === 'depth' && data.archives?.heatmap ? depthArchiveReader(data.archives.heatmap) : undefined;
   const now = data.now(), q = exportQuestion(args, now, [...data.markets(dataset), ...(order?.markets ?? depth?.markets ?? [])]);
   const columns = [...COMMON, ...COLUMNS[q.dataset]], ids = new Set(q.ids);
@@ -117,7 +119,8 @@ export async function exportCsv(data: ExportData, args: Args) {
       }
       const oiFrom = previous?.from ?? c.from;
       if (order && q.dataset !== 'depth') for await (const { source, data: day } of order.days(c.from, c.to, { ids: q.ids, sections: sections[q.dataset], oiFrom })) {
-        for (const r of orderRows(day, q.dataset, ids, oiFrom, c.to)) yield* emit(r, source, c, previous);
+        const daySource = orderSection ? sectionSourceLabel(day, orderSection) : source;
+        for (const r of orderRows(day, q.dataset, ids, oiFrom, c.to)) yield* emit(r, daySource, c, previous);
       }
       const price = q.price;
       if (depth && price) for (let t = Math.floor(c.from / HOUR) * HOUR; t < c.to; t += HOUR) {

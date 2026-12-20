@@ -8,6 +8,7 @@ import type { Bar } from '../footprint/types.ts';
 import type { DataSource, FootprintResponse } from '../source.ts';
 import { addRow, addRows, addTotals, CHART_HOUR, eachFlowMinute, fileStarts, liquidationsIn, printsFloor, printsIn, readChartFile, type ChartBlock, type NameOf, type OlderBar, type OlderBars, type OlderRow } from './chart-files.ts';
 import { ARCHIVED_MARKETS, LIQ_MARKETS, SPOT, TradeGapCache, archivedCoverageIds, mergeLiquidations, mergePrints, nameOfFor, planFootprintGaps, spliceFlowFrame, spliceFlowMinutes, type GapMap } from './gap-plan.ts';
+import { orderflowSetFirst, orderflowSetThrough, parseOrderflowBounds, type OrderflowBounds } from '../../rtb/archive/orderflow-bounds.ts'; // RTB: per-set local archive bounds
 
 /**
  * Older history and local-server gap self-healing on the chart (Plus, 2026-12-07 / 2026-12-12): the flow, the bars, the footprint, the large
@@ -62,7 +63,7 @@ export type ChartHistoryOptions = {
   gone?: () => boolean;
 });
 
-interface Info { first: number; through: number; spans: Readonly<Record<string, number>>; link: string; at: number; member: number; generation?: string }
+interface Info { first: number; through: number; spans: Readonly<Record<string, number>>; link: string; at: number; member: number; generation?: string; bounds?: OrderflowBounds } // RTB: per-set bounds
 interface HeldFile {
   file: Promise<Map<number, ChartBlock>>;
   resolved?: Map<number, ChartBlock>;
@@ -201,7 +202,7 @@ export class ChartHistory {
     if (member !== this.#member) return;
     if (!this.options.local && answer.status === 403) { this.#refused = pass; this.#member++; this.#files.clear(); this.#bytes = 0; this.#flowBg.clear(); this.#gaps?.clear(); this.#set(null); return; }
     if (!answer.ok) throw new Error(`the chart history answered ${answer.status}`);
-    const { first, through, sets, link, generation } = await answer.json() as { first?: unknown; through?: unknown; sets?: unknown; link?: unknown; generation?: unknown };
+    const { first, through, sets, link, generation, bounds: rawBounds } = await answer.json() as { first?: unknown; through?: unknown; sets?: unknown; link?: unknown; generation?: unknown; bounds?: unknown }; // RTB: per-set bounds
     const spans = sets as Record<string, number>, whole = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v > 0;
     if (!whole(first) || !whole(through) || !sets || typeof sets !== 'object' || !Object.values(spans).every(whole)) throw new Error('the chart history answered something else');
     if (member !== this.#member) return;
@@ -211,7 +212,8 @@ export class ChartHistory {
       const revision = typeof generation === 'string' && /^[a-f0-9]{64}$/.test(generation) ? generation : undefined;
       const changed = this.#info && this.#info.generation !== revision;
       if (changed) { this.#member++; this.#files.clear(); this.#bytes = 0; }
-      this.#set({ first, through, spans, link: new URL('../', `${this.options.base}/`).href, at: this.#now(), member: this.#member, generation: revision });
+      const bounds = parseOrderflowBounds(rawBounds); // RTB: per-set local bounds
+      this.#set({ first, through, spans, link: new URL('../', `${this.options.base}/`).href, at: this.#now(), member: this.#member, generation: revision, ...(bounds ? { bounds } : {}) }); // RTB: bounds
       if (changed) this.onChange(false);
     } else {
       if (typeof link !== 'string' || !LINK.test(link)) throw new Error('the chart history answered something else');
@@ -295,7 +297,7 @@ export class ChartHistory {
 
   /** A set's hours that meet [from, to), oldest first. */
   async #blocks(info: Info, set: string, from: number, to: number): Promise<ChartBlock[]> {
-    const span = info.spans[set], a = Math.max(from, info.first), b = Math.min(to, info.through);
+    const span = info.spans[set], a = Math.max(from, orderflowSetFirst(info.bounds, set, info.first)), b = Math.min(to, orderflowSetThrough(info.bounds, set, info.through)); // RTB: per-set bounds
     if (!span || !(b > a)) return [];
     return this.#blocksOfStarts(info, set, fileStarts(span, a, b), from, to);
   }
@@ -559,7 +561,7 @@ export class ChartHistory {
     const run = this.#printTail.then(async () => {
       signal?.throwIfAborted();
       const wide = to - from > FINE_PRINTS_MS, set = wide ? 'cbigwide' : 'cbig';
-      const span = info.spans[set], a = Math.max(from, info.first), b = Math.min(to, info.through);
+      const span = info.spans[set], a = Math.max(from, orderflowSetFirst(info.bounds, set, info.first)), b = Math.min(to, orderflowSetThrough(info.bounds, set, info.through)); // RTB: per-set bounds
       if (!span || !(b > a)) return own;
       const kept: Print[] = [];
       let floor = min;
@@ -693,7 +695,7 @@ export class ChartHistory {
 
   async #liquidations(from: number, to: number, min?: number): Promise<Liquidation[]> {
     const info = this.#known(), ownFn = this.#own.liquidations!;
-    if (!info || to <= info.first) return ownFn(from, to, min);
+    if (!info || to <= orderflowSetFirst(info.bounds, 'cliq', info.first)) return ownFn(from, to, min); // RTB: per-set bounds
     const split = await this.#split(info);
     if (this.options.local) {
       const own = await ownFn(from, to, min), end = own.reduce((at, p) => Math.min(at, p.t), Math.min(to, split));

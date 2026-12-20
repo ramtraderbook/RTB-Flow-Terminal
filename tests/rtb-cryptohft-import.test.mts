@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -14,6 +14,11 @@ import { importCryptoHft, mergeLiquidationDay, type CryptoHftReaders } from '../
 import { emptyOrderDay, TERMINAL_ORDERFLOW_PROVENANCE, type OrderflowDay } from '../src/rtb/orderflow/day.mts';
 import { publishOrderflow, readOrderDay, writeOrderDay } from '../src/rtb/orderflow/publish.mts';
 import { depthArchiveReader } from '../src/rtb/server/depth-archive-reader.mts';
+import { archiveSession } from '../src/rtb/server/archive-session.mts';
+import { archiveProfile } from '../src/rtb/server/archive-profile.mts';
+import { orderflowReader } from '../src/rtb/server/archive-reader.mts';
+import { ChartHistory } from '../src/app/archive/chart-history.ts';
+import type { DataSource } from '../src/app/source.ts';
 import type { HistoryColumn } from '../src/shared/history-hour.ts';
 import type { Liquidation } from '../src/shared/liquidations.ts';
 import { COLUMN_MS as M } from '../src/shared/recorder.ts';
@@ -301,7 +306,8 @@ test('batch importer refuses cleanly while either archive writer lock is held', 
   });
 });
 
-test('rtb.env allowlist accepts the CryptoHFT keys and the example documents them without private paths', () => {
+const powershellOk = process.platform === 'win32' && spawnSync('powershell.exe', ['-NoProfile', '-Command', 'exit 0'], { timeout: 5_000 }).status === 0;
+test('rtb.env allowlist accepts the CryptoHFT keys and the example documents them without private paths', { skip: powershellOk ? false : 'requires powershell.exe on Windows' }, () => {
   const repo = process.cwd();
   const lib = join(repo, 'scripts', 'rtb', 'RtbLib.ps1').replace(/'/g, "''");
   const command = `. '${lib}'; $m = Select-RtbEnv -Config ([ordered]@{ RTB_CRYPTOHFT_L2_ROOT = 'l2'; RTB_FLOW_LIQUIDATIONS_DIR = 'liq'; RTB_CRYPTOHFT_PYTHON = 'py'; PATH = 'unsafe' }) 3>$null; Write-Output ($m['RTB_CRYPTOHFT_L2_ROOT'] + '|' + $m['RTB_FLOW_LIQUIDATIONS_DIR'] + '|' + $m['RTB_CRYPTOHFT_PYTHON'] + '|' + $m.Contains('PATH'))`;
@@ -311,4 +317,174 @@ test('rtb.env allowlist accepts the CryptoHFT keys and the example documents the
   const example = readFileSync(join(repo, 'rtb.env.example'), 'utf8');
   for (const key of ['RTB_CRYPTOHFT_L2_ROOT=', 'RTB_FLOW_LIQUIDATIONS_DIR=']) assert.ok(example.includes(key), key);
   assert.ok(!/D:[\\/]RTB-Flow/i.test(example), 'no private source path is committed');
+});
+
+
+test('mixed-grid 2-minute window prefers the Terminal $20 run over an earlier $100 flow minute', async t => {
+  const root = scratch(t);
+  writeDaily(root, T, 'flow', [depthRow(T, 0, 900, 100)]);
+  writeDaily(root, T, 'terminal', [depthRow(T, 1, 500, 20)]);
+  const status = publishArchive(root)!;
+  const info = parseTilesInfo(JSON.parse(readFileSync(join(root, 'snapshots', status.generation, 'btc', 'latest.json'), 'utf8')).tiles)!;
+  const pack = packUrl(join(root, 'snapshots', status.generation, 'btc'), 2, packStartOf(T, 2, info.packSpan));
+  const tile = decodeTile(Uint8Array.from(readFileSync(pack)).buffer, info.packSpan)!;
+  const columns = tile.books.get(A)!;
+  assert.equal(columns.length, 1);
+  assert.equal(columns[0]!.step, 20);
+  assert.ok(Math.abs(columns[0]!.bid[0]! - 500) < 3);
+});
+
+test('composed Terminal day labels Terminal metrics as terminal and only liquidations as imported', async t => {
+  const base = scratch(t), heat = join(base, 'heat'), orders = join(base, 'orders');
+  const own = emptyOrderDay(T);
+  own.footprint.push({ inst: A, t: T, step: 10, bins: [[10, 123, 45]], stats: null });
+  const seconds = new Float32Array(180); seconds[0] = 1000;
+  own.flow.push({ inst: A, t: T, seconds: Buffer.from(seconds.buffer).toString('base64') });
+  own.prints.push({ id: A, t: T + 1, side: 'buy', price: 100, usd: 30000 });
+  own.absorptionMinutes.push({ id: A, t: T, n: 1, mean: 1, m2: 0, floor: 0 });
+  own.oi.push({ instrument_id: A, interval_ms: M, bucket_start: T, bucket_end: T + M, close_base: 1, close_quote: 100, last_observation_timestamp: T + 1000 });
+  own.liquidations.push(liq(T, 10_000, 'short', 500));
+  writeOrderDay(orders, own); publishOrderflow(orders);
+  const { readers } = fakeReaders({ readLiquidations: async () => [liq(T, 70_000, 'long', 150)] });
+  await importCryptoHft({ heatmapRoot: heat, orderflowRoot: orders, depthDays: [], liquidationDays: [T], readers,
+    log: () => {}, availableSpace: () => 1e12 });
+  const win = { from: T, to: T + DAY, clipped: false, requestedMinutes: 1440 };
+  const profile = await archiveProfile(orderflowReader(orders), [A], win, () => false);
+  const session = await archiveSession(orderflowReader(orders), [A], win, Infinity, 5);
+  const sourceOf = (metric: string): (string | null)[] => (metric === 'footprint' ? profile.sources : session.sources)
+    .filter(part => part.metric === metric).map(part => part.source);
+  for (const metric of ['footprint', 'flow', 'prints', 'absorption', 'oi']) {
+    assert.ok(sourceOf(metric).length > 0, metric);
+    assert.ok(sourceOf(metric).every(source => source === 'rtb archive: terminal'), `${metric}: ${sourceOf(metric).join(',')}`);
+  }
+  assert.ok(sourceOf('liquidations').length > 0);
+  assert.ok(sourceOf('liquidations').every(source => source?.startsWith('rtb archive: imported ') && source.includes('CryptoHFT')));
+});
+
+test('batch importer skips a day whose conversion completion report is missing and logs the reason', async t => {
+  const base = scratch(t), heat = join(base, 'heat'), orders = join(base, 'orders');
+  const readers = fakeReaders({ depthManifest: () => ({ checksum: 'missing-report', bytes: 10, files: 2, ready: false, reason: 'depth conversion completion report missing' }) as never });
+  const logs = logCapture();
+  const result = await importCryptoHft({ heatmapRoot: heat, orderflowRoot: orders, depthDays: [T], liquidationDays: [], readers: readers.readers,
+    log: logs.log, now: () => T + 30 * DAY, availableSpace: () => 1e12 });
+  assert.deepEqual(readers.calls.readDepth, []);
+  assert.equal(result.depth.imported.length, 0);
+  assert.equal(result.depth.skipped.length, 1);
+  assert.match(logs.lines.join('\n'), /2026-01-02.*skipped.*report missing/);
+  assert.equal(readArchiveStatus(heat), null);
+});
+
+test('batch importer applies RTB_ARCHIVE_MAX_DAYS before manifest or reader for out-of-retention days', async t => {
+  const base = scratch(t), heat = join(base, 'heat'), orders = join(base, 'orders');
+  const days = [T, T + DAY], { readers, calls } = fakeReaders();
+  const logs = logCapture();
+  await importCryptoHft({ heatmapRoot: heat, orderflowRoot: orders, depthDays: days, liquidationDays: days, readers,
+    maxDays: 1, log: logs.log, now: () => T + 30 * DAY, availableSpace: () => 1e12 });
+  assert.deepEqual(calls.depthManifest, [T + DAY]);
+  assert.deepEqual(calls.readDepth, [T + DAY]);
+  assert.deepEqual(calls.liquidationManifest, [T + DAY]);
+  assert.deepEqual(calls.readLiquidations, [T + DAY]);
+  assert.match(logs.lines.join('\n'), /2026-01-02.*outside RTB_ARCHIVE_MAX_DAYS retention/);
+  assert.equal(readOrderDay(orders, T), null);
+  assert.ok(readOrderDay(orders, T + DAY));
+});
+
+test('a changed liquidation source replaces previously imported events while keeping Terminal own events', async t => {
+  const base = scratch(t), heat = join(base, 'heat'), orders = join(base, 'orders');
+  const own = emptyOrderDay(T);
+  own.footprint.push({ inst: A, t: T, step: 10, bins: [[10, 123, 45]], stats: null });
+  own.liquidations.push(liq(T, 10_000, 'short', 500));
+  writeOrderDay(orders, own); publishOrderflow(orders);
+  let checksum = 'source-v1', imported = [liq(T, 70_000, 'long', 150)];
+  const makeReaders = () => fakeReaders({
+    liquidationManifest: () => ({ checksum, bytes: 10, files: 1 }),
+    readLiquidations: async () => imported,
+  }).readers;
+  await importCryptoHft({ heatmapRoot: heat, orderflowRoot: orders, depthDays: [], liquidationDays: [T], readers: makeReaders(),
+    log: () => {}, availableSpace: () => 1e12 });
+  assert.deepEqual(readOrderDay(orders, T)!.liquidations.map(row => [row.t - T, row.usd]), [[10_000, 500], [70_000, 150]]);
+  checksum = 'source-v2'; imported = [liq(T, 130_000, 'short', 400)];
+  await importCryptoHft({ heatmapRoot: heat, orderflowRoot: orders, depthDays: [], liquidationDays: [T], readers: makeReaders(),
+    log: () => {}, availableSpace: () => 1e12 });
+  const merged = readOrderDay(orders, T)!;
+  assert.deepEqual(merged.liquidations.map(row => [row.t - T, row.usd]), [[10_000, 500], [130_000, 400]]);
+  assert.equal(merged.footprint.length, 1);
+});
+
+test('order-flow publication rechecks free space before staging and batch publication rechecks through it', async t => {
+  const base = scratch(t), orders = join(base, 'orders');
+  const day = emptyOrderDay(T);
+  day.liquidations.push(liq(T, 5_000, 'long', 150));
+  writeOrderDay(orders, day);
+  assert.throws(() => publishOrderflow(orders, undefined, () => 1), /insufficient free space/);
+  assert.equal(readArchiveStatus(orders), null);
+  assert.ok(!existsSync(join(orders, 'snapshots')) || !readdirSync(join(orders, 'snapshots')).some(name => name.startsWith('staging-')));
+
+  const heat = join(base, 'heat2'), ord2 = join(base, 'orders2');
+  let calls = 0;
+  const availableSpace = () => ++calls <= 2 ? 11 * 1024 ** 3 : 1;
+  await assert.rejects(importCryptoHft({ heatmapRoot: heat, orderflowRoot: ord2, depthDays: [], liquidationDays: [T],
+    readers: fakeReaders().readers, now: () => T + 30 * DAY, availableSpace, log: () => {} }), /insufficient free space/);
+});
+
+test('batch importer refuses archive or state roots overlapping a configured read-only source root', async t => {
+  const base = scratch(t), sourceRoot = join(base, 'source'); mkdirSync(sourceRoot);
+  const heatmapInside = join(sourceRoot, 'heat');
+  await assert.rejects(importCryptoHft({ heatmapRoot: heatmapInside, orderflowRoot: join(base, 'orders'),
+    depthDays: [T], liquidationDays: [], readers: fakeReaders().readers, now: () => T + 30 * DAY, availableSpace: () => 1e12,
+    readOnlyRoots: [sourceRoot] } as never), /read-only source/i);
+  assert.equal(existsSync(join(heatmapInside, 'current.json')), false);
+  const orderInside = join(sourceRoot, 'orders2');
+  await assert.rejects(importCryptoHft({ heatmapRoot: join(base, 'heat2'), orderflowRoot: orderInside,
+    depthDays: [], liquidationDays: [T], readers: fakeReaders().readers, now: () => T + 30 * DAY, availableSpace: () => 1e12,
+    readOnlyRoots: [sourceRoot] } as never), /read-only source/i);
+  assert.equal(existsSync(join(orderInside, 'current.json')), false);
+});
+
+test('batch importer times out a stalled day reader and releases both writer locks', async t => {
+  const base = scratch(t), heat = join(base, 'heat'), orders = join(base, 'orders');
+  const hanging = fakeReaders({ readDepth: () => new Promise(() => {}) });
+  const started = Date.now();
+  await assert.rejects(Promise.race([
+    importCryptoHft({ heatmapRoot: heat, orderflowRoot: orders, depthDays: [T], liquidationDays: [], readers: hanging.readers,
+      log: () => {}, availableSpace: () => 1e12, readTimeoutMs: 30 } as never),
+    new Promise((_, reject) => setTimeout(() => reject(new Error('test timeout before importer deadline')), 1000)),
+  ]), /timed out|test timeout/);
+  assert.ok(Date.now() - started < 1000);
+  await withArchiveLockAsync(heat, async () => { assert.equal(await Promise.resolve('lock released'), 'lock released'); });
+});
+
+test('order-flow manifest publishes per-set bounds and the local chart never asks for absent chart sets before their first day', async t => {
+  const root = scratch(t);
+  const old = emptyOrderDay(T); old.liquidations.push(liq(T, 5_000, 'long', 200)); writeOrderDay(root, old);
+  const chart = T + DAY, later = emptyOrderDay(chart);
+  later.footprint.push({ inst: A, t: chart, step: 10, bins: [[10, 100, 0]], stats: null });
+  later.prints.push({ id: A, t: chart + 1, side: 'buy', price: 100, usd: 30000 });
+  later.liquidations.push(liq(chart, 1_000, 'short', 300));
+  writeOrderDay(root, later);
+  const status = publishOrderflow(root)!;
+  const snap = join(root, 'snapshots', status.generation, 'btc');
+  const latest = JSON.parse(readFileSync(join(snap, 'latest.json'), 'utf8')) as { first: number; through: number; bounds: Record<string, { first: number; last: number }> };
+  assert.equal(latest.first, chart);
+  assert.equal(latest.bounds.cliq!.first, T);
+  assert.equal(latest.bounds.cbars!.first, chart);
+  assert.equal(latest.bounds.cbars!.last, chart + DAY);
+
+  const mine = { kind: 'server', footprint: async () => ({ step: 10, fine: 10, bars: [] }), prints: async () => [], liquidations: async () => [],
+    flowMinutes: async (_ids: string[], from: number, to: number) => ({ from, to, instruments: [] }) } as unknown as DataSource;
+  const requested: string[] = [];
+  new ChartHistory(mine, { base: 'http://127.0.0.1:35999/rtb-archive/orderflow/btc', local: true, now: () => Date.now(), fetch: async url => {
+    requested.push(url);
+    if (url.endsWith('latest.json')) return Response.json(latest);
+    const entry = url.slice(url.indexOf('/rtb-archive/orderflow/btc/') + '/rtb-archive/orderflow/btc/'.length);
+    const path = join(snap, entry);
+    return existsSync(path) ? new Response(Uint8Array.from(readFileSync(path)).buffer) : new Response(null, { status: 404 });
+  } });
+  await new Promise(resolve => setTimeout(resolve, 20));
+  const got = await mine.liquidations!(T, T + DAY, 100);
+  assert.ok(got.length > 0, 'early cliq day is still served');
+  await mine.footprint(A, '1m', T, chart + DAY, 10, [], 100, false, true);
+  assert.ok(requested.some(url => url.includes(`cliq/${T}.bin`)), 'early cliq is requested');
+  assert.ok(!requested.some(url => /\/(cbars|crows|cwide|crowswide|cflow|cbig|cbigwide)\//.test(url) && url.includes(`/orderflow/btc/`) && url.includes(`/${T}.bin`)),
+    'chart sets are not requested on the cliq-only day');
 });

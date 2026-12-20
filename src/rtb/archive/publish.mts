@@ -32,6 +32,7 @@ function admitSpace(root: string, required: number, available = availableBytes):
   }
 }
 
+export function archiveAvailableBytes(root: string): number { return availableBytes(root); }
 export function assertArchiveSpace(root: string, extraBytes = 0, available: (root: string) => number = availableBytes): void {
   if (!Number.isFinite(extraBytes) || extraBytes < 0) throw new Error('Invalid archive space requirement');
   admitSpace(root, RESERVE + extraBytes, available);
@@ -161,10 +162,11 @@ function archiveSource(root: string, inputs: readonly Daily[]): DepthSource {
       if (!PROVIDER_ORDER.includes(kind)) continue;
       const books = new Map<string, HistoryColumn[]>();
       for (const row of readInput(root, input)) {
-        token.set(row, kind);
+        const marked = kind === 'terminal' ? { ...row, own: true as const } : row;
+        token.set(marked, kind);
         let list = books.get(row.inst);
         if (!list) { list = []; books.set(row.inst, list); }
-        list.push(row);
+        list.push(marked);
       }
       loaded.set(kind, books);
     }
