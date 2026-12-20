@@ -200,6 +200,11 @@ try {
       for (const line of [report(result.heatmap, 'Heatmap archive'), report(result.orderflow, 'Order-flow archive')]) { console.log(line); log(line); }
       const hint = 'Hint: the live server must run the new build before and after the import (npm run build, then rtb restart).';
       console.log(hint); log(hint);
+      if (result.failed > 0) {
+        process.exitCode = 1;
+        const line = `CryptoHFT import: ${result.failed} failed day(s); rerun -ImportCryptoHft to retry`;
+        console.error(line); log(line);
+      }
     } else {
       const flowPath = process.env.RTB_FLOW_DEPTH_DB?.trim();
       if (flow && !flowPath) throw new Error('Set RTB_FLOW_DEPTH_DB before using -ImportFlowData');

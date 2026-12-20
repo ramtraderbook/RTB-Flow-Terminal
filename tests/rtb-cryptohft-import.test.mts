@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -11,6 +11,7 @@ import { readArchiveStatus } from '../src/rtb/archive/location.mts';
 import { assertArchiveSpace, publishArchive, withArchiveLock, withArchiveLockAsync, writeDaily } from '../src/rtb/archive/publish.mts';
 import { RAW_L2_LIQUIDATIONS_PROVENANCE, RAW_L2_PROVENANCE } from '../src/rtb/archive/raw-l2-source.mts';
 import { importCryptoHft, mergeLiquidationDay, type CryptoHftReaders } from '../src/rtb/archive/cryptohft-import.mts';
+import { readDeclaredGaps } from '../src/rtb/archive/cryptohft-reader.mts';
 import { emptyOrderDay, TERMINAL_ORDERFLOW_PROVENANCE, type OrderflowDay } from '../src/rtb/orderflow/day.mts';
 import { publishOrderflow, readOrderDay, writeOrderDay } from '../src/rtb/orderflow/publish.mts';
 import { depthArchiveReader } from '../src/rtb/server/depth-archive-reader.mts';
@@ -128,29 +129,16 @@ function logCapture() {
   return { lines, log: (line: string) => { lines.push(line); } };
 }
 
-test('batch importer resumes after a killed day, skips completed days by manifest, and publishes once at the end', async t => {
+test('batch importer resumes after an interrupted day, skips completed days by manifest, and publishes once at the end', async t => {
   const base = scratch(t), heat = join(base, 'heat'), orders = join(base, 'orders');
   const days = [T, T + DAY];
-  let killDay: number | null = T + DAY;
-  const firstDepthCalls: number[] = [];
-  const readDepth = async (day: number): Promise<{ columns: HistoryColumn[] }> => {
-    firstDepthCalls.push(day);
-    if (day === killDay) throw new Error('injected reader failure');
-    return { columns: [depthRow(day, 0, 1000 + day)] };
-  };
-  const first = fakeReaders({ readDepth });
-  const firstLog = logCapture();
-  await assert.rejects(importCryptoHft({
-    heatmapRoot: heat, orderflowRoot: orders, depthDays: days, liquidationDays: days, readers: first.readers,
-    log: firstLog.log, availableSpace: () => 1e12,
-  }), /injected reader failure/);
-  assert.deepEqual(firstDepthCalls, [T, T + DAY]);
-  assert.equal(readArchiveStatus(heat), null, 'no publication before the batch finishes');
-  assert.equal(readArchiveStatus(orders), null);
+  // Simulate an interrupted prior run: day 1 exact input and state are durable, nothing was published.
+  writeDaily(heat, T, 'cryptohft', [depthRow(T, 0, 1000 + T)]);
+  mkdirSync(heat, { recursive: true });
+  writeFileSync(join(heat, 'cryptohft-import.json'), JSON.stringify({ v: 1, days: { '2026-01-02': { manifest: `depth-${T}` } } }));
+  assert.equal(readArchiveStatus(heat), null);
   assert.ok(readdirSync(join(heat, 'days')).some(name => name.startsWith('2026-01-02.cryptohft.')));
-  assert.match(firstLog.lines.join('\n'), /2026-01-02.*depth.*exact daily input/);
 
-  killDay = null;
   const second = fakeReaders();
   const secondLog = logCapture();
   const resumed = await importCryptoHft({
@@ -441,16 +429,20 @@ test('batch importer refuses archive or state roots overlapping a configured rea
   assert.equal(existsSync(join(orderInside, 'current.json')), false);
 });
 
-test('batch importer times out a stalled day reader and releases both writer locks', async t => {
+test('batch importer times out a stalled day reader, records it failed and releases both writer locks', async t => {
   const base = scratch(t), heat = join(base, 'heat'), orders = join(base, 'orders');
   const hanging = fakeReaders({ readDepth: () => new Promise(() => {}) });
+  const logs = logCapture();
   const started = Date.now();
-  await assert.rejects(Promise.race([
+  const result = await Promise.race([
     importCryptoHft({ heatmapRoot: heat, orderflowRoot: orders, depthDays: [T], liquidationDays: [], readers: hanging.readers,
-      log: () => {}, availableSpace: () => 1e12, readTimeoutMs: 30 } as never),
-    new Promise((_, reject) => setTimeout(() => reject(new Error('test timeout before importer deadline')), 1000)),
-  ]), /timed out|test timeout/);
+      log: logs.log, availableSpace: () => 1e12, readTimeoutMs: 30 } as never),
+    new Promise<never>((_, reject) => setTimeout(() => reject(new Error('test timeout before importer deadline')), 1000)),
+  ]);
   assert.ok(Date.now() - started < 1000);
+  assert.equal(result.failed, 1);
+  assert.deepEqual(result.depth.failed.map(row => row.day), ['2026-01-02']);
+  assert.match(logs.lines.join('\n'), /2026-01-02 CryptoHFT depth: skipped: .*timed out/);
   await withArchiveLockAsync(heat, async () => { assert.equal(await Promise.resolve('lock released'), 'lock released'); });
 });
 
@@ -487,4 +479,104 @@ test('order-flow manifest publishes per-set bounds and the local chart never ask
   assert.ok(requested.some(url => url.includes(`cliq/${T}.bin`)), 'early cliq is requested');
   assert.ok(!requested.some(url => /\/(cbars|crows|cwide|crowswide|cflow|cbig|cbigwide)\//.test(url) && url.includes(`/orderflow/btc/`) && url.includes(`/${T}.bin`)),
     'chart sets are not requested on the cliq-only day');
+});
+
+
+test('declared gaps crossing UTC midnight are clipped to both days and malformed gaps are rejected', t => {
+  const root = scratch(t);
+  const day14 = Date.UTC(2026, 6, 14), day15 = day14 + DAY;
+  const writeReport = (date: string, gaps: unknown[]) => {
+    const dir = join(root, 'reports', date); mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, '_done.json'), JSON.stringify({ day: date, gaps }));
+  };
+  writeReport('2026-07-14', [{ day: '2026-07-14', start: day15 - 2_000, end: day15 + 3_000, reason: 'snapshot_reseed' }]);
+  writeReport('2026-07-15', [
+    { day: '2026-07-15', start: day15 - 2_000, end: day15 + 3_000, reason: 'snapshot_reseed' },
+    { day: '2026-07-15', start: day15, end: day15 + 1_000, reason: 'snapshot_reseed', seam_part: 'audit_transition' },
+  ]);
+  assert.deepEqual(readDeclaredGaps(root, '2026-07-14', day14), [{ from: day15 - 2_000, to: day15 }]);
+  assert.deepEqual(readDeclaredGaps(root, '2026-07-15', day15), [{ from: day15, to: day15 + 3_000 }]);
+  writeReport('2026-07-16', [{ day: '2026-07-16', start: day15 + 10_000, end: day15 + 5_000, reason: 'snapshot_reseed' }]);
+  assert.throws(() => readDeclaredGaps(root, '2026-07-16', day15 + DAY), /gap range/i);
+  writeReport('2026-07-17', [{ day: '2026-07-17', start: 'not-a-number', end: day15 + 5_000, reason: 'snapshot_reseed' }]);
+  assert.throws(() => readDeclaredGaps(root, '2026-07-17', day15 + 2 * DAY), /gap start/i);
+});
+
+test('a bad depth day is skipped and logged, the batch publishes the rest, and a rerun retries it', async t => {
+  const base = scratch(t), heat = join(base, 'heat'), orders = join(base, 'orders');
+  const days = [T, T + DAY];
+  let failDay: number | null = T + DAY;
+  const logs = logCapture();
+  const make = () => {
+    const calls: number[] = [];
+    const readers = fakeReaders({
+      readDepth: async day => {
+        calls.push(day);
+        if (day === failDay) throw new Error('Depth conversion report gap range invalid');
+        return { columns: [depthRow(day, 0, 1000 + day)] };
+      },
+    }).readers;
+    return { readers, calls };
+  };
+  const first = make();
+  const one = await importCryptoHft({ heatmapRoot: heat, orderflowRoot: orders, depthDays: days, liquidationDays: [], readers: first.readers,
+    log: logs.log, now: () => T + 30 * DAY, availableSpace: () => 1e12 });
+  assert.equal(one.failed, 1);
+  assert.equal(one.depth.imported.length, 1);
+  assert.deepEqual(one.depth.failed.map(row => row.day), ['2026-01-03']);
+  assert.match(logs.lines.join('\n'), /2026-01-03 CryptoHFT depth: skipped: Depth conversion report gap range invalid/);
+  assert.ok(readArchiveStatus(heat), 'the good day is published');
+  assert.equal(readdirSync(join(heat, 'days')).filter(name => name.includes('.cryptohft.')).length, 1);
+  const state = JSON.parse(readFileSync(join(heat, 'cryptohft-import.json'), 'utf8')) as { days: Record<string, unknown> };
+  assert.ok(state.days['2026-01-02']);
+  assert.equal(state.days['2026-01-03'], undefined);
+
+  failDay = null;
+  const second = make();
+  const two = await importCryptoHft({ heatmapRoot: heat, orderflowRoot: orders, depthDays: days, liquidationDays: [], readers: second.readers,
+    log: () => {}, now: () => T + 30 * DAY, availableSpace: () => 1e12 });
+  assert.equal(two.failed, 0);
+  assert.deepEqual(second.calls, [T + DAY], 'the good day is skipped and the failed day is retried');
+  assert.deepEqual(two.depth.imported.map(row => row.day), ['2026-01-03']);
+  assert.equal(readArchiveStatus(heat)?.last, '2026-01-03');
+});
+
+test('a bad liquidation day is skipped and logged, the batch publishes the rest, and a rerun retries it', async t => {
+  const base = scratch(t), heat = join(base, 'heat'), orders = join(base, 'orders');
+  const days = [T, T + DAY];
+  let failDay: number | null = T;
+  const logs = logCapture();
+  const make = () => {
+    const calls: number[] = [];
+    const readers = fakeReaders({
+      readLiquidations: async day => {
+        calls.push(day);
+        if (day === failDay) throw new Error('bad liquidation source day');
+        return [liq(day, 5_000, 'long', 150)];
+      },
+    }).readers;
+    return { readers, calls };
+  };
+  const first = make();
+  const one = await importCryptoHft({ heatmapRoot: heat, orderflowRoot: orders, depthDays: [], liquidationDays: days, readers: first.readers,
+    log: logs.log, now: () => T + 30 * DAY, availableSpace: () => 1e12 });
+  assert.equal(one.failed, 1);
+  assert.deepEqual(one.liquidations.failed.map(row => row.day), ['2026-01-02']);
+  assert.match(logs.lines.join('\n'), /2026-01-02 CryptoHFT liquidations: skipped: bad liquidation source day/);
+  assert.ok(readArchiveStatus(orders));
+  assert.equal(readOrderDay(orders, T), null);
+  assert.ok(readOrderDay(orders, T + DAY));
+  const state = JSON.parse(readFileSync(join(orders, 'cryptohft-import.json'), 'utf8')) as { days: Record<string, unknown> };
+  assert.equal(state.days['2026-01-02'], undefined);
+  assert.ok(state.days['2026-01-03']);
+
+  failDay = null;
+  const second = make();
+  const two = await importCryptoHft({ heatmapRoot: heat, orderflowRoot: orders, depthDays: [], liquidationDays: days, readers: second.readers,
+    log: () => {}, now: () => T + 30 * DAY, availableSpace: () => 1e12 });
+  assert.equal(two.failed, 0);
+  assert.deepEqual(second.calls, [T], 'the good day is skipped and the failed day is retried');
+  assert.deepEqual(two.liquidations.imported.map(row => row.day), ['2026-01-02']);
+  assert.ok(readOrderDay(orders, T));
+  assert.equal(readArchiveStatus(orders)?.first, '2026-01-02');
 });

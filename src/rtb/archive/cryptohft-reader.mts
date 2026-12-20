@@ -270,7 +270,7 @@ export async function streamDepthDay(python: string, day: string, l2Root: string
     throw error;
   } finally { clearTimers(); }
 }
-function readDeclaredGaps(l2Root: string, day: string, dayMs: number): DeclaredGap[] {
+export function readDeclaredGaps(l2Root: string, day: string, dayMs: number): DeclaredGap[] {
   const path = join(l2Root, 'reports', day, '_done.json');
   if (!existsSync(path)) throw new Error(`Missing depth conversion completion report for UTC day ${day}`);
   const report = recordOf(JSON.parse(readFileSync(path, 'utf8')) as unknown);
@@ -281,16 +281,17 @@ function readDeclaredGaps(l2Root: string, day: string, dayMs: number): DeclaredG
     const gap = recordOf(entry);
     if (gap.day !== day) throw new Error('Invalid depth conversion report gap day');
     if (typeof gap.reason !== 'string' || !gap.reason) throw new Error('Invalid depth conversion report gap reason');
-    if (typeof gap.start !== 'number' || !Number.isSafeInteger(gap.start)) throw new Error('Invalid depth conversion report gap start');
-    const end = gap.end === null || gap.end === undefined ? dayMs + DAY_MS : gap.end;
-    if (typeof end !== 'number' || !Number.isSafeInteger(end)) throw new Error('Invalid depth conversion report gap end');
-    if (!(gap.start >= dayMs && gap.start <= end && end <= dayMs + DAY_MS)) throw new Error('Depth conversion report gap outside its day');
+    if (typeof gap.start !== 'number' || !Number.isFinite(gap.start)) throw new Error('Invalid depth conversion report gap start');
+    const rawEnd = gap.end === null || gap.end === undefined ? dayMs + DAY_MS : gap.end;
+    if (typeof rawEnd !== 'number' || !Number.isFinite(rawEnd) || rawEnd < gap.start) throw new Error('Invalid depth conversion report gap range');
     const part = gap.seam_part;
     if (part !== undefined && part !== null && part !== 'previous_day') {
       if (part === 'audit_transition') continue;
       throw new Error('Invalid depth conversion report gap seam_part');
     }
-    gaps.push({ from: gap.start, to: end });
+    // A declared gap may cross the UTC day boundary; clip it to this day's [start, end) half-open range.
+    const from = Math.max(gap.start, dayMs), to = Math.min(rawEnd, dayMs + DAY_MS);
+    if (to > from) gaps.push({ from, to });
   }
   gaps.sort((a, b) => a.from - b.from);
   return gaps;
