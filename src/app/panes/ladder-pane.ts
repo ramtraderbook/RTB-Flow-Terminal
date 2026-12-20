@@ -30,6 +30,7 @@ import { drawVenueMark } from '../venue-marks.ts';
 import { PullHistory, pullBase, readPullWindow, type PullRows } from './pull-stack.ts';
 import { lineSide } from '../price-line.ts';
 import { t } from '../i18n.ts';
+import { downLength, paintDown, textRunsDown } from '../vertical-text.ts';
 import { replaying } from '../replay/clock.ts';
 import { FitGrid } from '../ui/fit-grid.ts';
 import { pixelRatio, sharpens } from '../pixel-ratio.ts';
@@ -1073,8 +1074,8 @@ export class LadderPane {
 
   /**
    * The pull/stack column while its window fills (nothing to compare until a snapshot one window old exists: 15 s, a minute or five): the
-   * column shaded, a bar along its left edge rising with the share of the window held, and "Loading… 42 s" running up the column, centred
-   * on the price row (the column is too narrow for the words across).
+   * column shaded, a bar along its left edge rising with the share of the window held, and "Loading… 42 s" running up the column (down it where
+   * the characters stand, vertical-text.ts), centred on the price row (the column is too narrow for the words across).
    */
   #paintPullFilling(ctx: CanvasRenderingContext2D, share: number, waitS: number, x: number, top: number, bottom: number, markY: number | null): void {
     const p = this.#palette, h = bottom - top; if (!(h > 0)) return;
@@ -1083,8 +1084,9 @@ export class LadderPane {
     ctx.globalAlpha = 0.9; ctx.fillStyle = p.ui; ctx.fillRect(x + 4, top + h * (1 - share), 3, h * share);
     const cy = Math.min(Math.max(markY !== null && markY >= top && markY < bottom ? markY : top + h / 2, top + 60), top + h - 60);
     ctx.globalAlpha = 1; ctx.fillStyle = p.muted; ctx.font = '10px ui-monospace, SFMono-Regular, Menlo, monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.translate(x + PS_W / 2 + 2, cy); ctx.rotate(-Math.PI / 2);
-    ctx.fillText(`${t('Loading…')} ${t('{n} s', { n: waitS })}`, 0, 0);
+    const words = `${t('Loading…')} ${t('{n} s', { n: waitS })}`, mid = x + PS_W / 2 + 2;
+    if (textRunsDown()) paintDown(ctx, words, mid, Math.round(cy - downLength(ctx, words, 24) / 2), 24);
+    else { ctx.translate(mid, cy); ctx.rotate(-Math.PI / 2); ctx.fillText(words, 0, 0); }
     ctx.restore();
   }
 

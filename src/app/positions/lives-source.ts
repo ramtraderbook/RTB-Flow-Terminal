@@ -10,18 +10,20 @@
 import { resolveLoopbackUrl } from '../env-url.ts';
 import { isRefusal, type LiqAnswer } from '../liq-history.ts';
 import { loopbackPage } from '../plus/config.ts';
-import { DAY_MS, dayText, parseIndex, type PositionsDots } from './format.ts';
-import { anyOpen, livedDay, parseLives, parseSince, type LifeDay, type LifeSince, type LivedDay } from './lives.ts';
+import { DAY_MS, dayText, parseIndex, type Life, type PositionsDots } from './format.ts';
+import { anyOpen, lifeOf, livedDay, parseLives, parseSince, rowOf, type LifeDay, type LifeRows, type LifeSince, type LivedDay } from './lives.ts';
 import { FAILED_WAIT_MS, MISSING_WAIT_MS, TODAY_EVERY_MS, TODAY_FLOOR_MS, linkedPositionsFetch, positionsRead, type PositionsFetch } from './source.ts';
 
 /** The widest view whose positions are followed, in days: some 12,000 a day, 60 bytes each. A wider one draws the dots alone, all of one kind. */
 export const LIVES_DAYS = 45;
 const AT_ONCE = 2;
 
-export interface LivesUrls { index: string; since: string; today: string; day(day: string): string; liveTail: string; liveDay(day: string): string }
+export interface LivesUrls { index: string; since: string; today: string; day(day: string): string; liveTail: string; liveDay(day: string): string; trader(who: string): string }
 const urlsAt = (base: string): LivesUrls => ({
   index: `${base}/positions-index.json`, since: `${base}/positions-lives-since.json`, today: `${base}/positions-lives-today.json`, day: day => `${base}/positions-lives/${day}.json`,
   liveTail: `${base}/positions-live.json`, liveDay: day => `${base}/positions-live/${day}.json`,
+  // `who`: a followed position (`YYYY-MM-DD/<id>`) or a wallet (`0x…`): the trader card's question (trader/answer.ts).
+  trader: who => `${base}/positions-trader/${who}.json`,
 });
 /** The routes beside the levels file, or null where it is not at such an address. */
 export function livesUrls(levelsUrl: string): LivesUrls | null {
@@ -91,6 +93,26 @@ export class LivesSource {
   /** The moment what is held is known to, and how long positions stay open, in tenths. */
   get held(): LifeSince['held'] { return this.#since?.held ?? null; }
 
+  /** Whether a day's file is listed and has not been answered for yet: what it would tell is then not known, never said to be missing. */
+  waits(day: string): boolean {
+    const listed = this.reads.deps.preview ? this.#listed : this.reads.deps.listed(), held = this.#days.get(day);
+    return !this.#wide && listed !== null && (listed.lives.includes(day) || listed.today === day) && (!held || (held.busy && !held.file));
+  }
+  /**
+   * The position `id` of the UTC day `day` as this page holds it (what changed since first, then the day's own file, today's included), or null where
+   * neither holds it: the trader card's rows are taken from here before the service's answer, which is as old as the day's file.
+   */
+  life(day: string, id: number): { life: Life; rows: LifeRows; i: number } | null {
+    const held = this.#days.get(day), changed = held?.sealed !== false ? this.#since?.days.get(day) : undefined;
+    for (const [rows, asOf] of [[changed, this.#since?.asOf ?? 0], [held?.file?.rows, held?.file?.asOf ?? 0]] as const) {
+      if (!rows) continue;
+      const i = rowOf(rows, id);
+      if (i >= 0) return { life: lifeOf(rows, i, asOf), rows, i };
+    }
+    return null;
+  }
+  /** Whether the day's file is held (the trader card then reads none of its own). */
+  holds(day: string): boolean { return !!this.#days.get(day)?.file; }
   /** `dots`' day as drawn and as counted, or null where its file is not held. */
   of(dots: PositionsDots): LivedDay | null {
     const held = this.#wide ? null : this.#days.get(dots.day), file = held?.file;

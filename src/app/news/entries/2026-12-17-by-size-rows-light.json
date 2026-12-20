@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-17-by-size-rows-light",
+ "date": "2026-12-17",
+ "kind": "fixed",
+ "text": {
+  "en": "Flow column, By size: every row now shows something on the chart when you point at it. Sizes with too many orders to show one by one are drawn as a band along the price, in the colour of the side that traded more.",
+  "de": "Flow-Spalte, „Nach Größe“: Jede Zeile zeigt jetzt etwas im Chart, wenn du auf sie zeigst. Größen mit zu vielen Orders, um sie einzeln zu zeigen, erscheinen als Band entlang des Preises, in der Farbe der Seite, die mehr gehandelt hat.",
+  "es": "Columna de flujo, «Por tamaño»: ahora cada fila muestra algo en el gráfico cuando la señalas. Los tamaños con demasiadas órdenes para mostrarlas una por una se dibujan como una banda a lo largo del precio, del color del lado que más operó.",
+  "fr": "Colonne de flux, « Par taille » : chaque ligne montre maintenant quelque chose sur le graphique quand vous la pointez. Les tailles qui comptent trop d'ordres pour les montrer un par un sont dessinées en bande le long du prix, de la couleur du côté qui a le plus échangé.",
+  "it": "Colonna del flusso, «Per dimensione»: ora ogni riga mostra qualcosa sul grafico quando la punti. Le dimensioni con troppi ordini per mostrarli uno per uno sono disegnate come una banda lungo il prezzo, del colore del lato che ha scambiato di più.",
+  "ja": "フロー列の「サイズ別」で、どの行を指してもチャートに表示が出るようになりました。注文が多すぎて1件ずつ表示できないサイズは、価格に沿った帯で描かれ、色は多く取引した側を示します。",
+  "ko": "플로우 열의 ‘크기별’: 이제 어떤 행을 가리켜도 차트에 표시가 나옵니다. 주문이 너무 많아 하나씩 보여 줄 수 없는 크기는 가격을 따라가는 띠로 그려지며, 색은 더 많이 거래한 쪽입니다.",
+  "pt": "Coluna de fluxo, “Por tamanho”: agora toda linha mostra algo no gráfico quando você aponta para ela. Tamanhos com ordens demais para mostrar uma a uma aparecem como uma faixa ao longo do preço, na cor do lado que mais negociou.",
+  "ru": "Колонка потока, «По размеру»: теперь каждая строка что-то показывает на графике, когда вы на неё наводите. Размеры, в которых слишком много ордеров, чтобы показать их по одному, рисуются полосой вдоль цены цветом стороны, которая торговала больше.",
+  "tr": "Akış sütunu, “Boyuta göre”: artık hangi satırın üzerine gelirseniz gelin grafikte bir şey beliriyor. Tek tek gösterilemeyecek kadar çok emri olan boyutlar, fiyat boyunca uzanan ve daha çok işlem yapan tarafın renginde bir bant olarak çizilir.",
+  "uk": "Колонка потоку, «За розміром»: тепер кожен рядок щось показує на графіку, коли ви на нього наводите. Розміри, у яких забагато ордерів, щоб показати їх поодинці, малюються смугою вздовж ціни кольором сторони, яка торгувала більше.",
+  "zh": "资金流栏的“按大小”：现在指向任何一行，图表上都会有所显示。订单太多、无法逐笔显示的规模会画成沿价格延伸的色带，颜色为成交更多的一方。"
+ }
+}

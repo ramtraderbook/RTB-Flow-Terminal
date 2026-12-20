@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-17-candle-switch-note",
+ "date": "2026-12-17",
+ "kind": "better",
+ "text": {
+  "en": "When zooming out makes the chart switch to longer candles, a short note now says so, and the timeframe buttons light the candles you are looking at. Yours comes back as you zoom in.",
+  "de": "Wenn der Chart beim Herauszoomen auf längere Kerzen wechselt, sagt das jetzt ein kurzer Hinweis, und bei den Zeitrahmen leuchten die Kerzen, die du gerade siehst. Dein Zeitrahmen kommt zurück, sobald du hineinzoomst.",
+  "es": "Cuando al alejar el zoom el gráfico pasa a velas más largas, ahora un breve aviso lo dice y el botón de temporalidad iluminado es el de las velas que estás viendo. La tuya vuelve al acercar el zoom.",
+  "fr": "Quand le graphique passe à des bougies plus longues en dézoomant, un court message le dit désormais, et le bouton allumé parmi les unités de temps est celui des bougies que vous voyez. La vôtre revient quand vous zoomez.",
+  "it": "Quando, allontanandoti con lo zoom, il grafico passa a candele più lunghe, ora un breve avviso lo dice e tra i timeframe si accende quello delle candele che stai guardando. Il tuo torna quando ingrandisci.",
+  "ja": "ズームアウトして長いローソク足に切り替わると、短いお知らせが出て、時間足のボタンも今見えている足が点灯するようになりました。拡大すると、選んだ時間足に戻ります。",
+  "ko": "축소해서 차트가 더 긴 캔들로 바뀌면 이제 짧은 알림이 나오고, 시간 단위 버튼도 지금 보고 있는 캔들에 불이 켜집니다. 확대하면 선택한 시간 단위로 돌아옵니다.",
+  "pt": "Quando afastar o zoom faz o gráfico passar para velas mais longas, agora um breve aviso diz isso, e entre os períodos se acende o das velas que você está vendo. O seu volta quando você aproxima o zoom.",
+  "ru": "Когда при отдалении график переходит на более длинные свечи, теперь об этом говорит короткая подсказка, а среди таймфреймов горит кнопка тех свечей, которые вы видите. Ваш таймфрейм вернётся при приближении.",
+  "tr": "Uzaklaştırınca grafik daha uzun mumlara geçtiğinde artık kısa bir not bunu söylüyor ve zaman dilimlerinde baktığınız mumların düğmesi yanıyor. Yakınlaştırınca sizin seçtiğiniz geri gelir.",
+  "uk": "Коли з віддаленням графік переходить на довші свічки, тепер про це каже коротка підказка, а серед таймфреймів світиться кнопка тих свічок, які ви бачите. Ваш таймфрейм повернеться з наближенням.",
+  "zh": "缩小图表切换到更长的 K 线时，现在会有简短提示，时间周期按钮也会亮起你正在看的 K 线。放大后会恢复你选择的周期。"
+ }
+}

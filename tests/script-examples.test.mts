@@ -49,7 +49,7 @@ test('every example reads, declares the options it reads, runs without a warning
     const r = runScript('x', ex.source, {}, inputs());
     assert.ok(r.ok, `${ex.name}: ${r.ok ? '' : JSON.stringify(r.error)}`);
     assert.deepEqual(r.warnings, [], ex.name);
-    assert.ok(r.plots.some(p => Object.values(p.fields).some(f => f.some(Number.isFinite))), `${ex.name} draws`);
+    assert.ok(r.table?.rows.length || r.plots.some(p => Object.values(p.fields).some(f => f.some(Number.isFinite))), `${ex.name} draws`);
     assert.ok(r.steps / N < STEPS_PER_CANDLE / 4, `${ex.name}: ${Math.round(r.steps / N)} steps a candle, well under the ${STEPS_PER_CANDLE} each may take`);
   }
 });

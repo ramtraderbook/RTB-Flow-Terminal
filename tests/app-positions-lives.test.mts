@@ -435,7 +435,7 @@ test('a closed position against its trader says so in words alone, and one that 
 test('a label that comes in draws the positions the trades told again and not the days: a hitch every few seconds with weeks of circles in view', () => {
   const day = dots([[10, 50, 60_000, 1], [12 * 60 + 8, 100, 100, 1], [12 * 60 + 30, 70, 80_000, -1]]), orders = { version: 1, at: T + HOUR, positions: [] as readonly LivePosition[], listen: () => () => {}, want: () => {}, labelOf: () => null, positionOf: () => null, knownTo: () => Infinity, lifeOf: (p: LivePosition) => liveLife(p, T + HOUR) };
   const told = (...rows: unknown[]): readonly LivePosition[] => parseLiveOrders(live({ positions: rows }))!.positions;
-  const source = { version: 1, days: () => [{ totals: { day: '2026-01-05' }, dots: day }], today: null, listen: () => () => {}, want: () => {} };
+  const source = { version: 1, days: () => [{ totals: { day: '2026-01-05', blocks: [] }, dots: day }], today: null, listen: () => () => {}, want: () => {} };
   const env = { tiers: () => true, service: () => true, phone: () => false, ent: () => 10, coin: () => 'BTC', replay: () => false };
   const positions = new Positions(env as unknown as PositionsEnv, new PositionsPrefs({ getItem: () => null, setItem: () => {} } as unknown as Storage), source as unknown as PositionsSource, null, orders as unknown as LiveOrders);
   positions.prefs.set({ group: 'all' });
@@ -623,7 +623,7 @@ test('where the checks know of a later moment, a position is theirs to tell from
 
 test('the legend and the pointer go by what is in view and what is chosen, not by what was held a moment ago', () => {
   const first = dots([[60, 100, 100, 1]]), second: PositionsDots = { ...dots([[60, 100, 100, 1]]), day: '2026-01-06', dayStart: DAY + DAY_MS, t: Float64Array.from([DAY + DAY_MS + HOUR]) };
-  const kept = livedDay(first, parseLives(file([row(1, 60, 100)]))!, null), source = { version: 1, days: () => [first, second].map(d => ({ totals: { day: d.day }, dots: d })), today: null, listen: () => () => {}, want: () => {} };
+  const kept = livedDay(first, parseLives(file([row(1, 60, 100)]))!, null), source = { version: 1, days: () => [first, second].map(d => ({ totals: { day: d.day, blocks: [] }, dots: d })), today: null, listen: () => () => {}, want: () => {} };
   const env = { tiers: () => true, service: () => true, phone: () => false, ent: () => 10, coin: () => 'BTC', replay: () => false };
   const positions = new Positions(env as unknown as PositionsEnv, new PositionsPrefs({ getItem: () => null, setItem: () => {} } as unknown as Storage), source as unknown as PositionsSource, { version: 1, of: (d: PositionsDots) => d === first ? kept : null, want: () => {}, listen: () => () => {}, held: null } as unknown as LivesSource);
   Object.defineProperty(positions, 'drawn', { get: () => true });
@@ -829,7 +829,7 @@ test('a counted position stands where its circle does, also where the trades saw
   const day = dots([[12 * 60 + 18, 101, 500, 1], [12 * 60 + 18, 101, 9_000, 1], [12 * 60 + 40, 103, 300, -1]], T + 2 * HOUR);
   const lived = livedDay(day, parseLives(file([row(21, 12 * 60 + 18, 101, { coins: 5, most: 5 }), row(22, 12 * 60 + 18, 101.04, { coins: 90, most: 90 }), row(23, 12 * 60 + 40, 103, { long: 0, coins: 3, most: 3 }), row(24, 12 * 60 + 2, 101, { last: 12 * 60 + 40, gone: 12 * 60 + 50, end: 101 })], T + 2 * HOUR))!, null);
   assert.deepEqual([lived.drawn.n, ...[...lived.circle].map(k => lived.drawn.lifeId![k])], [4, 21, 22, 23], 'each counted dot knows its circle, one closed by then among them');
-  const source = { version: 1, days: () => [], today: { totals: { day: day.day }, dots: day }, listen: () => () => {}, want: () => {} }, lives = { version: 1, of: (d: PositionsDots): unknown => d === day ? lived : null, want: () => {}, listen: () => () => {}, held: null };
+  const source = { version: 1, days: () => [], today: { totals: { day: day.day, blocks: [] }, dots: day }, listen: () => () => {}, want: () => {} }, lives = { version: 1, of: (d: PositionsDots): unknown => d === day ? lived : null, want: () => {}, listen: () => () => {}, held: null };
   const env = { tiers: () => true, service: () => true, phone: () => false, ent: () => 10, coin: () => 'BTC', replay: () => false, price: () => 110 };
   const positions = new Positions(env as unknown as PositionsEnv, new PositionsPrefs({ getItem: () => null, setItem: () => {} } as unknown as Storage), source as unknown as PositionsSource, lives as unknown as LivesSource, orders);
   Object.defineProperty(positions, 'drawn', { get: () => true });
@@ -975,7 +975,7 @@ test('today\'s check found a position before the day\'s count did: it is opened 
   const now = T + 2 * HOUR, answers: Record<string, unknown> = {}, orders = new LiveOrders(reads(answers, { now: () => now }));
   // The followed positions' file came first: its circle has no value of the count yet.
   const day = { ...dots([[12 * 60 + 8, 100, 220, 1]], T + HOUR), dayUsd: Float64Array.of(NaN), gone: Uint8Array.of(0) };
-  const source = { version: 1, days: () => [], today: { totals: { day: day.day }, dots: day as PositionsDots }, listen: () => () => {}, want: () => {} };
+  const source = { version: 1, days: () => [], today: { totals: { day: day.day, blocks: [] }, dots: day as PositionsDots }, listen: () => () => {}, want: () => {} };
   const env = { tiers: () => true, service: () => true, phone: () => false, ent: () => 10, coin: () => 'BTC', replay: () => false, price: () => 110 };
   const positions = new Positions(env as unknown as PositionsEnv, new PositionsPrefs({ getItem: () => null, setItem: () => {} } as unknown as Storage), source as unknown as PositionsSource, null, orders);
   Object.defineProperty(positions, 'drawn', { get: () => true });
@@ -996,7 +996,7 @@ test('the trades stopped before today\'s count: what they told open is held back
   const answers: Record<string, unknown> = {}, orders = new LiveOrders(reads(answers, { now: () => now }));
   // Today's count came at T + 3 h, after the trades' file of six seconds before; its circle is another trader's.
   const day = { ...dots([[12 * 60 + 8, 100, 220, 1]], T + 3 * HOUR), dayUsd: Float64Array.of(220), gone: Uint8Array.of(0) };
-  const source = { version: 1, days: () => [], today: { totals: { day: day.day }, dots: day as PositionsDots }, listen: () => () => {}, want: () => {} };
+  const source = { version: 1, days: () => [], today: { totals: { day: day.day, blocks: [] }, dots: day as PositionsDots }, listen: () => () => {}, want: () => {} };
   const env = { tiers: () => true, service: () => true, phone: () => false, ent: () => 10, coin: () => 'BTC', replay: () => false, price: () => 110 };
   const positions = new Positions(env as unknown as PositionsEnv, new PositionsPrefs({ getItem: () => null, setItem: () => {} } as unknown as Storage), source as unknown as PositionsSource, null, orders);
   Object.defineProperty(positions, 'drawn', { get: () => true });
@@ -1036,14 +1036,14 @@ test('the pane is told by the trades and the checks themselves, never from the m
 
 test('a circle and the dot of a day not followed are one by the dollars of then, also once that price has come; one no longer followed is closed only where a check that would have found it has been', async () => {
   let now = T + 20 * HOUR;
-  const answers: Record<string, unknown> = {}, orders = new LiveOrders(reads(answers, { now: () => now })), days: { totals: { day: string }; dots: PositionsDots }[] = [], source = { version: 1, days: () => days, today: null, listen: () => () => {}, want: () => {} };
+  const answers: Record<string, unknown> = {}, orders = new LiveOrders(reads(answers, { now: () => now })), days: { totals: { day: string; blocks: never[] }; dots: PositionsDots }[] = [], source = { version: 1, days: () => days, today: null, listen: () => () => {}, want: () => {} };
   const env = { tiers: () => true, service: () => true, phone: () => false, ent: () => 10, coin: () => 'BTC', replay: () => false, price: () => 110 };
   const positions = new Positions(env as unknown as PositionsEnv, new PositionsPrefs({ getItem: () => null, setItem: () => {} } as unknown as Storage), source as unknown as PositionsSource, null, orders);
   Object.defineProperty(positions, 'drawn', { get: () => true });
   positions.prefs.set({ group: 'all', minUsd: 0 });
   const drawn = (): number => positions.drawnSets().reduce((n, d) => n + d.n, 0), gone = (): number[] => [...positions.drawnSets().find(d => d.live)!.gone!];
   const tell = async (rows: unknown[]): Promise<void> => { now += 11_000; answers['positions-live.json'] = live({ at: now, positions: rows }); orders.want(T - HOUR, now); await wait(); };
-  const hold = (...sets: PositionsDots[]): void => { days.splice(0, days.length, ...sets.map(d => ({ totals: { day: d.day }, dots: d }))); source.version++; };
+  const hold = (...sets: PositionsDots[]): void => { days.splice(0, days.length, ...sets.map(d => ({ totals: { day: d.day, blocks: [] }, dots: d }))); source.version++; };
   // $220 at 110: two coins bought at 100.
   hold(dots([[12 * 60 + 8, 100, 220, 1]], T + 6 * HOUR));
   await tell([position(1, T, 100, { band: 2, coins: 2 })]);
@@ -1090,7 +1090,7 @@ test('where a line ends, the price is the minute\'s: an hour\'s candle passes fa
 test('a trade\'s bubble: what it did until a check finds its position, then that position\'s own box; a circle not drawn is neither ringed nor pointed to', async () => {
   let now = T + MIN;
   const check = dots([[12 * 60 + 8, 100, 300_000, 1]], T), answers: Record<string, unknown> = {}, orders = new LiveOrders(reads(answers, { now: () => now }));
-  const days: { totals: { day: string }; dots: PositionsDots }[] = [], source = { version: 1, days: () => days, today: null, listen: () => () => {}, want: () => {} };
+  const days: { totals: { day: string; blocks: never[] }; dots: PositionsDots }[] = [], source = { version: 1, days: () => days, today: null, listen: () => () => {}, want: () => {} };
   const env = { tiers: () => true, service: () => true, phone: () => false, ent: () => 10, coin: () => 'BTC', replay: () => false, price: () => 110, bubbles: (): { x: number; y: number; r: number; print?: never }[] => [] };
   const positions = new Positions(env as unknown as PositionsEnv, new PositionsPrefs({ getItem: () => null, setItem: () => {} } as unknown as Storage), source as unknown as PositionsSource, null, orders);
   let asked = 0;
@@ -1109,7 +1109,7 @@ test('a trade\'s bubble: what it did until a check finds its position, then that
     const rings = positions.rings()!; asked = 0;
     for (let k = 0; k < 100; k++) assert.ok(rings(open));
     assert.equal(asked, 0, 'whether circles are drawn reads the pass: once a drawing, not once a bubble');
-    days.push({ totals: { day: '2026-01-05' }, dots: check }); source.version++;
+    days.push({ totals: { day: '2026-01-05', blocks: [] }, dots: check }); source.version++;
     assert.match(say(open)[0]!, /^▲ Long · .* · still open$/, 'a check has found it: the position\'s own box');
     assert.ok(positions.ringOf(open), 'ringed for as long as it is open');
     await told(2, [of(2, { coins: 0, end: [T + 30_000, T + 30_000], endPrice: 110 })], [[T + 30_000, -1, 330_000, 110, 3, 1, 2, 7]]);
@@ -1181,7 +1181,7 @@ test('a box\'s lines are made again as soon as a close\'s price they lacked come
     const day = dots([[60, 100, 100, 1]]), lived = livedDay(day, parseLives(file([row(1, 60, 100, { gone: 90, last: 60, end: 99 })]))!, null);
     // Closed as the trades told it, its price not yet known (a day file always carries its close's).
     const kept = { ...lived, drawn: { ...lived.drawn, life: (k: number) => { const l = lived.drawn.life!(k); return l && { ...l, end: { ...l.end!, price: null } }; } } };
-    const source = { version: 1, days: () => [{ totals: { day: day.day }, dots: day }], today: null, listen: () => () => {}, want: () => {} };
+    const source = { version: 1, days: () => [{ totals: { day: day.day, blocks: [] }, dots: day }], today: null, listen: () => () => {}, want: () => {} };
     const env = { tiers: () => true, service: () => true, phone: () => false, ent: () => 10, coin: () => 'BTC', replay: () => false, price: () => 0 };
     const positions = new Positions(env as unknown as PositionsEnv, new PositionsPrefs({ getItem: () => null, setItem: () => {} } as unknown as Storage), source as unknown as PositionsSource, { version: 1, of: (d: PositionsDots) => d === day ? kept : null, want: () => {}, listen: () => () => {}, held: null } as unknown as LivesSource);
     Object.defineProperty(positions, 'drawn', { get: () => true });
@@ -1200,7 +1200,7 @@ test('a box\'s lines are made again as soon as a close\'s price they lacked come
 
 test('in an area whose lines are drawn the circle lit answers the pointer, not a smaller one dimmed outside it', () => {
   const day = dots([[60, 500, 2_000_000, 1], [55, 500, 10_000, 1]].sort((a, b) => a[0]! - b[0]!) as never), lived = livedDay(day, parseLives(file([row(1, 60, 500, { coins0: 4_000, coins: 4_000 }), row(2, 55, 500, { coins0: 20, coins: 20 })]))!, null);
-  const source = { version: 1, days: () => [{ totals: { day: day.day }, dots: day }], today: null, listen: () => () => {}, want: () => {} }, lives = { version: 1, of: (d: PositionsDots): unknown => d === day ? lived : null, want: () => {}, listen: () => () => {}, held: null };
+  const source = { version: 1, days: () => [{ totals: { day: day.day, blocks: [] }, dots: day }], today: null, listen: () => () => {}, want: () => {} }, lives = { version: 1, of: (d: PositionsDots): unknown => d === day ? lived : null, want: () => {}, listen: () => () => {}, held: null };
   const env = { tiers: () => true, service: () => true, phone: () => false, ent: () => 10, coin: () => 'BTC', replay: () => false, price: () => 501 };
   const positions = new Positions(env as unknown as PositionsEnv, new PositionsPrefs({ getItem: () => null, setItem: () => {} } as unknown as Storage), source as unknown as PositionsSource, lives as unknown as LivesSource);
   Object.defineProperty(positions, 'drawn', { get: () => true });
@@ -1220,7 +1220,7 @@ test('in an area whose lines are drawn the circle lit answers the pointer, not a
 
 test('a box with no line to draw leaves the map to what the pane lights; one that draws its lines takes it', () => {
   const day = dots([[60, 100, 100, 1]]), lived = livedDay(day, parseLives(file([row(1, 60, 100)]))!, null);
-  const source = { version: 1, days: () => [{ totals: { day: day.day }, dots: day }], today: null, listen: () => () => {}, want: () => {} }, lives = { version: 1, of: (d: PositionsDots): unknown => d === day ? lived : null, want: () => {}, listen: () => () => {}, held: null };
+  const source = { version: 1, days: () => [{ totals: { day: day.day, blocks: [] }, dots: day }], today: null, listen: () => () => {}, want: () => {} }, lives = { version: 1, of: (d: PositionsDots): unknown => d === day ? lived : null, want: () => {}, listen: () => () => {}, held: null };
   const env = { tiers: () => true, service: () => true, phone: () => false, ent: () => 10, coin: () => 'BTC', replay: () => false, price: () => 101 };
   const positions = new Positions(env as unknown as PositionsEnv, new PositionsPrefs({ getItem: () => null, setItem: () => {} } as unknown as Storage), source as unknown as PositionsSource, lives as unknown as LivesSource);
   Object.defineProperty(positions, 'drawn', { get: () => true }); Object.defineProperty(positions, 'banded', { get: () => false });

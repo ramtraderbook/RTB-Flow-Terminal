@@ -8,7 +8,7 @@ import type { FeedsIn, FeedsOut, RpcCall } from './protocol.ts';
 import { PREVIEW_MS, waitOf } from './waits.ts';
 import { frameOf } from './levels-frame.ts';
 import { heldOf, importHistory, readLatest, type HistoryRows, type ImportTotals } from './history-import.ts';
-import { PHONE_RECENT_HOURS, historyWork, importSince, type MemoryClass } from '../history-window.ts';
+import { DAY_HOURS, PHONE_RECENT_HOURS, historyWork, importSince, type MemoryClass } from '../history-window.ts';
 import { parseTilesInfo, type TilesInfo } from '../archive/tiles.ts';
 import { CONTIGUOUS_GAP_MS } from '../../shared/columns.ts';
 import { useMergeKernel } from '../../shared/merge.ts';
@@ -76,12 +76,30 @@ let previewIn!: () => void;
 const previewLanded = new Promise<void>(resolve => { previewIn = resolve; });
 /** Whether columns were answered from the newest minutes alone: the history's message says so, and the page asks for them again. */
 let columnsEarly = false;
+/** Settled once the first history import (including any late `rest` tail) has finished, or determined there will be none. */
+let firstImportIn!: () => void;
+const firstImportDone = new Promise<void>(resolve => { firstImportIn = resolve; });
+/**
+ * On-demand flow extension for a phone that opened on fewer than a day of recorded history (`extendFlow`): the history folder URL, how many
+ * hours are already covered, where recordings were loaded into memory from, where extended flow begins, the `LateHours` bridge once attached,
+ * hours whose flow was already read in this visit (never marked imported in IndexedDB), and single-flight/queued state.
+ */
+let historyBase = '';
+let flowCoveredHours = 0;
+let flowLoadedFrom = -Infinity;
+let flowFrom = Infinity;
+let lateHours: LateHours | null = null;
+const flowHoursRead = new Set<number>();
+let flowExtending = false;
+let flowQueuedHours = 0;
 
 /**
  * The engine starts at once, on the venues' sockets alone, so the book, the price, the trades and the flow move within a second of the
  * page opening; the recordings and the recorded history are read meanwhile and handed to it when they are in (`Engine.attach`).
  */
 async function init(selected: string[] | null, known: string[] | null, persist: boolean, coin: Coin, tier: number, database: string, lock: string, history: string, historyHours: number, memory: MemoryClass): Promise<void> {
+  historyBase = history;
+  flowCoveredHours = history && historyHours > 0 ? Math.min(DAY_HOURS, historyHours) : 0;
   const keeps = persist && typeof indexedDB !== 'undefined';
   const venues = browserVenues(coin);
   const next = new Engine({ coin, tier, venues, deferred: keeps });
@@ -99,12 +117,13 @@ async function init(selected: string[] | null, known: string[] | null, persist: 
   next.start();
   engine = next;
   post({ type: 'ready' });
-  if (!keeps) { post({ type: 'recordings', persisted: false }); historyDone = true; historyIn(); return; }
+  if (!keeps) { post({ type: 'recordings', persisted: false }); historyDone = true; historyIn(); firstImportIn(); return; }
   const gridSteps = new Map<string, number>(), tiles: { info: TilesInfo | null; hourBooks: boolean } = { info: null, hourBooks: true };
   // The engine runs whatever becomes of them: a failure here is not the engine's.
   // The newest minutes come first: the map is drawn from them while the rest is read.
   const newest = (columns: StoredColumn[]): void => { if (next.preview({ load: () => columns })) previewIn(); };
   const late = new LateHours(next);
+  lateHours = late;
   let rest: Promise<void> | undefined;
   try { rest = (await readRecordings(database, lock, history, historyHours, memory, gridSteps, tiles, newest, late)).rest; }
   catch (error) { console.warn('the recordings could not be read:', error); }
@@ -114,7 +133,7 @@ async function init(selected: string[] | null, known: string[] | null, persist: 
   late.begin();
   // A pass of the live feeds first: the hand-over and the questions held for it each take a moment of this thread.
   setTimeout(() => { historyDone = true; historyIn(); post({ type: 'history', tiles: tiles.info, hourBooks: tiles.hourBooks, ...(columnsEarly ? { columnsEarly: true } : {}) }); }, 0);
-  if (rest) { await rest; late.say(); }
+  try { if (rest) { await rest; late.say(); } } finally { firstImportIn(); }
 }
 
 /**
@@ -182,6 +201,7 @@ async function readRecordings(database: string, lock: string, history: string, h
   // recorded history, newest first, as far as its share goes, and the recorded history within what is left of it.
   const work = historyWork(memory), opened = Date.now();
   const limit = Number.isFinite(work) ? { from: importSince(opened, Math.max(historyHours, PHONE_RECENT_HOURS), BROWSER_RETENTION_MS), work } : undefined;
+  flowLoadedFrom = limit ? limit.from : opened - BROWSER_RETENTION_MS;
   try { recordings = await openRecordings(database, opened - BROWSER_RETENTION_MS, () => recording, events, { since: opened - PREVIEW_MS, take: newest }, limit); }
   catch (error) { console.warn('recordings are not kept this session:', error); }
   post({ type: 'recordings', persisted: recordings !== null });
@@ -194,6 +214,7 @@ async function readRecordings(database: string, lock: string, history: string, h
   if (history && historyHours > 0) {
     // What is held is judged by the trades stored, whole (`heldCoverage`): an hour whose trades a phone's share left unread is not read again.
     const kept = recordings, now = Date.now(), since = importSince(now, historyHours, BROWSER_RETENTION_MS), held = heldOf(kept.columns.load(since), kept.heldCoverage(), kept.importedHours(), kept.staleHours()), epoch = kept.writeEpoch();
+    flowFrom = Math.min(flowFrom, since);
     // What its own recordings brought is spent: the history brings its newest minutes within what is left.
     const left = Number.isFinite(work) ? Math.max(0, work - kept.work) : Infinity;
     // Whether its hours carry the coin's book minutes (book steps named): a coin kept as tiles alone (ETH, SOL) has its day from the tiles too.
@@ -201,7 +222,12 @@ async function readRecordings(database: string, lock: string, history: string, h
     const done = await importHistory({
       url: history, held, since, now, work: left, ...(latest ? { latest } : {}),
       add: columns => late.on ? late.addColumns(kept, columns) : kept.importColumns(columns),
-      addRows: rows => late.on ? late.addRows(kept, rows) : kept.importRows(rows),
+      addRows: rows => {
+        if (late.on) return late.addRows(kept, rows).then(count => { if (rows.hour !== null && rows.hour >= since) flowHoursRead.add(rows.hour); return count; });
+        const count = kept.importRows(rows);
+        if (rows.hour !== null && rows.hour >= since) flowHoursRead.add(rows.hour);
+        return count;
+      },
       landed: (hour, sealed) => { late.landed(hour); if (sealed) void kept.markImported([hour], epoch); },
       foundLate: found => late.found(found.tiles, found.tiles ? hourBooks(found.steps) : true),
     });
@@ -241,6 +267,7 @@ async function answer(call: RpcCall, run: Engine): Promise<{ result: unknown; tr
     }
     case 'footprint': return { result: run.footprint(call.inst, call.tfMs, call.from, call.to, call.rowStep, call.cuts ?? [], call.budget, call.venues === true, call.sums === true), transfer: [] };
     case 'prints': return { result: run.prints(call.from, call.to, call.minUsd, undefined, call.only), transfer: [] };
+    case 'printsAt': return { result: run.printsAt(call.starts, call.ms, call.minUsd), transfer: [] };
     case 'liquidations': return { result: run.liquidations(call.from, call.to, call.minUsd), transfer: [] };
     case 'printSums': return { result: run.printSums(call.ids, call.from, call.to, call.minUsd, call.stepMs), transfer: [] };
     case 'flow': {
@@ -261,6 +288,76 @@ async function answer(call: RpcCall, run: Engine): Promise<{ result: unknown; tr
   }
 }
 
+/**
+ * Read older flow minutes on demand (a phone that opened on fewer than a day, when 4h or 24h is chosen in Flow): one pass at a time,
+ * coalescing concurrent requests to the largest window asked, capped at `BROWSER_RETENTION_MS` (a day).
+ */
+/**
+ * The pauses before an hour of an on-demand flow read is asked for again: twice, quickly. Someone is watching "Loading older flow…" for it,
+ * and the opening load's five pauses (up to two minutes each) kept that line up for about four minutes when the files could not be read.
+ */
+const FLOW_RETRY_MS: readonly number[] = [2_000, 8_000];
+
+function requestExtendFlow(hours: number): void {
+  if (!Number.isFinite(hours) || !(hours > 0)) return;
+  const want = Math.min(DAY_HOURS, Math.ceil(hours));
+  if (!historyBase || flowCoveredHours <= 0 || want <= flowCoveredHours) {
+    if (!flowExtending) post({ type: 'flowExtended', from: Number.isFinite(flowFrom) ? flowFrom : 0, ok: Boolean(historyBase && flowCoveredHours > 0), hours: Math.max(want, flowCoveredHours) });
+    return;
+  }
+  if (want > flowQueuedHours) flowQueuedHours = want;
+  if (flowExtending) return;
+  flowExtending = true;
+  void runExtendFlow();
+}
+
+async function runExtendFlow(): Promise<void> {
+  let ran = 0, ok = true;
+  try {
+    await historyLanded;
+    await firstImportDone;
+    while (flowQueuedHours > flowCoveredHours) {
+      const target = flowQueuedHours;
+      ran = Math.max(ran, target);
+      const kept = recordings, late = lateHours;
+      if (!kept || !late?.on) { ok = false; break; }
+      const now = Date.now(), since = importSince(now, target, BROWSER_RETENTION_MS);
+      // Skip hours already in memory from the opening load and sealed in IDB, plus every hour read in this visit (first import or earlier
+      // extend). Hours sealed during an older visit before `flowLoadedFrom` were not loaded into memory on a phone and must still be read.
+      const skip = new Set<number>(flowHoursRead);
+      for (const h of kept.importedHours()) if (h >= flowLoadedFrom) skip.add(h);
+      const held = heldOf(kept.columns.load(Math.max(since, flowLoadedFrom)), [...kept.heldCoverage()].filter(r => r.to > flowLoadedFrom).map(r => r.from < flowLoadedFrom ? { ...r, from: flowLoadedFrom } : r), skip);
+      let oldest = Infinity;
+      const done = await importHistory({
+        url: historyBase, held, since, now, only: 'flow', retryMs: FLOW_RETRY_MS,
+        add: () => 0,
+        addRows: rows => late.addRows(kept, rows),
+        landed: hour => { if (hour >= since) flowHoursRead.add(hour); oldest = Math.min(oldest, hour); late.landed(hour); },
+      });
+      const total = done.rest ? await done.rest : done;
+      late.say();
+      const passOk = !total.error && total.failed === 0;
+      ok = passOk;
+      if (oldest < Infinity) flowFrom = Math.min(flowFrom, Math.max(since, oldest));
+      else if (passOk) flowFrom = Math.min(flowFrom, since);
+      if (passOk) {
+        flowCoveredHours = Math.max(flowCoveredHours, target);
+        if (flowQueuedHours > flowCoveredHours) post({ type: 'flowExtended', from: Number.isFinite(flowFrom) ? flowFrom : 0, ok: true, hours: flowCoveredHours });
+      } else if (flowQueuedHours <= target) break;
+    }
+  } catch (error) {
+    console.warn('recorded history (flow):', error);
+    ok = false;
+  } finally {
+    const pending = flowQueuedHours;
+    flowQueuedHours = 0;
+    flowExtending = false;
+    if (ran > 0 || pending > 0) {
+      post({ type: 'flowExtended', from: Number.isFinite(flowFrom) ? flowFrom : 0, ok, hours: Math.max(ran, pending) });
+    }
+  }
+}
+
 scope.onmessage = event => {
   const message = event.data;
   if (message.type === 'visible') { setPageShown(message.shown); return; }
@@ -268,6 +365,7 @@ scope.onmessage = event => {
   if (!engine) { if (message.type === 'rpc') post({ type: 'rpc', id: message.id, error: 'the engine has not started' }); return; }
   if (message.type === 'select') engine.select(message.selected);
   else if (message.type === 'flush') { engine.flush(); void recordings?.flush(); }
+  else if (message.type === 'extendFlow') requestExtendFlow(message.hours);
   else {
     const { id, type: _type, ...call } = message;
     answer(call as RpcCall, engine).then(

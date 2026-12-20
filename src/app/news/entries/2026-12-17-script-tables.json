@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-17-script-tables",
+ "date": "2026-12-17",
+ "kind": "new",
+ "text": {
+  "en": "Scripts can now write a table on the chart: figures that stay in view. Drag the table where you want it, and pull its corner to resize it. Try the Recent moves example in the Scripts panel.",
+  "de": "Skripte können jetzt eine Tabelle in den Chart schreiben: Zahlen, die immer sichtbar bleiben. Zieh die Tabelle, wohin du willst, und zieh an ihrer Ecke, um die Größe zu ändern. Probiere das Beispiel „Letzte Bewegungen“ im Skripte-Fenster.",
+  "es": "Los scripts ya pueden escribir una tabla en el gráfico: cifras que siguen a la vista. Arrastra la tabla a donde quieras y tira de su esquina para cambiar su tamaño. Prueba el ejemplo Movimientos recientes en el panel Scripts.",
+  "fr": "Les scripts peuvent maintenant écrire un tableau sur le graphique : des chiffres qui restent visibles. Faites glisser le tableau où vous voulez et tirez son coin pour changer sa taille. Essayez l'exemple Mouvements récents dans le panneau Scripts.",
+  "it": "Ora gli script possono scrivere una tabella sul grafico: cifre che restano in vista. Trascina la tabella dove vuoi e tira il suo angolo per cambiarne la dimensione. Prova l'esempio Movimenti recenti nel pannello Script.",
+  "ja": "スクリプトがチャートに表を書けるようになりました。数字がいつも表示されます。表はドラッグして好きな場所に動かせ、角を引くと大きさが変わります。スクリプトのパネルにある例「最近の値動き」をお試しください。",
+  "ko": "이제 스크립트가 차트에 표를 쓸 수 있습니다. 숫자가 항상 보입니다. 표를 원하는 곳으로 끌고, 모서리를 당겨 크기를 바꾸세요. 스크립트 패널의 예시 '최근 움직임'을 써 보세요.",
+  "pt": "Os scripts agora podem escrever uma tabela no gráfico: números que ficam à vista. Arraste a tabela para onde quiser e puxe o canto dela para mudar o tamanho. Experimente o exemplo Movimentos recentes no painel Scripts.",
+  "ru": "Теперь скрипты могут писать таблицу на графике: числа всегда на виду. Перетащите таблицу куда нужно и потяните за её угол, чтобы изменить размер. Попробуйте пример «Последние движения» в панели «Скрипты».",
+  "tr": "Betikler artık grafiğe tablo yazabilir: rakamlar hep görünür. Tabloyu istediğiniz yere sürükleyin, boyutunu değiştirmek için köşesinden çekin. Betikler panelindeki Son hareketler örneğini deneyin.",
+  "uk": "Тепер скрипти можуть писати таблицю на графіку: числа завжди на видноті. Перетягніть таблицю куди потрібно й потягніть за її кут, щоб змінити розмір. Спробуйте приклад «Останні рухи» на панелі «Скрипти».",
+  "zh": "脚本现在可以在图表上写出表格：数字一直可见。可把表格拖到想要的地方，拉动它的角改变大小。可在脚本面板中试试示例“近期走势”。"
+ }
+}

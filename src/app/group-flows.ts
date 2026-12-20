@@ -316,12 +316,14 @@ export interface WhoClosedResult {
 /**
  * "Who closed?" for a Range selection: day rows only, up to 14 days (wider selections return null); the 4-hour rollup provides only the
  * usual-pace baseline. A row counts when its midpoint lies inside [t0, t1]. Returns null when no rows match, more than 20 % of the
- * selection's ended time is uncovered, or price moved less than 0.3 % between the first row's `fromMark` and the last's `mark`.
+ * selection's ended time is uncovered, or price moved less than 0.3 % between the first row's `fromMark` and the last's `mark`. Under a box
+ * (`p0` and `p1` given) also null unless that move began and ended inside its prices: the rows carry no price, so the closes are the whole
+ * market's in those hours, and a box drawn away from the move said them as its own (Karl, 2026-12-19).
  */
 export function whoClosed(
   dayRows: readonly FlowRow[],
   rollup: readonly FlowRollupRow[],
-  sel: { t0: number; t1: number },
+  sel: { t0: number; t1: number; p0?: number | null; p1?: number | null },
   split: FlowSplit,
   now = sel.t1,
 ): WhoClosedResult | null {
@@ -343,6 +345,10 @@ export function whoClosed(
   if (coveredInSel < WHO_CLOSED_MIN_COVER * endedSpan) return null;
 
   const first = picked[0]!, last = picked[picked.length - 1]!;
+  if (isNum(sel.p0) && isNum(sel.p1)) {
+    const lo = Math.min(sel.p0, sel.p1), hi = Math.max(sel.p0, sel.p1);
+    if (first.fromMark < lo || first.fromMark > hi || last.mark < lo || last.mark > hi) return null;
+  }
   const move = (last.mark - first.fromMark) / first.fromMark;
   const side: 'long' | 'short' | null = move <= -WHO_CLOSED_MOVE ? 'long' : move >= WHO_CLOSED_MOVE ? 'short' : null;
   if (!side) return null;

@@ -90,7 +90,7 @@ const plotOf = (p: { title: string; kind: string; last: readonly number[] }): Re
 function runOf(result: ScriptResult | null, warnings: readonly Warning[], candles: number): Record<string, unknown> {
   if (!result) return { warnings: once(warnings).map(warningOf) };
   if (!result.ok) return { error: errorOf(result.error), warnings: once(warnings).map(warningOf) };
-  return { candles, plots: result.plots.map(p => plotOf({ title: p.title, kind: p.kind, last: newestOf(p, candles) })), warnings: once([...warnings, ...result.warnings]).map(warningOf) };
+  return { candles, plots: result.plots.map(p => plotOf({ title: p.title, kind: p.kind, last: newestOf(p, candles) })), ...(result.table ? { table: [...(result.table.columns.length ? [['', ...result.table.columns]] : []), ...result.table.rows.map(r => r.map(c => c.text))].map(r => r.join(' | ')) } : {}), warnings: once([...warnings, ...result.warnings]).map(warningOf) };
 }
 
 const text = (v: unknown, max: number, what: string): string => {
@@ -136,7 +136,7 @@ export function agentTools(page: AgentPage): AgentTool[] {
       execute: async () => fit({
         version: SCRIPT_API, reference: REFERENCE_URL, machineReadable: DATA_URL,
         summary: 'JavaScript-shaped code run once per candle, oldest first: plot calls draw, option(...) declares a setting, a name assigned without var/let/const keeps its value across candles. The reference lists what exists.',
-        inputs: INPUTS.map(i => i.name), functions: FUNCTIONS.map(f => f.call), plots: PLOT_CALLS, example: EXAMPLE,
+        inputs: INPUTS.map(i => i.name), functions: FUNCTIONS.map(f => f.call), plots: PLOT_CALLS, table: 'table.row(name, value, ...)', example: EXAMPLE,
       }, ['functions']),
     },
     {
@@ -163,7 +163,7 @@ export function agentTools(page: AgentPage): AgentTool[] {
         const s = find(input.id), on = page.view().scriptsOn;
         const options = Object.entries(s.options).slice(0, 20).map(([k, v]) => ({ name: oneLine(k, 60), value: Object.is(v, -0) ? '-0' : visible(JSON.stringify(v) ?? 'null').slice(0, 120) }));
         const run = s.reading ? { error: errorOf(s.reading), warnings: [] } : runOf(s.on && on ? s.result : null, s.warnings, s.candles);
-        return fit({ id: s.id, name: oneLine(s.name, MAX_NAME), on: s.on, place: s.place, lines: s.source.split('\n').length, status: statusOf(s, on), options, ...run }, ['warnings', 'plots', 'options']);
+        return fit({ id: s.id, name: oneLine(s.name, MAX_NAME), on: s.on, place: s.place, lines: s.source.split('\n').length, status: statusOf(s, on), options, ...run }, ['warnings', 'table', 'plots', 'options']);
       },
     },
     {
@@ -229,7 +229,7 @@ export function agentTools(page: AgentPage): AgentTool[] {
         const out = await page.tryScript(source, optionsOf(input.options), o?.signal);
         if (out === 'busy') return { refused: 'Another trial is running: try again when it has answered.' };
         if (out === null) return { refused: 'The chart has no candles yet: try again in a moment.' };
-        return fit({ ok: out.result.ok, ...runOf(out.result, out.warnings, out.candles) }, ['warnings', 'plots']);
+        return fit({ ok: out.result.ok, ...runOf(out.result, out.warnings, out.candles) }, ['warnings', 'table', 'plots']);
       },
     },
     {

@@ -1,4 +1,4 @@
-import type { Print, PrintsOf } from './prints.ts';
+import type { Print, PrintSlice, PrintsOf } from './prints.ts';
 import type { PrintsOnly } from '../shared/prints.ts';
 import type { TapeBatch } from '../shared/tape.ts';
 import type { LsMetric, LsSeries } from '../shared/long-short.ts';
@@ -108,6 +108,9 @@ export interface VenueControl {
  */
 export type SavingState = 'server' | 'here' | 'other' | 'memory' | 'failed' | 'starting';
 
+/** Whether older flow hours are being fetched on demand (`extendFlow`), and how far back the extended flow reaches (`null` until reported). */
+export interface FlowReach { loading: boolean; from: number | null }
+
 /**
  * Where the data comes from. The page only talks to this: a local server (`ServerSource`) or the exchanges directly from the
  * browser (`BrowserSource`). Both produce the same frames, series and history, so nothing above this line knows which it is.
@@ -143,6 +146,8 @@ export interface DataSource {
    * everyone's: what is the row's among those (`printsOfAll`).
    */
   printsOf?(from: number, to: number, minUsd: number, only: PrintsOnly, signal?: AbortSignal): Promise<PrintsOf>;
+  /** Every order from `minUsd` in the `ms` from each of `starts`, in their order (`PrintSlice`): in one go, where `prints` would be asked for each. */
+  printsAt?(starts: readonly number[], ms: number, minUsd: number): Promise<PrintSlice[]>;
   /** Liquidations in a window, from the smallest kept or `minUsd` (a server from before them has none). */
   liquidations?(from: number, to: number, minUsd?: number): Promise<Liquidation[]>;
   /** Whale VWAP sums of `ids` in [from, to) from the size band at `minUsd` up, in steps of `stepMs` (a server from before them answers 404). */
@@ -190,6 +195,15 @@ export interface DataSource {
   flow(ids: string[], from: number, to: number): Promise<FlowFrame>;
   /** The same flow a minute at a time, for windows older than the seconds the page holds; a source that keeps no older flow (the browser keeps a day) has none. */
   flowMinutes?(ids: string[], from: number, to: number): Promise<FlowMinutesFrame>;
+  /**
+   * Read older flow minutes from the recorded history on demand (a phone that opened on fewer than a day, when a longer Flow span is chosen):
+   * ignored when already covered or history is off. Optional: a server already serves older flow through `flowMinutes`.
+   */
+  extendFlow?(hours: number): void;
+  /** Whether an `extendFlow` read is under way and how far back the extended flow reaches. */
+  flowReach?(): FlowReach;
+  /** Be told whenever `flowReach()` changes; returns how to stop. */
+  onFlowReach?(listener: (reach: FlowReach) => void): () => void;
   /**
    * `cuts`: size lines (USD, from the print floor) whose orders each bar carries in `over` where the source has them (an older server leaves them
    * out). `priority`: where a source that queues requests puts this one (the server's: Fetch Priority among the browser's six connections).

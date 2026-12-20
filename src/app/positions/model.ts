@@ -3,6 +3,7 @@
  * in words, which dots a view draws (culled to it, merged where they coincide) and how large (one fixed scale), and a block's entry prices as
  * a histogram. `positions-pane.ts` and `layer.ts` draw what this works out; `tests/app-positions.test.mts` holds it.
  */
+import type { FlowSplit } from '../group-flows.ts';
 import { t, tc } from '../i18n.ts';
 import { BALANCED_RATIO, ratioWords } from '../mirror.ts';
 import { BANDS, BLOCK_MS, DOT_GROUP, lowerTime, momentOf, placeOf, type Anchor, type Cell, type PositionsDay, type PositionsDots, type SideCells } from './format.ts';
@@ -11,18 +12,89 @@ import { BANDS, BLOCK_MS, DOT_GROUP, lowerTime, momentOf, placeOf, type Anchor, 
 export type BandGroup = `pnl:${0 | 1 | 2 | 3 | 4 | 5 | 6 | 7}`;
 /** The three groups every file tells apart: HyperTracker's +PnL traders (first seen in a band of 8 to 11), the −PnL ones (12 to 15), or everyone. */
 export type PresetGroup = 'profitable' | 'losing' | 'all';
-/** Whose positions are shown: one of the three, or (Karl, 2026-12-13) one of the eight groups +PnL and −PnL are made of. */
-export type PositionsGroup = PresetGroup | BandGroup;
+/** One of the eight groups by account size (`size:0` the smallest accounts, `size:7` the largest). */
+export type SizeGroup = `size:${0 | 1 | 2 | 3 | 4 | 5 | 6 | 7}`;
+type Digit = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
+/**
+ * Two or three of the eight of one split shown together (Karl, 2026-12-18, a member's idea: "combining groups"): their indices ascending, joined by `+`
+ * (`pnl:0+1`, `size:5+6+7`). Never across the two splits: a trader is in one group of each, so a profit group with a size group would count traders twice.
+ * The groups of one split are disjoint, so every count of a combination is the sum of its members' (`cellFor`), and a circle is one of it when it is one of any.
+ */
+export type ComboGroup = `pnl:${Digit}+${Digit}` | `pnl:${Digit}+${Digit}+${Digit}` | `size:${Digit}+${Digit}` | `size:${Digit}+${Digit}+${Digit}`;
+/** The most groups combined. */
+export const COMBO_MAX = 3;
+/** Whose positions are shown: one of the three, one of the eight groups +PnL and −PnL are made of (Karl, 2026-12-13), one of the eight by account size (Karl, 2026-12-16), or a combination of two or three of one of those eights. */
+export type PositionsGroup = PresetGroup | BandGroup | SizeGroup | ComboGroup;
 export const POSITIONS_GROUPS: readonly PresetGroup[] = ['profitable', 'losing', 'all'];
 export const BAND_GROUPS: readonly BandGroup[] = ['pnl:0', 'pnl:1', 'pnl:2', 'pnl:3', 'pnl:4', 'pnl:5', 'pnl:6', 'pnl:7'];
+export const SIZE_GROUPS: readonly SizeGroup[] = ['size:0', 'size:1', 'size:2', 'size:3', 'size:4', 'size:5', 'size:6', 'size:7'];
+/** Whose circles the map can light: those it can show. */
+export type LitGroup = PositionsGroup;
 export const DEFAULT_GROUP: PresetGroup = 'profitable';
-export const isGroup = (x: unknown): x is PositionsGroup => POSITIONS_GROUPS.includes(x as PresetGroup) || BAND_GROUPS.includes(x as BandGroup);
-/** Which of the eight `group` is (0 to 7), -1 for one of the three. */
-export const bandOf = (group: PositionsGroup): number => group.startsWith('pnl:') ? group.charCodeAt(4) - 48 : -1;
-/** The one of the three that holds `group`: its half of the traders, or itself. */
-export const halfOf = (group: PositionsGroup): PresetGroup => { const band = bandOf(group); return band < 0 ? group as PresetGroup : band < BANDS / 2 ? 'profitable' : 'losing'; };
-/** `group`'s cell of a side, or null where the file does not tell its band apart. */
-export const cellFor = (cells: SideCells, group: PositionsGroup): Cell | null => { const band = bandOf(group); return band < 0 ? cells[group as PresetGroup] : cells.bands?.[band] ?? null; };
+const COMBO = /^(pnl|size):([0-7])\+([0-7])(?:\+([0-7]))?$/;
+/** Whether `x` is a combination as it is written: two or three different indices of one split, ascending. */
+export const isCombo = (x: unknown): x is ComboGroup => {
+  const m = typeof x === 'string' ? COMBO.exec(x) : null;
+  return !!m && m[2]! < m[3]! && (m[4] === undefined || m[3]! < m[4]);
+};
+export const isGroup = (x: unknown): x is PositionsGroup => POSITIONS_GROUPS.includes(x as PresetGroup) || BAND_GROUPS.includes(x as BandGroup) || SIZE_GROUPS.includes(x as SizeGroup) || isCombo(x);
+/** Which of the eight by all-time profit `group` is (0 to 7), -1 for any other (a combination too: `bandsOf`). */
+export const bandOf = (group: LitGroup): number => group.startsWith('pnl:') && group.length === 5 ? group.charCodeAt(4) - 48 : -1;
+/** Which of the eight by account size `group` is (0 to 7), -1 for any other (a combination too: `sizesOf`). */
+export const sizeOf = (group: LitGroup): number => group.startsWith('size:') && group.length === 6 ? group.charCodeAt(5) - 48 : -1;
+/** The indices of the eight `group` is made of, ascending: one for one of the eight, two or three for a combination, none for one of the three. */
+export const membersOf = (group: LitGroup): number[] => {
+  const at = group.indexOf(':');
+  return at < 0 ? [] : group.slice(at + 1).split('+').map(Number);
+};
+/** The groups of the eight by all-time profit `group` is made of (none where it is not of them). */
+export const bandsOf = (group: LitGroup): number[] => group.startsWith('pnl:') ? membersOf(group) : [];
+/** The groups of the eight by account size `group` is made of. */
+export const sizesOf = (group: LitGroup): number[] => group.startsWith('size:') ? membersOf(group) : [];
+/**
+ * The group `members` of `split` make: one of the eight for one, a combination for two or three, +PnL or −PnL for the four that make one of them up (they
+ * are that group); null for none or more than the cap otherwise (never Everyone, which holds the traders of no group too).
+ */
+export function groupOfMembers(split: FlowSplit, members: readonly number[]): PositionsGroup | null {
+  const m = [...new Set(members)].filter(i => Number.isInteger(i) && i >= 0 && i < 8).sort((a, b) => a - b);
+  if (!m.length) return null;
+  if (split === 'pnl' && m.length === 4 && m.join() === '0,1,2,3') return 'profitable';
+  if (split === 'pnl' && m.length === 4 && m.join() === '4,5,6,7') return 'losing';
+  if (m.length > COMBO_MAX) return null;
+  return `${split}:${m.join('+')}` as PositionsGroup;
+}
+/** `group` with `index` of its split added or taken away (`groupOfMembers`); null where that leaves none or passes the cap, or `group` is none of the eight. */
+export function toggledMember(group: PositionsGroup, index: number): PositionsGroup | null {
+  const split = splitOf(group);
+  if (!split) return null;
+  const now = membersOf(group);
+  return groupOfMembers(split, now.includes(index) ? now.filter(i => i !== index) : [...now, index]);
+}
+/** The one of the three that holds `group`: its half of the traders, everyone for one by account size (which has traders of both), or itself. */
+export const halfOf = (group: LitGroup): PresetGroup => {
+  if (group.startsWith('size:')) return 'all';
+  const bands = bandsOf(group);
+  return !bands.length ? group as PresetGroup : bands.every(b => b < BANDS / 2) ? 'profitable' : bands.every(b => b >= BANDS / 2) ? 'losing' : 'all';
+};
+/** Which way of telling the eight apart `group` is of, or null for one of the three every file has. */
+export const splitOf = (group: LitGroup): FlowSplit | null => group.startsWith('pnl:') ? 'pnl' : group.startsWith('size:') ? 'size' : null;
+/** `group`'s cell of a side, or null where the file does not tell it apart; a combination's is its members' added up (they share no trader). */
+export const cellFor = (cells: SideCells, group: PositionsGroup): Cell | null => {
+  const split = splitOf(group);
+  if (!split) return cells[group as PresetGroup];
+  const of = split === 'pnl' ? cells.bands : cells.sizes, members = membersOf(group);
+  if (!of) return null;
+  if (members.length === 1) return of[members[0]!] ?? null;
+  const sum: Cell = { open: 0, usd: 0, seen: 0, unlabelled: 0 };
+  for (const i of members) { const c = of[i]; if (!c) return null; sum.open += c.open; sum.usd += c.usd; sum.seen += c.seen; sum.unlabelled += c.unlabelled; }
+  return sum;
+};
+/** How many first sightings of a side the file can put in none of the groups `group` is one of, as its trader's is not on record: they are in no group's count, and one of the eight may lack them. */
+const untoldOf = (cells: SideCells, group: PositionsGroup): number => {
+  const split = splitOf(group);
+  if (split === 'size') return cells.sizes ? cells.sizeUnknown : 0;
+  return split === 'pnl' && cells.bands ? Math.max(0, cells.profitable.seen + cells.losing.seen - cells.bands.reduce((n, c) => n + c.seen, 0)) : 0;
+};
 
 /** One side of a block as the pane draws it: the outline (`seen`), the fill (`open`) and the fill's value at the anchor (`usd`). */
 /** `late`: of `open`, those with no first sighting (Everyone's alone; in `seen` too). */
@@ -36,6 +108,8 @@ export interface BlockBar {
   unlabelled: number;
   /** One of the eight groups in a day whose file does not tell them apart: its counts are not known (the zeros here are never drawn or said). */
   unread?: true;
+  /** One of the eight groups: the share of the block's positions (0 to 1) whose trader's group is not on record, where it is worth saying (`UNTOLD_SAID`). */
+  untold?: { split: FlowSplit; share: number };
   anchor: Anchor;
   /** Today's: the positions no count has in it yet, read from the trades of `floor` dollars and up (positions.ts `withNewer`). */
   newer?: { long: number; short: number; floor: number };
@@ -54,14 +128,29 @@ export function blockBars(day: PositionsDay, group: PositionsGroup, provisional:
     const seen = group === 'all' ? c.seen + c.unlabelled : c.seen;
     return { seen: Math.max(seen, c.open), open: c.open, usd: c.usd, ...(group === 'all' && c.unlabelled > 0 ? { late: c.unlabelled } : {}) };
   };
-  return day.blocks.map(b => ({
-    start: b.start, end: b.start + BLOCK_MS, day: day.day, provisional, long: side(b.long), short: side(b.short),
-    unlabelled: b.long.all.unlabelled + b.short.all.unlabelled, anchor: day.anchor,
-    ...(cellFor(b.long, group) && cellFor(b.short, group) ? {} : { unread: true as const }),
-  }));
+  return day.blocks.map(b => {
+    const split = splitOf(group), untold = untoldOf(b.long, group) + untoldOf(b.short, group), share = untold / Math.max(1, b.long.all.seen + b.short.all.seen);
+    return {
+      start: b.start, end: b.start + BLOCK_MS, day: day.day, provisional, long: side(b.long), short: side(b.short),
+      unlabelled: b.long.all.unlabelled + b.short.all.unlabelled, anchor: day.anchor,
+      ...(cellFor(b.long, group) && cellFor(b.short, group) ? {} : { unread: true as const }), ...(split && share >= UNTOLD_SAID ? { untold: { split, share: Math.min(1, share) } } : {}),
+    };
+  });
 }
-/** Whether a day's file tells the eight groups apart (a file has one format throughout). */
-export const bandedDay = (day: PositionsDay): boolean => day.blocks.length > 0 && day.blocks.every(b => b.long.bands !== null && b.short.bands !== null);
+/** From this share of a block's positions whose trader's group is not on record, the pane says so beside the counts of one of the eight. */
+export const UNTOLD_SAID = 0.03;
+/** And from this share the group's share still open is not said: those on no record were mostly closed within the hour, so it would read too high. */
+export const UNTOLD_HELD = 0.1;
+/** Whether what share of a side's positions is still open can be said of a block. */
+export const heldKnown = (b: Pick<BlockBar, 'untold'>, s: SideBar): boolean => s.seen > 0 && (s.late ?? 0) < UNLABELLED_SAID * Math.max(1, s.open) && (b.untold?.share ?? 0) < UNTOLD_HELD;
+/** Whether a day's file tells the eight groups of `split` apart (a file has one format throughout). */
+export const toldDay = (day: PositionsDay, split: FlowSplit): boolean => day.blocks.length > 0 && day.blocks.every(b => split === 'size' ? b.long.sizes !== null && b.short.sizes !== null : b.long.bands !== null && b.short.bands !== null);
+/** The share of a day's positions whose trader's group, of the eight `group` is one of, is not on record (0 for one of the three). */
+export function untoldShare(day: PositionsDay, group: PositionsGroup): number {
+  let seen = 0, untold = 0;
+  for (const b of day.blocks) for (const c of [b.long, b.short]) { seen += c.all.seen; untold += untoldOf(c, group); }
+  return seen > 0 ? untold / seen : 0;
+}
 
 /**
  * Where a block's bar ends on screen: its end, or for today's (provisional) block the moment now (at least a minute after its start), as the
@@ -139,9 +228,20 @@ export function dominance(longs: number, shorts: number): Strengths {
   return lead > 0 ? { long: strong, short: weak } : { long: weak, short: strong };
 }
 
-/** Whether dot `i` of `d` is one of `group`'s: Everyone takes every dot, the unlabelled and the other bands among them; one of the eight none of a file that does not name it. */
-export const dotShown = (d: Pick<PositionsDots, 'group' | 'band'>, i: number, group: PositionsGroup): boolean => group === 'all' ? d.group[i]! > 0
-  : group === 'profitable' ? d.group[i] === DOT_GROUP.profitable : group === 'losing' ? d.group[i] === DOT_GROUP.losing : d.band[i] === bandOf(group);
+/** Whether dot `i` of `d` is one of `group`'s: Everyone takes every dot, the unlabelled and the other bands among them; one of the eight, by profit or by account size, none of a file that does not name it. */
+export const dotShown = (d: Pick<PositionsDots, 'group' | 'band' | 'account'>, i: number, group: LitGroup): boolean => group === 'all' ? d.group[i]! > 0
+  : group === 'profitable' ? d.group[i] === DOT_GROUP.profitable : group === 'losing' ? d.group[i] === DOT_GROUP.losing
+  : group.startsWith('size:') ? d.account !== undefined && memberOf(group, d.account[i]!) : memberOf(group, d.band[i]!);
+/** Whether `index` (a dot's band or account-size group) is one of those `group`, one of the eight or a combination, is made of. */
+export const memberOf = (group: LitGroup, index: number): boolean => {
+  if (index < 0) return false;
+  if (group.length <= 6) return (group.startsWith('size:') ? sizeOf(group) : bandOf(group)) === index;
+  return index >= 0 && membersOf(group).includes(index);
+};
+/** Whether a trader of these groups (as the trades tell a position: its dot group, band, account-size group) is one of `group`'s. */
+export const whoShown = (group: LitGroup, who: { group: number; band: number; account: number }): boolean => group === 'all' ? true
+  : group === 'profitable' ? who.group === DOT_GROUP.profitable : group === 'losing' ? who.group === DOT_GROUP.losing
+  : memberOf(group, group.startsWith('size:') ? who.account : who.band);
 
 /** The sizes offered for the smallest position shown. */
 export const MIN_SIZES: readonly number[] = [10_000, 50_000, 100_000, 250_000, 500_000, 1_000_000, 5_000_000];
@@ -155,9 +255,9 @@ export function dotsFrom(d: PositionsDots, minUsd: number, without: { has(i: num
   const at = new Uint32Array(n);
   for (let i = 0, k = 0; i < d.n; i++) if (stays(i)) at[k++] = i;
   const pick = <A extends Float64Array | Float32Array | Int8Array | Uint8Array>(from: A): A => { const out = new (from.constructor as new (n: number) => A)(n); for (let k = 0; k < n; k++) out[k] = from[at[k]!]!; return out; };
-  const { place, gone, dayUsd, life, lifeId, newer, when, foundAt } = d;
+  const { place, gone, account, dayUsd, life, lifeId, newer, when, foundAt } = d;
   return { ...d, n, t: pick(d.t), price: pick(d.price), usd: pick(d.usd), side: pick(d.side), group: pick(d.group), band: pick(d.band),
-    ...(place ? { place: pick(place) } : {}), ...(gone ? { gone: pick(gone) } : {}), ...(dayUsd ? { dayUsd: pick(dayUsd) } : {}), ...(lifeId ? { lifeId: pick(lifeId) } : {}), ...(newer ? { newer: pick(newer) } : {}), ...(when ? { when: pick(when) } : {}), ...(foundAt ? { foundAt: pick(foundAt) } : {}), ...(life ? { life: (k: number) => life(at[k]!) } : {}) };
+    ...(place ? { place: pick(place) } : {}), ...(gone ? { gone: pick(gone) } : {}), ...(account ? { account: pick(account) } : {}), ...(dayUsd ? { dayUsd: pick(dayUsd) } : {}), ...(lifeId ? { lifeId: pick(lifeId) } : {}), ...(newer ? { newer: pick(newer) } : {}), ...(when ? { when: pick(when) } : {}), ...(foundAt ? { foundAt: pick(foundAt) } : {}), ...(life ? { life: (k: number) => life(at[k]!) } : {}) };
 }
 
 /** The first index of `arr` (its first `n` values, ascending) at or after `value`. */
@@ -199,7 +299,7 @@ const stepOf = (r: number): number => Math.min(R_SPAN, Math.max(0, Math.floor(r 
  * Counted dots whose circles stand at other moments (`when`) are placed there, and are of `from` to `to` by either moment: a box holds circles, a block counts checks.
  * `counted`: what a block counted, so one read from the trades is of `from` to `to` by the check it is counted by (`foundAt`), and drawn at its own moment.
  */
-export function placeDots(sets: readonly PositionsDots[], m: PlotMap, o: { margin: number; group: PositionsGroup; from?: number; to?: number; side?: 1 | -1; only?: (dots: PositionsDots, i: number) => boolean; mergeAbove?: number; live?: { from: number; to: number }; counted?: boolean }): Placed {
+export function placeDots(sets: readonly PositionsDots[], m: PlotMap, o: { margin: number; group: LitGroup; from?: number; to?: number; side?: 1 | -1; only?: (dots: PositionsDots, i: number) => boolean; mergeAbove?: number; live?: { from: number; to: number }; counted?: boolean }): Placed {
   const spanT = m.t1 - m.t0, spanP = m.p1 - m.p0;
   if (!(spanT > 0) || !(spanP > 0) || !(m.pw > 0) || !(m.ph > 0)) return placed(0);
   const margin = Math.max(0, o.margin);

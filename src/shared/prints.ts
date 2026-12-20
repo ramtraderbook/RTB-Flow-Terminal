@@ -259,6 +259,26 @@ export class PrintStream {
   }
 
   /**
+   * Every print from `minUsd` in the `ms` from each of `starts` (no two of them overlap), in no set order: some of a stretch of days from everywhere in it,
+   * in one pass over the store where that hands them all over, and not one for each.
+   */
+  queryAt(starts: readonly number[], ms: number, minUsd = this.floorUsd): Print[] {
+    const at = [...starts].sort((a, b) => a - b), from = at[0];
+    if (from === undefined) return [];
+    const end = at[at.length - 1]! + ms, memoryStart = this.#recent[0]?.t ?? Infinity, out: Print[] = [];
+    if (!this.#store?.eachIn) return at.flatMap(t => this.query(t, t + ms, minUsd));
+    const take = (p: Print): void => {
+      if (!(p.usd >= minUsd)) return;
+      let lo = 0, hi = at.length;
+      while (lo < hi) { const mid = (lo + hi) >> 1; if (at[mid]! <= p.t) lo = mid + 1; else hi = mid; }
+      if (lo && p.t < at[lo - 1]! + ms) out.push(p);
+    };
+    if (from < memoryStart) this.#store.eachIn(from, Math.min(end, memoryStart), take);
+    for (let i = firstAt(this.#recent, from); i < this.#recent.length && this.#recent[i]!.t < end; i++) take(this.#recent[i]!);
+    return out;
+  }
+
+  /**
    * `query`'s answer, with the store read an hour at a time and other work let run between turns (`pause`): eight days of a busy store read in
    * one go held a server's loop 2 s, and every answer it owed waited (2026-12-05). Memory's part is taken first, as `query` takes it, so prints
    * memory lets go of while the store reads are neither lost nor counted twice. The hours are read newest first, each from the smallest print

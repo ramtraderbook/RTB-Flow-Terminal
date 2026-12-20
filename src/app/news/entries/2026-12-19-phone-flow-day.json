@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-19-phone-flow-day",
+ "date": "2026-12-19",
+ "kind": "fixed",
+ "text": {
+  "en": "On a phone, the Flow tab's 4h and 24h now show their whole span: choosing one loads the older spot and perpetual flow it needs, instead of drawing only the last few hours.",
+  "de": "Auf dem Handy zeigen 4h und 24h im Flow-Tab jetzt ihren ganzen Zeitraum: Wer sie wählt, lädt den nötigen älteren Spot- und Perpetual-Flow nach, statt nur die letzten Stunden zu sehen.",
+  "es": "En el móvil, 4h y 24h de la pestaña Flujo muestran ahora todo su periodo: al elegir uno se carga el flujo spot y perpetuo anterior que necesita, en lugar de dibujar solo las últimas horas.",
+  "fr": "Sur téléphone, 4h et 24h de l'onglet Flux affichent désormais toute leur durée : en choisir un charge le flux spot et perpétuel plus ancien nécessaire, au lieu de ne tracer que les dernières heures.",
+  "it": "Sul telefono, 4h e 24h della scheda Flusso ora mostrano tutto il loro intervallo: sceglierne uno carica il flusso spot e perpetuo precedente che serve, invece di disegnare solo le ultime ore.",
+  "ja": "スマートフォンのフロータブで 4h と 24h が期間全体を表示するようになりました。選ぶと必要な過去の現物・無期限のフローを読み込み、直近数時間だけを描くことはなくなります。",
+  "ko": "휴대폰의 플로우 탭에서 4h와 24h가 이제 전체 기간을 보여 줍니다. 선택하면 필요한 이전 현물·무기한 플로우를 불러오며, 최근 몇 시간만 그리지 않습니다.",
+  "pt": "No telemóvel, 4h e 24h da aba Fluxo agora mostram todo o período: escolher um carrega o fluxo spot e perpétuo anterior de que precisa, em vez de desenhar só as últimas horas.",
+  "ru": "На телефоне 4h и 24h во вкладке «Поток» теперь показывают весь период: при выборе подгружается нужный более ранний спотовый и бессрочный поток, а не только последние несколько часов.",
+  "tr": "Telefonda Akış sekmesindeki 4h ve 24h artık tüm sürelerini gösteriyor: birini seçmek, yalnızca son birkaç saati çizmek yerine gereken eski spot ve perpetual akışını yükler.",
+  "uk": "На телефоні 4h і 24h у вкладці «Потік» тепер показують увесь період: вибір підвантажує потрібний давніший спотовий і безстроковий потік, а не лише останні кілька годин.",
+  "zh": "在手机上，资金流标签的 4h 和 24h 现在会显示完整时段：选择后会加载所需的更早现货和永续资金流，而不是只画出最近几个小时。"
+ }
+}

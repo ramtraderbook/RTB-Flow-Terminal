@@ -11,7 +11,7 @@ import { amount, inCoins } from '../units.ts';
 import { DOT_GROUP, blockUsd, countedUsd, placeOf, type PositionsDots } from './format.ts';
 import { groupLabel } from './group-words.ts';
 import { RUN_MS, RUN_WAIT_MS } from './life-path.ts';
-import { BAND_GROUPS, R_MAX, dotRadius, dotShown, lowerBound, type PlotMap, type PositionsGroup } from './model.ts';
+import { BAND_GROUPS, R_MAX, dotRadius, dotShown, lowerBound, type LitGroup, type PlotMap } from './model.ts';
 
 /** A large dot is drawn as a ring (layer.ts): a pointer this near its rim or its middle is on it, whatever lies there. */
 const RING_FROM = 9;
@@ -27,7 +27,7 @@ export interface DotHit { dots: PositionsDots; i: number; x: number; y: number; 
  * One still open comes before one closed since, which is drawn faint behind it, but for a large one's middle: among thousands it would never answer. `span`: only those that stand within it, [from, to) (`live` in its place for those read from
  * the trades), of its side where it names one; `counted`: only those its block counted, and of its size: those read from the trades by the check they are counted by (`foundAt`). `p0`, `p1`: those in a box, at a price from the one and below the other.
  */
-export function dotAt(sets: readonly PositionsDots[], m: PlotMap, group: PositionsGroup, x: number, y: number, slack = 1, span: { from: number; to: number; side?: 1 | -1; lo?: number; hi?: number; counted?: boolean; live?: { from: number; to: number }; p0?: number; p1?: number } | null = null): DotHit | null {
+export function dotAt(sets: readonly PositionsDots[], m: PlotMap, group: LitGroup, x: number, y: number, slack = 1, span: { from: number; to: number; side?: 1 | -1; lo?: number; hi?: number; counted?: boolean; live?: { from: number; to: number }; p0?: number; p1?: number } | null = null): DotHit | null {
   const spanT = m.t1 - m.t0, spanP = m.p1 - m.p0;
   if (!(spanT > 0) || !(spanP > 0) || !(m.pw > 0) || !(m.ph > 0)) return null;
   const reach = R_MAX + slack, lo = span?.lo ?? 0, hi = span?.hi ?? Infinity;

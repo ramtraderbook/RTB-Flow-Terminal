@@ -11,7 +11,8 @@ import type { Palette } from '../theme.ts';
 import { wrapText } from '../text-fit.ts';
 import { sizeText } from '../sizes.ts';
 import { groupLabel, unreadWords } from './group-words.ts';
-import { SIZE_KEY, bandOf, dotRadius, type PositionsGroup } from './model.ts';
+import type { FlowSplit } from '../group-flows.ts';
+import { SIZE_KEY, dotRadius, splitOf, type LitGroup } from './model.ts';
 
 /** A block of the legend: its size (CSS px) and how it is drawn with its top left at (`x`, `y`). */
 export interface LegendBlock { width: number; height: number; paint(ctx: CanvasRenderingContext2D, x: number, y: number): void }
@@ -24,10 +25,11 @@ const KEY_H = Math.ceil(2 * dotRadius(SIZE_KEY[SIZE_KEY.length - 1]!)) + 3;
 const TOP = 7;
 
 /** Whose positions, and where each dot stands: one whole phrase a group. `followed`: at the price they were first seen at, where they are followed until they close (lives.ts). */
-export function legendTitle(group: PositionsGroup, followed = false): string {
-  if (followed) return bandOf(group) >= 0 ? t('{group}: BTC positions, where they were opened', { group: groupLabel(group) })
+export function legendTitle(group: LitGroup, followed = false): string {
+  const eighth = splitOf(group) !== null;
+  if (followed) return eighth ? t('{group}: BTC positions, where they were opened', { group: groupLabel(group) })
     : group === 'profitable' ? t('+PnL traders\' BTC positions, where they were opened') : group === 'losing' ? t('−PnL traders\' BTC positions, where they were opened') : t('Everyone\'s BTC positions, where they were opened');
-  if (bandOf(group) >= 0) return t('{group}: BTC positions, at average entry price and opening time', { group: groupLabel(group) });
+  if (eighth) return t('{group}: BTC positions, at average entry price and opening time', { group: groupLabel(group) });
   return group === 'profitable' ? t('+PnL traders\' BTC positions, at average entry price and opening time')
     : group === 'losing' ? t('−PnL traders\' BTC positions, at average entry price and opening time')
       : t('Everyone\'s BTC positions, at average entry price and opening time');
@@ -35,17 +37,17 @@ export function legendTitle(group: PositionsGroup, followed = false): string {
 /**
  * The circles one bar of Market orders lights (group-circles.ts `checksOf`): when they were first seen, since they stand at those checks and not at
  * the bar; `n` of them, `shown` of which are in view; or that none is on record yet, that today's are still being read, or (null) that no check of
- * the open positions covers the bar. `unread`: one of the eight groups, in a day whose file does not tell them apart (its start). `live`: how many of them were read from the
+ * the open positions covers the bar. `unread`: one of the eight groups (`split`), in a day whose file does not tell them apart (its start). `live`: how many of them were read from the
  * trades themselves, which stand in the bar; `followed`: those closed since are among them.
  */
-export interface BarCircles { checks: { first: number; last: number } | 'ahead' | 'reading' | null; n: number; shown: number; unread?: number; live?: number; followed?: true }
+export interface BarCircles { checks: { first: number; last: number } | 'ahead' | 'reading' | null; n: number; shown: number; unread?: number; split?: FlowSplit; live?: number; followed?: true }
 export function barSentence(b: BarCircles): string {
   // Told by the trades alone, before any check: they stand in the bar itself.
   if (b.live && b.live === b.n) return b.shown > 0 ? t('Bright: positions opened in this bar, not the market orders in the pane.') : t('The positions opened in this bar are outside this view.');
   if (b.checks === 'reading') return t('Loading…');
   if (b.checks === 'ahead') return t('Positions opened in this bar are not on record yet.');
   if (!b.checks) return t('No check of the open positions covers this bar.');
-  if (b.unread !== undefined) return unreadWords([b.unread]);
+  if (b.unread !== undefined) return unreadWords([b.unread], b.split);
   // Two checks within one minute read as one time.
   const { first, last } = b.checks, from = clock(first, true), to = clock(last, true), sameDay = from.slice(0, -5) === to.slice(0, -5), times = from === to ? from : `${from}–${clock(last, !sameDay)}`;
   return b.n <= 0 ? t('None of these positions was first seen {times}.', { times })
@@ -54,16 +56,18 @@ export function barSentence(b: BarCircles): string {
 }
 
 /** What the group is, and why a dot can stand away from the price: one whole text a group. `lanes`: a group named in the pane lit them. `followed`: those closed since are drawn too, fainter. */
-export function legendSentence(group: PositionsGroup, lanes = false, followed = false): string {
+export function legendSentence(group: LitGroup, lanes = false, followed = false): string {
   if (followed) {
     if (lanes) return t('These are positions, not the market orders in the pane. Faint: closed since.');
     const how = t('Faint: closed since. Point at a circle to follow its position.');
-    return bandOf(group) >= 0 ? `${t('{group}: by the trader\'s all-time profit on Hyperliquid when the position was first seen.', { group: groupLabel(group) })} ${how}`
+    if (splitOf(group) === 'size') return `${t('{group}: by the size of the trader\'s account on Hyperliquid when the position was first seen.', { group: groupLabel(group) })} ${how}`;
+    return splitOf(group) === 'pnl' ? `${t('{group}: by the trader\'s all-time profit on Hyperliquid when the position was first seen.', { group: groupLabel(group) })} ${how}`
       : `${group === 'profitable' ? t('+PnL: traders in profit on Hyperliquid.') : group === 'losing' ? t('−PnL: traders at a loss on Hyperliquid.') : t('Everyone: all the traders HyperTracker records on Hyperliquid, in a group or not.')} ${how}`;
   }
   // Lit by a group named in the pane: the one thing that could be taken wrong there.
   if (lanes) return t('These are positions still open, not the market orders in the pane.');
-  if (bandOf(group) >= 0) return t('{group}: by the trader\'s all-time profit on Hyperliquid when the position was first seen. Adding to a position can move its dot away from the price.', { group: groupLabel(group) });
+  if (splitOf(group) === 'size') return t('{group}: by the size of the trader\'s account on Hyperliquid when the position was first seen.', { group: groupLabel(group) });
+  if (splitOf(group) === 'pnl') return t('{group}: by the trader\'s all-time profit on Hyperliquid when the position was first seen. Adding to a position can move its dot away from the price.', { group: groupLabel(group) });
   return group === 'profitable' ? t('+PnL: traders in profit on Hyperliquid. Adding to a position can move its dot away from the price.')
     : group === 'losing' ? t('−PnL: traders at a loss on Hyperliquid. Adding to a position can move its dot away from the price.')
       : t('Everyone: all the traders HyperTracker records on Hyperliquid, in a group or not. Adding to a position can move its dot away from the price.');
@@ -87,7 +91,7 @@ let held: { key: string; block: LegendBlock }[] = [];
  * The rows for `group` in `room` px (the legend's width beside the corner tools), in `p`'s colours.
  * Laid out once per room, group, palette and language, then only drawn (the pointer's layer draws the legend on every move).
  */
-export function positionsLegend(ctx: CanvasRenderingContext2D, o: { room: number; palette: Palette; group: PositionsGroup; minUsd?: number; /** Lit by a lane of Market orders. */ lanes?: boolean; /** By one bar of it. */ bar?: BarCircles; /** Said after the sentence: what of the view the files do not tell. */ note?: string; /** Said in the sentence's place: a group named in the pane has no circle in view. */ instead?: string; /** Positions are followed until they close. */ followed?: true }): LegendBlock {
+export function positionsLegend(ctx: CanvasRenderingContext2D, o: { room: number; palette: Palette; group: LitGroup; minUsd?: number; /** Lit by a lane of Market orders. */ lanes?: boolean; /** By one bar of it. */ bar?: BarCircles; /** Said after the sentence: what of the view the files do not tell. */ note?: string; /** Said in the sentence's place: a group named in the pane has no circle in view. */ instead?: string; /** Positions are followed until they close. */ followed?: true }): LegendBlock {
   const p = o.palette, max = Math.max(120, Math.floor(o.room - 14)), title = legendTitle(o.group, o.followed), sentence = [o.instead ? o.instead : o.bar ? barSentence(o.bar) : legendSentence(o.group, o.lanes === true, o.followed), o.note ?? ''].filter(Boolean).join(' '), only = onlyWords(o.minUsd ?? 0);
   const key = `${max}|${p.bid}|${p.ask}|${p.text}|${p.muted}|${title}|${sentence}|${only}`;
   const known = held.findIndex(h => h.key === key);

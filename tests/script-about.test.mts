@@ -102,7 +102,7 @@ test('the Scripts panel gives the page\'s scripts a "?" in the list and every ex
   g.Option = class extends Fake { value: string; constructor(text: string, value: string) { super('option'); this.textContent = text; this.value = value; } };
   try {
     const records = [record(STARTER_ID, 'line(1)', 'My VWAP'), record(newId('Bar patterns', () => 0.1), 'line(2)', 'Bar patterns')];
-    const host: ScriptsHost = { records, running: true, setRecords: () => true, resultOf: () => null, warningsOf: () => [], analysisOf: () => ({ code: 'empty', line: 0, col: 0 }), showScripts: () => {}, ranOn: () => null, bars: 10_000, setBars: () => {}, barsState: () => ({ state: 'ready', have: 10_000, want: 10_000, market: 'Binance BTCUSDT' }) };
+    const host: ScriptsHost = { records, running: true, setRecords: () => true, resultOf: () => null, warningsOf: () => [], analysisOf: () => ({ code: 'empty', line: 0, col: 0 }), showScripts: () => {}, ranOn: () => null, bars: 10_000, setBars: () => {}, setTableSpot: () => {}, barsState: () => ({ state: 'ready', have: 10_000, want: 10_000, market: 'Binance BTCUSDT' }) };
     const ui: ScriptsPanelState = { editing: null, draft: null, message: null, armed: null };
     const body = new Fake('div');
     const redraw = (): void => { body.replaceChildren(); buildScriptsPanel(host, body as unknown as HTMLElement, redraw, ui); };

@@ -27,7 +27,7 @@ import { sizeText } from '../sizes.ts';
 import { onlyWords } from './legend.ts';
 import { GroupPick } from './group-pick.ts';
 import { unreadWords } from './group-words.ts';
-import { bandOf, dotRadius, dotShown, halfOf } from './model.ts';
+import { bandOf, dotRadius, dotShown, halfOf, splitOf } from './model.ts';
 import { howWords, type HowWords } from './traces-words.ts';
 import { countOf, entryWords, groupWords, heldWords, inSpan, largestWords, leans, pickedWords, positionsSum, railBeats, railOf, sidesWords, spanWords, touches, valueOf, verdict, whoClosedWords, type HeldSum, type Picked, type PositionsSum } from './range.ts';
 
@@ -172,10 +172,12 @@ export class PositionsRange implements RangeLead {
       return;
     }
     const now = Date.now(), split = p.prefs.value.groupsSplit, coins = inCoins(), tz = timeZone();
-    const selKey = sel.live ? `live|${sel.t0}|${split}` : `${sel.t0}|${sel.t1}|${split}`;
+    // A box's prices too: one drawn again higher or lower is another question.
+    const box = sel.p0 !== null && sel.p1 !== null;
+    const selKey = sel.live ? `live|${sel.t0}|${sel.p0 ?? ''}|${sel.p1 ?? ''}|${split}` : `${sel.t0}|${sel.t1}|${sel.p0 ?? ''}|${sel.p1 ?? ''}|${split}`;
     if (selKey !== this.#wcSelKey) { this.#wcSelKey = selKey; this.#wcHadResult = false; }
     if (!sel.draft) flows.ensureRange(sel.t0, sel.t1, now);
-    const res = whoClosed(flows.rangeDays(sel.t0, sel.t1), flows.rollupRows(), { t0: sel.t0, t1: sel.t1 }, split, now);
+    const res = whoClosed(flows.rangeDays(sel.t0, sel.t1), flows.rollupRows(), { t0: sel.t0, t1: sel.t1, p0: sel.p0, p1: sel.p1 }, split, now);
     const sourceLoading = flows.rangeSourceLoading(sel.t0, sel.t1, now);
     // Keep a placeholder of the same height while files first load (and while a valid move awaits the 4-hour rollup's first baseline).
     const loading = !this.#wcHadResult && (sourceLoading || (res !== null && flows.rollupFirstLoading()));
@@ -192,7 +194,7 @@ export class PositionsRange implements RangeLead {
       return;
     }
     this.#wcHadResult = true;
-    const words = whoClosedWords(res, coins);
+    const words = whoClosedWords(res, coins, box);
     const sig = JSON.stringify([split, coins, tz, words]);
     if (sig === this.#wcDrawn) return;
     this.#wcDrawn = sig;
@@ -212,7 +214,7 @@ export class PositionsRange implements RangeLead {
       ));
     }
     this.#whoClosed.replaceChildren(el('div', { class: fresh ? 'pr-wc pr-wc-fresh' : 'pr-wc' },
-      el('h4', {}, words.heading, el('span', { class: 'pr-wc-span', textContent: words.span })),
+      el('h4', {}, words.heading, el('span', { class: 'pr-wc-span', textContent: words.span }), ...(words.tag ? [el('span', { class: 'pr-wc-tag', textContent: words.tag })] : [])),
       el('p', { class: `pr-wc-total ${sideCls}` }, el('span', { class: 'pr-wc-by', textContent: split === 'size' ? t('By size') : t('By profit') }), words.total),
       list,
       words.rows.some(r => r.usual) ? el('p', { class: 'pr-wc-note', textContent: t('Usual: the median pace of the 28 days before') }) : '',
@@ -242,7 +244,7 @@ export class PositionsRange implements RangeLead {
     if (!s.days) return this.positions.source.load() === 'loading' ? t('Loading…') : t('No positions are held for these days.');
     // Days whose files do not tell the group chosen apart say nothing of it: never that none was open in them.
     const minUsd = this.positions.prefs.value.minUsd, unread = this.#unread(s);
-    if (unread.length >= s.days) return unreadWords(unread);
+    if (unread.length >= s.days) return unreadWords(unread, splitOf(s.group));
     return minUsd > 0 ? lined ? t('No position of {size} or larger from here was still open at the day\'s end.', { size: `$${sizeText(minUsd)}` }) : t('No position of {size} or larger here.', { size: `$${sizeText(minUsd)}` }) : t('No position from here was still open at the day\'s end.');
   }
 
@@ -251,7 +253,7 @@ export class PositionsRange implements RangeLead {
 
   #build(s: PositionsSum, pane: boolean, empty: string | null, missing: number): void {
     this.#pieces = []; this.#railOf = []; this.#more = null;
-    const unread = unreadWords(this.#unread(s)), untold = unread && unread !== empty ? [el('p', { class: 'pr-when', textContent: unread })] : [];
+    const unread = unreadWords(this.#unread(s), splitOf(s.group)), untold = unread && unread !== empty ? [el('p', { class: 'pr-when', textContent: unread })] : [];
     if (empty) { this.#body.replaceChildren(el('p', { class: 'pr-when', textContent: empty }), ...untold, ...(pane && s.held ? this.#held(s.held, s) : []), this.#howBox); return; }
     const v = verdict(s), held = pane && s.held ? this.#held(s.held, s) : [];
     this.#body.replaceChildren(el('p', { class: 'pr-when', textContent: [spanWords(s), onlyWords(this.positions.prefs.value.minUsd)].filter(Boolean).join(' · ') }), ...(missing ? [el('p', { class: 'pr-when', textContent: t('{n} of {total} days are loaded.', { n: s.days, total: s.days + missing }) })] : []), ...untold, el('p', { class: `pr-verdict${sideClass(v.side)}`, textContent: v.text }),

@@ -3,6 +3,7 @@
  * back. Nothing here runs a script. A file can come from anywhere, so every field is read again (`readScripts`), as an imported layout is.
  */
 
+import { readSpot } from './table-place.ts';
 import { SCRIPT_API, type OptionValue, type ScriptRecord } from './types.ts';
 export { SCRIPT_API, type OptionValue, type ScriptRecord };
 
@@ -66,7 +67,8 @@ export function readScript(raw: unknown): ScriptRecord | null {
   const id = typeof r.id === 'string' && ID_RE.test(r.id) ? r.id : newId(name);
   const api = typeof r.api === 'number' && Number.isInteger(r.api) && r.api >= 1 ? Math.min(r.api, 999) : SCRIPT_API;
   const height = typeof r.height === 'number' && Number.isFinite(r.height) ? Math.max(ROW_MIN, Math.min(ROW_MAX, Math.round(r.height))) : ROW_DEFAULT;
-  return { id, name, source: r.source.replace(/\r\n?/g, '\n'), options: readOptions(r.options), on: r.on !== false, ...(r.hidden === true ? { hidden: true } : {}), api, height, place: r.place === 'map' ? 'map' : 'pane' };
+  const spot = readSpot(r.spot);
+  return { id, name, source: r.source.replace(/\r\n?/g, '\n'), options: readOptions(r.options), on: r.on !== false, ...(r.hidden === true ? { hidden: true } : {}), ...(r.folded === true ? { folded: true } : {}), ...(spot ? { spot } : {}), api, height, place: r.place === 'map' ? 'map' : 'pane' };
 }
 
 /** Scripts from storage or a file: the valid ones, at most `MAX_SCRIPTS`, one per id (the later one wins). */

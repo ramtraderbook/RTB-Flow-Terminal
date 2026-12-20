@@ -128,9 +128,11 @@ function untranslated(): string[] {
 const ALLOWED = new Set<string>();
 /** Files that hold only such names: the trader groups' nicknames, HyperTracker's own, the same in every language. */
 const NAME_FILES = ['trader-names.ts:'];
+/** Words of the scripts' language, the same in every language: the places of table.place. What a person reads of them is said through t(). */
+const SCRIPT_WORDS = / {2}(top|bottom) (left|middle|right)$/;
 
 test('no text a person reads is left outside t() (add a new sentence to the page the way the others are: t(\'...\'))', () => {
-  const left = untranslated().filter(line => !ALLOWED.has(line) && !NAME_FILES.some(file => line.startsWith(file)));
+  const left = untranslated().filter(line => !ALLOWED.has(line) && !NAME_FILES.some(file => line.startsWith(file)) && !SCRIPT_WORDS.test(line));
   assert.deepEqual(left, []);
 });
 

@@ -1,7 +1,7 @@
 import { niceStep } from '../view.ts';
 import type { CvdModel, LaneLine } from './model.ts';
 import type { PriceColumns } from './price.ts';
-import { CVD_SPANS, type CvdSpan } from './settings.ts';
+import { CVD_SPANS, CVD_SPAN_MS, type CvdSpan } from './settings.ts';
 
 /**
  * The Flow view's chart (Karl, 2026-10-26): on a phone the aggregate row is the whole chart, the price drawn over the taker flow of every
@@ -117,3 +117,21 @@ export function pinchSpan(current: CvdSpan, ratio: number, threshold = 1.3): Exc
 /** The span a phone's Flow view draws when the setting is the map's: it fills the area, so there is no map window to follow, and an hour is the one the column has always ranked over. */
 export const PHONE_SPAN: Exclude<CvdSpan, 'map'> = '1h';
 export const spanOnPhone = (span: CvdSpan): Exclude<CvdSpan, 'map'> => span === 'map' ? PHONE_SPAN : span;
+
+const HOUR_MS = 3_600_000;
+/** How far before the earliest flow held a fixed chip's window must reach before asking the worker for older hours. */
+export const FLOW_EXTEND_SLACK_MS = 5 * 60_000;
+
+/**
+ * How many hours of recorded history to ask the worker for so a phone's Flow view covers `span`, or null when nothing needs to be asked:
+ * `'map'` (the fresh phone default) asks for nothing, and a window whose start is already covered by `earliest` (within `slackMs`) asks
+ * for nothing. When `earliest` is not finite (no flow held yet), the window is not covered and the span's hours are returned.
+ */
+export function flowExtendHours(span: CvdSpan, now: number, earliest: number, slackMs = FLOW_EXTEND_SLACK_MS): number | null {
+  if (span === 'map') return null;
+  const spanMs = CVD_SPAN_MS[span];
+  if (!(spanMs > 0)) return null;
+  const start = now - spanMs;
+  if (Number.isFinite(earliest) && earliest <= start + slackMs) return null;
+  return Math.ceil(spanMs / HOUR_MS) + 1;
+}

@@ -872,6 +872,7 @@ export class Engine {
   /** Taker flow per second for each instrument over [from, to), from its first recorded minute in that range. */
   flow(ids: readonly string[], from: number, to: number): FlowFrame { return this.flows.frame(ids, from, to); }
 
+  printsAt(starts: readonly number[], ms: number, minUsd: number): Print[] { return this.printStream.queryAt(starts, ms, Math.max(this.printStream.floorUsd, minUsd)); }
   prints(from: number, to: number, minUsd = this.printStream.floorUsd, limit = PRINTS_PER_ANSWER, only?: PrintsOnly): Print[] { return this.printStream.query(from, to, Math.max(this.printStream.floorUsd, minUsd), limit, only); }
 
   /** Whale VWAP sums of `ids` (see print-sums.ts): null for a size that is not one of the bands. */

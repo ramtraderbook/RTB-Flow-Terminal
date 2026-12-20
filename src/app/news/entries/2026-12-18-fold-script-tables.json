@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-18-fold-script-tables",
+ "date": "2026-12-18",
+ "kind": "fixed",
+ "text": {
+  "en": "Folding the script lines in the map's legend now also folds a script's table you dragged elsewhere on the map, and on a phone the key stays put when the candle's volume changes.",
+  "de": "Beim Einklappen der Skriptzeilen in der Legende der Karte verschwindet jetzt auch eine Skripttabelle, die du an eine andere Stelle der Karte gezogen hast, und auf dem Handy bleibt die Taste an ihrem Platz, wenn sich das Volumen der Kerze ändert.",
+  "es": "Al plegar las líneas de los scripts en la leyenda del mapa ahora también se pliega la tabla de un script que hayas arrastrado a otro lugar del mapa, y en el móvil la tecla se queda en su sitio cuando cambia el volumen de la vela.",
+  "fr": "Replier les lignes des scripts dans la légende de la carte replie désormais aussi le tableau d'un script que vous avez déplacé ailleurs sur la carte, et sur téléphone la touche reste en place quand le volume de la bougie change.",
+  "it": "Ripiegando le righe degli script nella legenda della mappa ora si ripiega anche la tabella di uno script trascinata altrove sulla mappa, e sul telefono il tasto resta al suo posto quando cambia il volume della candela.",
+  "ja": "マップの凡例でスクリプトの行を折りたたむと、マップ上の別の場所へドラッグしたスクリプトの表も一緒に折りたたまれるようになりました。スマートフォンでは、ローソク足の出来高が変わってもキーの位置が動きません。",
+  "ko": "지도 범례의 스크립트 줄을 접으면 이제 지도의 다른 곳으로 끌어 놓은 스크립트 표도 함께 접힙니다. 휴대폰에서는 캔들의 거래량이 바뀌어도 키가 제자리에 있습니다.",
+  "pt": "Recolher as linhas dos scripts na legenda do mapa agora também recolhe a tabela de um script que você arrastou para outro lugar do mapa, e no celular a tecla fica no lugar quando o volume da vela muda.",
+  "ru": "Сворачивание строк скриптов в легенде карты теперь сворачивает и таблицу скрипта, перетащенную в другое место карты, а на телефоне кнопка остаётся на месте, когда меняется объём свечи.",
+  "tr": "Haritanın göstergesindeki betik satırlarını katlamak artık haritada başka bir yere sürüklediğiniz betik tablosunu da katlıyor; telefonda ise mumun hacmi değiştiğinde tuş yerinde kalıyor.",
+  "uk": "Згортання рядків скриптів у легенді карти тепер згортає й таблицю скрипта, перетягнуту в інше місце карти, а на телефоні кнопка лишається на місці, коли змінюється обсяг свічки.",
+  "zh": "折叠地图图例中的脚本行时，现在也会一并折叠你拖到地图其他位置的脚本表格；在手机上，K线成交量变化时按键也不再移动。"
+ }
+}

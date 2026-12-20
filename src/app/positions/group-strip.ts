@@ -1,18 +1,12 @@
 /**
  * A group's buying and selling on the chart, as a strip of bars along the plot's foot, buying up and selling down, its stretch marked off by a
- * bracket. Two use it: the Groups pop-up (groups-panel.ts) for the group chosen there, each half hour of the last 24 hours, while it is open; and
- * Market orders (positions-pane.ts) for a group by account size while it is read there, its quarter hours in view: such a group has no circles to
- * light (group-circles.ts), so this is what it shows on the chart.
+ * bracket: the Groups pop-up's (groups-panel.ts) for the group chosen there, each half hour of the last 24 hours, while it is open. Market orders drew
+ * one for a group by account size until 2026-12-17: its bars are in the pane already, and its circles are lit now (group-circles.ts).
  */
 import type { Bounds } from '../view.ts';
 import type { Box } from '../placement.ts';
 import { plusTone, type Palette } from '../theme.ts';
 import { netBuying, type FlowRow, type FlowSplit } from '../group-flows.ts';
-import { traderName } from '../hl-sides.ts';
-import { t } from '../i18n.ts';
-import { flowStepName, laneFigures, type FlowSlot } from '../live-lanes.ts';
-import type { LiveFlowPick } from '../live-flows.ts';
-import { signedAmount } from '../units.ts';
 
 export interface StripBar { from: number; to: number; net: number }
 /** `caption`: whose bars and their sum; `tone`: 1 bought on balance, -1 sold. Its bars are ordered by time and never overlap. */
@@ -37,18 +31,6 @@ export function stripBarsOf(rows: readonly FlowRow[], split: FlowSplit, index: n
     if (r.asOf > start) { bars.push({ from: start, to: r.asOf, net: value }); end = r.asOf; }
   }
   return { from, to, bars, net };
-}
-
-/** The bars of a group by account size are no finer than this: what one did is told by whole quarter hours, never order by order (Karl, 2026-12-12). */
-export const QUARTER_MS = 15 * 60_000;
-/** The market orders of `pick`, one of the eight groups, as a strip: its bars `slots` (a quarter hour each or longer) that have ended by `edge`; null: none has. */
-export function ordersStrip(pick: LiveFlowPick, slots: readonly FlowSlot[], edge: number, coins: boolean): GroupStrip | null {
-  if (pick.kind !== 'band') return null;
-  const done = slots.filter(s => s.ms >= QUARTER_MS && s.t + s.ms <= edge), first = done[0], last = done[done.length - 1];
-  if (!first || !last) return null;
-  const bars = done.map(s => ({ from: s.t, to: s.t + s.ms, net: laneFigures(s, { pick }, coins).net })), net = bars.reduce((sum, b) => sum + b.net, 0);
-  const caption = `${traderName(pick.key)} · ${t('net market orders per {step}', { step: flowStepName(first.ms) })} · ${signedAmount(net)}`;
-  return { key: `${caption}|${first.t}|${last.t}|${bars.length}|${bars[bars.length - 1]!.net}`, from: first.t, to: last.t + last.ms, bars, caption, tone: net > 0 ? 1 : net < 0 ? -1 : 0 };
 }
 
 /** Where the strip of a stretch is drawn, in window pixels; null: not in view. */

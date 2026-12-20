@@ -13,7 +13,7 @@ import { togglePanel, type Panel } from '../ui.ts';
 import { toast } from '../toast.ts';
 import { isPhone } from '../device.ts';
 import { TimePane, setText } from './lower-panes.ts';
-import { leftGutter, type ScriptLegendLine } from './heat-pane.ts';
+import { PREVIEW_LINE, leftGutter, type ScriptLegendLine } from './heat-pane.ts';
 import { el } from '../dom.ts';
 import { ScriptHost, type WorkerLike } from '../script/host.ts';
 import { ScriptData } from '../script/data.ts';
@@ -22,7 +22,7 @@ import { ScriptSyntaxError, type ScriptError } from '../script/lang/lexer.ts';
 import { ROW_DEFAULT, SCRIPT_API, loadScripts, storeScripts, type OptionValue, type ScriptRecord } from '../script/records.ts';
 import { starterScripts, updateStarters } from '../script/starter.ts';
 import { exampleHeight, examples } from '../script/examples.ts';
-import { valuesAt, type PlotOut, type ScriptResult, type Warning } from '../script/protocol.ts';
+import { valuesAt, type PlotOut, type ScriptResult, type ScriptTable, type Warning } from '../script/protocol.ts';
 import { MARK_SLOP, MARK_SLOP_TOUCH, markAt, markLines, markNearest, markText, type DrawnMark } from '../script/marks.ts';
 import { AlertNews, fingerprint, type ScriptAlert } from '../script/alert-news.ts';
 import { drawTags, layoutTags, onPlot, paintPlot, plotColorAt, scaleIdOf, scalesOf, shortNumber, visibleRange, yOf, type Frame, type Scale, type TagAsk } from '../script/paint.ts';
@@ -34,7 +34,9 @@ import { NEW_SCRIPT, unsaved, type ScriptsPanelState } from '../script/panel-sta
 import { buildScriptsPanel, panelClosed, refreshStatuses } from '../script/panel.ts';
 import { scriptHeldKey, scriptPaneHeld, type ScriptPaneHeld, type ScriptRowInput } from '../range/script-lines.ts';
 import type { ScriptBarsState } from '../script/bars.ts';
+import type { TableSpot } from '../script/types.ts';
 import { aboutScript, builtinOf } from '../script/about.ts';
+import { inPane, tableButtonWords, tableElement, tablePanelWidth } from '../script/table.ts';
 
 /**
  * A script's last answer, the candles it was worked out over (their starts, timeframe and market), how many of them had closed when it ran
@@ -121,7 +123,6 @@ const CONTEXT_FAST_MS = 10_000;
  */
 const PREVIEW_DIM = 0.5, PREVIEW_BAND_SHARE = 0.42, PREVIEW_BAND_MIN = 64;
 /** The map legend's line of a preview (no script's id can be it: ids are lowercase letters, digits and dashes). */
-const PREVIEW_LINE = '+preview';
 /** How long a preview stays while the pointer crosses the gap between two rows of the list, so a pointer sweeping down it does not make the map blink. */
 const PREVIEW_GAP_MS = 140;
 /**
@@ -136,6 +137,14 @@ const PREVIEW_DATA_MS = 1_000;
  * (script/data.ts), asks for a run at most once a second, and less often when a run takes longer (four times its length apart), so a heavy
  * script cannot keep a core busy. The Scripts… button opens the panel that lists, writes, imports and exports them (script/panel.ts).
  */
+/** This browser's choice to fold the map legend's script lines away (`ScriptPane.placeLegendFold`). */
+const FOLD_KEY = 'lmf.scriptLegendFolded';
+function readFolded(): boolean { try { return localStorage.getItem(FOLD_KEY) === '1'; } catch { return false; } }
+/** What the fold key says: what a press does, and while folded how many lines it brings back. */
+function foldWords(folded: boolean, count: number): string {
+  return folded ? tn(count, 'Show {n} script line', 'Show {n} script lines') : t('Fold the script lines away');
+}
+
 export class ScriptPane extends TimePane {
   #records: ScriptRecord[] = updateStarters(loadScripts(undefined, starterScripts));
   #version = 0;
@@ -240,7 +249,11 @@ export class ScriptPane extends TimePane {
   #setHeld(id: string, held: Held): void { this.#held = new Map(this.#held).set(id, held); this.#heldGen++; this.onMapChanged(); }
 
   /** Whether a script that is on draws in a row of this pane: the pane is shown only then (and only while Scripts is on). */
-  get hasRows(): boolean { return this.#records.some(r => r.on && r.place === 'pane'); }
+  get hasRows(): boolean { return this.#records.some(r => r.on && this.#inPane(r)); }
+  /** Whether a script draws in a row of this pane (one that draws a table alone does not), and whether it writes a table (which stands on the map). */
+  #inPane(r: Pick<ScriptRecord, 'place' | 'source'>): boolean { return r.place === 'pane' && inPane(r.place, this.#read(r.source)); }
+  #hasTable(r: Pick<ScriptRecord, 'source'>): boolean { return this.#read(r.source)?.table === true; }
+  #read(source: string): Analysis | null { const a = this.#analyze(source); return 'program' in a ? a : null; }
   /**
    * The buttons beside each row's name (what it is, hide it, open it; switch it off on a phone, else at the row's right end where the pane has
    * several rows: `ToolPlace`), a layer over the canvas; placed again only when a row moves.
@@ -263,6 +276,47 @@ export class ScriptPane extends TimePane {
     if (this.#panel && !this.#ui.editing) this.#panel.render(this.#build);
   }
 
+  /** Fold a script's table away on the map, or show it again; where the map has no room for one, open it in a panel instead. */
+  #tableClicked(id: string, anchor: HTMLElement): void {
+    if (this.#sheet) { this.#openTable(id, anchor); return; }
+    // Only how the table shows: the script is not run again for it.
+    this.#records = this.#records.map(r => { if (r.id !== id) return r; const { folded, ...rest } = r; return folded ? rest : { ...rest, folded: true }; });
+    storeScripts(this.#records);
+    this.onMapChanged();
+  }
+  /** Keep where a person put a script's table and how large they made it (null: as the script has it); the script is not run again for it. */
+  setTableSpot(id: string, spot: TableSpot | null): void {
+    this.#records = this.#records.map(r => { if (r.id !== id) return r; const { spot: _was, ...rest } = r; return spot ? { ...rest, spot } : rest; });
+    storeScripts(this.#records);
+    this.onMapChanged();
+    if (this.#panel && this.#ui.editing === id) this.#panel.render(this.#build);
+  }
+  /** Fold a table away from its own button on the map, or open the whole of it in a panel. */
+  foldTable(id: string): void { this.#tableClicked(id, this.legendTools); }
+  openTable(id: string, anchor: HTMLElement): void { this.#openTable(id, anchor); }
+  /** Whether the map has no room for tables (a phone, a narrow map): their buttons open them in a panel. */
+  #sheet = false;
+  /** The table open in that panel: its script, and how to write it again when the script has run. */
+  #tablePanel: { id: string; table: ScriptTable | null; panel: Panel } | null = null;
+  #openTable(id: string, anchor: HTMLElement): void {
+    const r = this.#records.find(x => x.id === id); if (!r) return;
+    const panel = togglePanel(anchor, { title: r.name, width: tablePanelWidth(this.#tableOf(id)), onClose: () => { this.#tablePanel = null; }, stays: true }, (_tools, body) => this.#buildTable(id, body));
+    if (panel) this.#tablePanel = { id, table: this.#tableOf(id), panel };
+  }
+  #buildTable(id: string, body: HTMLElement): void {
+    const table = this.#tableOf(id), res = this.resultOf(id);
+    body.append(table ? el('div', { class: 'script-table-box' }, tableElement(table)) : el('p', { class: 'panel-note', textContent: !res ? t('running…') : !res.ok ? errorText(res.error) : t('The table has no rows now.') }));
+  }
+  #tableOf(id: string): ScriptTable | null { const res = this.resultOf(id); return res?.ok ? res.table ?? null : null; }
+  /** Write the open table again when its script answered with another one. */
+  #refreshTable(): void {
+    const open = this.#tablePanel; if (!open) return;
+    const table = this.#tableOf(open.id);
+    if (JSON.stringify(table) === JSON.stringify(open.table)) return;
+    open.table = table;
+    open.panel.render((_tools, body) => this.#buildTable(open.id, body));
+  }
+
   /** Switch a script off from where it is drawn (it stays in the list, to be switched on again there). */
   switchOff(id: string): void {
     this.setRecords(this.#records.map(r => r.id === id ? { ...r, on: false } : r));
@@ -274,13 +328,13 @@ export class ScriptPane extends TimePane {
    * the toast that switches the same scripts on again, those still there and still off.
    */
   switchOffPane(): void {
-    const ids = this.#records.filter(r => r.on && r.place === 'pane').map(r => r.id);
+    const ids = this.#records.filter(r => r.on && this.#inPane(r)).map(r => r.id);
     if (!ids.length) return;
     const gone = new Set(ids);
     this.setRecords(this.#records.map(r => gone.has(r.id) ? { ...r, on: false } : r));
     if (this.#panel && !this.#ui.editing) this.#panel.render(this.#build);
     // Undo switches on again those still off and still drawn in the pane (one moved to the map since is left as it is).
-    const back = (r: ScriptRecord): boolean => gone.has(r.id) && !r.on && r.place === 'pane';
+    const back = (r: ScriptRecord): boolean => gone.has(r.id) && !r.on && this.#inPane(r);
     toast(tn(ids.length, 'Switched off {n} script in this panel.', 'Switched off {n} scripts in this panel.'), { action: { label: t('Undo'), run: () => {
       if (!this.#records.some(back)) return;
       this.setRecords(this.#records.map(r => back(r) ? { ...r, on: true } : r));
@@ -302,19 +356,60 @@ export class ScriptPane extends TimePane {
   /** The buttons of the map legend's script lines, a layer the page puts over the map (`places` in the map pane's own pixels). */
   readonly legendTools = el('div', { class: 'script-row-tools script-legend-tools' });
   #legendToolsKey = '';
-  placeLegendTools(all: readonly { id: string; x: number; y: number }[]): void {
+  placeLegendTools(all: readonly { id: string; x: number; y: number }[], sheet = false): void {
+    this.#sheet = sheet;
     // A preview's line has no buttons (`mapLegend`).
     const places = all.filter(p => p.id !== PREVIEW_LINE);
-    const key = places.map(p => `${p.id}:${Math.round(p.x)},${Math.round(p.y)}:${this.#hiddenOf(p.id)}:${this.#toolsOf(p.id)}`).join('|');
+    const key = `${sheet}|${places.map(p => `${p.id}:${Math.round(p.x)},${Math.round(p.y)}:${this.#hiddenOf(p.id)}:${this.#foldedOf(p.id)}:${this.#failedOf(p.id)}:${this.#toolsOf(p.id, true)}`).join('|')}`;
     if (key === this.#legendToolsKey) return;
     this.#legendToolsKey = key;
-    this.#syncTools(this.legendTools, this.#legendButtons, places, 0, 0);
+    this.#syncTools(this.legendTools, this.#legendButtons, places, 0, 0, true);
   }
   #legendButtons = new Map<string, HTMLElement>();
 
+  /**
+   * The key on the map legend's title line that folds the scripts' lines (and their tables) away and back (a member, 2026-12-18: with
+   * several scripts they took much of a small screen). Kept in this browser, never in a layout; the scripts run and alert either way.
+   */
+  readonly #foldKey = el('button', { type: 'button', class: 'script-legend-fold' });
+  readonly #foldBox = el('span', { class: 'script-row-tool script-legend-fold-box' }, this.#foldKey);
+  #folded = readFolded();
+  #foldCount = -1;
+  /** Called when the key is pressed, to draw the map again. */
+  onLegendFold: () => void = () => {};
+  get legendFolded(): boolean { return this.#folded; }
+  placeLegendFold(at: { x: number; y: number; count: number } | null): void {
+    if (!at) { this.#foldBox.hidden = true; return; }
+    // First of the legend's buttons, as it stands above their lines, for the Tab key.
+    if (!this.#foldBox.isConnected) { this.legendTools.prepend(this.#foldBox); this.#foldKey.onclick = () => this.#toggleFold(); }
+    this.#foldBox.hidden = false;
+    this.#foldBox.style.left = `${Math.round(at.x)}px`; this.#foldBox.style.top = `${Math.round(at.y)}px`;
+    if (at.count !== this.#foldCount || this.#foldKey.dataset.folded !== String(this.#folded)) this.#syncFold(at.count);
+  }
+  #syncFold(count: number): void {
+    this.#foldCount = count;
+    this.#foldKey.dataset.folded = String(this.#folded);
+    this.#foldKey.textContent = String(count);
+    const words = foldWords(this.#folded, count);
+    this.#foldKey.setAttribute('aria-label', words); this.#foldKey.setAttribute('aria-expanded', String(!this.#folded)); setTip(this.#foldKey, words);
+  }
+  #toggleFold(): void {
+    this.#folded = !this.#folded;
+    try { localStorage.setItem(FOLD_KEY, this.#folded ? '1' : '0'); } catch { /* a browser that keeps nothing folds for this visit */ }
+    // Said at once, not at the map's next frame: a screen reader reads the key's state as it is pressed.
+    this.#syncFold(this.#foldCount);
+    this.onLegendFold();
+  }
+
   #hiddenOf(id: string): boolean { return this.#records.find(r => r.id === id)?.hidden === true; }
-  /** How many buttons a script has beside its name: a "?" first for one of the page's own (`builtinOf`), then the three every script has. */
-  #toolsOf(id: string): number { const r = this.#records.find(x => x.id === id); return r && builtinOf(r) ? 4 : 3; }
+  #foldedOf(id: string): boolean { return this.#records.find(r => r.id === id)?.folded === true; }
+  /** Whether a script stopped on an error: it has no table to fold then (its line says why). */
+  #failedOf(id: string): boolean { return this.resultOf(id)?.ok === false; }
+  /**
+   * How many buttons a script has beside its name: a "?" first for one of the page's own (`builtinOf`), then the three every script has, and in
+   * the map's legend (`legend`) a table's. Told from the script's text, never from an answer, so no button moves when one comes.
+   */
+  #toolsOf(id: string, legend = false): number { const r = this.#records.find(x => x.id === id); return 3 + (r && builtinOf(r) ? 1 : 0) + (legend && r && this.#hasTable(r) ? 1 : 0); }
 
   /**
    * Each script's buttons, what it is (one of the page's own scripts only), hide or show, open and switch off, at its place (offset by `dx`, `dy`)
@@ -322,7 +417,7 @@ export class ScriptPane extends TimePane {
    * focus; a script no longer listed loses its buttons. The eye says whether the script is hidden. The "?" opens the script's description in a
    * panel of its own, as every "?" outside a panel does; it is added or taken away only when a script's text makes it the page's or not.
    */
-  #syncTools(layer: HTMLElement, made: Map<string, HTMLElement>, places: readonly ToolPlace[], dx: number, dy: number): void {
+  #syncTools(layer: HTMLElement, made: Map<string, HTMLElement>, places: readonly ToolPlace[], dx: number, dy: number, legend = false): void {
     const wanted = new Set(places.map(p => p.id));
     for (const [id, box] of made) if (!wanted.has(id)) { box.remove(); this.#offApart.get(box)?.remove(); this.#offApart.delete(box); made.delete(id); }
     for (const place of places) {
@@ -344,6 +439,16 @@ export class ScriptPane extends TimePane {
         ask.onclick = () => { const r = this.#records.find(x => x.id === place.id), now = r ? aboutScript(r) : null; if (now) toggleExplanation(ask, now); };
         box.prepend(ask);
       } else if (!about && asked) asked.remove();
+      // A table's button, before the eye: folds it away or shows it, or opens it where the map has no room for one.
+      let grid = box.querySelector<HTMLButtonElement>('.script-row-table');
+      if (legend && record && this.#hasTable(record)) {
+        if (!grid) { const made = el('button', { type: 'button', class: 'script-row-table' }); made.onclick = () => this.#tableClicked(place.id, made); box.querySelector('.script-row-hide')!.before(made); grid = made; }
+        const folded = record.folded === true, words = tableButtonWords(folded, this.#sheet);
+        if (grid.getAttribute('aria-label') !== words) { grid.setAttribute('aria-label', words); setTip(grid, words); }
+        if (this.#sheet) grid.removeAttribute('aria-pressed'); else grid.setAttribute('aria-pressed', String(!folded));
+        grid.dataset.folded = String(folded && !this.#sheet);
+        grid.disabled = record.hidden === true || this.#failedOf(place.id);
+      } else grid?.remove();
       const hide = box.querySelector<HTMLButtonElement>('.script-row-hide')!, hidden = this.#hiddenOf(place.id);
       if (hide.dataset.hidden !== String(hidden)) {
         hide.dataset.hidden = String(hidden);
@@ -392,23 +497,30 @@ export class ScriptPane extends TimePane {
         });
         text = texts.join(' · ') + (from.length > 3 ? ' …' : '');
       }
-      return { id, name, color, text, tone: 'text', tools };
+      return { id, name, color, text, tone: 'text', tools, ...(res.table ? { table: res.table } : {}) };
     };
     if (state.show.script) for (const r of this.#records) {
-      if (!r.on || r.place !== 'map') continue;
+      // A script with a table has its line here wherever it draws: its table stands on the map. Its plots' values are read where they are drawn.
+      const onMap = !this.#inPane(r);
+      if (!r.on || !(onMap || this.#hasTable(r))) continue;
       // A hidden script is listed, muted and with no values, so its eye can show it again.
-      const tools = this.#toolsOf(r.id);
+      const tools = this.#toolsOf(r.id, true);
       if (r.hidden) { out.push({ id: r.id, name: r.name, color: '', text: '', tone: 'muted', tools }); continue; }
       // Only the first `valued` lines show values (the legend lists a few, and none on a phone): the others are named, not worked out.
-      const withValues = out.length < valued;
+      const withValues = onMap && out.length < valued;
       const kept = this.#held.get(r.id), held = kept && this.#fresh(kept) ? kept : undefined;
       if (!held) { out.push({ id: r.id, name: r.name, color: '', text: t('running…'), tone: 'muted', tools }); continue; }
+      // One that draws in a row says its error there, and has no table to be listed for.
+      if (!held.result.ok && !onMap) continue;
       if (!held.result.ok) { out.push({ id: r.id, name: r.name, color: '', text: errorText(held.result.error), tone: 'error', tools }); continue; }
-      out.push(line(r.id, r.name, r.options, held.result, held.time, withValues, tools));
+      const said = line(r.id, r.name, r.options, held.result, held.time, withValues, tools);
+      if (r.spot) said.spot = r.spot;
+      if (r.folded) delete said.table;
+      out.push(said);
     }
     // A preview of a script drawn on the map is named first, with its values, where the eye reads the chart (its newest candles may be under
     // the panel); one that is on is listed already, and stands out on the map. No buttons: it is not one of the scripts on the map.
-    const pv = this.#pv, shown = pv?.place === 'map' && !this.#pvOwn(pv) ? this.#pvShown(pv) : null;
+    const pv = this.#pv, shown = pv && (pv.place === 'map' || this.#hasTable(pv)) && !this.#pvOwn(pv) ? this.#pvShown(pv) : null;
     if (pv && shown?.result.ok) out.unshift(line(PREVIEW_LINE, `${pv.name} · ${t('preview')}`, pv.options, shown.result, shown.time, valued > 0, 0));
     return out;
   }
@@ -427,6 +539,8 @@ export class ScriptPane extends TimePane {
     const stale = list.filter(r => { const o = was.get(r.id); return !o || o.source !== r.source || o.api !== r.api || JSON.stringify(o.options) !== JSON.stringify(r.options) || !r.on; });
     if (stale.some(r => this.#held.has(r.id))) { this.#held = new Map(this.#held); for (const r of stale) this.#held.delete(r.id); this.#heldGen++; this.onMapChanged(); }
     this.#records = list;
+    // A table open in its panel goes with its script.
+    const shown = this.#tablePanel; if (shown && !list.some(r => r.id === shown.id && r.on)) shown.panel.close();
     this.#version++;
     // A run still waiting for its worker to load holds the old scripts: dropped now, not at the next frame (the worker may load before it).
     this.#host.dropUnsent();
@@ -658,7 +772,7 @@ export class ScriptPane extends TimePane {
       this.#held = new Map(this.#held); this.#heldGen++;
       this.invalidate();
       this.onMapChanged();
-      this.#refreshPanel();
+      this.#refreshPanel(); this.#refreshTable();
       this.#reportStatus();
       // The next look is set now (the refresh timer), not left to a drawing: a map covered by another tab draws nothing.
       this.#maybeRun();
@@ -721,7 +835,7 @@ export class ScriptPane extends TimePane {
 
   #paint(): void {
     const { ctx, palette: p } = this, state = this.store.state, pw = this.plotW, ph = this.h, v = this.view;
-    const running = this.#records.filter(r => r.on), on = running.filter(r => r.place === 'pane');
+    const running = this.#records.filter(r => r.on), on = running.filter(r => this.#inPane(r));
     setText(this.head.querySelector('.readout'), this.#records.length ? tn(running.length, '{n} script on', '{n} scripts on') : '');
     ctx.textBaseline = 'middle';
     this.#reportStatus();
@@ -941,7 +1055,7 @@ export class ScriptPane extends TimePane {
   #recordTarget(r: ScriptRecord): PreviewTarget {
     let ck = this.#pvKeys.get(r);
     if (ck === undefined) { ck = this.#joinKey(r.api, r.options, r.source); this.#pvKeys.set(r, ck); }
-    return { key: `rec:${r.id}`, name: r.name, source: r.source, options: r.options, api: r.api, place: r.place, height: r.height, id: r.id, ck };
+    return { key: `rec:${r.id}`, name: r.name, source: r.source, options: r.options, api: r.api, place: this.#inPane(r) ? 'pane' : 'map', height: r.height, id: r.id, ck };
   }
   #exampleTarget(ex: ReturnType<typeof examples>[number]): PreviewTarget {
     let ck = this.#pvExampleKeys.get(ex.source);

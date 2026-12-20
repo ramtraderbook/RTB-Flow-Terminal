@@ -18,12 +18,12 @@ test('the map\'s own load waits for the newest recordings or the history; any ot
 });
 
 test('the questions about what was recorded wait for the history, the live ones for nothing', () => {
-  for (const method of ['footprint', 'prints', 'liquidations', 'printSums', 'sizes', 'profile', 'oiProfile', 'range', 'valueAreas', 'absorption', 'absorptionProfile', 'coverage', 'recover'] as const) {
+  for (const method of ['footprint', 'prints', 'printsAt', 'liquidations', 'printSums', 'sizes', 'profile', 'oiProfile', 'range', 'valueAreas', 'absorption', 'absorptionProfile', 'coverage', 'recover'] as const) {
     assert.ok(HISTORY_WAITS.has(method), method);
     assert.equal(waitOf({ method } as RpcCall), 'history', method);
   }
   for (const method of ['bootstrap', 'candles', 'oi', 'flow'] as const) assert.equal(waitOf({ method } as RpcCall), 'none', method);
-  assert.equal(HISTORY_WAITS.size, 14);
+  assert.equal(HISTORY_WAITS.size, 15);
 });
 
 test('the worker waits as waitOf says, notes a load answered from the newest recordings, and says so with the history', () => {

@@ -2,7 +2,7 @@ import { TIMEFRAMES } from '../../shared/series.ts';
 import { LIQUIDATIONS_PER_ANSWER, type Liquidation } from '../../shared/liquidations.ts';
 import { PRINTS_PER_ANSWER, type Print, type PrintsOnly } from '../../shared/prints.ts';
 import { RETENTION_MS } from '../../shared/recorder.ts';
-import { wholeFrom, wholeOnlyFrom, type PrintsOf } from '../prints.ts';
+import { wholeFrom, wholeOnlyFrom, type PrintSlice, type PrintsOf } from '../prints.ts';
 import type { FlowFrame, FlowMinutesFrame, FlowMinutesSeries } from '../../shared/flow.ts';
 import type { Bar } from '../footprint/types.ts';
 import type { DataSource, FootprintResponse } from '../source.ts';
@@ -73,7 +73,7 @@ interface HeldFile {
   at: number;
   bytes: number;
 }
-type Own = Pick<DataSource, 'footprint' | 'prints' | 'printsOf' | 'liquidations' | 'flowMinutes'> & { flow?: DataSource['flow'] };
+type Own = Pick<DataSource, 'footprint' | 'prints' | 'printsOf' | 'printsAt' | 'liquidations' | 'flowMinutes'> & { flow?: DataSource['flow'] };
 
 export class ChartHistory {
   /**
@@ -115,6 +115,7 @@ export class ChartHistory {
       footprint: source.footprint.bind(source),
       prints: source.prints.bind(source),
       ...(source.printsOf ? { printsOf: source.printsOf.bind(source) } : {}),
+      ...(source.printsAt ? { printsAt: source.printsAt.bind(source) } : {}),
       ...(source.liquidations ? { liquidations: source.liquidations.bind(source) } : {}),
       ...(source.flowMinutes ? { flowMinutes: source.flowMinutes.bind(source) } : {}),
       ...(source.kind === 'server' && source.flow ? { flow: source.flow.bind(source) } : {}),
@@ -122,6 +123,7 @@ export class ChartHistory {
     source.footprint = (inst, tf, from, to, rowStep, cuts, budget, venues, sums, priority) => this.#footprint(inst, tf, from, to, rowStep, cuts, budget, venues, sums, priority);
     source.prints = async (from, to, min) => { const all = await this.#prints(from, to, min); return all.floor > (min ?? 0) ? wholeOnlyFrom(all.prints, all.floor) : all.prints; };
     if (this.#own.printsOf) source.printsOf = (from, to, min, only, signal) => this.#prints(from, to, min, only, signal);
+    if (this.#own.printsAt) source.printsAt = (starts, ms, min) => this.#printsAt(starts, ms, min);
     if (this.#own.liquidations) source.liquidations = (from, to, min) => this.#liquidations(from, to, min);
     if (this.#own.flowMinutes) source.flowMinutes = (ids, from, to) => this.#flowMinutes(ids, from, to);
     if (this.#own.flow) source.flow = (ids, from, to) => this.#flow(ids, from, to);
@@ -638,6 +640,13 @@ export class ChartHistory {
     return { prints: only ? prints.filter(p => p.usd >= all) : prints, floor: all, final: own.final || floor > own.floor, ...(wide && floor > (min ?? 0) || (all > (min ?? 0) && own.prints.length >= PRINTS_PER_ANSWER) ? { wide: true } : {}),
       // With nothing of the files in it, nor any they would have for another market, what it was picked out of serves the next row too.
       ...(own.everyone && alone ? { everyone: own.everyone } : {}) };
+  }
+
+  /** The short stretches from before the source's recording out of the files, each with the size from which its hour's file holds every trade. */
+  async #printsAt(starts: readonly number[], ms: number, min: number): Promise<PrintSlice[]> {
+    const info = this.#known(), split = info ? await this.#split(info) : -Infinity, own = starts.filter(t => t >= split), recorded = own.length ? await this.#own.printsAt!(own, ms, min) : [];
+    let next = 0;
+    return Promise.all(starts.map(t => t >= split ? recorded[next++]! : this.#prints(t, t + ms, min)));
   }
 
   /**

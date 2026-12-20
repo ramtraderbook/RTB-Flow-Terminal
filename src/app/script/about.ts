@@ -21,6 +21,12 @@ const about = (): Readonly<Record<ExampleKey, { tip: string; body: readonly stri
       t('One look shows whether a move is short or broad: when only the bottom rows turn, the move is recent and the longer windows have not followed; a column of one colour means every window agrees, which a stochastic with a single window cannot show.'),
       t('Its colours follow the page\'s theme and stay apart for colour-blind eyes, and an option colours the map\'s candles by the average. It says where price sits in its ranges, not where it goes next: a market can stay blue for a long time while it climbs.')],
   },
+  'recent-moves': {
+    tip: t('A small table: how far the price moved over the last hour, four hours, day and week, and whether Binance saw more bought or sold at market.'),
+    body: [t('Each row is a stretch of time that ends now. Price is the change over it in percent; Binance delta is what was bought there by market orders (the ones that trade at once) less what was sold, in dollars. It reads Binance alone because Binance\'s own history says who bought, so a day is whole however long the page has been open.'),
+      t('It is the example for tables: a script gives the rows with table.row(...) and can say where they stand with table.place(...). Drag the table with the mouse where you want it, and pull its corner to make it larger or smaller. The grid button beside its name folds it away; on a phone it opens it.'),
+      t('A stretch shorter than a candle, or longer than the chart reaches, has no row. A dash means the trades of some candle in it are not known. In a replay the table stands at the replay\'s moment.')],
+  },
   'depth-bands': {
     tip: t('How far a given dollar size of the order book the page recorded reaches from the close, up and down.'),
     body: [t('The upper line is how far up from the close that many dollars of asks reach, on every exchange the map shows added up as one, the lower how far down that many dollars of bids reach. Each candle\'s book is the one recorded in its last minute, as the candle closed.'),

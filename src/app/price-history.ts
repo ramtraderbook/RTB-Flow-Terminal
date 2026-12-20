@@ -74,6 +74,13 @@ export function priceWindow(view: Window, width: number, now: number, previousMs
 }
 
 /**
+ * Whether an answer's bars can be the candles of this view: no longer than the candles it draws (`wideMs`) or than the bars it asks for
+ * (`askedMs`, longer where one read cannot hold the window). An answer held from a wider view stays until the next one lands, and after a year
+ * on the screen its days were drawn as the candles of five hours for a quarter of a second, with a note that they had changed (2026-12-17).
+ */
+export const barsFitView = (barMs: number, wideMs: number, askedMs: number): boolean => barMs <= Math.max(wideMs, askedMs);
+
+/**
  * The chart's one active overview. A short gesture delay coalesces requests; the newest view is remembered while a read is out. Old
  * points stay drawn through range/resolution changes, carrying their own interval. Another instrument cancels and clears them, and so does
  * a view that now needs another resolution: the read in flight is for a window the zoom has left, and the view waited behind it (a zoom out

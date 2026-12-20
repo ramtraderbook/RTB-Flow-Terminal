@@ -48,6 +48,8 @@ export function wholeFrom(rows: readonly Print[], minUsd: number): number {
 export interface PrintsOf { prints: Print[]; floor: number; final: boolean; wide?: boolean;
   /** The answer it was picked out of, where that was everyone's orders: every one of the stretch from `floor` up, so what another row would get. */
   everyone?: readonly Print[] }
+/** Every order of a short stretch from `floor` dollars up, which is the size asked from but where the recording holds less. */
+export interface PrintSlice { prints: Print[]; floor: number }
 /** The same from a source that was asked for those alone: one as long as an answer can be may lack others as large as its smallest. */
 export function printsOfOnly(prints: Print[], minUsd: number): PrintsOf {
   const floor = wholeFrom(prints, minUsd);

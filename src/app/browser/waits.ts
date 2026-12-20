@@ -5,7 +5,7 @@ import type { RpcCall } from './protocol.ts';
  * market list, the venues' own candles and open interest, and the taker flow, whose pane holds the live seconds back while its question is
  * out (app/flow-book.ts): it is asked again when the history lands.
  */
-export const HISTORY_WAITS: ReadonlySet<RpcCall['method']> = new Set(['columns', 'footprint', 'prints', 'liquidations', 'printSums', 'sizes', 'profile', 'oiProfile', 'range', 'valueAreas', 'absorption', 'absorptionProfile', 'coverage', 'recover']);
+export const HISTORY_WAITS: ReadonlySet<RpcCall['method']> = new Set(['columns', 'footprint', 'prints', 'printsAt', 'liquidations', 'printSums', 'sizes', 'profile', 'oiProfile', 'range', 'valueAreas', 'absorption', 'absorptionProfile', 'coverage', 'recover']);
 
 /**
  * The newest hours of the recordings the map's own load is answered from meanwhile (`Engine.preview`): the window the map opens on before

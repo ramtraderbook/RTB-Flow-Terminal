@@ -1,0 +1,20 @@
+{
+ "id": "2026-12-18-combine-groups",
+ "date": "2026-12-18",
+ "kind": "new",
+ "plus": true,
+ "text": {
+  "en": "In New positions, the + beside the group list shows two or three groups of the same list together: their counts add up and all their positions are on the chart.",
+  "de": "In Neue Positionen zeigt das + neben der Gruppenliste zwei oder drei Gruppen derselben Liste zusammen: Ihre Zahlen werden addiert, und alle ihre Positionen stehen im Chart.",
+  "es": "En Nuevas posiciones, el + junto a la lista de grupos muestra juntos dos o tres grupos de la misma lista: sus cifras se suman y todas sus posiciones aparecen en el gráfico.",
+  "fr": "Dans Nouvelles positions, le + à côté de la liste des groupes affiche ensemble deux ou trois groupes de la même liste : leurs chiffres s'additionnent et toutes leurs positions sont sur le graphique.",
+  "it": "In Nuove posizioni, il + accanto all'elenco dei gruppi mostra insieme due o tre gruppi dello stesso elenco: i loro conteggi si sommano e tutte le loro posizioni sono sul grafico.",
+  "ja": "「新規ポジション」で、グループリストの横の + から同じリストのグループを2つか3つまとめて表示できるようになりました。数は合計され、すべてのポジションがチャートに表示されます。",
+  "ko": "신규 포지션에서 그룹 목록 옆의 +로 같은 목록의 그룹 두세 개를 함께 볼 수 있습니다. 수는 합산되고 모든 포지션이 차트에 표시됩니다.",
+  "pt": "Em Novas posições, o + ao lado da lista de grupos mostra juntos dois ou três grupos da mesma lista: as contagens somam-se e todas as posições aparecem no gráfico.",
+  "ru": "В «Новых позициях» кнопка + рядом со списком групп показывает вместе две или три группы из одного списка: их числа складываются, а все их позиции видны на графике.",
+  "tr": "Yeni pozisyonlar'da grup listesinin yanındaki +, aynı listeden iki ya da üç grubu birlikte gösterir: sayıları toplanır ve tüm pozisyonları grafikte görünür.",
+  "uk": "У «Нових позиціях» кнопка + біля списку груп показує разом дві або три групи з одного списку: їхні числа додаються, а всі їхні позиції видно на графіку.",
+  "zh": "在“新仓位”中，分组列表旁的 + 可以同时显示同一列表中的两个或三个分组：数量相加，所有仓位都显示在图表上。"
+ }
+}

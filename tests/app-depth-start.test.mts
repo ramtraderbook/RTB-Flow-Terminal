@@ -109,7 +109,9 @@ test('the map prints the words as the legend\'s last row, never beside the line,
   // levels' note, the bands, the drawing tools and the stripe's captions are placed by; not in the room the corner tools judge their look by.
   assert.ok(legend.indexOf('depthLines.forEach') > legend.indexOf('if (moreScripts)'), 'the last row');
   // (The PnL positions' rows, under the tiers alone, stand between the candle's figures and the scripts: `positionsH`, 0 without them.)
-  assert.match(legend, /plateH = textH \+ positionsH \+ scriptsH \+ 14 \* depthLines\.length/);
+  assert.match(legend, /plateH = textH \+ positionsH \+ namesH \+ 14 \* depthLines\.length/);
+  // The scripts' tables hang under that plate, and the legend's foot, which the rest is placed by, is theirs.
+  assert.match(legend, /tablesY = 6 \+ plateH;\s+this\.#legendBox = \{ right: 6 \+ Math\.max\(plateW, tableW\), bottom: tablesY \+ dy \+ tableH \};/);
   const need = legend.slice(legend.indexOf('this.#legendNeed ='), legend.indexOf('\n', legend.indexOf('this.#legendNeed =')));
   assert.doesNotMatch(need, /depth/i, 'the corner tools never change their look as the row comes or goes');
   const hover = body('#paintHoverLayer');

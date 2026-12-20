@@ -8,7 +8,9 @@ import { toast } from '../toast.ts';
 import { explain, questionButton } from '../help.ts';
 import type { Analysis } from './lang/analysis.ts';
 import type { ScriptError } from './lang/lexer.ts';
-import type { ScriptResult, Warning } from './protocol.ts';
+import { TABLE_PLACES, TABLE_SIZES, type ScriptResult, type TablePlace, type TableSize, type Warning } from './protocol.ts';
+import { SIZE_SCALE, spotNow } from './table-place.ts';
+import type { TableSpot } from './types.ts';
 import { MAX_SCRIPTS, MAX_SOURCE_CHARS, ROW_DEFAULT, SCRIPT_API, cleanName, exportFile, importText, inferredOption, mergeScripts, newId, type OptionValue, type ScriptRecord } from './records.ts';
 import { errorText, warningText } from './messages.ts';
 import { exampleHeight, examples } from './examples.ts';
@@ -177,6 +179,34 @@ function reference(): string[] {
   ];
 }
 
+/** What the six places and the four sizes of a table are called. */
+const placeName = (place: TablePlace): string => ({ 'top left': t('Top left'), 'top middle': t('Top middle'), 'top right': t('Top right'), 'bottom left': t('Bottom left'), 'bottom middle': t('Bottom middle'), 'bottom right': t('Bottom right') })[place];
+const sizeName = (size: TableSize): string => ({ small: t('Small'), normal: t('Normal'), large: t('Large'), huge: t('Very large') })[size];
+
+/**
+ * Where a script's table stands on the map and how large it is, as lists: the same choices the mouse makes on the map, for the keyboard and a
+ * finger. Taken at once, as a drag is. None for a script without a table, or whose table is not known yet.
+ */
+function tableRows(host: ScriptsHost, r: ScriptRecord): HTMLElement[] {
+  const res = host.resultOf(r.id), asked = res?.ok ? res.table : undefined; if (!asked) return [];
+  const now = spotNow(asked, r.spot), at = now?.at, scale = now?.scale;
+  const keep = (next: TableSpot): void => host.setTableSpot(r.id, next.at || next.scale ? next : null);
+  const own = (words: string): string => t('As the script has it ({what})', { what: words });
+  const list = (label: string, tip: string, focus: string, choices: [string, string][], value: string, change: (value: string) => void): HTMLElement => {
+    const select = el('select', { ariaLabel: label }); select.dataset.focus = focus;
+    for (const [v, words] of choices) select.append(new Option(words, v));
+    select.value = value; select.onchange = () => change(select.value);
+    return el('label', { class: 'row script-option', tip }, el('span', { textContent: label }), select);
+  };
+  const size = scale ? TABLE_SIZES.find(s => Math.abs(SIZE_SCALE[s] - scale.by) < 0.005) : undefined, byHand = at?.dx !== undefined;
+  return [
+    list(t('Table place'), t('Where this script\'s table stands on the map. With the mouse: drag the table.'), 'table-place', [['', own(placeName(asked.place ?? 'top left'))], ...(byHand ? [['hand', t('Moved by hand')] as [string, string]] : []), ...TABLE_PLACES.map((p): [string, string] => [p, placeName(p)])],
+      byHand ? 'hand' : at ? at.place : '', v => { if (v !== 'hand') keep({ ...(v ? { at: { place: v, was: asked.place ?? '' } } : {}), ...(scale ? { scale } : {}) }); }),
+    list(t('Table size'), t('How large this script\'s table is. With the mouse: pull its corner.'), 'table-size', [['', own(sizeName(asked.size ?? 'normal'))], ...(scale && !size ? [['hand', `${Math.round(scale.by * 100)}%`] as [string, string]] : []), ...TABLE_SIZES.map((s): [string, string] => [s, sizeName(s)])],
+      scale ? size ?? 'hand' : '', v => { if (v !== 'hand') keep({ ...(at ? { at } : {}), ...(v ? { scale: { by: SIZE_SCALE[v as TableSize], was: asked.size ?? '' } } : {}) }); }),
+  ];
+}
+
 function buildEditor(host: ScriptsHost, body: HTMLElement, redraw: () => void, ui: ScriptsPanelState, keep: (list: ScriptRecord[], done: string) => void, say: (text: string, error?: boolean) => void): void {
   const draft = ui.draft ??= { name: '', source: '', options: {}, place: 'pane' };
   const existing = host.records.find(r => r.id === ui.editing) ?? null;
@@ -200,7 +230,7 @@ function buildEditor(host: ScriptsHost, body: HTMLElement, redraw: () => void, u
   place.value = draft.place;
   place.onchange = () => { draft.place = place.value === 'map' ? 'map' : 'pane'; };
   const where = el('label', { class: 'row script-option', tip: t('A row of its own in this pane, or on the map: the plots on the price scale (the default) at their prices, the others each on a scale of their own.') }, el('span', { textContent: t('Draw') }), place);
-  body.append(el('div', { class: 'layout-save' }, name), where, source);
+  body.append(el('div', { class: 'layout-save' }, name), where, ...(existing ? tableRows(host, existing) : []), source);
   const messageClass = (error: boolean): string => error ? 'panel-note layout-message error' : 'panel-note layout-message';
   let message = ui.message ? el('p', { class: messageClass(ui.message.error), textContent: ui.message.text }) : null;
   if (message) body.append(message);
@@ -278,7 +308,7 @@ function buildEditor(host: ScriptsHost, body: HTMLElement, redraw: () => void, u
     for (const o of optionRows(a, options)) if (!(o.name in options) && o.value !== '') options[o.name] = o.value;
     // What the script is now (it may have been switched off from its row or the map's legend while its editor was open), not when it opened.
     const now = existing ? host.records.find(r => r.id === existing.id) ?? existing : null;
-    const record: ScriptRecord = { id: now?.id ?? newId(n), name: n, source: text.replace(/\r\n?/g, '\n'), options, on: now?.on ?? true, api: now?.api ?? SCRIPT_API, height: now?.height ?? ROW_DEFAULT, place: draft.place };
+    const record: ScriptRecord = { id: now?.id ?? newId(n), name: n, source: text.replace(/\r\n?/g, '\n'), options, on: now?.on ?? true, api: now?.api ?? SCRIPT_API, height: now?.height ?? ROW_DEFAULT, place: draft.place, ...(now?.folded ? { folded: true } : {}), ...(now?.spot ? { spot: now.spot } : {}) };
     const list = existing ? host.records.map(r => r.id === existing.id ? record : r) : [...host.records, record];
     if (!existing && host.records.length >= MAX_SCRIPTS) { say(t('At most {n} scripts: delete one first.', { n: MAX_SCRIPTS }), true); return; }
     ui.editing = record.id; ui.draft = { name: record.name, source: record.source, options: { ...record.options }, place: record.place };
@@ -314,7 +344,8 @@ function bundleOf(host: ScriptsHost, draft: NonNullable<ScriptsPanelState['draft
   const page = same ? host.warningsOf(same.id) : [];
   const warnings = isError(a) ? [] : ran?.ok ? [...page, ...ran.warnings] : [...a.warnings, ...page];
   const plots = ran?.ok && on ? ran.plots.map(p => ({ title: p.title, kind: p.kind, last: newestOf(p, on.candles) })) : [];
-  return { name: draft.name, source: draft.source, place: draft.place, options: draft.options, errors, warnings, plots, chart: on };
+  const table = ran?.ok && on ? ran.table : undefined;
+  return { name: draft.name, source: draft.source, place: draft.place, options: draft.options, errors, warnings, plots, ...(table ? { table } : {}), chart: on };
 }
 
 /** What the Scripts panel says of the candles the scripts read: being read, fewer than asked, not read just now, the chart's own, or ready. */

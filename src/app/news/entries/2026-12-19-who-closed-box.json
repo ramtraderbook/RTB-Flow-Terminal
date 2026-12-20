@@ -1,0 +1,20 @@
+{
+ "id": "2026-12-19-who-closed-box",
+ "date": "2026-12-19",
+ "kind": "fixed",
+ "plus": true,
+ "text": {
+  "en": "A box drawn on the map now shows Who closed in the Range panel only when the price move began and ended inside the box. Before, a box away from the price was given the whole market's closes in those hours. Under a box the section is marked All prices: the closes are counted at every price.",
+  "de": "Ein Rahmen auf der Karte zeigt „Wer schloss“ im Range-Fenster jetzt nur, wenn die Preisbewegung im Rahmen begann und endete. Vorher bekam ein Rahmen abseits des Preises die Schließungen des ganzen Markts in diesen Stunden. Unter einem Rahmen steht nun „Alle Preise“: gezählt wird zu jedem Preis.",
+  "es": "Un recuadro en el mapa ahora muestra Quién cerró en el panel Range solo si el movimiento del precio empezó y terminó dentro. Antes, un recuadro lejos del precio recibía los cierres de todo el mercado en esas horas. Bajo un recuadro se marca Todos los precios: se cuentan a cualquier precio.",
+  "fr": "Une zone tracée sur la carte n'affiche plus Qui a fermé dans le panneau Range que si le mouvement du prix y a commencé et fini. Avant, une zone loin du prix recevait les clôtures de tout le marché sur ces heures. Sous une zone, la section porte Tous les prix : on compte à tous les prix.",
+  "it": "Un riquadro sulla mappa ora mostra Chi ha chiuso nel pannello Range solo se il movimento del prezzo è iniziato e finito al suo interno. Prima, un riquadro lontano dal prezzo riceveva le chiusure di tutto il mercato in quelle ore. Sotto un riquadro la sezione porta Tutti i prezzi.",
+  "ja": "マップ上の範囲選択では、価格の動きが範囲内で始まり範囲内で終わったときだけ、Range パネルに「誰が決済したか」が出るようになりました。以前は価格から離れた範囲にも、その時間帯の市場全体の決済が表示されていました。範囲選択では「全価格」と表示され、すべての価格での決済を数えます。",
+  "ko": "지도에 그린 박스는 이제 가격 움직임이 박스 안에서 시작하고 끝났을 때만 Range 패널에 '누가 청산했는지'를 보여줍니다. 이전에는 가격에서 떨어진 박스에도 그 시간대 시장 전체의 청산이 표시됐습니다. 박스에서는 '모든 가격' 표시가 붙으며, 모든 가격의 청산을 셉니다.",
+  "pt": "Uma caixa no mapa agora mostra Quem fechou no painel Range só quando o movimento do preço começou e terminou dentro dela. Antes, uma caixa longe do preço recebia os fechamentos de todo o mercado nessas horas. Numa caixa a seção é marcada Todos os preços: conta-se a qualquer preço.",
+  "ru": "Рамка на карте теперь показывает «Кто закрылся» в панели Range, только если движение цены началось и закончилось внутри неё. Раньше рамка вдали от цены получала закрытия всего рынка за эти часы. Под рамкой раздел помечен «Все цены»: закрытия считаются при любой цене.",
+  "tr": "Haritada çizilen kutu, Range panelinde Kim kapattı bölümünü artık yalnızca fiyat hareketi kutunun içinde başlayıp bittiğinde gösteriyor. Önceden fiyattan uzak bir kutuya o saatlerdeki tüm piyasanın kapanışları yazılıyordu. Kutuda bölüm Tüm fiyatlar olarak işaretlenir.",
+  "uk": "Рамка на карті тепер показує «Хто закрився» в панелі Range, лише якщо рух ціни почався й закінчився в ній. Раніше рамка далеко від ціни отримувала закриття всього ринку за ці години. Під рамкою розділ позначено «Усі ціни»: закриття рахуються за будь-якої ціни.",
+  "zh": "现在在地图上画框时，只有当价格走势在框内开始并在框内结束，Range 面板才会显示“谁平了仓”。以前，远离价格的框也会得到那几个小时全市场的平仓。框选时该部分标有“所有价格”：平仓按所有价格统计。"
+ }
+}

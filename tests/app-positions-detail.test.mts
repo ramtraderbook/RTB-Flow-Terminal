@@ -28,7 +28,7 @@ function dotsOf(rows: [number, number, 1 | -1, number][], dayStart = D0): Positi
 const cell = (open: number, seen: number, unlabelled = 0): Cell => ({ open, seen, unlabelled, usd: open * 1_000 });
 /** A day's totals with one block at `slot` (ms after midnight): each side's Everyone cell as given, its +PnL cell the same without the unlabelled. */
 function dayOf(dayStart: number, blocks: { slot: number; long: Cell; short: Cell }[]): PositionsDay {
-  const sides = (c: Cell) => ({ all: c, profitable: { ...c, unlabelled: 0 }, losing: cell(0, 0), bands: null });
+  const sides = (c: Cell) => ({ all: c, profitable: { ...c, unlabelled: 0 }, losing: cell(0, 0), bands: null, sizes: null, sizeUnknown: 0 });
   return { day: dayText(dayStart), dayStart, anchor: anchor(dayStart + DAY_MS + 600_000), blocks: blocks.map(b => ({ start: dayStart + b.slot, long: sides(b.long), short: sides(b.short) })) };
 }
 const bar = (o: Partial<BlockBar> & { long: BlockBar['long']; short: BlockBar['short'] }): BlockBar =>

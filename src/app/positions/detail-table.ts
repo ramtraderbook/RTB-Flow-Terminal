@@ -17,7 +17,7 @@ import type { Palette } from '../theme.ts';
 import { tableInk, type TableCell } from '../panes/pane-table.ts';
 import { SEEN_SETTLE_MS, USUAL_MIN_DAYS, seenFinal, type SizeRows, type Spread, type Usual } from './detail.ts';
 import { blockTime, countText, cutoffNote, newerNote } from './inspector.ts';
-import type { BlockBar } from './model.ts';
+import { heldKnown, type BlockBar } from './model.ts';
 
 type Ink = Pick<Palette, 'bid' | 'ask' | 'text' | 'muted' | 'panel'>;
 const none = (p: Ink): TableCell => ({ text: '–', color: p.muted });
@@ -158,7 +158,7 @@ export function usualTable(b: BlockBar | null, u: UsualRead | null, p: Ink, room
   };
   const rows = [sideRow(true), sideRow(false)], sides: (1 | -1 | 0)[] = [1, -1];
   if (!room || !b || b.provisional) return { heads, rows, sides };
-  const share = (long: boolean): number | null => { const s = long ? b.long : b.short; return s.seen > 0 && !s.late ? s.open / s.seen : null; };
+  const share = (long: boolean): number | null => { const s = long ? b.long : b.short; return !s.late && b && heldKnown(b, s) ? s.open / s.seen : null; };
   const held = (long: boolean): Spread | null => u && enough ? (long ? u.usual.long : u.usual.short).held : null;
   const scale = heldScale([share(true), share(false), held(true)?.lo, held(true)?.hi, held(false)?.lo, held(false)?.hi]);
   const heldRow = (long: boolean): TableCell[] => {

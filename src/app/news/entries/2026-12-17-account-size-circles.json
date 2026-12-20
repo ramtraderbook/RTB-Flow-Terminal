@@ -1,0 +1,20 @@
+{
+ "id": "2026-12-17-account-size-circles",
+ "date": "2026-12-17",
+ "kind": "better",
+ "plus": true,
+ "text": {
+  "en": "Positions by account size: pick a size in the New positions list, or point at one in Market orders, and its positions light up on the chart.",
+  "de": "Positionen nach Kontogröße: Wähle eine Größe in der Liste von Neue Positionen oder zeige in Market-Orders auf eine, und ihre Positionen leuchten im Chart auf.",
+  "es": "Posiciones por tamaño de cuenta: elige un tamaño en la lista de Nuevas posiciones, o señala uno en Órdenes a mercado, y sus posiciones se iluminan en el gráfico.",
+  "fr": "Positions par taille de compte : choisissez une taille dans la liste de Nouvelles positions, ou pointez-en une dans Ordres au marché, et ses positions s'allument sur le graphique.",
+  "it": "Posizioni per dimensione del conto: scegli una dimensione nell'elenco di Nuove posizioni, o punta su una in Ordini a mercato, e le sue posizioni si accendono sul grafico.",
+  "ja": "口座サイズ別のポジション：「新規ポジション」のリストでサイズを選ぶか、「成行注文」でサイズを指すと、そのポジションがチャートで明るくなります。",
+  "ko": "계정 규모별 포지션: 신규 포지션 목록에서 규모를 고르거나 시장가 주문에서 가리키면 그 포지션이 차트에서 밝아집니다.",
+  "pt": "Posições por tamanho da conta: escolha um tamanho na lista de Novas posições, ou aponte para um em Ordens a mercado, e as posições dele se acendem no gráfico.",
+  "ru": "Позиции по размеру счёта: выберите размер в списке «Новые позиции» или наведите указатель на него в разделе «Рыночные ордера», и его позиции подсветятся на графике.",
+  "tr": "Hesap boyutuna göre pozisyonlar: Yeni pozisyonlar listesinden bir boyut seçin ya da Piyasa emirleri içinde birinin üzerine gelin, pozisyonları grafikte öne çıksın.",
+  "uk": "Позиції за розміром рахунку: виберіть розмір у списку «Нові позиції» або наведіть вказівник на нього в розділі «Ринкові ордери», і його позиції підсвітяться на графіку.",
+  "zh": "按账户规模查看仓位：在“新仓位”的列表中选择一个规模，或在“市价单”中指向一个规模，它的仓位就会在图表上高亮。"
+ }
+}

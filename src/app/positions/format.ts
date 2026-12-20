@@ -9,11 +9,15 @@
  *   block and still open at the anchor), `usd` (their value at the anchor, whole dollars), `seen` (first sightings recorded with their open
  *   time in the block, open or not) and `unlabelled` (open at the anchor with no first sighting: in `all`, the same number in every cell).
  *   Beside them, in files written since 2026-12-13, `bands`: the same `[open, usd, seen]` for each of the eight groups by all-time profit, the most
- *   made first (hl-sides.ts `PNL_BANDS`); a file from before has none, which is not zeros (`SideCells.bands` null).
+ *   made first (hl-sides.ts `PNL_BANDS`); a file from before has none, which is not zeros (`SideCells.bands` null). And since 2026-12-17 `sizes`, the same for
+ *   the eight by the size of the trader's account (the smallest first), with `sizeUnknown`, the `[open, usd, seen]` of those whose trader's is not known: what is
+ *   left of `all` was in none of the eight.
  * - `positions-dots/<D>.json` and `positions-dots-today.json` (gzip-encoded, the browser decodes them): `{v, coin, day, anchor, row, rows}`,
- *   a row per position still open at the anchor, `[openTimeMin, entryPrice, usd, side, group, band]`, `entryPrice` null where the file had none,
- *   `group` one of `profitable`, `losing`, `other`, `unlabelled`, `band` which of the eight (0 to 7; null in neither group, the column missing in a
- *   file from before it). Never the size of the account: a circle could be matched to its wallet, and the size is told of no single one (Karl, 2026-12-12).
+ *   a row per position still open at the anchor, `[openTimeMin, entryPrice, usd, side, group, band, accountSize]`, `entryPrice` null where the file had
+ *   none, `group` one of `profitable`, `losing`, `other`, `unlabelled`, `band` which of the eight by all-time profit (0 to 7; null in neither group),
+ *   `accountSize` which of the eight by the size of its trader's account (0 to 7 the largest, -1 in none, null not known), both as they were when the position was
+ *   first seen. The files of before 2026-12-13 have no `band`, those of before 2026-12-17 no `accountSize`. What the last one gives away: a
+ *   position is public on the exchange, so its circle can be matched to its wallet there, and the circle then tells in which of the eight that account was.
  *
  * `openTime` is HyperTracker's moment of detection, shared by every position it found then (some 55 a day, a median 24 minutes apart): a day's
  * dots stand in some 55 columns, which is the data's own precision, so nothing here spreads them.
@@ -33,6 +37,12 @@ const TIME_FLOOR_MS = 1_704_067_200_000;
 const OPEN_FLOOR_MIN = TIME_FLOOR_MS / 60_000;
 /** The groups by all-time profit a circle and a day's counts can name, the most made first (0 to 3 made, 4 to 7 lost). */
 export const BANDS = 8;
+/** A circle whose trader's account size is not known; -1: known, in none of the eight groups by it. */
+export const NOT_TOLD = -2;
+/** Which of the eight groups by account size a file says a position's trader was in (0 to 7 the largest, -1 none of them); `NOT_TOLD` for anything else. */
+export const accountFrom = (v: unknown): number => typeof v === 'number' && Number.isInteger(v) && v >= -1 && v < BANDS ? v : NOT_TOLD;
+/** A file's account sizes, or none where it tells not one: "not known" for a whole day is said as such, never as a group without positions. */
+export const accountsTold = (account: Int8Array): { account?: Int8Array } => account.some(a => a !== NOT_TOLD) ? { account } : {};
 /** The last moment a snapshot can have, the end of 9999: past the dates a browser can write (finite or not), the inspector would throw on it. */
 const TIME_CEILING_MS = 253_402_300_799_999;
 
@@ -44,8 +54,8 @@ export const DOT_GROUP: Readonly<Record<DotGroup, number>> = { profitable: 1, lo
 
 export interface Anchor { asOf: number; createdAt: number; fetchedAt: number }
 export interface Cell { open: number; usd: number; seen: number; unlabelled: number }
-/** `bands`: the eight groups by all-time profit, or null where the file does not tell them apart. */
-export interface SideCells { all: Cell; profitable: Cell; losing: Cell; bands: readonly Cell[] | null }
+/** `bands`: the eight groups by all-time profit, `sizes` those by account size, each null where the file does not tell them apart; `sizeUnknown`: the first sightings no account size is on record for. */
+export interface SideCells { all: Cell; profitable: Cell; losing: Cell; bands: readonly Cell[] | null; sizes: readonly Cell[] | null; sizeUnknown: number }
 export interface PositionsBlock { start: number; long: SideCells; short: SideCells }
 export interface PositionsDay { day: string; dayStart: number; anchor: Anchor; blocks: PositionsBlock[] }
 /** `lives`: the days whose positions were followed until they closed (lives.ts); null on a service that does not follow any. */
@@ -53,6 +63,7 @@ export interface PositionsIndex { days: string[]; today: string | null; lives: s
 /**
  * A dots file as columns, in time order: the open time (ms), the entry price, the value at the anchor, the side (1 long, -1 short) and the
  * group's code (`DOT_GROUP`). `band`: which of the eight groups by all-time profit, -1 for none; `banded`: whether the file tells them apart at all.
+ * `account`: which of the eight by account size, -1 for none of them, `NOT_TOLD` where that is not known; missing where the file tells it of none.
  * `skipped` counts the rows that could not be placed (no entry price, or not a row of the format).
  *
  * Where the positions were followed until they closed (lives.ts, live-orders.ts), also: `place`, the price a dot is drawn at where that is not its
@@ -65,7 +76,7 @@ export interface PositionsIndex { days: string[]; today: string | null; lives: s
  */
 export interface PositionsDots {
   day: string; dayStart: number; anchor: Anchor; n: number;
-  t: Float64Array; price: Float64Array; usd: Float64Array; side: Int8Array; group: Uint8Array; band: Int8Array; banded: boolean;
+  t: Float64Array; price: Float64Array; usd: Float64Array; side: Int8Array; group: Uint8Array; band: Int8Array; banded: boolean; account?: Int8Array;
   skipped: number;
   place?: Float64Array; gone?: Uint8Array; dayUsd?: Float64Array; life?: (i: number) => Life | null; lifeId?: Float64Array; checked?: number; live?: true; newer?: Uint8Array; when?: Float64Array; foundAt?: Float64Array;
 }
@@ -149,7 +160,8 @@ function bandsOf(v: unknown): readonly Cell[] | null {
 function sideOf(v: unknown): SideCells | null {
   if (!isObject(v)) return null;
   const all = cellOf(v.all), profitable = cellOf(v.profitable), losing = cellOf(v.losing);
-  return all && profitable && losing ? { all, profitable, losing, bands: bandsOf(v.bands) } : null;
+  const unknown = Array.isArray(v.sizeUnknown) ? (v.sizeUnknown as unknown[])[2] : 0;
+  return all && profitable && losing ? { all, profitable, losing, bands: bandsOf(v.bands), sizes: bandsOf(v.sizes), sizeUnknown: count(unknown) ? unknown : 0 } : null;
 }
 function head(v: unknown): { day: string; dayStart: number; anchor: Anchor } | null {
   if (!isObject(v) || v.v !== POSITIONS_FORMAT || typeof v.coin !== 'string') return null;
@@ -191,8 +203,8 @@ const DOT_FIELDS = ['openTimeMin', 'entryPrice', 'usd', 'side', 'group'] as cons
 /**
  * A dots file as columns in time order, or null for anything that is not one (no `row` naming the five fields, more rows than `MAX_DOTS`).
  * A row that cannot be placed (no entry price, a side or group the format has not, a recorded opening minute outside the file's UTC day) is
- * counted in `skipped`, never drawn. The fields are read by the names `row` gives, in whatever order it gives them. `band` may be missing (a file from
- * before it); one that does not agree with its row's group is no band.
+ * counted in `skipped`, never drawn. The fields are read by the names `row` gives, in whatever order it gives them. `band` and `accountSize` may be missing
+ * (a file from before them); a band that does not agree with its row's group is none.
  */
 export function parseDots(body: unknown): PositionsDots | null {
   const h = head(body);
@@ -200,9 +212,9 @@ export function parseDots(body: unknown): PositionsDots | null {
   const names = body.row as unknown[];
   const at = DOT_FIELDS.map(name => names.indexOf(name));
   if (at.some(i => i < 0)) return null;
-  const [ti, pi, ui, si, gi] = at as [number, number, number, number, number], bi = names.indexOf('band');
+  const [ti, pi, ui, si, gi] = at as [number, number, number, number, number], bi = names.indexOf('band'), ai = names.indexOf('accountSize');
   const rows = body.rows as unknown[], total = rows.length;
-  const t = new Float64Array(total), price = new Float64Array(total), usd = new Float64Array(total), side = new Int8Array(total), group = new Uint8Array(total), band = new Int8Array(total).fill(-1);
+  const t = new Float64Array(total), price = new Float64Array(total), usd = new Float64Array(total), side = new Int8Array(total), group = new Uint8Array(total), band = new Int8Array(total).fill(-1), account = new Int8Array(total).fill(NOT_TOLD);
   // A dot belongs to its file's UTC day: its recorded opening minute within [dayStart, dayStart + 1 day) (one stamped at the next midnight
   // would stand in the next day's blocks and histogram).
   const firstMinute = Math.max(OPEN_FLOOR_MIN, h.dayStart / 60_000), endMinute = (h.dayStart + DAY_MS) / 60_000;
@@ -217,20 +229,21 @@ export function parseDots(body: unknown): PositionsDots | null {
     t[n] = minute * 60_000; price[n] = p; usd[n] = value; side[n] = s === 'long' ? 1 : -1; group[n] = code;
     const b: unknown = bi < 0 ? null : row[bi];
     if (finite(b) && Math.floor(b) === b && b >= 0 && b < BANDS && code === (b < BANDS / 2 ? DOT_GROUP.profitable : DOT_GROUP.losing)) band[n] = b;
+    if (ai >= 0) account[n] = accountFrom(row[ai]);
     if (n > 0 && t[n]! < t[n - 1]!) sorted = false;
     n++;
   }
-  const dots: PositionsDots = { ...h, n, t, price, usd, side, group, band, banded: bi >= 0, skipped: total - n };
+  const dots: PositionsDots = { ...h, n, t, price, usd, side, group, band, banded: bi >= 0, ...accountsTold(account), skipped: total - n };
   if (!sorted) return sortDots(dots);
   // The columns as long as the dots kept, not the rows read: what the memory budget counts (n) is what is held. A copy only when rows were
   // left out (slice, not subarray, so the longer buffer goes).
   const fit = <A extends Float64Array | Int8Array | Uint8Array>(a: A): A => (n < total ? a.slice(0, n) as A : a);
-  return { ...dots, t: fit(t), price: fit(price), usd: fit(usd), side: fit(side), group: fit(group), band: fit(band) };
+  return { ...dots, t: fit(t), price: fit(price), usd: fit(usd), side: fit(side), group: fit(group), band: fit(band), ...(dots.account ? { account: fit(dots.account) } : {}) };
 }
 
 /** The same dots in time order (the service writes them so; a file that is not is put in order rather than drawn wrongly). */
 function sortDots(d: PositionsDots): PositionsDots {
   const order = Array.from({ length: d.n }, (_, i) => i).sort((a, b) => d.t[a]! - d.t[b]!);
   const pick = <A extends Float64Array | Int8Array | Uint8Array>(src: A, make: (n: number) => A): A => { const out = make(d.n); order.forEach((from, i) => { out[i] = src[from]!; }); return out; };
-  return { ...d, t: pick(d.t, n => new Float64Array(n)), price: pick(d.price, n => new Float64Array(n)), usd: pick(d.usd, n => new Float64Array(n)), side: pick(d.side, n => new Int8Array(n)), group: pick(d.group, n => new Uint8Array(n)), band: pick(d.band, n => new Int8Array(n)) };
+  return { ...d, t: pick(d.t, n => new Float64Array(n)), price: pick(d.price, n => new Float64Array(n)), usd: pick(d.usd, n => new Float64Array(n)), side: pick(d.side, n => new Int8Array(n)), group: pick(d.group, n => new Uint8Array(n)), band: pick(d.band, n => new Int8Array(n)), ...(d.account ? { account: pick(d.account, n => new Int8Array(n)) } : {}) };
 }

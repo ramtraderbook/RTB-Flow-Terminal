@@ -53,6 +53,7 @@ async function world(hours: number, { kind = 'browser' as 'browser' | 'server', 
     },
     prints: async (from: number, to: number) => { own.push(`prints|${from}|${to}`); return [{ t: to - 1, id: PERP, side: 'buy', price: 1, usd: 30_000 }]; },
     printsOf: async (from: number, to: number, min: number, only: { max: number; ids: readonly string[] }) => { own.push(`some|${from}|${to}`); if (only.max === 7e5) return printsOfOnly(Array.from({ length: PRINTS_PER_ANSWER }, (_, i) => ({ t: from + i, id: PERP, side: 'buy' as const, price: 1, usd: i ? 120_000 : min })), min); return { prints: [{ t: to - 1, id: PERP, side: 'buy', price: 1, usd: 130_000 }].filter(p => p.usd >= min && p.usd < only.max && only.ids.includes(p.id)), floor: min, final: true, everyone: [] }; },
+    printsAt: async (starts: readonly number[], ms: number, min: number) => { own.push(`at|${starts.join()}`); return starts.map(t => ({ prints: [{ t: t + ms - 1, id: PERP, side: 'buy', price: 1, usd: 30_000 }], floor: min })); },
     liquidations: async (from: number, to: number) => { own.push(`liq|${from}|${to}`); return []; },
   } as unknown as DataSource;
   let changes = 0;
@@ -292,6 +293,14 @@ test('large trades and liquidations: the files before the source, the source aft
   assert.equal(prints.length, 3); assert.deepEqual(w.own.filter(x => x.startsWith('prints')), [`prints|${OPEN - 5 * HOUR}|${OPEN + HOUR}`]);
   assert.deepEqual(await w.source.liquidations!(hour, hour + HOUR), [{ t: hour + 500, id: PERP, side: 'long', price: 1, usd: 7_000, reported: 1.5, kind: 'bankruptcy' }, { t: hour + 600, id: PERP, side: 'short', price: 2, usd: 8_000, reported: 2, kind: 'fill' }]);
   assert.equal(w.own.filter(x => x.startsWith('liq')).length, 0, 'the source is not asked about before it');
+});
+
+test('the orders of some minutes: those from before the source out of the files, each in its place', async () => {
+  const w = await world(6), hour = OPEN - 30 * HOUR;
+  put(w, 'cbig', [{ hour, names: [PERP, SPOT], columns: [new Float32Array([40_000]), new Uint32Array([1_000, 2_000, 70_000]), new Uint8Array([1, 2, 0]), new Float64Array([1, 2, 3]), new Float64Array([1e6, 50_000, 90_000]), new Uint32Array(3), new Float32Array(3), new Float32Array(3)] }]);
+  const got = await w.source.printsAt!([OPEN, hour, OPEN + 60_000, hour + 60_000], 60_000, 25_000);
+  assert.deepEqual(got.map(s => [s.prints.map(p => p.usd), s.floor]), [[[30_000], 25_000], [[1e6, 50_000], 40_000], [[30_000], 25_000], [[90_000], 40_000]]);
+  assert.deepEqual(w.own.filter(q => /^(at|prints)/.test(q)), [`at|${OPEN},${OPEN + 60_000}`], 'the source in one question, for its own alone');
 });
 
 test('some of the large trades: the files\' own and the source\'s, from the size the hours\' files hold them all', async () => {

@@ -9,9 +9,10 @@
  *   written: each row whole, put over the day's by its `id`, and only over a day file whose `asOf` is `from` or later. `held`: how long the
  *   positions opened one to two weeks ago stayed open, in tenths (minutes; null: still open).
  *
- * Nothing in a row names its wallet or tells its account's size, leverage or liquidation price.
+ * Nothing in a row names its wallet or tells its leverage or liquidation price. Since 2026-12-17 its last field, `accountSize`, is which of the eight groups by
+ * account size its trader was in when it was first seen, as a dot's is (format.ts, with what that gives away).
  */
-import { BANDS, DAY_MS, DOT_GROUP, dayStartOf, type Life, type LifeStep, type PositionsDots } from './format.ts';
+import { BANDS, DAY_MS, DOT_GROUP, NOT_TOLD, accountFrom, accountsTold, dayStartOf, type Life, type LifeStep, type PositionsDots } from './format.ts';
 
 const FORMAT = 1;
 const MIN = 60_000;
@@ -22,9 +23,9 @@ const MAX_STEPS = 64;
 /** A minute from 2024 to the end of 9999. */
 const MINUTE_FLOOR = 1_704_067_200_000 / MIN, MINUTE_CEILING = 253_402_300_740_000 / MIN;
 
-/** A day's rows as columns, in the file's order. `gone` 0: still open. */
+/** A day's rows as columns, in the file's order. `gone` 0: still open. `account`: as a dot's (`PositionsDots`), missing where the file tells it of none. */
 export interface LifeRows {
-  n: number; id: Float64Array; t: Float64Array; first: Float32Array; entry: Float32Array; side: Int8Array; group: Uint8Array; band: Int8Array;
+  n: number; id: Float64Array; t: Float64Array; first: Float32Array; entry: Float32Array; side: Int8Array; group: Uint8Array; band: Int8Array; account?: Int8Array;
   coins0: Float32Array; coins: Float32Array; most: Float32Array; last: Float64Array; gone: Float64Array; endPrice: Float32Array;
   /** Row `i`'s steps are those from `at[i]` to `at[i + 1]`. */
   at: Uint32Array; stepT: Float64Array; stepEntry: Float32Array; stepCoins: Float32Array;
@@ -44,8 +45,8 @@ const codesOf = (names: unknown): number[] => Array.isArray(names) ? names.map(n
 /** Whether a position of a day's file is still open there. */
 export function anyOpen({ rows }: LifeDay): boolean { for (let i = 0; i < rows.n; i++) if (!(rows.gone[i]! > 0)) return true; return false; }
 /** `rows` as columns, those of `dayStart`'s UTC day alone; a row that is not one is left out. */
-function rowsOf(rows: readonly unknown[], at: readonly number[], codes: readonly number[], dayStart: number): LifeRows {
-  const n = rows.length, f64 = (): Float64Array => new Float64Array(n), f32 = (): Float32Array => new Float32Array(n);
+function rowsOf(rows: readonly unknown[], { at, codes, sized }: Pick<Head, 'at' | 'codes' | 'sized'>, dayStart: number): LifeRows {
+  const n = rows.length, account = new Int8Array(n).fill(NOT_TOLD), f64 = (): Float64Array => new Float64Array(n), f32 = (): Float32Array => new Float32Array(n);
   const out: LifeRows = {
     n: 0, id: f64(), t: f64(), first: f32(), entry: f32(), side: new Int8Array(n), group: new Uint8Array(n), band: new Int8Array(n), coins0: f32(), coins: f32(), most: f32(), last: f64(), gone: f64(), endPrice: f32(),
     at: new Uint32Array(n + 1), stepT: new Float64Array(0), stepEntry: new Float32Array(0), stepCoins: new Float32Array(0),
@@ -72,28 +73,62 @@ function rowsOf(rows: readonly unknown[], at: readonly number[], codes: readonly
     if (!whole || closed && (gone as number) < before) { steps.length = from; continue; }
     out.id[k] = id; out.t[k] = open * MIN; out.first[k] = price; out.entry[k] = entry; out.side[k] = long === 1 ? 1 : -1; out.group[k] = code;
     out.band[k] = finite(band) && Number.isInteger(band) && band >= 0 && band < BANDS && code === (band < BANDS / 2 ? DOT_GROUP.profitable : DOT_GROUP.losing) ? band : -1;
+    if (sized >= 0) account[k] = accountFrom((row as unknown[])[sized]);
     out.coins0[k] = coins0; out.coins[k] = coins; out.most[k] = Math.max(most, coins, coins0);
     if (closed) { out.last[k] = Math.max(last as number, before) * MIN; out.gone[k] = gone * MIN; out.endPrice[k] = endPrice as number; }
     out.at[++k] = steps.length / 3;
   }
   out.n = k;
+  Object.assign(out, accountsTold(account));
   out.stepT = Float64Array.from({ length: steps.length / 3 }, (_, i) => steps[i * 3]!);
   out.stepEntry = Float32Array.from({ length: steps.length / 3 }, (_, i) => steps[i * 3 + 1]!);
   out.stepCoins = Float32Array.from({ length: steps.length / 3 }, (_, i) => steps[i * 3 + 2]!);
   return out;
 }
 
-function head(body: unknown): { at: number[]; codes: number[]; asOf: number; body: Record<string, unknown> } | null {
+/** `sized`: the place of the account size in a row, -1 in a file of before it. */
+interface Head { at: number[]; sized: number; codes: number[]; asOf: number; body: Record<string, unknown> }
+function head(body: unknown): Head | null {
   if (!isObject(body) || body.v !== FORMAT || typeof body.coin !== 'string' || !Array.isArray(body.row) || !moment(body.asOf)) return null;
   const names = body.row as unknown[], at = FIELDS.map(f => names.indexOf(f));
-  return at.some(i => i < 0) ? null : { at, codes: codesOf(body.group), asOf: body.asOf, body };
+  return at.some(i => i < 0) ? null : { at, sized: names.indexOf('accountSize'), codes: codesOf(body.group), asOf: body.asOf, body };
 }
 
 /** A day's file (a past day's or today's), or null for anything that is not one. */
 export function parseLives(body: unknown): LifeDay | null {
   const h = head(body), dayStart = h && dayStartOf(h.body.day);
   if (!h || dayStart === null || !Array.isArray(h.body.rows) || h.body.rows.length > MAX_LIVES) return null;
-  return { day: h.body.day as string, dayStart, asOf: h.asOf, rows: rowsOf(h.body.rows, h.at, h.codes, dayStart) };
+  return { day: h.body.day as string, dayStart, asOf: h.asOf, rows: rowsOf(h.body.rows, h, dayStart) };
+}
+
+/**
+ * The rows of a trader card's answer (`positions-trader/…`, trader/answer.ts): `{v, row, group, days: {D: rows}}`, each day's rows read as a day's
+ * file's are; null for anything that is not one. The answer names no moment of its own: its rows are as the days' files hold them.
+ */
+const MAX_DAYS = 550;
+export function parseDays(body: unknown): Map<string, LifeRows> | null {
+  if (!isObject(body) || body.v !== FORMAT || !Array.isArray(body.row) || !isObject(body.days)) return null;
+  const names = body.row as unknown[], at = FIELDS.map(f => names.indexOf(f));
+  if (at.some(i => i < 0)) return null;
+  const h = { at, sized: names.indexOf('accountSize'), codes: codesOf(body.group) }, days = new Map<string, LifeRows>();
+  let total = 0;
+  const entries = Object.entries(body.days);
+  // No more days than a year and a half: an answer that names more is not one (each would be a map entry, rows or none).
+  if (entries.length > MAX_DAYS) return null;
+  for (const [day, rows] of entries) {
+    const dayStart = dayStartOf(day);
+    if (dayStart === null || !Array.isArray(rows) || (total += rows.length) > MAX_LIVES) return null;
+    days.set(day, rowsOf(rows, h, dayStart));
+  }
+  return days;
+}
+
+/** Where the position `id` is in `rows` (-1: not there), by an index made once a file (a file is never changed in place): the trader card looks up thousands. */
+const rowIndex = new WeakMap<LifeRows, Map<number, number>>();
+export function rowOf(rows: LifeRows, id: number): number {
+  let ix = rowIndex.get(rows);
+  if (!ix) { ix = new Map(); for (let i = 0; i < rows.n; i++) if (!ix.has(rows.id[i]!)) ix.set(rows.id[i]!, i); rowIndex.set(rows, ix); }
+  return ix.get(id) ?? -1;
 }
 
 /** The changes since the days' files were written, or null for anything that is not them. */
@@ -105,7 +140,7 @@ export function parseSince(body: unknown): LifeSince | null {
   for (const [day, rows] of Object.entries(h.body.days)) {
     const dayStart = dayStartOf(day);
     if (dayStart === null || !Array.isArray(rows) || (total += rows.length) > MAX_LIVES) return null;
-    days.set(day, rowsOf(rows, h.at, h.codes, dayStart));
+    days.set(day, rowsOf(rows, h, dayStart));
   }
   const held = isObject(h.body.held) && Array.isArray(h.body.held.tenths) ? h.body.held.tenths as unknown[] : null;
   const tenths = held?.length === 9 && held.every((m, i) => m === null ? held.slice(i).every(x => x === null) : finite(m) && m >= 0 && (i === 0 || m >= (held[i - 1] as number))) ? held as (number | null)[] : null;
@@ -174,9 +209,9 @@ export function livedDay(dots: PositionsDots, file: LifeDay, since: LifeSince | 
   const late: number[] = [];
   for (let i = 0; i < dots.n; i++) if (dots.t[i]! > asOf) late.push(i);
   const m = from.length, n = m + late.length;
-  const out: PositionsDots & Required<Pick<PositionsDots, 'gone' | 'dayUsd' | 'lifeId'>> = {
+  const out: PositionsDots & Required<Pick<PositionsDots, 'gone' | 'account' | 'dayUsd' | 'lifeId'>> = {
     ...dots, n, t: new Float64Array(n), price: new Float64Array(n), usd: new Float64Array(n), side: new Int8Array(n), group: new Uint8Array(n), band: new Int8Array(n).fill(-1),
-    gone: new Uint8Array(n), dayUsd: new Float64Array(n).fill(NaN), lifeId: new Float64Array(n), checked: asOf, life: k => { const own = from[k]; return own ? lifeOf(own.rows, own.i, asOf) : null; },
+    gone: new Uint8Array(n), account: new Int8Array(n).fill(NOT_TOLD), dayUsd: new Float64Array(n).fill(NaN), lifeId: new Float64Array(n), checked: asOf, life: k => { const own = from[k]; return own ? lifeOf(own.rows, own.i, asOf) : null; },
   };
   const place = Float64Array.from(dots.price), circle = new Int32Array(dots.n).fill(-1), counted = dots.anchor.asOf, keyOf = (t: number, side: number, group: number): number => (t / MIN) * 16 + (side > 0 ? 8 : 0) + group;
   // The dots and the lives open at the day's count, by minute, side and group. One told gone at that very check was not among them (46 recorded days: as many of one as of the other).
@@ -186,11 +221,13 @@ export function livedDay(dots: PositionsDots, file: LifeDay, since: LifeSince | 
   const entries = new Float64Array(m), helds = new Float64Array(m);
   from.forEach(({ rows: r, i, own }, k) => {
     out.lifeId[k] = r.id[i]!; out.t[k] = r.t[i]!; out.price[k] = r.first[i]!; out.usd[k] = worth(r, i); out.side[k] = r.side[i]!; out.group[k] = r.group[i]!; out.band[k] = r.band[i]!; out.gone[k] = r.gone[i]! > 0 ? 1 : 0;
+    // A size told once is not lost to a change that does not tell it.
+    const size = r.account?.[i] ?? NOT_TOLD; out.account[k] = size === NOT_TOLD && own >= 0 ? file.rows.account?.[own] ?? NOT_TOLD : size;
     const f = own < 0 ? r : file.rows, j = own < 0 ? i : own, step = stepAt(f, j, counted);
     entries[k] = step === null ? f.entry[j]! : step < 0 ? f.first[j]! : f.stepEntry[step]!; helds[k] = step === null ? f.coins[j]! : step < 0 ? f.coins0[j]! : f.stepCoins[step]!;
     if (!(r.gone[i]! > 0) || r.gone[i]! > counted) open.get(keyOf(r.t[i]!, r.side[i]!, r.group[i]!))?.lives.push(k);
   });
-  const pair = (d: number, k: number): void => { out.dayUsd[k] = dots.usd[d]!; place[d] = out.price[k]!; circle[d] = k; };
+  const pair = (d: number, k: number): void => { if (out.account[k] === NOT_TOLD) out.account[k] = dots.account?.[d] ?? NOT_TOLD; out.dayUsd[k] = dots.usd[d]!; place[d] = out.price[k]!; circle[d] = k; };
   // The price all dots were valued at: the middle of what those say whose entry is one dot's and one life's alone. (The sums of whole minutes say it too
   // low or too high as soon as a few large ones were cut or added to since: by 1 % a day later.)
   const told: number[] = [];
@@ -226,6 +263,7 @@ export function livedDay(dots: PositionsDots, file: LifeDay, since: LifeSince | 
     const l0 = skip(left, d => dots.price[d]!, entries[rest[0]!]!), r0 = skip(rest, k => entries[k]!, dots.price[left[0]!]!);
     for (let j = 0; j < some; j++) pair(left[l0 + j]!, rest[r0 + j]!);
   }
-  late.forEach((i, j) => { const k = m + j; circle[i] = k; out.t[k] = dots.t[i]!; out.price[k] = dots.price[i]!; out.usd[k] = out.dayUsd[k] = dots.usd[i]!; out.side[k] = dots.side[i]!; out.group[k] = dots.group[i]!; out.band[k] = dots.band[i]!; });
-  return { drawn: out, counted: { ...dots, place }, circle };
+  late.forEach((i, j) => { const k = m + j; circle[i] = k; out.t[k] = dots.t[i]!; out.price[k] = dots.price[i]!; out.usd[k] = out.dayUsd[k] = dots.usd[i]!; out.side[k] = dots.side[i]!; out.group[k] = dots.group[i]!; out.band[k] = dots.band[i]!; out.account[k] = dots.account?.[i] ?? NOT_TOLD; });
+  const { account, ...rest } = out, drawn: PositionsDots = { ...rest, ...accountsTold(account) };
+  return { drawn, counted: { ...dots, place }, circle };
 }

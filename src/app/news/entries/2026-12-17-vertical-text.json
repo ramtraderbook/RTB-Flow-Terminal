@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-17-vertical-text",
+ "date": "2026-12-17",
+ "kind": "fixed",
+ "text": {
+  "en": "In Chinese, Japanese and Korean, the names on the folded columns at the left edge no longer stand upside down, and other vertical text on the chart reads from top to bottom with upright characters. In every language, Screenshot now shows the names of folded columns correctly.",
+  "de": "Auf Chinesisch, Japanisch und Koreanisch stehen die Namen der eingeklappten Spalten am linken Rand nicht mehr auf dem Kopf, und auch anderer senkrechter Text im Chart liest sich mit aufrechten Zeichen von oben nach unten. In allen Sprachen zeigt Screenshot die Namen eingeklappter Spalten jetzt richtig.",
+  "es": "En chino, japonés y coreano, los nombres de las columnas plegadas del borde izquierdo ya no aparecen cabeza abajo, y los demás textos verticales del gráfico se leen de arriba abajo con los caracteres derechos. En todos los idiomas, Captura muestra ahora bien los nombres de las columnas plegadas.",
+  "fr": "En chinois, en japonais et en coréen, les noms des colonnes repliées au bord gauche ne sont plus à l'envers, et les autres textes verticaux du graphique se lisent de haut en bas avec des caractères droits. Dans toutes les langues, Capture d’écran montre maintenant correctement les noms des colonnes repliées.",
+  "it": "In cinese, giapponese e coreano i nomi delle colonne ripiegate sul bordo sinistro non sono più capovolti, e gli altri testi verticali del grafico si leggono dall'alto in basso con i caratteri dritti. In tutte le lingue Schermata ora mostra correttamente i nomi delle colonne ripiegate.",
+  "ja": "中国語、日本語、韓国語で、左端に折りたたんだ列の名前が上下逆さまに表示される問題を直し、チャート上のほかの縦書きの文字も正しい向きで上から下へ読めるようにしました。また、すべての言語で、スクリーンショットに折りたたんだ列の名前が正しく写るようになりました。",
+  "ko": "중국어, 일본어, 한국어에서 왼쪽 가장자리에 접힌 열의 이름이 거꾸로 표시되던 문제를 고쳤고, 차트의 다른 세로 글자도 이제 바로 선 글자로 위에서 아래로 읽힙니다. 또한 모든 언어에서 스크린샷에 접힌 열의 이름이 제대로 나옵니다.",
+  "pt": "Em chinês, japonês e coreano, os nomes das colunas recolhidas na borda esquerda não aparecem mais de cabeça para baixo, e os outros textos verticais do gráfico são lidos de cima para baixo com os caracteres em pé. Em todos os idiomas, Captura de tela agora mostra corretamente os nomes das colunas recolhidas.",
+  "ru": "На китайском, японском и корейском названия свёрнутых колонок у левого края больше не перевёрнуты, а другие вертикальные надписи на графике читаются сверху вниз с прямо стоящими знаками. На всех языках «Снимок экрана» теперь правильно показывает названия свёрнутых колонок.",
+  "tr": "Çince, Japonca ve Korecede sol kenardaki katlanmış sütunların adları artık baş aşağı durmuyor; grafikteki diğer dikey yazılar da dik karakterlerle yukarıdan aşağıya okunuyor. Ekran görüntüsü artık her dilde katlanmış sütunların adlarını doğru gösteriyor.",
+  "uk": "Китайською, японською та корейською назви згорнутих колонок біля лівого краю більше не перевернуті, а інші вертикальні написи на графіку читаються згори вниз із рівно поставленими знаками. Усіма мовами «Знімок екрана» тепер правильно показує назви згорнутих колонок.",
+  "zh": "在中文、日文和韩文界面中，左侧边缘折叠栏的名称不再上下颠倒，图表上的其他竖排文字也改为字符直立、从上往下阅读。此外，在所有语言中，截图现在都能正确显示折叠栏的名称。"
+ }
+}

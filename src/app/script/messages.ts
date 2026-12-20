@@ -2,7 +2,7 @@ import { t, tn } from '../i18n.ts';
 import { price } from '../format.ts';
 import { MOST_SCRIPT_BARS } from './bars.ts';
 import type { ScriptError } from './lang/lexer.ts';
-import type { Warning } from './protocol.ts';
+import { MAX_TABLE_ROWS, MAX_TABLE_VALUES, type Warning } from './protocol.ts';
 
 /** What an error or a warning of a script says, in the page's language, with where it is. */
 export function errorText(e: ScriptError): string {
@@ -48,6 +48,9 @@ export function warningText(w: Warning, reads?: number): string {
     case 'no-counts': return t('Trade counts (cbuy, csell) are not recorded here: they read NaN.');
     case 'unknown-reference': return t('{what} names no series here: it reads nothing.', { what });
     case 'unsupported-member': return t('{what} is not available here: it reads nothing.', { what });
+    case 'table-argument': return t('{what}= does nothing here. Where a table stands and how large it is: table.place("top right", size="large"). A cell takes its colour as {value: x, color: c}.', { what });
+    case 'table-place': return t('table.place does not know "{what}". Places: top left, top middle, top right, bottom left, bottom middle, bottom right. Sizes: small, normal, large, huge.', { what });
+    case 'table-cut': return t('The table is cut: it holds at most {rows} rows, each with at most {values} values.', { rows: MAX_TABLE_ROWS, values: MAX_TABLE_VALUES });
     case 'no-plots': return t('The script draws nothing: add a plot such as line(...) or histogram(...).');
     case 'no-markets': return t('No market on the page matches {what}: it reads 0.', { what });
     case 'unset-option': return t('Option {what} is not set: give it a value below.', { what });

@@ -91,8 +91,18 @@ export interface FlowLit {
   hidden: 'off' | 'settings' | null;
   state: 'reading' | 'failed' | 'part' | 'ready';
   /** Of a row of the flow column: the size from which every one of its own is known (`more`: smaller ones are missing), and whether a shorter stretch would bring some of those. */
-  row?: { floor: number; shorter: boolean };
+  row?: { floor: number; shorter: boolean;
+    /** How many of those lit or not are in the map's view; those drawn are the ones that can be told apart. */
+    within: number;
+    /** They are some from everywhere in it (cvd/row-slices.ts), out of about so many. */
+    about?: number;
+    sums?: RowSummed };
 }
+/**
+ * A row of the flow column drawn as its sums (cvd/row-sums.ts): the dollars each dot stands for, and why not as orders (`small`: none of its size is
+ * recorded one by one; `bare`: those of most of the stretch are not; `none`: none here was large enough to be).
+ */
+export interface RowSummed { per: number; why: 'small' | 'bare' | 'none' }
 
 /** What the pane's header says of the bar read: how much of it the chart shows, or why none of it ('': nothing to say). `keeps`: a click holds it (not a finger's tap). */
 export function flowNote(pick: FlowPick, lit: FlowLit, keeps = true): string {

@@ -28,6 +28,8 @@ The guide is translated too, apart from the page's words so that a page that nev
 4. `npm test`. `tests/app-i18n-packs.test.mts` fails until the pack has every text and no text the page no longer asks for, every placeholder, no markup and the plural forms.
 5. Open the page with `?lang=ko` at a desktop size and at 360 px wide and look for text that is wider than its box. Chrome over CDP can list those: compare `scrollWidth` with `clientWidth` on the toolbar, the sheets and the panels, then look at the canvases by eye.
 
+Text along a narrow strip is turned on its side in Latin and Cyrillic, and written down with its characters standing in Chinese, Japanese and Korean. The language's script decides (`src/app/vertical-text.ts`): a stylesheet turns vertical text only under `html:not([data-vertical="down"])`, and a canvas asks `textRunsDown()` and draws with `paintDown`. `tests/app-vertical-text.test.mts` checks both.
+
 A new sentence on the page is written `t('...')` from the start; the same test fails on any text a person reads that is not.
 
 ## Where the translations come from

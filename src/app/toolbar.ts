@@ -1,4 +1,5 @@
 import { TIMEFRAMES } from './hub.ts';
+import type { Drawn } from './candle-switch.ts';
 import { PALETTES, THEME_ORDER, paletteOf, themeKey } from './theme.ts';
 import { loadCustomThemes, registerCustomThemes } from './custom-themes.ts';
 import { buildThemeEditor, newThemeEditorState } from './theme-editor.ts';
@@ -89,6 +90,7 @@ import { gridStepFor } from '../shared/grid.ts';
 
 /** How a timeframe is said in a tooltip. */
 const TIMEFRAME_NAMES: Readonly<Record<string, string>> = { '1m': t('1-minute'), '5m': t('5-minute'), '15m': t('15-minute'), '30m': t('30-minute'), '1h': t('1-hour'), '4h': t('4-hour'), '1d': t('Daily') };
+const timeframeTip = (tf: string): string => t('{timeframe} candles. The footprint, the bar stats and the open-interest bars follow this too.', { timeframe: TIMEFRAME_NAMES[tf] ?? tf });
 /** Why the Spot or Perp filter hides a venue, in the words for that venue's kind (a venue of the other kind, or one that is neither). */
 function hiddenByFilter(venue: string, kind: 'spot' | 'perp' | null, scope: string): string {
   const back = scope === 'spot';
@@ -556,7 +558,7 @@ export class Toolbar {
         if (chosen) this.store.set(chartChoicePatch(chosen, this.store.state.show)); else if (id === EXTREME_TAGS_ITEM) this.store.set({ extremeTags: !this.store.state.extremeTags }); else if (id === CANDLE_COLOURS_ITEM) this.#openCandleColours();
       } }, 'left', { title: t('Chart type') });
     };
-    for (const tf of Object.keys(TIMEFRAMES)) this.#timeframes.append(el('button', { textContent: tf, tip: t('{timeframe} candles. The footprint, the bar stats and the open-interest bars follow this too.', { timeframe: TIMEFRAME_NAMES[tf] ?? tf }), onclick: () => this.store.set({ timeframe: tf }) }));
+    for (const tf of Object.keys(TIMEFRAMES)) this.#timeframes.append(el('button', { textContent: tf, tip: timeframeTip(tf), onclick: () => this.store.set({ timeframe: tf }) }));
     for (const b of this.#timeframes.children) (b as HTMLElement).dataset.shortcut = `tf-${b.textContent}`;
     this.#timeframes.append(this.#chartType);
     for (const [id, label] of LAYERS) {
@@ -1309,6 +1311,25 @@ export class Toolbar {
     if (again) body.scrollTop += again.getBoundingClientRect().top - top - keptAt;
   }
 
+  /** The candles the map draws (candle-switch.ts), told as they change. */
+  setDrawn(drawn: Drawn): void { this.#onMap = drawn; this.#syncTimeframes(this.store.state); }
+  #onMap: Drawn | null = null;
+  /**
+   * The timeframe lit is the one on the map: zoomed out until the chosen one's candles have no room, the longer one drawn (Karl, 2026-12-17). The
+   * chosen one then keeps a line under its name, as it comes back on zooming in. Weeks have no button: the chosen one's line stands alone.
+   */
+  #syncTimeframes(state: AppState): void {
+    const own = TIMEFRAMES[state.timeframe] ?? 0, drawn = this.#onMap && !this.#onMap.line && this.#onMap.ms > own ? this.#onMap.ms : own, key = `${own}|${drawn}`;
+    if (this.#timeframes.dataset.drawn === key) return;
+    this.#timeframes.dataset.drawn = key;
+    for (const b of this.#timeframes.children) {
+      if (b === this.#chartType) continue;
+      const name = b.textContent ?? '', away = drawn !== own && TIMEFRAMES[name] === own;
+      b.classList.toggle('on', TIMEFRAMES[name] === drawn); b.classList.toggle('chosen', away);
+      setTip(b as HTMLElement, away ? t('The timeframe you chose. Zoomed out this far its candles would be too thin, so the map draws the longer ones that are lit. Zoom in and these come back.') : timeframeTip(name));
+    }
+  }
+
   /** Update controls from state; `window` is the USD range currently mapped onto the colour ramp. Only touches DOM that changed, so open dropdowns and clicks survive 4 Hz data frames. */
   /** `window`: the heatmap's colour window, in coins when `coins` says so (the raster it was taken from was; units.ts). */
   sync(state: AppState, window: { lo: number; hi: number; coins?: boolean }, drawnScale: HeatScale = state.heat.scale): void {
@@ -1328,7 +1349,7 @@ export class Toolbar {
       this.#market.dataset.key = marketKey;
     }
     setValue(this.#market, state.marketId);
-    [...this.#timeframes.children].forEach(b => { if (b !== this.#chartType) b.classList.toggle('on', b.textContent === state.timeframe); });
+    this.#syncTimeframes(state);
     // Lit while the price is drawn, as the timeframe in use is; its drawing is the type's, kept while the price is hidden.
     const priceShown = state.show.candles, look = `${state.chartType}|${priceShown}`;
     if (this.#chartType.dataset.look !== look) {

@@ -588,3 +588,29 @@ test('GroupsPanel refuses to open or fetch in replay, and reserves a fixed stage
   assert.match(pane, /!pos\.env\.replay\(\)\s*&&\s*!replaying\(\)/, 'positions pane hides Groups button in replay');
   assert.match(pane, /flows\.unusual\(now,\s*pos\.prefs\.value\.groupsSplit\)/, 'positions pane uses memoised GroupFlows.unusual');
 });
+
+test('whoClosed under a box: only a move that began and ended inside its prices; a stretch of time as before', () => {
+  const t0 = Date.UTC(2026, 11, 19, 1, 0), t1 = t0 + 4 * HOUR;
+  // A rise 46,000 -> 47,100 (+2.39 %), shorts closing every hour.
+  const rows: FlowRow[] = [
+    makeRow(t0, t0 + HOUR, 46_000, 46_300, eight(i => i === 0 ? [0, 0, 0, 10_000_000] : zeroCell())),
+    makeRow(t0 + HOUR, t0 + 2 * HOUR, 46_300, 46_600, eight(i => i === 0 ? [0, 0, 0, 15_000_000] : zeroCell())),
+    makeRow(t0 + 2 * HOUR, t0 + 3 * HOUR, 46_600, 46_850, eight(i => i === 0 ? [0, 0, 0, 12_000_000] : zeroCell())),
+    makeRow(t0 + 3 * HOUR, t1, 46_850, 47_100, eight(i => i === 0 ? [0, 0, 0, 8_000_000] : zeroCell())),
+  ];
+  // Karl's box on 2026-12-19: far above the move, which the market's closes in those hours were said for.
+  assert.equal(whoClosed(rows, [], { t0, t1, p0: 47_857, p1: 48_633 }, 'pnl'), null);
+  // A box around the move: the closes, as before.
+  const inside = whoClosed(rows, [], { t0, t1, p0: 45_900, p1: 47_200 }, 'pnl');
+  assert.equal(inside?.side, 'short');
+  assert.equal(inside?.total, 45_000_000);
+  // Its edges either way round, and on the marks themselves.
+  assert.ok(whoClosed(rows, [], { t0, t1, p0: 47_200, p1: 45_900 }, 'pnl'));
+  assert.ok(whoClosed(rows, [], { t0, t1, p0: 46_000, p1: 47_100 }, 'pnl'));
+  // Only the start inside, or only the end: not the box's move.
+  assert.equal(whoClosed(rows, [], { t0, t1, p0: 45_900, p1: 46_500 }, 'pnl'), null);
+  assert.equal(whoClosed(rows, [], { t0, t1, p0: 46_500, p1: 47_200 }, 'pnl'), null);
+  // A stretch of time (no prices): unchanged.
+  assert.equal(whoClosed(rows, [], { t0, t1 }, 'pnl')?.total, 45_000_000);
+  assert.ok(whoClosed(rows, [], { t0, t1, p0: null, p1: null }, 'pnl'));
+});

@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-18-by-size-rows-dots",
+ "date": "2026-12-18",
+ "kind": "fixed",
+ "text": {
+  "en": "Flow column, By size: every row now lights dots on the chart when you point at it, the small sizes too. The larger the order, the larger its dot. The band is gone.",
+  "de": "Flow-Spalte, „Nach Größe“: Jede Zeile lässt jetzt Punkte im Chart aufleuchten, wenn du auf sie zeigst, auch die kleinen Größen. Je größer die Order, desto größer der Punkt. Das Band ist weg.",
+  "es": "Columna de flujo, «Por tamaño»: ahora cada fila ilumina puntos en el gráfico cuando la señalas, también los tamaños pequeños. Cuanto mayor la orden, mayor el punto. La banda ha desaparecido.",
+  "fr": "Colonne de flux, « Par taille » : chaque ligne allume maintenant des points sur le graphique quand vous la pointez, les petites tailles aussi. Plus l'ordre est gros, plus le point est grand. La bande a disparu.",
+  "it": "Colonna del flusso, «Per dimensione»: ora ogni riga accende dei punti sul grafico quando la punti, anche le dimensioni piccole. Più grande è l'ordine, più grande è il punto. La banda non c'è più.",
+  "ja": "フロー列の「サイズ別」で、小さいサイズも含めてどの行を指しても、その注文がチャート上に点で表示されるようになりました。注文が大きいほど点も大きくなります。帯の表示はなくなりました。",
+  "ko": "플로우 열의 ‘크기별’: 이제 작은 크기를 포함해 어떤 행을 가리켜도 그 주문이 차트에 점으로 나타납니다. 주문이 클수록 점도 큽니다. 띠는 없어졌습니다.",
+  "pt": "Coluna de fluxo, “Por tamanho”: agora toda linha acende pontos no gráfico quando você aponta para ela, também os tamanhos pequenos. Quanto maior a ordem, maior o ponto. A faixa saiu.",
+  "ru": "Колонка потока, «По размеру»: теперь каждая строка, в том числе с мелкими размерами, зажигает на графике точки, когда вы на неё наводите. Чем крупнее ордер, тем больше точка. Полосы больше нет.",
+  "tr": "Akış sütunu, “Boyuta göre”: artık küçük boyutlar da dahil her satır, üzerine geldiğinizde grafikte noktalar yakıyor. Emir ne kadar büyükse nokta da o kadar büyük. Bant kalktı.",
+  "uk": "Колонка потоку, «За розміром»: тепер кожен рядок, зокрема з малими розмірами, запалює на графіку крапки, коли ви на нього наводите. Що більший ордер, то більша крапка. Смуги більше немає.",
+  "zh": "资金流栏的“按大小”：现在指向任何一行，包括小额档，图表上都会以点显示该档订单。订单越大，点越大。色带已取消。"
+ }
+}

@@ -1,5 +1,6 @@
 import { PRINTS_PER_ANSWER, type PrintsOnly } from '../../shared/prints.ts';
 import { printKey, type Print, type PrintsOf } from '../prints.ts';
+import type { RowSummed } from '../size-history/chart-link.ts';
 
 /**
  * The market orders of the flow column's row under the pointer (Karl, 2026-12-15: "if I hover over the 5 million orders, I would see exactly where
@@ -7,8 +8,9 @@ import { printKey, type Print, type PrintsOf } from '../prints.ts';
  *
  * - One answer carries the largest few thousand of what it was asked for (`PRINTS_PER_ANSWER`). Asked for the row's own alone
  *   (`DataSource.printsOf`), that is all of most rows; a server from before that question answers everyone's largest, of which a row of middling
- *   sizes can have none. Such an answer is asked for again in three parts, one after another, where that can bring some (`PART_REACH`): four
- *   questions a row at most. What is held of a row is always every order of its own from one size up (`floor`), so what is said of it is true.
+ *   sizes can have none. An answer cut at its largest is asked for again in three parts, one after another, where that can bring some (`PART_REACH`),
+ *   and each of those again: some thirteen questions for three days of $500K-1M, `ASKS` at most. What is held of a row is then every order of its own from one
+ *   size up (`floor`), so what is said of it is true. Where far more are to be expected some are read from everywhere instead (cvd/row-slices.ts).
  * - What the page holds already is not asked for: the map's own book, which holds everyone's largest about the view while Trades is on
  *   (`host.from`), and answers about everyone's orders, which are what the next row would be given too.
  * - Nothing is asked for a row the pointer only passes (`ASK_MS`); a question still out when the pointer leaves is let go, and one that cannot be is
@@ -34,17 +36,22 @@ export interface RowOrders {
   more: boolean;
   /** When to look again, in ms (Infinity: when something is told). */
   wake: number;
+  /** `orders` are some from everywhere in the stretch (cvd/row-slices.ts), out of about so many. */
+  about?: number;
+  /** The row is drawn as its sums (cvd/row-sums.ts), not as orders: `orders` are then the dots of them. */
+  sums?: RowSummed;
 }
 
-/** The most of a row that is kept and drawn: an answer's worth. */
-export const ROW_MAX = PRINTS_PER_ANSWER;
+/** The most of a row that is kept; and a row whose stretch holds more, everyone's from its size up, is not read whole but from everywhere in it (cvd/row-slices.ts). */
+export const ROW_MAX = 45_000;
 /** How long the pointer is on a row before it is asked for; how often the stream's orders join it; after how long a failure is tried again. */
 const ASK_MS = 100, LIVE_MS = 1_000, RETRY_MS = 15_000;
 /** How long a reading with the newest orders stands for the next time the row is pointed at (the stream's book lets its oldest go after an hour or so). */
 const FRESH_MS = 5 * 60_000;
 /** How many rows are kept, and how many answers about everyone's orders. */
-const KEPT = 10, ANSWERS_KEPT = 6;
-const PARTS = 3;
+const KEPT = 10, ANSWERS_KEPT = 24;
+/** Into how many an answer cut at its largest is divided, and the questions a row of one size may take: one, three, nine and a few more. A row of every size takes four. */
+const PARTS = 3, ASKS = 25, ASKS_OPEN = 4;
 /**
  * A third of a stretch is complete from a little over half the size the whole is (0.53 to 0.65 of it, measured on 60 hours of BTC): a row whose
  * largest orders are smaller than that would get none from its parts either, and is not asked for again.
@@ -68,7 +75,9 @@ interface Held {
   orders: readonly Print[];
   /** How many it has of each (`printKey`): two alike are two. */
   keys: Map<string, number>; floor: number; more: boolean; answered: boolean;
-  todo: Part[]; parts: PrintsOf[];
+  todo: Part[]; parts: PrintsOf[]; asked: number;
+  /** While its parts are read: those of them read so far, where that is more than the first answer held. */
+  partial: boolean;
   busy: AbortController | null; failedAt: number;
   grown: { at: number; version: number };
   /** What is known of the row until it has an answer: the reading it takes the place of, or its largest in the map's own book. */
@@ -135,7 +144,7 @@ export class RowReads {
     }
     if (held.answered) wake = Math.min(wake, this.#grow(held, now));
     const said = held.answered ? held : held.before, failed = !held.busy && held.todo.length > 0 && held.failedAt + RETRY_MS > now;
-    return { orders: said?.orders ?? NONE, floor: said?.floor ?? Infinity, more: held.answered ? held.more : true, state: failed ? 'failed' : held.todo.length ? 'reading' : 'ready', wake };
+    return { orders: said?.orders ?? NONE, floor: held.partial ? ask.min : said?.floor ?? Infinity, more: held.answered ? held.more : true, state: failed ? 'failed' : held.todo.length ? 'reading' : 'ready', wake };
   }
 
   #covers(held: Held, ask: RowAsk): boolean { return held.ask.from <= ask.from && ask.to <= held.ask.to; }
@@ -151,7 +160,7 @@ export class RowReads {
     const clock = this.host.clock(), live = ask.to > clock, part: Part = { from: ask.from, to: Math.min(ask.to, clock + SEAM_MS), live };
     const held: Held = {
       ask, live, at: clock, revision: this.host.revision(), orders: NONE, keys: new Map(), floor: Infinity, more: true, answered: false,
-      todo: [part], parts: [], busy: null, failedAt: -Infinity, grown: { at: -Infinity, version: -1 }, before: before && { orders: before.orders, floor: before.floor },
+      todo: [part], parts: [], asked: 1, partial: false, busy: null, failedAt: -Infinity, grown: { at: -Infinity, version: -1 }, before: before && { orders: before.orders, floor: before.floor },
     };
     const book = this.host.from(ask.from, Math.min(ask.to, clock));
     if (book <= ask.min) this.#take(held, held.todo.shift()!, { answer: { prints: [...this.host.live().items], floor: ask.min, final: true }, at: clock, of: part });
@@ -192,8 +201,13 @@ export class RowReads {
     if (held.answered) {
       if (part.live) held.at = Math.min(held.at, at); // from there on the stream's orders are looked through
       // Its own stretch alone: an answer kept from before can reach into the next part's.
-      held.parts.push({ ...answer, prints: answer.prints.filter(p => p.t >= part.from && p.t < part.to) });
-      if (held.todo.length) return;
+      if (this.#divides(held, answer, part)) this.#divide(held, part, at); else held.parts.push({ ...answer, prints: answer.prints.filter(p => p.t >= part.from && p.t < part.to) });
+      if (held.todo.length) {
+        const own = ownOf(held.parts.flatMap(p => p.prints), ask, min);
+        if (own.length > held.orders.length) { held.orders = own; held.partial = true; }
+        return;
+      }
+      held.partial = false;
       // Each part is complete from a size of its own: the row from the largest of those.
       const floor = Math.max(...held.parts.map(p => p.floor));
       this.#keep(held, held.parts.flatMap(p => p.prints), floor, held.parts.some(p => shorterHelps(p, min)));
@@ -202,11 +216,24 @@ export class RowReads {
     }
     held.answered = true; held.before = null; held.at = at;
     this.#keep(held, answer.prints, answer.floor, shorterHelps(answer, min));
-    if (answer.final || answer.floor >= PART_REACH * max) return;
-    // In parts, the newest first: of the stretch the answer was about, so that the next row finds the same parts answered. Only the newest reaches
-    // past the moment it was asked at: the others are kept as ended.
-    const end = of.live && at > of.from ? Math.min(of.to, at) : of.to, span = (end - of.from) / PARTS;
-    for (let i = PARTS - 1; i >= 0; i--) held.todo.push({ from: Math.round(of.from + i * span), to: i === PARTS - 1 ? of.to : Math.round(of.from + (i + 1) * span), live: i === PARTS - 1 && of.live });
+    if (this.#divides(held, answer, of)) this.#divide(held, of, at);
+  }
+
+  /** Whether parts of a stretch are asked for: its answer was cut at its largest, they can bring some of the row's own, and it has questions left. */
+  #divides(held: Held, answer: PrintsOf, part: Part): boolean {
+    const { min, max } = held.ask, open = max === Infinity;
+    const cut = !answer.final || (!open && answer.floor > min && answer.prints.length >= PRINTS_PER_ANSWER);
+    // A row of every size is its largest at any length of the stretch: as many as an answer holds are enough of them.
+    return cut && answer.floor < PART_REACH * max && held.asked + PARTS <= (open ? ASKS_OPEN : ASKS) && part.to - part.from >= PARTS * 1_000 && !(open && answer.prints.length >= PRINTS_PER_ANSWER);
+  }
+  /**
+   * In parts, the newest first: of the stretch the answer was about, so that the next row finds the same parts answered. Only the newest reaches past the
+   * moment it was asked at: the others are kept as ended.
+   */
+  #divide(held: Held, of: Part, at: number): void {
+    const end = of.live && at > of.from ? Math.min(of.to, at) : of.to, span = (end - of.from) / PARTS, parts: Part[] = [];
+    for (let i = PARTS - 1; i >= 0; i--) parts.push({ from: Math.round(of.from + i * span), to: i === PARTS - 1 ? of.to : Math.round(of.from + (i + 1) * span), live: i === PARTS - 1 && of.live });
+    held.asked += PARTS; held.todo.unshift(...parts);
   }
 
   #keep(held: Held, prints: readonly Print[], floor: number, more: boolean): void {

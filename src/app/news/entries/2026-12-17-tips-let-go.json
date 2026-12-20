@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-17-tips-let-go",
+ "date": "2026-12-17",
+ "kind": "fixed",
+ "text": {
+  "en": "A button's explanation no longer stays open over the chart once the pointer has left the button. Above the PnL positions table it now opens over Table, Sizes and Usual, clear of the figures.",
+  "de": "Die Erklärung einer Taste bleibt nicht mehr über dem Chart stehen, wenn der Zeiger die Taste verlassen hat. Über der Tabelle der PnL-Positionen öffnet sie sich jetzt oberhalb von Tabelle, Größen und Üblich und verdeckt keine Zahlen mehr.",
+  "es": "La explicación de un botón ya no se queda abierta sobre el gráfico cuando el puntero sale del botón. En la tabla de Posiciones PnL ahora se abre por encima de Tabla, Tamaños y Habitual, sin tapar las cifras.",
+  "fr": "L'explication d'un bouton ne reste plus ouverte sur le graphique une fois que le pointeur a quitté le bouton. Au-dessus du tableau de Positions PnL, elle s'ouvre maintenant au-dessus de Tableau, Tailles et Habituel, sans cacher les chiffres.",
+  "it": "La spiegazione di un pulsante non resta più aperta sul grafico quando il puntatore lascia il pulsante. Sulla tabella di Posizioni PnL ora si apre sopra Tabella, Dimensioni e Abituale, senza coprire i numeri.",
+  "ja": "ボタンの説明は、ポインターが離れるとすぐに閉じ、チャートの上に残らなくなりました。PnL ポジションの表では、表、サイズ、平常 の上側に開き、数字を隠しません。",
+  "ko": "버튼 설명이 포인터가 버튼을 벗어난 뒤에도 차트 위에 남아 있던 문제를 고쳤습니다. PnL 포지션 표에서는 이제 표, 규모, 평소 버튼 위쪽에 열려 숫자를 가리지 않습니다.",
+  "pt": "A explicação de um botão não fica mais aberta sobre o gráfico depois que o ponteiro sai do botão. Na tabela de Posições PnL, ela agora abre acima de Tabela, Tamanhos e Habitual, sem cobrir os números.",
+  "ru": "Пояснение к кнопке больше не остаётся открытым поверх графика, когда курсор ушёл с кнопки. Над таблицей «Позиции PnL» оно теперь открывается выше кнопок Таблица, Размеры и Обычно и не закрывает цифры.",
+  "tr": "Bir düğmenin açıklaması, imleç düğmeden ayrıldıktan sonra artık grafiğin üzerinde açık kalmıyor. PnL pozisyonları tablosunda artık Tablo, Boyutlar ve Olağan düğmelerinin üstünde açılıyor ve rakamları kapatmıyor.",
+  "uk": "Пояснення до кнопки більше не залишається відкритим поверх графіка, коли курсор пішов із кнопки. Над таблицею «Позиції PnL» воно тепер відкривається вище кнопок Таблиця, Розміри і Зазвичай та не закриває цифр.",
+  "zh": "指针离开按钮后，按钮的说明不再停留在图表上方。在 PnL 仓位的表格中，说明现在显示在 表格、规模 和 常态 的上方，不再遮住数字。"
+ }
+}

@@ -276,7 +276,7 @@ export function pinnedCaptions(items: readonly { w: number; row?: boolean }[], k
  * - `rows`: the group's name once over its lanes, a bracket under it, and the kind over each lane (Liq, Stops, TP); where each group has one
  *   lane, the group's name alone;
  * - `upright`: where a row's words are wider than what they stand over, a plate turned a quarter in each lane, read from bottom to top, with the
- *   whole name;
+ *   whole name (from top to bottom, its characters standing, in Chinese, Japanese and Korean: vertical-text.ts);
  * - `row`: lanes thinner than such a plate, one row at the plot's edge in the lanes' order (`pinnedCaptions`), as on a phone.
  * `own` is everything else, as it always was: two lanes, or plates that fit inside their lanes (`captionPlace`, `placeCaptions`).
  */

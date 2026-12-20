@@ -15,6 +15,8 @@ const LONG_PRESS_MS = 450, PRESS_SLOP = 10, TOUCH_VISIBLE_MS = 6000;
 export function setTip(node: HTMLElement, text: string | null | undefined): void {
   if (text) node.dataset.tip = text; else delete node.dataset.tip;
 }
+/** A control's tip goes above it where there is room: below it stands what the control changes, which its tip would cover. */
+export function tipAbove(node: HTMLElement): void { node.dataset.tipSide = 'above'; }
 
 /** Where a tooltip of `size` goes for an anchor `rect`: centred below it, or above when there is no room, kept inside the viewport. */
 export function placeTip(rect: { left: number; right: number; top: number; bottom: number }, size: { w: number; h: number }, viewport: { w: number; h: number }, prefer: 'below' | 'above' = 'below'): { left: number; top: number; above: boolean } {
@@ -49,6 +51,8 @@ export class PressGuard<T> {
     if (pressed !== null && this.open(pressed)) return node !== null;
     this.#pressed = null; return node !== null;
   }
+  /** The pressed control was drawn anew under the pointer (a choice of a few, drawn again with the one pressed lit): the new one is the pressed one. */
+  renew(node: T, gone: (pressed: T) => boolean): void { if (this.#pressed !== null && gone(this.#pressed)) this.#pressed = node; }
   /** `node` took focus: whether its tip may show (not when the press gave it the focus). */
   focus(node: T | null): boolean { return node !== null && node !== this.#pressed; }
   /** A key went down: focus from the keyboard shows tips again, the pressed control's too, once its list is closed. */
@@ -67,6 +71,8 @@ export function installTips(doc: Document = document, keyCaps: (shortcut: string
   /** A long press in progress, the element a finger is holding a tip for, the touch tip's own hide timer, and the click after a long press that is to be swallowed. */
   let press: { node: HTMLElement; x: number; y: number; id: number } | null = null, held: HTMLElement | null = null, touchTip = false, touchHide = 0;
   let swallowed: { node: HTMLElement; until: number } | null = null;
+  /** Where a mouse or pen last went down, for a control drawn again under it (`over`). */
+  let pressedAt: { x: number; y: number } | null = null;
   // A press hides the tip, and a mouse's or pen's keeps its element's shut until the pointer moves on (PressGuard), and while the element's
   // own list or panel is open, wherever the pointer goes: a native dropdown's (the element, or one inside it), or one the page draws (its
   // anchor marked `.open` by menu.ts or ui.ts, on the element or inside it).
@@ -84,7 +90,7 @@ export function installTips(doc: Document = document, keyCaps: (shortcut: string
     if (!current) return;
     box.style.left = '0px'; box.style.top = '0px';
     const rect = current.getBoundingClientRect(), size = { w: box.offsetWidth, h: box.offsetHeight };
-    const at = placeTip(rect, size, { w: doc.documentElement.clientWidth, h: doc.documentElement.clientHeight }, touchTip ? 'above' : 'below');
+    const at = placeTip(rect, size, { w: doc.documentElement.clientWidth, h: doc.documentElement.clientHeight }, touchTip || current.dataset.tipSide === 'above' ? 'above' : 'below');
     box.style.left = `${Math.round(at.left)}px`; box.style.top = `${Math.round(at.top)}px`;
   };
   const hide = (): void => {
@@ -140,8 +146,13 @@ export function installTips(doc: Document = document, keyCaps: (shortcut: string
   const over = (event: PointerEvent): void => {
     if (event.pointerType === 'touch') return;
     // Every element the pointer enters is told to the guard, those without a tip too (moving on to the map ends it).
-    const node = target(event), allowed = guard.over(node);
-    if (node === current) return;
+    const node = target(event);
+    // A control drawn again by its own press comes under a pointer that has not moved: it is still the one just pressed.
+    if (node !== null && pressedAt !== null && Math.hypot(event.clientX - pressedAt.x, event.clientY - pressedAt.y) <= 4) guard.renew(node, was => !was.isConnected);
+    const allowed = guard.over(node);
+    // Onto an element without a tip while one is still on its way (`current` is null until a tip shows): its timer goes too, or a button the
+    // pointer only crossed on its way to the map opened its tip there, with nothing left to close it.
+    if (node !== null && node === current) return;
     hide();
     if (!node || !allowed) return;
     // Once a tooltip has been seen, the next one follows at once, as when a toolbar is being scanned.
@@ -159,7 +170,7 @@ export function installTips(doc: Document = document, keyCaps: (shortcut: string
     // A press on a row of a list the page draws (menu.ts) leaves the guard on the control the list belongs to: closing the list gives that
     // control the focus again.
     if (event.target instanceof Element && event.target.closest('.menu')) return;
-    guard.press(event.pointerType !== 'touch' ? target(event) : null);
+    guard.press(event.pointerType !== 'touch' ? target(event) : null); pressedAt = event.pointerType !== 'touch' ? { x: event.clientX, y: event.clientY } : null;
   };
   // Escape puts the tip away; so does a key on a dropdown (Space, Alt+Down or F4 open its list, the arrows change it).
   const key = (event: KeyboardEvent): void => {

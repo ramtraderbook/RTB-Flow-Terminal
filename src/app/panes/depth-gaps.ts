@@ -15,6 +15,7 @@
  */
 import { t } from '../i18n.ts';
 import { wrapText } from '../text-fit.ts';
+import { downLength, paintDown, textRunsDown } from '../vertical-text.ts';
 
 export interface LiqGap {
   from: number; to: number;
@@ -92,15 +93,15 @@ export function filledColumns(joined: ArrayLike<number>, liq: ArrayLike<number>,
 
 /**
  * How a gap's words fit `room` px across and `height` down: on up to four lines, none breaking a word; else on their side where the gap is
- * narrow; else not at all (the table says them under the pointer).
+ * narrow (`upright` false; `along`: how long they are there); else not at all (the table says them under the pointer).
  */
-export function gapLabel(measure: (text: string) => number, text: string, room: number, height: number): { lines: string[]; upright: boolean } | null {
+export function gapLabel(measure: (text: string) => number, text: string, room: number, height: number, along = measure(text)): { lines: string[]; upright: boolean } | null {
   const max = room - 10, words = text.split(/\s+/);
   if (words.every(word => measure(word) <= max)) {
     const lines = wrapText(measure, text, max);
     if (lines.length <= 4 && lines.length * 14 + 8 <= height) return { lines, upright: true };
   }
-  return room >= 16 && measure(text) + 16 <= height ? { lines: [text], upright: false } : null;
+  return room >= 16 && along + 16 <= height ? { lines: [text], upright: false } : null;
 }
 
 /**
@@ -116,8 +117,13 @@ export function paintGaps(ctx: CanvasRenderingContext2D, gaps: readonly LiqGap[]
     ctx.strokeStyle = o.muted; ctx.globalAlpha = 0.6; ctx.lineWidth = 1; ctx.setLineDash([2, 4]); ctx.beginPath();
     for (const x of [a, b]) if (x >= 0 && x <= pw) { const at = Math.round(x) + 0.5; ctx.moveTo(at, 0); ctx.lineTo(at, ph); }
     ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
-    const measure = (text: string): number => ctx.measureText(text).width, label = gapLabel(measure, o.text ? o.text(gap) : gapMark(gap, o.takes), x1 - x0, ph);
-    if (label) {
+    const measure = (text: string): number => ctx.measureText(text).width, words = o.text ? o.text(gap) : gapMark(gap, o.takes);
+    const down = textRunsDown(), along = down ? downLength(ctx, words) : measure(words), label = gapLabel(measure, words, x1 - x0, ph, along);
+    if (label && !label.upright && down) {
+      const at = Math.round((x0 + x1) / 2), top = Math.round(mid - along / 2);
+      ctx.fillStyle = o.bg; ctx.fillRect(at - 9, top - 4, 18, along + 8);
+      ctx.fillStyle = o.muted; paintDown(ctx, words, at, top);
+    } else if (label) {
       const w = Math.max(...label.lines.map(measure)) + 8, h = label.lines.length * 14 + 4;
       ctx.translate(Math.round((x0 + x1) / 2), mid);
       if (!label.upright) ctx.rotate(-Math.PI / 2);

@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-18-fold-script-lines",
+ "date": "2026-12-18",
+ "kind": "new",
+ "text": {
+  "en": "The scripts' lines in the map's legend fold away: the small key with an arrow and a number at the end of the legend's first line hides them and their tables, and brings them back. Your browser remembers it.",
+  "de": "Die Skriptzeilen in der Legende der Karte lassen sich einklappen: Die kleine Taste mit Pfeil und Zahl am Ende der ersten Zeile der Legende blendet sie samt Tabellen aus und wieder ein. Dein Browser merkt es sich.",
+  "es": "Las líneas de los scripts en la leyenda del mapa se pliegan: la pequeña tecla con una flecha y un número al final de la primera línea de la leyenda las oculta junto con sus tablas, y las vuelve a mostrar. Tu navegador lo recuerda.",
+  "fr": "Les lignes des scripts dans la légende de la carte se replient : la petite touche avec une flèche et un nombre au bout de la première ligne de la légende les masque avec leurs tableaux, et les ramène. Votre navigateur s'en souvient.",
+  "it": "Le righe degli script nella legenda della mappa si comprimono: il piccolo tasto con una freccia e un numero alla fine della prima riga della legenda le nasconde insieme alle tabelle, e le riporta. Il browser se lo ricorda.",
+  "ja": "マップの凡例にあるスクリプトの行をたためるようになりました。凡例の 1 行目の終わりにある、矢印と数字の小さなキーで、行と表をまとめて隠したり戻したりできます。設定はブラウザーに保存されます。",
+  "ko": "맵 범례의 스크립트 줄을 접을 수 있습니다. 범례 첫 줄 끝의 화살표와 숫자가 있는 작은 키로 줄과 표를 함께 숨기고 다시 펼칩니다. 브라우저가 이 선택을 기억합니다.",
+  "pt": "As linhas dos scripts na legenda do mapa recolhem-se: a pequena tecla com uma seta e um número no fim da primeira linha da legenda esconde-as com as suas tabelas, e trá-las de volta. O seu navegador lembra-se.",
+  "ru": "Строки скриптов в легенде карты теперь сворачиваются: маленькая кнопка со стрелкой и числом в конце первой строки легенды прячет их вместе с таблицами и возвращает обратно. Браузер это запоминает.",
+  "tr": "Haritanın göstergesindeki betik satırları artık katlanıyor: göstergenin ilk satırının sonundaki ok ve sayı taşıyan küçük tuş, onları tablolarıyla birlikte gizler ve geri getirir. Tarayıcınız bunu hatırlar.",
+  "uk": "Рядки скриптів у легенді карти тепер згортаються: маленька кнопка зі стрілкою й числом у кінці першого рядка легенди ховає їх разом із таблицями та повертає назад. Браузер це запам'ятовує.",
+  "zh": "地图图例中的脚本行现在可以收起：图例第一行末尾那个带箭头和数字的小键可以把它们连同表格一起隐藏，再按一次即可展开。浏览器会记住你的选择。"
+ }
+}

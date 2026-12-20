@@ -191,7 +191,7 @@ export class GroupsPanel {
     const pressed = this.#pressed[split];
     const most = res.status === 'ok' ? res.lead ?? res.bands.reduce((a, b) => (b.times ?? 0) > (a.times ?? 0) ? b : a) : null;
     const chosen = pressed ?? most?.key ?? flowBandOrder(split)[0]!.key;
-    return { sig: JSON.stringify([split, coins, tz, state, nicknamesOn(), this.positions.banded, chosen, pressed !== undefined, detail]), split, coins, tz, state, res, chosen, stands: pressed !== undefined || (res.status === 'ok' && res.lead !== null) };
+    return { sig: JSON.stringify([split, coins, tz, state, nicknamesOn(), split === 'size' ? this.positions.sized : this.positions.banded, chosen, pressed !== undefined, detail]), split, coins, tz, state, res, chosen, stands: pressed !== undefined || (res.status === 'ok' && res.lead !== null) };
   }
 
   /** The group pointed at, or else the chosen one, on the chart, its day along the foot, and its lane framed in Market orders. */
@@ -314,9 +314,9 @@ export class GroupsPanel {
 
   /** What the chart lights of a group pointed at or chosen: true whether one is or not (before any figures none is chosen, and nothing is lit). */
   #litWords(split: FlowSplit): string {
-    return split === 'size' ? t('By account size no circles light up on the chart: the strip along its foot is the group\'s day.')
-      : this.positions.banded ? t('Point at a group or pick it: the positions it still has open light up on the chart.')
-        : t('The circles on the chart only tell +PnL from −PnL, not these groups apart, so none light up here.');
+    if (split === 'size' ? this.positions.sized : this.positions.banded) return t('Point at a group or pick it: the positions it still has open light up on the chart.');
+    return split === 'size' ? t('No circles: account sizes are not on record for these days.')
+      : t('The circles on the chart only tell +PnL from −PnL, not these groups apart, so none light up here.');
   }
 
   #row(snap: PanelSnap, key: string, i: number, band: UnusualBand | undefined, go: (to: number) => void): HTMLElement {

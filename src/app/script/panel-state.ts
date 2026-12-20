@@ -3,7 +3,9 @@ import type { Analysis } from './lang/analysis.ts';
 import type { ScriptError } from './lang/lexer.ts';
 import type { ScriptResult, Warning } from './protocol.ts';
 import { cleanName, type OptionValue, type ScriptRecord } from './records.ts';
+import type { TableSpot } from './types.ts';
 import type { ScriptBarsState } from './bars.ts';
+import { inPane } from './table.ts';
 
 /*
  * What the Scripts panel decides without drawing anything (so it can be tested without a page): what a script's row says, whether the
@@ -39,6 +41,8 @@ export interface ScriptsHost {
   /** How many of the chart's candles scripts read (`script/bars.ts`), the choice of it, and how reading them stands. */
   readonly bars: number;
   setBars(bars: number): void;
+  /** Keep where a script's table stands and how large it is (null: as the script has it); the script is not run again for it. */
+  setTableSpot(id: string, spot: TableSpot | null): void;
   barsState(): ScriptBarsState;
 }
 
@@ -56,9 +60,9 @@ export interface ScriptsPanelState {
 
 /** What a script's row says: where it draws, then off, waiting for its first run, an error, its warnings or its plots. */
 export function statusOf(host: ScriptsHost, r: ScriptRecord): { text: string; error: boolean } {
-  const res = host.resultOf(r.id), notes = host.warningsOf(r.id).length + (res?.ok ? res.warnings.length : 0);
-  const status = !r.on ? t('off') : !res ? (host.running ? t('running…') : t('not run yet')) : !res.ok ? t('error') : notes ? tn(notes, '{n} warning', '{n} warnings') : tn(res.plots.length, '{n} plot', '{n} plots');
-  return { text: `${r.place === 'map' ? t('On the map') : t('In its own row')}${r.on && r.hidden ? ` · ${t('hidden')}` : ''} · ${status}`, error: r.on && !!res && !res.ok };
+  const res = host.resultOf(r.id), read = host.analysisOf(r), notes = host.warningsOf(r.id).length + (res?.ok ? res.warnings.length : 0);
+  const status = !r.on ? t('off') : !res ? (host.running ? t('running…') : t('not run yet')) : !res.ok ? t('error') : notes ? tn(notes, '{n} warning', '{n} warnings') : [res.plots.length || !res.table ? tn(res.plots.length, '{n} plot', '{n} plots') : '', res.table ? t('Table') : ''].filter(Boolean).join(' · ');
+  return { text: `${!inPane(r.place, read && 'program' in read ? read : null) ? t('On the map') : t('In its own row')}${r.on && r.hidden ? ` · ${t('hidden')}` : ''} · ${status}`, error: r.on && !!res && !res.ok };
 }
 
 /** What `editing` holds for a script not kept yet: no script's id can be it (ids are lowercase letters, digits and dashes). */

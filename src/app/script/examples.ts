@@ -3,7 +3,7 @@ import type { ScriptRecord } from './records.ts';
 import { CVD_ID, CVD_SOURCE, HEATMAP_ID, HEATMAP_SOURCE, STARTER_ID, SWING_ID, SWING_SOURCE, VWAP_SOURCE } from './starter.ts';
 
 /** Each example's key, the same in every language: the starters' ids, and the start of the id of a script added from an example (about.ts). */
-export type ExampleKey = typeof STARTER_ID | typeof HEATMAP_ID | typeof CVD_ID | typeof SWING_ID | 'depth-bands' | 'bar-patterns' | 'buyer-and-seller-vwaps' | 'liquidations' | 'volume-anomalies' | 'cumulative-delta' | 'delta-histogram' | 'buy-share';
+export type ExampleKey = typeof STARTER_ID | typeof HEATMAP_ID | typeof CVD_ID | typeof SWING_ID | 'recent-moves' | 'depth-bands' | 'bar-patterns' | 'buyer-and-seller-vwaps' | 'liquidations' | 'volume-anomalies' | 'cumulative-delta' | 'delta-histogram' | 'buy-share';
 
 /** Scripts to start from, written for this page: the four a page starts with first, then the others. */
 export function examples(): { key: ExampleKey; name: string; source: string; place?: ScriptRecord['place'] }[] {
@@ -12,6 +12,41 @@ export function examples(): { key: ExampleKey; name: string; source: string; pla
     { key: HEATMAP_ID, name: t('Stochastic heat map'), source: HEATMAP_SOURCE },
     { key: CVD_ID, name: t('Spot and perpetual CVD'), source: CVD_SOURCE },
     { key: SWING_ID, name: t('Strong and weak highs and lows'), source: SWING_SOURCE, place: 'map' },
+    // A table alone: what the last hour, four hours, day and week did, in figures that stay on the chart.
+    { key: 'recent-moves', name: t('Recent moves'), place: 'map', source: `// Recent moves: a table of how far the price went over the last hour, four hours, day and week, and of Binance's delta, what
+// was bought there at market less what was sold, over the same time. The newest candle writes the table; table.place("top right") would start it in another corner.
+
+// Kept from candle to candle, so price[n] is the close n candles back.
+price = $price.close
+// Binance's spot market and its perpetuals alone: their candles say who bought as far back as the chart goes, so a day is whole however long the page has been open.
+var bought = source(vbuy, exchange=BINANCE+BINANCE_FUTURES), sold = source(vsell, exchange=BINANCE+BINANCE_FUTURES)
+flow = flow + nz(bought - sold)
+known = known + (na(bought) ? 0 : 1)
+
+function money(x) {
+  var a = Math.abs(x)
+  return (x < 0 ? "−$" : "+$") + (a >= 1e9 ? (a / 1e9).toFixed(1) + "B" : a >= 1e6 ? (a / 1e6).toFixed(1) + "M" : (a / 1e3).toFixed(0) + "K")
+}
+// A cell with its colour: {value: what it says, color: its colour}.
+function sided(x, words) { return {value: words, color: x > 0 ? theme.up : x < 0 ? theme.down : theme.text} }
+
+function say(name, hours) {
+  // The window in candles: only a whole number of them, and only where the chart has them all.
+  var n = hours * 3600 / renderer.timeframe
+  if (n < 1 || n != Math.round(n) || n > 2000 || n >= renderer.length) return
+  var move = 100 * (price / price[n] - 1), delta = flow - flow[n]
+  // A dash where the trades of some candle are not known.
+  table.row(name, sided(move, (move < 0 ? "−" : "+") + Math.abs(move).toFixed(2) + "%"), known - known[n] == n ? sided(delta, money(delta)) : NaN)
+}
+
+if (renderer.last) {
+  table.columns("Price", "Binance delta")
+  say("1h", 1)
+  say("4h", 4)
+  say("24h", 24)
+  say("7d", 168)
+}
+` },
     // How far a size of the recorded order books reaches from the close, up and down: the asks above it and the bids below it.
     { key: 'depth-bands', name: t('Depth bands'), place: 'map', source: `// Depth bands: how far a given number of dollars of the order book reaches from the close, on the books the page recorded.
 // Above the close, the price at which that many dollars of the book are passed going up; below it, going down. It shows

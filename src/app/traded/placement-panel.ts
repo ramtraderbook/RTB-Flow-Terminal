@@ -3,6 +3,7 @@ import { t, tn } from '../i18n.ts';
 import { MEASURES, measureDef, type ProfileMetric } from '../measures/registry.ts';
 import { PLACEMENTS, isPlaced, placedOn, type ProfileInstance, type ProfilePlacement, type ProfileSet } from './profiles.ts';
 import type { Arranged } from './arrange.ts';
+import { layDown, textRunsDown } from '../vertical-text.ts';
 
 /**
  * The Volume profile panel's places (Karl, 2026-10-20): a grid with a row for each measure the registry holds and a column for each place
@@ -39,6 +40,14 @@ function svg<K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string,
   return node;
 }
 
+/** A word along a narrow part of the picture, about its middle: on its side from the foot up, or down it with its characters standing (vertical-text.ts). */
+function along(x: number, y: number, words: string): SVGElement[] {
+  if (!textRunsDown()) return [svg('text', { x, y, class: 'sk-word sk-up', transform: `rotate(-90 ${x} ${y})` }, words)];
+  // The words' font is 7 units (styles.css `.sk-word`); a Latin letter in it is about four wide, a full-width sign seven.
+  const { pieces, length } = layDown(run => [...run].reduce((sum, ch) => sum + (ch < '\u2e80' ? 4 : 7), 0), words, 7.5), top = y - length / 2;
+  return pieces.filter(p => p.text.trim()).map(p => { const at = { x: x + p.dx, y: top + p.at + p.dy }; return svg('text', { ...at, class: 'sk-word sk-up', ...(p.turned ? { transform: `rotate(90 ${at.x} ${at.y})` } : {}) }, p.text.trim()); });
+}
+
 /** The picture's size and its parts' widths (SVG units). */
 const W = 248, H = 132, FLOW = 22, COL = 15, BOOK = 22, AXIS = 14, TIME = 11, PLOT_H = H - TIME;
 
@@ -54,10 +63,10 @@ export function placementSketch(set: ProfileSet, arranged: Arranged | null): HTM
   // The fixed parts: the flow column, the book profile and the axes.
   const mapX = FLOW + left.length * COL, mapW = W - mapX - BOOK - right.length * COL - AXIS;
   frame(0.5, 0.5, FLOW - 1, PLOT_H - 1, 'sk-fixed');
-  root.append(svg('text', { x: FLOW / 2, y: PLOT_H / 2, class: 'sk-word sk-up', transform: `rotate(-90 ${FLOW / 2} ${PLOT_H / 2})` }, t('Flow')));
+  root.append(...along(FLOW / 2, PLOT_H / 2, t('Flow')));
   frame(mapX + 0.5, 0.5, mapW - 1, PLOT_H - 1, 'sk-map');
   frame(mapX + mapW + 0.5, 0.5, BOOK - 1, PLOT_H - 1, 'sk-fixed');
-  root.append(svg('text', { x: mapX + mapW + BOOK / 2, y: PLOT_H / 2, class: 'sk-word sk-up', transform: `rotate(-90 ${mapX + mapW + BOOK / 2} ${PLOT_H / 2})` }, t('Book')));
+  root.append(...along(mapX + mapW + BOOK / 2, PLOT_H / 2, t('Book')));
   frame(W - AXIS + 0.5, 0.5, AXIS - 1, H - 1, 'sk-fixed');
   frame(0.5, PLOT_H + 0.5, W - AXIS - 1, TIME - 1, 'sk-fixed');
   // A side column: the measure's two sides as bars from the map's edge outward, its name along it; dashed when it has no room.
@@ -69,7 +78,7 @@ export function placementSketch(set: ProfileSet, arranged: Arranged | null): HTM
       g.append(svg('rect', { x: side === 'right' ? x + 2 : x + COL - 2 - len, y, width: len, height: 6, class: i % 2 ? 'sk-ask' : 'sk-bid' }));
     }
     const cx = x + COL / 2;
-    g.append(svg('text', { x: cx, y: PLOT_H / 2, class: 'sk-word sk-up', transform: `rotate(-90 ${cx} ${PLOT_H / 2})` }, measureDef(p.metric).short()));
+    g.append(...along(cx, PLOT_H / 2, measureDef(p.metric).short()));
     root.append(g);
   };
   left.forEach((p, i) => column(p, mapX - (i + 1) * COL, 'left'));

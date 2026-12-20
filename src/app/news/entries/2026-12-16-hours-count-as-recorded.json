@@ -9,7 +9,7 @@
   "fr": "En rouvrant la page, des heures dont les transactions sont bien là ne sont plus marquées « non enregistré » : leurs blocs dans le Ruban comptent comme complets, et le Profil de volume garde ses lignes du jour et des sessions.",
   "it": "Riaprendo la pagina, le ore di cui ci sono le operazioni non risultano più «non registrato»: i loro blocchi nel Nastro contano come completi e il Profilo del volume conserva le linee del giorno e delle sessioni.",
   "ja": "ページを開き直したとき、約定がそろっている時間帯が「記録なし」と表示されなくなりました。歩み値ではその時間帯のブロックが完全なものとして扱われ、出来高プロファイルの日やセッションの線も消えません。",
-  "ko": "페이지를 다시 열 때 체결이 모두 있는 시간대가 더 이상 ‘기록 없음’으로 표시되지 않습니다. 테이프에서는 그 시간대의 블록이 온전한 것으로 집계되고, 거래량 프로파일의 일 및 세션 선도 사라지지 않습니다.",
+  "ko": "페이지를 다시 열 때 체결이 모두 있는 시간대가 더 이상 ‘기록 없음’으로 표시되지 않습니다. 체결창에서는 그 시간대의 블록이 온전한 것으로 집계되고, 거래량 프로파일의 일 및 세션 선도 사라지지 않습니다.",
   "pt": "Ao abrir a página de novo, horas cujas operações estão lá não aparecem mais como “não gravado”: seus blocos na Fita contam como completos, e o Perfil de volume mantém as linhas do dia e das sessões.",
   "ru": "При повторном открытии страницы часы, сделки которых на месте, больше не помечаются как «не записано»: их блоки в Ленте считаются полными, а Профиль объёма сохраняет линии дня и сессий.",
   "tr": "Sayfa yeniden açıldığında, işlemleri elde olan saatler artık “kaydedilmedi” diye işaretlenmiyor: Şerit'teki blokları tam sayılıyor ve Hacim profili günün ve seansların çizgilerini koruyor.",

@@ -21,7 +21,7 @@ import { usd as usdText } from '../format.ts';
 import { BALANCED_RATIO, ratioWords } from '../mirror.ts';
 import { BLOCK_MS, DAY_MS, DOT_GROUP, momentOf, placeOf, type PositionsDots } from './format.ts';
 import { FOUND_BEFORE_MS } from './live-orders.ts';
-import { UNLABELLED_SAID, dotShown, lowerBound, type BlockBar, type PositionsGroup } from './model.ts';
+import { UNLABELLED_SAID, UNTOLD_HELD, dotShown, lowerBound, type BlockBar, type PositionsGroup } from './model.ts';
 
 /** A selection's time and, for a box, its prices. */
 export interface RangeSpan { t0: number; t1: number; p0: number | null; p1: number | null }
@@ -185,7 +185,7 @@ function heldOf(bars: readonly BlockBar[], span: RangeSpan): PositionsSum['held'
   const side = (key: 'long' | 'short'): HeldSum => {
     let open = 0, seen = 0, late = 0;
     for (const b of inside) { open += b[key].open; seen += b[key].seen; late += b[key].late ?? 0; }
-    return { open, seen, known: seen > 0 && late < UNLABELLED_SAID * Math.max(1, open) };
+    return { open, seen, known: seen > 0 && late < UNLABELLED_SAID * Math.max(1, open) && !inside.some(b => (b.untold?.share ?? 0) >= UNTOLD_HELD) };
   };
   return { long: side('long'), short: side('short') };
 }
@@ -289,6 +289,8 @@ export function railBeats(shares: readonly number[], more: boolean, longest = 1_
 export interface WhoClosedRowWords { name: string; share: number; size: string; usual: string; bold: boolean }
 export interface WhoClosedWords {
   heading: string;
+  /** Under a box, "All prices": the closes are every price's in those hours, not the box's. */
+  tag: string;
   total: string;
   tone: 'buy' | 'sell';
   rows: readonly WhoClosedRowWords[];
@@ -296,7 +298,7 @@ export interface WhoClosedWords {
 }
 
 /** What the Range panel's "Who closed?" section says for a qualifying move (pure, tested in tests/app-positions-range.test.mts). */
-export function whoClosedWords(res: WhoClosedResult, coins: boolean): WhoClosedWords {
+export function whoClosedWords(res: WhoClosedResult, coins: boolean, box = false): WhoClosedWords {
   const drop = res.side === 'long';
   const v = amount(coins ? res.totalCoin : res.total);
   const rows: WhoClosedRowWords[] = res.top.map(b => ({
@@ -308,7 +310,8 @@ export function whoClosedWords(res: WhoClosedResult, coins: boolean): WhoClosedW
     bold: b.times !== null && b.times >= 2,
   }));
   return {
-    heading: drop ? t('Who closed in this drop') : t('Who closed in this rise'),
+    heading: drop ? t('Who closed during this drop') : t('Who closed during this rise'),
+    tag: box ? t('All prices') : '',
     total: drop ? t('{v} of longs closed, by choice or by force', { v }) : t('{v} of shorts closed, by choice or by force', { v }),
     tone: drop ? 'sell' : 'buy',
     rows,

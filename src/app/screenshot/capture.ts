@@ -17,6 +17,7 @@
  */
 import { drawLiveCanvases } from '../live-canvas.ts';
 import { paintAt, sharpScale } from '../pixel-ratio.ts';
+import { layDown } from '../vertical-text.ts';
 
 export interface Snapshot { canvas: HTMLCanvasElement; /** Canvas pixels per CSS pixel. */ scale: number; width: number; height: number }
 export interface Box { x: number; y: number; w: number; h: number }
@@ -750,12 +751,35 @@ function inState(ctx: Ctx2D, alpha: number, clip: Box | null, paint: () => void)
 }
 
 /**
+ * A text in a vertical writing mode (a folded column's edge tab), piece by piece where the page lays each: Latin runs on their side, the characters
+ * that stand each in its place (vertical-text.ts), all of it half round where the element is turned so. Drawn as a line across, each word was
+ * squeezed into the strip's few pixels.
+ */
+function paintVertical(painter: Painter, node: Text, cs: CSSStyleDeclaration, alpha: number, clip: Box | null, view: Box, z: number): void {
+  const ctx = painter.ctx(), range = document.createRange(), half = cssMatrix(cs.transform)?.[0] === -1, size = num(cs.fontSize) * z, spaced = num(cs.letterSpacing) * z || 0;
+  let at = 0;
+  inState(ctx, alpha, clip, () => {
+    ctx.font = fontOf(cs, z); ctx.fillStyle = cs.color; ctx.textBaseline = 'middle'; ctx.textAlign = 'center'; spaceLetters(ctx, cs, z);
+    for (const { text, turned, dx, dy } of layDown(() => 0, node.data, size).pieces) {
+      range.setStart(node, at); range.setEnd(node, at + text.length); at += text.length;
+      const r = range.getBoundingClientRect();
+      if (!text.trim() || !(r.height > 0) || !intersect(boxOf(r), view)) continue;
+      ctx.save();
+      ctx.translate(r.left + r.width / 2, r.top + r.height / 2); if (half) ctx.rotate(Math.PI);
+      if (turned) { ctx.rotate(Math.PI / 2); ctx.fillText(text, 0, 0.5, r.height + 0.5); } else { ctx.letterSpacing = '0px'; ctx.fillText(text, dx, dy - spaced / 2 + 0.5); }
+      ctx.restore();
+    }
+  });
+}
+
+/**
  * A text node, word by word where the page lays each word, in its element's font (zoomed by `z`). A word never runs wider than the page
  * draws it: where the canvas finds a wider face for the font, it is narrowed to its place rather than running into the next word.
  */
 function paintText(painter: Painter, node: Text, cs: CSSStyleDeclaration, alpha: number, clip: Box | null, z: number): void {
   const data = node.data; if (!data.trim()) return;
   const view = intersect(painter.view, clip); if (!view) return;
+  if (cs.writingMode.startsWith('vertical')) { paintVertical(painter, node, cs, alpha, clip, view, z); return; }
   const transform = cs.textTransform, range = document.createRange();
   let ctx: Ctx2D | null = null;
   for (const match of data.matchAll(/\S+/g)) {
@@ -960,7 +984,7 @@ function paintNode(painter: Painter, node: Element, alpha: number, clip: Box | n
 }
 
 /** Elements of the page that are never in its picture: the screenshot tool itself, its notices and tooltips. */
-const LEFT_OUT = '.shot, .shot-stage, .shot-toast, .tip';
+const LEFT_OUT = '.shot, .shot-stage, .shot-toast, .tip, .map-said';
 
 function walk(painter: Painter, root: HTMLElement): void {
   const raised: Raised[] = [];

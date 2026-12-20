@@ -22,7 +22,7 @@
 import type { Bounds } from '../view.ts';
 import type { Palette } from '../theme.ts';
 import { blockUsd, countedUsd, type PositionsDots } from './format.ts';
-import { MERGE_ABOVE, placeDots, placePicked, type Placed, type PlotMap, type PositionsGroup } from './model.ts';
+import { MERGE_ABOVE, placeDots, placePicked, type Placed, type LitGroup, type PlotMap, type PositionsGroup } from './model.ts';
 import { Splat, depthOf, type DotLook, type Rect, type Rgb } from './splat.ts';
 import { GlDots } from './gl-dots.ts';
 
@@ -61,10 +61,10 @@ export const CLOSED_KEEPS = { rest: 0.3, lit: 0.34 } as const;
  * What the pane lights on the map: the dots opened within [from, to) (a block; from -Infinity to Infinity for every one), of one side where `side` says which.
  * `lo`/`hi`: the values (USD) of the dots lit, [lo, hi): a row of the pane's Sizes view lights its size. `group`: a lane of Market orders lights that
  * group's dots whichever the map draws at rest, whose own go meanwhile: dimmed under another group's they would read as part of it. `over`: that
- * group is one of the eight, and the picture's dots, the half of the traders it is part of, stay dimmed under it. `live`: the span of the positions read
+ * group is one of the eight (by all-time profit or by account size), and the picture's dots, those of the traders it is part of, stay dimmed under it. `live`: the span of the positions read
  * from the trades themselves, whose times are their own and not a check's (a bar's).
  */
-export interface LitSpan { from: number; to: number; side?: 1 | -1; lo?: number; hi?: number; group?: PositionsGroup; over?: true; live?: { from: number; to: number } }
+export interface LitSpan { from: number; to: number; side?: 1 | -1; lo?: number; hi?: number; group?: LitGroup; over?: true; live?: { from: number; to: number } }
 /**
  * What the Range panel lights on the map (range-card.ts): the dots of `items`, the largest first, or else those `only` names (of every group: the panel compares them all), over a veil that
  * quiets all else the map draws (`spot`). `key` names the set (the lit picture is drawn once for each), `back` how far the light has gone back
@@ -234,7 +234,7 @@ export class PositionsLayer {
    * The dots of `span` at full strength over the picture `paint` drew dimmed this frame (`quiet`), whose place and scales they take: those of one
    * bar of a Market orders lane, on the pointer's layer.
    */
-  light(ctx: CanvasRenderingContext2D, o: { view: Bounds; pw: number; ph: number; palette: Palette; dpr: number; sets: readonly PositionsDots[]; version: string | number; fresh?: Sets | null; group: PositionsGroup; span: LitSpan }): void {
+  light(ctx: CanvasRenderingContext2D, o: { view: Bounds; pw: number; ph: number; palette: Palette; dpr: number; sets: readonly PositionsDots[]; version: string | number; fresh?: Sets | null; group: LitGroup; span: LitSpan }): void {
     const { view: v, pw, ph, dpr } = o;
     if (pw < 2 || ph < 2) return;
     ctx.save();
@@ -322,7 +322,7 @@ export class PositionsLayer {
    * else in script, the dots placed again with its merging (so a card that cannot draw this picture never hands the script every dot).
    * `area`: the part of the picture drawn (null: the dots' own extent). Returns where it drew, and the part.
    */
-  #drawPlaced(c: CanvasRenderingContext2D, o: { sets: readonly PositionsDots[]; group: PositionsGroup; palette: Palette; lit: boolean; from?: number; to?: number; live?: { from: number; to: number }; counted?: boolean; side?: 1 | -1; only?: (dots: PositionsDots, i: number) => boolean; items?: readonly { dots: PositionsDots; i: number }[] }, plot: PlotMap, ratio: number, w: number, h: number, area: Rect | null): { path: 'gl' | 'script'; early: boolean; at: Rect | null; placed: Placed } {
+  #drawPlaced(c: CanvasRenderingContext2D, o: { sets: readonly PositionsDots[]; group: LitGroup; palette: Palette; lit: boolean; from?: number; to?: number; live?: { from: number; to: number }; counted?: boolean; side?: 1 | -1; only?: (dots: PositionsDots, i: number) => boolean; items?: readonly { dots: PositionsDots; i: number }[] }, plot: PlotMap, ratio: number, w: number, h: number, area: Rect | null): { path: 'gl' | 'script'; early: boolean; at: Rect | null; placed: Placed } {
     const looks = looksOf(o.palette, o.lit), span = { ...(o.from !== undefined ? { from: o.from } : {}), ...(o.to !== undefined ? { to: o.to } : {}), ...(o.side !== undefined ? { side: o.side } : {}), ...(o.only ? { only: o.only } : {}), ...(o.live ? { live: o.live } : {}), ...(o.counted ? { counted: true } : {}) };
     const card = !this.scriptOnly && (this.#gl ??= new GlDots()).usable(), early = !this.scriptOnly && !card && this.#gl?.building === true;
     if (card) {
@@ -380,7 +380,7 @@ export class PositionsLayer {
   }
 
   /** The lit block's dots, in the picture's frame (placed with it): drawn once per block and picture, kept while both hold. */
-  #litFor(plate: Plate, o: { palette: Palette; sets: readonly PositionsDots[]; group: PositionsGroup }, pic: Picture, active: LitSpan): Lit {
+  #litFor(plate: Plate, o: { palette: Palette; sets: readonly PositionsDots[]; group: LitGroup }, pic: Picture, active: LitSpan): Lit {
     const key = `${pic.serial}|${active.from}|${active.to}|${active.side ?? 0}|${active.lo ?? ''}|${active.hi ?? ''}|${active.group ?? ''}|${active.live ? `${active.live.from}-${active.live.to}` : ''}`;
     if (plate.lit?.key === key) return plate.lit;
     const started = now();

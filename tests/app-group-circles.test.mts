@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import { CHECK_BACK_MS, GroupCircles, checksOf, circlesOf, unlitWords, type LitAt } from '../src/app/positions/group-circles.ts';
 import { dotAt } from '../src/app/positions/hover.ts';
 import { anySeen } from '../src/app/positions/layer.ts';
-import { BAND_GROUPS, blockIn, dotShown } from '../src/app/positions/model.ts';
+import { BAND_GROUPS, SIZE_GROUPS, blockIn, dotShown } from '../src/app/positions/model.ts';
 import { onPlace } from '../src/app/panes/pane-table.ts';
 import { DOT_GROUP, type PositionsDots } from '../src/app/positions/format.ts';
 import { barSentence, legendSentence, positionsLegend } from '../src/app/positions/legend.ts';
@@ -15,7 +15,9 @@ import type { LiveFlowPick } from '../src/app/live-flows.ts';
 const MIN = 60_000, T = 1_790_000_000_000 - 1_790_000_000_000 % MIN;
 const band = (index: number, split: 'pnl' | 'size' = 'pnl'): LiveFlowPick => ({ kind: 'band', split, key: `${split}${index}`, index });
 const OTHER: LiveFlowPick = { kind: 'other', split: 'pnl' }, PLUS: LiveFlowPick = { kind: 'preset', group: 'profitable' }, MINUS: LiveFlowPick = { kind: 'preset', group: 'losing' }, ALL: LiveFlowPick = { kind: 'preset', group: 'all' };
-const say = (c: GroupCircles, at: LitAt | null, held: LitAt | null = null, banded = true): boolean => c.say(at, held, banded);
+/** What the files read tell of a circle's trader: all of it; not which of the eight by profit; not the size of the account. */
+const ALL_TOLD = { banded: true, sized: true }, NO_BANDS = { banded: false, sized: true }, NO_SIZES = { banded: true, sized: false };
+const say = (c: GroupCircles, at: LitAt | null, held: LitAt | null = null, told = ALL_TOLD): boolean => c.say(at, held, told);
 const source = (path: string): string => fs.readFileSync(path, 'utf8').replace(/\r\n/g, '\n');
 /** Circles a minute apart from T at 50, $2,000 each: their groups. */
 function dotsWith(rows: readonly { group: number; band: number }[]): PositionsDots {
@@ -24,29 +26,33 @@ function dotsWith(rows: readonly { group: number; band: number }[]): PositionsDo
     side: new Int8Array(n).fill(1), group: Uint8Array.from(rows, r => r.group), band: Int8Array.from(rows, r => r.band), banded: rows.some(r => r.band >= 0) };
 }
 
-test('every lane lights its own circles: +PnL, −PnL, Everyone and each of the eight by all-time profit; Unlabelled and the size of the account none', () => {
-  assert.deepEqual(flowLanes(false, 'pnl', false).map(lane => circlesOf(lane.pick, true)), ['profitable', 'losing', 'all', null], 'the lanes as the pane draws them');
+test('every lane lights its own circles: +PnL, −PnL, Everyone and each of the sixteen, by all-time profit or by account size; Unlabelled none', () => {
+  assert.deepEqual(flowLanes(false, 'pnl', false).map(lane => circlesOf(lane.pick, ALL_TOLD)), ['profitable', 'losing', 'all', null], 'the lanes as the pane draws them');
   // All 8 (Karl, 2026-12-13: "if you activate all 8 and I hover over one row, it does not highlight"): the eight lanes in their order, each its own.
-  assert.deepEqual(flowLanes(true, 'pnl', false).map(lane => circlesOf(lane.pick, true)).filter(g => g !== null), [...BAND_GROUPS]);
-  for (let i = 0; i < 8; i++) { assert.equal(circlesOf(band(i), true), BAND_GROUPS[i]); assert.equal(circlesOf(band(i, 'size'), true), null, `size ${i}`); }
-  assert.ok(flowLanes(true, 'size', false).every(lane => circlesOf(lane.pick, true) === null), 'a circle says nothing of the size of the account');
-  // Files from before the eight were told apart: none of the eight, never their half; the three as ever.
-  for (let i = 0; i < 8; i++) assert.equal(circlesOf(band(i), false), null);
-  assert.deepEqual([PLUS, MINUS, ALL, OTHER, null].map(pick => circlesOf(pick, false)), ['profitable', 'losing', 'all', null, null]);
+  assert.deepEqual(flowLanes(true, 'pnl', false).map(lane => circlesOf(lane.pick, ALL_TOLD)).filter(g => g !== null), [...BAND_GROUPS]);
+  for (let i = 0; i < 8; i++) { assert.equal(circlesOf(band(i), ALL_TOLD), BAND_GROUPS[i]); assert.equal(circlesOf(band(i, 'size'), ALL_TOLD), SIZE_GROUPS[i], `size ${i}`); }
+  // By account size too since 2026-12-17, in the order its lanes stand in (the largest accounts on top); its takers in no group as ever.
+  assert.deepEqual(flowLanes(true, 'size', false).map(lane => lane.pick.kind === 'band' ? lane.pick.index : -1).filter(i => i >= 0).map(i => SIZE_GROUPS[i]), flowLanes(true, 'size', false).map(lane => circlesOf(lane.pick, ALL_TOLD)).filter(g => g !== null));
+  assert.equal(new Set(flowLanes(true, 'size', false).map(lane => circlesOf(lane.pick, ALL_TOLD))).size, 9, 'eight, and none for those in no group');
+  // Files that do not tell the eight apart: none of them, never their half; the three, and the other eight, as ever.
+  for (let i = 0; i < 8; i++) { assert.equal(circlesOf(band(i), NO_BANDS), null); assert.equal(circlesOf(band(i, 'size'), NO_SIZES), null); assert.equal(circlesOf(band(i), NO_SIZES), BAND_GROUPS[i]); assert.equal(circlesOf(band(i, 'size'), NO_BANDS), SIZE_GROUPS[i]); }
+  assert.deepEqual([PLUS, MINUS, ALL, OTHER, null].map(pick => circlesOf(pick, { banded: false, sized: false })), ['profitable', 'losing', 'all', null, null]);
   const dots = dotsWith(Object.values(DOT_GROUP).map(group => ({ group, band: -1 })));
   for (let i = 0; i < dots.n; i++) assert.ok(dotShown(dots, i, 'all'), 'Everyone takes every circle, whatever its group');
   const eight = dotsWith(Array.from({ length: 8 }, (_, i) => ({ group: i < 4 ? 1 : 2, band: i })));
   BAND_GROUPS.forEach((group, i) => { for (let j = 0; j < 8; j++) assert.equal(dotShown(eight, j, group), i === j, `${group} ${j}`); });
+  const sized = { ...eight, account: Int8Array.from([7, 6, 5, 4, 3, 2, -1, -2]) };
+  SIZE_GROUPS.forEach((group, i) => { for (let j = 0; j < 8; j++) { assert.equal(dotShown(sized, j, group), sized.account[j] === i, `${group} ${j}`); assert.equal(dotShown(eight, j, group), false, 'a file that does not tell it'); } });
 });
 
 test('what lights no circle of its own says why, pointed at or held, whatever else is lit meanwhile', () => {
-  const unlabelled = unlitWords(OTHER, null, true), size = unlitWords(band(1, 'size'), null, true), old = unlitWords(band(2), null, false);
-  assert.match(unlabelled, /^No circles: these traders were in no group/); assert.match(size, /^By account size: no circles, a strip on the chart/); assert.match(old, /only tell \+PnL from −PnL/);
-  assert.equal(unlitWords(null, OTHER, true), unlabelled); assert.equal(unlitWords(null, band(1, 'size'), true), size); assert.equal(unlitWords(null, band(2), false), old);
-  for (const pick of [PLUS, MINUS, ALL, band(0), band(7)]) assert.equal(unlitWords(pick, null, true), '');
-  assert.equal(unlitWords(OTHER, PLUS, true), unlabelled, 'the circles held stay lit, and are not Unlabelled\'s'); assert.equal(unlitWords(PLUS, OTHER, true), '');
-  assert.equal(unlitWords(null, null, true), '');
-  assert.match(source('src/app/panes/positions-pane.ts'), /const dark = this\.positions\.drawn \? unlitWords\(pick, held, this\.positions\.banded\) : '';/);
+  const unlabelled = unlitWords(OTHER, null, ALL_TOLD), size = unlitWords(band(1, 'size'), null, NO_SIZES), old = unlitWords(band(2), null, NO_BANDS);
+  assert.match(unlabelled, /^No circles: these traders were in no group/); assert.equal(size, 'No circles: account sizes are not on record for these days.'); assert.match(old, /only tell \+PnL from −PnL/);
+  assert.equal(unlitWords(null, OTHER, ALL_TOLD), unlabelled); assert.equal(unlitWords(null, band(1, 'size'), NO_SIZES), size); assert.equal(unlitWords(null, band(2), NO_BANDS), old);
+  for (const pick of [PLUS, MINUS, ALL, band(0), band(7), band(0, 'size'), band(7, 'size')]) assert.equal(unlitWords(pick, null, ALL_TOLD), '');
+  assert.equal(unlitWords(OTHER, PLUS, ALL_TOLD), unlabelled, 'the circles held stay lit, and are not Unlabelled\'s'); assert.equal(unlitWords(PLUS, OTHER, ALL_TOLD), '');
+  assert.equal(unlitWords(null, null, ALL_TOLD), '');
+  assert.match(source('src/app/panes/positions-pane.ts'), /const dark = this\.positions\.drawn \? unlitWords\(pick, held, this\.positions\) : '';/);
 });
 
 test('a bar lights the circles of every check that covers it: never none for want of a check inside it', () => {
@@ -78,9 +84,11 @@ test('what is pointed at goes before what is held; a group with no circles of it
   assert.equal(say(c, null, { pick: PLUS }), true); assert.equal(c.group, 'profitable', 'back to the one held');
   assert.equal(say(c, { pick: band(2) }, { pick: PLUS }), true); assert.equal(c.group, 'pnl:2', 'one of the eight: its own');
   assert.equal(say(c, { pick: band(3) }, { pick: PLUS }), true); assert.equal(c.group, 'pnl:3');
-  assert.equal(say(c, { pick: band(2, 'size') }, { pick: PLUS }), true); assert.equal(c.group, 'profitable', 'the size of the account: those held');
-  assert.equal(say(c, { pick: band(2) }, { pick: PLUS }, false), false); assert.equal(c.group, 'profitable', 'so do the eight where the files do not tell them apart');
-  assert.equal(say(c, null, { pick: band(2, 'size') }), true); assert.equal(c.group, null, 'a size group locked has no circles of its own');
+  assert.equal(say(c, { pick: band(2, 'size') }, { pick: PLUS }), true); assert.equal(c.group, 'size:2', 'one by account size: its own');
+  assert.equal(say(c, { pick: band(2, 'size') }, { pick: PLUS }, NO_SIZES), true); assert.equal(c.group, 'profitable', 'where the files do not tell it: those held');
+  assert.equal(say(c, { pick: band(2) }, { pick: PLUS }, NO_BANDS), false); assert.equal(c.group, 'profitable', 'so do the eight where the files do not tell them apart');
+  assert.equal(say(c, null, { pick: band(2, 'size') }), true); assert.equal(c.group, 'size:2', 'a size group locked stays lit');
+  assert.equal(say(c, null, { pick: band(2, 'size') }, NO_SIZES), true); assert.equal(c.group, null);
   assert.equal(say(c, { pick: OTHER }), false); assert.equal(c.group, null, 'nor has Unlabelled: the map stays as it is');
   assert.equal(say(c, { pick: PLUS }), true); assert.equal(say(c, { pick: OTHER }, { pick: PLUS }), false); assert.equal(c.group, 'profitable'); say(c, null);
   assert.equal(say(c, null, null), false);

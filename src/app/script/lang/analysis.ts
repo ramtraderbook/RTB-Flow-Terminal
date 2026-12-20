@@ -13,7 +13,7 @@ import type { OptionValue } from '../types.ts';
  * `engine.ts`, in the worker.
  */
 
-export const API_VERSION = 3;
+export const API_VERSION = 4;
 
 /** The plot functions and the kind each draws. */
 export const PLOTS: Readonly<Record<string, PlotKind>> = {
@@ -46,6 +46,10 @@ export interface Analysis {
   declared: OptionDecl[];
   /** `options.name` it reads. */
   read: string[];
+  /** Whether it writes a table (`table`, version 4): the page then gives it a line and a button in the map's legend. */
+  table: boolean;
+  /** Whether it draws anything beside a table (a plot call, the candles' colours): one that does not takes no row in the Scripts pane. */
+  draws: boolean;
   warnings: Warning[];
 }
 
@@ -56,9 +60,11 @@ export const DEPTH_FUNCTIONS = new Set(['askdepth', 'biddepth', 'depthabove', 'd
 export const RENDERER_MEMBERS = new Set(['length', 'timestamp', 'localTimestamp', 'timeframe', 'type', 'lastTradeTimestamp', 'forming', 'last']);
 /** What `theme` answers (the engine's `themeObject`). */
 export const THEME_MEMBERS = new Set(['dark', 'background', 'text', 'up', 'down']);
+/** What `table` answers (the engine's `tableObject`); like `theme`, a script's own name of `table` stays its own. */
+export const TABLE_MEMBERS = new Set(['row', 'columns', 'place']);
 export const KNOWN_INPUTS = new Set(['time', 'vbuy', 'vsell', 'cbuy', 'csell', 'lbuy', 'lsell', 'bar', '$price', 'options', 'renderer', 'fns', 'Math', 'Number', 'String', 'Boolean', 'Date', 'Array', 'Object', 'JSON', 'Infinity', 'NaN', 'undefined', 'isFinite', 'isNaN', 'parseFloat', 'parseInt', 'rgb', 'rgba', 'option', 'source', 'nz', 'na']);
 /**
- * Names version 2 added (`oichg`, `alert`, `theme`) are not in `KNOWN_INPUTS`: a script written before them that uses one as its own name keeps it,
+ * Names version 2 added (`oichg`, `alert`, `theme`), and version 4's `table`, are not in `KNOWN_INPUTS`: a script written before them that uses one as its own name keeps it,
  * since a script's own names are looked up before the page's.
  */
 
@@ -180,6 +186,8 @@ function analyzeOnce(text: string): Analysis {
   const persistent = persistentNames(program), options: OptionDecl[] = [], read = new Set<string>(), warnings: Warning[] = [];
   const sourceCalls: Extract<Expr, { k: 'call' }>[] = [], inputs = new Set<string>();
   const optionNames = new Set<string>();
+  const ownTable = [...persistent].some(name => name.toLowerCase() === 'table') || declared.has('table');
+  let table = false, draws = false;
   const visit = (node: unknown, top: boolean): void => {
     if (!node || typeof node !== 'object') return;
     if (Array.isArray(node)) { for (const x of node) visit(x, top); return; }
@@ -207,6 +215,12 @@ function analyzeOnce(text: string): Analysis {
       if (n.k === 'decl') for (const d of n.items) if (d.init?.k === 'call' && d.init.callee.k === 'id' && d.init.callee.name === 'option' && !optionNames.has(d.name)) { optionNames.add(d.name); options.push(optionDecl(d.name, d.init)); }
       if (n.k === 'member' && n.obj.k === 'id' && n.obj.name === 'renderer' && !RENDERER_MEMBERS.has(n.name)) warnings.push({ code: 'unsupported-member', detail: `renderer.${n.name}` });
       if (n.k === 'member' && n.obj.k === 'id' && n.obj.name === 'theme' && !persistent.has('theme') && !declared.has('theme') && !THEME_MEMBERS.has(n.name)) warnings.push({ code: 'unsupported-member', detail: `theme.${n.name}` });
+      // The table: any mention of it, however it is reached. A named argument other than `place`'s size does nothing, and is said (`corner=`, `color=`).
+      if (n.k === 'id' && n.name === 'table' && !ownTable) table = true;
+      if (n.k === 'member' && n.obj.k === 'id' && n.obj.name === 'table' && !ownTable && !TABLE_MEMBERS.has(n.name)) warnings.push({ code: 'unsupported-member', detail: `table.${n.name}` });
+      if (n.k === 'call' && n.callee.k === 'member' && n.callee.obj.k === 'id' && n.callee.obj.name === 'table' && !ownTable) { const placing = n.callee.name === 'place'; for (const nm of n.named) if (!placing || nm.name !== 'size') warnings.push({ code: 'table-argument', detail: nm.name }); }
+      if (n.k === 'call' && n.callee.k === 'id' && own(PLOTS, n.callee.name) !== undefined) draws = true;
+      if (n.k === 'assign' && n.target.k === 'member' && n.target.obj.k === 'id' && n.target.obj.name === '$price') draws = true;
       if (n.k === 'id' && n.name.startsWith('$') && n.name !== '$price') warnings.push({ code: 'unknown-reference', detail: n.name });
       if (n.k === 'id' && (n.name === 'cbuy' || n.name === 'csell') && !warnings.some(w => w.code === 'no-counts')) warnings.push({ code: 'no-counts' });
     }
@@ -225,7 +239,7 @@ function analyzeOnce(text: string): Analysis {
     for (const v of Object.values(x)) if (v && typeof v === 'object') refuse(v);
   };
   refuse(program);
-  const a = { program, persistent, sourceCalls, inputs, declared: options, read: [...read].filter(n => !optionNames.has(n)), warnings: dedupe(warnings), sources: new Map<string, SourceFilter>() };
+  const a = { program, persistent, sourceCalls, inputs, declared: options, read: [...read].filter(n => !optionNames.has(n)), table, draws, warnings: dedupe(warnings), sources: new Map<string, SourceFilter>() };
   a.sources = sourcesWith(a, {});
   if (a.sources.size > MAX_SOURCES) { const c = sourceCalls[sourceCalls.length - 1]!; throw new ScriptSyntaxError({ code: 'too-many-sources', line: c.p.line, col: c.p.col }); }
   return a;

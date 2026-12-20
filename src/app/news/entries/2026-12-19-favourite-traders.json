@@ -1,0 +1,20 @@
+{
+ "id": "2026-12-19-favourite-traders",
+ "date": "2026-12-19",
+ "kind": "new",
+ "plus": true,
+ "text": {
+  "en": "Press Favourite on a trader's card to keep their BTC positions marked with a star on the chart — filled while open, an outline once closed — with up to 30 favourites listed in the PnL positions settings.",
+  "de": "Drücke Favorit auf einer Trader-Karte, um die BTC-Positionen dieses Traders auf dem Chart mit einem Stern markiert zu halten — ausgefüllt solange offen, als Umriss sobald geschlossen — mit bis zu 30 Favoriten in den Einstellungen der PnL-Positionen.",
+  "es": "Pulsa Favorito en la ficha de un trader para mantener sus posiciones BTC marcadas con una estrella en el gráfico — rellena mientras están abiertas y solo contorno al cerrarse — con hasta 30 favoritos en los ajustes de Posiciones PnL.",
+  "fr": "Appuyez sur Favori sur la fiche d'un trader pour garder ses positions BTC marquées d'une étoile sur le graphique — pleine tant qu'elles sont ouvertes, en contour une fois fermées — avec jusqu'à 30 favoris dans les réglages des Positions PnL.",
+  "it": "Premi Preferito nella scheda di un trader per tenere le sue posizioni BTC contrassegnate da una stella sul grafico — piena mentre sono aperte, solo contorno una volta chiuse — con fino a 30 preferiti nelle impostazioni di Posizioni PnL.",
+  "ja": "トレーダーカードの「お気に入り」を押すと、そのトレーダーの BTC ポジションにチャート上で星印が付き（保有中は塗りつぶし、決済後は枠線）、PnL ポジションの設定に最大 30 件までお気に入りを並べられます。",
+  "ko": "트레이더 카드에서 즐겨찾기를 누르면 해당 트레이더의 BTC 포지션이 차트에 별표로 표시되며(보유 중엔 채워진 별, 종료 후엔 윤곽선), PnL 포지션 설정에서 최대 30명까지 즐겨찾기 목록으로 볼 수 있습니다.",
+  "pt": "Pressione Favorito na ficha de um trader para manter as suas posições BTC marcadas com uma estrela no gráfico — preenchida enquanto abertas e apenas contorno depois de fechadas — com até 30 favoritos nas configurações de Posições PnL.",
+  "ru": "Нажмите «Избранное» в карточке трейдера, чтобы его позиции BTC оставались отмечены звёздочкой на графике — закрашенной, пока открыты, и контурной после закрытия — а список до 30 избранных хранится в настройках Позиций PnL.",
+  "tr": "Bir trader'ın kartında Favori'ye basarak BTC pozisyonlarını grafikte yıldızla işaretli tutabilir — açıkken içi dolu, kapandığında dış çizgili — ve PnL pozisyonları ayarlarında en fazla 30 favoriyi listeleyebilirsiniz.",
+  "uk": "Натисніть «Обране» в картці трейдера, щоб його позиції BTC залишалися позначеними зірочкою на графіку — заповненою, доки відкриті, й контурною після закриття — а список до 30 обраних зберігається в налаштуваннях Позицій PnL.",
+  "zh": "在交易者卡片上点击“收藏”，即可在图表上用星标持续标记其 BTC 仓位（持仓中为实心，平仓后为空心），并在 PnL 仓位设置中列出最多 30 个收藏。"
+ }
+}

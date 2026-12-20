@@ -12,9 +12,10 @@
  *   there gives way to this one (`seenTwice`: the service says which is which), so a position is one circle that never moves. Where the checks know of a later
  *   moment (it is no longer followed here, or these files stopped), how it went on since is theirs to tell (`carriedOn`).
  *
- * Nothing here names a wallet or tells its account's size, leverage or liquidation price.
+ * Nothing here names a wallet or tells its leverage or liquidation price. Since 2026-12-17 a position says which of the eight groups by account size its trader was in
+ * when it was first seen (`accountSize`, null until a check tells it), as a dot does (format.ts, with what that gives away); an order does not say it.
  */
-import { BANDS, DAY_MS, DOT_GROUP, dayStartOf, dayText, lowerTime, type Life, type LifeStep, type PositionsDots } from './format.ts';
+import { BANDS, DAY_MS, DOT_GROUP, NOT_TOLD, accountFrom, accountsTold, dayStartOf, dayText, lowerTime, type Life, type LifeStep, type PositionsDots } from './format.ts';
 import { lifeWorth } from './lives.ts';
 import { LIVES_DAYS, type LivesReads } from './lives-source.ts';
 import { FAILED_WAIT_MS, MISSING_WAIT_MS } from './source.ts';
@@ -30,9 +31,10 @@ export type Did = (typeof DID)[number];
 export interface LiveOrder { t: number; side: 1 | -1; usd: number; price: number; did: Did; long: boolean; band: number; position: number; traders: number }
 /**
  * A position an order opened, as a file of the moment `at` told it. `until`: when it was no longer followed (0: it still is); `end`: between which moments it closed, and where (null: it was found closed, by a look at its trader and not by a trade). `life`: its row's `id` in the checks'
- * files (lives.ts) once one of HyperTracker's checks has seen it, 0 before that; null where the service does not say.
+ * files (lives.ts) once one of HyperTracker's checks has seen it, 0 before that; null where the service does not say. `account`: which of the eight by account size its
+ * trader is in, as a dot's (`PositionsDots`); missing where that is not known.
  */
-export interface LivePosition { id: number; at: number; life: number | null; t: number; price: number; long: boolean; band: number; coins0: number; coins: number; most: number; entry: number; steps: readonly LifeStep[]; until: number; end: { from: number; to: number; price: number | null } | null }
+export interface LivePosition { id: number; at: number; life: number | null; t: number; price: number; long: boolean; band: number; account?: number; coins0: number; coins: number; most: number; entry: number; steps: readonly LifeStep[]; until: number; end: { from: number; to: number; price: number | null } | null }
 export interface LiveFile { at: number; since: number; floor: number; day: string | null; holes: readonly (readonly [number, number])[]; orders: LiveOrder[]; positions: LivePosition[] }
 
 const MAX_ROWS = 100_000, MAX_STEPS = 64;
@@ -49,7 +51,7 @@ export function parseLiveOrders(body: unknown): LiveFile | null {
   const on = (names: readonly unknown[], fields: readonly string[]): number[] | null => { const at = fields.map(f => names.indexOf(f)); return at.some(i => i < 0) ? null : at; };
   const o = on(body.order, ['t', 'side', 'usd', 'price', 'did', 'long', 'band', 'position']), p = on(body.position, ['id', 't', 'price', 'long', 'band', 'coins0', 'coins', 'most', 'entry', 'steps', 'until', 'end', 'endPrice']);
   if (!o || !p) return null;
-  const many = body.order.indexOf('traders'), seen = body.position.indexOf('life');
+  const many = body.order.indexOf('traders'), seen = body.position.indexOf('life'), sized = body.position.indexOf('accountSize');
   const orders: LiveOrder[] = [], positions: LivePosition[] = [];
   for (const row of body.orders as unknown[]) {
     if (!Array.isArray(row)) continue;
@@ -72,8 +74,8 @@ export function parseLiveOrders(body: unknown): LiveFile | null {
     const told = steps.length;
     if (shut) while (steps.length && steps[steps.length - 1]!.t > shut.to) steps.pop();
     const last = steps[steps.length - 1], closed = shut && { ...shut, from: Math.max(last?.t ?? t, shut.price === null && shut.from === shut.to ? 0 : shut.from) };
-    const life: unknown = seen < 0 ? null : row[seen];
-    positions.push({ id, at: body.at, life: seen < 0 ? null : finite(life) && life > 0 ? life : 0, t, price, long: long === 1, band: bandFrom(band), coins0, coins, most: Math.max(most, coins, coins0), entry: steps.length < told ? last?.entry ?? price : entry, steps, until: finite(until) ? until : 0, end: closed });
+    const life: unknown = seen < 0 ? null : row[seen], account = sized < 0 ? NOT_TOLD : accountFrom(row[sized]);
+    positions.push({ id, at: body.at, life: seen < 0 ? null : finite(life) && life > 0 ? life : 0, t, price, long: long === 1, band: bandFrom(band), ...(account === NOT_TOLD ? {} : { account }), coins0, coins, most: Math.max(most, coins, coins0), entry: steps.length < told ? last?.entry ?? price : entry, steps, until: finite(until) ? until : 0, end: closed });
   }
   const holes = Array.isArray(body.holes) ? (body.holes as unknown[]).filter((h): h is [number, number] => Array.isArray(h) && (h[0] === 0 || time(h[0])) && time(h[1])) : []; // from 0: all of before it started
   return { at: body.at, since: body.since, floor: body.floor, day: dayStartOf(body.day) === null ? null : body.day as string, holes, orders, positions };
@@ -358,19 +360,19 @@ export class LiveOrders {
 }
 
 const groupOf = (band: number): number => band < 0 ? DOT_GROUP.unlabelled : band < BANDS / 2 ? DOT_GROUP.profitable : DOT_GROUP.losing;
-/** What a check told of a position read from the trades: its own moment, and the group (and which of the eight) its trader was in when it was first seen. */
-export interface Found { t: number; group: number; band: number }
+/** What a check told of a position read from the trades: its own moment, and the group (which of the eight by profit, and by account size) its trader was in when it was first seen. */
+export interface Found { t: number; group: number; band: number; account?: number }
 /** Past `most` remembered, those of positions no longer held are let go; while none is held (a view too wide for them) all stay, since they come back with the view. */
 export function forgetGone(found: Map<number, Found>, positions: readonly LivePosition[], most: number): void {
   if (found.size <= most || !positions.length) return;
   const here = new Set(positions.map(p => p.id));
   for (const id of found.keys()) if (!here.has(id)) found.delete(id);
 }
-/** Whose a position is: the check's word where one found it and tells (`liveDots`), else the trades'. A check that tells the half alone leaves which of its four to the trades where they agree on the half. */
-export function whoseOf(p: LivePosition, told: Found | undefined): { group: number; band: number } {
-  const own = { group: groupOf(p.band), band: p.band };
+/** Whose a position is: the check's word where one found it and tells (`liveDots`), else the trades'. A check that tells the half alone leaves which of its four to the trades where they agree on the half. The account's size too is the check's, where it tells it. */
+export function whoseOf(p: LivePosition, told: Found | undefined): { group: number; band: number; account: number } {
+  const size = told?.account ?? NOT_TOLD, own = { group: groupOf(p.band), band: p.band, account: size === NOT_TOLD ? p.account ?? NOT_TOLD : size };
   if (!told || (told.group !== DOT_GROUP.profitable && told.group !== DOT_GROUP.losing)) return own;
-  return { group: told.group, band: told.band >= 0 ? told.band : own.group === told.group ? own.band : -1 };
+  return { ...own, group: told.group, band: told.band >= 0 ? told.band : own.group === told.group ? own.band : -1 };
 }
 /**
  * Live positions as dots: each at its own moment and price, as it went on since (`lifeOf`) and worth what that says (`lifeWorth`). One no longer followed here that no check has found (`counted`: the ones
@@ -388,7 +390,7 @@ export function liveDots(positions: readonly LivePosition[], o: { at: number; co
   return {
     day: dayText(list[0]!.t), dayStart: Math.floor(list[0]!.t / DAY_MS) * DAY_MS, anchor: { asOf: at, createdAt: at, fetchedAt: at }, n, skipped: 0, banded: true, live: true,
     t: of(p => p.t), price: of(p => p.price), usd: Float64Array.from(lives, lifeWorth), side: Int8Array.from(list, p => p.long ? 1 : -1),
-    group: Uint8Array.from(whose, w => w.group), band: Int8Array.from(whose, w => w.band),
+    group: Uint8Array.from(whose, w => w.group), band: Int8Array.from(whose, w => w.band), ...accountsTold(Int8Array.from(whose, w => w.account)),
     gone: Uint8Array.from(list, (p, i) => lives[i]!.end || (p.until && !(p.life !== null && p.life > 0) && !(o.confirmed ?? o.counted).has(p.id) && o.checkedTo(p) > p.until + 60_000) ? 1 : 0), dayUsd: of(p => o.counted.get(p.id) ?? NaN), foundAt: of(p => o.counted.has(p.id) ? o.told?.get(p.id)?.t ?? p.t : p.t),
     newer: Uint8Array.from(list, (p, i) => p.t >= (o.counting ?? Infinity) && p.t < (o.counting ?? Infinity) + DAY_MS && !p.until && !lives[i]!.end && !o.counted.has(p.id) && lives[i]!.asOf >= (o.countedTo ?? o.checkedTo(p)) ? 1 : 0), life: i => { const p = list[i]; return p ? o.lifeOf(p) : null; },
   };

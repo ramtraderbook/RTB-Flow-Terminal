@@ -1,4 +1,5 @@
 import { LANGUAGES, pickLanguage, savedLanguage, setLanguage, type Pack } from './i18n.ts';
+import { writesDown } from './vertical-text.ts';
 
 /** The language files, each fetched only when its language is the one in use. */
 const packs = import.meta.glob<Pack>('./i18n/*.json', { import: 'default' });
@@ -16,5 +17,7 @@ export async function loadLanguage(): Promise<string> {
   }
   if (spoken === 'en') setLanguage('en');
   document.documentElement.lang = spoken;
+  // Chinese, Japanese and Korean stand in vertical text and run down it; every other language lies along it (styles.css, the edge tabs).
+  document.documentElement.dataset.vertical = writesDown(spoken) ? 'down' : 'along';
   return spoken;
 }

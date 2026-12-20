@@ -1308,7 +1308,7 @@ test('the help topic and the guide section: the pane and the panel have a "?", a
   const on = sectionsShown(true), off = sectionsShown(false);
   assert.ok(on.some(s => s.id === 'positions') && !off.some(s => s.id === 'positions'));
   assert.deepEqual(off.map(s => s.id), SECTIONS.filter(s => !s.tiers).map(s => s.id), 'without the tiers, the guide it showed before them');
-  assert.deepEqual(SECTIONS.filter(s => s.tiers).map(s => s.id), ['positions', 'market-orders']);
+  assert.deepEqual(SECTIONS.filter(s => s.tiers).map(s => s.id), ['positions', 'trader-card', 'market-orders']);
   // Market orders, the pane's second view, has its own topic, picture and chapter, and the pane its own "?" for that view.
   assert.equal(HELP.marketOrders.guide, 'market-orders');
   assert.ok(HELP.marketOrders.sections?.find(s => s.id === 'net')?.figure, 'the topic shows the animation of the guide');

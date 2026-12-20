@@ -83,13 +83,38 @@ export const MAX_ALERTS = 16, ALERT_TEXT = 160;
  */
 export interface AlertOut { site: number; t: number; text: string; sound: AlertSound; when: 'bar' | 'close'; forming: boolean }
 
+/** The most rows a script's table holds, the most values beside a row's name, and the longest text of one cell. */
+export const MAX_TABLE_ROWS = 32, MAX_TABLE_VALUES = 6, TABLE_TEXT = 48;
+
+/** A cell of a script's table: what it says, and the colour the script gave it (none: the page's). */
+export interface ScriptCell { text: string; color?: string }
+/**
+ * A script's table (`table.row(...)`), as the newest candle wrote it: its rows, each a name and its values (a name alone heads the rows under
+ * it), and the columns' titles where the script named them (over the values, none over the names). `place` and `size` are what the script
+ * asked for (`table.place(...)`), a start the person's own hand goes over (`script/table-place.ts`).
+ */
+export interface ScriptTable { columns: string[]; rows: ScriptCell[][]; place?: TablePlace; size?: TableSize }
+
+/** The places a table can rest at on the map, and its sizes, as a script names them. */
+export const TABLE_PLACES = ['top left', 'top middle', 'top right', 'bottom left', 'bottom middle', 'bottom right'] as const;
+export type TablePlace = (typeof TABLE_PLACES)[number];
+export const TABLE_SIZES = ['small', 'normal', 'large', 'huge'] as const;
+export type TableSize = (typeof TABLE_SIZES)[number];
+/** The place a text names, however it is written ("Top-Right", "top_center", "right top"); null for none of the six. */
+export function tablePlaceOf(said: string): TablePlace | null {
+  const words = said.toLowerCase().split(/[\s_.-]+/).filter(Boolean).map(w => w === 'center' || w === 'centre' ? 'middle' : w);
+  if (words.length !== 2) return null;
+  return TABLE_PLACES.find(p => p === words.join(' ') || p === `${words[1]} ${words[0]}`) ?? null;
+}
+export const tableSizeOf = (said: string): TableSize | null => TABLE_SIZES.find(s => s === said.trim().toLowerCase()) ?? null;
+
 /** An option a script declares (`option(...)`), for the panel to show. */
 export interface OptionDecl { name: string; type: 'number' | 'color' | 'text' | 'boolean' | 'list' | 'range'; value: OptionValue; label?: string; min?: number; max?: number; step?: number; choices?: OptionValue[] }
 
 export interface Warning { code: string; detail?: string }
 
 export type ScriptResult =
-  | { id: string; ok: true; plots: PlotOut[]; warnings: Warning[]; steps: number; ms: number; candleColors?: string[]; alerts?: AlertOut[] }
+  | { id: string; ok: true; plots: PlotOut[]; warnings: Warning[]; steps: number; ms: number; candleColors?: string[]; alerts?: AlertOut[]; table?: ScriptTable }
   | { id: string; ok: false; error: ScriptError };
 
 /** A plot's newest values: its fields at the last of its first `upTo` candles where any of them is a number ([NaN] for a plot that drew none). */

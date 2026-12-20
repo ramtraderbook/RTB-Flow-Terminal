@@ -2,20 +2,19 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { BLOCK_MS, DAY_MS, parseDay, parseDots, type PositionsDay } from '../src/app/positions/format.ts';
-import { BAND_GROUPS, bandOf, bandedDay, blockBars, cellFor, dotShown, dotsFrom, halfOf, isGroup } from '../src/app/positions/model.ts';
+import { BAND_GROUPS, SIZE_GROUPS, UNTOLD_HELD, bandOf, blockBars, cellFor, dotShown, dotsFrom, halfOf, heldKnown, isGroup, sizeOf, toldDay } from '../src/app/positions/model.ts';
 import { USUAL_MIN_DAYS, sizeRows, usualOf } from '../src/app/positions/detail.ts';
 import { positionsSum } from '../src/app/positions/range.ts';
 import { readPositionsSettings } from '../src/app/positions/settings.ts';
-import { bandChoices, daysText, groupLabel, keyOfBand, pickOfBand, unreadWords } from '../src/app/positions/group-words.ts';
+import { bandChoices, daysText, groupLabel, keyOfBand, pickOfBand, sizeChoices, unreadShort, unreadWords, untoldWords } from '../src/app/positions/group-words.ts';
 import { GroupPick } from '../src/app/positions/group-pick.ts';
-import { QUARTER_MS, ordersStrip } from '../src/app/positions/group-strip.ts';
 import { circlesOf } from '../src/app/positions/group-circles.ts';
 import { dotLines } from '../src/app/positions/hover.ts';
-import { sumSlot } from '../src/app/live-lanes.ts';
+import { blockLines, blockTable } from '../src/app/positions/inspector.ts';
+import { PALETTES } from '../src/app/theme.ts';
 import { flowBandOrder } from '../src/app/group-flows.ts';
 import { traderName } from '../src/app/hl-sides.ts';
 import { itemsOf } from '../src/app/touch-select.ts';
-import type { LiveFlowRow } from '../src/app/live-flows.ts';
 import { FakeEvent, FakePage, type FakeElement } from './fake-dom.mts';
 
 // Every figure here is made up.
@@ -39,16 +38,16 @@ test('the eight groups are named once: the lanes\' ids, the panel\'s keys and th
   assert.deepEqual(BAND_GROUPS.map(keyOfBand), flowBandOrder('pnl').map(b => b.key));
   BAND_GROUPS.forEach((group, i) => {
     assert.equal(bandOf(group), i); assert.equal(halfOf(group), i < 4 ? 'profitable' : 'losing'); assert.ok(isGroup(group));
-    assert.equal(groupLabel(group), traderName(keyOfBand(group))); assert.equal(circlesOf(pickOfBand(keyOfBand(group)), true), group);
+    assert.equal(groupLabel(group), traderName(keyOfBand(group))); assert.equal(circlesOf(pickOfBand(keyOfBand(group)), { banded: true, sized: true }), group);
   });
-  assert.deepEqual([bandOf('all'), halfOf('losing'), isGroup('pnl:8'), isGroup('size:0'), pickOfBand('pnl99')], [-1, 'losing', false, false, null]);
+  assert.deepEqual([bandOf('all'), halfOf('losing'), isGroup('pnl:8'), isGroup('size:8'), pickOfBand('pnl99')], [-1, 'losing', false, false, null]);
   assert.equal(pickOfBand(flowBandOrder('size')[2]!.key)?.kind, 'band');
   assert.equal(readPositionsSettings(JSON.stringify({ v: 1, group: 'pnl:3' })).group, 'pnl:3', 'kept over a visit'); assert.equal(readPositionsSettings(JSON.stringify({ v: 1, group: 'pnl:9' })).group, 'profitable');
 });
 
 test('a day\'s eight counts: read beside the three, and a file without them (or with them malformed) says so, never none', () => {
   const told = day(side(EIGHT)), old = day(side(null));
-  assert.ok(bandedDay(told)); assert.ok(!bandedDay(old)); assert.ok(!bandedDay({ ...told, blocks: [] }));
+  assert.ok(toldDay(told, 'pnl')); assert.ok(!toldDay(old, 'pnl')); assert.ok(!toldDay({ ...told, blocks: [] }, 'pnl'));
   assert.deepEqual(cellFor(told.blocks[0]!.long, 'pnl:3'), { open: 5, usd: 5_000, seen: 9, unlabelled: 0 });
   assert.equal(cellFor(old.blocks[0]!.long, 'pnl:3'), null);
   const bars = blockBars(told, 'pnl:4', false);
@@ -57,7 +56,7 @@ test('a day\'s eight counts: read beside the three, and a file without them (or 
   assert.equal(blockBars(old, 'pnl:4', false)[0]!.unread, true); assert.equal(blockBars(old, 'losing', false)[0]!.unread, undefined);
   for (const bad of [EIGHT.slice(1), EIGHT.map(() => [1, 2]), EIGHT.map(([a, b]) => [a, -1, b]), 'x']) {
     const read = parseDay({ v: 1, coin: 'BTC', day: '2026-11-30', anchor, blocks: [{ start: D0, long: { ...side(EIGHT), bands: bad }, short: side(EIGHT) }] });
-    assert.ok(read, 'the rest of the file is read all the same'); assert.equal(read.blocks[0]!.long.bands, null); assert.ok(!bandedDay(read));
+    assert.ok(read, 'the rest of the file is read all the same'); assert.equal(read.blocks[0]!.long.bands, null); assert.ok(!toldDay(read, 'pnl'));
   }
 });
 
@@ -87,7 +86,7 @@ test('the Range panel counts one of the eight alone, with both halves beside it'
   const span = { t0: D0, t1: D0 + BLOCK_MS, p0: null, p1: null }, held = (told: boolean, group: 'pnl:3' | 'losing') => positionsSum({ sets: [d], bars: blockBars(day(side(told ? EIGHT : null)), group, false), group, coins: false, closeOf: () => 91_000 }, span).held;
   assert.equal(held(true, 'pnl:3')!.long.seen, 9); assert.equal(held(false, 'pnl:3'), null); assert.ok(held(false, 'losing')!.long.seen > 0);
   const card = source('src/app/positions/range-card.ts');
-  assert.match(card, /if \(unread\.length >= s\.days\) return unreadWords\(unread\);/, 'only such days: that, and never that none was open');
+  assert.match(card, /if \(unread\.length >= s\.days\) return unreadWords\(unread, splitOf\(s\.group\)\);/, 'only such days: that, and never that none was open');
   assert.equal(card.split('...untold').length, 3, 'some such days: named beside what the others say, whether or not they say any');
 });
 
@@ -104,40 +103,61 @@ test('the days without the eight are named together, the language\'s way', () =>
   assert.equal(unreadWords([]), ''); assert.equal(unreadWords([at(8)]), 'No profit groups on record for Dec 8.');
 });
 
-test('one choice of whose positions: a list of the three and the eight under their heading; the three buttons where the files do not tell the eight apart', () => {
+test('one choice of whose positions: a list of the three, the eight by profit and the eight by account size under their headings; what the files do not tell apart is left out', () => {
   const take = new FakePage().install();
   try {
-    let group = 'profitable' as ReturnType<typeof readPositionsSettings>['group'], banded = false; const chosen: string[] = [];
-    const pick = new GroupPick(() => ({ group, banded }), next => { chosen.push(next); group = next; pick.sync(); }), root = pick.root as unknown as FakeElement;
+    let group = 'profitable' as ReturnType<typeof readPositionsSettings>['group'], banded = false, accounted = false; const chosen: string[] = [];
+    const pick = new GroupPick(() => ({ group, banded, accounted }), next => { chosen.push(next); group = next; pick.sync(); }), root = pick.root as unknown as FakeElement;
     const buttons = root.querySelectorAll('button');
     assert.deepEqual(buttons.map(b => b.textContent), ['+PnL', '−PnL', 'Everyone']); assert.equal(root.querySelector('select'), null);
     buttons[1]!.click(); assert.deepEqual(chosen, ['losing']); assert.deepEqual(buttons.map(b => b.getAttribute('aria-pressed')), ['false', 'true', 'false']);
     buttons[1]!.click(); assert.equal(chosen.length, 1, 'the one chosen already asks for nothing');
     banded = true; pick.sync();
-    const select = root.querySelector('select')!; assert.ok(select); assert.equal(root.querySelector('button'), null);
+    const select = root.querySelector('select')!; assert.ok(select); assert.deepEqual(root.querySelectorAll('button').map(x => x.className), ['pos-plus'], 'beside the list only its +');
+    const plus = root.querySelector('button')!; assert.equal(plus.getAttribute('aria-disabled'), 'true', 'nothing to combine with −PnL');
     const options = select.querySelectorAll('option');
     assert.deepEqual(options.map(o => o.textContent), ['+PnL', '−PnL', 'Everyone', ...bandChoices().map(([, name]) => name)]);
     assert.equal(select.querySelector('optgroup')!.querySelectorAll('option').length, 8); assert.equal(select.value, 'losing');
     select.value = 'pnl:2'; select.dispatchEvent(new FakeEvent('change'));
     assert.deepEqual(chosen, ['losing', 'pnl:2']); pick.sync(); assert.equal(root.querySelector('select'), select, 'the same list: the keyboard stays on it');
+    assert.equal(plus.getAttribute('aria-disabled'), 'false', 'one of the eight: the + combines');
+    accounted = true; pick.sync();
+    const both = root.querySelector('select')!, heads = both.querySelectorAll('optgroup'), named = (o: FakeElement): (string | null)[] => o.querySelectorAll('option').map(x => x.textContent);
+    assert.equal(heads.length, 2); assert.deepEqual([named(heads[0]!), named(heads[1]!)], [bandChoices().map(([, name]) => name), sizeChoices().map(([, name]) => name)]); assert.equal(both.value, 'pnl:2');
+    both.value = 'size:7'; both.dispatchEvent(new FakeEvent('change')); assert.deepEqual(chosen, ['losing', 'pnl:2', 'size:7']);
+    banded = false; pick.sync(); assert.equal(root.querySelector('select')!.querySelectorAll('optgroup').length, 1, 'the eight by profit not told apart: those by account size alone');
   } finally { take(); }
   // One control, wherever it is chosen.
   for (const f of ['src/app/panes/positions-pane.ts', 'src/app/positions/toggle.ts', 'src/app/positions/range-card.ts']) assert.match(source(f), /new GroupPick\(/, f);
+});
+
+test('a block by account size: its own counts, how many are in none of the eight, and no share still open where those are many', () => {
+  // Everyone: 22 open of 40 seen on each side; the eight by account size hold 19 and 32 of them, two seen are known to be in none of the eight, six are not known.
+  const sized = (sizes: unknown, unknown: unknown): Record<string, unknown> => ({ ...side(EIGHT), all: cell(22, 40), sizes, sizeUnknown: unknown });
+  const eight = EIGHT.map(([open, seen]) => [open, open * 2_000, seen - (seen > 8 ? 1 : 0)]), told = day(sized(eight, [1, 500, 6])), old = day(side(EIGHT));
+  assert.ok(toldDay(told, 'size') && toldDay(told, 'pnl')); assert.ok(!toldDay(old, 'size') && toldDay(old, 'pnl'), 'a file of before them tells the eight by profit alone');
+  assert.deepEqual(cellFor(told.blocks[0]!.long, 'size:4'), { open: 7, usd: 14_000, seen: 11, unlabelled: 0 }); assert.equal(cellFor(old.blocks[0]!.long, 'size:4'), null);
+  const [bar] = blockBars(told, 'size:4', false) as [ReturnType<typeof blockBars>[number]];
+  assert.deepEqual([bar.long, bar.unread, bar.untold], [{ open: 7, usd: 14_000, seen: 11 }, undefined, { split: 'size', share: 12 / 80 }]);
+  assert.equal(blockBars(old, 'size:4', false)[0]!.unread, true);
+  for (const group of ['all', 'profitable', 'losing'] as const) assert.equal(blockBars(told, group, false)[0]!.untold, undefined, 'the three say nothing of it');
+  // The table: the share still open would read too high, so it is a dash, and the line under it says how many are missing.
+  const held = (b: typeof bar): string => blockTable(b, PALETTES.dark!).rows[0]![3]!.text.trim(), said = (b: typeof bar): boolean => blockLines(b).lines.some(l => l.text === untoldWords(b.untold));
+  assert.equal(held(bar), '–'); assert.ok(!heldKnown(bar, bar.long)); assert.ok(said(bar)); assert.match(untoldWords(bar.untold), /15%/);
+  const few = blockBars(day(sized(eight, [0, 0, 2])), 'size:4', false)[0]!; assert.ok(few.untold!.share < UNTOLD_HELD); assert.equal(held(few), '64%'); assert.ok(said(few));
+  const none = blockBars(day(sized(eight, [0, 0, 0])), 'size:4', false)[0]!; assert.equal(none.untold, undefined); assert.equal(untoldWords(none.untold), ''); assert.equal(held(none), '64%');
+  // By profit: what a side's two halves saw beyond their eight. A day with too many of them is left out of the usual.
+  const thin = day({ ...side(EIGHT), bands: EIGHT.map(([open]) => [open, open, open]) });
+  assert.equal(blockBars(thin, 'pnl:4', false)[0]!.untold!.split, 'pnl'); assert.match(untoldWords(blockBars(thin, 'pnl:4', false)[0]!.untold), /profit/); assert.equal(blockBars(day(side(EIGHT)), 'pnl:4', false)[0]!.untold, undefined);
+  assert.deepEqual([usualOf([thin], 0, 'pnl:4').days, usualOf([thin], 0, 'losing').days, usualOf([told], 0, 'size:4').days, usualOf([day(sized(eight, [0, 0, 2]))], 0, 'size:4').days], [0, 1, 0, 1]);
+  for (const bad of [eight.slice(1), 'x', undefined]) assert.equal(day(sized(bad, [0, 0, 2])).blocks[0]!.long.sizes, null);
+  for (const bad of ['x', [1], undefined, [0, 0, -1]]) assert.equal(day(sized(eight, bad)).blocks[0]!.long.sizeUnknown, 0);
+  assert.equal(unreadShort('size:1'), 'no account sizes on record'); assert.equal(unreadShort('pnl:1'), 'no profit groups on record');
+  SIZE_GROUPS.forEach((g, i) => { assert.ok(isGroup(g)); assert.equal(sizeOf(g), i); assert.equal(readPositionsSettings(JSON.stringify({ v: 1, group: g })).group, g, 'kept over a visit'); });
 });
 
 test('a list the page draws itself names the groups of its choices by a heading', () => {
   const under = { tagName: 'OPTGROUP', label: 'All-time profit' }, list = { tagName: 'SELECT' };
   const select = { options: [{ text: 'Everyone', disabled: false, parentElement: list }, { text: 'Made $1M+', disabled: false, parentElement: under }, { text: 'Lost $1M+', disabled: false, parentElement: under }] } as unknown as HTMLSelectElement;
   assert.deepEqual(itemsOf(select).map(i => [i.id, i.label, i.heading === true]), [['0', 'Everyone', false], ['heading:1', 'All-time profit', true], ['1', 'Made $1M+', false], ['2', 'Lost $1M+', false]]);
-});
-
-test('a group by account size: its whole ended quarters as a strip, never anything finer', () => {
-  const cells = (v: number): number[] => [v, 0, 0, 0, 0, 0], row = (t: number, size2: number): LiveFlowRow => ({ t, coverMs: MIN, price: 90_000, all: cells(0), pnl: Array.from({ length: 8 }, () => cells(0)), pnlOther: cells(0), size: Array.from({ length: 8 }, (_, i) => cells(i === flowBandOrder('size')[2]!.index ? size2 : 0)), sizeOther: cells(0), makers: null }) as unknown as LiveFlowRow;
-  const pick = pickOfBand(flowBandOrder('size')[2]!.key)!, slots = [0, 1, 2].map(q => sumSlot(D0 + q * QUARTER_MS, QUARTER_MS, [row(D0 + q * QUARTER_MS, (q + 1) * 1_000)]));
-  const strip = ordersStrip(pick, slots, D0 + 2 * QUARTER_MS + 60_000, false);
-  assert.ok(strip); assert.deepEqual([strip.bars.map(b => b.net), strip.from, strip.to, strip.tone], [[1_000, 2_000], D0, D0 + 2 * QUARTER_MS, 1], 'the quarter under way is left out');
-  assert.match(strip.caption, /net market orders per 15m/); assert.ok(strip.caption.startsWith(traderName(flowBandOrder('size')[2]!.key)));
-  assert.equal(ordersStrip(pick, [sumSlot(D0, MIN, [row(D0, 5)])], D0 + DAY_MS, false), null, 'one minute is nobody\'s to see'); assert.equal(ordersStrip(pick, [], D0, false), null);
-  assert.equal(ordersStrip({ kind: 'preset', group: 'profitable' }, slots, D0 + DAY_MS, false), null);
-  assert.match(source('src/app/panes/positions-pane.ts'), /const ms = Math\.max\(step, QUARTER_MS\)/);
 });

@@ -1,4 +1,4 @@
-# LiquidityMapperFast script language (version 3)
+# LiquidityMapperFast script language (version 4)
 
 Scripts are the indicators people write for LiquidityMapperFast, a liquidity heat map that runs in the browser. This is the whole language, for people and for AI assistants. A machine-readable form is at https://liquiditymapper.com/scripts.json.
 
@@ -9,9 +9,10 @@ To write or fix a script with an assistant: open the script in the Scripts panel
 - A script is JavaScript-shaped code run once for each candle of the chart, oldest first, drawing plots from what it reads.
 - Statements: var, let, const, if / else, for (;;), while, do ... while, break, continue, function name(...) { ... }, return; expressions as in JavaScript, arrow functions and ternaries included. As in JavaScript, a line break ends a statement only where the next line cannot carry it on: x = 1 followed by a line + 2 is x = 3, and a line that starts with ( or [ carries on the line before it. Two statements on one line need a semicolon; end a statement with one when the next line starts with an operator or a bracket.
 - A name assigned without var, let or const anywhere in the script (x = ...) keeps its value from candle to candle and starts at 0; x[1] is its value one candle back (x[n], n candles back; the first candle reads itself). Such names are one name whatever their case. A var, let or const starts again each candle.
-- Plot calls, option(...), source(...) and alert(...) take named arguments: line(x, title="CVD", color=red, lineWidth=2); a bare word as a named value is a text (title=CVD). Every other function takes its arguments by position only, and ignores a named one: write sma(x, 20), not sma(x, length=20).
+- Plot calls, option(...), source(...), alert(...) and table.place(...) take named arguments: line(x, title="CVD", color=red, lineWidth=2); a bare word as a named value is a text (title=CVD). Every other function goes by position and ignores a named one: write sma(x, 20), not sma(x, length=20).
 - A plot's named arguments are its style, read once, at its first call: what changes from candle to candle goes in its values, by position or in a point object (a mark's text, tip and colour: mark(v, text, tip, colour) or mark({value: v, text: t, color: c}); a line's colour: line({value: x, color: c})). A level is the one plot that can be drawn from an earlier candle: level(price, from, to, text) starts it at the candle from names.
 - Plots are line, area, histogram, baseline, candlestick, plotbar, cloudarea, brokenarea, mark, level (each also as plotline, plothistogram, ...). Each takes title=, priceScaleId=, scaleMargins={top: 0.1, bottom: 0.1} and visible=, and the style its kind reads (see Plots: a candlestick has upColor and downColor, not color); a kind ignores the style it does not read. lineWidth is 1 to 6; lineStyle is 0 solid, 1 dotted, 2 dashed, 3 long dashes, 4 sparse dots. A point can be an object: line({time: time, value: x, color: c}) colours that candle's point.
+- A table of figures that stays on the chart: table.row("Won", won), one call a row, and table.columns("Long", "Short") for titles. The newest candle writes it whole. A cell's colour goes in the cell: {value: x, color: theme.up}. table.place(...) says where it starts (else top left); a script that draws nothing else needs no plot.
 - A script draws in a row of its own under the map, or on the map, where plots on the default price scale (priceScaleId right) stand at their prices and the others on scales of their own; the Draw setting in its panel chooses. $price.color colours the map's candles.
 - A candle whose flow is known neither from the recording nor from Binance's own candles, or whose liquidations were not recorded (no candle reports them), reads NaN: the functions skip it (they do not take it as 0) and a plot draws nothing there. Use nz(x) where 0 is meant.
 - Each call of a function with a history (sma, ema, cum, ...) keeps its own: call them at fixed places, not in a loop over windows (a loop would share one).
@@ -47,6 +48,9 @@ To write or fix a script with an assistant: open the script in the Scripts panel
 | `depthatclose()` | Whether the books read at this candle are their books at its close (true), as the page and an up-to-date server record them, or averages over the candle (false: a server from before); NaN where no book of the set has depth for the candle. It says how the book was sampled, not how fresh it is: where a candle's last minute was not recorded, its latest recorded minute stands in. The Depth bands example reads askdepth and biddepth where it is true, depthabove and depthbelow where not. |
 | `depthbooks()` | How many order books of the set read (see askdepth) have their depth recorded for the candle: 0 where none was. |
 | `alert(text, sound=, when=)` | An alert: the page lists text and makes a sound, through its Sounds switch (off: nothing happens) and the cap on how many alerts come at once. Only the candle under way and the last closed one alert; each call alerts once a candle, never for what was already there when the script started, and one call at most every 20 s. sound is chime (the default), rise, fall, tick or none (listed, silent). when=bar (the default) alerts as soon as the call runs in the candle; when=close once the candle has closed with the call made. A replay never alerts. |
+| `table.row(name, value, ...)` | Writes one row of the script's table, which stands on the map: a name and up to 6 values, each in its column. A value is a text, a number or {value: x, color: c}. A number is written grouped (1,250), with at most two decimals (three figures under 1: 0.000123), short from a million (1.25M); give a text for a unit, a sign or fixed decimals: x.toFixed(1) + "%". NaN, null and undefined show a dash. A name alone is a heading for the rows under it. Only the newest candle writes: its calls make the whole table, one row a call in the order they run, so a row it does not reach is not there, and calls on older candles do nothing (keep counts in names without var, and work out what only the table needs inside if (renderer.last)). At most 32 rows, 48 characters a cell. |
+| `table.columns(title, ...)` | Titles for the values of the table's rows, not for the names: table.columns("Long", "Short") over table.row("Won", 4, 2). Leave it out where each row has one value. |
+| `table.place(where, size=)` | Where the table starts on the map and how large: table.place("top right", size="large"). where is "top left" (the default), "top middle", "top right", "bottom left", "bottom middle" or "bottom right"; size is "small", "normal" (the default), "large" or "huge". Either can be left out or come from an option. The person can drag and resize the table; that counts until the script asks for another. |
 | `nz(x, y)` | x, or y (default 0) when x is NaN, undefined or null. |
 | `na(x)` | Whether x is NaN, undefined or null. |
 | `rgb(r, g, b) / rgba(r, g, b, a)` | A colour text. Colours are also CSS texts ("#ff9900", "rgba(0,170,140,0.5)") or names (red, teal, transparent, ...). |
@@ -101,6 +105,24 @@ Every kind also takes title, priceScaleId, scaleMargins, visible; the style keys
 | mark | `mark(...)`, `plotmark(...)` | value | color, textColor, shape (label, text, tag, dot, circle, square, diamond, triangleUp, triangleDown, arrowUp, arrowDown, cross), position (above, below, at: above or below stands a few pixels clear of the value), offset (pixels further off the value, to stack marks of two plots at one candle), size (0.6 to 2.5) | A mark at a value, on the candles where the call gives one: mark(value, text, tip, colour), or mark({value: v, text: t, tip: s, color: c}). text (up to 24 characters) is shown on the chart; tip (up to 600, a new line with \n) is what the pointer on the mark reads, with the script's name. A value that is not a number draws no mark there. Where marks would cover one another, a label is drawn as a dot and a text alone is left out, so they read when zoomed in. shape=tag names a line's newest value as a chart's price axis does: the plot's newest mark in view becomes a plate of its colour at the right edge, at the height of its value (its text, or the value where it has none), and the tags of a row (or of the map) are moved apart where they would cover each other, in the order of their values, with a short leader to a value a tag had to move from; give it on renderer.last for one tag at the newest value (position, offset and size do not apply to a tag). |
 | level | `level(...)`, `plotlevel(...)` | value | color, lineWidth, lineStyle, textColor, endShape (none, cross, dot) | A price held from one candle to a later one, or on to the right edge, named at its right end: level(value, from, to, text, colour), or level({value: v, from: t0, to: t1, text: s, color: c}). from and to are candles' starts in seconds, as time reads them (keep them in a name: start = time, then start[n] is the start of the candle n back); the level is drawn from the middle of the candle from names (this one where it names none) to the middle of the one to names, or on to the right edge where to is left out. Each level is kept at its from candle, so one call can draw many (one per candle), and a later call naming the same from replaces it: ends it, moves it, renames or recolours it; a value that is not a number takes it away. A from or to after this candle names this one. text (up to 24 characters) is shown on a plate at its right end, of the level's colour or of textColor; where names would cover one another, those running on to the edge and the newer go first and the others are left out. endShape draws a cross or a dot at the end of each level that ended. |
 
+## A table on the chart
+
+A script that writes figures rather than drawing them:
+
+```js
+// How often the next candle went the same way, after a rising and after a falling one.
+var up = $price.close > $price.open, down = $price.close < $price.open
+if (wasUp) { ups = ups + 1; if (up) upsOn = upsOn + 1 }
+if (wasDown) { downs = downs + 1; if (down) downsOn = downsOn + 1 }
+wasUp = up; wasDown = down
+function share(part, all) { return all > 0 ? (100 * part / all).toFixed(0) + "%" : "-" }
+if (renderer.last) {
+  table.columns("After a rise", "After a fall")
+  table.row("Candles", ups, downs)
+  table.row("Went on", {value: share(upsOn, ups), color: theme.up}, {value: share(downsOn, downs), color: theme.down})
+}
+```
+
 ## Markets
 
 source(x, exchange=...) takes these exchange names: BINANCE, BINANCE_FUTURES, BINANCE_US, OKEX, OKX, HUOBI, HTX, GATEIO, GATE, CRYPTOCOM, KRAKEN, KRAKEN_FUTURES, BITFINEX, BITSTAMP, COINBASE, BITMEX, DERIBIT, DYDX, HYPERLIQUID, BYBIT, BITGET, KUCOIN, MEXC, PHEMEX, POLONIEX, WHITEBIT, ASTER. type= is spot or perp; quote= is the quote currency (USDT, USDC, USD, ...). A filter can also be an option: exchange=options.venue.
@@ -114,6 +136,7 @@ source(x, exchange=...) takes these exchange names: BINANCE, BINANCE_FUTURES, BI
 - single markets by name (EXCHANGE:pair): read markets with source(x, exchange=..., type=..., quote=...)
 - trade counts: cbuy and csell read NaN
 - the series, utils and vars objects of chart libraries, and price-scale or series calls
+- table.cell, and a table's borders or place in pixels: use table.row and table.place
 - Pine Script: no //@version, no ta.*, no plot(), no close / high / low as bare names (use $price.close), no := (use =)
 
 ## Limits
@@ -593,6 +616,9 @@ A warning does not stop the script.
 - `unread-source`: A source(...) names its markets with something only the run can work out: it reads 0. Name them with a word, an option or options.name.
 - `liquidations-cut`: Some days held more liquidations than the source answers: the smallest are missing from lbuy and lsell.
 - `long-window`: Line X: this needs X, but scripts read only X. Raise Candles per script (up to 100,000 candles) or use a longer timeframe.
+- `table-argument`: X= does nothing here. Where a table stands and how large it is: table.place("top right", size="large"). A cell takes its colour as {value: x, color: c}.
+- `table-place`: table.place does not know "X". Places: top left, top middle, top right, bottom left, bottom middle, bottom right. Sizes: small, normal, large, huge.
+- `table-cut`: The table is cut: it holds at most 32 rows, each with at most 6 values.
 
 ## A complete script
 

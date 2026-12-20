@@ -16,7 +16,8 @@ import type { Palette } from '../theme.ts';
 import { pixelRatio } from '../pixel-ratio.ts';
 import type { InfoColor, InfoLine } from '../infobox.ts';
 import { tableInk, type TableCell } from '../panes/pane-table.ts';
-import { UNLABELLED_SAID, dominance, leadOf, type BlockBar, type Histogram, type Lead, type SideBar } from './model.ts';
+import { untoldWords } from './group-words.ts';
+import { dominance, heldKnown, leadOf, type BlockBar, type Histogram, type Lead, type SideBar } from './model.ts';
 
 const two = (n: number): string => String(n).padStart(2, '0');
 const hhmm = (t: number): string => { const d = new Date(t); return `${two(d.getUTCHours())}:${two(d.getUTCMinutes())}`; };
@@ -77,17 +78,17 @@ function valueLine(b: BlockBar): InfoLine | null {
   const lead = valueLead(b);
   return lead ? measured(t('By value:'), lead) : null;
 }
-/** What else there is to know of a block's counts: when those still open were counted, what opened since, and how many have no group. */
+/** What else there is to know of a block's counts: when those still open were counted, what opened since, how many are in none of the eight, and how many have no group. */
 function notesOf(b: BlockBar): InfoLine[] {
   const note = (text: string): InfoLine => ({ text, color: 'muted', wrap: true }), newer = newerNote(b);
-  return [note(cutoffNote(b)), ...(newer ? [note(newer)] : []), ...(b.unlabelled > 0 ? [note(t('{n} still open have no group: first seen too late to tell which group they started in.', { n: countText(b.unlabelled) }))] : [])];
+  return [note(cutoffNote(b)), ...(newer ? [note(newer)] : []), ...(b.untold ? [note(untoldWords(b.untold))] : []), ...(b.unlabelled > 0 ? [note(t('{n} still open have no group: first seen too late to tell which group they started in.', { n: countText(b.unlabelled) }))] : [])];
 }
 /**
  * The share of a side's positions seen open in a block that were still open; a dash where none was seen, or where too many of those open were first
- * seen too late (`late`: the ones like them that had closed by then were never counted, so the share would read too high). Always as wide as 100%
+ * seen too late or too many are in no group (`heldKnown`: the ones like them that had closed by then are in no count, so the share would read too high). Always as wide as 100%
  * (figure spaces), so the table over the plot keeps its edge from block to block.
  */
-const heldShare = (s: SideBar): string => (s.seen > 0 && (s.late ?? 0) < UNLABELLED_SAID * Math.max(1, s.open) ? `${Math.round(s.open / s.seen * 100)}%` : '–').padStart(4, ' ');
+const heldShare = (b: BlockBar, s: SideBar): string => (heldKnown(b, s) ? `${Math.round(s.open / s.seen * 100)}%` : '–').padStart(4, ' ');
 
 /** The pop-up at the pointer for a block. */
 export function blockCard(b: BlockBar): InfoLine[] {
@@ -110,7 +111,7 @@ export function blockTable(b: BlockBar | null, p: Pick<Palette, 'bid' | 'ask' | 
   const row = (long: boolean): TableCell[] => {
     const name: TableCell = { text: `${long ? '▲' : '▼'} ${long ? t('Longs') : t('Shorts')}`, color: tableInk(long ? p.bid : p.ask, p) }, s = b ? (long ? b.long : b.short) : null;
     if (!s) return [name, none, none, none, ...(dollars ? [none] : [])];
-    return [name, { text: countText(s.seen), color: p.muted }, { text: countText(s.open), bold: true }, { text: heldShare(s), color: p.muted }, ...(dollars ? [{ text: amount(s.usd) }] : [])];
+    return [name, { text: countText(s.seen), color: p.muted }, { text: countText(s.open), bold: true }, { text: heldShare(b!, s), color: p.muted }, ...(dollars ? [{ text: amount(s.usd) }] : [])];
   };
   return { heads: ['', t('Seen open'), t('Still open'), t('Held'), ...(dollars ? [t('USD value')] : [])], rows: [row(true), row(false)] };
 }
@@ -196,6 +197,7 @@ export class PositionsInspector {
     ];
     const newer = newerNote(b);
     if (newer) parts.push(el('div', { class: 'pi-note', textContent: newer }));
+    if (b.untold) parts.push(el('div', { class: 'pi-note', textContent: untoldWords(b.untold) }));
     if (v.unlabelled > 0) parts.push(el('div', { class: 'pi-note', textContent: t('{n} still open have no group: first seen too late to tell which group they started in.', { n: countText(v.unlabelled) }) }));
     if (v.hist) {
       parts.push(el('div', { class: 'pi-sub' }, el('span', { textContent: t('Average entry prices of those still open') }), el('span', {}, el('span', { class: 'c-sell', textContent: t('shorts') }), ' | ', el('span', { class: 'c-buy', textContent: t('longs') }))));

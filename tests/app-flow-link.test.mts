@@ -67,7 +67,7 @@ function map() {
   const place = (p: { t: number; usd: number }) => ({ x: p.t / 60_000, y: 100, r: Math.sqrt(p.usd) / 50 });
   const rest = () => held.filter(o => o.usd >= 100_000).map(o => ({ ...place(o), print: o }));
   let off: FlowLit['hidden'] = null, drawn = rest(), least = 0, floor = 0, edge: number | null = null;
-  const scene = (p: FlowPick | null): LinkScene => ({ pick: p, drawn: q => q.kind === 'orders' ? drawn : [], held: q => q.kind === 'orders' ? held : [], allows: (_, o) => o.usd >= least, rule: () => String(least), place: (_, o, largest) => { at.gone++; at.largest = largest; return at.away && o.usd >= 1e6 ? null : place(o); }, hidden: () => off, floor: () => floor, within: () => edge ?? floor, row: () => { throw new Error('a bar is no row'); }, placed: () => ({ marks: [], of: 0 }) });
+  const scene = (p: FlowPick | null): LinkScene => ({ pick: p, drawn: q => q.kind === 'orders' ? drawn : [], held: q => q.kind === 'orders' ? held : [], allows: (_, o) => o.usd >= least, rule: () => String(least), place: (_, o, largest) => { at.gone++; at.largest = largest; return at.away && o.usd >= 1e6 ? null : place(o); }, hidden: () => off, floor: () => floor, within: () => edge ?? floor, row: () => { throw new Error('a bar is no row'); }, placed: () => ({ marks: [], of: 0, within: 0 }) });
   return { link, at, said, /** The book holds every order from this size up, its window's answer having been cut there; none is known to be there with Trades off, where the stream alone fills it. */ filled: (usd: number) => { floor = usd; }, bare: () => { floor = Infinity; drawn = []; }, /** The candle reaches out of the window, which holds every order from this size up. */ edge: (usd: number) => { floor = Infinity; edge = usd; }, find: (p: FlowPick | null) => { link.find(scene(p)); }, hide: (why: FlowLit['hidden']) => { off = why; }, from: (usd: number) => { least = usd; }, hold: (prints: Print[]) => { held = prints; drawn = rest(); },
     answers: async (prints: Print[], whole = true, ok = true) => { answer = { prints, whole, floor: whole ? 0 : Math.min(...prints.map(p => p.usd)) }; for (const done of settle) done(ok); settle = []; await new Promise(r => setTimeout(r, 0)); } };
 }
@@ -209,7 +209,7 @@ test('clicking another bar lights none until it is read: the last one\'s would p
 
 test('two liquidations of one moment, price and amount are two', () => {
   const m = map(), l = (side: 'long' | 'short', reported: number): Liquidation => ({ t: 10 * H + 1, id: B, side, price: 50_000, usd: 9_000, reported, kind: 'bankruptcy' }) as Liquidation, all = [l('long', 1), l('long', 2), l('short', 1)];
-  m.link.find({ pick: pick(0, true), drawn: () => [], held: () => all, allows: () => true, rule: () => '', place: () => ({ x: 1, y: 1, r: 4 }), hidden: () => null, floor: () => 0, within: () => 0, row: () => { throw new Error('a bar is no row'); }, placed: () => ({ marks: [], of: 0 }) });
+  m.link.find({ pick: pick(0, true), drawn: () => [], held: () => all, allows: () => true, rule: () => '', place: () => ({ x: 1, y: 1, r: 4 }), hidden: () => null, floor: () => 0, within: () => 0, row: () => { throw new Error('a bar is no row'); }, placed: () => ({ marks: [], of: 0, within: 0 }) });
   assert.deepEqual([m.link.marks.length, m.said.at(-1)!.of], [3, 3]);
 });
 
@@ -301,9 +301,9 @@ test('the panes are wired to what they are made of: Flow history to the trades, 
   // What steps back is for what is lit, not for a bar pointed at that has none, or is still being read.
   const find = heat.indexOf('    this.#link.find({'); assert.ok(find > 0 && heat.indexOf('const lit = this.#link.of ?? bar;\n    if (lit) this.#linkForced = of(lit);') > find); assert.equal(heat.split('this.#linkForced = ').length, 2);
   // A row: its own stretch alone, whatever was read of it, by the recording's clock; and its box keeps what it says as the window moves on.
-  assert.match(heat, /until: Math\.min\(until, pick\.to\), end: pick\.row!\.end,/); assert.match(heat, /\|\$\{pick\.to\}`, w: pw, h: ph,/); assert.match(heat, /revision: \(\) => `\$\{currentCoin\(\)\.coin\}\|\$\{this\.hub\.printsRevision\}`,\s+now: \(\) => performance\.now\(\), clock: \(\) => this\.hub\.sourceNow\(\),/);
+  assert.match(heat, /until: Math\.min\(until, pick\.to\), r: /); assert.match(heat, /\|\$\{pick\.to\}`, w: pw, h: ph,/); assert.match(heat, /revision: \(\) => `\$\{currentCoin\(\)\.coin\}\|\$\{this\.hub\.printsRevision\}`,\s+now: \(\) => performance\.now\(\), clock: \(\) => this\.hub\.sourceNow\(\),/);
   assert.match(read('src/app/panes/cvd-pane.ts'), /if \(!pick\?\.row \|\| pick\.row\.key !== this\.#pointed\?\.row\?\.key\) this\.#lit = null;/);
-  assert.match(read('src/app/panes/cvd-pane.ts'), /if \(!hover\.touch && !isPhone\(\)\) \{ plain = lines; lines = \[\.\.\.lines, \{ text: t\('Point at a row below/, 'a phone\'s column lights none, so its box does not say so');
+  assert.match(read('src/app/panes/cvd-pane.ts'), /if \(!hover\.touch && !isPhone\(\)\) \{ plain = lines; lines = \[\.\.\.lines, \.\.\.lit\.map\(.*\{ text: t\('Point at a row below/, 'a phone\'s column lights none, so its box does not say so');
   // Its stretch is shaded for as long as marks of the column are on the map, and where the map shows more than it: by more than the second between two drawings of the column.
   assert.match(read('src/app/panes/cvd-pane.ts'), /slack = Math\.max\(2_000, 0\.005 \* \(t1 - t0\)\);[^\n]*\n    return at && this\.rowLit && \(at\.start > t0 \+ slack \|\| at\.end < Math\.min\(t1, pageNow\(\)\) - slack\) \? /);
   // A bar's orders are drawn whatever the Trades button says: off, its smallest order, its side.

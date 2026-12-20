@@ -11,12 +11,12 @@
  *   that the service holds (`pastDays`), for the same traders and side: the middle half, the median, the lowest and highest. Only the same slot:
  *   a block is counted at the day's snapshot, so an early block has had most of a day to close and a late one minutes (Held moves with the slot
  *   for that alone), and some blocks of the day see more openings than others. Held is worked out day by day and then summed up, never as a
- *   share of the summed counts. A day the record saw only in part (`UNLABELLED_SAID`) is left out. Today's block grows until no later first
+ *   share of the summed counts. A day the record saw only in part (`UNLABELLED_SAID`, for one of the eight `UNTOLD_HELD`) is left out. Today's block grows until no later first
  *   sighting can come (`seenFinal`): it is said "so far", at least its ratio once past the median; its Still open and Held are never compared
  *   (they change until the day's snapshot).
  */
 import { BLOCK_MS, DAY_MS, dayText, type PositionsDay, type PositionsDots } from './format.ts';
-import { cellFor, dotShown, lowerBound, unlabelledShare, UNLABELLED_SAID, type BlockBar, type PositionsGroup } from './model.ts';
+import { cellFor, dotShown, lowerBound, unlabelledShare, untoldShare, UNLABELLED_SAID, UNTOLD_HELD, type BlockBar, type PositionsGroup } from './model.ts';
 
 /** The size rows' inner edge (USD) where the pane holds two rows under their titles (its first height). */
 export const SIZE_EDGES_SHORT: readonly number[] = [100_000];
@@ -91,7 +91,7 @@ export function usualOf(past: readonly PositionsDay[], slot: number, group: Posi
   const seen: [number[], number[]] = [[], []], held: [number[], number[]] = [[], []];
   let days = 0;
   for (const day of past) {
-    if (unlabelledShare(day) >= UNLABELLED_SAID) continue;
+    if (unlabelledShare(day) >= UNLABELLED_SAID || untoldShare(day, group) >= UNTOLD_HELD) continue;
     const block = day.blocks.find(b => b.start - day.dayStart === slot);
     const long = block && cellFor(block.long, group), short = block && cellFor(block.short, group);
     if (!long || !short) continue; // no such block, or a file that does not tell this group apart: never counted as none

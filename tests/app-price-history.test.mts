@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ChartPriceHistory, candleCoverage, candlePriceRange, isCovered, priceBounds, priceOverviewNeeded, pricePointAt, pricePoints, priceWindow, uncoveredRuns, type PriceReader, type PriceWindow } from '../src/app/price-history.ts';
+import { ChartPriceHistory, barsFitView, candleCoverage, candlePriceRange, isCovered, priceBounds, priceOverviewNeeded, pricePointAt, pricePoints, priceWindow, uncoveredRuns, type PriceReader, type PriceWindow } from '../src/app/price-history.ts';
 import { PRICE_QUERY_BARS, priceListing, type PriceHistoryAnswer, type PriceTarget } from '../src/shared/price-history.ts';
 import { BTC } from '../src/shared/coins.ts';
 import type { CandleRow } from '../src/app/store.ts';
@@ -306,4 +306,15 @@ test('scripts reach before the view: the chart\'s own candles the warm-up asks f
   const view = { t0: T0 + 10 * HOUR, t1: T0 + 100 * HOUR };
   assert.equal(priceOverviewNeeded(bars, HOUR, view, 1_000, NOW), false);
   assert.equal(priceOverviewNeeded(bars, HOUR, { t0: view.t0 - 200 * HOUR, t1: view.t1 }, 1_000, NOW), true);
+});
+
+test('an answer held from a wider view never sets the length of the candles drawn', () => {
+  const MIN = 60_000;
+  // A year on the screen read in days, then five hours of one-minute candles drawn as five-minute ones: the days do not fit, its own do.
+  const five = { t0: NOW - 5 * HOUR, t1: NOW }, asked = priceWindow(five, 1_000, NOW, DAY, MIN, 0, 5 * MIN)!;
+  assert.equal(asked.tfMs, MIN, 'the chart\'s own candles, added up');
+  assert.equal(barsFitView(DAY, 5 * MIN, asked.tfMs), false); assert.equal(barsFitView(5 * MIN, 5 * MIN, asked.tfMs), true);
+  // Where one read cannot hold the window, the longer bars it asks for are the view's own.
+  const wide = { t0: NOW - 390 * DAY, t1: NOW }, coarse = priceWindow(wide, 1_000, NOW, 0, HOUR, 0, 4 * HOUR)!;
+  assert.ok(coarse.tfMs > 4 * HOUR); assert.equal(barsFitView(coarse.tfMs, 4 * HOUR, coarse.tfMs), true);
 });

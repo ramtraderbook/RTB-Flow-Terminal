@@ -26,7 +26,7 @@ export interface LinkScene {
   within(pick: FlowPick): number;
   /** A row of the flow column: what is known of its orders, asked for while it is the one pointed at; and those of them on the map, the same list while neither changes. */
   row(pick: FlowPick): RowOrders;
-  placed(pick: FlowPick, orders: readonly Print[]): { marks: readonly LinkedMark[]; of: number };
+  placed(pick: FlowPick, row: RowOrders): { marks: readonly LinkedMark[]; of: number; within: number };
 }
 
 /** How long the other marks take to step back, and to come forward again. */
@@ -67,7 +67,7 @@ interface BarList {
   made: { drawn: unknown; found: Found } | null;
 }
 /** `known`: how many of the bar's own the page has, in view or not; `least`: the smallest order among the marks. */
-interface Found { marks: readonly LinkedMark[]; of: number | null; away: boolean; known: number; least: number }
+interface Found { marks: readonly LinkedMark[]; of: number | null; within?: number; away: boolean; known: number; least: number }
 
 /**
  * The marks of the Flow history bar pointed at or clicked, or of the flow column's row pointed at, which is read and placed elsewhere
@@ -127,7 +127,7 @@ export class FlowLink {
 
   /** The marks of the pick as the map stands now. Called as the pointer's layer is drawn, after the map where both are. */
   find(scene: LinkScene): void {
-    const { pick } = scene, now = this.host.now(), hidden = pick ? scene.hidden(pick) : null, row = pick?.row && pick.kind === 'orders' ? scene.row(pick) : null, orders = pick?.kind === 'orders' && hidden === null && !row;
+    const { pick } = scene, now = this.host.now(), hidden = pick ? scene.hidden(pick) : null, row = pick?.row ? scene.row(pick) : null, orders = pick?.kind === 'orders' && hidden === null && !row;
     let read = pick && orders ? pick.held ? this.#read(pick, true) : this.#known(pick) : null, found: Found = pick ? this.#marksOf(scene, pick, read, row) : { marks: [], of: null, away: false, known: 0, least: Infinity }, waiting = false, wake = row?.wake ?? Infinity;
     // Pointed at, and the page may lack its orders, the smaller ones or all of them: a pointer that rests there asks the recording once.
     const more = pick !== null && orders && scene.floor(pick) > pick.min && read?.state !== 'ready', lacks = more && (!found.marks.length || (!read?.orders.length && found.known < FLOW_HOVER_MAX));
@@ -159,9 +159,9 @@ export class FlowLink {
     // The candle reaches out of what the map was filled for, and what was read of it ends above the smallest one lit: others as large may lie out there.
     const beyond = pick !== null && orders && read?.state !== 'ready' && found.least < Math.min(scene.floor(pick), read?.floor ?? Infinity);
     const unread = more && !pick!.held && !read && !waiting && !found.marks.length;
-    const lit: FlowLit = row ? { shown: found.marks.length, of: found.of, more: row.floor > pick!.min || (row.state === 'ready' && row.more), away: found.away, hidden, state: row.state, row: { floor: row.floor, shorter: row.more } }
+    const lit: FlowLit = row ? { shown: found.marks.length, of: found.of, more: row.floor > pick!.min || (row.state === 'ready' && row.more), away: found.away, hidden, state: row.state, row: { floor: row.floor, shorter: row.more, within: found.within ?? found.marks.length, ...(row.about ? { about: row.about } : {}), ...(row.sums ? { sums: row.sums } : {}) } }
       : { shown: found.marks.length, of: found.of, more, away: found.away || beyond, hidden, state: waiting ? 'reading' : unread ? 'part' : read?.state ?? 'ready' };
-    const said = `${lit.shown}|${lit.of}|${lit.more}|${lit.away}|${lit.hidden}|${lit.state}|${lit.row?.floor}|${lit.row?.shorter}`;
+    const said = `${lit.shown}|${lit.of}|${lit.more}|${lit.away}|${lit.hidden}|${lit.state}|${lit.row?.floor}|${lit.row?.shorter}|${lit.row?.within}|${lit.row?.about}|${lit.row?.sums?.per}|${lit.row?.sums?.why}`;
     if (pick !== this.#told || said !== this.#said) { this.#told = pick; this.#said = said; this.host.told(pick, lit); }
   }
 
@@ -185,7 +185,7 @@ export class FlowLink {
   }
 
   #marksOf(scene: LinkScene, pick: FlowPick, read: Read | null, row: RowOrders | null): Found {
-    if (row) { const { marks, of } = scene.placed(pick, row.orders); return { marks, of, away: marks.length < of, known: row.orders.length, least: Infinity }; }
+    if (row) { const { marks, of, within } = scene.placed(pick, row); return { marks, of, within, away: within < of, known: row.orders.length, least: Infinity }; }
     if ((pick.kind !== 'orders' && pick.kind !== 'liquidations') || scene.hidden(pick) !== null) return { marks: [], of: null, away: false, known: 0, least: Infinity };
     const drawn = scene.drawn(pick), list = this.#listOf(scene, pick, read);
     if (list.made?.drawn === drawn) return list.made.found;

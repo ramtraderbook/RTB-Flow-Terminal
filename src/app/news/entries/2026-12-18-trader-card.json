@@ -1,0 +1,20 @@
+{
+ "id": "2026-12-18-trader-card",
+ "date": "2026-12-18",
+ "kind": "new",
+ "plus": true,
+ "text": {
+  "en": "Click a circle of PnL positions to open the trader card: who holds the position, the account's all-time profit and equity on Hyperliquid, its other BTC positions in our record, and what it holds now.",
+  "de": "Ein Klick auf einen Kreis der PnL-Positionen öffnet die Trader-Karte: wer die Position hält, Gewinn seit jeher und Eigenkapital des Kontos auf Hyperliquid, seine weiteren BTC-Positionen in unserer Aufzeichnung und was es jetzt hält.",
+  "es": "Un clic en un círculo de Posiciones PnL abre la ficha del trader: quién tiene la posición, el beneficio histórico y el capital de la cuenta en Hyperliquid, sus otras posiciones BTC en nuestro registro y lo que tiene ahora.",
+  "fr": "Un clic sur un cercle des Positions PnL ouvre la fiche du trader : qui détient la position, le profit depuis le début et le capital du compte sur Hyperliquid, ses autres positions BTC dans notre relevé et ce qu'il détient maintenant.",
+  "it": "Un clic su un cerchio di Posizioni PnL apre la scheda del trader: chi detiene la posizione, il profitto totale e il capitale del conto su Hyperliquid, le sue altre posizioni BTC nella nostra registrazione e ciò che detiene ora.",
+  "ja": "PnL ポジションの円をクリックするとトレーダーカードが開きます。ポジションを持つのは誰か、Hyperliquid での口座の累計利益と資産、私たちの記録にあるほかの BTC ポジション、そしていま持っているものがわかります。",
+  "ko": "PnL 포지션의 원을 클릭하면 트레이더 카드가 열립니다. 포지션을 누가 들고 있는지, Hyperliquid에서의 계정 누적 수익과 자산, 우리 기록에 있는 다른 BTC 포지션, 그리고 지금 들고 있는 것을 볼 수 있습니다.",
+  "pt": "Um clique num círculo de Posições PnL abre a ficha do trader: quem detém a posição, o lucro desde sempre e o patrimônio da conta na Hyperliquid, as suas outras posições BTC no nosso registro e o que detém agora.",
+  "ru": "Нажатие на кружок Позиций PnL открывает карточку трейдера: кто держит позицию, прибыль за всё время и капитал счёта на Hyperliquid, другие его позиции BTC в нашей записи и то, что он держит сейчас.",
+  "tr": "PnL pozisyonlarından bir daireye tıklamak trader kartını açar: pozisyonu kimin tuttuğu, hesabın Hyperliquid'deki tüm zamanlar kârı ve özsermayesi, kaydımızdaki diğer BTC pozisyonları ve şu an tuttukları.",
+  "uk": "Натискання на кружок Позицій PnL відкриває картку трейдера: хто тримає позицію, прибуток за весь час і капітал рахунку на Hyperliquid, інші його позиції BTC у нашому записі й те, що він тримає зараз.",
+  "zh": "点击 PnL 仓位的一个圆圈即可打开交易者卡片：谁持有该仓位、账户在 Hyperliquid 上的历史总利润和权益、我们记录中它的其他 BTC 仓位，以及它现在持有的仓位。"
+ }
+}

@@ -12,6 +12,9 @@ export {
   type Held, type HistoryColumn, type HistoryLatest, type HistoryRows, type TradeImport,
 };
 
+/** Only the flow minutes of `rows`, with every other recording left empty (for extending a phone's Flow view without holding books or trades). */
+export const flowRowsOnly = (rows: HistoryRows): HistoryRows => ({ ...noRows(), flow: rows.flow, hour: rows.hour });
+
 /**
  * The recorded history (hlm-history): minute columns of the default books, and their taker flow, liquidations, open interest, large trades,
  * footprint minutes, absorption candidates and the stretches their trades were recorded over, recorded on a server by the same rules as this
@@ -85,6 +88,12 @@ export interface ImportOptions {
   fetcher?: Fetch;
   /** The service's `latest.json` asked for already (`readLatest`, while the page's recordings were read back): it is not asked again. */
   latest?: Promise<LatestAnswer>;
+  /**
+   * Take only the flow minutes of each hour: reads one file at a time at low fetch priority, skips decoding footprint and large trades
+   * (`decodeHour` with `tradesFrom = Infinity`), drops book columns and all other rows at once without calling `add`, and never marks hours
+   * sealed (`ImportTotals.read` stays empty so a later full read still takes them). Absent: full import, unchanged.
+   */
+  only?: 'flow';
 }
 
 /** The next task: what runs on this thread between (the engine's passes) gets its turn. */
@@ -134,9 +143,9 @@ export interface ImportDone extends ImportTotals, Partial<ImportFound> {
  * that is left is to ask again for what failed, with what it did by then; what is left is read on behind the page (`ImportDone.rest`). Never
  * rejects.
  */
-export function importHistory({ url, held, add, addRows, since, now, budgetMs = 5_000, latestMs = 2_000, work = Infinity, fetcher = (u, init) => fetch(u, init), latest: asked, landed, foundLate, retryMs = RETRY_MS }: ImportOptions): Promise<ImportDone> {
+export function importHistory({ url, held, add, addRows, since, now, budgetMs = 5_000, latestMs = 2_000, work = Infinity, fetcher = (u, init) => fetch(u, init), latest: asked, landed, foundLate, retryMs = RETRY_MS, only }: ImportOptions): Promise<ImportDone> {
   const done = { hours: 0, columns: 0, rows: 0, read: [] as number[], over: 0 };
-  const bounded = Number.isFinite(work), before = Math.floor(now / COLUMN_MS) * COLUMN_MS;
+  const flowOnly = only === 'flow', bounded = Number.isFinite(work), before = Math.floor(now / COLUMN_MS) * COLUMN_MS;
   let spent = 0, light = false;
   /** Hours not asked for yet, those to be asked for again (and when), those being read or added now, and those given up. */
   let queue: number[] = [], reading = 0, lost = 0;
@@ -186,7 +195,7 @@ export function importHistory({ url, held, add, addRows, since, now, budgetMs = 
       signal.addEventListener('abort', stop);
       try {
         return joinParts(await Promise.all(parts.map(async n => {
-          const r = await fetcher(address(n), { signal: own.signal });
+          const r = await fetcher(address(n), { signal: own.signal, ...(flowOnly ? { priority: 'low' as const } : {}) });
           if (!r.ok) throw new Error(`HTTP ${r.status}`);
           return r.arrayBuffer();
         })), hour);
@@ -198,7 +207,7 @@ export function importHistory({ url, held, add, addRows, since, now, budgetMs = 
       try {
         const open = await openFromParts(hour, own.signal);
         if (open) return { buffer: open, cache: '', status: 200 };
-        const r = await fetcher(address(hour), { signal: own.signal, ...(late ? { priority: 'low' as const } : {}) });
+        const r = await fetcher(address(hour), { signal: own.signal, ...(late || flowOnly ? { priority: 'low' as const } : {}) });
         return { buffer: r.ok ? await r.arrayBuffer() : null, cache: r.headers?.get('cache-control') ?? '', status: r.status };
       } finally { clearTimeout(limit); }
     };
@@ -231,12 +240,13 @@ export function importHistory({ url, held, add, addRows, since, now, budgetMs = 
           read.buffer = null;
           // Weighed before it is read, over what is kept of it: the hour whose trades would pass the device's share keeps its newest minutes
           // that fit, and every older one is taken light (trades with a hole in the middle would be half a history; the newest minutes are
-          // the ones kept whole).
-          const cut = !bounded ? { from: -Infinity, work: 0 } : light || !buffer ? { from: Infinity, work: 0 } : tradesCut(buffer, Math.max(since, hour), before, work - spent);
+          // the ones kept whole). A flow-only pass skips heavy records unread and drops columns and other rows at once.
+          const cut = flowOnly ? { from: Infinity, work: 0 } : !bounded ? { from: -Infinity, work: 0 } : light || !buffer ? { from: Infinity, work: 0 } : tradesCut(buffer, Math.max(since, hour), before, work - spent);
           file = buffer ? decodeHour(buffer, cut.from) : null;
           buffer = null;
           if (file?.hour !== hour) file = null;
-          if (file) { spent += cut.work; if (cut.from > -Infinity) { done.over++; light = true; } }
+          if (file && flowOnly) file = { hour: file.hour, columns: [], rows: flowRowsOnly(file.rows) };
+          if (file && !flowOnly) { spent += cut.work; if (cut.from > -Infinity) { done.over++; light = true; } }
         } catch { file = null; }
         if (!file) {
           const pause = (status === 404 || status === 200) && tries > 0 ? undefined : retryMs[tries];
@@ -248,24 +258,26 @@ export function importHistory({ url, held, add, addRows, since, now, budgetMs = 
         try {
           // Decoding, taking the columns and taking the rest are each a task of their own: the page's engine runs its live feeds on this
           // thread meanwhile, and an hour in one go held the book still for a few hundred milliseconds.
-          await nextTask();
-          const take = planImport(held, file.columns, since, before, steps);
-          // What is added counts as held, so a later hour (or a minute sent twice) is judged against it.
-          for (const c of take) { held.samples.set(`${c.inst}|${c.column.t}`, c.column.n); if (!held.steps.has(c.inst)) held.steps.set(c.inst, c.step); }
-          done.columns += add(take);
+          if (!flowOnly) {
+            await nextTask();
+            const take = planImport(held, file.columns, since, before, steps);
+            // What is added counts as held, so a later hour (or a minute sent twice) is judged against it.
+            for (const c of take) { held.samples.set(`${c.inst}|${c.column.t}`, c.column.n); if (!held.steps.has(c.inst)) held.steps.set(c.inst, c.step); }
+            done.columns += add(take);
+          }
           if (addRows) { await nextTask(); done.rows += await addRows(within(file.rows, since, before)); }
           done.hours++;
           // A sealed hour (the service answers it `immutable`; an hour still open, or a copy of it a cache kept, is not) will not change:
-          // it is not read again (`Held.imported`).
-          const sealed = hour + HOUR_MS <= before && hour !== latest.open && /\bimmutable\b/.test(cache);
+          // it is not read again (`Held.imported`). A flow-only pass leaves every hour unsealed so a later full read still takes it whole.
+          const sealed = !flowOnly && hour + HOUR_MS <= before && hour !== latest.open && /\bimmutable\b/.test(cache);
           if (sealed) { done.read.push(hour); held.imported.add(hour); }
-          if (late) landed?.(hour, sealed);
+          if (late || flowOnly) landed?.(hour, sealed);
         } catch (error) { lost++; console.warn('recorded history: an hour could not be added:', error); }
         reading--;
       }
     };
-    // A bounded import reads one file at a time: what it holds is what it has weighed, and a phone holds one file being read, not eight.
-    await Promise.all(Array.from({ length: bounded ? 1 : parallelFiles() }, worker));
+    // A bounded or flow-only import reads one file at a time: what it holds is what it has weighed, and a phone holds one file being read, not eight.
+    await Promise.all(Array.from({ length: bounded || flowOnly ? 1 : parallelFiles() }, worker));
   };
   const rest = run().catch((error: unknown) => { problem = error instanceof Error ? error.message : String(error); })
     .then(() => { finished = true; handOver(); return { ...totals(), ...(problem !== undefined ? { error: problem } : {}) }; });

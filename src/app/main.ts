@@ -106,6 +106,10 @@ import { entOf, plus, plusEnt } from './plus/pass.ts';
 import { setPlusDoors, setPlusHeal } from './plus/panel.ts';
 import { PLUS_ENT, PLUS_LEVELS_FROM, plusTiers } from './plus/config.ts';
 import { Positions } from './positions/positions.ts';
+import { TraderCard } from './positions/trader/card.ts';
+import { TraderSource } from './positions/trader/source.ts';
+import { FavouriteStore } from './positions/trader/favourites.ts';
+import { FavouriteSource, favouritesActive } from './positions/trader/favourite-source.ts';
 import { PositionsPrefs } from './positions/settings.ts';
 import { PositionsSource, positionsUrls } from './positions/source.ts';
 import { LivesReads, LivesSource, livesPreview, livesUrls } from './positions/lives-source.ts';
@@ -302,7 +306,30 @@ async function main(): Promise<void> {
   const groupFlows = positions ? new GroupFlows(linkedWebFetch, now => { const pass = plus().pass(now); return pass !== null && levelOf(pass) >= PLUS_ENT ? pass : null; }, liqLevelsUrl) : null;
   // Shared live-flows reader for Market orders by group in the positions pane (Plus, BTC only, asked only when that view is shown).
   const liveFlows = positions ? new LiveFlows(linkedWebFetch, now => { const pass = plus().pass(now); return pass !== null && levelOf(pass) >= PLUS_ENT ? pass : null; }, liqLevelsUrl, pass => { plus().refused(pass); }) : null;
-  const positionsToggle = positions ? createPositionsToggle(positions, () => positionsStatus(positions)) : null;
+  // Favourite traders (positions/trader/favourites.ts): shared source with the card, 60 s refresh timer only while active.
+  const traderSource = positions?.lives ? new TraderSource(positions.lives.reads, positions.lives) : null;
+  const favouriteStore = traderSource ? new FavouriteStore() : null;
+  const favouriteSource = traderSource && favouriteStore ? new FavouriteSource({
+    store: favouriteStore,
+    ask: address => traderSource.ask(address),
+    pass: () => plusPass(Date.now()),
+  }) : null;
+  let favTimer: ReturnType<typeof setInterval> | null = null;
+  let traderCard: TraderCard | null = null;
+  const syncFavourites = (): void => {
+    if (!positions || !favouriteSource) return;
+    const active = favouritesActive(positions.drawn, currentCoin().coin, plusPass(Date.now()));
+    favouriteSource.sync(active);
+    if (active && favTimer === null) favTimer = setInterval(syncFavourites, 60_000);
+    else if (!active && favTimer !== null) { clearInterval(favTimer); favTimer = null; }
+  };
+  if (positions && favouriteSource) {
+    favouriteSource.onChange(() => { positions.setFavouriteRings(favouriteSource.rings); heat.invalidate(); });
+  }
+  const positionsToggle = positions ? createPositionsToggle(positions, () => positionsStatus(positions), favouriteStore && favouriteSource ? {
+    store: favouriteStore, source: favouriteSource, sync: syncFavourites,
+    open: address => { if (currentCoin().coin === 'BTC' && plusPass(Date.now()) !== null) traderCard?.showWallet(address); },
+  } : undefined) : null;
   if (positions && positionsToggle) {
     toolbar.placePositions(positionsToggle.root);
     toolbar.positionsOffered = () => positions.offered;
@@ -317,6 +344,25 @@ async function main(): Promise<void> {
     heat.positionsDrawn = () => positions.drawn;
     heat.bubbleKnown = print => positions.knows(print);
     heat.positionsDot = (x, y, pw, ph, touch) => positions.dotAt(x, y, heat.view, pw, ph, touch);
+    // A click on a followed position's circle: its trader's card (positions/trader/card.ts), with Plus.
+    if (positions.lives && traderSource && favouriteStore) {
+      const lives = positions.lives, onlyKey = 'lmf.traderOnly';
+      const card = new TraderCard({
+        source: traderSource, favourites: favouriteStore, anchor: () => heat.overlay, palette: () => positions.palette,
+        // BTC's alone: the card is BTC's, and it closes when the chart leaves BTC (below).
+        minutes: (from, to, loaded) => { if (currentCoin().coin !== 'BTC') return false; const target = priceTarget(currentCoin(), store.state.marketId, 'perp'); return target ? hub.spanRead({ ...target, own: target.id === store.state.marketId }, 60_000, from, to, loaded) : false; },
+        rings: r => { positions.setTraderRings(r); heat.invalidate(); },
+        show: life => { heat.goTo(life.t); },
+        only: { get: () => { try { return localStorage.getItem(onlyKey) === '1'; } catch { return false; } }, set: on => { try { localStorage.setItem(onlyKey, on ? '1' : '0'); } catch { /* not kept */ } } },
+      }, key => lives.life(key.day, key.id));
+      traderCard = card;
+      positions.onTrader = c => { if (currentCoin().coin !== 'BTC' || plusPass(Date.now()) === null) return false; card.show(c); return true; };
+      store.subscribe((_, changed) => {
+        if (changed.has('marketId') && card.open && currentCoin().coin !== 'BTC') card.close();
+        if (changed.has('marketId') || changed.has('replay')) syncFavourites();
+      });
+      heat.positionsClick = (x, y, pw, ph, touch, at) => positions.click(x, y, heat.view, pw, ph, touch, at);
+    }
     heat.positionsHover = (x, y, pw, ph, touch) => positions.hover(x, y, heat.view, pw, ph, touch);
     heat.bubbleTold = (print, x, y, r, pw, ph) => positions.bubble(print, x, y, r, heat.view, pw, ph);
     heat.bubbleRings = () => positions.rings();
@@ -336,7 +382,7 @@ async function main(): Promise<void> {
   // trades, as Market orders, the groups' on Hyperliquid, lights their positions' circles. A bar clicked in one lets go of the other's.
   // So does a row of the flow column while the pointer is on it (cvd/row-pick.ts): the newest pointed at, over a bar held by a click, which comes back after.
   let column: CvdPane | null = null;
-  heat.flowPick = () => column?.pick ?? sizes.pick;
+  heat.flowPick = () => column?.pick ?? sizes.pick; heat.rowSums = (pick, count) => column?.rowSums(pick, count) ?? null;
   heat.paneBar = () => { if (column?.pick) return column.bar ?? positions?.bar ?? null; const bar = sizes.pick, other = positions?.bar ?? null; return bar && (bar.kind !== 'empty' || !other) ? bar : other; };
   heat.onFlowLit = (pick, lit) => { const row = pick?.row ? pick : null; sizes.said(row ? null : pick, lit); if (row) column?.said(row, lit); };
   heat.onRowLit = on => { if (column) column.rowLit = on; positions?.hush(on); };
@@ -369,7 +415,9 @@ async function main(): Promise<void> {
   heat.scriptLayer = (ctx, pw, ph) => script.paintOnMap(ctx, pw, ph); heat.candleColor = t => script.candleColorAt(t); script.onMapChanged = () => heat.invalidate();
   heat.scriptHover = (t, y, touch) => script.mapHoverLines(t, y, touch); heat.scriptMarkAt = (x, y, touch) => script.mapMarkAt(x, y, touch);
   // The map's legend lists the scripts drawn on it, each with its buttons (open, switch off) in a layer over the map.
-  heat.scriptLegend = (t, valued) => script.mapLegend(t, valued); heat.onScriptLegend = places => script.placeLegendTools(places); heat.root.append(script.legendTools);
+  heat.scriptLegend = (t, valued) => script.mapLegend(t, valued); heat.onScriptLegend = (places, sheet) => script.placeLegendTools(places, sheet); heat.root.append(script.legendTools);
+  heat.scriptsFolded = () => script.legendFolded; heat.onScriptFold = at => script.placeLegendFold(at); script.onLegendFold = () => heat.invalidate();
+  heat.onTable = { spot: (id, spot) => script.setTableSpot(id, spot), fold: id => script.foldTable(id), open: (id, anchor) => script.openTable(id, anchor) };
   // The Scripts lamp and key in the top bar: the key opens the panel (from the pane's own button too), the lamp says what the scripts do.
   toolbar.onOpenScripts = anchor => script.openPanel(anchor); script.onStatus = (note, name) => toolbar.setScriptsStatus(note, name);
   script.panelAnchor = () => toolbar.scriptsAnchor;
@@ -464,7 +512,7 @@ async function main(): Promise<void> {
       positions.prefs.set({ pane: false });
       toast(t('The pane is closed, the positions stay on the chart. The settings beside the PnL positions button bring it back.'), { action: { label: t('Undo'), run: () => { positions.prefs.set({ pane: true }); } } });
     };
-    positions.source.listen(() => { heat.invalidate(); pane.invalidate(); positionsToggle?.offer(); });
+    positions.source.listen(() => { heat.invalidate(); pane.invalidate(); positionsToggle?.offer(); syncFavourites(); });
     groupFlows?.subscribe(() => { pane.invalidate(); pane.syncGroups(); });
     liveFlows?.subscribe(() => { pane.invalidate(); });
     positions.listen(() => { heat.invalidate(); });
@@ -765,6 +813,7 @@ async function main(): Promise<void> {
   heat.onDrawFrame = f => drawBar.place(f);
   toolbar.setDrawButton(drawBar.button);
   toolbar.onPreviewChartType = id => { heat.previewChartType = id; heat.invalidate(); };
+  heat.onDrawn = drawn => toolbar.setDrawn(drawn);
   toolbar.onPreviewHeatScale = scale => heat.previewScale(scale);
   toolbar.onWarmHeatScales = hold => heat.warmScales(hold);
   toolbar.onHeatPanelClose = () => heat.heatPanelClosed();

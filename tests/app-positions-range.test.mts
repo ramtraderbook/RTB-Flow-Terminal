@@ -185,7 +185,9 @@ test('whoClosedWords formats drops and rises, bold from 2x, omits usual when unk
     ...over,
   });
   const drop = whoClosedWords(mk(), false);
-  assert.equal(drop.heading, 'Who closed in this drop');
+  assert.equal(drop.heading, 'Who closed during this drop');
+  assert.equal(drop.tag, '');
+  assert.equal(whoClosedWords(mk(), false, true).tag, 'All prices', 'a box says its closes are every price\'s');
   assert.equal(drop.total, '$78M of longs closed, by choice or by force');
   assert.equal(drop.tone, 'sell');
   assert.ok(drop.span.length > 0, 'always states the covered span even when matching the selection');
@@ -196,7 +198,7 @@ test('whoClosedWords formats drops and rises, bold from 2x, omits usual when unk
   ]);
 
   const rise = whoClosedWords(mk({ side: 'short', move: 0.012, from: D0 - 15 * 60_000 }), false);
-  assert.equal(rise.heading, 'Who closed in this rise');
+  assert.equal(rise.heading, 'Who closed during this rise');
   assert.equal(rise.total, '$78M of shorts closed, by choice or by force');
   assert.equal(rise.tone, 'buy');
   assert.ok(rise.span.length > 0);
@@ -308,7 +310,7 @@ test('the largest are lit where their circles stand once the day\'s lives come i
     const small = Array.from({ length: 11 }, (_, k): [number, number, number, 1 | -1, number] => [8 + k, 91_000, 100_000, k % 2 ? 1 : -1, 1]);
     const set = day(0, [[7, 91_500, 5_000_000, 1, 1], ...small]), counted = { ...set, place: Float32Array.from(set.price, (price, i) => i ? price : 90_000) };
     for (const prices of [{ p0: null, p1: null }, { p0: 89_500, p1: 92_000 }]) {
-      const source = { version: 1, index: null, today: null, load: () => 'ready', days: () => [{ totals: { day: set.day }, dots: set }], listen: () => () => {}, want: () => {} };
+      const source = { version: 1, index: null, today: null, load: () => 'ready', days: () => [{ totals: { day: set.day, blocks: [] }, dots: set }], listen: () => () => {}, want: () => {} };
       const lives = { version: 1, held: null, of: (): unknown => null, want: () => {}, listen: () => () => {} };
       const positions = new Positions({ tiers: () => true, service: () => true, phone: () => false, ent: () => 10, coin: () => 'BTC', replay: () => false },
         new PositionsPrefs({ getItem: () => JSON.stringify({ v: 1, on: true, group: 'profitable', table: true, groupsSplit: 'pnl' }), setItem: () => {} }), source as unknown as PositionsSource, lives as unknown as LivesSource);

@@ -3,8 +3,8 @@ import test from 'node:test';
 import { rowNote } from '../src/app/cvd/row-note.ts';
 import { rowPick, stretchOf, type ColumnWindow, type RowSource } from '../src/app/cvd/row-pick.ts';
 import { PART_REACH, RowReads, ROW_MAX, type RowAsk, type RowOrders } from '../src/app/cvd/row-reads.ts';
-import { FlowLink, type LinkScene } from '../src/app/panes/flow-link.ts';
-import { placeRow, plotKey, ROW_CIRCLES, RowPicture, RowPlaces, type RowMark, type RowPlot } from '../src/app/panes/row-marks.ts';
+import { FlowLink, type LinkedMark, type LinkScene } from '../src/app/panes/flow-link.ts';
+import { placeRow, plotKey, rowGrow, RowPicture, RowPlaces, rowRadius, SUM_R, type RowPlot } from '../src/app/panes/row-marks.ts';
 import { printKey, printsOfAll, printsOfOnly, wholeOnlyFrom, type Print, type PrintsOf } from '../src/app/prints.ts';
 import type { FlowLit, FlowPick } from '../src/app/size-history/chart-link.ts';
 import { largestPrints, PRINTS_PER_ANSWER, type PrintsOnly } from '../src/shared/prints.ts';
@@ -39,7 +39,7 @@ function reads(all: Print[], old = false) {
   });
   const settle = async (ok = true): Promise<void> => { const now = out; out = []; for (const o of now) o.answer(ok); await new Promise(r => setTimeout(r, 0)); };
   /** The pointer rests on the row until nothing more is asked for. */
-  const rest = async (ask: RowAsk) => { let got = rows.want(ask); at.now += 150; for (let i = 0; i < 12; i++) { got = rows.want(ask); if (got.state !== 'reading') break; await settle(); } return got; };
+  const rest = async (ask: RowAsk) => { let got = rows.want(ask); at.now += 150; for (let i = 0; i < 30; i++) { got = rows.want(ask); if (got.state !== 'reading') break; await settle(); } return got; };
   return { rows, at, settle, rest };
 }
 const ask = (min: number, max: number, over: Partial<RowAsk> = {}): RowAsk => ({ key: `${min}|${max}|${(over.ids ?? [A, B, C]).join()}`, from: 40 * H, to: 90 * H, min, max, ids: [A, B, C], ...over });
@@ -64,12 +64,19 @@ test('a source that knows the row\'s question gives every order of it, in one qu
   assert.ok(got.orders.every((p, i) => !i || got.orders[i - 1]!.usd >= p.usd), 'the largest first');
 });
 
-test('a row of more than one answer can hold is its largest, and says from which size up they are all of them', async () => {
+test('a row of more than one answer can hold is asked for in parts until all of it is there, and shows what came meanwhile', async () => {
   const all = recording(60_000), m = reads(all), row = ask(25_000, 100_000), got = await m.rest(row);
-  assert.equal(got.orders.length, ROW_MAX); assert.deepEqual([got.state, got.more], ['ready', true]); assert.ok(got.floor > 25_000);
-  assert.deepEqual(keys(got.orders), keys(own(all, row, got.floor)), 'every one of its own from there up');
-  assert.equal(m.at.asked.length, 1, 'asked for in parts it would be no more than are drawn');
-  const alike = reads(Array.from({ length: ROW_MAX + 50 }, (_, i) => print(50 * H + i, i < ROW_MAX - 10 ? 30_000 : 25_000))), cut = await alike.rest(row); assert.deepEqual([cut.orders.length, cut.more, cut.orders.at(-1)!.usd], [ROW_MAX - 10, true, 30_000], 'cut among orders of its very smallest size: which of those are missing is not known, so none of them');
+  assert.deepEqual([got.state, got.more, got.floor], ['ready', false, 25_000]); assert.deepEqual(keys(got.orders), keys(own(all, row))); assert.ok(got.orders.length > 2 * PRINTS_PER_ANSWER);
+  assert.ok(m.at.asked.length >= 4 && m.at.asked.length <= 25 && m.at.most === 1, `${m.at.asked.length} questions`);
+  // While its parts come it has never fewer than before.
+  const some = reads(all); some.rows.want(row); some.at.now += 150; let seen = 0;
+  for (let i = 0; i < 25; i++) { const now = some.rows.want(row); assert.ok(now.orders.length >= seen, 'never fewer while more is read'); seen = now.orders.length; if (now.state === 'ready') break; await some.settle(); }
+  assert.equal(seen, got.orders.length);
+  // Far more than that: its largest, and from which size up they are all of them.
+  const huge = Array.from({ length: 150_000 }, (_, i) => print(40 * H + i * 1_000, 25_000 + (i * 7_919) % 70_000)), lots = reads(huge), part = await lots.rest(row); assert.ok(lots.at.asked.length <= 25 && part.orders.length <= ROW_MAX);
+  assert.deepEqual([part.state, part.more], ['ready', true]); assert.deepEqual(keys(part.orders), keys(own(huge, row, part.floor)));
+  // A row of every size takes its largest, whatever is missing below them.
+  const open = reads(all); await open.rest(ask(25_000, Infinity)); assert.equal(open.at.asked.length, 1);
 });
 
 test('an older server\'s answer up to the newest holds nothing from after it was given: the stream\'s orders do', async () => {
@@ -88,13 +95,13 @@ test('an older server\'s answer up to the newest holds nothing from after it was
   assert.deepEqual(keys(three.rows.want(narrow).orders), keys(own(all, { ...narrow, to: three.at.clock }, last.floor)));
 });
 
-test('a server from before the question: what it gives of a row is all of it from a size up, in four questions at most, one at a time, the newest part first', async () => {
+test('a server from before the question: what it gives of a row is all of it from a size up, in a few questions, one at a time, the newest part first', async () => {
   const all = recording(60_000);
   for (const [min, max, ids] of [[5e6, Infinity, [A, B, C]], [1e6, 5e6, [A, B, C]], [5e5, 1e6, [A, B, C]], [1e5, 5e5, [A, B, C]], [25_000, 1e5, [A, B, C]], [25_000, Infinity, [A]], [25_000, Infinity, [C]]] as const) {
     const m = reads(all, true), row = ask(min, max, { ids }), got = await m.rest(row);
     assert.equal(got.state, 'ready'); assert.deepEqual(keys(got.orders), keys(own(all, row, got.floor)), `${min}-${max}`);
-    assert.equal(got.more, got.floor > min); assert.ok(m.at.asked.length <= 4 && m.at.most === 1, `${m.at.asked.length} questions`);
-    const parts = m.at.asked.slice(1); assert.ok(parts.every((p, i) => !i || p.to === parts[i - 1]!.from)); if (parts.length) assert.deepEqual([parts[0]!.to, parts.at(-1)!.from], [row.to, row.from]);
+    assert.equal(got.more, got.floor > min); assert.ok(m.at.asked.length <= (max === Infinity ? 4 : 25) && m.at.most === 1, `${m.at.asked.length} questions`);
+    const parts = m.at.asked.slice(1); assert.ok(parts.every((p, i) => !i || p.to <= parts[i - 1]!.to)); if (parts.length) assert.deepEqual([parts[0]!.to, Math.min(...parts.map(p => p.from))], [row.to, row.from]);
   }
   // In parts it has more of its own than the one answer brought.
   const once = printsOfAll(largestPrints(all.filter(p => p.t >= 40 * H && p.t < 90 * H), PRINTS_PER_ANSWER), 5e5 / 2, { max: 5e5, ids: [A, B, C] }), m = reads(all, true);
@@ -202,18 +209,18 @@ test('what the page\'s own book holds whole is not asked for; what it holds in p
   const part = reads(all); part.at.live = { items: all.filter(p => p.usd >= 2e6), version: 1 }; part.at.book = 2e6;
   const now = part.rows.want(row); assert.deepEqual([now.state, now.floor], ['reading', 2e6]); assert.deepEqual(keys(now.orders), keys(own(all, row, 2e6)));
   assert.deepEqual(keys((await part.rest(row)).orders), keys(own(all, row)));
-  const many = recording(60_000), full = reads(many), small = ask(25_000, 100_000); full.at.live = { items: many, version: 1 }; full.at.book = 25_001;
-  const first = full.rows.want(small); assert.equal(first.orders.length, ROW_MAX); assert.deepEqual(keys(first.orders), keys(own(many, small, first.floor)), 'all from the size it says up');
+  const many = recording(130_000), full = reads(many), small = ask(25_000, 100_000); full.at.live = { items: many, version: 1 }; full.at.book = 25_001;
+  const first = full.rows.want(small); assert.equal(first.orders.length, ROW_MAX); assert.deepEqual(keys(first.orders.filter(p => p.usd > first.floor)), keys(own(many, small, first.floor + 1)), 'all above the size it says');
 });
 
 test('a shorter stretch of a row cut at its largest is read again: it holds smaller orders', async () => {
-  const all = recording(60_000), m = reads(all), row = ask(25_000, 100_000); await m.rest(row);
-  const near = { ...row, from: row.from + 2 * H }; assert.equal(m.rows.want(near).state, 'ready'); assert.equal(m.at.asked.length, 1, 'nearly as long: the same reading');
+  const all = recording(200_000), m = reads(all), row = ask(25_000, 100_000); assert.equal((await m.rest(row)).more, true); const n = m.at.asked.length;
+  const near = { ...row, from: row.from + 2 * H }; assert.equal(m.rows.want(near).state, 'ready'); assert.equal(m.at.asked.length, n, 'nearly as long: the same reading');
   // Files of the older hours keep each hour's largest alone: fewer hours can have them from a smaller size up.
   const asked: number[] = [], files = new RowReads({ ask: async from => { asked.push(from); return { prints: [], floor: from < 60 * H ? 5e5 : 1e5, final: true }; }, live: () => ({ items: [], version: 0 }), from: () => Infinity, revision: () => '', now: () => asked.length * 200 + 200 * ticks++, clock: () => NOW, told: () => undefined });
   let ticks = 0; const until = async (a: RowAsk) => { for (let i = 0; i < 5; i++) { files.want(a); await new Promise(r => setTimeout(r, 0)); } return files.want(a); };
   const whole = ask(1e5, 1e6); assert.deepEqual([(await until(whole)).floor, (await until({ ...whole, from: 70 * H })).floor, asked], [5e5, 1e5, [40 * H, 70 * H]]);
-  const half = { ...row, from: 65 * H }, got = await m.rest(half); assert.equal(m.at.asked.length, 2); assert.deepEqual(keys(got.orders), keys(own(all, half, got.floor)));
+  const half = { ...row, from: 65 * H }, got = await m.rest(half); assert.ok(m.at.asked.length > n); assert.deepEqual(keys(got.orders), keys(own(all, half, got.floor)));
 });
 
 // ---- the pick ------------------------------------------------------------------------------------------------------------------------------------
@@ -247,36 +254,51 @@ test('the pick stays the same one while its window only moves on with the clock'
 
 // ---- the marks -----------------------------------------------------------------------------------------------------------------------------------
 
-const plot = (over: Partial<RowPlot> = {}): RowPlot => ({ key: 'k', w: 1_000, h: 500, x: t => t / H * 10, y: p => 500 - (p - 50_000) / 2, from: 0, until: Infinity, end: 100 * H, r: usd => Math.sqrt(usd) / 100, circleUsd: 5e6, ...over });
+const plot = (over: Partial<RowPlot> = {}): RowPlot => ({ key: 'k', w: 1_000, h: 500, x: t => t / H * 10, y: p => 500 - (p - 50_000) / 2, from: 0, until: Infinity, r: rowRadius, grow: 1, ...over });
 const orders = (n: number, usd = (i: number): number => 1e6 - i): Print[] => Array.from({ length: n }, (_, i) => print((i * 37_501) % (99 * H), usd(i), A, i % 2 ? 'sell' : 'buy'));
-const area = (marks: readonly RowMark[]): number => marks.reduce((a, m) => a + (m.dot ? 0 : Math.PI * m.r * m.r), 0);
 
-test('the largest orders of a row are circles and the others dots, every one of $5M and more a circle', () => {
-  const { marks, of } = placeRow(orders(1_000), plot());
-  assert.deepEqual([marks.length, of, marks.filter(m => !m.dot).length], [1_000, 1_000, ROW_CIRCLES]); assert.ok(marks.slice(0, ROW_CIRCLES).every(m => !m.dot) && marks.slice(ROW_CIRCLES).every(m => m.dot));
-  assert.equal(placeRow(orders(700, i => 9e6 - i), plot()).marks.filter(m => !m.dot).length, 700);
+test('an order\'s dot is as large as its dollars say in every row, and a sum\'s is smaller than any order\'s', () => {
+  const at = [25_000, 100_000, 500_000, 1e6, 5e6, 5e7].map(rowRadius);
+  assert.ok(at.every((r, i) => !i || r > at[i - 1]! * 1.2), 'one scale, and the rows can be told apart'); assert.ok(SUM_R < at[0]!); assert.ok(at[5]! < 20);
+  assert.deepEqual(placeRow([print(20 * H, 5e6), print(60 * H, 25_000)], plot({ grow: 1.8 })).marks.map(m => m.r), [at[4]! * 1.8, at[0]! * 1.8], 'zoomed in they all grow alike');
+  assert.deepEqual([rowGrow(300_000), rowGrow(180_000), rowGrow(1_000)], [1, 1, 1.8]);
+  // The row alone decides nothing: the same order among three or among thousands.
+  const one = print(50 * H, 1e6); assert.equal(placeRow([one], plot()).marks[0]!.r, placeRow([one, ...orders(5_000, () => 9e5)], plot()).marks[0]!.r);
 });
 
-test('circles that would cover the map shrink alike, so twice the order is still twice the area; a few stay as they are', () => {
-  const few = placeRow(orders(4, i => 1e6 * (4 - i)), plot()); assert.ok(few.marks.every(m => m.r === Math.sqrt(m.print!.usd) / 100 && !m.bare));
-  const many = placeRow(orders(300, i => i < 150 ? 8e6 : 4e6), plot()), [large, small] = [many.marks[0]!, many.marks[299]!];
-  assert.ok(Math.abs(area(many.marks) - 0.06 * 500_000) < 1); assert.ok(Math.abs((large.r / small.r) ** 2 - 2) < 1e-9); assert.ok(large.r < Math.sqrt(8e6) / 100);
-  assert.ok(many.marks.every(m => m.bare === (m.r < 9 ? true : undefined)), 'no exchange\'s mark where it would hide the side');
-  const dotted = placeRow(orders(600, () => 4e6), plot()); assert.ok(area(dotted.marks) <= 0.025 * 500_000 + 1, 'less where there are dots to see between them');
-  assert.ok(placeRow(orders(3_000, () => 6e6), plot()).marks.every(m => m.r >= 3), 'never smaller than can be seen');
-  // The same orders in the map's last fifth crowd five times as much; a handful in its last minutes do not.
-  const late = (n: number, hours: number, usd: number) => placeRow(Array.from({ length: n }, (_, i) => print(100 * H - 1 - (i * 37_501) % (hours * H), usd)), plot({ from: (100 - hours) * H }));
-  assert.ok(Math.abs(area(late(60, 20, 6e6).marks) - 0.06 * 200 * 500) < 1); assert.ok(late(4, 1, 6e6).marks.every(m => m.r > 9 && !m.bare));
-  assert.equal(area(placeRow(orders(60, () => 6e6), plot({ from: -50 * H, end: 300 * H })).marks).toFixed(3), area(placeRow(orders(60, () => 6e6), plot()).marks).toFixed(3), 'what is beside the map is no room');
+/** A price that wanders over the map, and orders on it of every size, the smaller the more, as a recording of days has them. */
+function market(n: number): Print[] {
+  let seed = 11, price = 50_500; const rnd = (): number => (seed = (seed * 16_807) % 2_147_483_647) / 2_147_483_647, path = Array.from({ length: 5_000 }, () => price = Math.max(50_050, Math.min(50_950, price + (rnd() - 0.5) * 40)));
+  return Array.from({ length: n }, () => { const at = rnd(), usd = 25_000 / rnd() ** 0.8; return { id: A, t: Math.floor(at * 100 * H), price: path[Math.floor(at * 5_000)]! + (rnd() - 0.5) * 10, usd, side: rnd() < 0.5 ? 'buy' as const : 'sell' as const }; }).sort((a, b) => b.usd - a.usd);
+}
+test('the smaller the orders of a row, the smaller its dots and the more of them: never the other way round (Karl, 2026-12-17)', () => {
+  const all = market(400_000), edges = [25_000, 100_000, 500_000, 1e6, 5e6, Infinity], rows = edges.slice(1).map((max, i) => all.filter(p => p.usd >= edges[i]! && p.usd < max));
+  assert.ok(rows[0]!.length > 200_000 && rows.every((r, i) => !i || r.length < rows[i - 1]!.length));
+  for (const [grow, share] of [[1, 1], [1.8, 1], [1, 0.05], [1.25, 0.05], [1.8, 0.02]] as const) {
+    const some = rows.map(r => r.filter((_, i) => i % Math.round(1 / share) === 0)), found = some.map(r => placeRow(r, plot({ grow }))), drawn = found.map(f => f.marks.length), radius = found.map(f => f.marks.reduce((a, m) => a + m.r, 0) / f.marks.length);
+    assert.ok(drawn.every((n, i) => !i || n < drawn[i - 1]!), `${grow}, ${share}: ${drawn.join(' > ')}`); assert.ok(radius.every((r, i) => !i || r > radius[i - 1]!));
+    assert.ok(found.every(f => f.within === f.of && f.marks.length > 3), 'and every row has its dots');
+  }
 });
 
-test('a circle is sized against the largest order of the stretch, not of all that was read', () => {
-  const asked = new Set<number>(), list = [print(10 * H, 5e7), print(60 * H, 9e5), print(70 * H, 5e5)]; placeRow(list, plot({ from: 50 * H, r: (_, largest) => { asked.add(largest); return 5; } })); assert.deepEqual([...asked], [9e5]);
+test('dots are drawn where they can be told apart, the largest first, and no two of the small ones touch', () => {
+  const { marks, of, within } = placeRow(orders(4_000, i => 90_000 - i), plot()); assert.deepEqual([of, within], [4_000, 4_000]); assert.ok(marks.length < 4_000);
+  const near = (list: readonly LinkedMark[]): number => { let least = Infinity; list.forEach((m, i) => { for (let j = 0; j < i; j++) least = Math.min(least, Math.hypot(m.x - list[j]!.x, m.y - list[j]!.y) / (m.r + list[j]!.r)); }); return least; }; assert.ok(near(marks) >= 1);
+  const same = [print(50 * H, 3e6), { ...print(50 * H, 2e6), side: 'sell' as const }], [first] = placeRow(same, plot()).marks; assert.deepEqual([placeRow(same, plot()).marks.length, first!.print], [1, same[0]]);
+  // Two that have room in one place, and a third on the first of them.
+  const spot = (x: number, y: number, usd: number): Print => ({ ...print(Math.round(x / 10 * H), usd), price: 50_000 + 2 * (500 - y) });
+  assert.deepEqual(placeRow([spot(600.4, 300.4, 26_000), spot(604.4, 304.4, 25_900), spot(600.6, 300.6, 25_800)], plot()).marks.map(m => m.print!.usd), [26_000, 25_900]);
+  // The largest, which are few, may lie on one another, but none hides another.
+  const large = placeRow(orders(3_000, i => 9e6 - i), plot()).marks; assert.ok(near(large) >= 0.5 && near(large) < 0.8);
+});
+
+test('a sum\'s dots are drawn as they come, all alike: where more traded there are more', () => {
+  const dots = Array.from({ length: 300 }, (_, i) => print(Math.floor(i / 3) * H, 3e7)), { marks, of } = placeRow(dots, plot(), true); assert.deepEqual([marks.length, of], [300, 300]); assert.ok(marks.every(m => m.r === SUM_R));
 });
 
 test('orders beside the stretch are not counted, those above or below the prices shown are counted and not drawn', () => {
-  const list = [print(10 * H, 3e6), print(20 * H, 2e6), print(120 * H, 2e6), { ...print(30 * H, 1e6), price: 60_000 }];
-  assert.deepEqual([placeRow(list, plot()).marks.length, placeRow(list, plot()).of], [2, 3]);
+  const list = [print(10 * H, 3e6), print(20 * H, 2e6), print(120 * H, 2e6), { ...print(30 * H, 1e6), price: 60_000 }], found = placeRow(list, plot());
+  assert.deepEqual([found.marks.length, found.within, found.of], [2, 2, 3]);
   assert.deepEqual([placeRow(list, plot({ from: 15 * H })).of, placeRow(list, plot({ until: 20 * H })).of], [2, 1]);
 });
 
@@ -295,8 +317,10 @@ test('the marks are drawn once into a picture and copied from then on, until the
   Object.assign(globalThis, { document: { createElement: canvas } });
   try {
     const picture = new RowPicture(), on = (canvas() as { getContext(): CanvasRenderingContext2D }).getContext(), colours = { text: '#000', panel: '#fff', bid: '#00f', ask: '#f80' }, at = { w: 100, h: 50, dpr: 2, look: 'a' };
-    const { marks } = placeRow(orders(ROW_CIRCLES + 100), plot()), circles: number[] = [], draw = (m = marks, k = 1, where = at, p = colours): void => { picture.draw(on, m, k, where, p, (_, some) => { circles.push(some.length); }); };
-    draw(); assert.deepEqual([picture.made, circles], [1, [ROW_CIRCLES]]); assert.deepEqual(['arc', 'fill'].map(n => drawn.filter(d => d === n).length), [200, 5], 'each dot and its outline, filled a lot at a time');
+    // A hundred small ones, and three large, of which the largest two have room for an exchange's mark.
+    const many = [2e8, 1e8, 1e6, ...Array.from({ length: 99 }, () => 30_000)].map((usd, i) => ({ ...print((i % 99) * H, usd), price: i < 3 ? 50_900 : 50_300 })).map((o, i) => i < 3 ? { ...o, t: i * 30 * H } : o);
+    const { marks } = placeRow(many, plot()), circles: number[] = [], draw = (m = marks, k = 1, where = at, p = colours): void => { picture.draw(on, m, k, where, p, (_, one) => { circles.push(one.print!.usd); }); };
+    draw(); assert.deepEqual([picture.made, circles, marks.length], [1, [2e8, 1e8], 102]); assert.deepEqual(['arc', 'fill'].map(n => drawn.filter(d => d === n).length), [102 + 3 + 3 + 99, 2 + 1 + 3 + 2], 'a surround for all, a ring and a disc of its own for the large, the small a lot at a time');
     drawn.length = 0; for (let i = 0; i < 50; i++) draw(marks, i / 50); assert.equal(picture.made, 1); assert.deepEqual([...new Set(drawn)].sort(), ['drawImage', 'restore', 'save'], 'a pointer moving along the row costs a copy');
     draw([...marks]); assert.equal(picture.made, 2);
     const same = [...marks]; draw(same); for (const [i, over] of [{ look: 'b' }, { w: 101 }, { h: 51 }, { dpr: 1 }].entries()) { draw(same, 1, { ...at, ...over }); assert.equal(picture.made, 4 + 2 * i, JSON.stringify(over)); draw(same); }
@@ -311,13 +335,13 @@ test('a row lights its own through the one lighter: the others step back once th
   const link = new FlowLink({ read: () => { throw new Error('a row is read elsewhere'); }, coin: () => 'BTC', redraw: () => undefined, again: ms => { again.push(ms ?? 0); }, told: (pick, lit) => { said.push({ pick, lit }); }, still: () => false, now: () => at.now, clock: () => NOW });
   const pick = rowPick(null, source(), { from: 10 * H, end: 20 * H, to: Infinity, whole: true });
   let got: ReturnType<LinkScene['row']> = { orders: [], floor: Infinity, state: 'reading', more: true, wake: 100 };
-  const scene = (p: FlowPick | null): LinkScene => ({ pick: p, drawn: () => [], held: () => [], allows: () => true, rule: () => '', place: () => null, hidden: () => null, floor: () => 0, within: () => 0, row: () => got, placed: (_, list) => ({ marks: list.filter(o => o.usd < 4e6).map(o => ({ x: 5, y: 5, r: 4, print: o })), of: list.length }) });
+  const scene = (p: FlowPick | null): LinkScene => ({ pick: p, drawn: () => [], held: () => [], allows: () => true, rule: () => '', place: () => null, hidden: () => null, floor: () => 0, within: () => 0, row: () => got, placed: (_, { orders: list }) => ({ marks: list.filter(o => o.usd < 4e6).map(o => ({ x: 5, y: 5, r: 4, print: o })), of: list.length, within: list.filter(o => o.usd < 4e6).length }) });
   link.find(scene(pick)); at.now += 500; link.find(scene(pick));
   assert.deepEqual([link.back, link.marks.length, said.at(-1)!.lit.state, said.at(-1)!.lit.shown], [0, 0, 'reading', 0], 'nothing is dimmed while it is read'); assert.deepEqual([...new Set(again)], [100], 'drawn again when the row has something to do');
   got = { orders: [print(12 * H, 4.5e6), print(11 * H, 3e6), print(13 * H, 2e6)], floor: 2e6, state: 'ready', more: true, wake: Infinity };
   link.find(scene(pick)); at.now += 200; link.find(scene(pick));
   assert.deepEqual([link.back, link.marks.length], [1, 2]); const { lit } = said.at(-1)!;
-  assert.deepEqual([lit.shown, lit.of, lit.more, lit.away, lit.row], [2, 3, true, true, { floor: 2e6, shorter: true }]);
+  assert.deepEqual([lit.shown, lit.of, lit.more, lit.away, lit.row], [2, 3, true, true, { floor: 2e6, shorter: true, within: 2 }]);
   assert.equal(link.at(5, 5), null);
   // Cut at as many as are read where the last is of the row's smallest size: there may be more of that size.
   got = { ...got, floor: 1e6 }; link.find(scene(pick)); assert.equal(said.at(-1)!.lit.more, true); got = { ...got, state: 'reading' }; link.find(scene(pick)); assert.equal(said.at(-1)!.lit.more, false);
@@ -330,7 +354,7 @@ test('what is held in another pane gives way from the first light to the last, a
   const at = { now: 1_000 }, link = new FlowLink({ read: () => { throw new Error('a row is read elsewhere'); }, coin: () => 'BTC', redraw: () => undefined, again: () => undefined, told: () => undefined, still: () => false, now: () => at.now, clock: () => NOW });
   const reading: RowOrders = { orders: [], floor: Infinity, state: 'reading', more: true, wake: 100 }, full: RowOrders = { orders: [print(12 * H, 3e6)], floor: 1e6, state: 'ready', more: false, wake: Infinity };
   const row = (key: string): FlowPick => rowPick(null, source({ key }), { from: 10 * H, end: 20 * H, to: Infinity, whole: true }), one = row('one'), two = row('two'), bar: FlowPick = { ...one, row: undefined as never, ids: [A] };
-  const seen = (pick: FlowPick | null, got: RowOrders, later = 0): boolean => { at.now += later; link.find({ pick, drawn: () => [], held: () => [], allows: () => true, rule: () => '', place: () => null, hidden: () => null, floor: () => 0, within: () => 0, row: () => got, placed: (_, list) => ({ marks: list.map(o => ({ x: 5, y: 5, r: 4, print: o })), of: list.length }) }); return link.row; };
+  const seen = (pick: FlowPick | null, got: RowOrders, later = 0): boolean => { at.now += later; link.find({ pick, drawn: () => [], held: () => [], allows: () => true, rule: () => '', place: () => null, hidden: () => null, floor: () => 0, within: () => 0, row: () => got, placed: (_, { orders: list }) => ({ marks: list.map(o => ({ x: 5, y: 5, r: 4, print: o })), of: list.length, within: list.length }) }); return link.row; };
   assert.deepEqual([seen(one, reading), seen(one, reading, 900), seen(one, full), seen(one, full, 500)], [false, false, true, true], 'not while the first is read');
   assert.deepEqual([seen(two, reading), seen(two, reading, 140), seen(two, reading, 2_000), seen(two, full)], [true, true, true, true], 'the next one is read, however long');
   assert.deepEqual([seen(null, full), seen(null, full, 100), seen(null, full, 50), link.marks.length, seen(null, full, 200), link.marks.length], [true, true, true, 1, false, 0], 'until the last mark has gone');
@@ -343,12 +367,19 @@ test('what is held in another pane gives way from the first light to the last, a
 // ---- the words ----------------------------------------------------------------------------------------------------------------------------------
 
 test('the box says how many are lit, from which size up where some are missing, and how to see those', () => {
-  const pick = rowPick(null, source(), { from: 10 * H, end: 20 * H, to: Infinity, whole: true }), lit = (over: Partial<FlowLit> = {}, row = { floor: 1e6, shorter: false }): FlowLit => ({ shown: 0, of: 0, more: row.floor > 1e6, away: false, hidden: null, state: 'ready', row, ...over });
+  const pick = rowPick(null, source(), { from: 10 * H, end: 20 * H, to: Infinity, whole: true }), lit = (over: Partial<FlowLit> = {}, row: { floor: number; shorter: boolean; about?: number } = { floor: 1e6, shorter: false }, within = over.shown ?? 0): FlowLit => ({ shown: 0, of: 0, more: row.floor > 1e6, away: false, hidden: null, state: 'ready', row: { ...row, within }, ...over });
   const words = (l: FlowLit | null, p: FlowPick | null = pick, follows = true): string[] => rowNote({ pick: p, lit: l, follows }).map(line => `${line.label ?? ''}${line.text}`);
   assert.deepEqual(words(null), ['Reading its orders…']); assert.deepEqual(words(lit({ state: 'reading', more: true })), ['Reading its orders…']);
   assert.deepEqual(words(lit({ state: 'failed', more: true })), ['Its orders could not be read: asked again in a few seconds.']);
   assert.deepEqual(words(lit({ shown: 1, of: 1 })), ['1 order lit on the chart']); assert.deepEqual(words(lit({ shown: 4_822, of: 4_822 })), ['4,822 orders lit on the chart'], 'all of them: no size is named');
   assert.deepEqual(words(lit({ shown: 10, of: 12, away: true })), ['10 of 12 orders lit on the chart', 'The others are above or below the chart.']);
+  // Those that would lie on one another are left out, the largest drawn; some may be out of view besides.
+  const whole = { floor: 1e6, shorter: false }; assert.deepEqual(words(lit({ shown: 416, of: 9_051 }, whole, 9_051)), ['416 of 9,051 orders are on the chart. Where they would cover one another, the largest is shown.']);
+  assert.deepEqual(words(lit({ shown: 416, of: 9_051, away: true }, whole, 8_000)), ['416 of 8,000 orders are on the chart. Where they would cover one another, the largest is shown.', 'More of them are above or below the chart.']);
+  assert.match(words(lit({ shown: 416, of: 5_000 }, { floor: 1_296_603.1, shorter: true }, 5_000))[0]!, /^416 of 5,000 orders from \$1\.3M up are on the chart\./);
+  // Far too many to read them all: some from everywhere, of about how many, in two figures.
+  const about = { floor: 25_000, shorter: false, about: 816_338.2 }; assert.deepEqual(words(lit({ shown: 761, of: 52_976, more: false }, about, 52_976)), ['761 of about 820,000 orders are on the chart, spread over the whole stretch. All of them would cover one another.']);
+  assert.equal(words(lit({ shown: 95, of: 900, more: false, state: 'reading' }, about, 900))[1], 'Reading more of them…'); assert.match(words(lit({ shown: 95, of: 900, more: false, state: 'failed' }, about, 900))[1]!, /^The others could not be read/);
   const cut = { floor: 1_296_603.1, shorter: true };
   assert.deepEqual(words(lit({ shown: 5_000, of: 5_000 }, cut)), ['5,000 orders from $1.3M up lit on the chart', 'Over a stretch this long only these could be read: zoom in to see the smaller ones.']);
   assert.match(words(lit({ shown: 5_000, of: 5_000 }, cut), pick, false)[1]!, /choose a shorter span/);
@@ -360,12 +391,13 @@ test('the box says how many are lit, from which size up where some are missing, 
   assert.match(words(lit({}, { floor: 8e6, shorter: true }))[0]!, /^None lit: over a stretch this long only larger orders could be read\. Zoom in/); assert.match(words(lit({}, { floor: 8e6, shorter: true }), pick, false)[0]!, /Choose a shorter span/);
   assert.deepEqual(words(lit({}, { floor: 2e6, shorter: true })), ['There were no orders from $2M up.', 'Over a stretch this long only these could be read: zoom in to see the smaller ones.'], 'those from there up were read, and there were none');
   assert.deepEqual(words(lit()), ['There were no orders of this size.']); assert.deepEqual(words(lit({ of: 3, away: true })), ['None lit: its orders are above or below the chart.']);
-  assert.deepEqual(words(lit({ of: 3, away: true, more: true, row: { floor: 2e6, shorter: true } })), ['None lit: its orders from $2M up are above or below the chart.', 'Over a stretch this long only these could be read: zoom in to see the smaller ones.']);
+  assert.deepEqual(words(lit({ of: 3, away: true, more: true, row: { floor: 2e6, shorter: true, within: 0 } })), ['None lit: its orders from $2M up are above or below the chart.', 'Over a stretch this long only these could be read: zoom in to see the smaller ones.']);
   assert.deepEqual(words(null, null), ['The chart shows none of this window.']);
   assert.deepEqual(words(null, rowPick(null, source({ min: 0, max: 25_000, orders: false }), { from: 1, end: 2, to: 2, whole: true })), ['Orders under $25K are not recorded one by one, so none light up on the chart.']);
   // A venue's row is of every size: what is lit of it begins where the recording does.
   const venue = rowPick(null, source({ key: 'venue|BTC', min: 25_000, max: Infinity }), { from: 10 * H, end: 20 * H, to: Infinity, whole: true });
   assert.deepEqual(words(lit({ shown: 7, of: 7, more: false }, { floor: 25_000, shorter: false }), venue), ['7 orders from $25K up lit on the chart', 'Smaller ones are not recorded one by one.']);
+  const top = rowPick(null, source({ key: 'all|BTC', min: 25_000, max: Infinity }), { from: 10 * H, end: 20 * H, to: Infinity, whole: true }); assert.deepEqual(words(lit({ shown: 7, of: 7, more: false }, { floor: 25_000, shorter: false }), top), ['7 orders from $25K up lit on the chart', 'Smaller ones are not recorded one by one.'], 'and so is the top row');
   assert.deepEqual(words(lit({ more: false }, { floor: 25_000, shorter: false }), venue), ['There were no orders from $25K up.']);
   assert.deepEqual(words(lit({ of: 7, away: true, more: false }, { floor: 25_000, shorter: false }), venue), ['None lit: its orders from $25K up are above or below the chart.', 'Smaller ones are not recorded one by one.']);
   // A stretch shorter than the window the figures are of is named.

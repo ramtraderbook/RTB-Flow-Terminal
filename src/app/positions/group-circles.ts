@@ -12,10 +12,11 @@
  *
  * A circle knows which of the eight groups by all-time profit its trader was in when its position was first seen (Karl, 2026-12-13: "if you activate
  * all 8 and I hover over one row, it does not highlight"; until then the files said only in profit or at a loss, and those of an older service still
- * do: `banded` false, where one of the eight lights nothing rather than all of +PnL's, which would say the same of four groups apart). It says nothing
- * of the size of the account: what a group by account size did is told by whole quarter hours, never order by order (Karl, 2026-12-12), so such a
- * group lights no circle and has a strip of its quarters along the chart's foot instead (group-strip.ts). Nor does Unlabelled light any: those are
- * takers the record had in no group when they traded, and no circle can be told to be one of theirs. The map then stays as it is, and the pane says
+ * do: `banded` false, where one of the eight lights nothing rather than all of +PnL's, which would say the same of four groups apart). Since 2026-12-17 it
+ * knows which of the eight groups by account size too (Karl, 2026-12-16: "the bubbles don't stand out yet if you hover over a row from the different
+ * groups in the account size category"; until then such a group had a strip of bars along the chart's foot instead, as the Groups pop-up still draws of
+ * the last 24 hours). On days whose files do not tell it (`sized` false where none in view does) it lights nothing. Nor does Unlabelled light any: those
+ * are takers the record had in no group when they traded, and no circle can be told to be one of theirs. The map then stays as it is, and the pane says
  * why (`unlitWords`).
  *
  * A circle stands at the check that first saw its position, not at the trade that opened it: the checks come some 24 to 36 minutes apart, so half
@@ -27,22 +28,26 @@
  */
 import { t } from '../i18n.ts';
 import type { LiveFlowPick } from '../live-flows.ts';
-import { BAND_GROUPS, lowerBound, type PositionsGroup } from './model.ts';
+import { BAND_GROUPS, SIZE_GROUPS, lowerBound, type LitGroup } from './model.ts';
+
+/** What the files read tell of a circle's trader: which of the eight by all-time profit, and (on any day in view) by account size (`Positions`). */
+export interface Told { readonly banded: boolean; readonly sized: boolean }
 
 /**
- * The circles of a group of Market orders or of the Groups panel, or null where no circles can be told to be its own: a group by account size,
- * Unlabelled, and any of the eight while no file read tells them apart (`banded` false).
+ * The circles of a group of Market orders or of the Groups panel, or null where no circles can be told to be its own: Unlabelled, and any of the
+ * eight while no file read tells them apart (`told`).
  */
-export function circlesOf(pick: LiveFlowPick | null | undefined, banded: boolean): PositionsGroup | null {
-  return pick?.kind === 'preset' ? pick.group : pick?.kind === 'band' && pick.split === 'pnl' && banded ? BAND_GROUPS[pick.index] ?? null : null;
+export function circlesOf(pick: LiveFlowPick | null | undefined, told: Told): LitGroup | null {
+  if (pick?.kind === 'preset') return pick.group;
+  return pick?.kind !== 'band' ? null : pick.split === 'size' ? (told.sized ? SIZE_GROUPS[pick.index] ?? null : null) : told.banded ? BAND_GROUPS[pick.index] ?? null : null;
 }
 
 /** Why what is pointed at (`pick`), or else held, lights no circle of its own: said in the pane's header; '' where it does, or nothing is asked of them. */
-export function unlitWords(pick: LiveFlowPick | null, held: LiveFlowPick | null, banded: boolean): string {
+export function unlitWords(pick: LiveFlowPick | null, held: LiveFlowPick | null, told: Told): string {
   const asked = pick ?? held;
-  if (!asked || circlesOf(asked, banded)) return '';
+  if (!asked || circlesOf(asked, told)) return '';
   return asked.kind === 'other' ? t('No circles: these traders were in no group when they traded.')
-    : asked.kind === 'band' && asked.split === 'size' ? t('By account size: no circles, a strip on the chart instead.')
+    : asked.kind === 'band' && asked.split === 'size' ? t('No circles: account sizes are not on record for these days.')
       : t('No circles: on these days they only tell +PnL from −PnL.');
 }
 
@@ -76,26 +81,26 @@ export interface LitAt { pick: LiveFlowPick | null; bar?: { from: number; to: nu
 
 /** What the pane says is lit on the map. */
 export class GroupCircles {
-  #group: PositionsGroup | null = null;
+  #group: LitGroup | null = null;
   #own: { from: number; to: number } | null = null;
   #bar: { from: number; to: number; held: boolean } | null = null;
   /** Told when another bar is shaded, or lights its circles, while the group stays: the map's pointer layer alone draws both. */
   onBar: (() => void) | null = null;
 
   /**
-   * What is pointed at, and what is held meanwhile. Pointed at goes first; where it has no circles of its own (a group by account size, Unlabelled)
+   * What is pointed at, and what is held meanwhile. Pointed at goes first; where it has no circles of its own (Unlabelled, a group the files do not tell)
    * those held stay lit. True when the map itself is to be drawn again: another group's circles, or all of them instead of one bar's.
    */
-  say(at: LitAt | null, held: LitAt | null, banded: boolean): boolean {
-    const bar = at?.bar ?? held?.bar ?? null, pinned = (at?.bar ? at.held : held?.held) === true, was = this.#bar, wasOwn = this.#own, lit = circlesOf(at?.pick, banded) ? at : circlesOf(held?.pick, banded) ? held : null;
-    const group = circlesOf(lit?.pick, banded), own = lit?.own ?? null, whole = group !== this.#group || (own === null) !== (wasOwn === null);
+  say(at: LitAt | null, held: LitAt | null, told: Told): boolean {
+    const bar = at?.bar ?? held?.bar ?? null, pinned = (at?.bar ? at.held : held?.held) === true, was = this.#bar, wasOwn = this.#own, lit = circlesOf(at?.pick, told) ? at : circlesOf(held?.pick, told) ? held : null;
+    const group = circlesOf(lit?.pick, told), own = lit?.own ?? null, whole = group !== this.#group || (own === null) !== (wasOwn === null);
     const moved = bar?.from !== was?.from || bar?.to !== was?.to || (bar !== null && pinned !== was?.held) || own?.from !== wasOwn?.from || own?.to !== wasOwn?.to;
     this.#group = group;
     if (moved) { this.#bar = bar && { from: bar.from, to: bar.to, held: pinned }; this.#own = own && { from: own.from, to: own.to }; this.onBar?.(); }
     return whole;
   }
   /** Whose circles are lit; null: none, the map draws its own. */
-  get group(): PositionsGroup | null { return this.#group; }
+  get group(): LitGroup | null { return this.#group; }
   /** The bar whose circles alone are lit; null: every one of the group's. */
   get own(): { from: number; to: number } | null { return this.#own; }
   /** The bar shaded across the map, with its edges where it was `held` by a click. */
