@@ -37,13 +37,14 @@ import type { ScriptBarsState } from '../script/bars.ts';
 import type { TableSpot } from '../script/types.ts';
 import { aboutScript, builtinOf } from '../script/about.ts';
 import { inPane, tableButtonWords, tableElement, tablePanelWidth } from '../script/table.ts';
+import { plus } from '../plus/pass.ts';
 
 /**
  * A script's last answer, the candles it was worked out over (their starts, timeframe and market), how many of them had closed when it ran
  * (all but the one under way, whose value was worked out mid-candle), and the moment it was worked out at: the replay's moment then,
  * Infinity live, -Infinity for an answer made on the page (a script that does not read).
  */
-interface Held { result: ScriptResult; time: Float64Array; tf: number; inst: string; at: number; closed: number }
+interface Held { result: ScriptResult; time: Float64Array; tf: number; inst: string; at: number; closed: number; access?: string }
 
 /**
  * A script the Scripts panel's list shows on the map while its row is pointed at (`ScriptPane.preview`): one of the person's (`rec:` and its
@@ -173,6 +174,22 @@ export class ScriptPane extends TimePane {
   readonly #ui: ScriptsPanelState = { editing: null, draft: null, message: null, armed: null };
   #button: HTMLButtonElement;
 
+  #standingActive = false;
+  #standingPreview = false;
+  #standingTrial = false;
+  #syncStandingDemand(): void {
+    this.#data.setStandingWanted(!replaying() && (this.#standingActive || this.#standingPreview || this.#standingTrial), this.store.state);
+  }
+  /** Drop cached answers and previews that read `standing` when Plus access or cohort lock changes. */
+  #dropStandingCaches(): void {
+    const access = this.#data.standingAccessKey(this.store.state);
+    let dropped = false;
+    for (const [id, h] of [...this.#held]) if (h.access !== undefined && h.access !== access) { this.#held.delete(id); dropped = true; }
+    for (const [k, h] of [...this.#pvCache]) if (h.access !== undefined && h.access !== access) this.#pvCache.delete(k);
+    if (dropped) { this.#held = new Map(this.#held); this.#heldGen++; this.invalidate(); this.onMapChanged(); this.#refreshTable(); }
+    this.#seen = null;
+    this.refresh();
+  }
   /** The source has more than it answered (a membership's older history): the scripts read again. */
   olderChanged(): void { this.#data.olderChanged(); }
   /** Hours of the recorded history over [from, to) came in late: the scripts read them again. */
@@ -181,6 +198,7 @@ export class ScriptPane extends TimePane {
   constructor(host: HTMLElement, store: Store, view: View, private hub: Hub) {
     super(host, store, view, 'script');
     this.#data = new ScriptData(hub, () => this.refresh());
+    plus().subscribe(() => this.#dropStandingCaches());
     // Scripts that will run: their worker loads now, while the page's own requests have not yet taken the connections to its server.
     if (store.state.show.script && this.#records.some(r => r.on)) this.#host.warm();
     this.head.innerHTML = `<strong>${t('Scripts')}</strong><span class="readout"></span>`;
@@ -597,17 +615,25 @@ export class ScriptPane extends TimePane {
     return a;
   }
 
+  #wantsStanding(): boolean {
+    const state = this.store.state;
+    return state.show.script && this.#records.some(r => { if (!r.on || r.api > SCRIPT_API) return false; const a = this.#analyze(r.source); return 'program' in a && a.inputs.has('standing'); });
+  }
+
   /** Whether the inputs changed since the last run, and if a run is due, start one. */
   #maybeRun(): void {
     const state = this.store.state;
     const on = this.#records.filter(r => r.on);
+    const wantsStanding = this.#wantsStanding();
+    this.#standingActive = wantsStanding;
+    this.#syncStandingDemand();
     // Nothing to run: a run still waiting for its worker to load is dropped, so the worker never runs scripts switched off meanwhile.
     if (!state.show.script || !on.length) { this.#host.dropUnsent(); return; }
     // A run under way is waited for; one still waiting for its worker to load is replaced by a newer request; one being asked for is not asked twice.
     if (this.#starting || (this.#running && !this.#host.loading)) return;
     const tf = TIMEFRAMES[state.timeframe] ?? 3_600_000;
     const drawn = this.candlesOf(state);
-    const seen = { candles: drawn, loads: this.hub.flow.loads, data: this.#data.version, version: this.#version, tf: state.timeframe, markets: state.markets, venues: state.disabledVenues, scope: state.scope, inst: state.seriesInstrument, replay: replayKey(tf), oi: state.oi, oiParts: state.oiParts, theme: this.#theme, taker: this.hub.candleTaker(tf).version };
+    const seen = { candles: drawn, loads: this.hub.flow.loads, data: this.#data.version, version: this.#version, tf: state.timeframe, markets: state.markets, venues: state.disabledVenues, scope: state.scope, inst: state.seriesInstrument, replay: replayKey(tf), oi: state.oi, oiParts: state.oiParts, theme: this.#theme, taker: this.hub.candleTaker(tf).version, standing: wantsStanding ? this.#data.standingRevision(state) : '' };
     const was = this.#seen, now = Date.now();
     const changed = !was || Object.keys(seen).some(k => (seen as Record<string, unknown>)[k] !== (was as Record<string, unknown>)[k]);
     const context = `${state.timeframe}|${state.candlesTimeframe ?? ''}|${state.marketId}|${state.seriesInstrument}|${state.scope}|${state.disabledVenues.join(',')}`;
@@ -676,23 +702,29 @@ export class ScriptPane extends TimePane {
     if (!('program' in a)) return { result: { id: 'trial', ok: false, error: a }, warnings: [], candles: 0 };
     if (this.#trialBusy) return 'busy';
     const state = this.store.state, filters = new Map<string, SourceFilter>([['', {}], ...sourcesWith(a, options)]);
-    const inputs = this.#withTheme(this.#data.inputs(state, filters, a.inputs.has('oichg'), readsFlow(a), this.candlesOf(state), readsLiquidations(a)));
-    if (!inputs) return null;
-    const warnings = this.#pageWarnings(a, options, this.#data.markets(state, filters));
-    // Counted now: the run hands the inputs' arrays over to the worker, which leaves them empty here.
-    const candles = shownCount(inputs.time, inputs.tf);
-    const host = this.#trialHost ??= new ScriptHost({ spawn: spawnScriptWorker });
-    const depth = a.inputs.has('depth') ? this.#data.depth.sync(state, inputs.time, inputs.tf) : null;
-    if (depth) this.#data.depth.deliver(host);
+    const wantsStanding = a.inputs.has('standing');
+    if (wantsStanding) { this.#standingTrial = true; this.#syncStandingDemand(); }
     this.#trialBusy = true;
-    const drop = (): void => host.dropUnsent();
-    signal?.addEventListener('abort', drop, { once: true });
+    let drop: (() => void) | null = null;
     try {
-      const { results, depthBehind } = await host.run([{ id: 'trial', source, options, api: SCRIPT_API }], inputs, depth ?? undefined);
+      const inputs = this.#withTheme(this.#data.inputs(state, filters, a.inputs.has('oichg'), readsFlow(a), this.candlesOf(state), readsLiquidations(a), wantsStanding));
+      if (!inputs) return null;
+      const warnings = this.#pageWarnings(a, options, this.#data.markets(state, filters));
+      // Counted now: the run hands the inputs' arrays over to the worker, which leaves them empty here.
+      const candles = shownCount(inputs.time, inputs.tf);
+      const host = this.#trialHost ??= new ScriptHost({ spawn: spawnScriptWorker });
+      const depth = a.inputs.has('depth') ? this.#data.depth.sync(state, inputs.time, inputs.tf) : null;
+      if (depth) this.#data.depth.deliver(host);
+      if (inputs.standing) inputs.standing = this.#data.standingForHost(host, inputs.standing);
+      drop = (): void => host.dropUnsent();
+      signal?.addEventListener('abort', drop, { once: true });
+      const runPromise = host.run([{ id: 'trial', source, options, api: SCRIPT_API }], inputs, depth ?? undefined);
+      this.#data.noteStandingSent(host, inputs.standing);
+      const { results, depthBehind } = await runPromise;
       if (depthBehind) this.#data.depth.forget(host);
       const result: ScriptResult = results[0] ?? { id: 'trial', ok: false, error: { code: 'no-answer', line: 0, col: 0 } };
       return { result, warnings, candles };
-    } finally { this.#trialBusy = false; signal?.removeEventListener('abort', drop); }
+    } finally { this.#trialBusy = false; if (drop) signal?.removeEventListener('abort', drop); this.#standingTrial = false; this.#syncStandingDemand(); }
   }
 
   /** Load the trials' worker now (the page offers agent tools): a first trial then does not wait for it. */
@@ -734,11 +766,14 @@ export class ScriptPane extends TimePane {
     if (!runnable.length) { this.#host.dropUnsent(); this.#lastRun = Date.now(); return; }
     // The change in open interest is worked out only for a run in which a script reads it.
     const read = runnable.map(r => this.#analyze(r.source) as Analysis);
-    const inputs = this.#withTheme(this.#data.inputs(state, filters, read.some(a => a.inputs.has('oichg')), read.some(readsFlow), this.candlesOf(state), read.some(readsLiquidations)));
+    const standingIds = new Set(runnable.filter((_, k) => read[k]!.inputs.has('standing')).map(r => r.id));
+    const access = standingIds.size ? this.#data.standingAccessKey(state) : undefined;
+    const inputs = this.#withTheme(this.#data.inputs(state, filters, read.some(a => a.inputs.has('oichg')), read.some(readsFlow), this.candlesOf(state), read.some(readsLiquidations), standingIds.size > 0));
     if (!inputs) { this.#host.dropUnsent(); return; }
     // The order book, for a run in which a script reads it: kept up to date, and what the worker lacks of it posted before the run.
     const depth = read.some(a => a.inputs.has('depth')) ? this.#data.depth.sync(state, inputs.time, inputs.tf) : null;
     if (depth) this.#data.depth.deliver(this.#host);
+    if (inputs.standing) inputs.standing = this.#data.standingForHost(this.#host, inputs.standing);
     const markets = this.#data.markets(state, filters);
     for (const r of runnable) this.#warnings.set(r.id, this.#pageWarnings(this.#analyze(r.source) as Analysis, r.options, markets));
     const time = inputs.time.slice(), tf = inputs.tf, inst = state.seriesInstrument, at = replaying() ? pageNow() : Infinity, started = Date.now();
@@ -746,7 +781,9 @@ export class ScriptPane extends TimePane {
     const token = ++this.#runToken;
     this.#running = true; this.#lastRun = started;
     const version = this.#version, theme = this.#theme;
-    void this.#host.run(runnable.map(r => ({ id: r.id, source: r.source, options: r.options, api: r.api })), inputs, depth ?? undefined).then(({ results, ms, depthBehind }) => {
+    const runPromise = this.#host.run(runnable.map(r => ({ id: r.id, source: r.source, options: r.options, api: r.api })), inputs, depth ?? undefined);
+    this.#data.noteStandingSent(this.#host, inputs.standing);
+    void runPromise.then(({ results, ms, depthBehind }) => {
       // A newer request replaced this one before its worker took it: the newer one's answer is the one that counts.
       if (token !== this.#runToken) return;
       this.#running = false;
@@ -761,14 +798,21 @@ export class ScriptPane extends TimePane {
       // Alerts only from a live answer for the chart as it is now, with Scripts on: one that comes after Scripts was switched off, the chart
       // changed or a replay began says nothing. Taken before the theme is checked: an alert says what the chart did, not in which colours,
       // and the run that replaces one thrown away for its colours may no longer meet it.
-      const cur = this.store.state, live = at === Infinity && !replaying() && cur.show.script && cur.seriesInstrument === inst && (TIMEFRAMES[cur.timeframe] ?? 3_600_000) === tf;
-      if (live) for (const res of results) { const r = runnable.find(x => x.id === res.id); if (r && res.ok) this.#takeAlerts(r, res, inst, tf, since); }
+      const cur = this.store.state, accessOk = access === undefined || this.#data.standingAccessKey(cur) === access;
+      const live = at === Infinity && !replaying() && cur.show.script && cur.seriesInstrument === inst && (TIMEFRAMES[cur.timeframe] ?? 3_600_000) === tf;
+      if (live) for (const res of results) {
+        if (standingIds.has(res.id) && !accessOk) continue;
+        const r = runnable.find(x => x.id === res.id);
+        if (r && res.ok) this.#takeAlerts(r, res, inst, tf, since);
+      }
+      // Standing-level entitlement changed while the run was in flight: discard standing results and re-run immediately.
+      if (!accessOk) { this.#dropStandingCaches(); return; }
       // The theme changed while it ran (picked, or previewed from the menu): its colours are the other theme's, and the next run is due.
       if (theme !== this.#theme) { this.refresh(); return; }
       // The run's own time (a worker that waited to load, or never did, is not a slow script): a slow script runs less often, spaced
       // from when it started in its worker.
       this.#runMs = ms; this.#lastRun = Date.now() - ms;
-      for (const res of results) this.#held.set(res.id, { result: res, time, tf, inst, at, closed });
+      for (const res of results) this.#held.set(res.id, { result: res, time, tf, inst, at, closed, ...(standingIds.has(res.id) ? { access } : {}) });
       this.#held = new Map(this.#held); this.#heldGen++;
       this.invalidate();
       this.onMapChanged();
@@ -802,7 +846,10 @@ export class ScriptPane extends TimePane {
    * moment (never a live one, never one from before a rewind: what was read later may differ for the same candles), of which only the
    * candles closed by then are shown (`shownCount`).
    */
-  #current(held: Held, tf: number): boolean { return held.tf === tf && held.inst === this.store.state.seriesInstrument && held.at <= (replaying() ? pageNow() : Infinity); }
+  #current(held: Held, tf: number): boolean {
+    return held.tf === tf && held.inst === this.store.state.seriesInstrument && held.at <= (replaying() ? pageNow() : Infinity)
+      && (held.access === undefined || held.access === this.#data.standingAccessKey(this.store.state));
+  }
 
   /** Tell the lamp what the scripts are doing, when that changed. */
   #reportStatus(): void {
@@ -1086,7 +1133,9 @@ export class ScriptPane extends TimePane {
     return held?.result.ok && this.#current(held, TIMEFRAMES[this.store.state.timeframe] ?? 3_600_000) ? held : null;
   }
   /** Whether a preview was worked out for the chart as it is (its timeframe, its market, in a replay its moment) in the colours it is drawn in. */
-  #pvCurrent(held: PreviewHeld): boolean { return held.theme === this.#theme && this.#current(held, TIMEFRAMES[this.store.state.timeframe] ?? 3_600_000); }
+  #pvCurrent(held: PreviewHeld): boolean {
+    return held.theme === this.#theme && (held.access === undefined || held.access === this.#data.standingAccessKey(this.store.state)) && this.#current(held, TIMEFRAMES[this.store.state.timeframe] ?? 3_600_000);
+  }
   /** What a preview draws: the script's own answer when it is on, else the one worked out for it if it is for the chart as it is; null while there is none. */
   #pvShown(target: PreviewTarget): Held | null {
     const kept = this.#pvCache.get(this.#contentKey(target));
@@ -1136,7 +1185,7 @@ export class ScriptPane extends TimePane {
     const start = (targets: readonly PreviewTarget[]): boolean => { const r = this.#pvRun(targets); if (r === 'no-candles') this.#pvWaitFor = this.#pvCandles(); return r === 'started'; };
     if (shown && wait === 0 && start([shown])) return;
     if (this.#panel && !this.#ui.editing) {
-      const want = this.#pvTargets().filter(target => { const a = this.#analyze(target.source); return 'program' in a && !a.inputs.has('depth') && this.#pvMissing(target); });
+      const want = this.#pvTargets().filter(target => { const a = this.#analyze(target.source); return 'program' in a && !a.inputs.has('depth') && !a.inputs.has('standing') && this.#pvMissing(target); });
       if (want.length && start(want)) return;
     }
     if (shown && wait > 0 && wait < Infinity) this.#pvTimer = window.setTimeout(() => { this.#pvTimer = 0; this.#pvPump(); }, wait);
@@ -1160,23 +1209,34 @@ export class ScriptPane extends TimePane {
       ids.add(id); jobs.push({ key, id, target, a });
     }
     if (!jobs.length) return 'nothing';
-    const inputs = this.#withTheme(this.#data.inputs(state, filters, jobs.some(j => j.a.inputs.has('oichg')), jobs.some(j => readsFlow(j.a)), this.candlesOf(state), jobs.some(j => readsLiquidations(j.a))));
+    const wantsStanding = jobs.some(j => j.a.inputs.has('standing'));
+    if (wantsStanding) { this.#standingPreview = true; this.#syncStandingDemand(); }
+    const access = wantsStanding ? this.#data.standingAccessKey(state) : undefined;
+    const inputs = this.#withTheme(this.#data.inputs(state, filters, jobs.some(j => j.a.inputs.has('oichg')), jobs.some(j => readsFlow(j.a)), this.candlesOf(state), jobs.some(j => readsLiquidations(j.a)), wantsStanding));
     if (!inputs) return 'no-candles';
     const host = this.#pvHost ??= new ScriptHost({ spawn: spawnScriptWorker });
     const depth = jobs.some(j => j.a.inputs.has('depth')) ? this.#data.depth.sync(state, inputs.time, inputs.tf) : null;
     if (depth) this.#data.depth.deliver(host);
+    if (inputs.standing) inputs.standing = this.#data.standingForHost(host, inputs.standing);
     // Taken before the run, which hands the inputs' arrays over to the worker and leaves them empty here.
     const ran: Omit<PreviewHeld, 'result' | 'ranAt' | 'took'> = { time: inputs.time.slice(), tf: inputs.tf, inst: state.seriesInstrument, at: replaying() ? pageNow() : Infinity, closed: inputs.time.length - (inputs.forming ? 1 : 0), theme: this.#theme, ...this.#pvMarkets(), data: this.#data.version };
     const gen = this.#pvGen;
     this.#pvBusy = true;
-    void host.run(jobs.map(j => ({ id: j.id, source: j.target.source, options: j.target.options, api: j.target.api })), inputs, depth ?? undefined).then(({ results, ms, depthBehind }) => {
+    const runPromise = host.run(jobs.map(j => ({ id: j.id, source: j.target.source, options: j.target.options, api: j.target.api })), inputs, depth ?? undefined);
+    this.#data.noteStandingSent(host, inputs.standing);
+    void runPromise.then(({ results, ms, depthBehind }) => {
       this.#pvBusy = false;
       if (gen === this.#pvGen) {
         // A worker that did not hold the order book it was told of read none: it is sent everything next time, and those answers are kept as
         // if the page held more since (worked out again a second later, not at once).
         if (depthBehind) this.#data.depth.forget(host);
-        const back = Date.now();
-        results.forEach((result, k) => { const j = jobs[k]; if (j) this.#pvCache.set(j.key, { ...ran, ...(depthBehind && j.a.inputs.has('depth') ? { data: -1 } : {}), ranAt: back, took: ms, result }); });
+        const back = Date.now(), curAccess = access !== undefined ? this.#data.standingAccessKey(this.store.state) : undefined;
+        results.forEach((result, k) => {
+          const j = jobs[k];
+          if (!j) return;
+          if (j.a.inputs.has('standing') && curAccess !== access) return;
+          this.#pvCache.set(j.key, { ...ran, ...(j.a.inputs.has('standing') ? { access } : {}), ...(depthBehind && j.a.inputs.has('depth') ? { data: -1 } : {}), ranAt: back, took: ms, result });
+        });
         const shown = this.#pv;
         if (shown && jobs.some(j => j.key === this.#contentKey(shown))) this.onMapChanged();
       }
@@ -1247,6 +1307,8 @@ export class ScriptPane extends TimePane {
     this.#pvGen++; this.#pvCache.clear(); this.#pvChart = ''; this.#pvChartMarkets = null; this.#pvWaitFor = null;
     this.#pvPointer = null; this.#pvFocus = null; this.#pvAt = null;
     this.#pvHost?.dropUnsent();
+    this.#standingPreview = false;
+    this.#syncStandingDemand();
     if (this.#pv) { this.#pv = null; this.onMapChanged(); }
   }
 

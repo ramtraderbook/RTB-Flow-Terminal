@@ -68,7 +68,7 @@ function wearTheme(): boolean {
     try { phoneDark = matchMedia('(prefers-color-scheme: dark)').matches && matchMedia('(pointer: coarse)').matches; } catch { /* the light default */ }
     name = phoneDark ? PHONE_DARK_THEME : DEFAULT_THEME;
   }
-  return applyTheme(name).dark;
+  return applyTheme(name, false).dark;
 }
 const dark = wearTheme();
 

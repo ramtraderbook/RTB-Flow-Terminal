@@ -27,8 +27,10 @@ export const RULE_H = 8;
 const NAME_SHARE = 0.5;
 
 interface Placed { text: string; x: number; y: number; right: boolean; ink: 'text' | 'muted' | string }
-/** A table laid out: its size, the texts and the swatch that draw it from (0, 0), and whether some of it is left out. */
-export interface TableLayout { width: number; height: number; texts: Placed[]; swatch: number | null; cut: boolean }
+/** A visible data row's vertical hit rect inside the unscaled table layout, keyed by its index in `ScriptTable.rows`. */
+export interface RowHit { row: number; y: number; h: number }
+/** A table laid out: its size, the texts and the swatch that draw it from (0, 0), the visible row rects, and whether some of it is left out. */
+export interface TableLayout { width: number; height: number; texts: Placed[]; rowHits: RowHit[]; swatch: number | null; cut: boolean }
 
 /**
  * The column widths each script's table last had, so a figure a digit shorter does not move its column: they only grow, until the table has
@@ -70,16 +72,20 @@ export function layoutTable(measure: (text: string) => number, ask: TableAsk, ro
   const cutColumns = n - shown, all = heads + rows.length + (cutColumns ? 1 : 0);
   const take = all <= lines ? rows.length : Math.max(1, lines - heads - 1), cutRows = rows.length - take;
   const foot = [cutRows > 0 ? tn(cutRows, '+{n} more row', '+{n} more rows') : '', cutColumns > 0 ? tn(cutColumns, '+{n} more column', '+{n} more columns') : ''].filter(Boolean).join(' · ');
-  const out: TableLayout = { width: 0, height: 0, texts: [], swatch: null, cut: foot !== '' };
+  const out: TableLayout = { width: 0, height: 0, texts: [], rowHits: [], swatch: null, cut: foot !== '' };
   let y = ruled ? RULE_H : 0, wide = shown ? right[shown]! : widthOf(0);
   const put = (text: string, x: number, ink: Placed['ink'], max: number, isRight = false): number => { const s = fitText(measure, text, max); if (s !== text) out.cut = true; if (s) out.texts.push({ text: s, x, y: y + ROW_H / 2, right: isRight, ink }); return measure(s); };
   if (headed) { out.swatch = y + ROW_H / 2; const cut = out.cut; wide = Math.max(wide, 12 + put(ask.name, 12, 'text', room.width - 12)); out.cut = cut; y += ROW_H; }
   if (titles) { for (let c = 1; c <= shown; c++) if (columns[c - 1]) put(columns[c - 1]!, right[c]!, 'muted', widthOf(c), true); y += ROW_H; }
-  for (const row of rows.slice(0, take)) {
-    const ink = (cell: ScriptCell, other: 'text' | 'muted'): string => cell.color || other;
+  for (let r = 0; r < take; r++) {
+    const row = rows[r]!, ink = (cell: ScriptCell, other: 'text' | 'muted'): string => cell.color || other;
     // A name alone heads the rows under it, across the table.
     if (row.length === 1) wide = Math.max(wide, put(row[0]!.text, 0, ink(row[0]!, 'text'), room.width));
-    else { put(row[0]!.text, 0, ink(row[0]!, 'muted'), widthOf(0)); for (let c = 1; c <= shown; c++) if (row[c]) put(row[c]!.text, right[c]!, ink(row[c]!, 'text'), widthOf(c), true); }
+    else {
+      out.rowHits.push({ row: r, y, h: ROW_H });
+      put(row[0]!.text, 0, ink(row[0]!, 'muted'), widthOf(0));
+      for (let c = 1; c <= shown; c++) if (row[c]) put(row[c]!.text, right[c]!, ink(row[c]!, 'text'), widthOf(c), true);
+    }
     y += ROW_H;
   }
   if (foot) { wide = Math.max(wide, put(foot, 0, 'muted', room.width)); y += ROW_H; }
@@ -97,9 +103,23 @@ const FONT = '11px ui-sans-serif, system-ui, sans-serif';
 export class TablePicture {
   #canvas: HTMLCanvasElement | null = null;
   #held: HeldWidths = new Map();
+  #rowHits: RowHit[] = [];
   #was: { ask: TableAsk; width: number; height: number; scale: number; headed: boolean; ruled: boolean; palette: Palette; dpr: number } | null = null;
   /** Its size in px at the scale it was drawn (0: not even a row fits), that scale, and whether some of it is left out. */
   width = 0; height = 0; scale = 1; cut = false;
+
+  /** The row index at `localY` px from the top of this drawn picture, or null outside visible data rows. */
+  rowAt(localY: number): number | null {
+    if (!this.height || !(this.scale > 0)) return null;
+    const u = localY / this.scale;
+    for (const hit of this.#rowHits) if (u >= hit.y && u < hit.y + hit.h) return hit.row;
+    return null;
+  }
+  /** The scaled vertical band (`y`, `h` in CSS px from the picture's top) for a visible data row, or null. */
+  rowRect(row: number): { y: number; h: number } | null {
+    const hit = this.#rowHits.find(x => x.row === row);
+    return hit ? { y: hit.y * this.scale, h: hit.h * this.scale } : null;
+  }
 
   /** Work out the picture of `ask` in `room` px at `scale`, or smaller, down to the normal size, where the room does not hold it so large. */
   set(ask: TableAsk, room: { width: number; height: number }, scale: number, headed: boolean, ruled: boolean, palette: Palette, dpr: number): void {
@@ -115,7 +135,7 @@ export class TablePicture {
       const whole = layoutTable(measure, ask, { width: Infinity, height: Infinity }, headed, ruled, this.#held)!;
       by = Math.max(1, Math.min(scale, room.width / whole.width, room.height / whole.height)); at = lay(by);
     }
-    this.scale = by; this.cut = at?.cut ?? false;
+    this.scale = by; this.cut = at?.cut ?? false; this.#rowHits = at?.rowHits ?? [];
     if (!at) { this.width = 0; this.height = 0; return; }
     this.width = Math.ceil(at.width * by); this.height = Math.ceil(at.height * by);
     canvas.width = Math.max(1, Math.ceil(this.width * dpr)); canvas.height = Math.max(1, Math.ceil(this.height * dpr));

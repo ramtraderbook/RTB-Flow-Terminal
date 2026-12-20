@@ -7,7 +7,7 @@
  * The version of the language and of the data a script reads (its words, its functions, the units of its inputs). Each script records the one
  * it was written for, so a later version that changes a meaning can read an older script as it was meant.
  */
-export const SCRIPT_API = 4;
+export const SCRIPT_API = 5;
 
 /**
  * A table moved or sized by hand: `at`, the place it is nearest to and how far from it (px; without `dx` and `dy` it rests there as a table of the

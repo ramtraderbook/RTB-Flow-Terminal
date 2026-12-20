@@ -286,6 +286,13 @@ export function compareWords(totals: readonly Total[]): string {
   return t('{leader}: {ratio} as much as {other}', { leader: a.name, ratio: ratioWords(a.value, b.value), other: b.name });
 }
 
+/** The pop-up's preferred width from its table columns and groups, capped by available room beside the selection when a usable scroll table fits. */
+export const POPUP_MIN_W = 372, POPUP_COL_W = 54, POPUP_BASE_W = 112, POPUP_GROUP_GAP = 6, POPUP_FIT_FLOOR = 320;
+export function popupWidth(cols: number, groups: number, avail?: number): number {
+  const desired = Math.max(POPUP_MIN_W, POPUP_BASE_W + POPUP_COL_W * Math.max(0, cols) + POPUP_GROUP_GAP * Math.max(0, groups - 1));
+  return avail !== undefined && Number.isFinite(avail) && avail >= POPUP_FIT_FLOOR ? Math.min(desired, Math.floor(avail)) : desired;
+}
+
 /** The columns a drag across the chart crossed: every one whose width it touched, the one it began on always, each once. */
 export function crossed<T extends { key: string; x0: number; x1: number }>(regions: readonly T[], a: number, b: number): T[] {
   const lo = Math.min(a, b), hi = Math.max(a, b), out: T[] = [];

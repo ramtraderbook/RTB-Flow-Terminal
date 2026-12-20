@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-20-top-bar-customize",
+ "date": "2026-12-20",
+ "kind": "new",
+ "text": {
+  "en": "On a computer you can arrange the top bar yourself: press Bar in the status bar, or right-click the top bar. Drag decks and buttons, hide what you never use, or make decks of your own. Copy for AI asks an AI assistant for a layout, shown on the bar before you keep it.",
+  "de": "Am Computer richten Sie die obere Leiste selbst ein: Leiste in der Statusleiste drücken oder rechts auf die obere Leiste klicken. Bereiche und Schaltflächen ziehen, Ungenutztes ausblenden, eigene Bereiche anlegen. Für KI kopieren holt einen Vorschlag einer KI, erst zur Ansicht.",
+  "es": "En un ordenador ordenas tú la barra superior: pulsa Barra en la barra de estado o haz clic derecho en la barra superior. Arrastra bloques y botones, oculta lo que no usas o crea bloques propios. Copiar para IA pide una disposición a una IA, que ves antes de conservarla.",
+  "fr": "Sur ordinateur, organisez vous-même la barre supérieure : Barre dans la barre d’état, ou clic droit sur la barre. Déplacez blocs et boutons, masquez l’inutile, créez vos blocs. Copier pour l’IA demande une disposition à une IA, affichée sur la barre avant de la garder.",
+  "it": "Su un computer sistemi tu la barra superiore: premi Barra nella barra di stato o fai clic destro sulla barra superiore. Trascina blocchi e pulsanti, nascondi ciò che non usi o crea blocchi tuoi. Copia per l’IA chiede una disposizione a un’IA, che vedi prima di tenerla.",
+  "ja": "パソコンでは上部バーを自分で並べ替えられます。ステータスバーの「バー」を押すか、上部バーを右クリックします。グループやボタンをドラッグし、使わないものを隠し、自分のグループを作れます。「AI 用にコピー」で AI に配置を提案してもらい、残す前にバー上で確認できます。",
+  "ko": "컴퓨터에서 이제 상단 표시줄을 직접 정리할 수 있습니다. 상태 표시줄의 표시줄을 누르거나 상단 표시줄을 오른쪽 클릭하세요. 묶음과 버튼을 끌어 옮기고, 쓰지 않는 것은 숨기고, 나만의 묶음을 만들 수 있습니다. AI용으로 복사로 AI에게 배치를 제안받아 유지하기 전에 미리 봅니다.",
+  "pt": "Num computador organiza você a barra superior: prima Barra na barra de estado ou clique com o botão direito na barra superior. Arraste blocos e botões, oculte o que não usa ou crie blocos seus. Copiar para IA pede uma disposição a uma IA, que vê antes de a manter.",
+  "ru": "На компьютере верхнюю панель можно расставить самому: «Панель» в строке состояния или правый щелчок по верхней панели. Перетаскивайте блоки и кнопки, скрывайте ненужное, создавайте свои блоки. «Копировать для ИИ» просит у ИИ расстановку, видную до сохранения.",
+  "tr": "Bilgisayarda üst çubuğu kendiniz düzenleyin: durum çubuğunda Çubuk'a basın ya da üst çubuğa sağ tıklayın. Bölümleri ve düğmeleri sürükleyin, kullanmadıklarınızı gizleyin, kendi bölümlerinizi yapın. Yapay zekâ için kopyala bir düzen önerisi alır; tutmadan önce görürsünüz.",
+  "uk": "На комп’ютері верхню панель можна впорядкувати самому: «Панель» у рядку стану або правий клік на верхній панелі. Перетягуйте блоки й кнопки, приховуйте непотрібне, створюйте свої блоки. «Копіювати для ШІ» просить у ШІ розташування, видиме до збереження.",
+  "zh": "在电脑上可以自己安排顶部栏：按状态栏中的“顶部栏”，或右键点击顶部栏。拖动分组和按钮、隐藏不用的按钮，或建立自己的分组。“复制给 AI”可请 AI 建议布局，保留之前先在栏上显示。"
+ }
+}

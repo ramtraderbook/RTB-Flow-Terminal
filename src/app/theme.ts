@@ -277,16 +277,25 @@ export function themeVars(palette: Palette): Record<string, string> {
     'candle-up': palette.candleUp, 'candle-down': palette.candleDown, ...chromeFor(palette) };
 }
 
+/** Non-sensitive boot surface hint (background, dark flag, browser theme-color) read inline by `index.html` to avoid a white flash on reload. */
+export const BOOT_SURFACE_KEY = 'hlm-boot-surface';
+
 /** The colour of the browser's own bars (a phone's status bar and address bar): the page's, and in the bevel frame the grey of the top bar, so the two meet. */
 export function themeColorOf(palette: Palette): string { return palette.frame === 'bevel' ? chromeFor(palette).face : palette.bg; }
 
-export function applyTheme(name: string): Palette {
+export function applyTheme(name: string, persist = true): Palette {
   const palette = paletteOf(name);
   const root = document.documentElement;
   for (const [key, value] of Object.entries(themeVars(palette))) root.style.setProperty(`--${key.replace(/[A-Z]/g, c => `-${c.toLowerCase()}`)}`, value);
   root.dataset.theme = palette.dark ? 'dark' : 'light';
   root.dataset.frame = palette.frame;
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', themeColorOf(palette));
+  const barColor = themeColorOf(palette);
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', barColor);
+  if (persist) {
+    try {
+      localStorage.setItem(BOOT_SURFACE_KEY, JSON.stringify({ bg: palette.bg, dark: palette.dark, color: barColor }));
+    } catch { /* storage unavailable */ }
+  }
   return palette;
 }
 export function rgb(hex: string): [number, number, number] {

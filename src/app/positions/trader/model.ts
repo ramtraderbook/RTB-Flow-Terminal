@@ -24,6 +24,8 @@ const MOST_DAYS = 550, MOST_POSITIONS = 1_000, MOST_POINTS = 20_000;
 /** A followed position by its day (UTC, `YYYY-MM-DD`) and its number that day: what a circle is asked about. */
 export interface LifeKey { day: string; id: number }
 export const lifeKey = (k: LifeKey): string => `${k.day}|${k.id}`;
+/** A live-trades position by its id (`LivePosition.id`), kept apart from check-row keys (`YYYY-MM-DD|<id>`). */
+export const liveKey = (id: number): string => `live:${id}`;
 
 /** The service's answer. `address`: null where the position's wallet was not recorded. `more`: older days whose files the page reads itself. */
 export interface TraderAnswer {
@@ -130,8 +132,11 @@ export function stance(positions: readonly OpenPosition[]): { long: number; shor
   return { long, short, net: long - short, coins: new Set(positions.map(p => p.coin)).size };
 }
 
-/** A profit curve: times and the profit at each (dollars), oldest first. */
-export interface Curve { t: readonly number[]; v: readonly number[] }
+/**
+ * A profit curve: times and the profit at each (dollars), oldest first; `e`, where the answer has it, the account's perp equity at the same
+ * moments (`accountValueHistory`, matched by time; null at a moment it has no value for: never borrowed from another).
+ */
+export interface Curve { t: readonly number[]; v: readonly number[]; e?: readonly (number | null)[] }
 export type CurveSpan = 'all' | 'month' | 'week';
 const SPANS: Record<CurveSpan, string> = { all: 'perpAllTime', month: 'perpMonth', week: 'perpWeek' };
 /** `portfolio`'s perpetuals' profit curves, all-time, month and week; null for anything that is not one. A span with no points is left out. */
@@ -150,9 +155,26 @@ export function parsePortfolio(body: unknown): Partial<Record<CurveSpan, Curve>>
       const time = Array.isArray(point) ? num(point[0]) : NaN, value = Array.isArray(point) ? num(point[1]) : NaN;
       if (Number.isFinite(time) && Number.isFinite(value) && (!t.length || time > t[t.length - 1]!)) { t.push(time); v.push(value); }
     }
-    if (t.length) out[span] = { t, v };
+    if (!t.length) continue;
+    const values = isObject(at) && Array.isArray(at.accountValueHistory) && at.accountValueHistory.length <= MOST_POINTS ? at.accountValueHistory : null, held = new Map<number, number>();
+    if (values) for (const point of values) { const time = Array.isArray(point) ? num(point[0]) : NaN, value = Array.isArray(point) ? num(point[1]) : NaN; if (Number.isFinite(time) && Number.isFinite(value)) held.set(time, value); }
+    out[span] = held.size ? { t, v, e: t.map(time => held.get(time) ?? null) } : { t, v };
   }
   return out;
+}
+/** The point of `c` nearest the moment `at` (the first of two as near): -1 for an empty curve. */
+export function curvePoint(c: Curve, at: number): number {
+  const n = c.t.length;
+  if (!n) return -1;
+  let lo = 0, hi = n - 1;
+  while (lo < hi) { const mid = (lo + hi) >> 1; if (c.t[mid]! < at) lo = mid + 1; else hi = mid; }
+  return lo > 0 && at - c.t[lo - 1]! <= c.t[lo]! - at ? lo - 1 : lo;
+}
+/** How far point `i` stands under the highest profit of the curve up to it (0 or less), and that high's point. */
+export function fromHigh(c: Curve, i: number): { drop: number; at: number } {
+  let at = 0;
+  for (let k = 1; k <= i; k++) if (c.v[k]! > c.v[at]!) at = k;
+  return { drop: Math.min(0, c.v[i]! - c.v[at]!), at };
 }
 /** The all-time perpetuals' profit: the newest point of the all-time curve, null where there is none. */
 export const allTimePnl = (curves: Partial<Record<CurveSpan, Curve>>): number | null => { const c = curves.all; return c && c.v.length ? c.v[c.v.length - 1]! : null; };

@@ -56,7 +56,7 @@ import { ProcessMemoryMonitor } from './process-memory.mts';
 import { checkRequest, guardRequest } from './request-guard.mts';
 import { heatmapArchiveDir as resolveHeatmapArchiveDir, orderflowArchiveDir as resolveOrderflowArchiveDir } from '../rtb/archive/location.mts';
 import { isHeatmapArchiveRequest, serveHeatmapArchive } from '../rtb/archive/serve.mts';
-import { sendStaticAsset } from './static-assets.mts';
+import { sendStaticAsset, staticAssetCacheControl } from './static-assets.mts';
 
 function errorMessage(error: unknown): string { return error instanceof Error ? error.message : String(error); }
 
@@ -429,6 +429,10 @@ export function sendRetiredServiceWorker(res: JsonResponseSink & NodeJS.Writable
 export interface UiStaticRoots { builtRoot?: string; sourceRoot?: string; }
 interface UiStaticOptions extends UiStaticRoots { headers?: IncomingMessage['headers']; }
 type UiStaticResponse = JsonResponseSink & NodeJS.WritableStream;
+/** Cache policy for static UI files: content-hashed built assets whose canonical path stays inside `builtRoot` are immutable; everything else stays `no-store`. */
+export function uiStaticCacheControl(file: string, builtRoot: string, fromBuilt: boolean): string {
+  return staticAssetCacheControl(file, fromBuilt ? builtRoot : null);
+}
 /** Resolve local UI assets without treating authored TypeScript as a browser bundle. */
 export function sendUiStaticResponse(res: UiStaticResponse, pathname: string, {
   builtRoot = path.join(process.cwd(), 'dist'),

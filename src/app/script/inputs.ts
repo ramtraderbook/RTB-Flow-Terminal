@@ -1,5 +1,6 @@
 import type { CandleRow, Market } from '../types.ts';
 import type { DepthReader } from './depth.ts';
+import type { StandingSnapshot } from './standing.ts';
 import type { CandleFlow } from '../delta/candles.ts';
 import { familyKey } from '../cvd/families.ts';
 
@@ -83,6 +84,11 @@ export interface BarInputs {
    */
   depth?: DepthReader;
   depthEpochs?: Float64Array;
+  /**
+   * Live standing liquidation, stop-order and take-profit prefix sums (`standing`), present on live charts only when a script reads it;
+   * absent in replay or when unavailable (`standing.*` reads NaN).
+   */
+  standing?: StandingSnapshot;
 }
 
 /**

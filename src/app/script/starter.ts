@@ -300,14 +300,154 @@ if (closed && (!na(ph) || !na(pl))) {
 }
 `;
 
+/**
+ * Liquidation profile: a table on the map showing live standing liquidations (and stops / take profits when available) across price distances
+ * above and below the current price, with hover-to-highlight on the chart via `table.row(..., band=[lo, hi])`.
+ */
+export const LIQ_PROFILE_SOURCE = `// Liquidation profile: a live table of standing liquidations (and stops and take profits when available) across
+// distance bands above and below the current price, standing in the top-left corner of the map.
+// Drag the table anywhere on the map or pull its corner to resize it; hover a row to light up its price zone on the chart.
+
+preset = option(type=list, default="0.5%, 1%, 2%", options=["0.25%, 0.5%, 1%", "0.5%, 1%, 2%", "1%, 2%, 5%", "2%, 5%, 10%"], label="Distance steps")
+mode = option(type=list, default="In band", options=["In band", "Cumulative"], label="Values")
+unit = option(type=list, default="Coins", options=["Coins", "USD"], label="Units")
+group = option(type=list, default="Everyone", options=["Everyone", "+PnL", "−PnL"], label="Traders")
+showOrders = option(type=checkbox, default=true, label="Show stops and TP when available")
+highlight = option(type=checkbox, default=true, label="Highlight hovered zone on chart")
+
+function groupKey(g) {
+  return g == "+PnL" ? "profitable" : g == "−PnL" ? "losing" : "all"
+}
+
+function stepsOf(p) {
+  if (p == "0.25%, 0.5%, 1%") return [0.25, 0.5, 1]
+  if (p == "1%, 2%, 5%") return [1, 2, 5]
+  if (p == "2%, 5%, 10%") return [2, 5, 10]
+  return [0.5, 1, 2]
+}
+
+function groupDigits(s) {
+  var dot = s.indexOf("."), whole = dot < 0 ? s : s.slice(0, dot), out = ""
+  for (var k = 0; k < whole.length; k++) {
+    if (k > 0 && (whole.length - k) % 3 == 0) out += ","
+    out += whole.slice(k, k + 1)
+  }
+  return dot < 0 ? out : out + s.slice(dot)
+}
+
+function px(p) {
+  return groupDigits(p.toFixed(p >= 1000 ? 0 : p >= 100 ? 1 : p >= 1 ? 2 : p >= 0.01 ? 4 : 6))
+}
+
+function compact(v) {
+  if (na(v)) return "–"
+  if (v == 0) return "0"
+  var a = Math.abs(v)
+  if (a >= 1e9) return (a / 1e9).toFixed(a >= 1e10 ? 1 : 2) + "B"
+  if (a >= 1e6) return (a / 1e6).toFixed(a >= 1e7 ? 1 : 2) + "M"
+  if (a >= 1e3) return (a / 1e3).toFixed(a >= 1e4 ? 0 : 1) + "K"
+  if (a >= 100) return a.toFixed(0)
+  if (a >= 10) return a.toFixed(1)
+  if (a >= 1) return a.toFixed(2)
+  return a.toPrecision(3)
+}
+
+function fmt(v, isUsd) {
+  if (na(v)) return "–"
+  if (v == 0) return "0"
+  return (isUsd ? "$" : "") + compact(v)
+}
+
+function cell(v, isUsd, color) {
+  if (na(v) || v == 0) return { value: fmt(v, isUsd), color: "" }
+  return { value: fmt(v, isUsd), color: color }
+}
+
+function ageText(asOfSec) {
+  if (na(asOfSec)) return ""
+  var mins = Math.max(0, Math.round((Date.now() / 1000 - asOfSec) / 60))
+  if (mins >= 120) return Math.round(mins / 60) + "h old"
+  if (mins >= 60) return mins + "m old"
+  return ""
+}
+
+if (renderer.last) {
+  table.place("top left")
+  var p = standing.price
+  var grp = groupKey(group)
+  var isUsd = unit == "USD"
+  var u = isUsd ? "usd" : "coins"
+  var steps = stepsOf(preset)
+  var d1 = steps[0], d2 = steps[1], d3 = steps[2]
+  var probeHi = na(p) ? NaN : p * (1 + d3 / 100)
+  var hasLiq = !na(p) && !na(standing.liq(p, probeHi, grp, u))
+  var hasStops = showOrders && !na(p) && !na(standing.stops(p, probeHi, grp, u))
+  var hasTakes = showOrders && !na(p) && !na(standing.takes(p, probeHi, grp, u))
+  var withOrders = hasStops || hasTakes
+
+  if (na(p) || (!hasLiq && !withOrders)) {
+    table.row("Liquidation levels", "Not available")
+  } else {
+    var cumMode = mode == "Cumulative"
+    var unitLabel = isUsd ? "USD" : (standing.coin ? standing.coin : "Coins")
+    var headNote = group != "Everyone" ? group + " · " + unitLabel : unitLabel
+    // Report the oldest relevant snapshot age among liquidations and (when shown) orders.
+    var oldest = hasLiq ? standing.asOf : NaN
+    if (withOrders && !na(standing.ordersAsOf)) oldest = na(oldest) ? standing.ordersAsOf : Math.min(oldest, standing.ordersAsOf)
+    var age = ageText(oldest)
+    if (age) headNote = headNote + " · " + age
+
+    if (withOrders) table.columns("Liq", "Stops", "TP")
+    else table.columns("In band", "Up to here")
+
+    // Emit one directional row: upward bands hold short liquidations/stops (forced buys: theme.up) and longs' TP (sells: theme.down);
+    // downward bands hold long liquidations/stops (forced sells: theme.down) and shorts' TP (buys: theme.up).
+    function putRow(up, fromPct, toPct) {
+      var lo = up ? p * (1 + fromPct / 100) : p * (1 - toPct / 100)
+      var hi = up ? p * (1 + toPct / 100) : p * (1 - fromPct / 100)
+      var qLo = cumMode ? (up ? p : lo) : lo
+      var qHi = cumMode ? (up ? hi : p) : hi
+      var sign = up ? "+" : "−"
+      var label = cumMode ? "to " + sign + toPct + "%" : sign + fromPct + "–" + toPct + "%"
+      var forcedInk = up ? theme.up : theme.down
+      var tpInk = up ? theme.down : theme.up
+      if (withOrders) {
+        var cLiq = cell(standing.liq(qLo, qHi, grp, u), isUsd, forcedInk)
+        var cStops = cell(standing.stops(qLo, qHi, grp, u), isUsd, forcedInk)
+        var cTp = cell(standing.takes(qLo, qHi, grp, u), isUsd, tpInk)
+        if (highlight) table.row(label, cLiq, cStops, cTp, band=[qLo, qHi, forcedInk])
+        else table.row(label, cLiq, cStops, cTp)
+      } else {
+        var inBand = standing.liq(lo, hi, grp, u)
+        var upTo = standing.liq(up ? p : lo, up ? hi : p, grp, u)
+        var bLo = cumMode ? (up ? p : lo) : lo
+        var bHi = cumMode ? (up ? hi : p) : hi
+        if (highlight) table.row(label, cell(inBand, isUsd, forcedInk), cell(upTo, isUsd, forcedInk), band=[bLo, bHi, forcedInk])
+        else table.row(label, cell(inBand, isUsd, forcedInk), cell(upTo, isUsd, forcedInk))
+      }
+    }
+
+    // Spatial order: highest distance above price down to price, then nearest below price outward.
+    putRow(true, d2, d3)
+    putRow(true, d1, d2)
+    putRow(true, 0, d1)
+    table.row("── " + px(p) + " · " + headNote + " ──")
+    putRow(false, 0, d1)
+    putRow(false, d1, d2)
+    putRow(false, d2, d3)
+  }
+}
+`;
+
 /** The ids of the scripts a page starts with. */
-export const STARTER_ID = 'vwap-with-bands', HEATMAP_ID = 'stochastic-heat-map', CVD_ID = 'spot-and-perpetual-cvd', SWING_ID = 'strong-and-weak-highs-and-lows';
+export const STARTER_ID = 'vwap-with-bands', HEATMAP_ID = 'stochastic-heat-map', CVD_ID = 'spot-and-perpetual-cvd', SWING_ID = 'strong-and-weak-highs-and-lows', LIQ_PROFILE_ID = 'liquidation-profile';
 
 /**
  * The scripts a page starts with before it has kept any: the rolling VWAP with its bands on the map, on (Karl, 2026-10-28: shown to every
  * visitor), and the stochastic heat map in a row under the map, off until switched on (it was on from 2026-10-27; a row under the map takes
  * height from it), and the spot and perpetual CVD with its tags in a row, off (a user's, 2026-11-11), and the strong and weak highs and lows
- * on the map, off (a user's, 2026-11-17), so the Scripts panel opens on four to read, change and learn from.
+ * on the map, off (a user's, 2026-11-17), and the liquidation profile table on the map, off (Karl, 2026-12-20), so the Scripts panel opens on
+ * five to read, change and learn from.
  * Deleting one keeps the list as it is left; its example brings it back. A browser that already kept a list keeps it as it is, but for an
  * untouched heat map of an earlier version (`updateStarters`).
  */
@@ -317,6 +457,7 @@ export function starterScripts(): ScriptRecord[] {
     { id: HEATMAP_ID, name: t('Stochastic heat map'), source: HEATMAP_SOURCE, options: {}, on: false, api: SCRIPT_API, height: 160, place: 'pane' },
     { id: CVD_ID, name: t('Spot and perpetual CVD'), source: CVD_SOURCE, options: {}, on: false, api: SCRIPT_API, height: ROW_DEFAULT, place: 'pane' },
     { id: SWING_ID, name: t('Strong and weak highs and lows'), source: SWING_SOURCE, options: {}, on: false, api: SCRIPT_API, height: ROW_DEFAULT, place: 'map' },
+    { id: LIQ_PROFILE_ID, name: t('Liquidation profile'), source: LIQ_PROFILE_SOURCE, options: {}, on: false, api: SCRIPT_API, height: ROW_DEFAULT, place: 'map' },
   ];
 }
 

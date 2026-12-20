@@ -255,3 +255,45 @@ test('LS_TRACE names a file the server writes its long/short trace to, a line wh
     fs.rmSync(file, { force: true });
   }
 });
+
+test('a newly connected live socket receives levels, tick, and layers immediately without waiting for the next broadcast loop or spamming existing clients', async () => {
+  const app = createLocalServer({ history: new HistoryStore({ filePath: ':memory:' }), quota: new QuotaLedger({ filePath: ':memory:' }), persistFixture: false });
+  // Use a long loop interval so only immediate on-connect delivery can satisfy the second client within 150 ms.
+  const v2 = installV2(app, { dataDir: '', persist: false, liveMs: 400, heartbeatMs: 10_000 });
+  await new Promise<void>(resolve => app.server.listen(0, '127.0.0.1', resolve));
+  const port = (app.server.address() as AddressInfo).port;
+  const first = new WebSocket(`ws://127.0.0.1:${port}/api/v2/ws`);
+  let firstBinary = 0, secondBinary = 0;
+  const firstTexts: string[] = [], secondTexts: string[] = [];
+  const onMessage = (onBinary: () => void, texts: string[]) => (data: unknown): void => {
+    if (!Buffer.isBuffer(data)) return;
+    if (data.length >= 4 && data[0] === 0x7b) {
+      try { texts.push(String((JSON.parse(data.toString('utf8')) as { t?: string }).t)); return; } catch { /* binary */ }
+    }
+    const buf = data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) as ArrayBuffer;
+    if (frameType(buf) === 'levels') onBinary();
+  };
+  first.on('message', onMessage(() => { firstBinary++; }, firstTexts));
+  let second: WebSocket | null = null;
+  try {
+    // Wait for the first broadcast tick (~400 ms) so `ticked` is true and initial state is populated.
+    for (let i = 0; i < 60 && firstBinary === 0; i++) await new Promise<void>(r => setTimeout(r, 25));
+    assert.ok(firstBinary >= 1, 'first client received initial levels frame');
+    const beforeSecond = firstBinary;
+    const t0 = Date.now();
+    second = new WebSocket(`ws://127.0.0.1:${port}/api/v2/ws`);
+    second.on('message', onMessage(() => { secondBinary++; }, secondTexts));
+    for (let i = 0; i < 30 && !(secondBinary >= 1 && secondTexts.includes('tick') && secondTexts.includes('layers')); i++) {
+      await new Promise<void>(r => setTimeout(r, 10));
+    }
+    const elapsed = Date.now() - t0;
+    assert.ok(secondBinary >= 1, 'second client received immediate binary levels frame');
+    assert.equal(secondTexts[0], 'hello', 'hello still arrives first');
+    assert.ok(secondTexts.includes('tick') && secondTexts.includes('layers'), `tick and layers sent immediately, saw ${secondTexts.join(',')}`);
+    assert.ok(elapsed < 250, `delivered immediately without waiting for the 400 ms loop (took ${elapsed} ms)`);
+    assert.equal(firstBinary, beforeSecond, 'first client was not sent a redundant levels broadcast');
+  } finally {
+    second?.terminate(); first.terminate(); v2.close();
+    app.server.closeAllConnections(); await new Promise<void>(resolve => app.server.close(() => resolve())); await app.close();
+  }
+});

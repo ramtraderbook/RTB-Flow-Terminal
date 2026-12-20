@@ -1,3 +1,5 @@
+import { built, startProgram, uniforms, type Building } from './gl-build.ts';
+
 /** Time/price viewport mapped onto the heatmap canvas. */
 export interface Bounds { t0: number; t1: number; p0: number; p1: number }
 
@@ -42,6 +44,10 @@ export interface HeatRenderer {
   resize(width: number, height: number, dpr: number): void;
   clear(): void;
   draw(view: Bounds, style: HeatStyle): void;
+  /** True while a WebGL2 shader program is still linking in parallel (`KHR_parallel_shader_compile`). */
+  readonly pending?: boolean;
+  /** Invoked if a parallel-compiled WebGL2 shader later fails to link so the caller can swap to the 2D fallback. */
+  onFailed?: () => void;
 }
 
 const VERT = `#version 300 es
@@ -104,33 +110,47 @@ interface GlSlot {
   hasScore: boolean;
 }
 
+const HEAT_UNIFORMS = ['grid', 'lut', 'scoreTex', 'view', 'tex', 'range', 'dollar', 'shift', 'bidC', 'bidS', 'askC', 'askS'] as const;
+
 /** Draws a bid/ask USD grid texture as a colour-mapped heatmap. */
 export class HeatGL implements HeatRenderer {
   readonly kind = 'webgl2' as const;
   readonly gl: WebGL2RenderingContext;
-  #program: WebGLProgram;
+  #program: WebGLProgram | null = null;
+  #building: Building | null = null;
+  #failed = false;
   #slots = new Map<string, GlSlot>();
   #active = '';
   #lut: WebGLTexture;
   #loc: Record<string, WebGLUniformLocation | null> = {};
+  onFailed?: () => void;
+
+  get pending(): boolean { return this.#building !== null && !this.#failed; }
 
   constructor(readonly canvas: HTMLCanvasElement) {
     const gl = canvas.getContext('webgl2', { premultipliedAlpha: false, alpha: true, antialias: false, preserveDrawingBuffer: true });
     if (!gl) throw new Error('WebGL2 is required for the heatmap');
     this.gl = gl;
     // A context that cannot draw the heatmap (a lost one, a shader the driver refuses) is let go at once: the page draws it without WebGL.
+    // When `KHR_parallel_shader_compile` is supported, start linking beside the page without blocking startup (~25 ms saved); otherwise
+    // verify synchronously here so broken contexts fall back immediately.
     try {
-      const compile = (type: number, source: string) => {
-        const shader = gl.createShader(type)!; gl.shaderSource(shader, source); gl.compileShader(shader);
-        if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(shader) || 'shader compile failed');
-        return shader;
-      };
-      const program = gl.createProgram()!;
-      gl.attachShader(program, compile(gl.VERTEX_SHADER, VERT)); gl.attachShader(program, compile(gl.FRAGMENT_SHADER, FRAG));
-      gl.linkProgram(program);
-      if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program) || 'program link failed');
-      this.#program = program;
-      for (const name of ['grid', 'lut', 'scoreTex', 'view', 'tex', 'range', 'dollar', 'shift', 'bidC', 'bidS', 'askC', 'askS']) this.#loc[name] = gl.getUniformLocation(program, name);
+      const parallel = gl.getExtension('KHR_parallel_shader_compile');
+      if (parallel) {
+        this.#building = startProgram(gl, VERT, FRAG);
+      } else {
+        const compile = (type: number, source: string) => {
+          const shader = gl.createShader(type)!; gl.shaderSource(shader, source); gl.compileShader(shader);
+          if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(shader) || 'shader compile failed');
+          return shader;
+        };
+        const program = gl.createProgram()!;
+        gl.attachShader(program, compile(gl.VERTEX_SHADER, VERT)); gl.attachShader(program, compile(gl.FRAGMENT_SHADER, FRAG));
+        gl.linkProgram(program);
+        if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program) || 'program link failed');
+        this.#program = program;
+        for (const name of HEAT_UNIFORMS) this.#loc[name] = gl.getUniformLocation(program, name);
+      }
       this.#slots.set('', this.#makeSlot());
       this.#lut = gl.createTexture()!;
       gl.bindTexture(gl.TEXTURE_2D, this.#lut);
@@ -141,6 +161,36 @@ export class HeatGL implements HeatRenderer {
     } catch (error) {
       gl.getExtension('WEBGL_lose_context')?.loseContext();
       throw error;
+    }
+  }
+
+  #failPending(reason: string): void {
+    this.#failed = true;
+    this.#building = null;
+    console.info(`The heatmap is drawn on a 2D canvas: ${reason}`);
+    this.gl.getExtension('WEBGL_lose_context')?.loseContext();
+    this.onFailed?.();
+  }
+
+  #ensureProgram(): WebGLProgram | null {
+    if (this.#program) return this.#program;
+    if (this.#failed || !this.#building) return null;
+    // Context loss while linking makes `built()` return false forever (LINK_STATUS is null); bail out immediately into 2D fallback.
+    if (this.gl.isContextLost()) {
+      this.#failPending('WebGL2 context lost');
+      return null;
+    }
+    try {
+      if (!built(this.gl, [this.#building])) return null;
+      const program = this.#building.program;
+      const locs = uniforms(this.gl, program, HEAT_UNIFORMS);
+      for (const name of HEAT_UNIFORMS) this.#loc[name] = locs.get(name) ?? null;
+      this.#program = program;
+      this.#building = null;
+      return program;
+    } catch (error) {
+      this.#failPending(error instanceof Error ? error.message : String(error));
+      return null;
     }
   }
 
@@ -248,9 +298,11 @@ export class HeatGL implements HeatRenderer {
     const { gl } = this;
     gl.viewport(0, 0, this.canvas.width, this.canvas.height);
     gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+    // Poll parallel shader linking even before the first grid lands so `pending` settles promptly and never spins during startup.
+    const program = this.#ensureProgram();
     const active = this.#slots.get(this.#active);
-    if (!active || !active.bounds || active.size[0] === 0) return;
-    gl.useProgram(this.#program);
+    if (!program || !active || !active.bounds || active.size[0] === 0) return;
+    gl.useProgram(program);
     gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, active.scoreTex);
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, this.#lut);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, active.texture);

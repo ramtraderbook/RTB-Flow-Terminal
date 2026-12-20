@@ -444,8 +444,11 @@ export function attachV2(app: App, options: V2Options, recordings: V2Recordings 
       if (verdict === 'drop') client.terminate(); else if (verdict === 'send') client.send(message, options);
     }
   };
+  let lastLevels: { frame: Buffer; at: number } | null = null;
+  let ticked = false;
   const tick = (): void => {
     const now = Date.now();
+    ticked = true;
     // The trades first: the books valued next are split at the newest of them.
     for (const trade of app.state.trades ?? []) {
       const price = Number(trade.price), at = Number(trade.sourceTimestamp ?? trade.receivedAt), id = String(trade.instrumentId ?? '');
@@ -495,7 +498,10 @@ export function attachV2(app: App, options: V2Options, recordings: V2Recordings 
     // Open interest: what the reducer took since the last pass is pushed to the pages the moment it lands, so the OI pane follows the
     // exchanges instead of a clock. The first pass only marks what is there (the fixture's or a restart's rows) as seen.
     const oiItems = newOi();
-    if (wss.clients.size === 0) return;
+    if (wss.clients.size === 0) {
+      if (levelsDirty) lastLevels = null;
+      return;
+    }
     if (now - lastBeat >= heartbeatMs) { lastBeat = now; broadcast(JSON.stringify({ t: 'hb', now })); }
     if (oiItems.length) broadcast(JSON.stringify({ t: 'oi', items: oiItems }));
     if (fresh.length) broadcast(JSON.stringify({ t: 'prints', items: fresh.map(toWire) }));
@@ -515,7 +521,9 @@ export function attachV2(app: App, options: V2Options, recordings: V2Recordings 
     }
     if (levelsDirty) {
       levelsDirty = false;
-      broadcast(encodeLevels(books, now), { binary: true }, 'snapshot');
+      const frame = encodeLevels(books, now);
+      lastLevels = { frame, at: now };
+      broadcast(frame, { binary: true }, 'snapshot');
     }
     const tick = JSON.stringify({ t: 'tick', price: app.state.markPrice, instrumentId: app.state.markInstrumentId, asOf: app.state.asOf, candles: lastCandles() });
     if (tick !== lastTick) { lastTick = tick; broadcast(tick); }
@@ -579,7 +587,26 @@ export function attachV2(app: App, options: V2Options, recordings: V2Recordings 
       });
       // What this server answers on the socket beyond its frames: long/short and tracker questions. A page from before ignores it.
       client.send(JSON.stringify({ t: 'hello', ls: true, lt: true, healRev: healerRef?.rev ?? 0 }));
-      levelsDirty = true; lastTick = ''; lastLayers = '';
+      // Push the current valid levels, tick, and layers directly to the newly connected client instead of waiting up to `liveMs` (250 ms)
+      // for the broadcast loop (and without forcing a redundant broadcast to already-connected tabs). Guarded so a fault never crashes upgrade.
+      if (ticked && client.readyState === WebSocket.OPEN) {
+        try {
+          const now = Date.now();
+          const freshCache = lastLevels && !levelsDirty && now - lastLevels.at <= liveMs ? lastLevels.frame : null;
+          const frame = freshCache ?? encodeLevels(liveBooks(now), now);
+          if (!freshCache && !levelsDirty) lastLevels = { frame, at: now };
+          if (sendVerdict('snapshot', client.bufferedAmount) === 'send') client.send(frame, { binary: true });
+          const tickMsg = JSON.stringify({ t: 'tick', price: app.state.markPrice, instrumentId: app.state.markInstrumentId, asOf: app.state.asOf, candles: lastCandles() });
+          if (client.readyState === WebSocket.OPEN && sendVerdict('event', client.bufferedAmount) === 'send') client.send(tickMsg);
+          const layersMsg = JSON.stringify({ t: 'layers', layers: app.state.layers, meta: app.state.layerMeta });
+          if (client.readyState === WebSocket.OPEN && sendVerdict('event', client.bufferedAmount) === 'send') client.send(layersMsg);
+        } catch (error) {
+          fault('ws connect push failed:', error);
+          levelsDirty = true; lastTick = ''; lastLayers = '';
+        }
+      } else {
+        levelsDirty = true; lastTick = ''; lastLayers = '';
+      }
     });
   };
   if (ownUpgrade) (app.server as Server).on('upgrade', onUpgrade);

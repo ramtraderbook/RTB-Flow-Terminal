@@ -59,7 +59,7 @@ test('the Panels deck holds twelve switches, none for the candles or Mirror, in 
   // in English, where beside Stats it took 16 and in the empty twelfth cell 36; with the names' sides at 3 px, 1,366 px in English stays one
   // row at 0.85 in the default frame (measured in Chrome, 2026-11-21; at 4 px, or in another place, the bar broke into two rows there).
   assert.deepEqual(keys, ['cvd', 'book', 'profile', 'depth', 'oi', 'sizes', 'ls', 'stats', 'volume', 'delta', 'lt', 'funding']);
-  assert.match(css, /\.toolbar\.cockpit \.deck-panels \.seg\.toggles button \{ padding-left: 3px; padding-right: 3px; \}/, "the names' sides that keep 1,366 px one row");
+  assert.match(css, /\.toolbar\.cockpit \.deck \.seg\.toggles button \{ padding-left: 3px; padding-right: 3px; \}/, "the names' sides that keep 1,366 px one row");
   // The rule (0,5,1) outranks the padding the frames give every bar button, the bevel's (chrome.css, 0,4,1) and text-mode's (styles.css,
   // 0,3,2), as Chrome showed. Pinned here: no other rule sets the sides of buttons it reaches through the toggles or the Panels deck, unless
   // it is the phone's Settings' alone (comments left out; each selector of a list apart, a comma inside :is() kept; :not() names nothing; a
@@ -74,14 +74,14 @@ test('the Panels deck holds twelve switches, none for the candles or Mirror, in 
   };
   const toggleSides = ['src/app/styles.css', 'src/app/chrome.css', 'src/app/mobile.css'].flatMap(f => rules(fs.readFileSync(f, 'utf8'))
     .filter(r => reaches(r.sel) && sides.test(r.body)).map(r => `${f}: ${r.sel}`));
-  assert.deepEqual(toggleSides, ['src/app/styles.css: .toolbar.cockpit .deck-panels .seg.toggles button'], "only the 3 px rule sets the sides of the top bar's toggles");
+  assert.deepEqual(toggleSides, ['src/app/styles.css: .toolbar.cockpit .deck .seg.toggles button'], "only the 3 px rule sets the sides of the top bar's toggles");
   assert.ok(!keys.includes('candles'), 'the Chart type menu shows and hides the price');
   assert.ok(!keys.includes('mirror'), "Mirror's switch is in the order book's Cues panel");
   // A switch more or fewer changes the grid: its columns and the outlines' overlap are written for six.
-  assert.match(css, /\.toolbar \.deck-panels \.seg\.toggles \{ display: grid; grid-template-columns: repeat\(6, auto\); \}/);
-  assert.match(css, /\.deck-panels \.seg\.toggles \{ grid-template-columns: repeat\(6, minmax\(max-content, 1fr\)\); \}/);
-  assert.match(css, /\.deck-panels \.seg\.toggles button:nth-child\(6n \+ 1\) \{ margin-left: 0; \}/);
-  assert.match(css, /\.deck-panels \.seg\.toggles button:nth-child\(-n \+ 6\) \{ margin-top: 0; \}/);
+  assert.match(css, /\.toolbar \.deck \.seg\.toggles \{ display: grid; grid-template-columns: repeat\(var\(--panel-cols, 6\), auto\); \}/);
+  assert.match(css, /\.deck \.seg\.toggles \{ grid-template-columns: repeat\(var\(--panel-cols, 6\), minmax\(max-content, 1fr\)\); \}/);
+  assert.match(css, /\.deck-panels \.seg\.toggles > button:nth-child\(6n \+ 1\):not\(\.seg-marked\)/);
+  assert.match(css, /\.deck-panels \.seg\.toggles > button:nth-child\(-n \+ 6\):not\(\.seg-marked\)/);
 });
 
 test('a lit button stays lit while its menu or panel is open: the open tint is for buttons that are not lit', () => {

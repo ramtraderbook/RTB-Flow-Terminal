@@ -6,7 +6,7 @@ import { once } from 'node:events';
 import { IncomingMessage } from 'node:http';
 import { Socket } from 'node:net';
 import { Writable } from 'node:stream';
-import { RETIRED_SERVICE_WORKER, createLocalServer, sendUiStaticResponse, type UiStaticRoots } from '../src/server/http.mts';
+import { RETIRED_SERVICE_WORKER, createLocalServer, sendUiStaticResponse, uiStaticCacheControl, type UiStaticRoots } from '../src/server/http.mts';
 import { HistoryStore } from '../src/server/history.mts';
 import { QuotaLedger } from '../src/core/quota.mts';
 
@@ -161,4 +161,45 @@ test('the old service worker is retired: /sw.js answers a worker that empties th
     assert.equal(response.body, RETIRED_SERVICE_WORKER);
     for (const step of ['skipWaiting()', 'caches.delete(key)', 'registration.unregister()', 'client.navigate(client.url)']) assert.ok(response.body.includes(step), step);
   } finally { socket.destroy(); await app.close(); }
+});
+
+test('content-hashed built assets receive immutable caching while HTML, maps, unhashed files, and source fallbacks stay no-store', async () => {
+  const fixture = assetFixture();
+  try {
+    fs.writeFileSync(path.join(fixture.roots.builtRoot, 'index.html'), '<!doctype html>');
+    fs.mkdirSync(path.join(fixture.roots.builtRoot, 'assets'), { recursive: true });
+    fs.mkdirSync(path.join(fixture.roots.sourceRoot, 'assets'), { recursive: true });
+    fs.writeFileSync(path.join(fixture.roots.builtRoot, 'assets', 'main-Ab12Cd34.js'), 'export {};');
+    fs.writeFileSync(path.join(fixture.roots.builtRoot, 'assets', 'main-Ab12Cd34.css'), 'body{}');
+    fs.writeFileSync(path.join(fixture.roots.builtRoot, 'assets', 'hlm_kernels_bg-Ab12Cd34.wasm'), 'wasm');
+    fs.writeFileSync(path.join(fixture.roots.builtRoot, 'assets', 'main-Ab12Cd34.js.map'), '{}');
+    fs.writeFileSync(path.join(fixture.roots.builtRoot, 'assets', 'plain.js'), 'export {};');
+    fs.writeFileSync(path.join(fixture.roots.builtRoot, 'assets', 'runtime-config.js'), 'export {};');
+    fs.writeFileSync(path.join(fixture.roots.builtRoot, 'assets', 'service-worker.js'), 'export {};');
+    fs.writeFileSync(path.join(fixture.roots.builtRoot, 'assets', 'my-settings.js'), 'export {};');
+    fs.writeFileSync(path.join(fixture.roots.builtRoot, 'coins.json'), '{}');
+    fs.writeFileSync(path.join(fixture.roots.sourceRoot, 'assets', 'fallback-Ab12Cd34.js'), 'export {};');
+    fs.writeFileSync(path.join(fixture.directory, 'outside-Ab12Cd34.js'), 'export {};');
+    let symlinkCreated = false;
+    try {
+      fs.symlinkSync(path.join(fixture.directory, 'outside-Ab12Cd34.js'), path.join(fixture.roots.builtRoot, 'assets', 'linked-Ab12Cd34.js'));
+      symlinkCreated = true;
+    } catch { /* symlink may be restricted on some Windows setups */ }
+
+    for (const p of ['/assets/main-Ab12Cd34.js', '/assets/main-Ab12Cd34.css', '/assets/hlm_kernels_bg-Ab12Cd34.wasm']) {
+      const r = await uiResponse(p, fixture.roots);
+      assert.equal(r.statusCode, 200, p);
+      assert.equal(r.headers['cache-control'], 'public, max-age=31536000, immutable', p);
+    }
+    for (const p of ['/', '/index.html', '/coins.json', '/assets/main-Ab12Cd34.js.map', '/assets/plain.js', '/assets/runtime-config.js', '/assets/service-worker.js', '/assets/my-settings.js', '/assets/fallback-Ab12Cd34.js']) {
+      const r = await uiResponse(p, fixture.roots);
+      assert.equal(r.statusCode, 200, p);
+      assert.equal(r.headers['cache-control'], 'no-store', p);
+    }
+    if (symlinkCreated) {
+      const linked = await uiResponse('/assets/linked-Ab12Cd34.js', fixture.roots);
+      assert.equal(linked.headers['cache-control'], 'no-store', 'external symlink target never gets immutable caching');
+    }
+    assert.equal(uiStaticCacheControl(path.join(fixture.roots.builtRoot, 'assets', 'index-Ab12Cd34.js'), fixture.roots.builtRoot, false), 'no-store');
+  } finally { fixture.close(); }
 });

@@ -255,9 +255,9 @@ export function dotsFrom(d: PositionsDots, minUsd: number, without: { has(i: num
   const at = new Uint32Array(n);
   for (let i = 0, k = 0; i < d.n; i++) if (stays(i)) at[k++] = i;
   const pick = <A extends Float64Array | Float32Array | Int8Array | Uint8Array>(from: A): A => { const out = new (from.constructor as new (n: number) => A)(n); for (let k = 0; k < n; k++) out[k] = from[at[k]!]!; return out; };
-  const { place, gone, account, dayUsd, life, lifeId, newer, when, foundAt } = d;
+  const { place, gone, account, dayUsd, life, lifeId, lifeDay, newer, when, foundAt } = d;
   return { ...d, n, t: pick(d.t), price: pick(d.price), usd: pick(d.usd), side: pick(d.side), group: pick(d.group), band: pick(d.band),
-    ...(place ? { place: pick(place) } : {}), ...(gone ? { gone: pick(gone) } : {}), ...(account ? { account: pick(account) } : {}), ...(dayUsd ? { dayUsd: pick(dayUsd) } : {}), ...(lifeId ? { lifeId: pick(lifeId) } : {}), ...(newer ? { newer: pick(newer) } : {}), ...(when ? { when: pick(when) } : {}), ...(foundAt ? { foundAt: pick(foundAt) } : {}), ...(life ? { life: (k: number) => life(at[k]!) } : {}) };
+    ...(place ? { place: pick(place) } : {}), ...(gone ? { gone: pick(gone) } : {}), ...(account ? { account: pick(account) } : {}), ...(dayUsd ? { dayUsd: pick(dayUsd) } : {}), ...(lifeId ? { lifeId: pick(lifeId) } : {}), ...(lifeDay ? { lifeDay: pick(lifeDay) } : {}), ...(newer ? { newer: pick(newer) } : {}), ...(when ? { when: pick(when) } : {}), ...(foundAt ? { foundAt: pick(foundAt) } : {}), ...(life ? { life: (k: number) => life(at[k]!) } : {}) };
 }
 
 /** The first index of `arr` (its first `n` values, ascending) at or after `value`. */

@@ -13,7 +13,7 @@ import type { OptionValue } from '../types.ts';
  * `engine.ts`, in the worker.
  */
 
-export const API_VERSION = 4;
+export const API_VERSION = 5;
 
 /** The plot functions and the kind each draws. */
 export const PLOTS: Readonly<Record<string, PlotKind>> = {
@@ -62,6 +62,8 @@ export const RENDERER_MEMBERS = new Set(['length', 'timestamp', 'localTimestamp'
 export const THEME_MEMBERS = new Set(['dark', 'background', 'text', 'up', 'down']);
 /** What `table` answers (the engine's `tableObject`); like `theme`, a script's own name of `table` stays its own. */
 export const TABLE_MEMBERS = new Set(['row', 'columns', 'place']);
+/** What `standing` answers (the engine's `standingObject`, version 5); like `table`, a script's own name of `standing` stays its own. */
+export const STANDING_MEMBERS = new Set(['price', 'coin', 'asOf', 'ordersAsOf', 'liq', 'stops', 'takes']);
 export const KNOWN_INPUTS = new Set(['time', 'vbuy', 'vsell', 'cbuy', 'csell', 'lbuy', 'lsell', 'bar', '$price', 'options', 'renderer', 'fns', 'Math', 'Number', 'String', 'Boolean', 'Date', 'Array', 'Object', 'JSON', 'Infinity', 'NaN', 'undefined', 'isFinite', 'isNaN', 'parseFloat', 'parseInt', 'rgb', 'rgba', 'option', 'source', 'nz', 'na']);
 /**
  * Names version 2 added (`oichg`, `alert`, `theme`), and version 4's `table`, are not in `KNOWN_INPUTS`: a script written before them that uses one as its own name keeps it,
@@ -187,12 +189,34 @@ function analyzeOnce(text: string): Analysis {
   const sourceCalls: Extract<Expr, { k: 'call' }>[] = [], inputs = new Set<string>();
   const optionNames = new Set<string>();
   const ownTable = [...persistent].some(name => name.toLowerCase() === 'table') || declared.has('table');
+  const persistentStanding = [...persistent].some(name => name.toLowerCase() === 'standing');
   let table = false, draws = false;
-  const visit = (node: unknown, top: boolean): void => {
+  const declaredIn = (body: readonly Stmt[], params: readonly string[]): Set<string> => {
+    const names = new Set(params);
+    const collect = (x: unknown): void => {
+      if (!x || typeof x !== 'object') return;
+      if (Array.isArray(x)) { x.forEach(collect); return; }
+      const nd = x as Expr | Stmt;
+      if ('k' in nd) {
+        if (nd.k === 'fn') return;
+        if (nd.k === 'func') { names.add(nd.name); return; }
+        if (nd.k === 'decl') for (const d of nd.items) names.add(d.name);
+      }
+      for (const v of Object.values(nd)) if (v && typeof v === 'object') collect(v);
+    };
+    body.forEach(collect);
+    return names;
+  };
+  const visit = (node: unknown, top: boolean, standingShadowed: boolean): void => {
     if (!node || typeof node !== 'object') return;
-    if (Array.isArray(node)) { for (const x of node) visit(x, top); return; }
+    if (Array.isArray(node)) { for (const x of node) visit(x, top, standingShadowed); return; }
     const n = node as Expr | Stmt;
     if ('k' in n) {
+      if (n.k === 'func' || n.k === 'fn') {
+        const innerShadow = standingShadowed || declaredIn(n.body, n.params).has('standing');
+        visit(n.body, false, innerShadow);
+        return;
+      }
       if (n.k === 'member' && n.obj.k === 'id' && n.obj.name === 'options') read.add(n.name);
       if (n.k === 'call' && n.callee.k === 'id' && n.callee.name === 'source') sourceCalls.push(n);
       if (n.k === 'id' && (n.name === 'vbuy' || n.name === 'vsell' || n.name === 'lbuy' || n.name === 'lsell' || n.name === 'cbuy' || n.name === 'csell')) inputs.add(n.name);
@@ -215,19 +239,29 @@ function analyzeOnce(text: string): Analysis {
       if (n.k === 'decl') for (const d of n.items) if (d.init?.k === 'call' && d.init.callee.k === 'id' && d.init.callee.name === 'option' && !optionNames.has(d.name)) { optionNames.add(d.name); options.push(optionDecl(d.name, d.init)); }
       if (n.k === 'member' && n.obj.k === 'id' && n.obj.name === 'renderer' && !RENDERER_MEMBERS.has(n.name)) warnings.push({ code: 'unsupported-member', detail: `renderer.${n.name}` });
       if (n.k === 'member' && n.obj.k === 'id' && n.obj.name === 'theme' && !persistent.has('theme') && !declared.has('theme') && !THEME_MEMBERS.has(n.name)) warnings.push({ code: 'unsupported-member', detail: `theme.${n.name}` });
-      // The table: any mention of it, however it is reached. A named argument other than `place`'s size does nothing, and is said (`corner=`, `color=`).
+      // Standing liquidation/order levels (version 5): read-only live snapshot, respecting lexical shadowing and persistent `standing`.
+      if (n.k === 'id' && n.name === 'standing' && !standingShadowed) inputs.add('standing');
+      if (n.k === 'member' && n.obj.k === 'id' && n.obj.name === 'standing' && !standingShadowed && !STANDING_MEMBERS.has(n.name)) warnings.push({ code: 'unsupported-member', detail: `standing.${n.name}` });
+      // The table: any mention of it, however it is reached. Named arguments are `size=` on `place` and `band=` on `row`; any other does nothing and is said.
       if (n.k === 'id' && n.name === 'table' && !ownTable) table = true;
       if (n.k === 'member' && n.obj.k === 'id' && n.obj.name === 'table' && !ownTable && !TABLE_MEMBERS.has(n.name)) warnings.push({ code: 'unsupported-member', detail: `table.${n.name}` });
-      if (n.k === 'call' && n.callee.k === 'member' && n.callee.obj.k === 'id' && n.callee.obj.name === 'table' && !ownTable) { const placing = n.callee.name === 'place'; for (const nm of n.named) if (!placing || nm.name !== 'size') warnings.push({ code: 'table-argument', detail: nm.name }); }
+      if (n.k === 'call' && n.callee.k === 'member' && n.callee.obj.k === 'id' && n.callee.obj.name === 'table' && !ownTable) {
+        const fn = n.callee.name;
+        for (const nm of n.named) {
+          const ok = fn === 'place' ? nm.name === 'size' : fn === 'row' ? nm.name === 'band' : false;
+          if (!ok) warnings.push({ code: 'table-argument', detail: nm.name });
+        }
+      }
       if (n.k === 'call' && n.callee.k === 'id' && own(PLOTS, n.callee.name) !== undefined) draws = true;
       if (n.k === 'assign' && n.target.k === 'member' && n.target.obj.k === 'id' && n.target.obj.name === '$price') draws = true;
       if (n.k === 'id' && n.name.startsWith('$') && n.name !== '$price') warnings.push({ code: 'unknown-reference', detail: n.name });
       if (n.k === 'id' && (n.name === 'cbuy' || n.name === 'csell') && !warnings.some(w => w.code === 'no-counts')) warnings.push({ code: 'no-counts' });
     }
-    for (const v of Object.values(n)) if (v && typeof v === 'object') visit(v, false);
+    for (const v of Object.values(n)) if (v && typeof v === 'object') visit(v, false, standingShadowed);
   };
   let bars = 0, plainBars = 0;
-  visit(program, true);
+  const topStandingShadow = persistentStanding || declaredIn(program, []).has('standing');
+  visit(program, true, topStandingShadow);
   // 'bar' marks it for what else it may read (the liquidations' days are loaded for it), not as a read of lbuy itself (no missing-rows warning).
   if (bars > plainBars && !declared.has('bar') && !persistent.has('bar')) { inputs.add('oichg'); inputs.add('vbuy'); inputs.add('bar'); }
   // What only a full browser engine has (the chart library's series objects, the raw function library): refused with where it is used.

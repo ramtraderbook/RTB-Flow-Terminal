@@ -61,8 +61,8 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 .toolbar.cockpit.wrapped:not(.fitting) .split > button:first-child { flex: 1 1 auto; }
 .toolbar.cockpit.wrapped:not(.fitting) .seg:not(.toggles) > button { flex: 1 1 0; }
 /* Grids share the room evenly, each column never narrower than what it holds: a deck is never wider than its row gives it. */
-.toolbar.cockpit.wrapped:not(.fitting) .deck-time .seg { grid-template-columns: repeat(4, minmax(max-content, 1fr)); }
-.toolbar.cockpit.wrapped:not(.fitting) .deck-panels .seg.toggles { grid-template-columns: repeat(6, minmax(max-content, 1fr)); }
+.toolbar.cockpit.wrapped:not(.fitting) .deck-time .seg { grid-template-columns: repeat(var(--tf-cols, 4), minmax(max-content, 1fr)); }
+.toolbar.cockpit.wrapped:not(.fitting) .deck .seg.toggles { grid-template-columns: repeat(var(--panel-cols, 6), minmax(max-content, 1fr)); }
 /* The Chart, Heatmap and Alerts decks: their rows one grid of aligned columns (toolbar.ts #alignDecks writes the columns and the spans), at the
    deck's own width or, grown with its row, sharing the room by the columns' own proportions. Each control fills its column. */
 .toolbar .deck.deck-grid { display: grid; grid-template-columns: var(--deck-cols-px); align-content: center; gap: 4px; }
@@ -83,10 +83,14 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 .toolbar.cockpit :is(button, select) { box-sizing: border-box; height: 22px; padding: 0 5px; }
 .toolbar.cockpit .led-btn { padding-left: 19px; }
 .toolbar.cockpit .led-btn::before { left: 6px; }
-.toolbar .deck-time .seg { display: grid; grid-template-columns: repeat(4, auto); }
-.toolbar .deck-time .seg button { margin-left: -1px; margin-top: -1px; border-radius: 0; }
-.toolbar .deck-time .seg button:nth-child(4n + 1) { margin-left: 0; }
-.toolbar .deck-time .seg button:nth-child(-n + 4) { margin-top: 0; }
+.toolbar .deck-time .seg { display: grid; grid-template-columns: repeat(var(--tf-cols, 4), auto); }
+.toolbar .deck-time .seg > :is(button, .bar-slot) { margin-left: -1px; margin-top: -1px; border-radius: 0; }
+.toolbar .deck-time .seg > .bar-slot > button { margin-left: 0; margin-top: 0; border-radius: 0; }
+.toolbar .deck-time .seg > button:nth-child(4n + 1):not(.seg-marked),
+.toolbar .deck-time .seg > .seg-row-start { margin-left: 0; }
+.toolbar .deck-time .seg > button:nth-child(-n + 4):not(.seg-marked),
+.toolbar .deck-time .seg > .seg-top-row { margin-top: 0; }
+.toolbar .deck-time .seg button.tf-temp { outline: 1px dotted var(--ui); outline-offset: -2px; }
 .toolbar .deck-heat select { max-width: 104px; }
 /* The source's choices grow as the venues connect: a held width, so the selects beside it never move. The Heatmap deck is a grid of its menus
    over the colour scale and its key, and the grid's rule gives every control the width of what it holds: with the scale spanning the menus,
@@ -106,7 +110,12 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 .toolbar .deck-row { display: flex; align-items: center; gap: 4px; }
 .toolbar .deck-tools { margin-left: auto; }
 /* The last deck's title is the page's name, in its own case. */
-.toolbar .deck.deck-tools > legend { text-transform: none; letter-spacing: 0; font-weight: 700; color: var(--text); }
+/* The page's mark (Karl, 2026-12-20: the other decks' names are capitals, so RTB FLOW in capitals, a mark of its own and superb in every theme):
+   RTB FLOW reversed out of a small plate of the theme's text colour (navy and white in Classic 95, its title bar: chrome.css; the title-bar pair
+   elsewhere is a dim grey on the dark themes),
+   a ring of the bar's own colour cutting the deck's frame line. The full name is the mark's tip (toolbar.ts). */
+.toolbar .deck.deck-tools > legend { padding: 0 3px; margin-left: 0; font-size: 10px; line-height: 13px; font-weight: 800; letter-spacing: .16em; text-indent: .16em;
+  text-transform: none; color: var(--panel); background: var(--text); border-radius: 2px; box-shadow: 0 0 0 3px var(--panel); }
 /* The page's own deck: the Guide and the Author side by side on its first row, the screenshot and installing as marks on its second (Karl, 2026-11-30:
    with the Plus button hidden the Guide stood alone on its row, a gap beside it). Offered, Install and the screenshot halve the second row; not offered,
    the screenshot takes the whole row, so neither row has a hole and the deck is as wide either way. The names' sides are 3 px, not 5, as the Panels
@@ -137,10 +146,12 @@ html[data-frame="textmode"] .toolbar.cockpit .led-btn::before { left: 5px; }
    (toolbar.ts PANE_TOGGLES sets who shares a column), and the names' sides are 3 px, not 4: with Flow history's, 1,366 px in English in the
    default frame is one row at 0.85 with 7.5 px to spare at 3 px and two rows at 4 (measured in Chrome). Every frame's full bar takes it; the
    phone's Settings keeps its own. */
-.toolbar .deck-panels .seg.toggles { display: grid; grid-template-columns: repeat(6, auto); }
-.toolbar .deck-panels .seg.toggles button { margin-left: -1px; margin-top: -1px; border-radius: 0; }
-.toolbar.cockpit .deck-panels .seg.toggles button { padding-left: 3px; padding-right: 3px; }
-.toolbar .deck-panels .seg.toggles button:nth-child(6n + 1) { margin-left: 0; }
+.toolbar .deck .seg.toggles { display: grid; grid-template-columns: repeat(var(--panel-cols, 6), auto); }
+.toolbar .deck .seg.toggles > :is(button, .bar-slot) { margin-left: -1px; margin-top: -1px; border-radius: 0; }
+.toolbar .deck .seg.toggles > .bar-slot > button { margin-left: 0; margin-top: 0; border-radius: 0; }
+.toolbar.cockpit .deck .seg.toggles button { padding-left: 3px; padding-right: 3px; }
+.toolbar .deck-panels .seg.toggles > button:nth-child(6n + 1):not(.seg-marked),
+.toolbar .deck .seg.toggles > .seg-row-start { margin-left: 0; }
 /* The top bar folded away (toolbar.ts setCollapsed, state.barCollapsed), as a browser's full screen hides its own: folded, it is a thin
    strip across the top (the whole strip brings it back) and its notices, and the chart takes the rest of its room. The arrow that folds it
    sits on the right-hand deck's bottom edge (the compact bar: after Settings): its top edge holds the page's name, as wide as the deck, and
@@ -162,7 +173,8 @@ html[data-frame="textmode"] .toolbar.cockpit .led-btn::before { left: 5px; }
 .toolbar.cockpit .deck-tools > .bar-collapse::before { width: 12px; height: 12px; }
 /* A finger needs a taller strip. */
 @media (pointer: coarse) { .toolbar.collapsed > .bar-expand { height: 22px; } .toolbar.collapsed > .bar-expand::before { width: 16px; height: 16px; } }
-.toolbar .deck-panels .seg.toggles button:nth-child(-n + 6) { margin-top: 0; }
+.toolbar .deck-panels .seg.toggles > button:nth-child(-n + 6):not(.seg-marked),
+.toolbar .deck .seg.toggles > .seg-top-row { margin-top: 0; }
 /* The count holds its width whatever it says (11/11, 10/11), so the bar never moves when a venue drops or returns (Karl, 2026-10-17). */
 /* The count holds its room from the first frame (empty until the venues report) and never changes the button's size: the bar must not move
    when a venue drops or comes back (Karl, 2026-10-17). */
@@ -302,6 +314,15 @@ button.on { background: var(--text); color: var(--bg); border-color: var(--text)
 .statusbar .update-notice .notice-mark { width: 12px; height: 12px; }
 .statusbar .update-notice button.update-reload { min-height: 16px; height: 16px; padding: 0 6px; font-size: 11px; }
 .statusbar .update-notice button.notice-close { width: 18px; height: 16px; --cross: 8px; }
+.update-notice[data-reloading="1"] button.update-reload { opacity: .75; cursor: progress; }
+/* While an update reload is starting, subtly dim the outgoing chart surface so a frozen transition snapshot never reads as live data. */
+html[data-hlm-updating="1"] main { opacity: .82; transition: opacity 80ms ease; }
+@view-transition { navigation: auto; }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: 140ms; animation-timing-function: ease-out; }
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation-duration: .001ms !important; }
+  html[data-hlm-updating="1"] main { transition: none; }
+}
 .venue-list .blocked { color: var(--ask); }
 .seg.scope.inert { opacity: .6; }
 :where(.sheet) .seg:is(.scope, .zone-seg) button.on { background: var(--ui); border-color: var(--ui); color: var(--on-ui, #fff); }
@@ -1967,3 +1988,119 @@ html:is([data-layout^="phone"], [data-bar="compact"]) .pane.heat .map-draw-phone
 .script-row-tool > .script-legend-fold[data-folded="true"] { opacity: .9; }
 html[data-layout^="phone"] .script-row-tool > .script-legend-fold { width: auto; min-width: 40px; padding-left: 19px; font-size: 13px; }
 html[data-layout^="phone"] .script-legend-fold::before { left: 5px; width: 12px; height: 12px; }
+
+/* ---- Top-bar personalization (src/app/bar/): status-bar controls, live in-place grips, custom decks & drawer ---------------- */
+.bar-customize-btn { position: relative; }
+.bar-customize-btn[hidden], .offbar-btn[hidden] { display: none; }
+html[data-bar="compact"] :is(.bar-customize-btn, .offbar-btn) { display: none; }
+.bar-customize-btn[data-suggest]::after { content: ""; position: absolute; top: 2px; right: 1px; width: 5px; height: 5px; border-radius: 50%; background: var(--ui); pointer-events: none; }
+.offbar-btn { font-variant-numeric: tabular-nums; min-width: 7.4ch; }
+.offbar-btn[data-state="on"] { border-color: color-mix(in srgb, var(--bid) 55%, var(--line)); }
+.offbar-btn[data-state="caution"] { border-color: var(--caution, var(--warn)); color: var(--caution, var(--warn)); font-weight: 600; }
+
+/* Customized Tools deck when individual tools buttons are hidden or reordered. */
+.toolbar.cockpit .deck.deck-tools-custom > .deck-row { display: flex; align-items: center; gap: 4px; grid-template-columns: none; }
+.toolbar.cockpit .deck.deck-tools-custom > .deck-row > button { width: auto; }
+.toolbar.cockpit .deck.deck-custom > legend { text-transform: none; letter-spacing: .02em; font-weight: 600; color: var(--text); }
+.toolbar.cockpit .deck.deck-mixed > .deck-row > .seg.toggles { width: 100%; }
+.toolbar.cockpit .bar-market-pair { display: inline-flex; align-items: center; gap: 4px; }
+.toolbar.cockpit .bar-heat-wrap { display: flex; flex-direction: column; gap: 4px; }
+
+/* Live in-place edit mode on the real top bar. */
+.toolbar.cockpit.bar-editing { outline: 2px solid var(--ui); outline-offset: -2px; }
+.toolbar.cockpit.bar-editing > .deck { position: relative; }
+.toolbar.cockpit.bar-editing .deck > legend.bar-ed-legend { display: inline-flex; align-items: center; gap: 3px; cursor: grab; user-select: none; }
+.toolbar.cockpit.bar-editing .bar-ed-grip-dots { opacity: .65; font-size: 10px; letter-spacing: -1px; }
+.toolbar.cockpit.bar-editing .bar-ed-mini { height: 15px; min-width: 15px; padding: 0 3px; font-size: 10px; line-height: 13px; border: 1px solid var(--line); background: var(--panel); color: var(--text); cursor: pointer; }
+.toolbar.cockpit.bar-editing .bar-ed-mini:disabled { opacity: .35; cursor: default; }
+.toolbar.cockpit.bar-editing .bar-ed-mini.bar-ed-del:hover { border-color: var(--warn); color: var(--warn); }
+
+.toolbar.cockpit.wrapped:not(.fitting) .deck-row > .bar-slot,
+.toolbar .deck.deck-flush > .deck-row > .bar-slot { flex: 1 1 auto; min-width: 0; }
+.toolbar.cockpit.bar-editing .bar-slot { position: relative; display: inline-flex; align-items: stretch; min-width: 0; }
+.toolbar.cockpit.bar-editing .bar-slot > :not(.bar-grip) { flex: 1 1 auto; min-width: 0; }
+.toolbar.cockpit.bar-editing .bar-slot > .bar-market-pair > .coin-btn { flex: none; }
+.toolbar.cockpit.bar-editing .bar-slot > .bar-market-pair > select.market { flex: 1 1 auto; min-width: 0; }
+.toolbar.cockpit.bar-editing .bar-slot > .bar-grip {
+  position: absolute; inset: -1px; z-index: 4; width: auto; height: auto; padding: 0; margin: 0;
+  border: 1px dashed color-mix(in srgb, var(--ui) 55%, transparent); border-radius: var(--radius);
+  background: color-mix(in srgb, var(--ui) 6%, transparent); cursor: grab;
+}
+.toolbar.cockpit.bar-editing .bar-slot > .bar-grip.pinned {
+  border-style: dotted; border-color: color-mix(in srgb, var(--muted) 50%, transparent); background: transparent; cursor: pointer;
+}
+.toolbar.cockpit.bar-editing .bar-slot > .bar-grip:hover,
+.toolbar.cockpit.bar-editing .bar-slot > .bar-grip:focus-visible {
+  border-color: var(--ui); border-style: solid; background: color-mix(in srgb, var(--ui) 14%, transparent); outline: none;
+}
+.toolbar.cockpit.bar-editing .bar-slot.slot-before::before,
+.toolbar.cockpit.bar-editing .bar-slot.slot-after::after {
+  content: ""; position: absolute; top: -2px; bottom: -2px; width: 3px; background: var(--ui); z-index: 6; pointer-events: none;
+}
+.toolbar.cockpit.bar-editing .bar-slot.slot-before::before { left: -3px; }
+.toolbar.cockpit.bar-editing .bar-slot.slot-after::after { right: -3px; }
+.toolbar.cockpit.bar-editing .deck.drop-before { box-shadow: inset 3px 0 0 var(--ui); }
+.toolbar.cockpit.bar-editing .deck.drop-after { box-shadow: inset -3px 0 0 var(--ui); }
+.toolbar.cockpit.bar-editing .deck.drop-deck { outline: 2px solid var(--ui); outline-offset: -1px; background: color-mix(in srgb, var(--ui) 8%, var(--panel)); }
+.toolbar.cockpit.bar-editing .deck.bar-legal { outline: 1px dashed color-mix(in srgb, var(--ui) 55%, transparent); }
+.toolbar.cockpit.bar-editing .deck.bar-illegal { opacity: .45; }
+.toolbar.cockpit.bar-editing .bar-dragging { opacity: .4; }
+.toolbar.cockpit.bar-editing .bar-ed-empty-slot { display: inline-flex; align-items: center; padding: 2px 8px; min-height: 22px; font-size: 11px; color: var(--muted); border: 1px dashed var(--line); border-radius: var(--radius); }
+
+/* Live Customize drawer positioned flush below the top bar (1:1 zoom, never resizes canvases). */
+.bar-editor {
+  position: fixed; left: 0; right: 0; z-index: 55; display: flex; flex-direction: column;
+  background: var(--panel); color: var(--text); border-bottom: 2px solid var(--line);
+  box-shadow: 0 6px 18px color-mix(in srgb, var(--shadow) 65%, transparent); font-size: 12px; overflow: hidden;
+}
+.bar-editor.can-hide .bar-ed-body { outline: 2px dashed color-mix(in srgb, var(--ui) 45%, transparent); outline-offset: -4px; }
+.bar-editor.drop-hide .bar-ed-body { outline: 2px solid var(--ui); background: color-mix(in srgb, var(--ui) 8%, var(--panel)); }
+.bar-ed-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 7px 12px; border-bottom: 1px solid var(--line); background: var(--panel); }
+.bar-ed-title { font-size: 12px; font-weight: 700; }
+.bar-ed-fit { padding: 1px 6px; border: 1px solid var(--line); border-radius: var(--radius); font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.bar-ed-fit[data-state="warn"] { border-color: var(--warn); color: var(--warn); font-weight: 600; }
+.bar-ed-spacer { flex: 1; min-width: 8px; }
+.bar-ed-head button, .bar-ed-banner button, .bar-ed-sug button, .bar-ed-pill button { height: 24px; padding: 0 8px; font-size: 11px; }
+.bar-ed-keep { background: var(--ui); color: var(--on-ui, #fff); border-color: var(--ui); font-weight: 600; }
+.bar-ed-keep:disabled { opacity: .45; cursor: not-allowed; }
+.bar-ed-check { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; color: var(--muted); cursor: pointer; user-select: none; }
+.bar-ed-check input { margin: 0; }
+.bar-ed-banner { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 12px; border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--ui) 6%, var(--panel)); font-size: 11.5px; }
+.bar-ed-active-note { background: color-mix(in srgb, var(--bid) 8%, var(--panel)); }
+.bar-ed-warn { color: var(--caution, var(--warn)); font-weight: 600; }
+.bar-ed-muted { color: var(--muted); }
+.bar-ed-input { height: 24px; padding: 0 8px; min-width: 180px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); color: var(--text); font: inherit; }
+.bar-ed-paste-box { flex-direction: column; align-items: stretch; }
+.bar-ed-paste { width: 100%; min-height: 58px; padding: 6px 8px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); color: var(--text); font: 11px/1.35 ui-monospace, SFMono-Regular, Menlo, monospace; resize: vertical; }
+.bar-ed-paste-actions { display: flex; align-items: center; gap: 8px; }
+
+.bar-ed-body { flex: 1; overflow-y: auto; padding: 10px 12px; display: flex; flex-direction: column; gap: 10px; }
+.bar-ed-sec h4 { margin: 0 0 6px; font-size: 10.5px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+.bar-ed-tray { display: flex; flex-direction: column; gap: 6px; }
+.bar-ed-group { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.bar-ed-group-name { min-width: 68px; font-size: 11px; font-weight: 600; color: var(--muted); }
+.bar-ed-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.bar-ed-chip, .bar-ed-pill {
+  display: inline-flex; align-items: center; gap: 5px; padding: 2px 4px 2px 7px;
+  border: 1px solid var(--line); border-radius: var(--radius); background: var(--face, var(--bg)); font-size: 11.5px;
+}
+.bar-ed-chip { cursor: grab; user-select: none; }
+.bar-ed-chip button { height: 18px; min-width: 18px; padding: 0 4px; font-size: 11px; line-height: 16px; }
+.bar-ed-lamp, .offbar-lamp { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); opacity: .35; flex: none; }
+.bar-ed-lamp, .offbar-lamp.on { background: var(--bid); opacity: 1; }
+.offbar-lamp.caution { background: var(--caution, var(--warn)); opacity: 1; }
+.bar-ed-empty { margin: 0; color: var(--muted); font-size: 11.5px; }
+.bar-ed-suggestions { display: flex; flex-direction: column; gap: 4px; }
+.bar-ed-sug { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 4px 8px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); font-size: 11.5px; }
+.bar-ed-sug > span { flex: 1; min-width: 180px; }
+
+.bar-ed-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 6px 12px; border-top: 1px solid var(--line); font-size: 11px; color: var(--muted); background: var(--panel); }
+.bar-ed-link { height: 20px; padding: 0 6px; font-size: 11px; }
+
+/* Quick "Controls off the bar" panel rows. */
+.offbar-row { display: flex; align-items: center; gap: 8px; padding: 4px 0; border-bottom: 1px solid color-mix(in srgb, var(--line) 65%, transparent); }
+.offbar-row:last-child { border-bottom: 0; }
+.offbar-name { flex: 1; font-size: 12px; }
+.offbar-warn { font-size: 10.5px; font-weight: 600; color: var(--caution, var(--warn)); }
+.offbar-actions { display: inline-flex; gap: 4px; }
+.offbar-actions button { height: 22px; padding: 0 7px; font-size: 11px; }

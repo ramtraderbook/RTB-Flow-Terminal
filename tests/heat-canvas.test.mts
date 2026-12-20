@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { HeatGL } from '../src/app/heatmap/gl.ts';
 import { HeatCanvas, cellColours, heatPlacement, heatRenderer, shade } from '../src/app/heatmap/canvas.ts';
 import type { HeatStyle } from '../src/app/heatmap/gl.ts';
 import { buildLut } from '../src/app/heatmap/lut.ts';
@@ -192,4 +193,83 @@ test('a window wholly below $1 colours every drawn cell at the ramp\'s top, as t
     }
     assert.ok(drawn > 0, `[${min}, ${max}] draws its cells above $1`);
   }
+});
+
+test('HeatGL defers shader link checks under KHR_parallel_shader_compile and notifies onFailed if parallel linking fails', t => {
+  t.mock.method(console, 'info', () => {});
+  const makeGl = (complete: () => boolean, linkOk: boolean) => {
+    let syncChecked = 0, drawn = 0, lost = false;
+    const gl = {
+      VERTEX_SHADER: 1, FRAGMENT_SHADER: 2, COMPILE_STATUS: 3, LINK_STATUS: 4, TEXTURE_2D: 5,
+      TEXTURE_MIN_FILTER: 6, TEXTURE_MAG_FILTER: 7, TEXTURE_WRAP_S: 8, TEXTURE_WRAP_T: 9,
+      LINEAR: 10, NEAREST: 11, CLAMP_TO_EDGE: 12, BLEND: 13, SRC_ALPHA: 14, ONE_MINUS_SRC_ALPHA: 15,
+      ONE: 16, ZERO: 17, R32F: 18, RG32F: 19, RED: 20, RG: 21, FLOAT: 22, RGBA8: 23, RGBA: 24,
+      UNSIGNED_BYTE: 25, UNPACK_ALIGNMENT: 26, COLOR_BUFFER_BIT: 27, TEXTURE0: 28, TEXTURE1: 29,
+      TEXTURE2: 30, TRIANGLES: 31, MAX_TEXTURE_SIZE: 32,
+      getExtension: (name: string) => name === 'KHR_parallel_shader_compile' ? { COMPLETION_STATUS_KHR: 99 }
+        : name === 'WEBGL_lose_context' ? { loseContext() { lost = true; } } : null,
+      createShader: () => ({}), shaderSource() {}, compileShader() {},
+      createProgram: () => ({}), attachShader() {}, linkProgram() {},
+      getShaderParameter: () => { syncChecked++; return true; },
+      getShaderInfoLog: () => '',
+      getProgramParameter: (_p: unknown, pname: number) => pname === 99 ? complete() : (syncChecked++, linkOk),
+      getProgramInfoLog: () => linkOk ? '' : 'parallel link failed',
+      getUniformLocation: () => ({}),
+      createTexture: () => ({}), bindTexture() {}, texParameteri() {}, texImage2D() {}, pixelStorei() {},
+      enable() {}, blendFunc() {}, isContextLost: () => false, viewport() {}, clearColor() {}, clear() {},
+      useProgram() {}, activeTexture() {}, uniform1i() {}, uniform1f() {}, uniform4f() {}, uniform3fv() {},
+      drawArrays() { drawn++; },
+    };
+    return { gl, get syncChecked() { return syncChecked; }, get drawn() { return drawn; }, get lost() { return lost; } };
+  };
+
+  let ready = false;
+  const ok = makeGl(() => ready, true);
+  const renderer = new HeatGL(fakeCanvas(ok.gl) as unknown as HTMLCanvasElement);
+  assert.equal(ok.syncChecked, 0, 'constructor does not stall synchronously checking compile/link');
+  assert.equal(renderer.pending, true);
+  // Even before any grid is uploaded, draw() polls program readiness so `pending` settles promptly without spinning on an empty grid.
+  ready = true;
+  renderer.draw({ t0: 0, t1: 10, p0: 0, p1: 10 }, STYLE);
+  assert.equal(renderer.pending, false, 'empty-grid draw still finishes pending shader link');
+  assert.equal(ok.drawn, 0, 'nothing drawn yet with empty grid');
+  renderer.upload(new Float32Array([100, 100]), 1, 1, { t0: 0, t1: 10, p0: 0, p1: 10 });
+  renderer.draw({ t0: 0, t1: 10, p0: 0, p1: 10 }, STYLE);
+  assert.equal(ok.drawn, 1, 'draws cleanly once grid arrives');
+
+  // Pending shader waits cleanly when grid is uploaded before compile completes.
+  let ready2 = false;
+  const slow = makeGl(() => ready2, true);
+  const slowRenderer = new HeatGL(fakeCanvas(slow.gl) as unknown as HTMLCanvasElement);
+  slowRenderer.upload(new Float32Array([100, 100]), 1, 1, { t0: 0, t1: 10, p0: 0, p1: 10 });
+  slowRenderer.draw({ t0: 0, t1: 10, p0: 0, p1: 10 }, STYLE);
+  assert.equal(slow.drawn, 0, 'skips draw while shader is still compiling');
+  assert.equal(slowRenderer.pending, true);
+  ready2 = true;
+  slowRenderer.draw({ t0: 0, t1: 10, p0: 0, p1: 10 }, STYLE);
+  assert.equal(slow.drawn, 1, 'draws once parallel compile completes');
+  assert.equal(slowRenderer.pending, false);
+
+  // Context loss while linking ends pending state immediately and triggers 2D fallback instead of polling forever.
+  let ctxLost = false;
+  const lostGl = makeGl(() => false, true);
+  lostGl.gl.isContextLost = () => ctxLost;
+  let lostFailedCalls = 0;
+  const lostRenderer = new HeatGL(fakeCanvas(lostGl.gl) as unknown as HTMLCanvasElement);
+  lostRenderer.onFailed = () => { lostFailedCalls++; };
+  assert.equal(lostRenderer.pending, true);
+  ctxLost = true;
+  lostRenderer.draw({ t0: 0, t1: 10, p0: 0, p1: 10 }, STYLE);
+  assert.equal(lostRenderer.pending, false, 'context loss terminates pending polling');
+  assert.equal(lostFailedCalls, 1, 'context loss invokes onFailed fallback');
+
+  const bad = makeGl(() => true, false);
+  let failedCalls = 0;
+  const badRenderer = new HeatGL(fakeCanvas(bad.gl) as unknown as HTMLCanvasElement);
+  badRenderer.onFailed = () => { failedCalls++; };
+  badRenderer.upload(new Float32Array([100, 100]), 1, 1, { t0: 0, t1: 10, p0: 0, p1: 10 });
+  badRenderer.draw({ t0: 0, t1: 10, p0: 0, p1: 10 }, STYLE);
+  assert.equal(failedCalls, 1, 'notifies caller to swap to 2D fallback');
+  assert.equal(bad.lost, true, 'releases broken WebGL2 context');
+  assert.equal(badRenderer.pending, false);
 });

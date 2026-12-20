@@ -1,5 +1,6 @@
 import { SEEN_KEY } from './news/news.ts';
 import { notifyKey } from './notify/settings.ts';
+import { BAR_USAGE_KEY } from './bar/usage.ts';
 
 /**
  * A backup: everything this page keeps in this browser's storage, in one file a person can keep or carry to another browser or computer:
@@ -42,7 +43,7 @@ export const RESTORED_KEY = 'hlm-restored-at';
  * may use the membership of this one (ai-connect/member.ts), which entries of What's new were seen in it (news/seen.ts), and the restore's
  * own mark.
  */
-const LOCAL_ONLY: readonly string[] = ['lmf.coins.opened', 'lmf.ai.member', 'lmf.heal', SEEN_KEY, RESTORED_KEY];
+const LOCAL_ONLY: readonly string[] = ['lmf.coins.opened', 'lmf.ai.member', 'lmf.heal', 'hlm-boot-surface', BAR_USAGE_KEY, SEEN_KEY, RESTORED_KEY];
 /** A key a backup holds and a restore replaces: one of the page's own (`ownKey`) that is not this browser's alone. */
 export const backedKey = (key: string): boolean => ownKey(key) && !LOCAL_ONLY.includes(key);
 

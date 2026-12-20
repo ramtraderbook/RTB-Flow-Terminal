@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { depthZoneOn, edgeLabel, momentPlace, momentSlab, ribbonRuns, ringOf, ringPrices, sameZone, stripeRing, type DepthZone } from '../src/app/depth-zone.ts';
+import { asOfLabelY, depthZoneOn, edgeLabel, momentPlace, momentSlab, ribbonRuns, ringOf, ringPrices, sameZone, stripeRing, type DepthZone } from '../src/app/depth-zone.ts';
 
 const close = (a: number, b: number, eps = 1e-9): boolean => Math.abs(a - b) <= eps * Math.max(1, Math.abs(b));
 const WIDE = [0.0125, 0.025, 0.05, 0.1, 0.2];
@@ -57,22 +57,37 @@ test('the moment\'s slab is at least a few pixels wide, centred on its column, a
   assert.equal(momentSlab(600, 610, 6, 0, 500), null);
 });
 
-test('the levels\' slab stands at the time their positions describe, on their mark, its edges carried to the column read; the book\'s at its column', () => {
+test('the moment\'s slab stays aligned on the x-axis with the hovered column for both order book and liquidation levels', () => {
   const MIN = 60_000, xOf = (t: number): number => t / MIN; // a pixel a minute
-  // The column read: 10:05 to 10:06 (minute 605). The order book, and levels read at or after the column's start, keep the slab at the column.
+  // The hovered column: 10:05 to 10:06 (minute 605). Both order book (asOf: null) and older liquidation snapshots (asOf: 08:32) align on the hovered column.
   const column = { t0: 605 * MIN, t1: 606 * MIN, centre: 53_800 };
   assert.deepEqual(momentPlace({ ...column, asOf: null }, xOf, 5, 0, 1_000), { slab: { x0: 603, x1: 608 }, carry: null });
   assert.deepEqual(momentPlace({ ...column, asOf: 605 * MIN }, xOf, 5, 0, 1_000), { slab: { x0: 603, x1: 608 }, carry: null });
-  // Positions as of 08:32 (minute 512), drawn from 10:05: the slab at 08:32, where their mark was the chart's price, the edges carried to 10:06.
-  assert.deepEqual(momentPlace({ ...column, asOf: 512 * MIN }, xOf, 5, 0, 1_000), { slab: { x0: 509.5, x1: 514.5 }, carry: { x0: 514.5, x1: 606 } });
-  // A column wider than the slab's least: the slab as wide, centred on the time.
-  assert.deepEqual(momentPlace({ t0: 600 * MIN, t1: 620 * MIN, centre: 1, asOf: 500 * MIN }, xOf, 5, 0, 1_000), { slab: { x0: 490, x1: 510 }, carry: { x0: 510, x1: 620 } });
-  // The time left of the plot (zoomed in on a fine timeframe): no slab, the edges from the plot's left edge; a column off the plot draws neither.
-  assert.deepEqual(momentPlace({ ...column, asOf: 512 * MIN }, xOf, 5, 560, 1_000), { slab: null, carry: { x0: 560, x1: 606 } });
+  assert.deepEqual(momentPlace({ ...column, asOf: 512 * MIN }, xOf, 5, 0, 1_000), { slab: { x0: 603, x1: 608 }, carry: null });
+  // A point timestamp (t0 === t1, e.g. cursor hover on liquidation levels) centres the slab directly on the cursor.
+  assert.deepEqual(momentPlace({ t0: 605 * MIN, t1: 605 * MIN, centre: 53_800, asOf: 512 * MIN }, xOf, 5, 0, 1_000), { slab: { x0: 602.5, x1: 607.5 }, carry: null });
+  // A wide column keeps its width; a column off the plot draws nothing even when asOf would have been in view.
+  assert.deepEqual(momentPlace({ t0: 600 * MIN, t1: 620 * MIN, centre: 1, asOf: 500 * MIN }, xOf, 5, 0, 1_000), { slab: { x0: 600, x1: 620 }, carry: null });
+  assert.deepEqual(momentPlace({ ...column, asOf: 512 * MIN }, xOf, 5, 560, 1_000), { slab: { x0: 603, x1: 608 }, carry: null });
   assert.deepEqual(momentPlace({ ...column, asOf: 512 * MIN }, xOf, 5, 700, 1_000), { slab: null, carry: null });
-  // Positions a moment older than the column: the slab reaches past the column's end, nothing to carry; or part of the way, the rest carried.
-  assert.deepEqual(momentPlace({ t0: 600 * MIN, t1: 601 * MIN, centre: 1, asOf: 599.5 * MIN }, xOf, 5, 0, 1_000), { slab: { x0: 597, x1: 602 }, carry: null });
-  assert.deepEqual(momentPlace({ t0: 600 * MIN, t1: 840 * MIN, centre: 1, asOf: 590 * MIN }, xOf, 5, 0, 1_000), { slab: { x0: 470, x1: 710 }, carry: { x0: 710, x1: 840 } });
+});
+
+test('the "positions as of" plate stays clear of corner tools, legend and plot edges even when ring edges are off-plot', () => {
+  const corner = { x0: 100, y0: -Infinity, x1: 450, y1: 40 };
+  const legend = { x0: -Infinity, y0: -Infinity, x1: 200, y1: 96 };
+  const note = { x0: 8, y0: 96, x1: 190, y1: 120 };
+  // Preferred spot on-plot and clear: chosen directly.
+  assert.equal(asOfLabelY([200, 500], 250, 120, 15, 600, [corner, legend]), 200);
+  // First spot collides with corner tools, second is clear: picks second.
+  assert.equal(asOfLabelY([10, 500], 250, 120, 15, 600, [corner, legend]), 500);
+  // Both ring outer edges off-plot (wide band): walks below overlapping corner tools so the plate is never clipped behind them.
+  assert.equal(asOfLabelY([-80, 680], 250, 120, 15, 600, [corner, legend]), 40);
+  // Under stacked legend + note when both ring outer edges are off-plot: walks past both keep-out boxes.
+  assert.equal(asOfLabelY([-80, 680], 50, 120, 15, 600, [corner, legend, note]), 120);
+  // First spot under corner tools and second off-plot: still pushes below corner tools instead of overlapping them.
+  assert.equal(asOfLabelY([12, 680], 250, 120, 15, 600, [corner]), 40);
+  // No overlapping keep-out boxes when off-plot: sits at the top margin.
+  assert.equal(asOfLabelY([-80, 680], 500, 120, 15, 600, [corner, legend]), 4);
 });
 
 test('the ring across the stripe is centred on the snapshot the stripe draws; strong only while the table reads that very snapshot', () => {

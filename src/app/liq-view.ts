@@ -13,6 +13,7 @@
 import { t } from './i18n.ts';
 import { plus, plusEnt } from './plus/pass.ts';
 import { PLUS_ENT, plusFree, plusTiers } from './plus/config.ts';
+import { replaying } from './replay/clock.ts';
 import { splitFor, splitGroups, traderSplit, traderSplitOf, type LiqGroup, type LiqLevelSettings, type LiqScale, type LiqSplit, type TraderSplit } from './liq-url.ts';
 
 export interface LiqView { liq: boolean; stops: boolean; takes: boolean; group: LiqGroup }
@@ -292,6 +293,8 @@ export function liveAsk(s: LiqChoice): { view: LiqView; right: LiqView | null; a
   // is drawn too: its files and its snapshots count where the candles that take levels away start (Sol, review 2026-11-29: a column drawn from
   // a file only kept loaded could keep an order price had crossed before midnight UTC).
   if (phoneDrawn) for (const v of phoneDrawn(s)) add(v);
+  // Views active scripts read through `standing` (script/data.ts): added here so every pane's `ensure()` asks for the same set (never in replay).
+  if (!replaying()) for (const v of scriptViews) add(v);
   return { view, right, also, warm: plusOn() ? warmViews : [] };
 }
 
@@ -301,6 +304,10 @@ let phoneDrawn: ((s: LiqChoice) => readonly LiqView[]) | null = null;
  * pane's ask (`liveAsk`), so the map beside the tab (a phone held sideways) asks for the same and the two never take turns.
  */
 export function setPhoneDrawn(views: ((s: LiqChoice) => readonly LiqView[]) | null): void { phoneDrawn = views; }
+
+let scriptViews: readonly LiqView[] = [];
+/** Views kept fresh for active scripts reading `standing`: set by the Scripts pane, read by every pane's `liveAsk()`. */
+export function setScriptViews(views: readonly LiqView[]): void { scriptViews = views; }
 
 let warmViews: readonly LiqView[] = [];
 /**

@@ -44,6 +44,16 @@ export interface PositionsSum {
   held: { long: HeldSum; short: HeldSum } | null;
   /** The days the selection touches that are held, and whether one of them is today (its snapshot's time). */
   days: number; today: number | null;
+  /**
+   * Of the positions read from the trades that no count has yet (opened since today's, open still: `PositionsDots.newer`), how many are among the figures, the
+   * moment their count stops at, and the smallest the trades follow (null: none of them could be; the figures stop at today's count). Karl, 2026-12-20: a box over
+   * a breakout after the count showed entries of the hours before it alone.
+   */
+  newer: { n: number; floor: number } | null;
+  /** Indices in `src.newer.dots` included in the summary (`n`, `long`, `short`, `entries`). */
+  liveIn?: ReadonlySet<number>;
+  /** Indices in `src.newer.dots` eligible for the selection (including `+PnL`/`−PnL` breakdown bars). */
+  liveEligible?: ReadonlySet<number>;
 }
 /** From this many positions on, the largest are told apart. */
 export const LARGEST_FROM = 4;
@@ -59,6 +69,11 @@ export interface RangeSource {
   minUsd?: number;
   /** The price at a day's snapshot (`anchor.asOf`), or null. */
   closeOf: (asOf: number) => number | null;
+  /**
+   * The positions read from the trades as the map draws them (`Positions.drawnSets`, the set with `live`), whose `newer` ones are counted beside the days' (null: none
+   * held). `floor`: the smallest position the trades follow, said with them.
+   */
+  newer?: { dots: PositionsDots; floor: number; minCurrent?: number } | null;
 }
 
 /**
@@ -89,6 +104,15 @@ export function positionsSum(src: RangeSource, span: RangeSpan): PositionsSum {
   const long: SideSum = { n: 0, value: 0 }, short: SideSum = { n: 0, value: 0 }, profitable = { long: 0, short: 0 }, losing = { long: 0, short: 0 };
   let room = 0;
   const reach = touched.map(({ d }) => { if (box && d.when) { room += d.n; return [0, d.n] as const; } const from = lowerBound(d.t, d.n, span.t0), to = Math.max(from, lowerBound(d.t, d.n, span.t1)); room += to - from; return [from, to] as const; });
+  // Those read from the trades since today's count: only while today is among the days held, so nothing stands for a day whose count is the day's end.
+  const todayBar = todayBarOf(src.bars, span), today = todayBar?.anchor.asOf ?? null, fresh = src.newer?.dots.newer && today !== null ? src.newer : null;
+  const todayDay = todayBar ? Math.floor(todayBar.start / DAY_MS) * DAY_MS : -1;
+  const todayEntry = todayBar ? touched.find(({ d }) => d.dayStart === todayDay) ?? null : null;
+  const todaySet = todayEntry?.d ?? null, lastDot = todaySet && todaySet.n ? todaySet.t[todaySet.n - 1]! : 0;
+  // Snapshot coverage cutoff: nothing opened at or before today's count (or covered by a dot counted after nominal asOf through createdAt) is added from the trades.
+  const cover = today === null ? Infinity : Math.max(today, lastDot ? Math.min(Math.max(today, todaySet!.anchor.createdAt, lastDot), lastDot + FOUND_BEFORE_MS) : 0);
+  const freshFrom = fresh ? lowerBound(fresh.dots.t, fresh.dots.n, span.t0) : 0, freshTo = fresh ? Math.max(freshFrom, lowerBound(fresh.dots.t, fresh.dots.n, span.t1)) : 0;
+  room += freshTo - freshFrom;
   const c: Columns = { n: 0, set: new Uint16Array(room), i: new Uint32Array(room), side: new Int8Array(room), value: new Float64Array(room), price: new Float64Array(room) };
   const sums = [1, -1].map(() => ({ weight: 0, entry: 0, ahead: 0 })) as [Sum, Sum];
   touched.forEach(({ d, set }, at) => {
@@ -106,14 +130,42 @@ export function positionsSum(src: RangeSource, span: RangeSpan): PositionsSum {
       c.set[c.n] = set; c.i[c.n] = i; c.side[c.n] = side; c.value[c.n] = value; c.price[c.n] = entry; c.n++;
     }
   });
+  // Each at its average entry now and worth what the trades say it holds; compared against today's displayed snapshot price so the share and label agree.
+  let freshN = 0;
+  const liveIn = fresh ? new Set<number>() : undefined, liveEligible = fresh ? new Set<number>() : undefined;
+  const todayClose = today !== null ? (todayEntry ? closes.get(todayEntry.set) ?? null : src.closeOf(today)) : null;
+  const all = fresh ? [...sets, fresh.dots] : sets;
+  if (fresh) {
+    const d = fresh.dots, newer = d.newer!, close = todayClose;
+    for (let i = freshFrom; i < freshTo; i++) {
+      if (!newer[i] || d.t[i]! <= cover || !inSpan(d, i, span) || (fresh.minCurrent && d.usd[i]! < fresh.minCurrent)) continue;
+      const life = d.life?.(i) ?? null, entry = life?.entry ?? d.price[i]!, side: 1 | -1 = d.side[i]! > 0 ? 1 : -1;
+      const value = unit === 'coin' ? life ? life.coins : d.usd[i]! / entry : d.usd[i]!, code = d.group[i]!;
+      if (!(value > 0)) continue;
+      liveEligible!.add(i);
+      const g = code === DOT_GROUP.profitable ? profitable : code === DOT_GROUP.losing ? losing : null;
+      if (g) g[side > 0 ? 'long' : 'short'] += value;
+      if (!dotShown(d, i, group)) continue;
+      liveIn!.add(i);
+      const whole = side > 0 ? long : short, sum = sums[side > 0 ? 0 : 1];
+      whole.n++; whole.value += value; freshN++;
+      sum.weight += value; sum.entry += value * entry;
+      if (close !== null && (side > 0 ? entry < close : entry > close)) sum.ahead += value;
+      c.set[c.n] = sets.length; c.i[c.n] = i; c.side[c.n] = side; c.value[c.n] = value; c.price[c.n] = entry; c.n++;
+    }
+  }
   const total = long.value + short.value;
-  const entryOf = (s: Sum): EntrySum | null => s.weight > 0 ? { average: s.entry / s.weight, ahead: known ? s.ahead / s.weight : null } : null;
+  const aheadKnown = (touched.length === 0 || known) && (freshN === 0 || (todayClose ?? 0) > 0);
+  const entryOf = (s: Sum): EntrySum | null => s.weight > 0 ? { average: s.entry / s.weight, ahead: aheadKnown ? s.ahead / s.weight : null } : null;
   return {
     span, group, unit, n: c.n, long, short,
-    largest: largestOf(c, total, sets), profitable, losing,
-    entries: c.n ? { ...entryRows(c, total), long: entryOf(sums[0]), short: entryOf(sums[1]), close: touched.length === 1 ? closes.get(touched[0]!.set) ?? null : null } : null,
+    largest: largestOf(c, total, all), profitable, losing,
+    entries: c.n ? { ...entryRows(c, total), long: entryOf(sums[0]), short: entryOf(sums[1]), close: touched.length === 1 ? closes.get(touched[0]!.set) ?? null : touched.length === 0 && freshN > 0 ? todayClose : null } : null,
     held: box || (src.minUsd ?? 0) > 0 ? null : heldOf(src.bars, span),
-    days: touched.filter(({ d }) => overlaps(d, span)).length, today: todayOf(src.bars, span),
+    days: touched.filter(({ d }) => overlaps(d, span)).length, today,
+    newer: fresh ? { n: freshN, floor: fresh.floor } : null,
+    ...(liveIn ? { liveIn } : {}),
+    ...(liveEligible ? { liveEligible } : {}),
   };
 }
 interface Sum { weight: number; entry: number; ahead: number }
@@ -189,7 +241,7 @@ function heldOf(bars: readonly BlockBar[], span: RangeSpan): PositionsSum['held'
   };
   return { long: side('long'), short: side('short') };
 }
-const todayOf = (bars: readonly BlockBar[], span: RangeSpan): number | null => bars.find(b => b.provisional && b.start < span.t1 && Math.floor(b.start / DAY_MS) * DAY_MS + DAY_MS > span.t0)?.anchor.asOf ?? null;
+const todayBarOf = (bars: readonly BlockBar[], span: RangeSpan): BlockBar | null => bars.find(b => b.provisional && b.start < span.t1 && Math.floor(b.start / DAY_MS) * DAY_MS + DAY_MS > span.t0) ?? null;
 
 /* ---------------------------------------------------------------- words -- */
 

@@ -1,5 +1,5 @@
 import type { HeatRenderer, HeatStyle } from '../heatmap/gl.ts';
-import { heatRenderer } from '../heatmap/canvas.ts';
+import { HeatCanvas, heatRenderer } from '../heatmap/canvas.ts';
 import { buildLut } from '../heatmap/lut.ts';
 import { CONTRAST, baselineFor, clampContrast, colourWindow, heldInUnits, nextBaseline, type Baseline } from '../heatmap/window.ts';
 import type { HeatScale } from '../heatmap/scales.ts';
@@ -68,6 +68,7 @@ import { besideRing, layoutInfo, measureInfoBox, paintInfoBox, type InfoColor, t
 import { TrapData, trapStatusText, trapText, type Trap } from '../traps.ts';
 import { GestureRecognizer, axisPinchScale, bindTouch, type GestureHandlers, type PinchInfo, type Pt } from '../touch.ts';
 import { PRICE_SPAN_SHARE, TIME_SPAN_MS, fitPrices, focusWindow, followPrice, holdPixel, limitFactor, liveEdgeShown, priceAtEdge, priceHeldAfter, priceRef, regionAt, wheelZoom, zoomedView } from './heat-zoom.ts';
+import { goToBounds, goToTimeWindow, overviewFitPrices, sameBounds, type PriceFit } from './go-to.ts';
 import { language, t, tn } from '../i18n.ts';
 import { el, setHidden } from '../dom.ts';
 import { FREE_DAYS, plusFree, plusTiers } from '../plus/config.ts';
@@ -79,7 +80,7 @@ import { liqLevelsUrl, traderSplit } from '../liq-url.ts';
 import { compareLocked, curveOf, groupName, heldBack, kindName, laneGroupsOf, levelsDescription, liveAsk, liveLaneSplit, liveLaneView, liveSplit, liveView, takesBeside, lockedChoice, lockedNote, narrowView, ownTakes, pairApart, pairColumns, pairKey, plusOn, sharedScale, viewKey, viewParts, type LiqPair, type LiqView } from '../liq-view.ts';
 import { apartTitles, columnNotes, columnTip, columnTitles, liqWhy, takesLeftOut, takesRatioWords, narrowFor, ordersAbsent, pairDescription, pairName, snapshotGap, splitNotes, splitTip, staleOfAll, staleWords } from '../liq-words.ts';
 import { levelsOrderSide } from '../order-side.ts';
-import { edgeLabel, momentPlace, ribbonRuns, ringPrices, type RibbonColumn, type ZoneSide } from '../depth-zone.ts';
+import { asOfLabelY, edgeLabel, momentPlace, ribbonRuns, ringPrices, type RibbonColumn, type ZoneSide } from '../depth-zone.ts';
 import { mirrorSplits, readingTexts, setBoxLines, stripeBoxLines } from '../liq-box.ts';
 import { layNote, noStripeHeld, paintStripe, stripeNote, stripeStands, type LaneCaption, type StripeHeld, type StripePainted } from '../liq-stripe.ts';
 import { toggleLevels } from '../levels-control.ts';
@@ -358,7 +359,7 @@ const FOLD_KEY_W = 36, FOLD_KEY_W_TOUCH = 46;
 export const PREVIEW_LINE = '+preview';
 export interface ScriptLegendLine { id: string; name: string; color: string; text: string; tone: 'text' | 'muted' | 'error'; tools: number; table?: ScriptTable; spot?: TableSpot }
 /** A script's table as it stands on the map: its box on the plot, the size it is drawn at, whether the legend holds it, and whether a hand may move it. */
-interface TableDrawn { id: string; box: TableBox; at: TableAt; scale: number; held: boolean; movable: boolean; cut: boolean; asked: Pick<ScriptTable, 'place' | 'size'>; spot: TableSpot | null; picture: TablePicture }
+interface TableDrawn { id: string; box: TableBox; picY: number; at: TableAt; scale: number; held: boolean; movable: boolean; cut: boolean; asked: ScriptTable; spot: TableSpot | null; picture: TablePicture }
 /** The room between a table and the edge of its plate. */
 const TABLE_PAD_X = 6, TABLE_PAD_Y = 5;
 /** The corner of a table that sizes it (px), and for a finger. */
@@ -525,7 +526,9 @@ interface ScalePreviewSnapshot {
 
 export class HeatPane {
   readonly root = document.createElement('section');
-  readonly gl: HeatRenderer;
+  gl: HeatRenderer;
+  /** Called if a parallel-compiled WebGL2 heatmap shader fails late and falls back to the 2D canvas. */
+  onGraphicsFailed: () => void = () => {};
   readonly overlay = document.createElement('canvas');
   readonly view = new View({ t0: 0, t1: 0, p0: 0, p1: 0 });
   stats = { p15: 0, p50: 0, p96: 0, max: 0 };
@@ -742,6 +745,9 @@ export class HeatPane {
   #tables = new Map<string, TablePicture>(); #tablesDrawn: TableDrawn[] = [];
   /** The table under the pointer (or tapped); the one a hand moves or sizes, with where it was taken; what tables at rest make way for. */
   #tableHover: string | null = null;
+  /** The visible data row currently under the pointer inside `#tableHover`, and the last pointer position over a table (re-resolved after layout). */
+  #tableHoverRow: number | null = null;
+  #tablePointer: Pt | null = null;
   /** Where a mouse let a table go: whether it is still on it is seen once the table is drawn where it stands then (`#paintTables`). */
   #tableLeft: Pt | null = null;
   #tableHand: { id: string; kind: 'move' | 'size'; from: Pt; start: TableDrawn; moved: boolean; x: number; y: number; scale: number } | null = null;
@@ -778,8 +784,8 @@ export class HeatPane {
   /** The exchange's candles drawn where the chart's own do not reach (`historyCandles`), and the two together in time order. */
   #history: { answer: PriceHistoryAnswer; key: string; rows: CandleRow[] } | null = null;
   #allCandles: { history: readonly CandleRow[]; candles: readonly CandleRow[]; rows: readonly CandleRow[] } | null = null;
-  /** A Go to needing price history may fit it on arrival, only while time and price stay where that action put them. */
-  #priceFit: Bounds | null = null;
+  /** A Go to needing price history may fit it on arrival, only while time and price stay where that action put them (keeping `price` centred when one was given). */
+  #priceFit: PriceFit | null = null;
   #dataVersion = 0; #rasteredVersion = -1; #rasteredKey = ''; #lastRasterAt = 0;
   #liveMargin = 0;
   /**
@@ -1223,6 +1229,7 @@ export class HeatPane {
     // WebGL2, or a 2D canvas where the browser gives none; the 2D picture may need a fresh element in the canvas's place, so the pane takes the renderer's.
     this.gl = heatRenderer(this.#glCanvas);
     this.#glCanvas = this.gl.canvas;
+    this.gl.onFailed = () => this.#fallbackTo2D();
     // A 2D picture the browser discarded comes back empty: draw it again at once rather than at the next change (review r14).
     this.#glCanvas.addEventListener('contextrestored', () => this.invalidate());
     this.#ctx = this.overlay.getContext('2d')!;
@@ -1234,6 +1241,23 @@ export class HeatPane {
     this.#bindInput();
     window.setInterval(() => { this.hub.invalidateColumns(); this.invalidate(); }, 30_000);
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.hub.priceHistory.stop(); else this.invalidate(); });
+  }
+
+  #glRetryTimer: ReturnType<typeof setTimeout> | null = null;
+  #fallbackTo2D(): void {
+    if (this.#glRetryTimer !== null) { clearTimeout(this.#glRetryTimer); this.#glRetryTimer = null; }
+    if (this.gl instanceof HeatCanvas) return;
+    const target = this.#glCanvas.cloneNode(false) as HTMLCanvasElement;
+    this.#glCanvas.replaceWith(target);
+    this.#glCanvas = target;
+    this.gl = new HeatCanvas(target, 'failed');
+    this.#glCanvas.addEventListener('contextrestored', () => this.invalidate());
+    this.#lutKey = '';
+    this.gl.resize(this.plotW, this.plotH, isCoarse() ? Math.min(this.#dpr, 2) : this.#dpr);
+    this.#syncLut();
+    if (this.#grid) this.gl.upload(this.#grid.data, this.#grid.w, this.#grid.h, this.#grid.bounds, this.#score);
+    this.onGraphicsFailed();
+    this.invalidate();
   }
 
   /** Where the plot starts in the pane: after the columns left of the map. The overlay draws in the plot's coordinates, those columns at negative x. */
@@ -2014,17 +2038,26 @@ export class HeatPane {
     this.#liveMargin = margin; this.#priceHeld = false; this.#panDx = 0; this.#panDy = 0; this.#settlePending = false; this.#followPaused = false; this.#handled = false; this.store.set({ followLive: true }); this.#rasteredKey = ''; this.#atCandles = null; this.onView(); this.invalidate();
   }
 
-  goTo(t: number): void {
+  /**
+   * Centre the map on `t` at its current time span, leaving follow-live off. Without `price`, fits the price axis to the candles there (and
+   * to overview history on arrival when candles do not cover the view). With a positive finite `price` (e.g. a position's "Show on map"),
+   * centres the price axis on `price` with a sensible candle-fit height, and keeps `price` centred if overview history later refits the height.
+   */
+  goTo(t: number, price?: number): void {
+    if (!Number.isFinite(t)) return;
     this.#demo = null; this.#stopFling();
-    const v = this.view, span = v.t1 - v.t0, t0 = t - span / 2, t1 = t + span / 2;
-    const state = this.store.state, tf = TIMEFRAMES[state.timeframe] ?? 3_600_000;
+    const v = this.view, state = this.store.state, tf = TIMEFRAMES[state.timeframe] ?? 3_600_000;
+    const { t0, t1 } = goToTimeWindow(v, t, TIME_SPAN_MS.min, tf * 80);
     // Fitted to the candles that are drawn, whichever series they are of (the line is cut on them, so they are what is on screen; a view they
     // do not cover is fitted to the line when it comes, `#priceFit`).
-    const range = candlePriceRange(state.candles, tf, t0, t1), pad = range ? (range.hi - range.lo) * 0.18 : 0;
-    v.set({ t0, t1, p0: range ? range.lo - pad : v.p0, p1: range ? range.hi + pad : v.p1 });
+    const range = candlePriceRange(state.candles, tf, t0, t1);
+    const target = price !== undefined && Number.isFinite(price) && price > 0 ? price : undefined;
+    v.set(goToBounds(v, t, range, { minSpanMs: TIME_SPAN_MS.min, fallbackSpanMs: tf * 80, ...(target !== undefined ? { price: target } : {}) }));
     // Planned on the candles that are drawn (`state.candles`), as the line is cut on them: where they cover the view there is no line to fit to.
-    this.#priceFit = priceOverviewNeeded(state.candles, tf, v, this.plotW, Date.now()) ? v.clone() : null;
-    this.store.set({ followLive: false }); this.#priceHeld = false; this.#liveMargin = v.t1 - pageNow(); this.#rasteredKey = ''; this.onView(); this.invalidate();
+    this.#priceFit = priceOverviewNeeded(state.candles, tf, v, this.plotW, Date.now())
+      ? { bounds: v.clone(), ...(target !== undefined ? { price: target } : {}) }
+      : null;
+    this.store.set({ followLive: false }); this.#priceHeld = false; this.#panDx = 0; this.#panDy = 0; this.#settlePending = false; this.#followPaused = false; this.#handled = true; this.#liveMargin = v.t1 - pageNow(); this.#rasteredKey = ''; this.onView(); this.invalidate();
   }
 
   /** While replaying, the candles as they were at its moment (the one under way rebuilt from the recorded price a second), kept per second. */
@@ -2111,7 +2144,14 @@ export class HeatPane {
     this.#stepFootprint(state);
     // Under a dominant footprint the heatmap is gone altogether, so there is nothing to draw.
     this.#syncLut();
-    if (state.layer === 'liquidity' && this.#lodFrame.heatmapOpacity > 0.003) this.gl.draw(this.view, this.#style()); else this.gl.clear();
+    if (state.layer === 'liquidity' && this.#lodFrame.heatmapOpacity > 0.003) {
+      this.gl.draw(this.view, this.#style());
+      if (this.gl.pending && this.#grid !== null) {
+        if (this.#glRetryTimer === null) this.#glRetryTimer = setTimeout(() => { this.#glRetryTimer = null; this.invalidate(); }, 16);
+      } else if (this.#glRetryTimer !== null) {
+        clearTimeout(this.#glRetryTimer); this.#glRetryTimer = null;
+      }
+    } else this.gl.clear();
     this.#drawDust();
     this.#paintOverlay(state);
     // After the overlay: the strip's bars and the bubbles it judges the pointer against are this frame's.
@@ -2470,6 +2510,7 @@ export class HeatPane {
     ctx.font = '11px ui-sans-serif, system-ui, sans-serif'; ctx.textBaseline = 'middle'; ctx.textAlign = 'center';
     const legendBottom = this.#legendBox.bottom;
     this.#paintLegend(ctx, state);
+    this.#paintTableBand(ctx, pw, ph);
     // The legend changed height (a candle's figures on two lines, a script's line, the row saying where the recorded depth begins): the
     // bands, the note under it, the corner tools and the drawing tools are placed by its foot, and the overlay was drawn by the old one (in a
     // whole frame as well: without a band, the levels' note stood a frame under the new row), so the map is drawn again under it.
@@ -2917,7 +2958,7 @@ export class HeatPane {
     for (const { line, at, picture } of tables.shown) {
       ctx.fillStyle = p.line; ctx.fillRect(12, tableY + 3, tablesW, 1);
       picture.paint(ctx, 12, tableY);
-      this.#tablesDrawn.push(this.#tableDrawn(line, at, picture, { x: 6, y: tableY + dy, w: picture.width + 12, h: picture.height + 3 }, true));
+      this.#tablesDrawn.push(this.#tableDrawn(line, at, picture, { x: 6, y: tableY + dy, w: picture.width + 12, h: picture.height + 3 }, tableY + dy, true));
       tableY += picture.height;
     }
     if (moreTables) { ctx.textAlign = 'left'; ctx.fillStyle = p.muted; ctx.font = '11px ui-sans-serif, system-ui, sans-serif'; ctx.fillText(moreTables, 12, tableY + (tables.height ? 7 : 10)); }
@@ -2941,8 +2982,8 @@ export class HeatPane {
     return hand.kind === 'size' ? { ...at, scale: hand.scale } : { ...at, dx: 0, dy: 0 };
   }
   #tablePicture(id: string): TablePicture { let picture = this.#tables.get(id); if (!picture) this.#tables.set(id, picture = new TablePicture()); return picture; }
-  #tableDrawn(line: ScriptLegendLine, at: TableAt, picture: TablePicture, box: TableBox, held: boolean): TableDrawn {
-    return { id: line.id, box, at, scale: picture.scale, held, movable: line.tools > 0, cut: picture.cut, asked: line.table!, spot: spotNow(line.table!, line.spot), picture };
+  #tableDrawn(line: ScriptLegendLine, at: TableAt, picture: TablePicture, box: TableBox, picY: number, held: boolean): TableDrawn {
+    return { id: line.id, box, picY, at, scale: picture.scale, held, movable: line.tools > 0, cut: picture.cut, asked: line.table!, spot: spotNow(line.table!, line.spot), picture };
   }
   /** The tables at the legend's foot, one under another, sharing the height; those with no room for even a row are counted. */
   #legendTables(listed: readonly ScriptLegendLine[], room: number, headed: boolean, below: number): { shown: { line: ScriptLegendLine; at: TableAt; picture: TablePicture }[]; held: Set<string>; width: number; height: number; missing: number } {
@@ -2986,7 +3027,7 @@ export class HeatPane {
       if (!picture.height) { lost++; return; }
       const stands = boxOf(picture.width + 2 * TABLE_PAD_X, picture.height + pad);
       if (!stands) { lost++; return; }
-      this.#tablesDrawn.push(this.#tableDrawn(line, { ...at, place: stands.place }, picture, stands.box, false));
+      this.#tablesDrawn.push(this.#tableDrawn(line, { ...at, place: stands.place }, picture, stands.box, stands.box.y + TABLE_PAD_Y, false));
     };
     for (const where of TABLE_PLACES) {
       const here = asks.filter(a => a.at.place === where && a.at.dx === undefined); if (!here.length) continue;
@@ -3013,19 +3054,20 @@ export class HeatPane {
       ctx.lineWidth = 1; ctx.setLineDash([]); ctx.strokeStyle = p.muted; ctx.beginPath(); ctx.roundRect(x + 0.5, y + 0.5, w - 1, h - 1, round); ctx.stroke();
       ctx.strokeStyle = p.text; ctx.beginPath(); for (const k of [3, 6]) { ctx.moveTo(gx + sx * k, gy); ctx.lineTo(gx, gy + sy * k); } ctx.stroke();
     }
-    if (this.#tableHover !== null && !this.#tablesDrawn.some(d => d.id === this.#tableHover)) this.#tableHover = null;
+    if (this.#tableHover !== null && !this.#tablesDrawn.some(d => d.id === this.#tableHover)) { this.#tableHover = null; this.#tableHoverRow = null; this.#tablePointer = null; }
     // Sized past the pointer's reach or snapped away from it, a table let go is no longer under it: its buttons go now, not at the next move.
     const left = this.#tableLeft; this.#tableLeft = null;
-    if (left && !hand) this.#hoverTable(this.#tableUnder(left.x, left.y)?.table.id ?? null);
+    if (left && !hand) { const hit = this.#tableUnder(left.x, left.y); this.#hoverTable(hit?.table.id ?? null, hit?.row ?? null, hit ? left : null); }
     this.#placeTableTools();
   }
   /** The table at (`x`, `y`) that a hand may take, the top one; `touch`: its sizing corner reaches a finger's width. */
-  #tableUnder(x: number, y: number, touch = false): { table: TableDrawn; grip: boolean } | null {
+  #tableUnder(x: number, y: number, touch = false): { table: TableDrawn; grip: boolean; row: number | null } | null {
     const reach = touch ? GRIP_TOUCH_PX : GRIP_PX;
     for (let k = this.#tablesDrawn.length - 1; k >= 0; k--) {
       const d = this.#tablesDrawn[k]!, b = d.box; if (!d.movable || x < b.x || x > b.x + b.w || y < b.y || y > b.y + b.h) continue;
       const g = gripOf(pinnedAt(d.at));
-      return { table: d, grip: (g.right ? b.x + b.w - x : x - b.x) <= reach && (g.bottom ? b.y + b.h - y : y - b.y) <= reach };
+      const grip = (g.right ? b.x + b.w - x : x - b.x) <= reach && (g.bottom ? b.y + b.h - y : y - b.y) <= reach;
+      return { table: d, grip, row: grip ? null : d.picture.rowAt(y - d.picY) };
     }
     return null;
   }
@@ -3034,7 +3076,7 @@ export class HeatPane {
   #takeTable(at: Pt, touch = false): boolean {
     const hit = this.#tablesFree() ? this.#tableUnder(at.x, at.y, touch) : null; if (!hit) return false;
     this.#tableHand = { id: hit.table.id, kind: hit.grip ? 'size' : 'move', from: at, start: hit.table, moved: false, x: hit.table.box.x, y: hit.table.box.y, scale: hit.table.scale };
-    this.#tableHover = hit.table.id; this.invalidateHover();
+    this.#tableHover = hit.table.id; this.#tableHoverRow = null; this.#tablePointer = null; this.invalidateHover();
     return true;
   }
   #pullTable(at: Pt): void {
@@ -3071,7 +3113,7 @@ export class HeatPane {
   #bindTableTools(): void {
     const box = this.#tableTools, key = (cls: string, words: string, run: (id: string, b: HTMLElement) => void): HTMLButtonElement => { const b = el('button', { type: 'button', class: cls, ariaLabel: words, tip: words }); b.onclick = () => { const id = this.#tableHover; if (id !== null) run(id, b); }; return b; };
     box.hidden = true; box.setAttribute('data-no-capture', '');
-    box.append(key('table-whole', t('Show the whole table'), (id, b) => this.onTable?.open(id, b)), key('table-back', t('Back to the script\'s own place and size'), id => { this.#hoverTable(null); this.onTable?.spot(id, null); }), key('table-fold', t('Fold this script\'s table away'), id => { this.#tableHover = null; this.onTable?.fold(id); }));
+    box.append(key('table-whole', t('Show the whole table'), (id, b) => this.onTable?.open(id, b)), key('table-back', t('Back to the script\'s own place and size'), id => { this.#hoverTable(null); this.onTable?.spot(id, null); }), key('table-fold', t('Fold this script\'s table away'), id => { this.#hoverTable(null); this.onTable?.fold(id); }));
     box.addEventListener('pointerleave', e => { if (e.pointerType !== 'touch' && e.relatedTarget !== this.overlay) this.#hoverTable(null); });
   }
   #tableToolsKey = '';
@@ -3088,7 +3130,77 @@ export class HeatPane {
   }
   /** Where each table stands now, in page pixels, for a check from outside (`__hlm`). */
   get tableBoxes(): { id: string; x: number; y: number; w: number; h: number; scale: number; cut: boolean }[] { const r = this.overlay.getBoundingClientRect(); return this.#tablesDrawn.map(d => ({ id: d.id, x: r.left + this.#left + d.box.x, y: r.top + d.box.y, w: d.box.w, h: d.box.h, scale: d.scale, cut: d.cut })); }
-  #hoverTable(id: string | null): void { if (id === this.#tableHover) return; this.#tableHover = id; this.invalidateHover(); }
+  #hoverTable(id: string | null, row: number | null = null, pt: Pt | null = null): void {
+    const nextRow = id === null ? null : row;
+    const nextPt = id === null ? null : pt;
+    const samePt = this.#tablePointer === nextPt || (!!this.#tablePointer && !!nextPt && this.#tablePointer.x === nextPt.x && this.#tablePointer.y === nextPt.y);
+    if (id === this.#tableHover && nextRow === this.#tableHoverRow && samePt) return;
+    this.#tableHover = id; this.#tableHoverRow = nextRow; this.#tablePointer = nextPt; this.invalidateHover();
+  }
+  /**
+   * Resolves the stationary or moving pointer against the current frame's laid-out `#tablesDrawn`, highlights the hovered data row in place,
+   * and paints its price band (`table.row(..., band=[lo, hi])`) underneath the legend and cards via `destination-over`.
+   */
+  #paintTableBand(ctx: CanvasRenderingContext2D, pw: number, ph: number): void {
+    if (this.#tableHand || this.#tableHover === null || !this.#tablesFree()) return;
+    const hit = this.#tablePointer ? this.#tableUnder(this.#tablePointer.x, this.#tablePointer.y) : null;
+    const d = hit && hit.table.id === this.#tableHover ? hit.table : null;
+    const row = hit && hit.table.id === this.#tableHover ? hit.row : null;
+    this.#tableHoverRow = row;
+    if (!d || row === null) return;
+    const band = d.asked.bands?.[row];
+    if (!band) return;
+    const p = this.#palette;
+    // Highlight the visible row inside the card itself (on top of its plate, under nothing else).
+    const rect = d.picture.rowRect(row);
+    if (rect) {
+      ctx.save();
+      ctx.fillStyle = p.text; ctx.globalAlpha = 0.12;
+      ctx.fillRect(d.box.x + (d.held ? 2 : 2), d.picY + rect.y, d.box.w - 4, rect.h);
+      ctx.restore();
+    }
+    const yHi = this.view.yOf(band.hi, ph), yLo = this.view.yOf(band.lo, ph);
+    const y0 = Math.max(0, Math.min(yHi, yLo)), y1 = Math.min(ph, Math.max(yHi, yLo));
+    if (y1 <= y0) return;
+    const color = band.color || p.text;
+    const regions = this.bandRegions().filter(r => !r.solo);
+    const edgeRight = Math.max(pw, ...regions.map(r => r.x1));
+    ctx.save();
+    // Paint strictly underneath the already-drawn legend and table cards on the hover canvas.
+    ctx.globalCompositeOperation = 'destination-over';
+    ctx.fillStyle = color; ctx.globalAlpha = 0.11;
+    ctx.fillRect(0, y0, pw, y1 - y0);
+    // Also light up the matching slice of any visible liquidation stripes / columns beside the plot.
+    ctx.globalAlpha = 0.24;
+    for (const r of regions) {
+      const ry0 = Math.max(r.top, y0), ry1 = Math.min(ph, y1);
+      if (ry1 > ry0) ctx.fillRect(r.x0, ry0, r.x1 - r.x0, ry1 - ry0);
+    }
+    ctx.strokeStyle = color; ctx.lineWidth = 1; ctx.globalAlpha = 0.7; ctx.setLineDash([]);
+    ctx.beginPath();
+    for (const yRaw of [yHi, yLo]) {
+      if (yRaw < 0 || yRaw > ph) continue;
+      const y = Math.round(yRaw) + 0.5;
+      ctx.moveTo(0, y); ctx.lineTo(edgeRight, y);
+    }
+    ctx.stroke();
+    // Price tags on the plot's right edge for visible band endpoints only (never an off-screen midpoint), with contrast via textOn().
+    // Switch back to source-over so the pill text draws on top of its own pill fill (destination-over would put text behind the fill).
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.font = '600 10.5px ui-sans-serif, system-ui, sans-serif'; ctx.textBaseline = 'middle'; ctx.textAlign = 'right';
+    const ink = textOn(color, 1, p);
+    const pill = (at: number, yRaw: number): void => {
+      if (yRaw < 8 || yRaw > ph - 8) return;
+      const text = fmtPrice(at), w = ctx.measureText(text).width + 10, x = pw - 2;
+      ctx.globalAlpha = 0.92; ctx.fillStyle = color; ctx.fillRect(x - w, yRaw - 8, w, 16);
+      ctx.globalAlpha = 1; ctx.fillStyle = ink; ctx.fillText(text, x - 5, yRaw + 0.5);
+    };
+    const hiVis = yHi >= 8 && yHi <= ph - 8, loVis = yLo >= 8 && yLo <= ph - 8;
+    if (y1 - y0 >= 18) { if (hiVis) pill(band.hi, yHi); if (loVis) pill(band.lo, yLo); }
+    else if (hiVis) pill(band.hi, yHi);
+    else if (loVis) pill(band.lo, yLo);
+    ctx.restore();
+  }
 
   /**
    * The legend's depth row (`#paintLegend`) for a start `since`, in the legend's `room` (`dy` its drop under the corner buttons): its lines
@@ -3327,11 +3439,11 @@ export class HeatPane {
     if (this.#demo) return;
     const pending = this.#priceFit, v = this.view, answer = this.hub.priceHistory.answer;
     if (!pending || !answer || !this.#overviewTarget) return;
-    if (v.t0 !== pending.t0 || v.t1 !== pending.t1 || v.p0 !== pending.p0 || v.p1 !== pending.p1) { this.#priceFit = null; return; }
+    if (!sameBounds(v, pending.bounds)) { this.#priceFit = null; return; }
     const bounds = priceBounds(answer, this.#overviewTarget.id, v, pageNow(), replaying());
     if (!bounds) return;
-    const { lo, hi } = bounds;
-    const pad = (hi - lo) * 0.18; v.p0 = lo - pad; v.p1 = hi + pad; this.#priceFit = null; this.#rasteredKey = '';
+    const next = overviewFitPrices(pending, bounds);
+    v.p0 = next.p0; v.p1 = next.p1; this.#priceFit = null; this.#rasteredKey = '';
   }
 
   #overviewLegend(state: AppState): string {
@@ -6244,10 +6356,10 @@ export class HeatPane {
    * highlights that area on the main chart"): the ring pointed at in the colour the pane draws its side in, the band whole from the price
    * faintly, the same ring across the price at half (as the pane lights it). The order book's over the map's past on each column's own centre,
    * so the heat inside it is the money the band counts there; the levels' across the stripe right of the live edge from the snapshot the stripe
-   * draws, its edges dashed while the pane reads another. The moment read brighter: the levels' at the time their positions describe, where their
-   * mark was the price, named with that time, their ring's edges carried on, dashed, to the column read (depth-zone.ts `momentPlace`). The band is
-   * named, and its edge's price given on the axis (clamped with an arrowhead when out of view, as the book's row has), on the stripe's zone where
-   * it is drawn, else on the moment's.
+   * draws, its edges dashed while the pane reads another. The moment read brighter, aligned on the x-axis with the hovered column / crosshair
+   * (depth-zone.ts `momentPlace`): the levels' on their snapshot's mark, with a "positions as of …" plate kept clear of the toolbar, legend and
+   * note (`asOfLabelY`). The band is named, and its edge's price given on the axis (clamped with an arrowhead when out of view, as the book's
+   * row has), on the stripe's zone where it is drawn, else on the moment's.
    */
   #paintDepthZone(ctx: CanvasRenderingContext2D, state: AppState, pw: number, ph: number): void {
     const z = state.depthHover; if (!z) return;
@@ -6301,47 +6413,40 @@ export class HeatPane {
     // another snapshot is read (the zone asked for, as every hover of the history does), its edges dashed then.
     const stripeX0 = z.now && !replaying() ? Math.max(0, Math.round(xOf(pageNow()))) : axisX;
     if (z.now && stripeX0 < axisX) boxes(stripeX0, axisX, z.now.centre, 1, z.now.strong ? [] : [4, 3]);
-    // The moment read, brighter: a slab at least a few pixels wide, at its column; the levels' at the time their positions describe, on their
-    // mark (the chart's price then), with the ring's outer edges carried on from it, dashed, to the column read: the price's gap from them there
-    // is how far it has gone since those positions stood.
-    const { slab, carry } = momentPlace(z.moment, xOf, 5, 0, pw);
-    if (carry) {
-      ctx.setLineDash([4, 3]); ctx.lineWidth = 1;
-      for (const [side, colour, alpha] of [[z.side, ink, 0.7], [other, acrossInk, 0.35]] as const) {
-        const y = Math.round(edgeY(z.moment.centre, side, z.outer)) + 0.5;
-        ctx.globalAlpha = alpha; ctx.strokeStyle = colour; ctx.beginPath(); ctx.moveTo(carry.x0, y); ctx.lineTo(carry.x1, y); ctx.stroke();
-      }
-      ctx.setLineDash([]);
-    }
+    // The moment read, brighter: a slab at least a few pixels wide, aligned on the x-axis with the hovered column / crosshair (depth-zone.ts
+    // `momentPlace`), snapped to whole pixels centred on the crosshair so fill, border and crosshair line up cleanly.
+    const { slab: rawSlab } = momentPlace(z.moment, xOf, 5, 0, pw);
+    const slab = rawSlab ? (() => {
+      const sw = Math.min(pw, Math.max(1, Math.round(rawSlab.x1 - rawSlab.x0))), sm = Math.round((rawSlab.x0 + rawSlab.x1) / 2);
+      const sx0 = Math.max(0, Math.min(pw - sw, sm - Math.floor(sw / 2)));
+      return { x0: sx0, x1: sx0 + sw };
+    })() : null;
     if (slab) {
       boxes(slab.x0, slab.x1, z.moment.centre, 2.6, []);
       const r = ringPrices(z.moment.centre, z.side, z.inner, z.outer);
-      if (r) { const y0 = yOf(r.hi), y1 = yOf(r.lo); ctx.globalAlpha = 0.95; ctx.strokeStyle = ink; ctx.lineWidth = 1; ctx.strokeRect(Math.round(slab.x0) + 0.5, Math.round(y0) + 0.5, Math.max(1, Math.round(slab.x1 - slab.x0) - 1), Math.max(1, Math.round(y1 - y0) - 1)); }
+      if (r) { const y0 = yOf(r.hi), y1 = yOf(r.lo); ctx.globalAlpha = 0.95; ctx.strokeStyle = ink; ctx.lineWidth = 1; ctx.strokeRect(slab.x0 + 0.5, Math.round(y0) + 0.5, Math.max(1, slab.x1 - slab.x0 - 1), Math.max(1, Math.round(y1 - y0) - 1)); }
     }
     ctx.restore();
-    // A slab of the levels away from the column read says when their positions stood, as the pane's table does, on a plate beyond the ring on
-    // the side across the price (the band's own name goes by its own edge), else beyond that name on the band's own side: the first of them on
-    // the plot and clear of the legend, the note under it and the corner tools (`captionKeepOut`), else the first on the plot.
-    if (slab && carry && z.moment.asOf !== null) {
+    // A liquidation levels slab says when those positions stood, as the pane's table does, on a plate clear of the corner tools, legend and note
+    // (`asOfLabelY`): outside the ring's outer edges when on-plot and clear, else placed cleanly under any overlapping top chrome so it is never clipped.
+    if (slab && z.moment.asOf !== null) {
       ctx.save();
       ctx.font = '10px ui-sans-serif, system-ui, sans-serif'; ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
       const text = t('positions as of {time}', { time: clock(z.moment.asOf, true) }), w = Math.ceil(ctx.measureText(text).width) + 10, h = 15;
-      const tx = Math.max(0, Math.min(axisX - w, Math.round((slab.x0 + slab.x1) / 2 - w / 2)));
+      const minX = pw >= w + 8 ? 4 : 0, maxX = pw >= w + 8 ? pw - w - 4 : Math.max(0, axisX - w);
+      const tx = Math.max(minX, Math.min(maxX, Math.round((slab.x0 + slab.x1) / 2 - w / 2)));
       // The plate's top `gap` beyond the ring's outer edge on `side`.
       const beyond = (side: ZoneSide, gap: number): number => Math.round(side === 'down' ? edgeY(z.moment.centre, 'down', z.outer) + gap : edgeY(z.moment.centre, 'up', z.outer) - gap - h);
       const keep = captionKeepOut({ corner: this.#cornerTools(pw), legend: this.#legendBox, note: state.liqLevels.on ? this.#liqNoteBox : null });
-      const spots = [beyond(other, 4), beyond(z.side, 10)], onPlot = (y: number): boolean => y >= 0 && y + h <= ph;
-      const clear = (y: number): boolean => onPlot(y) && !keep.some(k => tx < k.x1 && tx + w > k.x0 && y < k.y1 && y + h > k.y0);
-      const ly = spots.find(clear) ?? spots.find(onPlot) ?? Math.max(0, Math.min(ph - h, spots[0]!));
+      const ly = asOfLabelY([beyond(other, 4), beyond(z.side, 10)], tx, w, h, ph, keep);
       ctx.globalAlpha = HEAD_ALPHA; ctx.fillStyle = p.panel; ctx.beginPath(); ctx.roundRect(tx, ly, w, h, 4); ctx.fill();
       ctx.globalAlpha = 1; ctx.strokeStyle = p.muted; ctx.lineWidth = 1; ctx.beginPath(); ctx.roundRect(tx + 0.5, ly + 0.5, w - 1, h - 1, 4); ctx.stroke();
       ctx.fillStyle = p.text; ctx.fillText(text, tx + 5, ly + h / 2 + 0.5);
       ctx.restore();
     }
-    // The zone the band is named on and whose edge the axis gives: the stripe's where it is drawn (beside the axis), else the moment's slab, else
-    // the end of its carried edges (the slab left of the plot).
+    // The zone the band is named on and whose edge the axis gives: the stripe's where it is drawn (beside the axis), else the moment's slab.
     const named = z.now && stripeX0 < axisX ? { centre: z.now.centre, x0: stripeX0, x1: stripeX0 }
-      : slab ? { centre: z.moment.centre, x0: slab.x0, x1: slab.x1 } : carry ? { centre: z.moment.centre, x0: carry.x1, x1: carry.x1 } : null;
+      : slab ? { centre: z.moment.centre, x0: slab.x0, x1: slab.x1 } : null;
     const centre = named?.centre ?? z.moment.centre;
     // The band named beside it, at its outer edge, on a plate that reads over the heat and the candles.
     const edgePrice = z.side === 'up' ? centre * (1 + z.outer) : centre * Math.max(0, 1 - z.outer), ey = yOf(edgePrice), inView = ey >= 0 && ey <= ph;
@@ -7303,7 +7408,7 @@ export class HeatPane {
       if (this.#scaleDrag) { this.#dragScale(y); return; }
       // Over a script's table the pointer is the table's: no crosshair under the figures being read, the hand that moves it, its corner.
       const table = !this.#drag && !this.#zoomDrag && !this.#columnSelect && !this.#selecting && !this.#bandSel.dragging && !this.draw?.dragging && this.#tablesFree() ? this.#tableUnder(x, y) : null;
-      this.#hoverTable(table?.table.id ?? null);
+      this.#hoverTable(table?.table.id ?? null, table?.row ?? null, table ? { x, y } : null);
       if (table) {
         const g = gripOf(pinnedAt(table.table.at)); el.style.cursor = table.grip ? (g.right === g.bottom ? 'nwse-resize' : 'nesw-resize') : 'grab';
         this.draw?.leave(); this.#profileHover = null; this.#tradedHover = null; if (this.store.state.hover) this.store.set({ hover: null });

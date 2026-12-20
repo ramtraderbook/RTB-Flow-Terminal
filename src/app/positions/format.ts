@@ -70,7 +70,7 @@ export interface PositionsIndex { days: string[]; today: string | null; lives: s
  * average entry (the one it was first seen at); `gone`, 1 for a position that has closed since; `dayUsd`, what it was worth at its day's own count
  * (NaN: not open then), which the pane's counts speak of; `life`, how it went on; `live`, read from the trades themselves: its times are theirs, not a check's;
  * `lifeId`, its row's number in the file of the positions followed (0: none), by which one read from the trades is told to be the same (`seenTwice`); `checked`, the last
- * check that followed them; `newer`, 1 for one read from the trades that is open still and that no count of its day, the one under way, has in it yet;
+ * check that followed them; `lifeDay`, of those read from the trades, the start of the day whose file holds that row (a check can find one after midnight; 0 with `lifeId` 0); `newer`, 1 for one read from the trades that is open still and that no count of its day, the one under way, has in it yet;
  * `when`, the moment a counted dot's circle stands at where the trades told it: they saw it open, the check that found it only came later (`t`, by which the
  * blocks count it); `foundAt`, the other way round: of those read from the trades, the moment of the check each is counted by (its own where none has it yet).
  */
@@ -78,7 +78,7 @@ export interface PositionsDots {
   day: string; dayStart: number; anchor: Anchor; n: number;
   t: Float64Array; price: Float64Array; usd: Float64Array; side: Int8Array; group: Uint8Array; band: Int8Array; banded: boolean; account?: Int8Array;
   skipped: number;
-  place?: Float64Array; gone?: Uint8Array; dayUsd?: Float64Array; life?: (i: number) => Life | null; lifeId?: Float64Array; checked?: number; live?: true; newer?: Uint8Array; when?: Float64Array; foundAt?: Float64Array;
+  place?: Float64Array; gone?: Uint8Array; dayUsd?: Float64Array; life?: (i: number) => Life | null; lifeId?: Float64Array; lifeDay?: Float64Array; checked?: number; live?: true; newer?: Uint8Array; when?: Float64Array; foundAt?: Float64Array;
 }
 /** The first index of `arr` (its first `n` values, ascending) at or after `value`. */
 export function lowerTime(arr: Float64Array, n: number, value: number): number {

@@ -1317,8 +1317,8 @@ export class DepthPane extends TimePane {
     }
     // The lit band, shaded on the map where its money lies (depth-zone.ts): its ring from the band inside it to its own edge, measured from the
     // price its figure was. The order book's on each column's own centre (the books now where the table reads them); the levels' from the read
-    // snapshot's mark out to the bucket edges their figures reach, at the time its positions describe, with the ring across the stripe from the
-    // snapshot the stripe draws (`stripeRing`: the live levels, else the history's newest; not in a replay, which has none).
+    // snapshot's mark out to the bucket edges their figures reach, aligned on the x-axis with the hovered cursor / column, with the ring across
+    // the stripe from the snapshot the stripe draws (`stripeRing`: the live levels, else the history's newest; not in a replay, which has none).
     if (lit && depthZoneOn()) {
       const inkOf = (side: 'up' | 'down'): 'bid' | 'ask' => bidAskKey(side === 'up' ? sides.above : sides.below);
       const ink = inkOf(lit.side), across = inkOf(lit.side === 'up' ? 'down' : 'up'), m0 = colT(litCol), m1 = colT(litCol + 1);
@@ -1326,7 +1326,8 @@ export class DepthPane extends TimePane {
       if (ring && liqHeld) {
         const row = readRow ?? liqHeld.rows[liqHeld.rowAt[litCol] ?? -1] ?? liqHeld.filled?.rows[liqHeld.filled.rowAt[litCol] ?? -1] ?? null, newest = liqRead(null).row, src = this.hub.liqLevels;
         const drawn = src.state === 'off' || src.state === 'other-coin' ? null : src.levels;
-        if (row) this.#zone = { pane: this.paneSource, source: 'liq', side: lit.side, ...ring, ink, across, moment: { t0: m0, t1: m1, centre: row.mark, asOf: row.asOf }, ribbon: null,
+        const atT = pointed && (!fromRow || hv!.t < until) ? (this.cursorT ?? hv!.t) : null;
+        if (row) this.#zone = { pane: this.paneSource, source: 'liq', side: lit.side, ...ring, ink, across, moment: { t0: atT ?? m0, t1: atT ?? m1, centre: row.mark, asOf: row.asOf }, ribbon: null,
           now: replaying() ? null : stripeRing(drawn, newest, row) };
       } else if (ring) {
         const mids = s.answer.mid ?? null, centre = live && liveNow ? liveNow.mid : mids?.[litCol] ?? NaN;

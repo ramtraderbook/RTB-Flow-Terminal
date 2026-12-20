@@ -6,7 +6,10 @@ import { GroupFlows, type WhoClosedResult } from '../src/app/group-flows.ts';
 import { DayPrices } from '../src/app/positions/day-price.ts';
 import { placeDots, placePicked, type BlockBar, type PositionsGroup } from '../src/app/positions/model.ts';
 import type { PositionsDots } from '../src/app/positions/format.ts';
-import { Positions } from '../src/app/positions/positions.ts';
+import { setTimeZone } from '../src/app/format.ts';
+import { liveLife, parseLiveOrders, type LiveOrders, type LivePosition } from '../src/app/positions/live-orders.ts';
+import { livedDay, parseLives } from '../src/app/positions/lives.ts';
+import { Positions, type PositionsEnv } from '../src/app/positions/positions.ts';
 import { PositionsPrefs } from '../src/app/positions/settings.ts';
 import { PositionsSource } from '../src/app/positions/source.ts';
 import type { LivesSource } from '../src/app/positions/lives-source.ts';
@@ -336,4 +339,237 @@ test('the largest are lit where their circles stand once the day\'s lives come i
       assert.equal(rail(), held, 'another day\'s lives: nothing under the pointer is made again');
     }
   } finally { uninstall(); }
+});
+
+test('today\'s figures count the positions read from the trades since its count, at their average entry now, and say how many (Karl, 2026-12-20)', () => {
+  const counted = day(0, [[10, 100, 1_000, 1, 1], [11, 102, 1_000, -1, 1]]), at = D0 + 13 * HOUR;
+  const today = bar(D0 + 12 * HOUR, { provisional: true, anchor: { asOf: at, createdAt: at, fetchedAt: at } });
+  const entries = [125, 135, 140], coins = [4, 5, 6];
+  const fresh: PositionsDots = { ...day(0, [[14, 120, 500, 1, 1], [15, 130, 675, -1, 1], [16, 140, 840, 1, 1]]), live: true, newer: Uint8Array.of(1, 1, 0),
+    life: i => ({ t: 0, first: 0, entry: entries[i]!, side: 1, coins0: coins[i]!, coins: coins[i]!, most: coins[i]!, steps: [], end: null, exact: true, asOf: at }) };
+  const of = (span: Partial<RangeSpan>, bars: BlockBar[], unit = false): PositionsSum =>
+    positionsSum({ sets: [counted], bars, group: 'all', coins: unit, closeOf: () => 100, minUsd: 0, newer: { dots: fresh, floor: 25_000 } }, { t0: D0, t1: D0 + DAY, p0: null, p1: null, ...span });
+  const s = of({}, [today]);
+  assert.deepEqual([s.n, s.long, s.short, s.newer], [4, { n: 2, value: 1_500 }, { n: 2, value: 1_675 }, { n: 2, floor: 25_000 }], 'the third is not newer: a count has it or it closed');
+  assert.ok(Math.abs(s.entries!.long!.average - (100 * 1_000 + 125 * 500) / 1_500) < 0.01, 'at the entry now, not where its circle stands');
+  assert.deepEqual([of({}, [today], true).long.value, of({}, [today], true).unit], [10 + 4, 'coin'], 'in coins: what the trades say it holds');
+  assert.deepEqual([of({ p0: 115, p1: 125 }, [today]).n, of({ p0: 115, p1: 125 }, [today]).newer], [1, { n: 1, floor: 25_000 }], 'a box picks a circle by where it stands');
+  const past = of({}, []);
+  assert.deepEqual([past.n, past.newer], [2, null], 'a day whose count is its end: nothing since it');
+});
+
+test('Range does not double-count a position when the check arrives before the updated trade file, including openings counted after nominal asOf', () => {
+  const MIN = 60_000, asOf = D0 + 12 * HOUR, createdAt = D0 + 12 * HOUR + 5 * MIN;
+  const rawPos = ['id', 't', 'price', 'long', 'band', 'coins0', 'coins', 'most', 'entry', 'steps', 'until', 'end', 'endPrice', 'life'];
+  const mkLive = (at: number, rows: unknown[][]): LivePosition[] => parseLiveOrders({ v: 1, coin: 'BTC', at, since: D0, floor: 25_000, holes: [], order: ['t', 'side', 'usd', 'price', 'did', 'long', 'band', 'position'], orders: [], position: rawPos, positions: rows })!.positions;
+  const dot = (min: number, price: number, usd: number, anchor: { asOf: number; createdAt: number; fetchedAt: number }): PositionsDots => ({
+    day: '2026-12-05', dayStart: D0, anchor, n: 1, skipped: 0, banded: true,
+    t: Float64Array.of(D0 + min * MIN), price: Float64Array.of(price), usd: Float64Array.of(usd), side: Int8Array.of(1), group: Uint8Array.of(1), band: Int8Array.of(2),
+  });
+  const mkTotals = (anchor: { asOf: number; createdAt: number; fetchedAt: number }) => ({
+    day: '2026-12-05', dayStart: D0, anchor,
+    blocks: [{ start: D0 + 6 * HOUR, long: { all: { open: 1, usd: 100_000, seen: 1, unlabelled: 0 }, profitable: { open: 1, usd: 100_000, seen: 1, unlabelled: 0 }, losing: { open: 0, usd: 0, seen: 0, unlabelled: 0 }, bands: null, sizes: null, sizeUnknown: 0 }, short: { all: { open: 0, usd: 0, seen: 0, unlabelled: 0 }, profitable: { open: 0, usd: 0, seen: 0, unlabelled: 0 }, losing: { open: 0, usd: 0, seen: 0, unlabelled: 0 }, bands: null, sizes: null, sizeUnknown: 0 } }],
+  });
+  // Count-first arrival order: 11:55 long in 12:00 check arrives while live file at 12:01 still has life: 0.
+  const anchor1 = { asOf, createdAt: asOf, fetchedAt: asOf };
+  const check1 = dot(11 * 60 + 55, 100_000, 100_000, anchor1);
+  const lived1 = livedDay(check1, parseLives({ v: 1, coin: 'BTC', day: '2026-12-05', asOf, floor: 10_000, group: ['other', 'profitable', 'losing', 'unlabelled'], row: ['id', 'openTimeMin', 'entryPrice', 'long', 'group', 'band', 'coins0', 'coins', 'most', 'entry', 'steps', 'lastMin', 'goneMin', 'endPrice'], rows: [[7, D0 / MIN + 11 * 60 + 55, 100_000, 1, 1, 2, 1, 1, 1, 100_000, [], D0 / MIN + 12 * 60, null, null]] })!, null);
+  const orders = { version: 1, at: asOf + MIN, positions: mkLive(asOf + MIN, [[1, asOf - 5 * MIN, 100_000, 1, 2, 1, 1, 1, 100_000, [], 0, null, null, 0]]), listen: () => () => {}, want: () => {}, labelOf: () => null, positionOf: () => null, knownTo: (p: LivePosition) => p.at, lifeOf: (p: LivePosition) => liveLife(p, p.at), floor: 25_000 };
+  const source = { version: 1, index: null, today: { totals: mkTotals(anchor1), dots: check1 }, load: () => 'ready', days: () => [], listen: () => () => {}, want: () => {} };
+  const lives = { version: 1, held: null, of: (d: PositionsDots) => d === check1 ? lived1 : null, want: () => {}, listen: () => () => {}, waits: () => false };
+  const positions = new Positions({ tiers: () => true, service: () => true, phone: () => false, ent: () => 10, coin: () => 'BTC', replay: () => false } as PositionsEnv, new PositionsPrefs({ getItem: () => null, setItem: () => {} } as unknown as Storage), source as unknown as PositionsSource, lives as unknown as LivesSource, orders as unknown as LiveOrders);
+  Object.defineProperty(positions, 'drawn', { get: () => true });
+  positions.prefs.set({ group: 'all', minUsd: 0 });
+  const run = (): PositionsSum => {
+    const liveSet = positions.drawnSets().find(d => d.live) ?? null;
+    return positionsSum({ sets: positions.sets(), bars: positions.days().flatMap(d => d.bars), group: 'all', coins: false, closeOf: () => 100_000, minUsd: 0, newer: liveSet ? { dots: liveSet, floor: 25_000 } : null }, { t0: D0 + 11 * HOUR, t1: D0 + 13 * HOUR, p0: 95_000, p1: 105_000 });
+  };
+  assert.deepEqual([run().n, run().newer?.n], [1, 0], 'count-first arrival with life: 0 never counts the 11:55 long twice');
+  // Once the updated trade file arrives with life: 7, transition keeps count at 1.
+  orders.at = asOf + 2 * MIN;
+  orders.positions = mkLive(asOf + 2 * MIN, [[1, asOf - 5 * MIN, 100_000, 1, 2, 1, 1, 1, 100_000, [], 0, null, null, 7]]);
+  orders.version++;
+  assert.deepEqual([run().n, run().newer?.n], [1, 0], 'live-to-check transition keeps one long');
+  // Row already counted after nominal asOf (11:59) through createdAt (12:05), plus a distinct 12:06 opening.
+  const anchor2 = { asOf: asOf - MIN, createdAt, fetchedAt: createdAt };
+  const check2 = dot(12 * 60 + 2, 100_000, 100_000, anchor2);
+  source.today = { totals: mkTotals(anchor2), dots: check2 }; source.version++;
+  orders.at = createdAt + 2 * MIN;
+  orders.positions = mkLive(createdAt + 2 * MIN, [
+    [2, asOf + MIN, 100_000, 1, 2, 1, 1, 1, 100_000, [], 0, null, null, 0],
+    [3, createdAt + MIN, 101_000, 1, 2, 1, 1, 1, 101_000, [], 0, null, null, 0],
+  ]);
+  orders.version++;
+  assert.deepEqual([run().n, run().newer?.n], [2, 1], '12:01 covered through createdAt is not doubled; 12:06 after createdAt is counted');
+});
+
+test('entry share compares live additions against today\'s displayed snapshot price and withholds until that price arrives', async () => {
+  const at = D0 + 12 * HOUR, liveAt = D0 + 13 * HOUR;
+  const counted = { ...day(0, [[10, 85_000, 100_000, 1, 1]]), anchor: { asOf: at, createdAt: at, fetchedAt: at } };
+  const today = bar(D0 + 12 * HOUR, { provisional: true, anchor: { asOf: at, createdAt: at, fetchedAt: at } });
+  const fresh: PositionsDots = {
+    ...day(0, [[13, 100_000, 100_000, 1, 1]]), anchor: { asOf: liveAt, createdAt: liveAt, fetchedAt: liveAt }, live: true, newer: Uint8Array.of(1),
+    life: () => ({ t: D0 + 13 * HOUR, first: 100_000, entry: 100_000, side: 1, coins0: 1, coins: 1, most: 1, steps: [], end: null, exact: true, asOf: liveAt }),
+  };
+  // Box contains only the new $100,000 long; snapshot price is $90,000 while live-time price is $110,000.
+  const box = { t0: D0 + 12.5 * HOUR, t1: D0 + 14 * HOUR, p0: 95_000, p1: 105_000 };
+  const s = positionsSum({ sets: [counted], bars: [today], group: 'all', coins: false, closeOf: t => t === at ? 90_000 : 110_000, minUsd: 0, newer: { dots: fresh, floor: 25_000 } }, box);
+  assert.deepEqual([s.entries!.close, s.entries!.long!.ahead], [90_000, 0], '100k long is above the $90k snapshot, not below $110k');
+  // Snapshot price pending while live price is known: withhold share rather than showing 0%.
+  const pending = positionsSum({ sets: [counted], bars: [today], group: 'all', coins: false, closeOf: t => t === at ? null : 110_000, minUsd: 0, newer: { dots: fresh, floor: 25_000 } }, box);
+  assert.equal(pending.entries!.long!.ahead, null);
+  // Card invalidates once the delayed snapshot price arrives.
+  const page = new FakePage(), uninstall = page.install();
+  try {
+    let resolveCandles!: (rows: number[][]) => void;
+    const prices = new DayPrices(() => 'BTC', () => new Promise<number[][]>(r => { resolveCandles = r; }), () => {}, () => liveAt + HOUR);
+    const livePos = parseLiveOrders({ v: 1, coin: 'BTC', at: liveAt, since: D0, floor: 25_000, holes: [], order: ['t', 'side', 'usd', 'price', 'did', 'long', 'band', 'position'], orders: [], position: ['id', 't', 'price', 'long', 'band', 'coins0', 'coins', 'most', 'entry', 'steps', 'until', 'end', 'endPrice', 'life'], positions: [[1, D0 + 13 * HOUR, 100_000, 1, 2, 1, 1, 1, 100_000, [], 0, null, null, 0]] })!.positions;
+    const orders = { version: 1, at: liveAt, positions: livePos, listen: () => () => {}, want: () => {}, labelOf: () => null, positionOf: () => null, knownTo: () => liveAt, lifeOf: (p: LivePosition) => liveLife(p, liveAt), floor: 25_000 };
+    const source = { version: 1, index: null, today: { totals: { day: '2026-12-05', dayStart: D0, anchor: counted.anchor, blocks: [] }, dots: counted }, load: () => 'ready', days: () => [], listen: () => () => {}, want: () => {} };
+    const positions = new Positions({ tiers: () => true, service: () => true, phone: () => false, ent: () => 10, coin: () => 'BTC', replay: () => false } as PositionsEnv, new PositionsPrefs({ getItem: () => null, setItem: () => {} } as unknown as Storage), source as unknown as PositionsSource, null, orders as unknown as LiveOrders);
+    Object.defineProperty(positions, 'drawn', { get: () => true });
+    positions.prefs.set({ group: 'all', minUsd: 0 });
+    positions.days = () => [{ day: '2026-12-05', dayStart: D0, bars: [today], provisional: true, unlabelled: 0, unread: false }];
+    const card = new PositionsRange(positions, prices), sel = { ...box, live: false, draft: false };
+    card.lines(sel);
+    assert.ok(!(card.root.textContent ?? '').includes('below the latest snapshot'), 'share withheld while snapshot price is pending');
+    await new Promise(r => setTimeout(r, 0));
+    resolveCandles([[at, 90_000, 90_000, 90_000, 90_000, 1, 1]]);
+    await new Promise(r => setTimeout(r, 0));
+    card.lines(sel);
+    assert.ok((card.root.textContent ?? '').includes('Latest snapshot ≈90,000') && (card.root.textContent ?? '').includes('0% of the value below the latest snapshot'), (card.root.textContent ?? ''));
+  } finally { uninstall(); }
+});
+
+test('drawn-circle note counts the true intersection of drawn circles and summary rows, including zero in both non-empty and empty summaries', () => {
+  const MIN = 60_000, M = D0 / MIN, asOf = D0 + 12 * HOUR;
+  const page = new FakePage(), uninstall = page.install();
+  try {
+    // Position A ($60K at check, reduced to $40K live -> filtered out from drawn under $50K filter) + two $100K positions closed before check.
+    const check: PositionsDots = { ...day(0, [[10, 100, 60_000, 1, 1]]), anchor: { asOf, createdAt: asOf, fetchedAt: asOf } };
+    const lifeFile = parseLives({ v: 1, coin: 'BTC', day: '2026-12-05', asOf, floor: 10_000, group: ['other', 'profitable', 'losing', 'unlabelled'], row: ['id', 'openTimeMin', 'entryPrice', 'long', 'group', 'band', 'coins0', 'coins', 'most', 'entry', 'steps', 'lastMin', 'goneMin', 'endPrice'], rows: [
+      [1, M + 10 * 60, 100, 1, 1, 2, 600, 600, 600, 100, [], M + 12 * 60, null, null],
+      [2, M + 10 * 60 + 5, 100, 1, 1, 2, 1_000, 0, 1_000, 100, [], M + 10 * 60 + 20, M + 10 * 60 + 30, 102],
+      [3, M + 10 * 60 + 10, 100, 1, 1, 2, 1_000, 0, 1_000, 100, [], M + 10 * 60 + 20, M + 10 * 60 + 30, 102],
+    ] })!;
+    const lived = livedDay(check, lifeFile, null);
+    const livePos = parseLiveOrders({ v: 1, coin: 'BTC', at: asOf + MIN, since: D0, floor: 25_000, holes: [], order: ['t', 'side', 'usd', 'price', 'did', 'long', 'band', 'position'], orders: [], position: ['id', 't', 'price', 'long', 'band', 'coins0', 'coins', 'most', 'entry', 'steps', 'until', 'end', 'endPrice', 'life'], positions: [[1, D0 + 10 * HOUR, 100, 1, 2, 600, 400, 600, 100, [], 0, null, null, 1]] })!.positions;
+    const orders = { version: 1, at: asOf + MIN, positions: livePos, listen: () => () => {}, want: () => {}, labelOf: () => null, positionOf: () => null, knownTo: () => asOf + MIN, lifeOf: (p: LivePosition) => liveLife(p, asOf + MIN), floor: 25_000 };
+    const source = { version: 1, index: null, today: { totals: { day: '2026-12-05', dayStart: D0, anchor: check.anchor, blocks: [] }, dots: check }, load: () => 'ready', days: () => [], listen: () => () => {}, want: () => {} };
+    const lives = { version: 1, held: null, of: (d: PositionsDots) => d === check ? lived : null, want: () => {}, listen: () => () => {}, waits: () => false };
+    const positions = new Positions({ tiers: () => true, service: () => true, phone: () => false, ent: () => 10, coin: () => 'BTC', replay: () => false } as PositionsEnv, new PositionsPrefs({ getItem: () => null, setItem: () => {} } as unknown as Storage), source as unknown as PositionsSource, lives as unknown as LivesSource, orders as unknown as LiveOrders);
+    Object.defineProperty(positions, 'drawn', { get: () => true });
+    positions.prefs.set({ group: 'all', minUsd: 50_000 });
+    positions.days = () => [{ day: '2026-12-05', dayStart: D0, bars: [bar(D0 + 6 * HOUR, { provisional: true, anchor: check.anchor })], provisional: true, unlabelled: 0, unread: false }];
+    const card = new PositionsRange(positions, new DayPrices(() => '', async () => [], () => {}));
+    const sel = { t0: D0 + 9 * HOUR, t1: D0 + 11 * HOUR, p0: 90, p1: 110, live: false, draft: false };
+    card.lines(sel);
+    assert.ok((card.root.textContent ?? '').includes('0 of the 2 circles drawn here are counted.'), (card.root.textContent ?? ''));
+    // Raise minUsd above Position A's check value ($60K) so summary is empty (s.n === 0), while the two $100K closed circles remain drawn.
+    positions.prefs.set({ group: 'all', minUsd: 80_000 });
+    card.lines(sel);
+    assert.ok((card.root.textContent ?? '').includes('0 of the 2 circles drawn here are counted.'), (card.root.textContent ?? ''));
+  } finally { uninstall(); }
+});
+
+test('a live set with zero contributors clamps averages to today\'s count, shows the coverage note, and names the count time in provisional empty states with a size filter', () => {
+  const MIN = 60_000, M = D0 / MIN, asOf = D0 + 12 * HOUR, liveAt = D0 + 13 * HOUR;
+  const page = new FakePage(), uninstall = page.install();
+  setTimeZone('utc');
+  try {
+    const check: PositionsDots = { ...day(0, [[11, 100, 100_000, 1, 1]]), anchor: { asOf, createdAt: asOf, fetchedAt: asOf } };
+    const lifeFile = parseLives({ v: 1, coin: 'BTC', day: '2026-12-05', asOf, floor: 10_000, group: ['other', 'profitable', 'losing', 'unlabelled'], row: ['id', 'openTimeMin', 'entryPrice', 'long', 'group', 'band', 'coins0', 'coins', 'most', 'entry', 'steps', 'lastMin', 'goneMin', 'endPrice'], rows: [
+      [1, M + 11 * 60, 100, 1, 1, 2, 1_000, 1_000, 1_000, 100, [], M + 12 * 60, null, null],
+      [2, M + 11 * 60 + 5, 200, 1, 1, 2, 1_000, 0, 1_000, 200, [], M + 11 * 60 + 20, M + 11 * 60 + 30, 202],
+    ] })!;
+    const lived = livedDay(check, lifeFile, null);
+    // Live position opened after 12:00, outside the box's price bounds [90, 110].
+    const livePos = parseLiveOrders({ v: 1, coin: 'BTC', at: liveAt, since: D0, floor: 25_000, holes: [], order: ['t', 'side', 'usd', 'price', 'did', 'long', 'band', 'position'], orders: [], position: ['id', 't', 'price', 'long', 'band', 'coins0', 'coins', 'most', 'entry', 'steps', 'until', 'end', 'endPrice', 'life'], positions: [[9, D0 + 12.5 * HOUR, 500, 1, 2, 100, 100, 100, 500, [], 0, null, null, 0]] })!.positions;
+    const orders = { version: 1, at: liveAt, positions: livePos, listen: () => () => {}, want: () => {}, labelOf: () => null, positionOf: () => null, knownTo: () => liveAt, lifeOf: (p: LivePosition) => liveLife(p, liveAt), floor: 25_000 };
+    const source = { version: 1, index: null, today: { totals: { day: '2026-12-05', dayStart: D0, anchor: check.anchor, blocks: [] }, dots: check }, load: () => 'ready', days: () => [], listen: () => () => {}, want: () => {} };
+    const lives = { version: 1, held: null, of: (d: PositionsDots) => d === check ? lived : null, want: () => {}, listen: () => () => {}, waits: () => false };
+    const positions = new Positions({ tiers: () => true, service: () => true, phone: () => false, ent: () => 10, coin: () => 'BTC', replay: () => false } as PositionsEnv, new PositionsPrefs({ getItem: () => null, setItem: () => {} } as unknown as Storage), source as unknown as PositionsSource, lives as unknown as LivesSource, orders as unknown as LiveOrders);
+    Object.defineProperty(positions, 'drawn', { get: () => true });
+    positions.prefs.set({ group: 'all', minUsd: 0 });
+    positions.days = () => [{ day: '2026-12-05', dayStart: D0, bars: [bar(D0 + 12 * HOUR, { provisional: true, anchor: check.anchor })], provisional: true, unlabelled: 0, unread: false }];
+    let avgT1: number | null = null;
+    positions.setAverages = a => { avgT1 = a?.t1 ?? null; };
+    const card = new PositionsRange(positions, new DayPrices(() => '', async () => [], () => {}));
+    card.lines({ t0: D0 + 11 * HOUR, t1: D0 + 13 * HOUR, p0: 90, p1: 110, live: false, draft: false });
+    assert.equal(avgT1, asOf, 'average line stops at today\'s count when no live row contributed');
+    assert.ok((card.root.textContent ?? '').includes('Positions opened after 12:00 are not in these figures yet.'), (card.root.textContent ?? ''));
+    // Box holding only the followed closed circle at 200 with a positive size filter names 12:00, not "the day's end".
+    positions.prefs.set({ group: 'all', minUsd: 50_000 });
+    card.lines({ t0: D0 + 11 * HOUR, t1: D0 + 13 * HOUR, p0: 190, p1: 210, live: false, draft: false });
+    assert.ok((card.root.textContent ?? '').includes('No position of $50K or larger from here was still open at 12:00.'), (card.root.textContent ?? ''));
+  } finally { setTimeZone('local'); uninstall(); }
+});
+
+test('hovering an entry row or side bar lights included live circles at their drawn coordinates using current entry for bin membership', () => {
+  const asOf = D0 + 12 * HOUR, liveAt = D0 + 14 * HOUR;
+  const page = new FakePage(), uninstall = page.install();
+  const g = globalThis as { Path2D?: unknown }, prevPath = g.Path2D;
+  g.Path2D = class { moveTo(): void {} lineTo(): void {} arc(): void {} };
+  try {
+    const emptyCheck: PositionsDots = { ...day(0, []), anchor: { asOf, createdAt: asOf, fetchedAt: asOf } };
+    // Opened at 13:00 at price 120, added to average entry 125 (worth $50K now).
+    const livePos = parseLiveOrders({ v: 1, coin: 'BTC', at: liveAt, since: D0, floor: 25_000, holes: [], order: ['t', 'side', 'usd', 'price', 'did', 'long', 'band', 'position'], orders: [], position: ['id', 't', 'price', 'long', 'band', 'coins0', 'coins', 'most', 'entry', 'steps', 'until', 'end', 'endPrice', 'life'], positions: [[1, D0 + 13 * HOUR, 120, 1, 2, 200, 400, 400, 125, [[D0 + 13.5 * HOUR, 125, 400]], 0, null, null, 0]] })!.positions;
+    const orders = { version: 1, at: liveAt, positions: livePos, listen: () => () => {}, want: () => {}, labelOf: () => null, positionOf: () => null, knownTo: () => liveAt, lifeOf: (p: LivePosition) => liveLife(p, liveAt), floor: 25_000 };
+    const source = { version: 1, index: null, today: { totals: { day: '2026-12-05', dayStart: D0, anchor: emptyCheck.anchor, blocks: [] }, dots: emptyCheck }, load: () => 'ready', days: () => [], listen: () => () => {}, want: () => {} };
+    const positions = new Positions({ tiers: () => true, service: () => true, phone: () => false, ent: () => 10, coin: () => 'BTC', replay: () => false } as PositionsEnv, new PositionsPrefs({ getItem: () => null, setItem: () => {} } as unknown as Storage), source as unknown as PositionsSource, null, orders as unknown as LiveOrders);
+    Object.defineProperty(positions, 'drawn', { get: () => true });
+    positions.prefs.set({ group: 'all', minUsd: 0 });
+    positions.days = () => [{ day: '2026-12-05', dayStart: D0, bars: [bar(D0 + 12 * HOUR, { provisional: true, anchor: emptyCheck.anchor })], provisional: true, unlabelled: 0, unread: false }];
+    const spots: { sets: readonly PositionsDots[]; only?: (d: PositionsDots, i: number) => boolean; span: { t0: number; t1: number } }[] = [];
+    positions.layer.spot = (_, o) => { if (o.pick.only) spots.push({ sets: o.sets, only: o.pick.only, span: o.pick.span }); };
+    const ctx = new Proxy({}, { get: (_, k) => k === 'measureText' ? () => ({ width: 20 }) : () => {}, set: () => true }) as unknown as CanvasRenderingContext2D;
+    const view = { t0: D0 + 12 * HOUR, t1: D0 + 16 * HOUR, p0: 100, p1: 140 }, sel = { t0: D0 + 12 * HOUR, t1: D0 + 15 * HOUR, p0: 115, p1: 130, live: false, draft: false };
+    const card = new PositionsRange(positions, new DayPrices(() => '', async () => [], () => {}));
+    card.lines(sel);
+    const checkLit = (target: HTMLElement, what: string): void => {
+      spots.length = 0;
+      target.dispatchEvent(new FakeEvent('pointerenter') as unknown as Event);
+      positions.paintOver(ctx, view, 400, 400, 1);
+      assert.equal(spots.length, 1, what);
+      const placed = placeDots(spots[0]!.sets, { ...view, pw: 400, ph: 400 }, { margin: 0, group: 'all', from: spots[0]!.span.t0, to: spots[0]!.span.t1, only: spots[0]!.only });
+      assert.equal(placed.n, 1, `${what}: live circle is lit`);
+      assert.deepEqual([Math.round(placed.x[0]!), Math.round(placed.y[0]!)], [100, 200], `${what}: placed at drawn coordinates (13:00, 120)`);
+      target.dispatchEvent(new FakeEvent('pointerleave') as unknown as Event);
+    };
+    const longBar = card.root.querySelector('.pr-split .pr-bar i.buy') as HTMLElement;
+    const entryRow = [...card.root.querySelectorAll('.pr-entry')].find(r => (r as HTMLElement).style['--l' as keyof CSSStyleDeclaration] !== '0.00%') as HTMLElement;
+    checkLit(longBar, 'long side bar');
+    checkLit(entryRow, 'entry bin at 125');
+  } finally { g.Path2D = prevPath; uninstall(); }
+});
+
+test('Range enforces the current size floor on live additions and qualifies the live note with last-seen time when stale', () => {
+  const MIN = 60_000, asOf = D0 + 12 * HOUR, liveAt = asOf + 5 * MIN;
+  const page = new FakePage(), uninstall = page.install(), realNow = Date.now;
+  setTimeZone('utc');
+  try {
+    let now = asOf + 7 * MIN;
+    Date.now = () => now;
+    const emptyCheck: PositionsDots = { ...day(0, []), anchor: { asOf, createdAt: asOf, fetchedAt: asOf } };
+    // Position 1 reached $50K then reduced to $10K (under $25K floor); Position 2 is currently $30K (at or above $25K floor).
+    const livePos = parseLiveOrders({ v: 1, coin: 'BTC', at: liveAt, since: D0, floor: 25_000, holes: [], order: ['t', 'side', 'usd', 'price', 'did', 'long', 'band', 'position'], orders: [], position: ['id', 't', 'price', 'long', 'band', 'coins0', 'coins', 'most', 'entry', 'steps', 'until', 'end', 'endPrice', 'life'], positions: [
+      [1, asOf + MIN, 100, 1, 2, 500, 100, 500, 100, [], 0, null, null, 0],
+      [2, asOf + 2 * MIN, 100, 1, 2, 300, 300, 300, 100, [], 0, null, null, 0],
+    ] })!.positions;
+    const orders = { version: 1, at: liveAt, positions: livePos, listen: () => () => {}, want: () => {}, labelOf: () => null, positionOf: () => null, knownTo: () => liveAt, lifeOf: (p: LivePosition) => liveLife(p, liveAt), floor: 25_000 };
+    const source = { version: 1, index: null, today: { totals: { day: '2026-12-05', dayStart: D0, anchor: emptyCheck.anchor, blocks: [] }, dots: emptyCheck }, load: () => 'ready', days: () => [], listen: () => () => {}, want: () => {} };
+    const positions = new Positions({ tiers: () => true, service: () => true, phone: () => false, ent: () => 10, coin: () => 'BTC', replay: () => false } as PositionsEnv, new PositionsPrefs({ getItem: () => null, setItem: () => {} } as unknown as Storage), source as unknown as PositionsSource, null, orders as unknown as LiveOrders);
+    Object.defineProperty(positions, 'drawn', { get: () => true });
+    positions.prefs.set({ group: 'all', minUsd: 0 });
+    positions.days = () => [{ day: '2026-12-05', dayStart: D0, bars: [bar(D0 + 12 * HOUR, { provisional: true, anchor: emptyCheck.anchor })], provisional: true, unlabelled: 0, unread: false }];
+    const card = new PositionsRange(positions, new DayPrices(() => '', async () => [], () => {}));
+    const sel = { t0: D0 + 11 * HOUR, t1: D0 + 13 * HOUR, p0: 90, p1: 110, live: false, draft: false };
+    card.lines(sel);
+    assert.ok((card.root.textContent ?? '').includes('With 1 position opened since 12:00 and open now, of $25K and up, read from the trades.'), (card.root.textContent ?? ''));
+    assert.ok((card.root.textContent ?? '').includes('1 of the 2 circles drawn here are counted.'), (card.root.textContent ?? ''));
+    // Feed pauses past EXACT_STALE_MS (10 min): at 12:20 the note qualifies with 12:05 instead of "open now".
+    now = asOf + 20 * MIN;
+    card.lines(sel);
+    assert.ok((card.root.textContent ?? '').includes('With 1 position opened since 12:00 and last seen open at 12:05, of $25K and up, read from the trades.'), (card.root.textContent ?? ''));
+  } finally { Date.now = realNow; setTimeZone('local'); uninstall(); }
 });

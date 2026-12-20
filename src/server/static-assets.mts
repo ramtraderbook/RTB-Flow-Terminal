@@ -22,10 +22,20 @@ type Encoding = 'br' | 'gzip';
 type StaticResponse = NodeJS.WritableStream & { writeHead(status: number, headers: Record<string, string>): unknown };
 
 // Mirror src/app/public/_headers' /assets/* rule, but only for Vite's hashed output.
-// A source fallback or an unhashed file copied by Vite must still be read afresh.
-function cacheControl(file: string, builtRoot: string | null) {
-  return builtRoot !== null && path.relative(builtRoot, file).startsWith(`assets${path.sep}`)
-    && /-[\w-]{8}\.[^.]+(?:\.map)?$/.test(path.basename(file)) ? IMMUTABLE : 'no-store';
+// A source fallback or an unhashed file copied by Vite must still be read afresh; a symlink
+// pointing outside the built root is never treated as an immutable asset either.
+const IMMUTABLE_BUILT_ASSET = /^assets\/[\w.-]+-([A-Za-z0-9_-]{8})\.(?:js|css|wasm|png)$/;
+export function staticAssetCacheControl(file: string, builtRoot: string | null) {
+  if (builtRoot === null) return 'no-store';
+  let canonicalRoot: string, canonicalFile: string;
+  try {
+    canonicalRoot = fs.realpathSync(builtRoot);
+    canonicalFile = fs.realpathSync(file);
+  } catch { return 'no-store'; }
+  const rel = path.relative(canonicalRoot, canonicalFile).replace(/\\/g, '/');
+  if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) return 'no-store';
+  const m = IMMUTABLE_BUILT_ASSET.exec(rel);
+  return m && /[A-Z0-9_]/.test(m[1]!) ? IMMUTABLE : 'no-store';
 }
 
 function preferredEncoding(value: string | undefined, canCompress: boolean) {
@@ -92,7 +102,7 @@ export function sendStaticAsset(res: StaticResponse, file: string, stat: Stats, 
   const version = fileVersion(stat);
   const headers: Record<string, string> = {
     'content-type': CONTENT_TYPES.get(ext) ?? 'application/octet-stream',
-    'cache-control': cacheControl(file, builtRoot),
+    'cache-control': staticAssetCacheControl(file, builtRoot),
     'last-modified': stat.mtime.toUTCString(),
   };
   if (canCompress) headers.vary = 'Accept-Encoding';

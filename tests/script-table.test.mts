@@ -6,6 +6,10 @@ import type { BarInputs } from '../src/app/script/inputs.ts';
 import { MAX_TABLE_ROWS, MAX_TABLE_VALUES, TABLE_PLACES, TABLE_TEXT, type ScriptResult, type ScriptTable, type TablePlace } from '../src/app/script/protocol.ts';
 import { SCRIPT_API, exportFile, importText, readScript } from '../src/app/script/records.ts';
 import { examples } from '../src/app/script/examples.ts';
+import { LIQ_PROFILE_ID, LIQ_PROFILE_SOURCE, starterScripts } from '../src/app/script/starter.ts';
+import { standingInBand, type StandingBins, type StandingSnapshot } from '../src/app/script/standing.ts';
+import { between } from '../src/app/liq-band/model.ts';
+import { standingInCoins } from '../src/app/liq-levels.ts';
 import { sourcesWith } from '../src/app/script/lang/analysis.ts';
 import { inPane, layoutTable, wholeHeight, type TableAsk, type TableLayout } from '../src/app/script/table.ts';
 import { SCALE_MAX, SCALE_MIN, gripOf, movedBox, pinnedAt, pulledScale, readSpot, restBox, settle, shareOut, spotAt, spotNow, tableAt, tableRoom } from '../src/app/script/table-place.ts';
@@ -209,4 +213,133 @@ test('pulling the corner away from a table\'s place makes it larger, whichever c
 test('a script that draws a table alone has no row under the map', () => {
   assert.equal(inPane('pane', analyze('table.row("a", 1)')), false); assert.equal(inPane('pane', analyze('line(1)\ntable.row("a", 1)')), true);
   assert.equal(inPane('pane', null), true); assert.equal(inPane('map', analyze('line(1)')), false);
+});
+
+test('table.row band=[lo, hi] attaches validated price bands and layoutTable records data-row hit rects', () => {
+  const src = [
+    'table.columns("Val")',
+    'table.row("Heading")',
+    'table.row("+1%", 10, band=[105, 100, theme.up])',
+    'table.row("flat", 5, band=[100, 100])',
+    'table.row("bad", 3, band=[NaN, 90])',
+    'table.row("neg", 2, band=[-5, 90])',
+    'table.row("-1%", 20, band=[95, 99])',
+  ].join('\n');
+  const r = ok(runScript('b', src, {}, candles([100])));
+  assert.deepEqual(r.warnings, [], 'band= is allowed without table-argument warnings');
+  assert.deepEqual(r.table!.bands, [
+    null,
+    { lo: 100, hi: 105, color: 'rgb(0, 217, 184)' },
+    null,
+    null,
+    null,
+    { lo: 95, hi: 99 },
+  ]);
+  const lay = layoutTable(px, ask(r.table!, 'b'), { width: 300, height: 300 }, true, true)!;
+  // Heading (row 0) has no rowHit; data rows 1..5 have sequential 14px rects starting after header (1) + column titles (1) + heading (1) + rule (8px).
+  assert.deepEqual(lay.rowHits.map(h => h.row), [1, 2, 3, 4, 5]);
+  assert.equal(lay.rowHits[0]!.y, 8 + 14 * 3);
+  assert.equal(lay.rowHits[0]!.h, 14);
+});
+
+function sampleStanding(): StandingSnapshot {
+  const mk = (longVals: number[], shortVals: number[]): StandingBins => {
+    const k = Int32Array.from([4800, 4900, 4950, 5000, 5050, 5100]);
+    const sum = (xs: number[]): Float64Array => { const out = new Float64Array(xs.length + 1); xs.forEach((v, i) => { out[i + 1] = out[i]! + v; }); return out; };
+    return { k, step: 10, long: sum(longVals), short: sum(shortVals) };
+  };
+  return {
+    coin: 'BTC', price: 50000, asOf: 1_700_000_000, ordersAsOf: 1_700_000_000, key: 'sample',
+    liq: { all: mk([100000, 200000, 300000, 0, 0, 0], [0, 0, 0, 150000, 250000, 400000]) },
+    stops: { all: mk([50000, 80000, 120000, 0, 0, 0], [0, 0, 0, 60000, 90000, 110000]) },
+    takes: { all: mk([20000, 30000, 40000, 0, 0, 0], [0, 0, 0, 25000, 35000, 45000]) },
+  };
+}
+
+test('standing matches liq-band directional sums in USD and coins, stays NaN on older candles/replay, and respects shadowed names', () => {
+  const snap = sampleStanding(), bins = snap.liq.all!;
+  // Parity with liq-band/model.ts between() including partial bin [50005, 50505]
+  assert.ok(Math.abs(standingInBand(bins, 50000, 50005, 50505, 'usd') - between(bins, 'up', 50005, 50505)) < 1e-6);
+  assert.ok(Math.abs(standingInBand(bins, 50000, 49005, 49505, 'usd') - between(bins, 'down', 49505, 49005)) < 1e-6);
+  // Per-bin coin conversion matches liq-levels.ts standingInCoins
+  const coinsBins = standingInCoins(bins);
+  assert.ok(Math.abs(standingInBand(bins, 50000, 50000, 51010, 'coins') - between(coinsBins, 'up', 50000, 51010)) < 1e-9);
+  // Straddling band sums upward and downward walks
+  assert.equal(standingInBand(bins, 50000, 49500, 50510, 'usd'), 300000 + 150000 + 250000);
+
+  const inp = { ...candles([49900, 50000]), standing: snap };
+  const r = ok(runScript('s', [
+    'p0 = renderer.length == 1 ? standing.price : p0',
+    'if (renderer.last) {',
+    '  table.row("p0", p0)',
+    '  table.row("up", standing.liq(50000, 50510))',
+    '  table.row("down", standing.liq(49500, 50000))',
+    '  table.row("stops", standing.stops(50000, 50510))',
+    '  table.row("tp", standing.takes(50000, 50510))',
+    '  table.row("badGrp", standing.liq(50000, 50510, "profitable"))',
+    '  table.row("unknownGrp", standing.liq(50000, 50510, "whales"))',
+    '}',
+  ].join('\n'), {}, inp));
+  assert.deepEqual(r.warnings, []);
+  assert.deepEqual(words(r.table!), [
+    'p0 | –',
+    'up | 400,000',
+    'down | 300,000',
+    'stops | 150,000',
+    'tp | 60,000',
+    'badGrp | –',
+    'unknownGrp | –',
+  ]);
+  // Absent standing (replay / other coin) reads NaN cleanly
+  const noSnap = ok(runScript('s', 'if (renderer.last) table.row("p", standing.price, standing.liq(100, 200))', {}, candles([50000])));
+  assert.deepEqual(words(noSnap.table!), ['p | – | –']);
+  // User variable named `standing` is preserved at top level
+  const shadowed = analyze('standing = standing + 1\nline(standing)');
+  assert.equal(shadowed.inputs.has('standing'), false);
+  assert.equal(ok(runScript('sh', 'standing = standing + 1\nline(standing)', {}, inp)).plots[0]!.fields.value![1], 2);
+  // A local parameter named `standing` inside a helper does NOT suppress top-level global `standing` reads
+  const localParam = analyze('function helper(standing) { return standing * 2 }\nif (renderer.last) table.row("p", helper(2), standing.price)');
+  assert.equal(localParam.inputs.has('standing'), true);
+  assert.deepEqual(words(ok(runScript('lp', 'function helper(standing) { return standing * 2 }\nif (renderer.last) table.row("p", helper(2), standing.price)', {}, inp)).table!), ['p | 4 | 50,000']);
+  // Non-string or overly long group/unit arguments safely return NaN without stringifying arbitrary objects
+  const badArgs = ok(runScript('ba', 'if (renderer.last) table.row("x", standing.liq(50000, 50500, [1, 2, 3]), standing.liq(50000, 50500, "all", {a: 1}))', {}, inp));
+  assert.deepEqual(words(badArgs.table!), ['x | – | –']);
+});
+
+test('Liquidation profile starter script runs cleanly in Free, Plus, Cumulative, orders-only and unavailable modes', () => {
+  assert.ok(starterScripts().some(s => s.id === LIQ_PROFILE_ID && s.on === false && s.place === 'map'));
+  assert.ok(examples().some(e => e.key === LIQ_PROFILE_ID));
+  const a = analyze(LIQ_PROFILE_SOURCE);
+  assert.equal(a.table, true); assert.equal(a.draws, false); assert.equal(a.inputs.has('standing'), true); assert.deepEqual(a.warnings, []);
+
+  // Plus mode (liq + stops + takes)
+  const plusRes = ok(runScript(LIQ_PROFILE_ID, LIQ_PROFILE_SOURCE, {}, { ...candles([50000]), standing: sampleStanding() }));
+  assert.deepEqual(plusRes.warnings, []);
+  assert.deepEqual(plusRes.table!.columns, ['Liq', 'Stops', 'TP']);
+  assert.equal(plusRes.table!.rows.length, 7, '3 above + divider + 3 below');
+  assert.ok(plusRes.table!.bands && plusRes.table!.bands.filter(Boolean).length === 6, 'all 6 data rows have hover bands');
+  assert.equal(plusRes.table!.bands![3], null, 'price divider row has no band');
+
+  // Orders-only snapshot (liquidations missing, stops/TP ready) still shows usable order data
+  const ordersOnly: StandingSnapshot = { ...sampleStanding(), liq: {} };
+  const ordersRes = ok(runScript(LIQ_PROFILE_ID, LIQ_PROFILE_SOURCE, {}, { ...candles([50000]), standing: ordersOnly }));
+  assert.deepEqual(ordersRes.warnings, []);
+  assert.deepEqual(ordersRes.table!.columns, ['Liq', 'Stops', 'TP']);
+  assert.equal(ordersRes.table!.rows.length, 7);
+
+  // Free mode (liq only -> In band | Up to here)
+  const freeSnap: StandingSnapshot = { ...sampleStanding(), stops: {}, takes: {} };
+  const freeRes = ok(runScript(LIQ_PROFILE_ID, LIQ_PROFILE_SOURCE, { unit: 'USD', mode: 'Cumulative' }, { ...candles([50000]), standing: freeSnap }));
+  assert.deepEqual(freeRes.warnings, []);
+  assert.deepEqual(freeRes.table!.columns, ['In band', 'Up to here']);
+  assert.equal(freeRes.table!.rows[0]![0]!.text, 'to +2%');
+  assert.equal(freeRes.table!.bands![0]!.lo, 50000, 'cumulative band starts at reference price');
+
+  // Highlight disabled -> no bands attached
+  const noHi = ok(runScript(LIQ_PROFILE_ID, LIQ_PROFILE_SOURCE, { highlight: false }, { ...candles([50000]), standing: sampleStanding() }));
+  assert.equal(noHi.table!.bands, undefined);
+
+  // Unavailable (replay / other coin) -> graceful message
+  const emptyRes = ok(runScript(LIQ_PROFILE_ID, LIQ_PROFILE_SOURCE, {}, candles([50000])));
+  assert.deepEqual(words(emptyRes.table!), ['Liquidation levels | Not available']);
 });

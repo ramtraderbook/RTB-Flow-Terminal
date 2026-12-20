@@ -230,7 +230,7 @@ test('the list is opened by a press alone: the button, Settings, and the notice 
   assert.match(toolbar, /new UpdateNotice\(\(\) => this\.openNews\(\)\)/);
   assert.equal(toolbar.match(/this\.openNews\(\)/g)?.length, 2, 'the button and the notice, nothing that opens by itself');
   assert.equal(toolbar.match(/toggleNews\(/g)?.length, 1);
-  assert.match(toolbar, /this\.#data, this\.#news, this\.#keys/, 'in the status bar');
+  assert.match(toolbar, /this\.#data, this\.#news, (this\.#\w+, )*this\.#keys/, 'in the status bar');
   assert.match(toolbar, /this\.#guide, this\.#news, /, 'in Settings');
   const link = notice.indexOf("class: 'update-news'"), reload = notice.indexOf("class: 'update-reload'");
   assert.ok(link > 0 && link < reload);

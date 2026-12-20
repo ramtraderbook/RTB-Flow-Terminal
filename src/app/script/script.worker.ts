@@ -1,5 +1,6 @@
 import { createRunner, type ScriptRunner } from './lang/engine.ts';
 import { DepthCache } from './depth.ts';
+import type { StandingSnapshot } from './standing.ts';
 import type { RunResponse, ScriptResult, WorkerMessage } from './protocol.ts';
 
 /**
@@ -14,6 +15,8 @@ const scope = self as unknown as { postMessage(message: RunResponse, transfer?: 
 const runners = new Map<string, { key: string; runner: ScriptRunner }>();
 /** The order book of the timeframe on screen, as the page's messages left it: one for every script. */
 const depth = new DepthCache();
+/** Last standing bin maps received by `binsKey`, so price-only ticks reuse them and keep their coin-conversion cache warm. */
+let standingBins: { binsKey: string; liq: StandingSnapshot['liq']; stops: StandingSnapshot['stops']; takes: StandingSnapshot['takes'] } | null = null;
 
 scope.onmessage = event => {
   const req = event.data;
@@ -22,6 +25,15 @@ scope.onmessage = event => {
   // The depth the run was told of, if this worker holds it; otherwise depth reads NaN and the page is told, to send it and run again.
   const behind = req.depth !== undefined && !depth.holds(req.depth);
   if (req.depth && !behind) { req.inputs.depth = depth.reader; req.inputs.depthEpochs = depth.epochs(req.inputs.time); }
+  const st = req.inputs.standing;
+  if (st?.binsKey) {
+    if (st.reuseBins) {
+      if (standingBins?.binsKey === st.binsKey) { st.liq = standingBins.liq; st.stops = standingBins.stops; st.takes = standingBins.takes; }
+      else req.inputs.standing = undefined;
+    } else {
+      standingBins = { binsKey: st.binsKey, liq: st.liq, stops: st.stops, takes: st.takes };
+    }
+  }
   const results: ScriptResult[] = [];
   for (const job of req.jobs) {
     const key = `${job.api}\u0001${JSON.stringify(job.options)}\u0001${job.source}`;

@@ -240,12 +240,19 @@ function sameByDay(a: Map<string, Set<number>>, b: Map<string, Set<number>>): bo
   return true;
 }
 
+function sameAddresses(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
+  if (a.size !== b.size) return false;
+  for (const address of a) if (!b.has(address)) return false;
+  return true;
+}
+
 /**
- * Day -> position-id index built once whenever the favourites' answers change, never per frame.
+ * Day -> position-id and wallet-address index built once whenever the favourites' answers change, never per frame.
  * Same lookup shape as `Positions`'s `#traderIndex`; `key` advances only when the indexed set changes.
  */
 export class FavouriteRings {
   #byDay = new Map<string, Set<number>>();
+  #addresses = new Set<string>();
   #key = 'fav|0';
   #seq = 0;
 
@@ -254,20 +261,25 @@ export class FavouriteRings {
   }
 
   get byDay(): Map<string, Set<number>> { return this.#byDay; }
+  get addresses(): ReadonlySet<string> { return this.#addresses; }
   get key(): string { return this.#key; }
 
-  /** Rebuild the index from `answers`; returns true iff the set of starred positions changed. */
+  /** Rebuild the index from `answers`; returns true iff the set of starred positions or addresses changed. */
   set(answers: ReadonlyMap<string, TraderAnswer>): boolean {
     const next = new Map<string, Set<number>>();
-    for (const answer of answers.values()) {
+    const nextAddresses = new Set<string>();
+    for (const [key, answer] of answers) {
+      const address = normalizeAddress(answer.address ?? key);
+      if (address) nextAddresses.add(address);
       for (const life of answer.lives) {
         let ids = next.get(life.day);
         if (!ids) next.set(life.day, ids = new Set());
         ids.add(life.id);
       }
     }
-    if (sameByDay(this.#byDay, next)) return false;
+    if (sameByDay(this.#byDay, next) && sameAddresses(this.#addresses, nextAddresses)) return false;
     this.#byDay = next;
+    this.#addresses = nextAddresses;
     this.#key = `fav|${++this.#seq}`;
     return true;
   }

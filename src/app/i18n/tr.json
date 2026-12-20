@@ -2548,6 +2548,7 @@
  "the largest only: the answer was cut": "yalnızca en büyükler: yanıt kesildi",
  "A newer version of this page is out.": "Bu sayfanın daha yeni bir sürümü çıktı.",
  "Reload": "Yeniden yükle",
+ "Reloading…": "Yeniden yükleniyor…",
  "Load the newer version now. Your settings are kept; the live trades start empty again.": "Yeni sürümü şimdi yükleyin. Ayarlarınız korunur; canlı işlemler yeniden boş başlar.",
  "The site was updated after this tab was opened. A tab keeps the version it started with until it is reloaded, and it never reloads by itself.": "Site, bu sekme açıldıktan sonra güncellendi. Bir sekme yeniden yüklenene kadar başladığı sürümle çalışır ve asla kendiliğinden yeniden yüklenmez.",
  "Drag across the pane with Select armed, or Ctrl+drag (Cmd on a Mac), to sum up a stretch of its candles in the Range panel: the recorded delta and its share of the volume, bought and sold, the price over the same candles, how the delta was spread over them, and with NL/NS the same estimated added and reduced as the OI pane.": "Bölmenin mumlarından bir dilimi Aralık panelinde toplamak için Seç etkinken bölmede sürükleyin ya da Ctrl+sürükle (Mac'te Cmd) kullanın: kaydedilen delta ve hacimdeki payı, alınan ve satılan, aynı mumlardaki fiyat, deltanın bunlara nasıl dağıldığı ve NL/NS ile OI bölmesindekiyle aynı tahmini eklenen ve azaltılan.",
@@ -3958,7 +3959,10 @@
  "No circles: account sizes are not on record for these days.": "Daire yok: bu günler için hesap boyutları kayıtlı değil.",
  "No account sizes on record for {days}.": "{days} için hesap boyutları kayıtlı değil.",
  "{group}: by the size of the trader's account on Hyperliquid when the position was first seen.": "{group}: pozisyon ilk görüldüğünde trader'ın Hyperliquid'deki hesap boyutuna göre.",
- "{n} circles in view have no account size on record.": {"one": "Bu görünümdeki {n} dairenin hesap boyutu kayıtlı değil.", "other": "Bu görünümdeki {n} dairenin hesap boyutu kayıtlı değil."},
+ "{n} circles in view have no account size on record.": {
+  "one": "Bu görünümdeki {n} dairenin hesap boyutu kayıtlı değil.",
+  "other": "Bu görünümdeki {n} dairenin hesap boyutu kayıtlı değil."
+ },
  "No circles: on these days they only tell +PnL from −PnL.": "Daire yok: bu günlerde yalnızca +PnL ile −PnL'yi ayırırlar.",
  "Whose positions are shown, in the bars, the table and the circles: +PnL, −PnL, everyone, or one group by all-time profit or by account size.": "Çubuklarda, tabloda ve dairelerde kimin pozisyonlarının gösterildiği: +PnL, −PnL, herkes veya tüm zamanlar kârına veya hesap boyutuna göre bir grup.",
  "No profit groups on record for {days}.": "{days} için kâr grupları kayıtlı değil.",
@@ -4187,7 +4191,10 @@
  "The next position": "Sonraki pozisyon",
  "1 wallet holds all of it": "Tamamını 1 cüzdan tutuyor",
  "Largest wallet": "En büyük cüzdan",
- "{n} other wallets": {"one": "{n} diğer cüzdan", "other": "{n} diğer cüzdan"},
+ "{n} other wallets": {
+  "one": "{n} diğer cüzdan",
+  "other": "{n} diğer cüzdan"
+ },
  "Groups": "Gruplar",
  "buying": "alıyor",
  "selling": "satıyor",
@@ -4293,9 +4300,18 @@
  "One order is {share}% of this step's stops: {amount} at {price}": "Tek bir emir bu adımdaki stopların %{share} kadarı: {price} seviyesinde {amount}",
  "Stops are {share}% of this step": "Stoplar bu adımın %{share} kadarı",
  "Liquidations are {share}% of this step": "Tasfiyeler bu adımın %{share} kadarı",
- "{n} positions here": {"one": "Burada {n} pozisyon", "other": "Burada {n} pozisyon"},
- "{n} positions and orders here": {"one": "Burada {n} pozisyon veya emir", "other": "Burada {n} pozisyon ve emir"},
- "{n} orders here": {"one": "Burada {n} emir", "other": "Burada {n} emir"},
+ "{n} positions here": {
+  "one": "Burada {n} pozisyon",
+  "other": "Burada {n} pozisyon"
+ },
+ "{n} positions and orders here": {
+  "one": "Burada {n} pozisyon veya emir",
+  "other": "Burada {n} pozisyon ve emir"
+ },
+ "{n} orders here": {
+  "one": "Burada {n} emir",
+  "other": "Burada {n} emir"
+ },
  "One position here: {amount} at {price}": "Burada tek pozisyon: {price} seviyesinde {amount}",
  "One position or order here: {amount} at {price}": "Burada tek pozisyon veya emir: {price} seviyesinde {amount}",
  "One order here: {amount} at {price}": "Burada tek emir: {price} seviyesinde {amount}",
@@ -4427,8 +4443,14 @@
  "Most: {amount} at {time}": "En çok: {amount} ({time})",
  "Share of recorded asks": "Kaydedilen ask içindeki pay",
  "Share of recorded bids": "Kaydedilen bid içindeki pay",
- "Depth reached here on {x} of {n} markets": {"one": "{n} piyasanın {x} tanesinde derinlik buraya ulaştı", "other": "{n} piyasanın {x} tanesinde derinlik buraya ulaştı"},
- "Depth reached here on at least {x} of {n} markets": {"one": "{n} piyasanın en az {x} tanesinde derinlik buraya ulaştı", "other": "{n} piyasanın en az {x} tanesinde derinlik buraya ulaştı"},
+ "Depth reached here on {x} of {n} markets": {
+  "one": "{n} piyasanın {x} tanesinde derinlik buraya ulaştı",
+  "other": "{n} piyasanın {x} tanesinde derinlik buraya ulaştı"
+ },
+ "Depth reached here on at least {x} of {n} markets": {
+  "one": "{n} piyasanın en az {x} tanesinde derinlik buraya ulaştı",
+  "other": "{n} piyasanın en az {x} tanesinde derinlik buraya ulaştı"
+ },
  "Cell details": "Hücre ayrıntıları",
  "This price and moment in detail: its depth over the chart, the exchanges that held it, and how many books reached it": "Bu fiyat ve anın ayrıntısı: grafik boyunca derinliği, onu tutan borsalar ve kaç defterin ona ulaştığı",
  "Details and actions…": "Ayrıntılar ve işlemler…",
@@ -4524,22 +4546,22 @@
  "Waiting for recorder…": "Kaydedici bekleniyor…",
  "Your recorder is too old for this. Update it and start it again: Run locally has the steps.": "Kaydediciniz bunun için çok eski. Güncelleyip yeniden başlatın: adımlar Yerelde çalıştır bölümünde.",
  "Local database write failed; will try again.": "Yerel veritabanına yazma başarısız oldu; yeniden denenecek.",
-  "Heatmap, CVD & orders": "Isı haritası, CVD ve emirler",
-  "Local DB · 48 h": "Yerel VT · 48 sa",
-  "PC off": "PC kapalı",
-  "Local database": "Yerel veritabanı",
-  "Healed by Plus": "Plus ile tamamlandı",
-  "Self-healing local history: downtime gap in heatmap, CVD flow, orders and local SQLite database filled automatically by Plus": "Kendini onaran yerel geçmiş: kapalı kalınan süredeki ısı haritası, CVD akışı, emirler ve yerel SQLite veritabanı boşluğu Plus tarafından otomatik doldurulur",
-  "Self-healing local history: fills downtime gaps in heatmap, CVD and local database": "Kendini onaran yerel geçmiş: ısı haritası, CVD ve yerel veritabanındaki kesinti boşluklarını doldurur",
-  "Self-healing local history": "Kendini onaran yerel geçmiş",
-  "On a computer: your local copy automatically fills missed BTC hours from the last 48 hours straight into its local database.": "Bilgisayarda: yerel kopyanız son 48 saatteki eksik BTC saatlerini otomatik olarak doğrudan yerel veritabanına doldurur.",
-  "Shut down or sleep your PC while running your own local copy and your local recording leaves a gap. With Plus, the local recorder automatically fills missed BTC hours from the last 48 hours straight into its local database.": "Kendi yerel kopyanızı çalıştırırken bilgisayarınızı kapattığınızda veya uykuya aldığınızda kayıtta bir boşluk kalır. Plus ile yerel kaydedici son 48 saatteki eksik BTC saatlerini otomatik olarak doğrudan yerel veritabanına doldurur.",
-  "Heatmap depth, Liquidity Tracker, CVD flow, footprint, large trades and liquidations fill in seamlessly — keeping reloads instant and local AI queries continuous.": "Isı haritası derinliği, Liquidity Tracker, CVD akışı, footprint, büyük işlemler ve tasfiyeler kesintisiz tamamlanır — sayfa yeniden yüklemeleri anında kalır ve yerel yapay zekâ sorguları kesintiye uğramaz.",
-  "Footprint, flow & orders": "Footprint, akış ve emirler",
-  "Back to {month}": "{month} tarihine kadar",
-  "Volume & delta": "Hacim ve delta",
-  "24 h ago": "24 sa önce",
-  "Trade history on the chart: BTC footprint, volume, delta, large trades and liquidations extended back to November 2026 with Plus": "Grafikte işlem geçmişi: Plus ile BTC footprint, hacim, delta, büyük işlemler ve tasfiyeler Kasım 2026 tarihine kadar uzatılır",
+ "Heatmap, CVD & orders": "Isı haritası, CVD ve emirler",
+ "Local DB · 48 h": "Yerel VT · 48 sa",
+ "PC off": "PC kapalı",
+ "Local database": "Yerel veritabanı",
+ "Healed by Plus": "Plus ile tamamlandı",
+ "Self-healing local history: downtime gap in heatmap, CVD flow, orders and local SQLite database filled automatically by Plus": "Kendini onaran yerel geçmiş: kapalı kalınan süredeki ısı haritası, CVD akışı, emirler ve yerel SQLite veritabanı boşluğu Plus tarafından otomatik doldurulur",
+ "Self-healing local history: fills downtime gaps in heatmap, CVD and local database": "Kendini onaran yerel geçmiş: ısı haritası, CVD ve yerel veritabanındaki kesinti boşluklarını doldurur",
+ "Self-healing local history": "Kendini onaran yerel geçmiş",
+ "On a computer: your local copy automatically fills missed BTC hours from the last 48 hours straight into its local database.": "Bilgisayarda: yerel kopyanız son 48 saatteki eksik BTC saatlerini otomatik olarak doğrudan yerel veritabanına doldurur.",
+ "Shut down or sleep your PC while running your own local copy and your local recording leaves a gap. With Plus, the local recorder automatically fills missed BTC hours from the last 48 hours straight into its local database.": "Kendi yerel kopyanızı çalıştırırken bilgisayarınızı kapattığınızda veya uykuya aldığınızda kayıtta bir boşluk kalır. Plus ile yerel kaydedici son 48 saatteki eksik BTC saatlerini otomatik olarak doğrudan yerel veritabanına doldurur.",
+ "Heatmap depth, Liquidity Tracker, CVD flow, footprint, large trades and liquidations fill in seamlessly — keeping reloads instant and local AI queries continuous.": "Isı haritası derinliği, Liquidity Tracker, CVD akışı, footprint, büyük işlemler ve tasfiyeler kesintisiz tamamlanır — sayfa yeniden yüklemeleri anında kalır ve yerel yapay zekâ sorguları kesintiye uğramaz.",
+ "Footprint, flow & orders": "Footprint, akış ve emirler",
+ "Back to {month}": "{month} tarihine kadar",
+ "Volume & delta": "Hacim ve delta",
+ "24 h ago": "24 sa önce",
+ "Trade history on the chart: BTC footprint, volume, delta, large trades and liquidations extended back to November 2026 with Plus": "Grafikte işlem geçmişi: Plus ile BTC footprint, hacim, delta, büyük işlemler ve tasfiyeler Kasım 2026 tarihine kadar uzatılır",
  "Click a group's row to lock it: its own bars stand out on its lane and the lines under the table follow it. Click a bar to pin it; the arrow keys step it, and Esc lets go of the bar, then the group. On the chart the bar's time stays shaded and the positions first seen around it stay lit.": "Bir grubun satırına tıklayarak onu kilitleyin: kendi çubukları şeridinde öne çıkar ve tablonun altındaki satırlar onu izler. Bir çubuğa tıklayarak sabitleyin; ok tuşları onu adım adım taşır, Esc önce çubuğu, sonra grubu bırakır. Grafikte çubuğun zamanı gölgeli kalır ve onun çevresinde ilk kez görülen pozisyonlar vurgulu kalır.",
  "Click one bar, and only the positions first seen around that bar stay bright. New positions are looked for about twice an hour, so they can stand a little to the right of the bar.": "Tek bir çubuğa tıklayın: yalnızca o çubuğun çevresinde ilk kez görülen pozisyonlar parlak kalır. Yeni pozisyonlara saatte yaklaşık iki kez bakılır, bu yüzden çubuğun biraz sağında durabilirler.",
  "Which group a position is in, by all-time profit or by account size, is as it was when the position was first seen. Unlabelled traders were in no group, so they have no circles.": "Bir pozisyonun grubu, tüm zamanlar kârına göre de hesap boyutuna göre de, pozisyon ilk görüldüğünde trader'ın bulunduğu gruptur. Etiketsiz trader'lar hiçbir grupta değildi, bu yüzden daireleri yoktur.",
@@ -4553,8 +4575,14 @@
  "These are positions still open, not the market orders in the pane.": "Bunlar hâlâ açık pozisyonlardır, paneldeki piyasa emirleri değil.",
  "Orders under {size} are not recorded one by one, so none light up on the chart.": "{size} altındaki emirler tek tek kaydedilmez, bu yüzden grafikte hiçbiri öne çıkmaz.",
  "Open interest has no marks on the chart.": "Açık pozisyonun grafikte işareti yoktur.",
- "{n} orders lit on the chart": {"one": "Grafikte {n} emir öne çıktı", "other": "Grafikte {n} emir öne çıktı"},
- "{n} liquidations lit on the chart": {"one": "Grafikte {n} tasfiye öne çıktı", "other": "Grafikte {n} tasfiye öne çıktı"},
+ "{n} orders lit on the chart": {
+  "one": "Grafikte {n} emir öne çıktı",
+  "other": "Grafikte {n} emir öne çıktı"
+ },
+ "{n} liquidations lit on the chart": {
+  "one": "Grafikte {n} tasfiye öne çıktı",
+  "other": "Grafikte {n} tasfiye öne çıktı"
+ },
  "Liquidations is off, so these are not on the chart.": "Tasfiyeler kapalı, bu yüzden bunlar grafikte yok.",
  "The Liquidations settings leave these out.": "Tasfiyeler ayarları bunları dışarıda bırakıyor.",
  "click to keep": "sabitlemek için tıklayın",
@@ -4595,7 +4623,10 @@
  "{d} d {h} h": "{d} gün {h} sa",
  "reduced, then added to again": "azaltıldı, sonra yeniden büyütüldü",
  "started at {size}, added many times": "{size} ile başladı, birçok kez büyütüldü",
- "started at {size}, added {n} times": {"one": "{size} ile başladı, {n} kez büyütüldü", "other": "{size} ile başladı, {n} kez büyütüldü"},
+ "started at {size}, added {n} times": {
+  "one": "{size} ile başladı, {n} kez büyütüldü",
+  "other": "{size} ile başladı, {n} kez büyütüldü"
+ },
  "started at {size}, at most {most}": "{size} ile başladı, en çok {most}",
  "started at {size}, added to since": "{size} ile başladı, sonra büyütüldü",
  "started at {size}, since reduced": "{size} ile başladı, sonra azaltıldı",
@@ -4639,17 +4670,38 @@
  "How they went": "Nasıl sonuçlandılar",
  "In their favour": "Lehlerine",
  "In their favour: the price at the close past the average entry, its way; a move of the price, not a realised profit.": "Lehlerine: kapanıştaki fiyat ortalama girişin ötesinde, pozisyon yönünde; bu fiyat hareketidir, gerçekleşmiş kâr değil.",
- "{n} closed between two checks hours apart: no price, no time held.": {"one": "{n} tanesi saatler arayla yapılan iki kontrol arasında kapandı: fiyat yok, süre yok.", "other": "{n} tanesi saatler arayla yapılan iki kontrol arasında kapandı: fiyat yok, süre yok."},
- "{n} are no longer followed: their lines end where they were last seen.": {"one": "{n} tanesi artık izlenmiyor: çizgisi en son görüldüğü yerde biter.", "other": "{n} tanesi artık izlenmiyor: çizgileri en son görüldükleri yerde biter."},
+ "{n} closed between two checks hours apart: no price, no time held.": {
+  "one": "{n} tanesi saatler arayla yapılan iki kontrol arasında kapandı: fiyat yok, süre yok.",
+  "other": "{n} tanesi saatler arayla yapılan iki kontrol arasında kapandı: fiyat yok, süre yok."
+ },
+ "{n} are no longer followed: their lines end where they were last seen.": {
+  "one": "{n} tanesi artık izlenmiyor: çizgisi en son görüldüğü yerde biter.",
+  "other": "{n} tanesi artık izlenmiyor: çizgileri en son görüldükleri yerde biter."
+ },
  "A box over the chart draws the line of every position first seen in it: a cross where each closed, and one ring at the price now for those still open. Point at a line to see that position alone.": "Grafikte çizilen bir kutu, içinde ilk görülen her pozisyonun çizgisini çizer: kapandığı yerde bir çarpı, hâlâ açık olanlar için şimdiki fiyatta tek bir halka. Yalnızca o pozisyonu görmek için bir çizginin üzerine gelin.",
  "Of the one circle drawn in the area, closed or not.": "Alanda çizilen tek daireden, kapanmış olsun olmasın.",
- "Of the {n} circles drawn in the area: closed ones and those read from the trades included.": {"one": "Alanda çizilen {n} daireden: kapananlar ve işlemlerden okunanlar dahil.", "other": "Alanda çizilen {n} daireden: kapananlar ve işlemlerden okunanlar dahil."},
- "{n} were seen after the latest lines: their lines come with the next.": {"one": "{n} tanesi en son çizgilerden sonra görüldü: çizgisi bir sonrakiyle gelecek.", "other": "{n} tanesi en son çizgilerden sonra görüldü: çizgileri bir sonrakiyle gelecek."},
- "{n} have no line: their day's lines are not read yet, or were never kept.": {"one": "{n} tanesinin çizgisi yok: gününün çizgileri henüz okunmadı ya da hiç tutulmadı.", "other": "{n} tanesinin çizgisi yok: günlerinin çizgileri henüz okunmadı ya da hiç tutulmadı."},
+ "Of the {n} circles drawn in the area: closed ones and those read from the trades included.": {
+  "one": "Alanda çizilen {n} daireden: kapananlar ve işlemlerden okunanlar dahil.",
+  "other": "Alanda çizilen {n} daireden: kapananlar ve işlemlerden okunanlar dahil."
+ },
+ "{n} were seen after the latest lines: their lines come with the next.": {
+  "one": "{n} tanesi en son çizgilerden sonra görüldü: çizgisi bir sonrakiyle gelecek.",
+  "other": "{n} tanesi en son çizgilerden sonra görüldü: çizgileri bir sonrakiyle gelecek."
+ },
+ "{n} have no line: their day's lines are not read yet, or were never kept.": {
+  "one": "{n} tanesinin çizgisi yok: gününün çizgileri henüz okunmadı ya da hiç tutulmadı.",
+  "other": "{n} tanesinin çizgisi yok: günlerinin çizgileri henüz okunmadı ya da hiç tutulmadı."
+ },
  "Under water now": "Şu an zararda",
  "Held until closed, median": "Kapanana kadar tutulma, medyan",
- "{n} of those still open are known only from the check of {time}: some may have closed since.": {"one": "Hâlâ açık olanlardan {n} tanesi yalnızca {time} kontrolünden biliniyor: o zamandan beri kapanmış olabilir.", "other": "Hâlâ açık olanlardan {n} tanesi yalnızca {time} kontrolünden biliniyor: bazıları o zamandan beri kapanmış olabilir."},
- "The prices at {n} closes are still being read.": {"one": "{n} kapanışın fiyatı hâlâ okunuyor.", "other": "{n} kapanışın fiyatları hâlâ okunuyor."},
+ "{n} of those still open are known only from the check of {time}: some may have closed since.": {
+  "one": "Hâlâ açık olanlardan {n} tanesi yalnızca {time} kontrolünden biliniyor: o zamandan beri kapanmış olabilir.",
+  "other": "Hâlâ açık olanlardan {n} tanesi yalnızca {time} kontrolünden biliniyor: bazıları o zamandan beri kapanmış olabilir."
+ },
+ "The prices at {n} closes are still being read.": {
+  "one": "{n} kapanışın fiyatı hâlâ okunuyor.",
+  "other": "{n} kapanışın fiyatları hâlâ okunuyor."
+ },
  "The figures above count only the positions still open when their day was counted.": "Yukarıdaki rakamlar yalnızca günleri sayıldığında hâlâ açık olan pozisyonları sayar.",
  "No position of {size} or larger from here was still open at the day's end.": "Buradaki {size} ve üzeri hiçbir pozisyon günün sonunda hâlâ açık değildi.",
  "The chart shows none of this window.": "Grafik bu pencerenin hiçbir bölümünü göstermiyor.",
@@ -4711,12 +4763,21 @@
  "{what}= does nothing here. Where a table stands and how large it is: table.place(\"top right\", size=\"large\"). A cell takes its colour as {value: x, color: c}.": "{what}= burada hiçbir şey yapmaz. Bir tablonun yeri ve boyutu: table.place(\"top right\", size=\"large\"). Bir hücrenin rengi {value: x, color: c} ile verilir.",
  "table.place does not know \"{what}\". Places: top left, top middle, top right, bottom left, bottom middle, bottom right. Sizes: small, normal, large, huge.": "table.place \"{what}\" değerini tanımıyor. Yerler: top left, top middle, top right, bottom left, bottom middle, bottom right. Boyutlar: small, normal, large, huge.",
  "The table is cut: it holds at most {rows} rows, each with at most {values} values.": "Tablo kısaltıldı: en çok {rows} satır, her birinde en çok {values} değer alır.",
- "+{n} more rows": {"one": "+{n} satır daha", "other": "+{n} satır daha"},
- "+{n} more columns": {"one": "+{n} sütun daha", "other": "+{n} sütun daha"},
+ "+{n} more rows": {
+  "one": "+{n} satır daha",
+  "other": "+{n} satır daha"
+ },
+ "+{n} more columns": {
+  "one": "+{n} sütun daha",
+  "other": "+{n} sütun daha"
+ },
  "Open this script's table": "Bu betiğin tablosunu aç",
  "Show this script's table": "Bu betiğin tablosunu göster",
  "Fold this script's table away": "Bu betiğin tablosunu katla",
- "+{n} more tables": {"one": "+{n} tablo daha", "other": "+{n} tablo daha"},
+ "+{n} more tables": {
+  "one": "+{n} tablo daha",
+  "other": "+{n} tablo daha"
+ },
  "Show the whole table": "Tablonun tamamını göster",
  "Back to the script's own place and size": "Betikteki yerine ve boyutuna döndür",
  "Top left": "Sol üst",
@@ -4756,18 +4817,27 @@
  "Net short {usd}": "Net short {usd}",
  "Open now: what Hyperliquid says the account holds": "Şu an açık: Hyperliquid'e göre hesabın tuttukları",
  "long {long}, short {short}": "long {long}, short {short}",
- "{n} coins": {"one": "{n} coin", "other": "{n} coin"},
+ "{n} coins": {
+  "one": "{n} coin",
+  "other": "{n} coin"
+ },
  "BTC record ({n})": "BTC geçmişi ({n})",
  "Open now": "Şu an açık",
  "Open now ({n})": "Şu an açık ({n})",
  "Only this trader": "Yalnızca bu trader",
  "Dim every other position on the map": "Haritadaki diğer tüm pozisyonları soluklaştır",
  "Since our record began · seen at checks 25 to 60 minutes apart · positions held under about an hour can be missing": "Kaydımız başladığından beri · 25 ila 60 dakikada bir yapılan kontrollerde görüldü · yaklaşık bir saatten kısa tutulan pozisyonlar eksik olabilir",
- "Show {n} more": {"one": "{n} tane daha göster", "other": "{n} tane daha göster"},
+ "Show {n} more": {
+  "one": "{n} tane daha göster",
+  "other": "{n} tane daha göster"
+ },
  "The newest {n} are listed.": "En yeni {n} tanesi listelenir.",
  "{day} · not kept (closed under $10K)": "{day} · saklanmadı ($10K altında kapandı)",
  "Largest size": "En büyük boyut",
- "{n} times": {"one": "{n} kez", "other": "{n} kez"},
+ "{n} times": {
+  "one": "{n} kez",
+  "other": "{n} kez"
+ },
  "Price then": "O anki fiyat",
  "Show on map": "Haritada göster",
  "Why ≈?": "Neden ≈?",
@@ -4812,6 +4882,156 @@
  "Shown with PnL positions on BTC.": "BTC'de PnL pozisyonlarıyla gösterilir.",
  "Removed.": "Kaldırıldı.",
  "Press Favourite on a trader's card to mark their positions on the chart with a star: filled while open, an outline once closed. The list in the PnL positions settings opens their cards, holds up to 30 addresses in this browser only, and can be copied and pasted between browsers.": "Bir trader'ın kartında Favori'ye basarak pozisyonlarını grafikte yıldızla işaretleyin: açıkken içi dolu, kapandığında dış çizgili. PnL pozisyonları ayarlarındaki liste kartlarını açar, yalnızca bu tarayıcıda en fazla 30 adres saklar ve tarayıcılar arasında kopyalanıp yapıştırılabilir.",
- "{n} addresses added": {"one": "{n} adres eklendi", "other": "{n} adres eklendi"},
- "{n} positions followed": {"one": "{n} takip edilen pozisyon", "other": "{n} takip edilen pozisyon"}
+ "{n} addresses added": {
+  "one": "{n} adres eklendi",
+  "other": "{n} adres eklendi"
+ },
+ "{n} positions followed": {
+  "one": "{n} takip edilen pozisyon",
+  "other": "{n} takip edilen pozisyon"
+ },
+ "Coin and market": "Coin ve piyasa",
+ "Spot / Perp / Both": "Spot / Perp / İkisi de",
+ "Reorders decks": "Grupları yeniden sıralar",
+ "Adds deck “{name}”": "“{name}” grubunu ekler",
+ "Renames deck to “{name}”": "Grubu “{name}” olarak yeniden adlandırır",
+ "Hides {names}": "{names} gizlenir",
+ "Shows {names}": "{names} gösterilir",
+ "Still on: {names}": "Açık kalır: {names}",
+ "Matches the default bar.": "Varsayılan çubukla aynı.",
+ "No visible change from your current bar.": "Mevcut çubukta görünür bir değişiklik yok.",
+ "Customize top bar": "Üst çubuğu özelleştir",
+ "Move deck left": "Grubu sola taşı",
+ "Move deck right": "Grubu sağa taşı",
+ "Rename deck": "Grubu yeniden adlandır",
+ "Remove custom deck": "Özel grubu kaldır",
+ "{name} (pinned on the bar)": "{name} (çubuğa sabitlendi)",
+ "{name}: drag to move, press Enter for options, or Delete to hide": "{name}: taşımak için sürükleyin, seçenekler için Enter veya gizlemek için Delete",
+ "Move left": "Sola taşı",
+ "Move right": "Sağa taşı",
+ "Move to {deck}": "{deck} grubuna taşı",
+ "Hide from bar": "Çubuktan gizle",
+ "{rows} · {pct}% · Deck too wide": "{rows} · {pct}% · Grup çok geniş",
+ "{rows} · {pct}%": "{rows} · {pct}%",
+ "Revert": "Geri al",
+ "Reset": "Sıfırla",
+ "Put every deck and button back to its default place.": "Tüm grupları ve düğmeleri varsayılan yerine döndürür.",
+ "+ Custom deck": "+ Özel grup",
+ "You can have up to {n} custom decks.": "En fazla {n} özel grup oluşturabilirsiniz.",
+ "Create a named deck and drag pane or chart buttons into it.": "Adlandırılmış bir grup oluşturun ve panel veya grafik düğmelerini içine sürükleyin.",
+ "Copy a self-contained prompt with your current bar so an AI assistant can suggest a cleaner arrangement.": "Yapay zekanın daha temiz bir düzen önerebilmesi için mevcut çubuğunuzla eksiksiz bir istem kopyalar.",
+ "Include coarse local active-day counts in the copied AI prompt. Off by default.": "Kopyalanan yapay zeka istemine yerel kullanım özetini dahil eder. Varsayılan olarak kapalıdır.",
+ "Include usage": "Kullanımı dahil et",
+ "Paste AI JSON": "AI JSON yapıştır",
+ "Paste an AI reply or drop a JSON file to preview its bar proposal before keeping it.": "Kaydetmeden önce öneriyi önizlemek için yapay zeka yanıtını yapıştırın veya bir JSON dosyası bırakın.",
+ "Custom deck name (e.g. Scalp)": "Özel grup adı (örn. Scalp)",
+ "Custom deck name": "Özel grup adı",
+ "Add deck": "Grup ekle",
+ "Deck name": "Grup adı",
+ "Rename deck:": "Grubu yeniden adlandır:",
+ "Paste the AI reply (the first JSON block is read) or drop a .json file here…": "Yapay zeka yanıtını yapıştırın (ilk JSON bloğu okunur) veya buraya bir .json dosyası bırakın…",
+ "That proposal is for a newer version of the bar.": "Bu öneri çubuğun daha yeni bir sürümü içindir.",
+ "No valid bar JSON found in what you pasted.": "Yapıştırılan metinde geçerli bir çubuk JSON verisi bulunamadı.",
+ "Preview proposal": "Öneriyi önizle",
+ "AI proposal preview:": "Yapay zeka önerisi önizlemesi:",
+ "Proposal preview:": "Öneri önizlemesi:",
+ "Built from an older bar revision — review before keeping.": "Daha eski bir çubuk sürümüne dayanıyor — kaydetmeden önce gözden geçirin.",
+ "{name} is now off the bar, and its feature stays on.": "{name} çubuktan gizlendi ancak özelliği açık kalıyor.",
+ "Switch off": "Kapat",
+ "Put back": "Geri koy",
+ "On, off the bar": "Açık, çubuk dışında",
+ "Suggestions from local use": "Yerel kullanıma göre öneriler",
+ "Nothing is off the bar yet. Drag any button down here to hide it, drag deck titles to reorder them, or create a custom deck.": "Henüz çubuk dışında düğme yok. Gizlemek için herhangi bir düğmeyi buraya sürükleyin, grupları sıralamak için başlıklarını sürükleyin veya özel grup oluşturun.",
+ "Show {name} on bar": "{name} düğmesini çubukta göster",
+ "Put back on the bar": "Çubuğa geri koy",
+ "Off the bar": "Çubuk dışında",
+ "Learning locally: on (stays in this browser, suggestions only)": "Yerel öğrenme: açık (yalnızca bu tarayıcıda kalır, sadece öneri)",
+ "Clear": "Temizle",
+ "Turn off": "Kapat",
+ "Allow a browser AI connected via WebMCP to read coarse local usage counts. Off by default.": "WebMCP ile bağlı tarayıcı yapay zekasının yerel kullanım özetini okumasına izin verir. Varsayılan olarak kapalıdır.",
+ "Share usage with browser AI": "Kullanımı tarayıcı yapay zekasıyla paylaş",
+ "Show on bar": "Çubukta göster",
+ "Always keep": "Her zaman tut",
+ "Customize top bar…": "Üst çubuğu özelleştir…",
+ "Every control is on the top bar.": "Tüm kontroller üst çubukta.",
+ "On now": "Şu an açık",
+ "Other controls off the bar": "Çubuk dışındaki diğer kontroller",
+ "Bar": "Çubuk",
+ "Customize the top bar: reorder decks, hide unused buttons, create custom decks, or let an AI suggest a layout.": "Üst çubuğu özelleştirin: grupları sıralayın, kullanılmayan düğmeleri gizleyin, özel gruplar oluşturun veya yapay zekadan düzen önerisi alın.",
+ "Controls off the bar…": "Çubuk dışındaki kontroller…",
+ "Reset bar to default": "Çubuğu varsayılana sıfırla",
+ "Top bar": "Üst çubuk",
+ "Drop buttons here": "Düğmeleri buraya bırakın",
+ "Customize the top bar. The dot: there are local usage suggestions to review.": "Üst çubuğu özelleştir. Nokta: incelenecek yerel kullanım önerileri var.",
+ "Off bar: {n}": "Gizli: {n}",
+ "Notify is hidden off the bar and needs attention. Click to inspect active controls off the bar.": "Bildirimler (Notify) çubuktan gizli ve dikkat gerektiriyor. Çubuk dışındaki etkin kontrolleri görmek için tıklayın.",
+ "Controls off the bar": "Çubuk dışındaki kontroller",
+ "Removes {n} custom decks": {
+  "one": "{n} özel grubu kaldırır",
+  "other": "{n} özel grubu kaldırır"
+ },
+ "Moves {n} controls": {
+  "one": "{n} kontrolü taşır",
+  "other": "{n} kontrolü taşır"
+ },
+ "{n} rows": {
+  "one": "{n} satır",
+  "other": "{n} satır"
+ },
+ "{n} invalid or pinned entries ignored.": {
+  "one": "{n} geçersiz veya sabitlenmiş öğe yoksayıldı.",
+  "other": "{n} geçersiz veya sabitlenmiş öğe yoksayıldı."
+ },
+ "{name} — opened {n} times off the bar": {
+  "one": "{name} — çubuk dışında {n} kez açıldı",
+  "other": "{name} — çubuk dışında {n} kez açıldı"
+ },
+ "{name} — used on {n} days off the bar": {
+  "one": "{name} — çubuk dışında {n} gün kullanıldı",
+  "other": "{name} — çubuk dışında {n} gün kullanıldı"
+ },
+ "{name} — unused over {n} active days": {
+  "one": "{name} — {n} etkin gün boyunca kullanılmadı",
+  "other": "{name} — {n} etkin gün boyunca kullanılmadı"
+ },
+ "{n} active features are hidden off the bar. Click to switch them, open settings, or put them back.": {
+  "one": "{n} etkin özellik çubuktan gizli. Değiştirmek, ayarları açmak veya geri koymak için tıklayın.",
+  "other": "{n} etkin özellik çubuktan gizli. Değiştirmek, ayarları açmak veya geri koymak için tıklayın."
+ },
+ "Learning locally: off (opt-in, stays in this browser, never sent anywhere)": "Yerel öğrenme: kapalı (isteğe bağlı, yalnızca bu tarayıcıda kalır, hiçbir yere gönderilmez)",
+ "Custom {n}": "Özel {n}",
+ "Reorders buttons in {decks}": "{decks} içindeki düğmeleri yeniden sıralar",
+ "Resets title of {deck}": "{deck} başlığını sıfırlar",
+ "Another tab changed the top bar while you were editing. Press Keep again to overwrite, or Revert to use the newer layout.": "Siz düzenlerken başka bir sekme üst çubuğu değiştirdi. Üzerine yazmak için Koru düğmesine yeniden basın veya daha yeni düzen için Geri Al seçin.",
+ "That file or text is too large to be a bar layout.": "Bu dosya veya metin bir çubuk düzeni için fazla büyük.",
+ "The bar is too wide to keep this layout at the current window width. Hide a control or shorten a custom deck first.": "Çubuk mevcut pencere genişliğinde bu düzeni korumak için fazla geniş. Önce bir düğmeyi gizleyin veya özel grubu kısaltın.",
+ "Needs attention": "Dikkat gerekiyor",
+ "Liquidation profile": "Likidasyon profili",
+ "A live table of standing liquidation, stop and take-profit exposure across price distances above and below the current price, with hover highlighting on the chart.": "Mevcut fiyatın üstündeki ve altındaki mesafe bantlarına göre açık likidasyon, stop ve kâr al (TP) hacimlerini gösteren ve üzerine gelindiğinde grafikte ilgili bölgeyi vurgulayan canlı tablo.",
+ "Each row shows what still stands within a distance band from the current price (0.5%, 1% and 2% by default): forced buys above price and forced sells below, with take profits in the opposite direction when available. In Free mode it shows per-band and cumulative liquidations side by side.": "Her satır mevcut fiyattan belirli bir mesafe bandında (varsayılan %0,5, %1 ve %2) hâlâ açık olan miktarı gösterir: fiyatın üstünde zorunlu alımlar, altında zorunlu satımlar ve mevcutsa ters yönde kâr al emirleri. Ücretsiz modda bant içi ve kümülatif likidasyonlar yan yana gösterilir.",
+ "Hover a row in the table to light up that exact price zone across the chart and level profiles. Drag the table anywhere on the map or pull its corner to resize it; the grid button beside its name folds it away.": "Grafikte ve seviye profillerinde tam o fiyat bölgesini aydınlatmak için tablodaki bir satırın üzerine gelin. Tabloyu haritada istediğiniz yere sürükleyin veya köşesinden çekerek boyutlandırın; adının yanındaki ızgara düğmesi tabloyu katlar.",
+ "Reads the live HyperTracker liquidation snapshots (BTC live charts only; unavailable in replays or on other coins). The distance preset, cumulative mode, coin or USD units, trader group and hover highlight are settings.": "Canlı HyperTracker likidasyon anlık görüntülerini okur (yalnızca canlı BTC grafiklerinde; tekrar oynatmada veya diğer coinlerde kullanılamaz). Mesafe adımları, kümülatif mod, coin veya USD birimi, yatırımcı grubu ve üzerine gelince vurgulama ayarlardan değiştirilebilir.",
+ "With {n} positions opened since {time} and open now, of {size} and up, read from the trades.": {
+  "one": "{time} sonrasında açılıp hâlâ açık olan, {size} ve üzeri {n} pozisyon da dahil (işlemlerden okundu).",
+  "other": "{time} sonrasında açılıp hâlâ açık olan, {size} ve üzeri {n} pozisyon da dahil (işlemlerden okundu)."
+ },
+ "{n} of the {m} circles drawn here are counted.": {
+  "one": "Burada çizilen {m} daireden {n} tanesi sayıldı.",
+  "other": "Burada çizilen {m} daireden {n} tanesi sayıldı."
+ },
+ "Positions opened after {time} are not in these figures yet.": "{time} sonrasında açılan pozisyonlar henüz bu rakamlarda yok.",
+ "No position from here was still open at {time}.": "Buradaki hiçbir pozisyon {time} itibarıyla hâlâ açık değildi.",
+ "PnL {value}": "PnL {value}",
+ "Equity {value}": "Özsermaye {value}",
+ "From high {value}": "Zirveden {value}",
+ "At high": "Zirvede",
+ "No position of {size} or larger from here was still open at {time}.": "Buradaki {size} ve üzeri hiçbir pozisyon {time} itibarıyla hâlâ açık değildi.",
+ "With {n} positions opened since {time} and last seen open at {seen}, of {size} and up, read from the trades.": {
+  "one": "{time} sonrasında açılıp en son {seen} itibarıyla açık görülen, {size} ve üzeri {n} pozisyon da dahil (işlemlerden okundu).",
+  "other": "{time} sonrasında açılıp en son {seen} itibarıyla açık görülen, {size} ve üzeri {n} pozisyon da dahil (işlemlerden okundu)."
+ },
+ "From live trades": "Canlı işlemlerden",
+ "Open as of": "Açık (itibarıyla)",
+ "Last seen open": "Son açık görülme",
+ "No BTC positions recorded at our periodic checks.": "Periyodik kontrollerimizde kayıtlı BTC pozisyonu yok."
 }

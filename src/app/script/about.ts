@@ -21,6 +21,12 @@ const about = (): Readonly<Record<ExampleKey, { tip: string; body: readonly stri
       t('One look shows whether a move is short or broad: when only the bottom rows turn, the move is recent and the longer windows have not followed; a column of one colour means every window agrees, which a stochastic with a single window cannot show.'),
       t('Its colours follow the page\'s theme and stay apart for colour-blind eyes, and an option colours the map\'s candles by the average. It says where price sits in its ranges, not where it goes next: a market can stay blue for a long time while it climbs.')],
   },
+  'liquidation-profile': {
+    tip: t('A live table of standing liquidation, stop and take-profit exposure across price distances above and below the current price, with hover highlighting on the chart.'),
+    body: [t('Each row shows what still stands within a distance band from the current price (0.5%, 1% and 2% by default): forced buys above price and forced sells below, with take profits in the opposite direction when available. In Free mode it shows per-band and cumulative liquidations side by side.'),
+      t('Hover a row in the table to light up that exact price zone across the chart and level profiles. Drag the table anywhere on the map or pull its corner to resize it; the grid button beside its name folds it away.'),
+      t('Reads the live HyperTracker liquidation snapshots (BTC live charts only; unavailable in replays or on other coins). The distance preset, cumulative mode, coin or USD units, trader group and hover highlight are settings.')],
+  },
   'recent-moves': {
     tip: t('A small table: how far the price moved over the last hour, four hours, day and week, and whether Binance saw more bought or sold at market.'),
     body: [t('Each row is a stretch of time that ends now. Price is the change over it in percent; Binance delta is what was bought there by market orders (the ones that trade at once) less what was sold, in dollars. It reads Binance alone because Binance\'s own history says who bought, so a day is whole however long the page has been open.'),

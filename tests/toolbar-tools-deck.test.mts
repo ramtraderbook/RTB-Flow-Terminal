@@ -14,8 +14,8 @@ test('the Plus button placed (the tiers, on since the launch, or Plus sold): Plu
   assert.equal(PLUS_FREE, true); assert.equal(PLUS_TIERS, true, 'the tiers are on since the launch');
   assert.equal(plusPlaced(), true, 'so the Plus button is placed again');
   setPlusTiersForTests(false); assert.equal(plusPlaced(), false, 'Plus free without the tiers: no button'); setPlusTiersForTests(null);
-  assert.match(toolbar, /!plusPlaced\(\)\s*\?\s*deck\('tools', 'RTB Flow Terminal', \[this\.#guide, this\.#author\], \[this\.#install\.root, this\.#shot, \.\.\.unhosted\]\)/);
-  assert.match(toolbar, /:\s*deck\('tools', 'RTB Flow Terminal', \[this\.#plus, this\.#guide\], \[this\.#author, this\.#install\.root, this\.#shot, \.\.\.unhosted\]\)/, 'sold or tiered: as before');
+  assert.match(toolbar, /!plusPlaced\(\)\s*\?\s*deck\('tools', 'RTB FLOW', \[this\.#guide, this\.#author\], \[this\.#install\.root, this\.#shot, \.\.\.unhosted\]\)/);
+  assert.match(toolbar, /:\s*deck\('tools', 'RTB FLOW', \[this\.#plus, this\.#guide\], \[this\.#author, this\.#install\.root, this\.#shot, \.\.\.unhosted\]\)/, 'sold or tiered: as before');
   assert.match(toolbar, /#brand = el\('span', \{ class: 'brand', textContent: 'RTB Flow Terminal' \}\)/);
   assert.match(toolbar, /tools\.classList\.toggle\('deck-tools-plus', plusPlaced\(\)\);/);
 });

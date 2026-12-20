@@ -19,6 +19,11 @@ import { currentCoin } from '../coin.ts';
 import { historyTarget, type HistoryTarget, type KeyLevelHistory } from '../keylevels/history.ts';
 import type { Coin } from '../../shared/coins.ts';
 import { scriptChunk, scriptStart } from './bars.ts';
+import { compareLocked, liveAsk, liveView, plusOn, setScriptViews, type LiqView } from '../liq-view.ts';
+import { dollarPriceOf } from '../liq-levels.ts';
+import { liqLevelsUrl } from '../liq-url.ts';
+import type { ScriptHost } from './host.ts';
+import type { StandingBins, StandingGroup, StandingSnapshot } from './standing.ts';
 
 /**
  * The history behind a market whose own candles say who bought: the coin's Binance perpetual or spot market, under the flow feeds' name
@@ -101,8 +106,108 @@ export class ScriptData {
 
   /** The order book the scripts read (`askdepth`, `biddepth`, `depthbooks`), loaded only while a script reads it. */
   readonly depth: DepthFeed;
+  #standingHeld: StandingSnapshot | null = null;
+  /** Tracks which standing bin-set `binsKey` each worker host generation already received, avoiding repeated typed-array clones on price ticks. */
+  #standingSent = new WeakMap<ScriptHost, { gen: number; binsKey: string }>();
 
   constructor(private hub: Hub, private changed: () => void) { this.depth = new DepthFeed(hub, () => { this.version++; this.changed(); }); }
+
+  /** The cohorts authorized for `standing` under current Plus and comparison-lock rules (matches the chart's single-cohort permission). */
+  authorizedStandingGroups(state: AppState): StandingGroup[] {
+    if (!plusOn()) return ['all'];
+    return compareLocked() ? [liveView(state.liqLevels).group] : ['all', 'profitable', 'losing'];
+  }
+
+  /** Access key capturing Plus entitlement and permitted cohorts for `standing`, used to invalidate cached results and gate alerts. */
+  standingAccessKey(state: AppState): string {
+    return `${plusOn() ? 1 : 0}|${compareLocked() ? 1 : 0}|${this.authorizedStandingGroups(state).join(',')}`;
+  }
+
+  /** Tell the shared `liveAsk()` which individual standing views active scripts need, so every ready series feeds `candles.ensure(...)`. */
+  setStandingWanted(wanted: boolean, state?: AppState): void {
+    if (!wanted || replaying()) { setScriptViews([]); return; }
+    const plus = plusOn(), groups: StandingGroup[] = state ? this.authorizedStandingGroups(state) : (plus && !compareLocked() ? ['all', 'profitable', 'losing'] : ['all']);
+    const views: LiqView[] = [];
+    for (const g of groups) {
+      views.push({ liq: true, stops: false, takes: false, group: g });
+      if (plus) {
+        views.push({ liq: false, stops: true, takes: false, group: g });
+        views.push({ liq: false, stops: false, takes: true, group: g });
+      }
+    }
+    setScriptViews(views);
+  }
+
+  /** Cheap O(1) standing revision key for `ScriptPane.#maybeRun` before throttle: ensures/observes USD mark only without scanning bins. */
+  standingRevision(state: AppState): string {
+    if (replaying() || !liqLevelsUrl()) return '';
+    const src = this.hub.liqLevels, coin = currentCoin();
+    const ask = liveAsk(state.liqLevels);
+    src.ensure(coin, () => { this.version++; this.changed(); }, ask.view, ask.right, ask.also, ask.warm);
+    const ownUsd = dollarPriceOf(state);
+    if (ownUsd > 0) src.observe(ownUsd);
+    const price = ownUsd > 0 ? ownUsd : src.lastPrice();
+    if (!(price > 0) || src.state === 'off' || src.state === 'other-coin') return '';
+    return `${coin.coin}|${this.standingAccessKey(state)}|${src.version}|${src.candles.bars.length}|${price}`;
+  }
+
+  /** Build or reuse the live `StandingSnapshot` when a run is actually dispatched (never observes non-USD marks or historical closes). */
+  standingSnapshot(state: AppState): StandingSnapshot | undefined {
+    if (replaying() || !liqLevelsUrl()) return undefined;
+    const src = this.hub.liqLevels, coin = currentCoin();
+    const ask = liveAsk(state.liqLevels);
+    src.ensure(coin, () => { this.version++; this.changed(); }, ask.view, ask.right, ask.also, ask.warm);
+    const ownUsd = dollarPriceOf(state);
+    if (ownUsd > 0) src.observe(ownUsd);
+    const price = ownUsd > 0 ? ownUsd : src.lastPrice();
+    if (!(price > 0) || src.state === 'off' || src.state === 'other-coin') return undefined;
+    const plus = plusOn(), groups = this.authorizedStandingGroups(state);
+    const liq: Partial<Record<StandingGroup, StandingBins>> = {}, stops: Partial<Record<StandingGroup, StandingBins>> = {}, takes: Partial<Record<StandingGroup, StandingBins>> = {};
+    const asOfByGroup: Partial<Record<StandingGroup, number>> = {}, ordersAsOfByGroup: Partial<Record<StandingGroup, number>> = {};
+    const binKeys: string[] = [coin.coin, this.standingAccessKey(state)];
+    let asOf = NaN, ordersAsOf = NaN, any = false;
+    const takeSet = (v: LiqView, out: Partial<Record<StandingGroup, StandingBins>>, g: StandingGroup, recordAsOf: 'liq' | 'orders'): void => {
+      const set = src.setOf(v);
+      if (set.state !== 'ready') { binKeys.push(''); return; }
+      const s = set.standing();
+      if (!s) { binKeys.push(''); return; }
+      out[g] = s; any = true; binKeys.push(set.key());
+      const ts = recordAsOf === 'liq' ? set.asOfs().liq : set.asOfs().orders;
+      if (ts !== null) {
+        const sec = ts / 1000;
+        if (recordAsOf === 'liq') { asOfByGroup[g] = sec; if (g === 'all' || Number.isNaN(asOf)) asOf = sec; }
+        else { ordersAsOfByGroup[g] = sec; if (g === 'all' || Number.isNaN(ordersAsOf)) ordersAsOf = sec; }
+      }
+    };
+    for (const g of groups) {
+      takeSet({ liq: true, stops: false, takes: false, group: g }, liq, g, 'liq');
+      if (plus) {
+        takeSet({ liq: false, stops: true, takes: false, group: g }, stops, g, 'orders');
+        takeSet({ liq: false, stops: false, takes: true, group: g }, takes, g, 'orders');
+      }
+    }
+    if (!any) return undefined;
+    const binsKey = binKeys.join('\u0001'), key = `${binsKey}\u0002${price}`;
+    if (this.#standingHeld?.key === key) return this.#standingHeld;
+    this.#standingHeld = { coin: coin.coin, price, asOf, ordersAsOf, asOfByGroup, ordersAsOfByGroup, binsKey, key, liq, stops, takes };
+    return this.#standingHeld;
+  }
+
+  /** Prepare `snap` for posting to `host`: reuses the worker's cached bin maps when `binsKey` and worker generation match. */
+  standingForHost(host: ScriptHost, snap: StandingSnapshot | undefined): StandingSnapshot | undefined {
+    if (!snap?.binsKey) return snap;
+    const gen = host.generation, prev = this.#standingSent.get(host);
+    if (gen >= 0 && prev && prev.gen === gen && prev.binsKey === snap.binsKey) {
+      return { coin: snap.coin, price: snap.price, asOf: snap.asOf, ordersAsOf: snap.ordersAsOf, asOfByGroup: snap.asOfByGroup, ordersAsOfByGroup: snap.ordersAsOfByGroup, binsKey: snap.binsKey, reuseBins: true, key: snap.key, liq: {}, stops: {}, takes: {} };
+    }
+    // Recorded after host.run ensures a worker (or on next call when gen matches); record current generation if already spawned.
+    if (gen >= 0) this.#standingSent.set(host, { gen, binsKey: snap.binsKey });
+    return snap;
+  }
+  /** Mark `host` as holding `snap.binsKey` once its run message has been dispatched to a live worker generation. */
+  noteStandingSent(host: ScriptHost, snap: StandingSnapshot | undefined): void {
+    if (snap?.binsKey && host.generation >= 0) this.#standingSent.set(host, { gen: host.generation, binsKey: snap.binsKey });
+  }
 
   /**
    * The markets each filter holds, out of the flow column's ALL VENUES markets, and the coin's Binance markets the page reads (chip on, inside
@@ -135,7 +240,7 @@ export class ScriptData {
    * (`withCandleFlow`; `withLiquidations`, `lbuy` or `lsell`): asked for every script, a VWAP's chart read a liquidation day per answer back
    * over its candles as the page opened, and the flow's minutes again at each step of a zoom out.
    */
-  inputs(state: AppState, filters: ReadonlyMap<string, SourceFilter>, withOi = false, withCandleFlow = false, drawn: readonly CandleRow[] = state.candles, withLiquidations = true): BarInputs | null {
+  inputs(state: AppState, filters: ReadonlyMap<string, SourceFilter>, withOi = false, withCandleFlow = false, drawn: readonly CandleRow[] = state.candles, withLiquidations = true, withStanding = false): BarInputs | null {
     const tf = TIMEFRAMES[state.timeframe] ?? 3_600_000, now = pageNow();
     // Right after a change of timeframe the candles of the one before are still there: read under the new one, they would be paired with
     // its flow and its market candles. Nothing until the new ones land.
@@ -184,7 +289,8 @@ export class ScriptData {
         },
       });
     }
-    return { tf, ...candles, sources, ...(withOi ? { oichg: ScriptData.oiChange(state, candles.time, candles.close, tf, now) } : {}) };
+    const standing = withStanding ? this.standingSnapshot(state) : undefined;
+    return { tf, ...candles, sources, ...(withOi ? { oichg: ScriptData.oiChange(state, candles.time, candles.close, tf, now) } : {}), ...(standing ? { standing } : {}) };
   }
 
   /**

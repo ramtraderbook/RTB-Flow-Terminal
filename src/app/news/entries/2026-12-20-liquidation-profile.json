@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-20-liquidation-profile",
+ "date": "2026-12-20",
+ "kind": "new",
+ "text": {
+  "en": "New script in the Scripts panel, Liquidation profile: a table on the BTC map of the liquidations still standing within 0.5 %, 1 % and 2 % above and below the price, with stops and take profits where known. Point at a row and that price zone lights on the chart.",
+  "de": "Neues Skript im Skripte-Bereich, Liquidationsprofil: eine Tabelle auf der BTC-Karte mit den Liquidationen, die bis 0,5 %, 1 % und 2 % über und unter dem Preis stehen, mit Stops und Take Profits, wo bekannt. Zeigen Sie auf eine Zeile, und die Preiszone leuchtet im Chart.",
+  "es": "Nuevo script en el panel Scripts, Perfil de liquidaciones: una tabla en el mapa de BTC con las liquidaciones en pie a 0,5 %, 1 % y 2 % por encima y por debajo del precio, con stops y take profits si se conocen. Señala una fila y esa zona de precio se ilumina.",
+  "fr": "Nouveau script dans le panneau Scripts, Profil de liquidations : un tableau sur la carte BTC des liquidations en place à 0,5 %, 1 % et 2 % au-dessus et en dessous du prix, avec stops et prises de profit si connus. Pointez une ligne : sa zone de prix s’allume.",
+  "it": "Nuovo script nel pannello Script, Profilo liquidazioni: una tabella sulla mappa BTC delle liquidazioni in piedi entro 0,5 %, 1 % e 2 % sopra e sotto il prezzo, con stop e take profit se noti. Punta una riga e quella zona di prezzo si illumina sul grafico.",
+  "ja": "スクリプトパネルに新スクリプト「清算プロファイル」。BTC マップ上の表で、価格の上下 0.5 %、1 %、2 % 以内に残る清算を、分かればストップと利確も含めて示します。行を指すと、その価格帯がチャート上で光ります。",
+  "ko": "스크립트 패널의 새 스크립트 청산 프로필: BTC 맵 위의 표로 가격 위아래 0.5 %, 1 %, 2 % 안에 남아 있는 청산을, 알 수 있으면 스톱과 익절까지 보여 줍니다. 행을 가리키면 그 가격대가 차트에서 빛납니다.",
+  "pt": "Novo script no painel Scripts, Perfil de liquidações: uma tabela no mapa de BTC das liquidações de pé a 0,5 %, 1 % e 2 % acima e abaixo do preço, com stops e take profits quando conhecidos. Aponte para uma linha e essa zona de preço acende.",
+  "ru": "Новый скрипт в панели «Скрипты», «Профиль ликвидаций»: таблица на карте BTC с ликвидациями в пределах 0,5 %, 1 % и 2 % выше и ниже цены, со стопами и тейк-профитами, где известны. Наведите на строку, и её ценовая зона подсветится на графике.",
+  "tr": "Betikler panelinde yeni betik, Likidasyon profili: BTC haritasında fiyatın %0,5, %1 ve %2 üstünde ve altında hâlâ duran likidasyonları, biliniyorsa stop ve kâr al emirleriyle gösteren bir tablo. Bir satırın üzerine gelin, o fiyat bölgesi grafikte yanar.",
+  "uk": "Новий скрипт у панелі «Скрипти», «Профіль ліквідацій»: таблиця на карті BTC з ліквідаціями в межах 0,5 %, 1 % і 2 % вище й нижче ціни, зі стопами й тейк-профітами, де відомі. Наведіть на рядок, і його цінова зона підсвітиться на графіку.",
+  "zh": "脚本面板新增脚本“清算分布表”：在 BTC 图上以表格列出价格上下 0.5 %、1 %、2 % 以内仍在的清算，可得时含止损和止盈。指向某一行，该价格区间就在图上高亮。"
+ }
+}

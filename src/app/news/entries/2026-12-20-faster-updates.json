@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-20-faster-updates",
+ "date": "2026-12-20",
+ "kind": "better",
+ "text": {
+  "en": "When an update is ready, the page quietly loads the new files in the background so Reload finishes much faster. Pressing Reload answers at once and keeps your theme's colour while the page switches.",
+  "de": "Wenn ein Update bereitsteht, lädt die Seite die neuen Dateien still im Hintergrund, damit Neu laden viel schneller fertig wird. Ein Klick auf Neu laden reagiert sofort und behält beim Wechsel die Farbe deines Themes.",
+  "es": "Cuando hay una actualización lista, la página carga los archivos nuevos en segundo plano para que Recargar termine mucho antes. Al pulsar Recargar responde al instante y mantiene el color de tu tema durante el cambio.",
+  "fr": "Lorsqu'une mise à jour est prête, la page charge discrètement les nouveaux fichiers en arrière-plan pour que Recharger finisse beaucoup plus vite. Un clic sur Recharger répond aussitôt et garde la couleur de votre thème pendant le passage.",
+  "it": "Quando è pronto un aggiornamento, la pagina carica i nuovi file in silenzio in background così Ricarica finisce molto prima. Premere Ricarica risponde subito e mantiene il colore del tuo tema durante il cambio.",
+  "ja": "アップデートが用意できると、ページが新しいファイルを裏側で静かに読み込んでおくため、再読み込みがずっと速く終わります。再読み込みを押すとすぐ反応し、切り替わるあいだもテーマの色を保ちます。",
+  "ko": "업데이트가 준비되면 페이지가 새 파일을 백그라운드에서 조용히 미리 불러두어 새로고침이 훨씬 빨리 끝납니다. 새로고침을 누르면 즉시 반응하고 페이지가 바뀌는 동안 테마 색을 유지합니다.",
+  "pt": "Quando há uma atualização pronta, a página carrega os arquivos novos em segundo plano para que Recarregar termine bem mais rápido. Clicar em Recarregar responde na hora e mantém a cor do seu tema durante a troca.",
+  "ru": "Когда готово обновление, страница тихо загружает новые файлы в фоне, чтобы «Перезагрузить» срабатывало намного быстрее. Нажатие «Перезагрузить» откликается сразу и сохраняет цвет вашей темы во время перехода.",
+  "tr": "Yeni bir güncelleme hazır olduğunda sayfa yeni dosyaları arka planda sessizce yükler, böylece Yeniden yükle çok daha hızlı biter. Yeniden yükle düğmesine basmak anında yanıt verir ve geçiş sırasında temanızın rengini korur.",
+  "uk": "Коли готове оновлення, сторінка тихо завантажує нові файли у фоні, щоб «Перезавантажити» завершувалося набагато швидше. Натискання «Перезавантажити» відгукується одразу й зберігає колір вашої теми під час переходу.",
+  "zh": "有新版本就绪时，页面会在后台静默预载新文件，让“重新加载”快得多。点击“重新加载”会立刻响应，并在切换期间保持当前主题的背景色。"
+ }
+}

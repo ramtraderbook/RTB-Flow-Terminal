@@ -88,12 +88,15 @@ export const MAX_TABLE_ROWS = 32, MAX_TABLE_VALUES = 6, TABLE_TEXT = 48;
 
 /** A cell of a script's table: what it says, and the colour the script gave it (none: the page's). */
 export interface ScriptCell { text: string; color?: string }
+/** A price band on the map lit while the pointer rests on a row of a script's table (`table.row(..., band=[lo, hi])`). */
+export interface TableBand { lo: number; hi: number; color?: string }
 /**
  * A script's table (`table.row(...)`), as the newest candle wrote it: its rows, each a name and its values (a name alone heads the rows under
- * it), and the columns' titles where the script named them (over the values, none over the names). `place` and `size` are what the script
- * asked for (`table.place(...)`), a start the person's own hand goes over (`script/table-place.ts`).
+ * it), optional per-row price bands (`bands`, parallel to `rows`), and the columns' titles where the script named them (over the values, none
+ * over the names). `place` and `size` are what the script asked for (`table.place(...)`), a start the person's own hand goes over
+ * (`script/table-place.ts`).
  */
-export interface ScriptTable { columns: string[]; rows: ScriptCell[][]; place?: TablePlace; size?: TableSize }
+export interface ScriptTable { columns: string[]; rows: ScriptCell[][]; bands?: (TableBand | null)[]; place?: TablePlace; size?: TableSize }
 
 /** The places a table can rest at on the map, and its sizes, as a script names them. */
 export const TABLE_PLACES = ['top left', 'top middle', 'top right', 'bottom left', 'bottom middle', 'bottom right'] as const;

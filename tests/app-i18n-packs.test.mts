@@ -17,7 +17,7 @@ const packsDir = path.join(appRoot, 'i18n');
  * heatmap WebGL2 core (`heatmap/gl.ts`: its diagnostic errors are caught by `canvas.ts` and logged to `console.info`, never shown to the user),
  * and the columns and README of the data downloads (`data/csv.ts`: files read the same in every language).
  */
-const SKIPPED = /^(format\.ts|guide\/|venues\.ts|i18n|boot\.ts|worker\/|wire\.ts|watermark\.ts|theme\.ts$|browser\/feeds|script\/lang\/|agent\/|fps\/report\.ts|run-local\/prompt\.ts|ai-connect\/prompt\.ts|heatmap\/gl\.ts$|data\/csv\.ts)/;
+const SKIPPED = /^(format\.ts|guide\/|venues\.ts|i18n|boot\.ts|worker\/|wire\.ts|watermark\.ts|theme\.ts$|browser\/feeds|script\/lang\/|agent\/|fps\/report\.ts|run-local\/prompt\.ts|ai-connect\/prompt\.ts|bar\/prompt\.ts|heatmap\/gl\.ts$|data\/csv\.ts)/;
 
 /** Every English text the page asks to have translated (the calls to t() and tn() in the source, the guide's own chrome included). */
 const keysInPage = (): Set<string> => new Set(keysInSource().keys());
@@ -86,7 +86,7 @@ test('a count that changes the wording has the forms its language needs', () => 
 const proseLike = (s: string): boolean => /[A-Za-z]{2}/.test(s) && (/\s/.test(s.trim()) ? /[a-z]{2}/i.test(s) : /^[A-Z][a-z]{2,}/.test(s));
 // The live levels' attribution is the data's credit line, matched against what the levels service writes; like "Powered by HyperTracker" it
 // stands in English in every language (2026-11-24).
-const EXCLUDE = new Set(['chip blocked faulty', 'chip blocked', 'muted blocked', 'LiquidityMapperFast', 'RTB Flow Terminal', 'RTB Flow', 'Karl', 'Plus', 'Powered by MarketLens and HyperTracker']);
+const EXCLUDE = new Set(['chip blocked faulty', 'chip blocked', 'muted blocked', 'LiquidityMapperFast', 'RTB Flow Terminal', 'RTB Flow', 'RTB FLOW', 'Karl', 'Plus', 'Powered by MarketLens and HyperTracker']);
 // A KeyboardEvent.code (BracketLeft, Digit1, KeyF) is the name of a place on the keyboard: the shortcuts table matches by it, and no one reads it.
 const KEY_CODE = /^(Bracket|Digit|Key|Numpad|Arrow|Shift|Control|Alt|Meta)([A-Z]|d)/;
 const notText = (s: string): boolean => EXCLUDE.has(s) || KEY_CODE.test(s) && !/s/.test(s) || /[<>{}]|;[^ ]|^[^ ]*;|=>|^[.#[]|https?:|\.(png|svg|css|json|ts)$|^\d+(\.\d+)?px |monospace|sans-serif|^[a-z]+(-[a-z0-9]+)+( [a-z0-9-]+)*$|^[a-z]+ [a-z]$|^(M|L|C|A|Z)[\d\s.,-]/.test(s) || /^[a-z]+(-[a-z]+)* (current|on|off|v|h|in|open|plain)$/.test(s);

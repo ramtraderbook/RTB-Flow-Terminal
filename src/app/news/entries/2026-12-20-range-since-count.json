@@ -1,0 +1,20 @@
+{
+ "id": "2026-12-20-range-since-count",
+ "date": "2026-12-20",
+ "kind": "fixed",
+ "plus": true,
+ "text": {
+  "en": "A Range selection over today now counts the positions opened since the day's last count that are still open, read from the trades, and says how many of the circles in the area are counted. A circle read from the trades now opens its trader's card once a check has found it.",
+  "de": "Eine Range-Auswahl über heute zählt jetzt die seit der letzten Zählung eröffneten, noch offenen Positionen mit, aus den Trades gelesen, und sagt, wie viele der Kreise im Bereich gezählt sind. Ein Kreis aus den Trades öffnet jetzt die Karte seines Traders, sobald eine Prüfung ihn gefunden hat.",
+  "es": "Una selección de Range sobre hoy ahora cuenta las posiciones abiertas desde el último recuento y aún abiertas, leídas de las operaciones, y dice cuántos círculos del área se cuentan. Un círculo leído de las operaciones ahora abre la tarjeta de su trader si una comprobación lo encontró.",
+  "fr": "Une sélection Range sur aujourd'hui compte désormais les positions ouvertes depuis le dernier comptage et encore ouvertes, lues dans les transactions, et dit combien de cercles de la zone sont comptés. Un cercle lu dans les transactions ouvre maintenant la fiche de son trader si un contrôle l'a trouvé.",
+  "it": "Una selezione Range su oggi ora conta le posizioni aperte dall'ultimo conteggio e ancora aperte, lette dalle operazioni, e dice quanti cerchi dell'area sono contati. Un cerchio letto dalle operazioni ora apre la scheda del suo trader quando un controllo l'ha trovato.",
+  "ja": "今日を範囲選択すると、その日の最後の集計以降に建てられ現在も未決済のポジションを約定から読み取って数え、その件数を表示するようになりました。範囲内に描かれた円のうち何個を数えているかも表示します。約定から読み取った円も、チェックで見つかっていればトレーダーカードを開けるようになりました。",
+  "ko": "오늘을 Range로 선택하면 그날 마지막 집계 이후 열려 지금도 열려 있는 포지션을 체결에서 읽어 함께 세고, 몇 개인지 알려줍니다. 영역에 그려진 원 중 몇 개를 세었는지도 알려줍니다. 체결에서 읽은 원도 점검에서 찾았다면 이제 트레이더 카드를 엽니다.",
+  "pt": "Uma seleção de Range sobre hoje agora conta as posições abertas desde a última contagem e ainda abertas, lidas das operações, e diz quantos círculos da área são contados. Um círculo lido das operações agora abre o cartão do seu trader quando uma verificação o encontrou.",
+  "ru": "Выделение Range за сегодня теперь учитывает позиции, открытые после последнего подсчёта дня и всё ещё открытые, прочитанные из сделок, и говорит, сколько их. Оно также говорит, сколько кружков в области учтено. Кружок, прочитанный из сделок, теперь открывает карточку трейдера, если проверка его нашла.",
+  "tr": "Bugünü kapsayan bir Range seçimi artık günün son sayımından sonra açılıp hâlâ açık olan pozisyonları işlemlerden okuyarak sayıyor ve kaç tane olduğunu söylüyor. Alanda çizilen dairelerden kaçının sayıldığını da söylüyor. İşlemlerden okunan bir daire, bir kontrol onu bulduysa artık trader kartını açıyor.",
+  "uk": "Виділення Range за сьогодні тепер враховує позиції, відкриті після останнього підрахунку дня й досі відкриті, прочитані з угод, і каже, скільки їх. Воно також каже, скільки кружків в області враховано. Кружок, прочитаний з угод, тепер відкриває картку трейдера, якщо перевірка його знайшла.",
+  "zh": "对今天做 Range 选择时，现在会把当日最后一次统计之后开仓且仍未平仓的仓位（从成交中读出）一并计入，并说明有多少笔。它也会说明区域内所画的圆圈中有多少个被计入。从成交中读出的圆圈，只要检查找到过它，现在点击就会打开交易者卡片。"
+ }
+}

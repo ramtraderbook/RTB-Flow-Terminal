@@ -2554,6 +2554,7 @@
  "the largest only: the answer was cut": "nur die größten: Die Antwort wurde abgeschnitten",
  "A newer version of this page is out.": "Eine neuere Version dieser Seite ist da.",
  "Reload": "Neu laden",
+ "Reloading…": "Lädt neu …",
  "Load the newer version now. Your settings are kept; the live trades start empty again.": "Die neuere Version jetzt laden. Deine Einstellungen bleiben erhalten; die Live-Trades beginnen wieder leer.",
  "The site was updated after this tab was opened. A tab keeps the version it started with until it is reloaded, and it never reloads by itself.": "Die Seite wurde aktualisiert, nachdem dieser Tab geöffnet wurde. Ein Tab behält die Version, mit der er gestartet ist, bis er neu geladen wird, und lädt nie von selbst neu.",
  "Drag across the pane with Select armed, or Ctrl+drag (Cmd on a Mac), to sum up a stretch of its candles in the Range panel: the recorded delta and its share of the volume, bought and sold, the price over the same candles, how the delta was spread over them, and with NL/NS the same estimated added and reduced as the OI pane.": "Ziehe über den Bereich bei aktivem „Auswählen“ oder mit Strg+Ziehen (Cmd auf dem Mac), um einen Abschnitt seiner Kerzen im Bereich-Panel zusammenzufassen: das aufgezeichnete Delta und sein Anteil am Volumen, gekauft und verkauft, der Preis in denselben Kerzen, wie sich das Delta auf sie verteilt hat, und mit NL/NS dieselbe Schätzung, was aufgebaut und was abgebaut wurde, wie im OI-Bereich.",
@@ -3964,7 +3965,10 @@
  "No circles: account sizes are not on record for these days.": "Keine Kreise: Für diese Tage sind keine Kontogrößen erfasst.",
  "No account sizes on record for {days}.": "Keine Kontogrößen erfasst für {days}.",
  "{group}: by the size of the trader's account on Hyperliquid when the position was first seen.": "{group}: nach der Kontogröße des Traders auf Hyperliquid, als die Position erstmals gesehen wurde.",
- "{n} circles in view have no account size on record.": {"one": "Für {n} Kreis in dieser Ansicht ist keine Kontogröße erfasst.", "other": "Für {n} Kreise in dieser Ansicht ist keine Kontogröße erfasst."},
+ "{n} circles in view have no account size on record.": {
+  "one": "Für {n} Kreis in dieser Ansicht ist keine Kontogröße erfasst.",
+  "other": "Für {n} Kreise in dieser Ansicht ist keine Kontogröße erfasst."
+ },
  "No circles: on these days they only tell +PnL from −PnL.": "Keine Kreise: An diesen Tagen unterscheiden sie nur +PnL von −PnL.",
  "Whose positions are shown, in the bars, the table and the circles: +PnL, −PnL, everyone, or one group by all-time profit or by account size.": "Wessen Positionen gezeigt werden, in den Balken, der Tabelle und den Kreisen: +PnL, −PnL, alle oder eine Gruppe nach Gesamtgewinn oder nach Kontogröße.",
  "No profit groups on record for {days}.": "Keine Gewinngruppen erfasst für {days}.",
@@ -4193,7 +4197,10 @@
  "The next position": "Die nächste Position",
  "1 wallet holds all of it": "1 Wallet hält alles",
  "Largest wallet": "Größte Wallet",
- "{n} other wallets": {"one": "{n} weitere Wallet", "other": "{n} weitere Wallets"},
+ "{n} other wallets": {
+  "one": "{n} weitere Wallet",
+  "other": "{n} weitere Wallets"
+ },
  "Groups": "Gruppen",
  "buying": "kauft",
  "selling": "verkauft",
@@ -4299,9 +4306,18 @@
  "One order is {share}% of this step's stops: {amount} at {price}": "Eine Order macht {share} % der Stops dieses Schritts aus: {amount} bei {price}",
  "Stops are {share}% of this step": "Stops sind {share} % dieses Schritts",
  "Liquidations are {share}% of this step": "Liquidationen sind {share} % dieses Schritts",
- "{n} positions here": {"one": "{n} Position hier", "other": "{n} Positionen hier"},
- "{n} positions and orders here": {"one": "{n} Position oder Order hier", "other": "{n} Positionen und Orders hier"},
- "{n} orders here": {"one": "{n} Order hier", "other": "{n} Orders hier"},
+ "{n} positions here": {
+  "one": "{n} Position hier",
+  "other": "{n} Positionen hier"
+ },
+ "{n} positions and orders here": {
+  "one": "{n} Position oder Order hier",
+  "other": "{n} Positionen und Orders hier"
+ },
+ "{n} orders here": {
+  "one": "{n} Order hier",
+  "other": "{n} Orders hier"
+ },
  "One position here: {amount} at {price}": "Eine Position hier: {amount} bei {price}",
  "One position or order here: {amount} at {price}": "Eine Position oder Order hier: {amount} bei {price}",
  "One order here: {amount} at {price}": "Eine Order hier: {amount} bei {price}",
@@ -4433,8 +4449,14 @@
  "Most: {amount} at {time}": "Spitze: {amount} ({time})",
  "Share of recorded asks": "Anteil an den aufgezeichneten Asks",
  "Share of recorded bids": "Anteil an den aufgezeichneten Bids",
- "Depth reached here on {x} of {n} markets": {"one": "Tiefe reichte hierher auf {x} von {n} Markt", "other": "Tiefe reichte hierher auf {x} von {n} Märkten"},
- "Depth reached here on at least {x} of {n} markets": {"one": "Tiefe reichte hierher auf mindestens {x} von {n} Markt", "other": "Tiefe reichte hierher auf mindestens {x} von {n} Märkten"},
+ "Depth reached here on {x} of {n} markets": {
+  "one": "Tiefe reichte hierher auf {x} von {n} Markt",
+  "other": "Tiefe reichte hierher auf {x} von {n} Märkten"
+ },
+ "Depth reached here on at least {x} of {n} markets": {
+  "one": "Tiefe reichte hierher auf mindestens {x} von {n} Markt",
+  "other": "Tiefe reichte hierher auf mindestens {x} von {n} Märkten"
+ },
  "Cell details": "Zellendetails",
  "This price and moment in detail: its depth over the chart, the exchanges that held it, and how many books reached it": "Dieser Preis zu diesem Zeitpunkt im Detail: seine Tiefe im Chartverlauf, die Börsen, die sie hielten, und wie viele Orderbücher ihn erreichten",
  "Details and actions…": "Details und Aktionen…",
@@ -4530,22 +4552,22 @@
  "Waiting for recorder…": "Warte auf Recorder…",
  "Your recorder is too old for this. Update it and start it again: Run locally has the steps.": "Dein Recorder ist dafür zu alt. Aktualisiere ihn und starte ihn neu: Die Schritte stehen unter Lokal ausführen.",
  "Local database write failed; will try again.": "Schreiben in die lokale Datenbank fehlgeschlagen; neuer Versuch folgt.",
-  "Heatmap, CVD & orders": "Heatmap, CVD & Orders",
-  "Local DB · 48 h": "Lokale DB · 48 Std.",
-  "PC off": "PC aus",
-  "Local database": "Lokale Datenbank",
-  "Healed by Plus": "Von Plus ergänzt",
-  "Self-healing local history: downtime gap in heatmap, CVD flow, orders and local SQLite database filled automatically by Plus": "Selbstheilender lokaler Verlauf: Ausfalllücke in Heatmap, CVD-Flow, Orders und lokaler SQLite-Datenbank wird automatisch von Plus gefüllt",
-  "Self-healing local history: fills downtime gaps in heatmap, CVD and local database": "Selbstheilender lokaler Verlauf: füllt Ausfalllücken in Heatmap, CVD und lokaler Datenbank",
-  "Self-healing local history": "Selbstheilender lokaler Verlauf",
-  "On a computer: your local copy automatically fills missed BTC hours from the last 48 hours straight into its local database.": "Am Computer: Deine lokale Kopie füllt fehlende BTC-Stunden der letzten 48 Stunden automatisch direkt in ihre lokale Datenbank.",
-  "Shut down or sleep your PC while running your own local copy and your local recording leaves a gap. With Plus, the local recorder automatically fills missed BTC hours from the last 48 hours straight into its local database.": "Schaltest du deinen PC aus oder versetzt ihn in den Ruhezustand, während deine eigene lokale Kopie läuft, entsteht in deiner Aufzeichnung eine Lücke. Mit Plus füllt der lokale Recorder fehlende BTC-Stunden der letzten 48 Stunden automatisch direkt in seine lokale Datenbank.",
-  "Heatmap depth, Liquidity Tracker, CVD flow, footprint, large trades and liquidations fill in seamlessly — keeping reloads instant and local AI queries continuous.": "Heatmap-Tiefe, Liquidity Tracker, CVD-Flow, Footprint, große Trades und Liquidationen werden nahtlos ergänzt — so bleiben Neuladen blitzschnell und lokale KI-Abfragen lückenlos.",
-  "Footprint, flow & orders": "Footprint, Flow & Orders",
-  "Back to {month}": "Zurück bis {month}",
-  "Volume & delta": "Volumen & Delta",
-  "24 h ago": "vor 24 h",
-  "Trade history on the chart: BTC footprint, volume, delta, large trades and liquidations extended back to November 2026 with Plus": "Handelsverlauf im Chart: BTC-Footprint, Volumen, Delta, große Trades und Liquidationen mit Plus zurück bis November 2026 erweitert",
+ "Heatmap, CVD & orders": "Heatmap, CVD & Orders",
+ "Local DB · 48 h": "Lokale DB · 48 Std.",
+ "PC off": "PC aus",
+ "Local database": "Lokale Datenbank",
+ "Healed by Plus": "Von Plus ergänzt",
+ "Self-healing local history: downtime gap in heatmap, CVD flow, orders and local SQLite database filled automatically by Plus": "Selbstheilender lokaler Verlauf: Ausfalllücke in Heatmap, CVD-Flow, Orders und lokaler SQLite-Datenbank wird automatisch von Plus gefüllt",
+ "Self-healing local history: fills downtime gaps in heatmap, CVD and local database": "Selbstheilender lokaler Verlauf: füllt Ausfalllücken in Heatmap, CVD und lokaler Datenbank",
+ "Self-healing local history": "Selbstheilender lokaler Verlauf",
+ "On a computer: your local copy automatically fills missed BTC hours from the last 48 hours straight into its local database.": "Am Computer: Deine lokale Kopie füllt fehlende BTC-Stunden der letzten 48 Stunden automatisch direkt in ihre lokale Datenbank.",
+ "Shut down or sleep your PC while running your own local copy and your local recording leaves a gap. With Plus, the local recorder automatically fills missed BTC hours from the last 48 hours straight into its local database.": "Schaltest du deinen PC aus oder versetzt ihn in den Ruhezustand, während deine eigene lokale Kopie läuft, entsteht in deiner Aufzeichnung eine Lücke. Mit Plus füllt der lokale Recorder fehlende BTC-Stunden der letzten 48 Stunden automatisch direkt in seine lokale Datenbank.",
+ "Heatmap depth, Liquidity Tracker, CVD flow, footprint, large trades and liquidations fill in seamlessly — keeping reloads instant and local AI queries continuous.": "Heatmap-Tiefe, Liquidity Tracker, CVD-Flow, Footprint, große Trades und Liquidationen werden nahtlos ergänzt — so bleiben Neuladen blitzschnell und lokale KI-Abfragen lückenlos.",
+ "Footprint, flow & orders": "Footprint, Flow & Orders",
+ "Back to {month}": "Zurück bis {month}",
+ "Volume & delta": "Volumen & Delta",
+ "24 h ago": "vor 24 h",
+ "Trade history on the chart: BTC footprint, volume, delta, large trades and liquidations extended back to November 2026 with Plus": "Handelsverlauf im Chart: BTC-Footprint, Volumen, Delta, große Trades und Liquidationen mit Plus zurück bis November 2026 erweitert",
  "Click a group's row to lock it: its own bars stand out on its lane and the lines under the table follow it. Click a bar to pin it; the arrow keys step it, and Esc lets go of the bar, then the group. On the chart the bar's time stays shaded and the positions first seen around it stay lit.": "Klicke auf die Zeile einer Gruppe, um sie festzuhalten: Ihre eigenen Balken heben sich auf ihrer Spur ab, und die Zeilen unter der Tabelle folgen ihr. Klicke auf einen Balken, um ihn anzuheften; die Pfeiltasten gehen schrittweise weiter, und Esc löst den Balken, dann die Gruppe. Im Chart bleibt die Zeit des Balkens schattiert, und die um ihn herum erstmals gesehenen Positionen bleiben hervorgehoben.",
  "Click one bar, and only the positions first seen around that bar stay bright. New positions are looked for about twice an hour, so they can stand a little to the right of the bar.": "Klicke einen einzelnen Balken an, und nur die Positionen, die um diesen Balken erstmals gesehen wurden, bleiben hell. Nach neuen Positionen wird etwa zweimal pro Stunde gesucht, daher können sie etwas rechts vom Balken stehen.",
  "Which group a position is in, by all-time profit or by account size, is as it was when the position was first seen. Unlabelled traders were in no group, so they have no circles.": "Zu welcher Gruppe eine Position zählt, nach Gesamtgewinn oder nach Kontogröße, entspricht dem Stand, als sie erstmals gesehen wurde. Trader ohne Label waren in keiner Gruppe und haben deshalb keine Kreise.",
@@ -4559,8 +4581,14 @@
  "These are positions still open, not the market orders in the pane.": "Das sind noch offene Positionen, nicht die Market-Orders im Bereich darunter.",
  "Orders under {size} are not recorded one by one, so none light up on the chart.": "Orders unter {size} werden nicht einzeln aufgezeichnet, daher leuchten im Chart keine auf.",
  "Open interest has no marks on the chart.": "Open Interest hat keine Markierungen im Chart.",
- "{n} orders lit on the chart": {"one": "{n} Order im Chart hervorgehoben", "other": "{n} Orders im Chart hervorgehoben"},
- "{n} liquidations lit on the chart": {"one": "{n} Liquidation im Chart hervorgehoben", "other": "{n} Liquidationen im Chart hervorgehoben"},
+ "{n} orders lit on the chart": {
+  "one": "{n} Order im Chart hervorgehoben",
+  "other": "{n} Orders im Chart hervorgehoben"
+ },
+ "{n} liquidations lit on the chart": {
+  "one": "{n} Liquidation im Chart hervorgehoben",
+  "other": "{n} Liquidationen im Chart hervorgehoben"
+ },
  "Liquidations is off, so these are not on the chart.": "Liquidationen ist ausgeschaltet, daher sind diese nicht im Chart.",
  "The Liquidations settings leave these out.": "Die Einstellungen unter Liquidationen lassen diese weg.",
  "click to keep": "klicken zum Festhalten",
@@ -4601,7 +4629,10 @@
  "{d} d {h} h": "{d} T {h} Std.",
  "reduced, then added to again": "reduziert, dann wieder aufgestockt",
  "started at {size}, added many times": "begann mit {size}, oft aufgestockt",
- "started at {size}, added {n} times": {"one": "begann mit {size}, {n}-mal aufgestockt", "other": "begann mit {size}, {n}-mal aufgestockt"},
+ "started at {size}, added {n} times": {
+  "one": "begann mit {size}, {n}-mal aufgestockt",
+  "other": "begann mit {size}, {n}-mal aufgestockt"
+ },
  "started at {size}, at most {most}": "begann mit {size}, maximal {most}",
  "started at {size}, added to since": "begann mit {size}, seitdem aufgestockt",
  "started at {size}, since reduced": "begann mit {size}, seitdem reduziert",
@@ -4645,17 +4676,38 @@
  "How they went": "Wie sie verliefen",
  "In their favour": "Zu ihren Gunsten",
  "In their favour: the price at the close past the average entry, its way; a move of the price, not a realised profit.": "Zu ihren Gunsten: der Preis beim Schließen jenseits des durchschnittlichen Einstiegs, in ihre Richtung; eine Preisbewegung, kein realisierter Gewinn.",
- "{n} closed between two checks hours apart: no price, no time held.": {"one": "{n} wurde zwischen zwei Prüfungen im Abstand von Stunden geschlossen: kein Preis, keine Haltedauer.", "other": "{n} wurden zwischen zwei Prüfungen im Abstand von Stunden geschlossen: kein Preis, keine Haltedauer."},
- "{n} are no longer followed: their lines end where they were last seen.": {"one": "{n} wird nicht mehr verfolgt: die Linie endet, wo sie zuletzt gesehen wurde.", "other": "{n} werden nicht mehr verfolgt: ihre Linien enden, wo sie zuletzt gesehen wurden."},
+ "{n} closed between two checks hours apart: no price, no time held.": {
+  "one": "{n} wurde zwischen zwei Prüfungen im Abstand von Stunden geschlossen: kein Preis, keine Haltedauer.",
+  "other": "{n} wurden zwischen zwei Prüfungen im Abstand von Stunden geschlossen: kein Preis, keine Haltedauer."
+ },
+ "{n} are no longer followed: their lines end where they were last seen.": {
+  "one": "{n} wird nicht mehr verfolgt: die Linie endet, wo sie zuletzt gesehen wurde.",
+  "other": "{n} werden nicht mehr verfolgt: ihre Linien enden, wo sie zuletzt gesehen wurden."
+ },
  "A box over the chart draws the line of every position first seen in it: a cross where each closed, and one ring at the price now for those still open. Point at a line to see that position alone.": "Ein Rahmen über dem Chart zeichnet die Linie jeder Position, die darin zuerst gesehen wurde: ein Kreuz, wo sie geschlossen wurde, und ein Ring beim aktuellen Preis für die noch offenen. Zeige auf eine Linie, um nur diese Position zu sehen.",
  "Of the one circle drawn in the area, closed or not.": "Von dem einen Kreis im Bereich, geschlossen oder nicht.",
- "Of the {n} circles drawn in the area: closed ones and those read from the trades included.": {"one": "Von {n} Kreis im Bereich: geschlossene und aus den Trades gelesene eingeschlossen.", "other": "Von den {n} Kreisen im Bereich: geschlossene und aus den Trades gelesene eingeschlossen."},
- "{n} were seen after the latest lines: their lines come with the next.": {"one": "{n} wurde nach den neuesten Linien gesehen: seine Linie kommt mit den nächsten.", "other": "{n} wurden nach den neuesten Linien gesehen: ihre Linien kommen mit den nächsten."},
- "{n} have no line: their day's lines are not read yet, or were never kept.": {"one": "{n} hat keine Linie: die Linien seines Tages sind noch nicht gelesen oder wurden nie aufbewahrt.", "other": "{n} haben keine Linie: die Linien ihres Tages sind noch nicht gelesen oder wurden nie aufbewahrt."},
+ "Of the {n} circles drawn in the area: closed ones and those read from the trades included.": {
+  "one": "Von {n} Kreis im Bereich: geschlossene und aus den Trades gelesene eingeschlossen.",
+  "other": "Von den {n} Kreisen im Bereich: geschlossene und aus den Trades gelesene eingeschlossen."
+ },
+ "{n} were seen after the latest lines: their lines come with the next.": {
+  "one": "{n} wurde nach den neuesten Linien gesehen: seine Linie kommt mit den nächsten.",
+  "other": "{n} wurden nach den neuesten Linien gesehen: ihre Linien kommen mit den nächsten."
+ },
+ "{n} have no line: their day's lines are not read yet, or were never kept.": {
+  "one": "{n} hat keine Linie: die Linien seines Tages sind noch nicht gelesen oder wurden nie aufbewahrt.",
+  "other": "{n} haben keine Linie: die Linien ihres Tages sind noch nicht gelesen oder wurden nie aufbewahrt."
+ },
  "Under water now": "Jetzt im Minus",
  "Held until closed, median": "Gehalten bis zum Schließen, Median",
- "{n} of those still open are known only from the check of {time}: some may have closed since.": {"one": "{n} der noch offenen ist nur aus der Prüfung von {time} bekannt: sie kann seitdem geschlossen sein.", "other": "{n} der noch offenen sind nur aus der Prüfung von {time} bekannt: manche können seitdem geschlossen sein."},
- "The prices at {n} closes are still being read.": {"one": "Der Preis bei {n} Schließung wird noch gelesen.", "other": "Die Preise bei {n} Schließungen werden noch gelesen."},
+ "{n} of those still open are known only from the check of {time}: some may have closed since.": {
+  "one": "{n} der noch offenen ist nur aus der Prüfung von {time} bekannt: sie kann seitdem geschlossen sein.",
+  "other": "{n} der noch offenen sind nur aus der Prüfung von {time} bekannt: manche können seitdem geschlossen sein."
+ },
+ "The prices at {n} closes are still being read.": {
+  "one": "Der Preis bei {n} Schließung wird noch gelesen.",
+  "other": "Die Preise bei {n} Schließungen werden noch gelesen."
+ },
  "The figures above count only the positions still open when their day was counted.": "Die Zahlen oben zählen nur die Positionen, die noch offen waren, als ihr Tag gezählt wurde.",
  "No position of {size} or larger from here was still open at the day's end.": "Keine Position ab {size} von hier war am Tagesende noch offen.",
  "The chart shows none of this window.": "Der Chart zeigt nichts von diesem Fenster.",
@@ -4717,12 +4769,21 @@
  "{what}= does nothing here. Where a table stands and how large it is: table.place(\"top right\", size=\"large\"). A cell takes its colour as {value: x, color: c}.": "{what}= bewirkt hier nichts. Wo eine Tabelle steht und wie groß sie ist: table.place(\"top right\", size=\"large\"). Eine Zelle bekommt ihre Farbe mit {value: x, color: c}.",
  "table.place does not know \"{what}\". Places: top left, top middle, top right, bottom left, bottom middle, bottom right. Sizes: small, normal, large, huge.": "table.place kennt „{what}“ nicht. Plätze: top left, top middle, top right, bottom left, bottom middle, bottom right. Größen: small, normal, large, huge.",
  "The table is cut: it holds at most {rows} rows, each with at most {values} values.": "Die Tabelle ist gekürzt: Sie fasst höchstens {rows} Zeilen mit je höchstens {values} Werten.",
- "+{n} more rows": {"one": "+{n} weitere Zeile", "other": "+{n} weitere Zeilen"},
- "+{n} more columns": {"one": "+{n} weitere Spalte", "other": "+{n} weitere Spalten"},
+ "+{n} more rows": {
+  "one": "+{n} weitere Zeile",
+  "other": "+{n} weitere Zeilen"
+ },
+ "+{n} more columns": {
+  "one": "+{n} weitere Spalte",
+  "other": "+{n} weitere Spalten"
+ },
  "Open this script's table": "Tabelle dieses Skripts öffnen",
  "Show this script's table": "Tabelle dieses Skripts zeigen",
  "Fold this script's table away": "Tabelle dieses Skripts einklappen",
- "+{n} more tables": {"one": "+{n} weitere Tabelle", "other": "+{n} weitere Tabellen"},
+ "+{n} more tables": {
+  "one": "+{n} weitere Tabelle",
+  "other": "+{n} weitere Tabellen"
+ },
  "Show the whole table": "Ganze Tabelle zeigen",
  "Back to the script's own place and size": "Zurück zu Platz und Größe aus dem Skript",
  "Top left": "Oben links",
@@ -4765,18 +4826,27 @@
  "Net short {usd}": "Netto short {usd}",
  "Open now: what Hyperliquid says the account holds": "Jetzt offen: was das Konto laut Hyperliquid hält",
  "long {long}, short {short}": "long {long}, short {short}",
- "{n} coins": {"one": "{n} Coin", "other": "{n} Coins"},
+ "{n} coins": {
+  "one": "{n} Coin",
+  "other": "{n} Coins"
+ },
  "BTC record ({n})": "BTC-Verlauf ({n})",
  "Open now": "Jetzt offen",
  "Open now ({n})": "Jetzt offen ({n})",
  "Only this trader": "Nur dieser Trader",
  "Dim every other position on the map": "Alle anderen Positionen auf der Karte abblenden",
  "Since our record began · seen at checks 25 to 60 minutes apart · positions held under about an hour can be missing": "Seit Beginn unserer Aufzeichnung · gesehen bei Prüfungen im Abstand von 25 bis 60 Minuten · Positionen, die unter etwa einer Stunde gehalten wurden, können fehlen",
- "Show {n} more": {"one": "{n} weitere zeigen", "other": "{n} weitere zeigen"},
+ "Show {n} more": {
+  "one": "{n} weitere zeigen",
+  "other": "{n} weitere zeigen"
+ },
  "The newest {n} are listed.": "Die neuesten {n} sind aufgeführt.",
  "{day} · not kept (closed under $10K)": "{day} · nicht gespeichert (geschlossen unter $10K)",
  "Largest size": "Größte Größe",
- "{n} times": {"one": "{n}-mal", "other": "{n}-mal"},
+ "{n} times": {
+  "one": "{n}-mal",
+  "other": "{n}-mal"
+ },
  "Price then": "Preis damals",
  "Show on map": "Auf der Karte zeigen",
  "Why ≈?": "Warum ≈?",
@@ -4821,6 +4891,156 @@
  "Shown with PnL positions on BTC.": "Wird mit PnL-Positionen auf BTC angezeigt.",
  "Removed.": "Entfernt.",
  "Press Favourite on a trader's card to mark their positions on the chart with a star: filled while open, an outline once closed. The list in the PnL positions settings opens their cards, holds up to 30 addresses in this browser only, and can be copied and pasted between browsers.": "Drücke Favorit auf einer Trader-Karte, um die Positionen dieses Traders auf dem Chart mit einem Stern zu markieren: ausgefüllt solange offen, als Umriss sobald geschlossen. Die Liste in den Einstellungen der PnL-Positionen öffnet ihre Karten, speichert bis zu 30 Adressen nur in diesem Browser und lässt sich zwischen Browsern kopieren und einfügen.",
- "{n} addresses added": {"one": "{n} Adresse hinzugefügt", "other": "{n} Adressen hinzugefügt"},
- "{n} positions followed": {"one": "{n} verfolgte Position", "other": "{n} verfolgte Positionen"}
+ "{n} addresses added": {
+  "one": "{n} Adresse hinzugefügt",
+  "other": "{n} Adressen hinzugefügt"
+ },
+ "{n} positions followed": {
+  "one": "{n} verfolgte Position",
+  "other": "{n} verfolgte Positionen"
+ },
+ "Coin and market": "Coin und Markt",
+ "Spot / Perp / Both": "Spot / Perp / Beide",
+ "Reorders decks": "Ordnet Gruppen neu",
+ "Adds deck “{name}”": "Fügt Gruppe „{name}“ hinzu",
+ "Renames deck to “{name}”": "Benennt Gruppe in „{name}“ um",
+ "Hides {names}": "Blendet {names} aus",
+ "Shows {names}": "Zeigt {names}",
+ "Still on: {names}": "Bleibt aktiv: {names}",
+ "Matches the default bar.": "Entspricht der Standardleiste.",
+ "No visible change from your current bar.": "Keine sichtbare Änderung an deiner aktuellen Leiste.",
+ "Customize top bar": "Obere Leiste anpassen",
+ "Move deck left": "Gruppe nach links",
+ "Move deck right": "Gruppe nach rechts",
+ "Rename deck": "Gruppe umbenennen",
+ "Remove custom deck": "Eigene Gruppe entfernen",
+ "{name} (pinned on the bar)": "{name} (in der Leiste angeheftet)",
+ "{name}: drag to move, press Enter for options, or Delete to hide": "{name}: zum Verschieben ziehen, Enter für Optionen oder Entf zum Ausblenden",
+ "Move left": "Nach links",
+ "Move right": "Nach rechts",
+ "Move to {deck}": "Nach „{deck}“ verschieben",
+ "Hide from bar": "Aus Leiste ausblenden",
+ "{rows} · {pct}% · Deck too wide": "{rows} · {pct}% · Gruppe zu breit",
+ "{rows} · {pct}%": "{rows} · {pct}%",
+ "Revert": "Verwerfen",
+ "Reset": "Zurücksetzen",
+ "Put every deck and button back to its default place.": "Alle Gruppen und Schaltflächen wieder an ihren Standardplatz setzen.",
+ "+ Custom deck": "+ Eigene Gruppe",
+ "You can have up to {n} custom decks.": "Du kannst bis zu {n} eigene Gruppen anlegen.",
+ "Create a named deck and drag pane or chart buttons into it.": "Erstelle eine benannte Gruppe und ziehe Bereichs- oder Chart-Schaltflächen hinein.",
+ "Copy a self-contained prompt with your current bar so an AI assistant can suggest a cleaner arrangement.": "Kopiert einen vollständigen Prompt mit deiner aktuellen Leiste, damit eine KI eine übersichtlichere Anordnung vorschlagen kann.",
+ "Include coarse local active-day counts in the copied AI prompt. Off by default.": "Grobe lokale Aktivitätstage im kopierten KI-Prompt einschließen. Standardmäßig aus.",
+ "Include usage": "Nutzung einbeziehen",
+ "Paste AI JSON": "KI-JSON einfügen",
+ "Paste an AI reply or drop a JSON file to preview its bar proposal before keeping it.": "Füge eine KI-Antwort ein oder ziehe eine JSON-Datei hierher, um den Vorschlag vor dem Übernehmen anzusehen.",
+ "Custom deck name (e.g. Scalp)": "Gruppenname (z. B. Scalp)",
+ "Custom deck name": "Eigener Gruppenname",
+ "Add deck": "Gruppe anlegen",
+ "Deck name": "Gruppenname",
+ "Rename deck:": "Gruppe umbenennen:",
+ "Paste the AI reply (the first JSON block is read) or drop a .json file here…": "KI-Antwort einfügen (der erste JSON-Block wird gelesen) oder eine .json-Datei hier ablegen…",
+ "That proposal is for a newer version of the bar.": "Dieser Vorschlag ist für eine neuere Version der Leiste.",
+ "No valid bar JSON found in what you pasted.": "Im eingefügten Text wurde kein gültiges Leisten-JSON gefunden.",
+ "Preview proposal": "Vorschlag ansehen",
+ "AI proposal preview:": "KI-Vorschlag:",
+ "Proposal preview:": "Vorschau:",
+ "Built from an older bar revision — review before keeping.": "Basiert auf einem älteren Stand der Leiste — vor dem Übernehmen prüfen.",
+ "{name} is now off the bar, and its feature stays on.": "{name} ist nicht mehr in der Leiste, die Funktion bleibt aber aktiv.",
+ "Switch off": "Ausschalten",
+ "Put back": "Zurücklegen",
+ "On, off the bar": "Aktiv, nicht in der Leiste",
+ "Suggestions from local use": "Vorschläge aus lokaler Nutzung",
+ "Nothing is off the bar yet. Drag any button down here to hide it, drag deck titles to reorder them, or create a custom deck.": "Noch nichts ausgeblendet. Ziehe eine Schaltfläche hierher zum Ausblenden, ziehe Gruppentitel zum Umsortieren oder lege eine eigene Gruppe an.",
+ "Show {name} on bar": "{name} in der Leiste zeigen",
+ "Put back on the bar": "Wieder in die Leiste legen",
+ "Off the bar": "Nicht in der Leiste",
+ "Learning locally: on (stays in this browser, suggestions only)": "Lokales Lernen: an (bleibt in diesem Browser, nur Vorschläge)",
+ "Clear": "Löschen",
+ "Turn off": "Ausschalten",
+ "Allow a browser AI connected via WebMCP to read coarse local usage counts. Off by default.": "Erlaubt einer per WebMCP verbundenen Browser-KI, grobe lokale Nutzungszahlen zu lesen. Standardmäßig aus.",
+ "Share usage with browser AI": "Nutzung mit Browser-KI teilen",
+ "Show on bar": "In Leiste zeigen",
+ "Always keep": "Immer behalten",
+ "Customize top bar…": "Obere Leiste anpassen…",
+ "Every control is on the top bar.": "Alle Schaltflächen befinden sich in der oberen Leiste.",
+ "On now": "Jetzt aktiv",
+ "Other controls off the bar": "Weitere ausgeblendete Schaltflächen",
+ "Bar": "Leiste",
+ "Customize the top bar: reorder decks, hide unused buttons, create custom decks, or let an AI suggest a layout.": "Obere Leiste anpassen: Gruppen umsortieren, ungenutzte Schaltflächen ausblenden, eigene Gruppen anlegen oder eine KI einen Entwurf vorschlagen lassen.",
+ "Controls off the bar…": "Ausgeblendete Schaltflächen…",
+ "Reset bar to default": "Leiste zurücksetzen",
+ "Top bar": "Obere Leiste",
+ "Drop buttons here": "Schaltflächen hier ablegen",
+ "Customize the top bar. The dot: there are local usage suggestions to review.": "Obere Leiste anpassen. Der Punkt: Es gibt lokale Nutzungsvorschläge zum Prüfen.",
+ "Off bar: {n}": "Aus: {n}",
+ "Notify is hidden off the bar and needs attention. Click to inspect active controls off the bar.": "Notify ist aus der Leiste ausgeblendet und erfordert Aufmerksamkeit. Klicken, um aktive ausgeblendete Funktionen zu prüfen.",
+ "Controls off the bar": "Ausgeblendete Schaltflächen",
+ "Removes {n} custom decks": {
+  "one": "Entfernt {n} eigene Gruppe",
+  "other": "Entfernt {n} eigene Gruppen"
+ },
+ "Moves {n} controls": {
+  "one": "Verschiebt {n} Schaltfläche",
+  "other": "Verschiebt {n} Schaltflächen"
+ },
+ "{n} rows": {
+  "one": "{n} Zeile",
+  "other": "{n} Zeilen"
+ },
+ "{n} invalid or pinned entries ignored.": {
+  "one": "{n} ungültiger oder angehefteter Eintrag ignoriert.",
+  "other": "{n} ungültige oder angeheftete Einträge ignoriert."
+ },
+ "{name} — opened {n} times off the bar": {
+  "one": "{name} — {n}-mal außerhalb der Leiste geöffnet",
+  "other": "{name} — {n}-mal außerhalb der Leiste geöffnet"
+ },
+ "{name} — used on {n} days off the bar": {
+  "one": "{name} — an {n} Tag außerhalb der Leiste genutzt",
+  "other": "{name} — an {n} Tagen außerhalb der Leiste genutzt"
+ },
+ "{name} — unused over {n} active days": {
+  "one": "{name} — ungenutzt in {n} aktiven Tag",
+  "other": "{name} — ungenutzt in {n} aktiven Tagen"
+ },
+ "{n} active features are hidden off the bar. Click to switch them, open settings, or put them back.": {
+  "one": "{n} aktive Funktion ist aus der Leiste ausgeblendet. Klicken zum Schalten, für Einstellungen oder zum Zurücklegen.",
+  "other": "{n} aktive Funktionen sind aus der Leiste ausgeblendet. Klicken zum Schalten, für Einstellungen oder zum Zurücklegen."
+ },
+ "Learning locally: off (opt-in, stays in this browser, never sent anywhere)": "Lokales Lernen: aus (Opt-in, bleibt in diesem Browser, wird nirgendwohin gesendet)",
+ "Custom {n}": "Eigene {n}",
+ "Reorders buttons in {decks}": "Ordnet Schaltflächen in {decks} neu an",
+ "Resets title of {deck}": "Setzt den Titel von {deck} zurück",
+ "Another tab changed the top bar while you were editing. Press Keep again to overwrite, or Revert to use the newer layout.": "Ein anderer Tab hat die obere Leiste während der Bearbeitung geändert. Drücke erneut Behalten zum Überschreiben oder Verwerfen für das neuere Layout.",
+ "That file or text is too large to be a bar layout.": "Diese Datei oder dieser Text ist zu groß für ein Leisten-Layout.",
+ "The bar is too wide to keep this layout at the current window width. Hide a control or shorten a custom deck first.": "Die Leiste ist für die aktuelle Fensterbreite zu breit. Blende zuerst eine Schaltfläche aus oder kürze eine eigene Gruppe.",
+ "Needs attention": "Erfordert Aufmerksamkeit",
+ "Liquidation profile": "Liquidationsprofil",
+ "A live table of standing liquidation, stop and take-profit exposure across price distances above and below the current price, with hover highlighting on the chart.": "Eine Live-Tabelle offener Liquidations-, Stop- und Take-Profit-Positionen über Preisabstände ober- und unterhalb des aktuellen Preises, mit Hervorhebung im Chart beim Überfahren.",
+ "Each row shows what still stands within a distance band from the current price (0.5%, 1% and 2% by default): forced buys above price and forced sells below, with take profits in the opposite direction when available. In Free mode it shows per-band and cumulative liquidations side by side.": "Jede Zeile zeigt, was in einem Abstandsband vom aktuellen Preis noch offen steht (standardmäßig 0,5 %, 1 % und 2 %): erzwungene Käufe oberhalb und erzwungene Verkäufe unterhalb, mit Take-Profits in Gegenrichtung, sofern verfügbar. Im kostenlosen Modus stehen Band- und Summenwerte nebeneinander.",
+ "Hover a row in the table to light up that exact price zone across the chart and level profiles. Drag the table anywhere on the map or pull its corner to resize it; the grid button beside its name folds it away.": "Fahre mit der Maus über eine Tabellenzeile, um genau diese Preiszone im Chart und in den Profilen hervorzuheben. Ziehe die Tabelle beliebig auf die Karte oder vergrößere sie an der Ecke; die Gitter-Taste neben dem Namen klappt sie ein.",
+ "Reads the live HyperTracker liquidation snapshots (BTC live charts only; unavailable in replays or on other coins). The distance preset, cumulative mode, coin or USD units, trader group and hover highlight are settings.": "Liest die aktuellen HyperTracker-Liquidations-Snapshots (nur BTC-Live-Charts; nicht in Replays oder bei anderen Coins verfügbar). Abstände, Summenmodus, Coin- oder USD-Einheit, Händlergruppe und Hover-Hervorhebung sind Einstellungen.",
+ "With {n} positions opened since {time} and open now, of {size} and up, read from the trades.": {
+  "one": "Dazu {n} Position, seit {time} eröffnet und jetzt offen, ab {size}, aus den Trades gelesen.",
+  "other": "Dazu {n} Positionen, seit {time} eröffnet und jetzt offen, ab {size}, aus den Trades gelesen."
+ },
+ "{n} of the {m} circles drawn here are counted.": {
+  "one": "{n} von {m} hier gezeichneten Kreis ist gezählt.",
+  "other": "{n} der {m} hier gezeichneten Kreise sind gezählt."
+ },
+ "Positions opened after {time} are not in these figures yet.": "Nach {time} eröffnete Positionen sind in diesen Zahlen noch nicht enthalten.",
+ "No position from here was still open at {time}.": "Keine Position von hier war um {time} noch offen.",
+ "PnL {value}": "PnL {value}",
+ "Equity {value}": "Eigenkapital {value}",
+ "From high {value}": "Vom Hoch {value}",
+ "At high": "Am Hoch",
+ "No position of {size} or larger from here was still open at {time}.": "Keine Position ab {size} von hier war um {time} noch offen.",
+ "With {n} positions opened since {time} and last seen open at {seen}, of {size} and up, read from the trades.": {
+  "one": "Dazu {n} Position, seit {time} eröffnet und zuletzt um {seen} offen gesehen, ab {size}, aus den Trades gelesen.",
+  "other": "Dazu {n} Positionen, seit {time} eröffnet und zuletzt um {seen} offen gesehen, ab {size}, aus den Trades gelesen."
+ },
+ "From live trades": "Aus Live-Trades",
+ "Open as of": "Offen (Stand)",
+ "Last seen open": "Zuletzt offen gesehen",
+ "No BTC positions recorded at our periodic checks.": "Bei unseren regelmäßigen Prüfungen wurden keine BTC-Positionen erfasst."
 }

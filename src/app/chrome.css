@@ -319,6 +319,7 @@ input[type="number"], input[type="text"] { border: 1px solid var(--edge); border
    top edge of the deck that bears the page's name, where a window's title bar has it (on the deck's lower edge it stood over the picture key). Folded,
    the bar is a strip of the face with the restore key at its right end; the whole strip still brings the bar back. */
 :root[data-frame="bevel"] .toolbar.cockpit .deck.deck-tools > legend { margin-right: 22px; }
+:where([data-frame="bevel"]) .toolbar .deck.deck-tools > legend { border-radius: 0; color: var(--bar-text); background: var(--bar); box-shadow: 0 0 0 3px var(--face); }
 :root[data-frame="bevel"] .toolbar.cockpit .deck-tools > .bar-collapse { top: -13px; bottom: auto; right: 1px; width: 16px; height: 14px; padding: 0; border: 1px solid; border-color: var(--bv-c-raised); border-image: var(--bv-raised) 2 / 2px; background-color: var(--face); color: var(--text); }
 :root[data-frame="bevel"] .toolbar.cockpit .deck-tools > .bar-collapse:active { border-width: 2px 0 0 2px; border-color: var(--bv-c-pressed); border-image: var(--bv-pressed) 2 / 2px; }
 :root[data-frame="bevel"] .toolbar.cockpit .deck-tools > .bar-collapse::before { place-self: start; width: 6px; height: 2px; margin: 8px 0 0 3px; -webkit-mask: var(--bv-minimize) 0 0 / 6px 2px no-repeat; mask: var(--bv-minimize) 0 0 / 6px 2px no-repeat; }
@@ -680,6 +681,7 @@ input[type="number"], input[type="text"] { border: 1px solid var(--edge); border
 :where([data-frame="textmode"]) .sheet-grab { background: color-mix(in srgb, var(--bg) 55%, transparent); }
 :where([data-frame="textmode"]) .toolbar .deck { border: 3px double var(--edge); }
 :where([data-frame="textmode"]) .toolbar .deck > legend { color: var(--text); }
+:where([data-frame="textmode"]) .toolbar .deck.deck-tools > legend { border-radius: 0; }
 /* A text box's keyboard ring is a plain box, like the buttons'; a held button is inverse video, its lamp turned to the background. */
 :where([data-frame="textmode"]) :is(input[type="text"], input[type="number"], input[type="search"], input[type="datetime-local"], input[type="date"]):focus-visible { outline: 1px solid var(--text); outline-offset: 1px; }
 :where([data-frame="textmode"]) button:active:not(:disabled) { background: var(--text); color: var(--bg); }
@@ -705,5 +707,17 @@ html[data-material="glass"] :is(.toolbar, .statusbar, .dock) { position: relativ
 html[data-material="glass"] main .splitter { z-index: 52; }
 html[data-material="glass"] main .splitter:not(:hover):not(.active) { background: transparent; border-color: transparent; }
 html[data-material="glass"] :is(.panel, .menu):not(.glass-over) { background: transparent; }
-html[data-material="glass"] :is(.toolbar, .statusbar, .dock, .panel, .menu) :is(button:not(.on):not(.help):not(.menu-item):not(.data-item):not(.chip):not(.dock-tab):not(.waves-btn):not(.tour-btn):not(.tour-invite-go):not(.key-go):not(.data-go):not(.pos-why):not(.rl-copy-prompt):not(.install:hover):not(:active), select) { background-color: color-mix(in srgb, var(--face) 82%, transparent); }
+/* Keep the Classic 95 (bevel) and text-mode frames crisp for the live bar editor drawer. */
+:root[data-frame="bevel"] .bar-editor,
+:root[data-frame="bevel"] .bar-ed-head,
+:root[data-frame="bevel"] .bar-ed-foot { background: var(--face); }
+:root[data-frame="bevel"] .bar-editor { border-bottom: 2px solid var(--bv-c-window); border-image: var(--bv-window) 2 / 0 0 2px 0; box-shadow: var(--bv-shadow); }
+:root[data-frame="bevel"] .bar-ed-banner { background: var(--well); border-bottom: 1px solid var(--lo); }
+:root[data-frame="bevel"] .bar-ed-chip,
+:root[data-frame="bevel"] .bar-ed-pill { background: var(--face); border: 1px solid var(--bv-c-sunken); border-image: var(--bv-field) 1 / 1px; }
+:root[data-frame="bevel"] .bar-ed-keep { background: var(--face); color: var(--text); font-weight: 700; }
+:root[data-frame="bevel"] .toolbar.cockpit.bar-editing .bar-ed-mini { height: 15px; min-width: 15px; padding: 0 3px; font-size: 10px; line-height: 11px; }
+:where([data-frame="textmode"]) .bar-editor { box-shadow: none; border-bottom: 2px double var(--line); }
+:where([data-frame="textmode"]) .bar-ed-keep { background: var(--text); color: var(--bg); border-color: var(--text); }
+html[data-material="glass"] :is(.toolbar, .statusbar, .dock, .panel, .menu) :is(button:not(.on):not(.help):not(.menu-item):not(.data-item):not(.chip):not(.dock-tab):not(.waves-btn):not(.tour-btn):not(.tour-invite-go):not(.key-go):not(.data-go):not(.pos-why):not(.rl-copy-prompt):not(.bar-ed-keep):not(.bar-grip):not(.install:hover):not(:active), select) { background-color: color-mix(in srgb, var(--face) 82%, transparent); }
 html[data-material="glass"] .panel-tools { background: color-mix(in srgb, var(--face) 70%, transparent); }

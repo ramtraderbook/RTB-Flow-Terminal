@@ -5,6 +5,8 @@ import { PLOT_FIELDS, type PlotOut, type ScriptResult, type Warning } from '../s
 import { MAX_NAME, MAX_SCRIPTS, MAX_SOURCE_CHARS } from '../src/app/script/records.ts';
 import { MAX_PLOTS } from '../src/app/script/lang/analysis.ts';
 import { FUNCTIONS, PLOT_KINDS } from '../src/app/script/lang/reference.ts';
+import { BAR_CONTROLS } from '../src/app/bar/catalog.ts';
+import { defaultBarSpec, diffBarSpecs, parseProposedBarSpec } from '../src/app/bar/spec.ts';
 
 const N = 50;
 const plot = (k: number): PlotOut => ({ kind: 'line', title: `Plot number ${k} with a long title that goes on`, style: {}, fields: { value: Float64Array.from({ length: N }, (_, i) => i * 1.23456789 + k) }, colors: null });
@@ -193,4 +195,66 @@ test('a script that does not read, one that is off, and one waiting for its run 
   ]).page);
   const list = await tool(tools, 'list_scripts').execute({}) as { scripts: { status: string }[] };
   assert.deepEqual(list.scripts.map(s => s.status), ['does not read: unexpected-end at line 3, column 9', 'off', 'waiting for its first run']);
+});
+
+test('get_toolbar and propose_toolbar stay within ANSWER_CHARS, gate usage behind consent, and refuse busy drafts', async () => {
+  const allIds = new Set(BAR_CONTROLS.map(c => c.id));
+  const spec = defaultBarSpec(2);
+  let allowUsage = false, busy = false;
+  const { page: p } = page({
+    toolbar: {
+      spec: () => spec,
+      availableIds: () => allIds,
+      activeIds: () => new Set(['vwap', 'pane-cvd']),
+      fit: () => ({ rows: 1, zoom: 0.94, width: 1440 }),
+      usageIfAllowed: () => allowUsage ? { activeDays: 16, items: [{ id: 'vwap', daysUsed: 12, dwellMin: 300, hiddenOpens: 0 }] } : null,
+      propose: raw => {
+        if (busy) return { status: 'busy' };
+        const res = parseProposedBarSpec(raw, spec);
+        if (!res.ok) return { status: 'invalid', reason: res.reason };
+        return { status: 'shown', fit: { rows: 1, zoom: 0.98, width: 1440 }, diff: diffBarSpecs(spec, res.spec), stale: res.stale, warnings: res.warnings };
+      },
+    },
+  });
+  const tools = agentTools(p);
+  assert.ok(tools.some(t => t.name === 'get_toolbar'));
+  assert.ok(tools.some(t => t.name === 'propose_toolbar'));
+  const getTb = tool(tools, 'get_toolbar'), propTb = tool(tools, 'propose_toolbar');
+  assert.equal(getTb.annotations.readOnlyHint, true);
+  assert.equal(getTb.annotations.untrustedContentHint, true);
+
+  // Paginate arrangement across all decks (never drops decks silently under ANSWER_CHARS).
+  let arrOffset: number | undefined = 0, seenDecks = 0;
+  for (let i = 0; arrOffset !== undefined && i < 10; i++) {
+    const arr = await getTb.execute({ section: 'arrangement', offset: arrOffset }) as { decks: unknown[]; totalDecks: number; next?: number };
+    assert.ok(size(arr) <= ANSWER_CHARS);
+    seenDecks += arr.decks.length;
+    arrOffset = arr.next;
+  }
+  assert.equal(seenDecks, spec.decks.length);
+
+  let offset: number | undefined = 0, seen = 0;
+  for (let i = 0; offset !== undefined && i < 20; i++) {
+    const c = await getTb.execute({ section: 'catalog', offset }) as { controls: unknown[]; next?: number };
+    assert.ok(size(c) <= ANSWER_CHARS);
+    seen += c.controls.length;
+    offset = c.next;
+  }
+  assert.equal(seen, BAR_CONTROLS.length);
+
+  // Usage refused until user opts in.
+  const denied = await getTb.execute({ section: 'usage' }) as { refused?: string };
+  assert.match(String(denied.refused), /sharing is off/i);
+  allowUsage = true;
+  const allowed = await getTb.execute({ section: 'usage' }) as { activeDays: number; items: unknown[] };
+  assert.equal(allowed.activeDays, 16);
+  assert.equal(allowed.items.length, 1);
+
+  // Proposal succeeds with fit readout; refused when busy.
+  const shown = await propTb.execute({ baseRevision: 2, decks: spec.decks, hidden: ['tpo'] }) as { shown: boolean; rows: number; zoom: number };
+  assert.equal(shown.shown, true);
+  assert.equal(shown.rows, 1);
+  busy = true;
+  const refused = await propTb.execute({ baseRevision: 2, decks: spec.decks, hidden: ['tpo'] }) as { refused?: string };
+  assert.match(String(refused.refused), /already editing/i);
 });

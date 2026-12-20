@@ -6,6 +6,9 @@
   <title>RTB Flow Terminal</title>
   <meta name="description" content="A live liquidity heatmap, order-book ladder and footprint for BTC and about 150 other coins across the largest exchanges. Free, no sign-up, open source.">
   <meta name="theme-color" content="#00071a">
+  <!-- Paint the saved theme's background before stylesheets and modules arrive so reloads on dark themes do not flash white, and opt into cross-document View Transitions. -->
+  <style>@view-transition{navigation:auto}html,body{margin:0;background:var(--bg,#fff)}html[data-theme="dark"]{color-scheme:dark}@media(prefers-reduced-motion:reduce){::view-transition-group(*),::view-transition-old(*),::view-transition-new(*){animation-duration:.001ms!important}}</style>
+  <script>(function(){try{var s=JSON.parse(localStorage.getItem('hlm-boot-surface')||'null'),h=/^#[0-9a-f]{6}$/i;if(!s||typeof s!=='object')return;var r=document.documentElement;if(typeof s.bg==='string'&&h.test(s.bg))r.style.setProperty('--bg',s.bg);if(typeof s.dark==='boolean')r.dataset.theme=s.dark?'dark':'light';if(typeof s.color==='string'&&h.test(s.color)){var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute('content',s.color)}}catch(_){}})();</script>
   <link rel="icon" href="/icons/rtb-favicon-32.png" type="image/png">
   <link rel="manifest" href="/manifest.webmanifest?v=rtb2">
   <!-- Chrome says once, early, that the page can be installed (measured 2026-12-07: 0.6 s after the load, the page built at 1.4 s), so it is caught

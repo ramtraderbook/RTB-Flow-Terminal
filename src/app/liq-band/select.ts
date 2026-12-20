@@ -15,12 +15,13 @@ import { clock, price as fmtPrice } from '../format.ts';
 import { t } from '../i18n.ts';
 import { pixelRatio } from '../pixel-ratio.ts';
 import { openPanel, type Panel } from '../ui.ts';
+import { EDGE, GAP } from '../placement.ts';
 import { sideTitle } from '../liq-words.ts';
 import { groupName, kindName } from '../liq-view.ts';
 import { amount, figure, inCoins } from '../units.ts';
 import type { Palette } from '../theme.ts';
 import {
-  along, between, bigWords, columnName, compareWords, crossed, curve, fewWords, metBy, metWords, pctText, restFact, stepAmounts,
+  along, between, bigWords, columnName, compareWords, crossed, curve, fewWords, metBy, metWords, pctText, popupWidth, restFact, stepAmounts,
   stepEdges, stepFact, stepSize, tableCols, walksOf, walkSide, within,
   type BandColumn, type BandKind, type BandRead, type Big, type BigOne, type Edge, type Fact, type TableCol, type Walk, type Way,
 } from './model.ts';
@@ -58,8 +59,6 @@ export interface BandHost {
  *  True plays the steps once as the pop-up opens, unless motion is reduced. */
 const AUTO_PLAY = false;
 const REST_FLOOR = 0.1, STEP_MS = 1_100, FACT_MS = 1_700, REFRESH_MS = 1_000, MIN_PX = 6, SAMPLES = 120, H = 144, AXIS = 62, STRIP = 10, STRIP_GAP = 3;
-/** The pop-up's width with one group, and with several side by side. */
-const WIDTH = 372, WIDE = 440;
 const DASH: readonly (readonly number[])[] = [[], [7, 4], [2, 3], [9, 3, 2, 3]];
 
 /** The colour of what a walk sets off: the levels' in the candles' colours, as their column draws them; the book's in the book's. */
@@ -84,7 +83,10 @@ export class LevelSelect {
   #walks: Walk[] = [];
   /** Where each walk's line stands: at its far edge at rest, at a step's end, or at the pointer. */
   #at: Partial<Record<Way, number>> = {};
-  #picked: Step | null = null;
+  /** Pinned by click/arrows, temporarily previewed by row hover, or stepped by Play. */
+  #pinned: Step | null = null;
+  #hovered: Step | null = null;
+  #playingStep: Step | null = null;
   #probe: number | null = null;
   #playing = 0;
   #timer = 0;
@@ -143,7 +145,7 @@ export class LevelSelect {
   end(): void {
     this.#stopPlay(); window.clearInterval(this.#timer); this.#timer = 0;
     if (this.#escape) { window.removeEventListener('keydown', this.#escape, true); this.#escape = null; }
-    this.#sel = null; this.#drag = null; this.#cols = []; this.#on.clear(); this.#tcols = []; this.#walks = []; this.#at = {}; this.#picked = null; this.#probe = null; this.#facts = null;
+    this.#sel = null; this.#drag = null; this.#cols = []; this.#on.clear(); this.#tcols = []; this.#walks = []; this.#at = {}; this.#pinned = null; this.#hovered = null; this.#playingStep = null; this.#probe = null; this.#facts = null;
     const panel = this.#panel; this.#panel = null; this.#canvas = null;
     panel?.close();
     this.host.redraw();
@@ -184,8 +186,12 @@ export class LevelSelect {
     fact.setAttribute('aria-live', 'polite');
     const again = el('button', { class: 'lb-again', type: 'button', tip: t('Play the steps'), ariaLabel: t('Play the steps'), onclick: () => this.#play() });
     this.#canvas = canvas; this.#words = words; this.#big = big; this.#fact = fact; this.#table = table; this.#foot = foot; this.#again = again;
-    const wide = new Set(this.#tcols.map(c => c.group)).size > 1;
-    const panel = openPanel(this.host.anchor(), { title: t('Selected levels'), width: wide ? WIDE : WIDTH, stays: true, onClose: () => { if (this.#panel === panel) { this.#panel = null; this.end(); } } },
+    // Beside every column it lights up, the stripe's and the one beside the map alike, so none of them is under it.
+    const lit = this.host.regions().filter(r => this.#on.has(r.key)), x0 = Math.min(d.x, d.x1, ...lit.map(r => r.x0)), x1 = Math.max(d.x, d.x1, ...lit.map(r => r.x1));
+    const near = this.host.onScreen(x0, Math.min(d.y, d.y1), x1, Math.max(d.y, d.y1));
+    const avail = Math.max(near.left - GAP - EDGE, window.innerWidth - EDGE - (near.right + GAP));
+    const width = popupWidth(this.#tcols.length, this.#groups().length, avail);
+    const panel = openPanel(this.host.anchor(), { title: t('Selected levels'), width, stays: true, onClose: () => { if (this.#panel === panel) { this.#panel = null; this.end(); } } },
       (_tools, body) => { body.append(el('div', { class: 'lb' }, el('div', { class: 'lb-head' }, words, again), big, canvas, fact, table, foot)); });
     this.#panel = panel;
     // The pointer on the picture reads the price under it; leaving it, the pop-up is as it was.
@@ -200,31 +206,51 @@ export class LevelSelect {
       e.preventDefault(); e.stopPropagation();
       this.#probeAt(Math.min(sel.hi, Math.max(sel.lo, (this.#probe ?? this.#at[this.#walks[0]?.way ?? 'up'] ?? sel.hi) + step * (sel.hi - sel.lo) / 40)));
     });
+    const stepOfRow = (target: EventTarget | null): Step | null => {
+      const row = target instanceof Element ? target.closest<HTMLElement>('tr[data-step]') : null;
+      if (!row) return null;
+      const [way, i] = row.dataset.step!.split(':') as [Way, string];
+      return { way, i: Number(i) };
+    };
     table.tabIndex = 0;
+    table.addEventListener('pointermove', e => {
+      if (e.pointerType === 'touch') return;
+      const step = stepOfRow(e.target);
+      if (sameStep(step, this.#hovered)) return;
+      if (step && this.#playing) this.#stopPlay();
+      this.#hovered = step;
+      if (step) this.#probe = null;
+      this.#syncAt();
+      this.#frame();
+    });
+    table.addEventListener('pointerleave', e => {
+      if (e.pointerType === 'touch' || this.#hovered === null) return;
+      this.#hovered = null;
+      this.#syncAt();
+      this.#frame();
+    });
     table.addEventListener('click', e => {
-      const row = (e.target as Element).closest<HTMLElement>('tr[data-step]'), grp = (e.target as Element).closest<HTMLElement>('[data-group]');
+      const grp = (e.target as Element).closest<HTMLElement>('[data-group]');
       if (grp) { this.#toggle(grp.dataset.group!); return; }
-      if (!row) return;
-      const [way, i] = row.dataset.step!.split(':') as [Way, string], step = { way, i: Number(i) };
-      this.#stopPlay(); this.#pick(sameStep(this.#picked, step) ? null : step);
+      const step = stepOfRow(e.target);
+      if (!step) return;
+      this.#stopPlay(); this.#pin(sameStep(this.#pinned, step) ? null : step);
     });
     table.addEventListener('keydown', e => {
       const dir = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0;
       if (!dir) return;
-      e.preventDefault(); e.stopPropagation(); this.#stopPlay();
-      const rows = this.#rows(), at = rows.findIndex(r => sameStep(r, this.#picked));
-      this.#pick(rows[at < 0 ? (dir > 0 ? 0 : rows.length - 1) : Math.min(rows.length - 1, Math.max(0, at + dir))] ?? null);
+      e.preventDefault(); e.stopPropagation(); this.#stopPlay(); this.#hovered = null;
+      const rows = this.#rows(), at = rows.findIndex(r => sameStep(r, this.#pinned));
+      this.#pin(rows[at < 0 ? (dir > 0 ? 0 : rows.length - 1) : Math.min(rows.length - 1, Math.max(0, at + dir))] ?? null);
     });
-    // Escape first lets a picked step or the pointer's reading go, then the pop-up (whose own listener is the document's, on the way down).
+    // Escape first lets a pinned/hovered step, Play or the pointer's reading go, then the pop-up (whose own listener is the document's, on the way down).
     this.#escape = e => {
-      if (e.key !== 'Escape' || !(this.#picked || this.#playing) || !panel.root.contains(document.activeElement)) return;
-      e.preventDefault(); e.stopPropagation(); this.#stopPlay(); this.#pick(null);
+      if (e.key !== 'Escape' || !(this.#pinned || this.#hovered || this.#playing || this.#probe !== null) || !panel.root.contains(document.activeElement)) return;
+      e.preventDefault(); e.stopPropagation(); this.#stopPlay(); this.#hovered = null; this.#pin(null);
     };
     window.addEventListener('keydown', this.#escape, true);
-    // Beside every column it lights up, the stripe's and the one beside the map alike, so none of them is under it.
-    const lit = this.host.regions().filter(r => this.#on.has(r.key)), x0 = Math.min(d.x, d.x1, ...lit.map(r => r.x0)), x1 = Math.max(d.x, d.x1, ...lit.map(r => r.x1));
     this.#frame();
-    panel.placeNear(this.host.onScreen(x0, Math.min(d.y, d.y1), x1, Math.max(d.y, d.y1)));
+    panel.placeNear(near);
     this.#timer = window.setInterval(() => this.#refresh(), REFRESH_MS);
   }
 
@@ -237,9 +263,19 @@ export class LevelSelect {
 
   /** Every line at its walk's far edge. */
   #rest(): void { this.#at = Object.fromEntries(this.#walks.map(w => [w.way, w.far])); }
-  /** One step lit (its walk's line at its end), or none. */
-  #pick(step: Step | null): void {
-    this.#picked = step; this.#probe = null; this.#rest(); this.#light(step);
+  /** Effective lit step: continuous probe takes precedence over hover, Play and pin. */
+  #litStep(): Step | null { return this.#probe !== null ? null : (this.#hovered ?? this.#playingStep ?? this.#pinned); }
+  /** Sync each walk's line from probe or the effective lit step. */
+  #syncAt(): void {
+    this.#rest();
+    if (this.#probe !== null) {
+      const w = this.#walks.length > 1 ? this.#walks.find(x => x.way === (this.#probe! >= x.near ? 'up' : 'down')) : this.#walks[0];
+      if (w) this.#at[w.way] = within(w, this.#probe);
+    } else this.#light(this.#litStep());
+  }
+  /** One step pinned (its walk's line at its end), or none. */
+  #pin(step: Step | null): void {
+    this.#pinned = step; this.#probe = null; this.#syncAt();
     this.#frame();
   }
   /** A step lit: its walk's line at the step's end, the other walk at its start (nothing met), so a step is never read beside the opposite move. */
@@ -251,31 +287,26 @@ export class LevelSelect {
   #probeAt(at: number | null): void {
     // One step is the whole selection: the head already says it all, and the line keeps its words.
     if (at === this.#probe || (at !== null && this.#steps().length < 2)) return;
-    if (at !== null) this.#stopPlay();
-    this.#probe = at; this.#rest();
-    const step = this.#picked;
-    if (at !== null) {
-      const w = this.#walks.length > 1 ? this.#walks.find(x => x.way === (at >= x.near ? 'up' : 'down')) : this.#walks[0];
-      if (w) this.#at[w.way] = within(w, at);
-    } else this.#light(step);
+    if (at !== null) { this.#stopPlay(); this.#hovered = null; }
+    this.#probe = at; this.#syncAt();
     this.#frame();
   }
 
-  /** Play: each step of each walk in turn, the one up first, from where price would come in; then back to rest. Pressed again, it stops. */
+  /** Play: each step of each walk in turn, the one up first, from where price would come in; then back to the pinned step or rest. Pressed again, it stops. */
   #play(): void {
-    if (this.#playing) { this.#stopPlay(); this.#pick(null); return; }
+    if (this.#playing) { this.#stopPlay(); this.#syncAt(); this.#frame(); return; }
     const steps = this.#steps(); if (!steps.length) return;
     let n = 0;
     const next = (): void => {
       if (!this.#sel) { this.#stopPlay(); return; }
-      if (n >= steps.length) { this.#stopPlay(); this.#pick(null); return; }
-      const step = steps[n++]!; this.#pick(step);
+      if (n >= steps.length) { this.#stopPlay(); this.#syncAt(); this.#frame(); return; }
+      const step = steps[n++]!; this.#playingStep = step; this.#hovered = null; this.#probe = null; this.#syncAt(); this.#frame();
       this.#playing = window.setTimeout(next, (this.#stepFact(step)?.rank ?? 9) <= 2 ? FACT_MS : STEP_MS);
       this.#markPlay();
     };
     next();
   }
-  #stopPlay(): void { window.clearTimeout(this.#playing); this.#playing = 0; this.#markPlay(); }
+  #stopPlay(): void { window.clearTimeout(this.#playing); this.#playing = 0; this.#playingStep = null; this.#markPlay(); }
   #markPlay(): void {
     const b = this.#again; if (!b) return;
     const on = this.#playing !== 0, label = on ? t('Stop') : t('Play the steps');
@@ -385,7 +416,7 @@ export class LevelSelect {
     const whose = lead && this.#cols.length > 1 && bigs.length ? columnName(lead.column, all) : '';
     if (this.#big) { setHidden(this.#big, !bigs.length); write(this.#big, JSON.stringify([whose, bigs]), () => [...(whose ? [el('span', { class: 'lb-whose' }, whose)] : []), ...bigs.map(b => { const n = el('div', { class: 'lb-few' }, b.text); n.style.setProperty('--ink', b.color); return n; })]); }
     // The fact: the pointer's reading, the step lit, or the strongest at rest.
-    const facts = this.#allFacts(), steps = this.#steps().length;
+    const facts = this.#allFacts(), steps = this.#steps().length, litStep = this.#litStep();
     let said = '';
     if (this.#probe !== null) {
       const w = this.#walks.find(x => this.#at[x.way] === within(x, this.#probe!)) ?? this.#walks[0]!, at = this.#at[w.way]!;
@@ -398,9 +429,9 @@ export class LevelSelect {
       });
       const head = w.way === 'up' ? t('If price rises to {price}', { price: this.#price(at) }) : t('If price falls to {price}', { price: this.#price(at) });
       said = t('{label}: {text}', { label: head, text: figs.join(' · ') });
-    } else if (this.#picked && steps > 1) {
-      const f = facts?.steps.get(`${this.#picked.way}:${this.#picked.i}`);
-      said = f ? this.#onStep(this.#picked, f.text) : this.#onStep(this.#picked, this.#stepWords(this.#picked, held));
+    } else if (litStep && steps > 1) {
+      const f = facts?.steps.get(`${litStep.way}:${litStep.i}`);
+      said = f ? this.#onStep(litStep, f.text) : this.#onStep(litStep, this.#stepWords(litStep, held));
     } else said = facts?.rest ?? '';
     const fact = this.#fact;
     // Kept in its place where anything can come to say there (a probe, a step lit); one step with nothing to say takes no room.
@@ -427,7 +458,7 @@ export class LevelSelect {
     if (Number.isFinite(asOf)) notes.push(t('Snapshot {time}', { time: clock(asOf) }));
     const note = notes.join(' · ');
     if (foot.textContent !== note) foot.textContent = note;
-    const at = this.#probe ?? (this.#picked ? this.#at[this.#picked.way] : this.#at[this.#walks[0]?.way ?? 'up']);
+    const at = this.#probe ?? (litStep ? this.#at[litStep.way] : this.#at[this.#walks[0]?.way ?? 'up']);
     if (this.#canvas && at !== undefined) { this.#canvas.setAttribute('aria-valuenow', String(Math.round(at))); this.#canvas.setAttribute('aria-valuetext', this.#price(at)); }
   }
 
@@ -455,7 +486,7 @@ export class LevelSelect {
           // Underlined in its curve's dash in the picture, so a name points at its line.
           b.style.textDecorationStyle = (['solid', 'dashed', 'dotted', 'wavy'] as const)[this.#dash(g.cols[0]!.source)]!; const th = el('th', { colSpan: g.cols.length }, b); if (gi) th.classList.add('lb-gap'); return th; })));
       head.push(el('tr', { class: 'lb-kinds' }, el('th', { class: 'lb-st' }, el('b', {}, t('In step')), el('span', {}, t('Up to here'))),
-        ...groups.flatMap((g, gi) => g.cols.map((c, ci) => { const th = el('th', {}, name(c)); if (gi && !ci) th.classList.add('lb-gap'); return th; }))));
+        ...groups.flatMap((g, gi) => g.cols.map((c, ci) => { const label = c.kind === 'both' ? name(c).replace(/\s*\+\s*/, '\u00A0+ ') : name(c), th = el('th', {}, label); if (c.kind === 'both') th.classList.add('lb-both'); if (gi && !ci) th.classList.add('lb-gap'); return th; }))));
       const body: Node[] = [];
       let last: Way | null = null;
       for (const r of rows) {
@@ -474,10 +505,13 @@ export class LevelSelect {
       }
       return [el('table', {}, el('thead', {}, ...head), el('tbody', {}, ...body))];
     });
-    // The step lit, and the groups left out (dimmed in place: nothing moves under the pointer).
+    // The step lit, the step pinned, and the groups left out (dimmed in place: nothing moves under the pointer).
+    const active = this.#litStep();
     for (const tr of table.querySelectorAll<HTMLElement>('tr[data-step]')) {
-      const [way, i] = tr.dataset.step!.split(':'), lit = !!this.#picked && this.#picked.way === way && this.#picked.i === Number(i);
+      const [way, i] = tr.dataset.step!.split(':'), s: Step = { way: way as Way, i: Number(i) };
+      const lit = sameStep(active, s), pinned = sameStep(this.#pinned, s);
       if (tr.classList.contains('lit') !== lit) tr.classList.toggle('lit', lit);
+      if (tr.classList.contains('pinned') !== pinned) tr.classList.toggle('pinned', pinned);
     }
     for (const node of table.querySelectorAll<HTMLElement>('[data-col]')) { const c = this.#tcols.find(x => x.key === node.dataset.col), off = !!c && !this.#on.has(c.source); if (node.classList.contains('off') !== off) node.classList.toggle('off', off); }
     for (const b of table.querySelectorAll<HTMLElement>('[data-group]')) { const g = b.dataset.group, on = this.#tcols.some(c => String(c.group) === g && this.#on.has(c.source)); b.setAttribute('aria-pressed', String(on)); b.dataset.tip = on ? t('Leave out of the picture') : t('Add to the picture'); }
@@ -512,7 +546,7 @@ export class LevelSelect {
     for (const y of [top, foot]) { ctx.moveTo(0, Math.round(y) + 0.5); ctx.lineTo(W - AXIS + 4, Math.round(y) + 0.5); }
     ctx.stroke();
     // The step lit, across the picture, and every step's edge.
-    const step = this.#picked, lit = step ? sel.edges[step.way] : null;
+    const step = this.#litStep(), lit = step ? sel.edges[step.way] : null;
     if (step && lit) { const a = this.#yOf(lit[step.i]!.at), b = this.#yOf(lit[step.i + 1]!.at); ctx.fillStyle = p.text; ctx.globalAlpha = 0.08; ctx.fillRect(0, Math.min(a, b), W - AXIS + 4, Math.abs(b - a)); ctx.globalAlpha = 1; }
     const marks: { y: number; text: string }[] = [];
     ctx.strokeStyle = p.line; ctx.setLineDash([2, 3]); ctx.beginPath();
@@ -637,7 +671,7 @@ export class LevelSelect {
     if (!regions.length) return;
     const ya = d ? d.y : this.host.yOf(sel!.hi), yb = d ? d.y1 : this.host.yOf(sel!.lo);
     const top = Math.max(0, Math.min(ya, yb)), foot = Math.min(ph, Math.max(ya, yb));
-    const step = this.#picked, edges = step && sel ? sel.edges[step.way] : null;
+    const step = this.#litStep(), edges = step && sel ? sel.edges[step.way] : null;
     ctx.save();
     for (const r of regions) {
       ctx.globalAlpha = 0.6; ctx.fillStyle = p.panel;
@@ -662,12 +696,31 @@ export class LevelSelect {
       ctx.globalAlpha = 1; ctx.fillStyle = p.text; ctx.fillRect(x - w, y - 8, w, 16); ctx.fillStyle = p.panel; ctx.fillText(text, x - 5, y + 0.5);
     };
     if (d) { if (foot - top >= 18) { pill(this.host.pOf(top), top); pill(this.host.pOf(foot), foot); } }
-    else for (const w of this.#walks) {
-      if (this.#at[w.way] === w.far || this.#at[w.way] === w.near) continue;
-      const y = Math.round(this.host.yOf(this.#at[w.way]!)) + 0.5;
-      if (y < 0 || y > ph) continue;
-      ctx.globalAlpha = 1; ctx.strokeStyle = p.text; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(x0 - 4, y); ctx.lineTo(x1, y); ctx.stroke();
-      pill(this.#at[w.way]!, y);
+    else {
+      const drawnPrices = new Set<number>();
+      const guide = (price: number): void => {
+        if (drawnPrices.has(price)) return;
+        const y = Math.round(this.host.yOf(price)) + 0.5;
+        if (y < 0 || y > ph) return;
+        drawnPrices.add(price);
+        ctx.globalAlpha = 1; ctx.strokeStyle = p.text; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(x0 - 4, y); ctx.lineTo(x1, y); ctx.stroke();
+        pill(price, y);
+      };
+      for (const w of this.#walks) {
+        if (this.#at[w.way] === w.far || this.#at[w.way] === w.near) continue;
+        guide(this.#at[w.way]!);
+      }
+      if (step && edges) {
+        // Also frame a lit step whose far edge is the walk's own end, so hovering the outermost row lights up visibly on the chart too.
+        const a = edges[step.i]!.at, b = edges[step.i + 1]!.at;
+        guide(b);
+        const ya = Math.round(this.host.yOf(a)) + 0.5;
+        if (ya >= 0 && ya <= ph && !drawnPrices.has(a)) {
+          ctx.globalAlpha = 0.7; ctx.strokeStyle = p.text; ctx.lineWidth = 1; ctx.setLineDash([4, 3]);
+          ctx.beginPath(); ctx.moveTo(x0, ya); ctx.lineTo(x1, ya); ctx.stroke();
+          ctx.setLineDash([]);
+        }
+      }
     }
     ctx.restore();
   }

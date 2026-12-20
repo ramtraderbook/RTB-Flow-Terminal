@@ -21,11 +21,23 @@ function preloadChain(): Plugin {
           tags.push({ tag: 'link', attrs: { rel: 'modulepreload', crossorigin: true, href: `./${main.fileName}` }, injectTo: 'head' });
           for (const css of main.viteMetadata?.importedCss ?? []) tags.push({ tag: 'link', attrs: { rel: 'preload', as: 'style', crossorigin: true, href: `./${css}` }, injectTo: 'head' });
         }
+        const i18nPacks: Record<string, string> = {};
         for (const f of files) {
           // The kernels are fetched by their glue (`fetch`, so as a fetch, with the page's credentials); the workers are not something a
           // preload can stand in for, but a prefetch leaves them in the cache (the site's files may be kept ten minutes).
           if (/\.wasm$/.test(f.fileName)) tags.push({ tag: 'link', attrs: { rel: 'preload', as: 'fetch', type: 'application/wasm', crossorigin: true, href: `./${f.fileName}` }, injectTo: 'head' });
           else if (/(^|\/)(feeds|raster)\.worker-[\w-]+\.js$/.test(f.fileName)) tags.push({ tag: 'link', attrs: { rel: 'prefetch', href: `./${f.fileName}` }, injectTo: 'head' });
+          else if (f.type === 'chunk') {
+            for (const id of f.moduleIds) {
+              const m = /\/src\/app\/i18n\/([a-z]{2})\.json$/.exec(id.replace(/\\/g, '/'));
+              if (m) i18nPacks[m[1]!] = `./${f.fileName}`;
+            }
+          }
+        }
+        const codes = Object.keys(i18nPacks).sort();
+        if (codes.length) {
+          const ordered = Object.fromEntries(codes.map(code => [code, i18nPacks[code]!]));
+          tags.push({ tag: 'meta', attrs: { name: 'hlm-i18n', content: JSON.stringify(ordered) }, injectTo: 'head' });
         }
         return tags;
       },

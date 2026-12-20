@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { along, between, bigOnes, compareWords, crossed, curve, metBy, shareOfEveryone, walkSide, walksOf, within, columnName, fewWords, largestOne, MAX_STEPS, pctText, restFact, STEP_PCTS, stepAmounts, stepEdges, stepFact, stepSize, tableCols, type BandColumn, type Fact } from '../src/app/liq-band/model.ts';
+import { along, between, bigOnes, compareWords, crossed, curve, metBy, shareOfEveryone, walkSide, walksOf, within, columnName, fewWords, largestOne, MAX_STEPS, pctText, popupWidth, restFact, STEP_PCTS, stepAmounts, stepEdges, stepFact, stepSize, tableCols, type BandColumn, type Fact } from '../src/app/liq-band/model.ts';
 import { onTheWay, type LiqLevels, type LiqStanding, type Taken } from '../src/app/liq-levels.ts';
 
 /** Bins of 10: longs under 100, shorts over it. */
@@ -175,4 +175,14 @@ test('a stretch of a few positions names them and the largest', () => {
   assert.equal(fewWords('liq', 2, { lo: 100, hi: 110, usd: 7, said: 7 }, 10, fmt, at), '2 positions here; the largest holds 70%: 7 at @100');
   assert.equal(fewWords('stops', 2, null, 10, fmt, at), '2 orders here');
   assert.equal(fewWords('book', 2, null, 10, fmt, at), null);
+});
+
+test('the pop-up width grows with the table columns and fits beside the selection when room allows', () => {
+  assert.equal(popupWidth(2, 1), 372);
+  assert.equal(popupWidth(4, 1), 372);
+  assert.ok(popupWidth(9, 3) >= 560, '9 columns across 3 groups');
+  assert.ok(popupWidth(12, 3) >= 710, '12 columns across 3 groups (Liq+stops, Liq, Stops, TP)');
+  assert.equal(popupWidth(12, 3, 620), 620, 'capped to room beside the selection when wide enough');
+  assert.equal(popupWidth(12, 3, 420), 420, 'fits beside the selection with horizontal scroll when side room is 420px');
+  assert.ok(popupWidth(12, 3, 300) >= 710, 'narrow side below floor does not crush a wide table');
 });

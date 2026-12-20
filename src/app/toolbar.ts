@@ -11,7 +11,19 @@ import { clock, usd, zoneName } from './format.ts';
 import { coinText } from './units.ts';
 import { venueLabel } from './panes/ladder-pane.ts';
 import { el } from './dom.ts';
-import { BAR_ZOOM_FLOOR, arrangeBar, type BarFit } from './bar-fit.ts';
+import { BAR_ZOOM_FLOOR, ROWS_ORDER, arrangeBar, type BarFit } from './bar-fit.ts';
+import {
+  BAR_CONTROLS, CONTROL_BY_ID, isCustomDeckId, paneControlId, tfControlId,
+  type BarControlId, type BarDeckId,
+} from './bar/catalog.ts';
+import {
+  BAR_SPEC_KEY, defaultBarSpec, diffBarSpecs, hasCustomDeckOrder, isDefaultBarSpec,
+  loadBarSpec, parseProposedBarSpec, planDeckRows, saveBarSpec, showControl,
+  type BarDeckSpec, type BarDiffSummary, type BarSpec,
+} from './bar/spec.ts';
+import { BarUsageTracker, computeBarSuggestions, usageSummaryForAi } from './bar/usage.ts';
+import { BarEditor, buildOffBarPanel, deckTitleOf, markSegGrid } from './bar/editor.ts';
+import type { BarFitSnapshot } from './bar/prompt.ts';
 import { lazy } from './lazy.ts';
 import { alignRows } from './ui/fit-grid.ts';
 import { setTip } from './tip.ts';
@@ -175,6 +187,9 @@ function deck(id: string, title: string, ...rows: HTMLElement[][]): HTMLElement 
   const box = el('fieldset', { class: `deck deck-${id}` }, el('legend', { textContent: title }),
     ...rows.filter(r => r.length).map(r => el('div', { class: 'deck-row' }, ...r)));
   box.dataset.deck = id;
+  // The page's mark (styles.css): RTB FLOW on its plate, the full name its tip.
+  const legend = box.querySelector('legend');
+  if (id === 'tools' && legend) { legend.dataset.tip = 'RTB Flow Terminal'; legend.setAttribute('aria-label', 'RTB Flow Terminal'); }
   return box;
 }
 
@@ -281,7 +296,7 @@ export class Toolbar {
   #scripts = el('button', { class: 'led-btn', textContent: t('Scripts'), tip: HELP.script.tip });
   #scriptsKey = settingsKey(t('Scripts'));
   #scriptsSplit = splitButton(this.#scripts, this.#scriptsKey);
-  /** The key that opens the Scripts panel: where the panel opens from when nothing was pressed (an agent's draft). */
+  /** The key that opens the Scripts panel: stable panel identity (placed via `ui.ts` fallback if hidden off the bar). */
   get scriptsAnchor(): HTMLElement { return this.#scriptsKey; }
   onOpenScripts: (anchor: HTMLElement) => void = () => {};
   #vwapPanel: Panel | null = null;
@@ -341,6 +356,24 @@ export class Toolbar {
   get rangeButton(): HTMLElement { return this.#rangeCorner.isConnected && this.#rangeCorner.getClientRects().length ? this.#rangeCorner : this.#range; }
   /** The show/hide buttons of the panes, in the order of `PANE_TOGGLES`. */
   #toggleButtons: HTMLButtonElement[] = [];
+  /** Persistent map of timeframe buttons and pane toggle buttons, so custom bars can show subsets cleanly. */
+  #tfButtons = new Map<string, HTMLButtonElement>();
+  #paneButtons = new Map<keyof AppState['show'], HTMLButtonElement>();
+  /** Custom desktop bar arrangement (`hlm-bar-v1`), draft during live editing, and local-only usage tracker (`lmf.bar.usage`). */
+  #barSpec: BarSpec = loadBarSpec();
+  #barDraft: BarSpec | null = null;
+  #barEditing = false;
+  #barUsage = new BarUsageTracker();
+  #barEditor!: BarEditor;
+  #shareUsageWithAgent = false;
+  #barOverflow = false;
+  #barStatusSig = '';
+  #tempTfShown: string | null = null;
+  /** Status-bar entry to live top-bar customization (with quiet suggestion dot when local usage has advice). */
+  #barButton = el('button', { type: 'button', class: 'bar-customize-btn', textContent: t('Bar'), tip: t('Customize the top bar: reorder decks, hide unused buttons, create custom decks, or let an AI suggest a layout.') });
+  /** Fixed-width status-bar badge when hidden controls are currently active (or tinted caution when hidden Notify is armed/amber). */
+  #offBarButton = el('button', { type: 'button', class: 'offbar-btn', hidden: true });
+  #offBarPanel: Panel | null = null;
   #tradePanel: Panel | null = null;
   #absorptionPanel: Panel | null = null;
   #heatPanel: Panel | null = null;
@@ -558,8 +591,12 @@ export class Toolbar {
         if (chosen) this.store.set(chartChoicePatch(chosen, this.store.state.show)); else if (id === EXTREME_TAGS_ITEM) this.store.set({ extremeTags: !this.store.state.extremeTags }); else if (id === CANDLE_COLOURS_ITEM) this.#openCandleColours();
       } }, 'left', { title: t('Chart type') });
     };
-    for (const tf of Object.keys(TIMEFRAMES)) this.#timeframes.append(el('button', { textContent: tf, tip: timeframeTip(tf), onclick: () => this.store.set({ timeframe: tf }) }));
-    for (const b of this.#timeframes.children) (b as HTMLElement).dataset.shortcut = `tf-${b.textContent}`;
+    for (const tf of Object.keys(TIMEFRAMES)) {
+      const b = el('button', { textContent: tf, tip: timeframeTip(tf), onclick: () => this.store.set({ timeframe: tf }) });
+      b.dataset.shortcut = `tf-${tf}`;
+      this.#tfButtons.set(tf, b);
+      this.#timeframes.append(b);
+    }
     this.#timeframes.append(this.#chartType);
     for (const [id, label] of LAYERS) {
       const available = AVAILABLE_LAYERS.includes(id), option = new Option(available ? label : `${label} · ${UPCOMING}`, id);
@@ -576,6 +613,7 @@ export class Toolbar {
         if (key === 'sizes' && on && isPhone()) this.#sheet?.close();
       } });
       button.dataset.pane = key; button.dataset.shortcut = `show-${key}`;
+      this.#paneButtons.set(key, button);
       this.#toggleButtons.push(button); this.#toggles.append(button);
     }
     this.#settingsKeys.trades.onclick = () => {
@@ -723,6 +761,7 @@ export class Toolbar {
     // The screenshot is of the page, so Settings must be out of the picture before it is taken.
     this.#shot.onclick = event => { if (!this.#sheet) { shoot?.call(this.#shot, event); return; } this.#sheet.close(); requestAnimationFrame(() => requestAnimationFrame(() => { shoot?.call(this.#shot, event); })); };
     this.#venuesButton = venues;
+    this.#initBarCustomizer();
     this.#arrange();
     onLayoutMode(() => { this.#arrange(); });
     // The bar is fitted when it is laid out, and again when what its decks' widths depend on changes: the window, the fonts, the theme and
@@ -901,7 +940,11 @@ export class Toolbar {
   hostStatusControls(host: HTMLElement, notices: HTMLElement | null = null, leads: readonly HTMLElement[] = []): void { this.#statusHost = host; this.#statusNotices = notices; this.#statusLeads = leads; this.#arrange(); }
 
   /** What the site's answer about the build it serves means (update-check.ts `watchBuild`): offer the newer one, take the offer back, or nothing. */
-  answerBuild(meaning: BuildAnswer): void { this.#update.answer(meaning); }
+  answerBuild(meaning: BuildAnswer, deployed: string | null = null): void { this.#update.answer(meaning, deployed); }
+  /** Whether the update notice is currently allowed to be shown (false during the 24-hour quiet window after dismissal). */
+  mayOfferBuild(): boolean { return this.#update.mayOfferNow(); }
+  /** Register a hook fired when the user dismisses the update notice (cancels background prewarming). */
+  onDismissBuild(fn: (() => void) | null): void { this.#update.onDismiss = fn; }
 
   /** The browser tab's two switches, from the status bar's Tab key. */
   #openTab(): void {
@@ -916,6 +959,7 @@ export class Toolbar {
 
   /** Take the tour (the Tour button, the invitation): a bar folded away is brought back for it and folded again after. */
   startTour(): void {
+    if (this.#barEditing) return;
     // The invitation has been answered, whichever button answered it.
     this.#invite.root.hidden = true;
     showTour({ prepare: () => {
@@ -962,13 +1006,14 @@ export class Toolbar {
     setTip(b, toChart ? t('The tape as a chart: every trade since the page opened, by price, with the book on both sides.') : t('The tape as a list: every order as it arrives, newest on top.'));
   }
 
-  /** Fold the bar away or bring it back (`state.barCollapsed`): folded, only its strip (`#expand`) and its notices show. */
+  /** Fold the bar away or bring it back (`state.barCollapsed`): kept ephemerally unfolded while editing so `#fit()` always measures live. */
   setCollapsed(collapsed: boolean): void {
+    const effective = collapsed && !this.#barEditing;
     const held = this.root.contains(document.activeElement);
-    this.root.classList.toggle('collapsed', collapsed);
-    this.#collapse.setAttribute('aria-expanded', String(!collapsed));
+    this.root.classList.toggle('collapsed', effective);
+    this.#collapse.setAttribute('aria-expanded', String(!effective));
     // A control of the bar that held the focus goes with the fold (the Hide button, or the Tour button after a tour that had unfolded the bar): the arrow that unfolds it takes the focus.
-    if (collapsed && held) this.#expand.focus({ preventScroll: true });
+    if (effective && held) this.#expand.focus({ preventScroll: true });
   }
 
   /**
@@ -1039,11 +1084,16 @@ export class Toolbar {
       if (inCorner) { this.#mapTools.replaceChildren(this.#layoutCorner, this.#goto, this.#rangeCorner, ...(this.#drawCorner ? [this.#drawCorner] : []), this.#recenter, this.#mapMax); this.#mapHost!.prepend(this.#mapTools); }
       const host = this.#statusHost;
       // With a status bar the connection state and the language and theme buttons live there.
-      host?.replaceChildren(...this.#statusLeads, this.#data, this.#news, this.#keys, this.#tab, this.#zone, this.#units, this.#language, this.#theme);
+      host?.replaceChildren(...this.#statusLeads, this.#data, this.#news, this.#offBarButton, this.#barButton, this.#keys, this.#tab, this.#zone, this.#units, this.#language, this.#theme);
       // A console of decks, each a framed group of what belongs together, at most two rows tall, wrapping as whole decks (Karl,
       // 2026-10-16: one wrapping row read as a jumble). The venues are switched from the Venues button, not listed as chips.
       setTip(this.#venuesButton!, t('Venues: switch each exchange on or off for the map, the book and the flow column, or choose which ones feed the page'));
       this.root.classList.add('cockpit');
+      this.root.classList.toggle('bar-editing', this.#barEditing);
+      this.#barButton.hidden = false;
+      this.#collapse.hidden = this.#barEditing;
+      this.#collapse.disabled = this.#barEditing;
+      this.#restoreLiveControls();
       const sp = this.#splits!;
       // The name of the page is the last deck's title: what it holds is about the page itself (the guide, the author, installing it). The
       // arrow that folds the bar away sits on that deck's bottom edge, taking no width: room kept for it at the bar's end wrapped this deck
@@ -1053,31 +1103,47 @@ export class Toolbar {
       // Plus is sold, and again under the tiers (`plusPlaced`), its button stands beside the Guide and Author leads the marks, as before
       // (`.deck-tools-plus`, styles.css).
       const unhosted = host ? [] : [this.#tab, this.#zone, this.#units, this.#language, this.#theme, this.#status];
-      const tools = !plusPlaced()
-        ? deck('tools', 'RTB Flow Terminal', [this.#guide, this.#author], [this.#install.root, this.#shot, ...unhosted])
-        : deck('tools', 'RTB Flow Terminal', [this.#plus, this.#guide], [this.#author, this.#install.root, this.#shot, ...unhosted]);
-      tools.classList.toggle('deck-tools-plus', plusPlaced());
-      tools.append(this.#collapse);
+      const activeSpec = this.#barEditing && this.#barDraft ? this.#barDraft : this.#barSpec;
       this.#deckBreaks = []; this.#fitted = null; this.#fittedOrder = '';
-      this.#decks = [
-        deck('market', t('Market'), [this.#coin, this.#market], [this.#scope, this.#venuesButton!]),
-        deck('time', t('Time'), [this.#timeframes], inCorner ? [] : [this.#recenter]),
-        deck('heat', t('Heatmap'), [this.#source, ...(LAYER_CHOICE ? [this.#layer] : []), this.#heat.style], [this.#heatSplit]),
-        deck('panels', t('Panels'), [this.#toggles]),
-        // The Range tool is the map corner's Select when the map holds its tools (Karl, 2026-10-27: the deck's Range was the same button twice).
-        deck('chart', t('Chart'), [sp.footprint, sp.trades, sp.liquidations, ...(liqLevelsUrl() ? [sp.liqLevels] : []), ...(this.#positions ? [this.#positions] : []), sp.absorption], [sp.traded, sp.tpo, sp.keyLevels, sp.vwap, this.#scriptsSplit, ...(inCorner ? [] : [this.#range])]),
-        // Waves beside Sounds (Karl, 2026-10-30, from the status bar's corner): with Highlights, the three ways the page says that something large
-        // happened, marked, heard and seen across the screen.
-        deck('alerts', t('Alerts'), [this.#alertSplits!.highlights, this.#notifyBell], [this.#alertSplits!.sound, this.#alertSplits!.waves]),
-        tools];
+      if (!this.#barEditing && isDefaultBarSpec(activeSpec)) {
+        const tools = !plusPlaced()
+          ? deck('tools', 'RTB FLOW', [this.#guide, this.#author], [this.#install.root, this.#shot, ...unhosted])
+          : deck('tools', 'RTB FLOW', [this.#plus, this.#guide], [this.#author, this.#install.root, this.#shot, ...unhosted]);
+        tools.classList.toggle('deck-tools-plus', plusPlaced());
+        tools.append(this.#collapse);
+        this.#decks = [
+          deck('market', t('Market'), [this.#coin, this.#market], [this.#scope, this.#venuesButton!]),
+          deck('time', t('Time'), [this.#timeframes], inCorner ? [] : [this.#recenter]),
+          deck('heat', t('Heatmap'), [this.#source, ...(LAYER_CHOICE ? [this.#layer] : []), this.#heat.style], [this.#heatSplit]),
+          deck('panels', t('Panels'), [this.#toggles]),
+          // The Range tool is the map corner's Select when the map holds its tools (Karl, 2026-10-27: the deck's Range was the same button twice).
+          deck('chart', t('Chart'), [sp.footprint, sp.trades, sp.liquidations, ...(liqLevelsUrl() ? [sp.liqLevels] : []), ...(this.#positions ? [this.#positions] : []), sp.absorption], [sp.traded, sp.tpo, sp.keyLevels, sp.vwap, this.#scriptsSplit, ...(inCorner ? [] : [this.#range])]),
+          // Waves beside Sounds (Karl, 2026-10-30, from the status bar's corner): with Highlights, the three ways the page says that something large
+          // happened, marked, heard and seen across the screen.
+          deck('alerts', t('Alerts'), [this.#alertSplits!.highlights, this.#notifyBell], [this.#alertSplits!.sound, this.#alertSplits!.waves]),
+          tools];
+      } else {
+        this.#decks = this.#buildCustomDecks(activeSpec, inCorner, unhosted);
+      }
       // The update notice is a line of the status bar, where it covers nothing (under the bar it would lie over the map's own buttons);
       // without a status bar it waits under the bar with the others.
       const notices = host ? this.#statusNotices : null;
       notices?.replaceChildren(this.#update.root);
       this.root.replaceChildren(...this.#decks, this.#expand, this.#notice.root, this.#coinNotice, this.#invite.root, ...(notices ? [] : [this.#update.root]));
+      if (this.#barEditing) this.#barEditor.decorateLiveBar(this.root, activeSpec);
       this.#fit();
+      this.#syncBarStatus();
       return;
     }
+    // A phone or compact touch bar ignores desktop customization and always keeps the full canonical controls.
+    if (this.#barEditing) this.#barEditor.revert();
+    this.#offBarPanel?.close();
+    this.#barButton.hidden = true;
+    this.#offBarButton.hidden = true;
+    this.#collapse.hidden = false;
+    this.#collapse.disabled = false;
+    this.root.classList.remove('bar-editing');
+    this.#restoreLiveControls();
     // A phone has Range in Settings and Recenter beside the timeframes: the map's corner stays clear.
     this.#mapTools.remove();
     setTip(this.#venuesButton!, t('Choose which exchanges feed the map. The choice is kept in this browser; nothing changes until you press Apply.'));
@@ -1139,17 +1205,20 @@ export class Toolbar {
     };
     // The bevel frame is not scaled: held, a button's borders go from 1 + 1 px to 2 + 0, and under a fractional zoom those snap apart (1 + 1 px, then 1 + 0:
     // the box loses a pixel when it is pressed or switched on). It takes the two balanced rows at its own size instead.
+    const activeSpec = this.#barEditing && this.#barDraft ? this.#barDraft : this.#barSpec;
+    const rowsOrder = (this.#barEditing || hasCustomDeckOrder(activeSpec)) ? ids : ROWS_ORDER;
     const floor = document.documentElement.dataset.frame === 'bevel' ? 1 : BAR_ZOOM_FLOOR;
     const first = measure(1), available = first.available, measured = new Set([1]);
-    let widths = first.widths, placed = arrangeBar(ids, widths, gap, pad, available, floor), fit = placed.fit;
+    let widths = first.widths, placed = arrangeBar(ids, widths, gap, pad, available, floor, rowsOrder), fit = placed.fit;
     // A scaled bar is measured again at its scale, and fitted with each deck's widest width so far, until the scale it takes is one it was
     // measured at: what it is fitted with is never narrower than what it draws at that scale, so no row it is given overflows. A scale is a
     // hundredth from 1 down to the floor, so this ends within as many measurements (the bound is only a guard).
     for (let tries = 0; tries < 20 && !measured.has(fit.zoom); tries++) {
       const there = measure(fit.zoom).widths; measured.add(fit.zoom);
       widths = widths.map((w, k) => Math.max(w, there[k] ?? 0));
-      placed = arrangeBar(ids, widths, gap, pad, available, floor); fit = placed.fit;
+      placed = arrangeBar(ids, widths, gap, pad, available, floor, rowsOrder); fit = placed.fit;
     }
+    this.#barOverflow = available > 0 && widths.some(w => w * fit.zoom + pad > available + 1);
     // Its own width is where it starts in its row, not what its contents would ask for (a grid of even columns asks for its widest times
     // their number), and half a pixel under it, so that rounding never moves a deck of a row that just fits onto the next: the row is broken
     // where the fit broke it. Written whenever it changes (a theme or a font can change a deck and not the fit), and only then, so a refit
@@ -1160,7 +1229,10 @@ export class Toolbar {
       if (d.style.getPropertyValue('--deck-w') !== basis) d.style.setProperty('--deck-w', basis);
     });
     const was = this.#fitted, order = placed.order.join();
-    if (was && was.zoom === fit.zoom && was.breaks.join() === fit.breaks.join() && this.#fittedOrder === order) return;
+    if (was && was.zoom === fit.zoom && was.breaks.join() === fit.breaks.join() && this.#fittedOrder === order) {
+      if (this.#barEditing) this.#barEditor.reposition();
+      return;
+    }
     this.#fitted = fit; this.#fittedOrder = order;
     bar.style.setProperty('--bar-zoom', String(fit.zoom));
     for (const b of this.#deckBreaks) b.remove();
@@ -1174,6 +1246,7 @@ export class Toolbar {
       const b = el('span', { class: 'deck-break', ariaHidden: 'true' }); at.before(b); this.#deckBreaks.push(b);
     }
     bar.classList.toggle('wrapped', this.#deckBreaks.length > 0);
+    if (this.#barEditing) this.#barEditor.reposition();
   }
   /**
    * A deck's rows end together at both its edges (Karl, 2026-11-01: a deck's two rows did not line up, and a row shorter than the other ended
@@ -1185,7 +1258,12 @@ export class Toolbar {
    * Panels and Tools are grids of their own.
    */
   #alignDecks(): void {
-    const bar = this.root, decks = this.#decks.filter(d => ALIGNED_DECKS.has(d.dataset.deck ?? '') && d.parentElement === bar);
+    const bar = this.root, decks = this.#decks.filter(d => {
+      if (d.parentElement !== bar) return false;
+      const id = d.dataset.deck ?? '';
+      if (d.classList.contains('deck-mixed') || d.querySelector(':scope > .deck-row > .seg.toggles')) return false;
+      return ALIGNED_DECKS.has(id) || isCustomDeckId(id);
+    });
     for (const c of this.#spanned.splice(0)) c.style.removeProperty('grid-column');
     if (!decks.length) return;
     const zoom = bar.style.getPropertyValue('--fit-zoom');
@@ -1320,13 +1398,18 @@ export class Toolbar {
    */
   #syncTimeframes(state: AppState): void {
     const own = TIMEFRAMES[state.timeframe] ?? 0, drawn = this.#onMap && !this.#onMap.line && this.#onMap.ms > own ? this.#onMap.ms : own, key = `${own}|${drawn}`;
+    // Option A: if the active timeframe is hidden on a customized desktop bar, update the Time segment in place without rebuilding the whole bar.
+    if (!compactBar() && !this.#barEditing) {
+      const activeTfId = tfControlId(state.timeframe);
+      const wantTemp = activeTfId !== null && this.#barSpec.hidden.includes(activeTfId) ? state.timeframe : null;
+      if (wantTemp !== this.#tempTfShown) this.#syncTempTimeframe(wantTemp);
+    }
     if (this.#timeframes.dataset.drawn === key) return;
     this.#timeframes.dataset.drawn = key;
-    for (const b of this.#timeframes.children) {
-      if (b === this.#chartType) continue;
-      const name = b.textContent ?? '', away = drawn !== own && TIMEFRAMES[name] === own;
+    for (const [name, b] of this.#tfButtons) {
+      const away = drawn !== own && TIMEFRAMES[name] === own;
       b.classList.toggle('on', TIMEFRAMES[name] === drawn); b.classList.toggle('chosen', away);
-      setTip(b as HTMLElement, away ? t('The timeframe you chose. Zoomed out this far its candles would be too thin, so the map draws the longer ones that are lit. Zoom in and these come back.') : timeframeTip(name));
+      setTip(b, away ? t('The timeframe you chose. Zoomed out this far its candles would be too thin, so the map draws the longer ones that are lit. Zoom in and these come back.') : timeframeTip(name));
     }
   }
 
@@ -1444,6 +1527,7 @@ export class Toolbar {
       const chip = this.#chips.children[i] as HTMLElement | undefined;
       if (chip && chip.dataset.tip !== title) setTip(chip, title);
     });
+    this.#syncBarStatus();
   }
 
   /** Every venue that has a book, grouped by exchange, each a switch: what the chips do, for all of them at once. */
@@ -1514,6 +1598,7 @@ export class Toolbar {
     this.#notifyBell.dataset.tip = tip;
     for (const b of [this.#notifyBell, this.#notifyButton]) { b.dataset.state = state; setTip(b, tip); }
     this.#notifyPanel?.reposition();
+    this.#syncBarStatus();
   }
 
   /** Redraw the parts of the toolbar that depend on the palette (the legend ramp) for a previewed theme. */
@@ -1733,5 +1818,614 @@ export class Toolbar {
     const current = markets.find(m => (m.instrumentId ?? m.id) === marketId);
     if (current && stable(current)) return marketId;
     return markets.find(m => stable(m) && m.marketType === 'perpetual')?.instrumentId ?? markets.find(stable)?.instrumentId ?? marketId;
+  }
+
+  /** ---- Top-bar personalization, local usage tracking, Off-the-bar panel & WebMCP adapter ------------------------------------- */
+
+  #initBarCustomizer(): void {
+    this.#barButton.onclick = () => this.#barEditor.toggle();
+    this.#barButton.setAttribute('aria-controls', 'bar-editor');
+    this.#barButton.setAttribute('aria-expanded', 'false');
+    this.#offBarButton.onclick = () => this.#openOffBar();
+
+    this.#barEditor = new BarEditor({
+      barRoot: this.root,
+      getSavedSpec: () => this.#barSpec,
+      getLatestSavedSpec: () => loadBarSpec(),
+      reloadSavedSpec: () => { this.#barSpec = loadBarSpec(); },
+      getAvailableIds: () => this.#availableBarIds(),
+      getActiveIds: () => this.#activeBarIds(),
+      getFit: () => this.#barFitSnapshot(),
+      validateCommit: spec => this.#measureSpecFit(spec),
+      getReturnFocusTarget: () => this.#barButton,
+      applyDraft: (spec, editing) => {
+        this.#barDraft = spec;
+        this.#barEditing = editing;
+        this.#arrange();
+      },
+      commitSpec: spec => {
+        this.#barSpec = saveBarSpec(spec);
+        this.#barDraft = null;
+        this.#barEditing = false;
+        if (this.store.state.barCollapsed) this.store.set({ barCollapsed: false });
+        this.#arrange();
+        return this.#barSpec;
+      },
+      toggleControl: id => { this.#toggleControlById(id, true); this.#syncBarStatus(); },
+      openSettings: (id, anchor) => { this.#openControlSettingsById(id, anchor, true); },
+      usage: this.#barUsage,
+      onEditingChange: editing => {
+        this.#barEditing = editing;
+        this.#barButton.classList.toggle('open', editing);
+        this.#barButton.setAttribute('aria-expanded', String(editing));
+        // Ephemeral DOM-only unfold while editing (never mutates persisted barCollapsed on preview/Revert, and measures synchronously).
+        this.setCollapsed(editing ? false : this.store.state.barCollapsed);
+        this.#syncBarStatus();
+      },
+      getShareUsageWithAgent: () => this.#shareUsageWithAgent,
+      setShareUsageWithAgent: on => { this.#shareUsageWithAgent = on; },
+    });
+
+    // Right-click on the desktop top bar opens a compact context menu (Customize / Off the bar / Reset).
+    this.root.addEventListener('contextmenu', event => {
+      if (compactBar() || this.#barEditing) return;
+      const target = event.target as HTMLElement | null;
+      if (!target || target.closest('.notice')) return;
+      event.preventDefault();
+      const items: MenuItem[] = [{ id: 'customize', label: t('Customize top bar…') }];
+      if (this.#barSpec.hidden.some(id => this.#availableBarIds().has(id))) {
+        items.push({ id: 'offbar', label: t('Controls off the bar…') });
+      }
+      if (!isDefaultBarSpec(this.#barSpec)) {
+        items.push({ id: 'reset', label: t('Reset bar to default'), action: true });
+      }
+      const anchor = target.closest<HTMLElement>('fieldset.deck > legend, fieldset.deck') ?? this.root;
+      openMenu(anchor, items, '', {
+        onPreview: () => {},
+        onSelect: id => {
+          if (id === 'customize') this.#barEditor.open();
+          else if (id === 'offbar') this.#openOffBar();
+          else if (id === 'reset') { this.#barSpec = saveBarSpec(defaultBarSpec(this.#barSpec.rev)); this.#arrange(); }
+        },
+      }, 'left', { title: t('Top bar') });
+    });
+
+    // Record deliberate clicks on live top-bar controls locally (never while editing).
+    this.root.addEventListener('click', event => {
+      if (this.#barEditing || compactBar()) return;
+      const id = this.#controlIdOfNode(event.target as Node | null);
+      if (id) this.#barUsage.noteUse(id, false);
+    }, true);
+
+    // Adopt committed bar edits from other open tabs without interrupting an active edit.
+    window.addEventListener('storage', event => {
+      if (event.key !== BAR_SPEC_KEY || this.#barEditing) return;
+      this.#barSpec = loadBarSpec();
+      this.#arrange();
+    });
+
+    this.#barUsage.start(() => [...this.#activeBarIds()], () => {
+      this.#syncBarStatus();
+      this.#barEditor.refresh();
+    });
+  }
+
+  /** Record a deliberate keyboard shortcut or external activation in the local usage tracker. */
+  noteControlUse(id: BarControlId): void {
+    this.#barUsage.noteUse(id, this.#barSpec.hidden.includes(id));
+  }
+
+  /** Whether the desktop bar customizer is currently open. */
+  get isCustomizingBar(): boolean { return this.#barEditing; }
+
+  /** Open the live bar editor directly (e.g. from a shortcut or status bar). */
+  openBarCustomizer(): void {
+    if (compactBar()) return;
+    this.#barEditor.open();
+  }
+
+  /** Measure the normal-mode layout of `spec` (including any Option A temporary timeframe) synchronously before committing. */
+  #measureSpecFit(spec: BarSpec): BarFitSnapshot {
+    if (compactBar()) return this.#barFitSnapshot();
+    const prevEditing = this.#barEditing;
+    const prevDraft = this.#barDraft;
+    const prevSpec = this.#barSpec;
+    this.#barEditing = false;
+    this.#barDraft = null;
+    this.#barSpec = spec;
+    this.setCollapsed(false);
+    this.#arrange();
+    const snapshot = this.#barFitSnapshot();
+    this.#barSpec = prevSpec;
+    this.#barDraft = prevDraft;
+    this.#barEditing = prevEditing;
+    this.setCollapsed(prevEditing ? false : this.store.state.barCollapsed);
+    this.#arrange();
+    return snapshot;
+  }
+
+  /** Option A: update only the Time deck's segment in place when a hidden timeframe activates/deactivates (preserves focus & panels). */
+  #syncTempTimeframe(wantTemp: string | null): void {
+    const activeEl = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const timeDeck = this.#barSpec.decks.find(d => d.id === 'time');
+    if (!timeDeck) return;
+    const avail = this.#availableBarIds();
+    const visibleTfs = timeDeck.items.filter(id => id.startsWith('tf-') && avail.has(id));
+    for (const b of this.#tfButtons.values()) b.classList.remove('tf-temp', 'seg-marked', 'seg-row-start', 'seg-top-row');
+    this.#chartType.classList.remove('seg-marked', 'seg-row-start', 'seg-top-row');
+    const tfNodes: HTMLElement[] = [];
+    for (const id of visibleTfs) {
+      const b = this.#tfButtons.get(id.slice(3));
+      if (b) tfNodes.push(b);
+    }
+    this.#tempTfShown = null;
+    if (wantTemp) {
+      const tempBtn = this.#tfButtons.get(wantTemp);
+      if (tempBtn) {
+        tempBtn.classList.add('tf-temp');
+        this.#tempTfShown = wantTemp;
+        tfNodes.push(tempBtn);
+      }
+    }
+    tfNodes.push(this.#chartType);
+    const cols = Math.max(2, Math.min(4, Math.ceil(tfNodes.length / 2)));
+    this.#timeframes.style.setProperty('--tf-cols', String(cols));
+    this.#timeframes.replaceChildren(...tfNodes);
+    markSegGrid(this.#timeframes, cols);
+    this.#fitted = null;
+    this.#fit();
+    if (activeEl && activeEl.isConnected && activeEl !== document.activeElement) activeEl.focus({ preventScroll: true });
+    openedPanel()?.reposition();
+  }
+
+  /** Restore every persistent live control to a clean, non-inert state before rebuilding the bar or phone sheet. */
+  #restoreLiveControls(): void {
+    const allLive: (HTMLElement | null)[] = [
+      this.#coin, this.#market, this.#scope, this.#venuesButton, this.#chartType,
+      this.#source, this.#layer, this.#heat.style, this.#heatSplit,
+      this.#scriptsSplit, this.#positions, this.#notifyBell,
+      this.#plus, this.#guide, this.#author, this.#install.root, this.#shot,
+      ...this.#tfButtons.values(),
+      ...this.#paneButtons.values(),
+      ...(this.#splits ? Object.values(this.#splits) : []),
+      ...(this.#alertSplits ? [this.#alertSplits.highlights, this.#alertSplits.sound, this.#alertSplits.waves] : []),
+    ];
+    for (const node of allLive) if (node) { node.inert = false; node.classList.remove('seg-marked', 'seg-row-start', 'seg-top-row'); }
+    for (const b of this.#tfButtons.values()) b.classList.remove('tf-temp');
+    this.#timeframes.style.removeProperty('--tf-cols');
+    this.#timeframes.replaceChildren(...this.#tfButtons.values(), this.#chartType);
+    this.#toggles.style.removeProperty('--panel-cols');
+    this.#toggles.replaceChildren(...this.#toggleButtons);
+    this.#tempTfShown = null;
+  }
+
+  /** Map any DOM element clicked inside the top bar back to its catalog control id. */
+  #controlIdOfNode(node: Node | null): BarControlId | null {
+    if (!node) return null;
+    const hit = (elNode: HTMLElement | null): boolean => elNode !== null && elNode.contains(node);
+    if (hit(this.#coin) || hit(this.#market)) return 'market-pair';
+    if (hit(this.#scope)) return 'scope';
+    if (hit(this.#venuesButton)) return 'venues';
+    if (hit(this.#chartType)) return 'chart-type';
+    for (const [tf, b] of this.#tfButtons) if (hit(b)) return tfControlId(tf);
+    if (hit(this.#source) || hit(this.#layer) || hit(this.#heat.style) || hit(this.#heatSplit)) return 'heatmap';
+    for (const [key, b] of this.#paneButtons) if (hit(b)) return paneControlId(key);
+    if (this.#splits) {
+      for (const [key, sp] of Object.entries(this.#splits)) if (hit(sp)) return key as BarControlId;
+    }
+    if (hit(this.#scriptsSplit)) return 'scripts';
+    if (hit(this.#positions)) return 'positions';
+    if (this.#alertSplits) {
+      if (hit(this.#alertSplits.highlights)) return 'highlights';
+      if (hit(this.#alertSplits.sound)) return 'sound';
+      if (hit(this.#alertSplits.waves)) return 'waves';
+    }
+    if (hit(this.#notifyBell)) return 'notify';
+    if (hit(this.#plus)) return 'plus';
+    if (hit(this.#guide)) return 'guide';
+    if (hit(this.#author)) return 'author';
+    if (hit(this.#install.root)) return 'install';
+    if (hit(this.#shot)) return 'shot';
+    return null;
+  }
+
+  /** Controls currently available on this page/build (conditional features like liqLevels, positions, plus, install). */
+  #availableBarIds(): Set<BarControlId> {
+    const out = new Set<BarControlId>();
+    const activeSpec = this.#barEditing && this.#barDraft ? this.#barDraft : this.#barSpec;
+    for (const def of BAR_CONTROLS) {
+      if (def.id === 'liqLevels' && !liqLevelsUrl()) continue;
+      if (def.id === 'positions' && !this.#positions) continue;
+      if (def.id === 'plus' && !plusPlaced()) continue;
+      // Hide Install from the UI/catalog when the browser isn't offering it, unless the person explicitly hid it.
+      if (def.id === 'install' && this.#install.root.hidden && !activeSpec.hidden.includes('install')) continue;
+      out.add(def.id);
+    }
+    return out;
+  }
+
+  /** Controls whose underlying feature is currently ON (for Off-the-bar lamps, caution badge, and dwell tracking). */
+  #activeBarIds(): Set<BarControlId> {
+    const s = this.store.state, out = new Set<BarControlId>();
+    for (const [key] of PANE_TOGGLES) {
+      const id = paneControlId(key);
+      if (id && s.show[key]) out.add(id);
+    }
+    if (s.show.footprint) out.add('footprint');
+    if (s.show.bubbles) out.add('trades');
+    if (s.liquidations.on) out.add('liquidations');
+    if (liqLevelsUrl() && s.liqLevels.on) out.add('liqLevels');
+    if (this.#positions && this.#positions.querySelector<HTMLElement>('.led-btn')?.dataset.state === 'on') out.add('positions');
+    if (s.absorption.on) out.add('absorption');
+    if (s.show.traded) out.add('traded');
+    if (s.tpo.on) out.add('tpo');
+    if (s.keyLevels.on) out.add('keyLevels');
+    if (s.vwap.on) out.add('vwap');
+    if (s.show.script) out.add('scripts');
+    if (s.highlight.on) out.add('highlights');
+    if (this.#notify?.settings.on) out.add('notify');
+    if (s.sounds.on) out.add('sound');
+    if (s.material === 'glass') out.add('waves');
+    return out;
+  }
+
+  /** Whether Notify is hidden and currently in its armed/amber caution state (nowhere to send or another tab sends). */
+  #isHiddenNotifyCaution(): boolean {
+    if (!this.#barSpec.hidden.includes('notify')) return false;
+    return this.#notifyBell.dataset.state === 'locked';
+  }
+
+  #barFitSnapshot(): BarFitSnapshot {
+    const fit = this.#fitted;
+    return {
+      rows: fit ? fit.breaks.length + 1 : 1,
+      zoom: fit ? fit.zoom : 1,
+      width: Math.round(this.root.getBoundingClientRect().width),
+      ...(this.#barOverflow ? { overflow: true } : {}),
+    };
+  }
+
+  /** Wrap a live control node inside a focusable edit-mode `.bar-slot` when customizing. */
+  #slotWrap(id: BarControlId, node: HTMLElement): HTMLElement {
+    if (!this.#barEditing) return node;
+    const slot = el('span', { class: 'bar-slot' }, node);
+    slot.dataset.barId = id;
+    if (CONTROL_BY_ID.get(id)?.pinned) slot.dataset.barPinned = '1';
+    return slot;
+  }
+
+  /** Resolve a catalog control id to its live persistent DOM node (or null if unavailable). */
+  #liveNodeFor(id: BarControlId): HTMLElement | null {
+    const sp = this.#splits!, al = this.#alertSplits!;
+    if (id === 'scope') return this.#scope;
+    if (id === 'venues') return this.#venuesButton;
+    if (id === 'chart-type') return this.#chartType;
+    if (id.startsWith('tf-')) return this.#tfButtons.get(id.slice(3)) ?? null;
+    if (id.startsWith('pane-')) return this.#paneButtons.get(id.slice(5) as keyof AppState['show']) ?? null;
+    switch (id) {
+      case 'footprint': return sp.footprint;
+      case 'trades': return sp.trades;
+      case 'liquidations': return sp.liquidations;
+      case 'liqLevels': return liqLevelsUrl() ? sp.liqLevels : null;
+      case 'positions': return this.#positions;
+      case 'absorption': return sp.absorption;
+      case 'traded': return sp.traded;
+      case 'tpo': return sp.tpo;
+      case 'keyLevels': return sp.keyLevels;
+      case 'vwap': return sp.vwap;
+      case 'scripts': return this.#scriptsSplit;
+      case 'highlights': return al.highlights;
+      case 'notify': return this.#notifyBell;
+      case 'sound': return al.sound;
+      case 'waves': return al.waves;
+      case 'plus': return plusPlaced() ? this.#plus : null;
+      case 'guide': return this.#guide;
+      case 'author': return this.#author;
+      case 'install': return this.#install.root.hidden && !this.#barEditing ? null : this.#install.root;
+      case 'shot': return this.#shot;
+      default: return null;
+    }
+  }
+
+  /** Build the cockpit decks from a customized or draft `BarSpec`, honoring one-shape-per-row and Option A hidden active TF. */
+  #buildCustomDecks(spec: BarSpec, inCorner: boolean, unhosted: HTMLElement[]): HTMLElement[] {
+    const avail = this.#availableBarIds();
+    const editing = this.#barEditing;
+    const out: HTMLElement[] = [];
+
+    for (const d of spec.decks) {
+      const visible = d.items.filter(id => avail.has(id));
+      const title = deckTitleOf(d);
+
+      if (d.id === 'market') {
+        const pair = editing
+          ? this.#slotWrap('market-pair', el('span', { class: 'bar-market-pair' }, this.#coin, this.#market))
+          : null;
+        const r1 = pair ? [pair] : [this.#coin, this.#market];
+        const r2 = visible.filter(id => id !== 'market-pair').map(id => {
+          const n = this.#liveNodeFor(id);
+          return n ? this.#slotWrap(id, n) : null;
+        }).filter((x): x is HTMLElement => x !== null);
+        out.push(deck('market', title, r1, r2));
+        continue;
+      }
+
+      if (d.id === 'time') {
+        const tfNodes: HTMLElement[] = [];
+        const visibleTfs = visible.filter(id => id.startsWith('tf-'));
+        for (const id of visibleTfs) {
+          const b = this.#tfButtons.get(id.slice(3));
+          if (b) tfNodes.push(this.#slotWrap(id, b));
+        }
+        // Option A: if the active timeframe is hidden (and not editing), show it temporarily with a dotted outline until switched away.
+        const activeTf = this.store.state.timeframe;
+        const activeTfId = tfControlId(activeTf);
+        if (!editing && activeTfId && spec.hidden.includes(activeTfId)) {
+          const tempBtn = this.#tfButtons.get(activeTf);
+          if (tempBtn) {
+            tempBtn.classList.add('tf-temp');
+            this.#tempTfShown = activeTf;
+            tfNodes.push(tempBtn);
+          }
+        }
+        tfNodes.push(this.#slotWrap('chart-type', this.#chartType));
+        const cols = Math.max(2, Math.min(4, Math.ceil(tfNodes.length / 2)));
+        this.#timeframes.style.setProperty('--tf-cols', String(cols));
+        this.#timeframes.replaceChildren(...tfNodes);
+        markSegGrid(this.#timeframes, cols);
+        out.push(deck('time', title, [this.#timeframes], inCorner ? [] : [this.#recenter]));
+        continue;
+      }
+
+      if (d.id === 'heat') {
+        const heatBody = el('div', { class: 'bar-heat-wrap' },
+          el('div', { class: 'deck-row' }, this.#source, ...(LAYER_CHOICE ? [this.#layer] : []), this.#heat.style),
+          el('div', { class: 'deck-row' }, this.#heatSplit),
+        );
+        if (editing) {
+          const box = deck('heat', title, [this.#slotWrap('heatmap', heatBody)]);
+          box.classList.add('deck-heat-edit');
+          out.push(box);
+        } else {
+          out.push(deck('heat', title, [this.#source, ...(LAYER_CHOICE ? [this.#layer] : []), this.#heat.style], [this.#heatSplit]));
+        }
+        continue;
+      }
+
+      if (d.id === 'tools') {
+        // Keep a persistent Install slot whenever the saved spec keeps 'install' in tools (so a late beforeinstallprompt reveals it
+        // in place), and never treat an explicitly hidden 'install' as stock tools (so beforeinstallprompt cannot resurrect it).
+        const toolsIds = d.items.filter(id => id === 'install' ? true : avail.has(id));
+        const defaultTools = defaultBarSpec().decks.find(x => x.id === 'tools')!.items.filter(id => id === 'install' ? true : avail.has(id));
+        const exactDefaultTools = !editing && !d.title && toolsIds.length === defaultTools.length && toolsIds.every((id, i) => id === defaultTools[i]);
+        let toolsDeck: HTMLElement;
+        if (exactDefaultTools) {
+          toolsDeck = !plusPlaced()
+            ? deck('tools', 'RTB FLOW', [this.#guide, this.#author], [this.#install.root, this.#shot, ...unhosted])
+            : deck('tools', 'RTB FLOW', [this.#plus, this.#guide], [this.#author, this.#install.root, this.#shot, ...unhosted]);
+          toolsDeck.classList.toggle('deck-tools-plus', plusPlaced());
+        } else {
+          const renderedIds = editing ? toolsIds.filter(id => id !== 'install' || !this.#install.root.hidden) : toolsIds;
+          const rows = planDeckRows('tools', renderedIds).map(r => r.items.map(id => {
+            if (id === 'install') return editing ? this.#slotWrap('install', this.#install.root) : this.#install.root;
+            const n = this.#liveNodeFor(id);
+            return n ? this.#slotWrap(id, n) : null;
+          }).filter((x): x is HTMLElement => x !== null)).filter(r => r.length > 0);
+          if (unhosted.length) {
+            if (rows.length >= 2) rows[1]!.push(...unhosted);
+            else rows.push(unhosted);
+          }
+          if (!rows.length && editing) {
+            rows.push([el('span', { class: 'bar-ed-empty-slot', textContent: t('Drop buttons here') })]);
+          }
+          toolsDeck = deck('tools', title, ...rows);
+          toolsDeck.classList.add('deck-tools-custom');
+        }
+        toolsDeck.append(this.#collapse);
+        out.push(toolsDeck);
+        continue;
+      }
+
+      // Panels, Chart, Alerts, and Custom decks (`custom-1`, `custom-2`).
+      if (!visible.length && !editing) continue;
+      const plans = planDeckRows(d.id, visible);
+      const isMixed = plans.length > 1 && plans.some(p => p.kind === 'seg') && plans.some(p => p.kind === 'items');
+      const rows: HTMLElement[][] = [];
+
+      for (const plan of plans) {
+        if (plan.kind === 'seg') {
+          const btns = plan.items.map(id => {
+            const n = this.#liveNodeFor(id);
+            return n ? this.#slotWrap(id, n) : null;
+          }).filter((x): x is HTMLElement => x !== null);
+          if (!btns.length) continue;
+          const seg = d.id === 'panels' && !isMixed ? this.#toggles : el('div', { class: 'seg toggles' });
+          const cols = isMixed ? btns.length : Math.max(1, Math.min(6, Math.ceil(btns.length / 2)));
+          seg.style.setProperty('--panel-cols', String(cols));
+          seg.replaceChildren(...btns);
+          markSegGrid(seg, cols);
+          rows.push([seg]);
+        } else {
+          const nodes = plan.items.map(id => {
+            const n = this.#liveNodeFor(id);
+            return n ? this.#slotWrap(id, n) : null;
+          }).filter((x): x is HTMLElement => x !== null);
+          if (d.id === 'chart' && !inCorner && plan === plans[plans.length - 1]) nodes.push(this.#range);
+          if (nodes.length) rows.push(nodes);
+        }
+      }
+
+      if (!rows.length && editing) {
+        rows.push([el('span', { class: 'bar-ed-empty-slot', textContent: t('Drop buttons here') })]);
+      }
+
+      const box = deck(d.id, title, ...rows);
+      if (isCustomDeckId(d.id)) box.classList.add('deck-custom');
+      if (isMixed) box.classList.add('deck-mixed');
+      out.push(box);
+    }
+
+    return out;
+  }
+
+  /** Sync the status bar's `Off bar` badge and quiet suggestion dot (writes DOM only on change). */
+  #syncBarStatus(): void {
+    if (compactBar()) {
+      this.#barButton.hidden = true;
+      this.#offBarButton.hidden = true;
+      return;
+    }
+    const avail = this.#availableBarIds();
+    const active = this.#activeBarIds();
+    const hiddenAvail = this.#barSpec.hidden.filter(id => avail.has(id));
+    const activeHiddenCount = hiddenAvail.filter(id => active.has(id)).length;
+    const notifyCaution = this.#isHiddenNotifyCaution();
+    const suggestions = computeBarSuggestions(this.#barUsage.data, this.#barSpec, avail, active);
+    const hasSuggest = suggestions.length > 0;
+    const showBadge = activeHiddenCount > 0 || notifyCaution;
+    const sig = `${hiddenAvail.join(',')}|${[...active].sort().join(',')}|${notifyCaution ? 1 : 0}|${hasSuggest ? 1 : 0}`;
+    if (sig === this.#barStatusSig) return;
+    this.#barStatusSig = sig;
+
+    this.#barButton.toggleAttribute('data-suggest', hasSuggest);
+    setTip(this.#barButton, hasSuggest
+      ? t('Customize the top bar. The dot: there are local usage suggestions to review.')
+      : t('Customize the top bar: reorder decks, hide unused buttons, create custom decks, or let an AI suggest a layout.'));
+
+    this.#offBarButton.hidden = !showBadge;
+    if (showBadge) {
+      const count = Math.max(activeHiddenCount, notifyCaution ? 1 : 0);
+      this.#offBarButton.textContent = t('Off bar: {n}', { n: count });
+      this.#offBarButton.dataset.state = notifyCaution ? 'caution' : 'on';
+      setTip(this.#offBarButton, notifyCaution
+        ? t('Notify is hidden off the bar and needs attention. Click to inspect active controls off the bar.')
+        : tn(count, '{n} active feature is hidden off the bar. Click to switch it, open its settings, or put it back.', '{n} active features are hidden off the bar. Click to switch them, open settings, or put them back.'));
+    } else {
+      delete this.#offBarButton.dataset.state;
+    }
+
+    if (this.#offBarPanel && openedPanel() === this.#offBarPanel) {
+      this.#renderOffBarPanel();
+    }
+    if (this.#barEditing) this.#barEditor.refresh();
+  }
+
+  #openOffBar(): void {
+    const anchor = this.#offBarButton.hidden ? this.#barButton : this.#offBarButton;
+    const build = (tools: HTMLElement, body: HTMLElement): void => this.#fillOffBar(tools, body);
+    this.#offBarPanel = togglePanel(anchor, {
+      title: t('Controls off the bar'), width: 340, align: 'right',
+      onClose: () => { this.#offBarPanel = null; },
+    }, build);
+  }
+
+  #renderOffBarPanel(): void {
+    this.#offBarPanel?.render((tools, body) => this.#fillOffBar(tools, body));
+  }
+
+  #fillOffBar(tools: HTMLElement, body: HTMLElement): void {
+    buildOffBarPanel(tools, body, {
+      spec: this.#barSpec,
+      availableIds: this.#availableBarIds(),
+      activeIds: this.#activeBarIds(),
+      notifyCaution: this.#isHiddenNotifyCaution(),
+      onToggle: id => { this.#toggleControlById(id, true); this.#syncBarStatus(); this.#renderOffBarPanel(); },
+      onOpenSettings: (id, anchor) => { this.#openControlSettingsById(id, anchor, true); },
+      onShowOnBar: id => {
+        const latest = loadBarSpec();
+        const next = showControl(latest, id);
+        if (this.#measureSpecFit(next).overflow) {
+          this.#offBarPanel?.close();
+          const diff = diffBarSpecs(latest, next, this.#activeBarIds());
+          this.#barEditor.open({ spec: next, diff, stale: false, warnings: [], ignoredCount: 0, source: 'paste' });
+          return;
+        }
+        this.#barSpec = saveBarSpec(next);
+        this.#arrange();
+        this.#renderOffBarPanel();
+      },
+      onCustomize: () => { this.#offBarPanel?.close(); this.#barEditor.open(); },
+    });
+  }
+
+  /** Toggle a feature by catalog id (used from the Off-the-bar panel and editor). */
+  #toggleControlById(id: BarControlId, fromHidden = false): void {
+    this.#barUsage.noteUse(id, fromHidden);
+    if (id.startsWith('pane-')) {
+      const key = id.slice(5) as keyof AppState['show'];
+      this.store.set(showPatch(this.store.state, key));
+      return;
+    }
+    switch (id) {
+      case 'footprint': case 'trades': case 'liquidations': case 'liqLevels':
+      case 'absorption': case 'traded': case 'tpo': case 'keyLevels': case 'vwap': case 'highlights':
+        this.store.set(togglePatch(this.store.state, id));
+        return;
+      case 'scripts':
+        this.store.set({ show: { ...this.store.state.show, script: !this.store.state.show.script } });
+        return;
+      case 'positions':
+        this.#positions?.querySelector<HTMLButtonElement>('.led-btn')?.click();
+        return;
+      case 'sound':
+        this.toggleSounds();
+        return;
+      case 'waves':
+        this.toggleWaves();
+        return;
+    }
+  }
+
+  /** Open a control's settings panel by catalog id using its own stable button identity (`ui.ts` handles visible placement when detached). */
+  #openControlSettingsById(id: BarControlId, _anchor?: HTMLElement, fromHidden = false): void {
+    this.#barUsage.noteUse(id, fromHidden);
+    switch (id) {
+      case 'venues': if (this.#venuesButton) this.#openVenueMenu(this.#venuesButton, this.#venueList); return;
+      case 'heatmap': this.#heatKey.click(); return;
+      case 'scripts': this.onOpenScripts(this.#scriptsKey); return;
+      case 'positions': this.#positions?.querySelector<HTMLButtonElement>('.split-cfg')?.click(); return;
+      case 'notify': this.#openNotify(this.#notifyBell); return;
+      case 'highlights': this.#alertKeys.highlights.click(); return;
+      case 'sound': this.#alertKeys.sound.click(); return;
+      case 'waves': this.#alertKeys.waves.click(); return;
+      case 'footprint': case 'trades': case 'liquidations': case 'liqLevels':
+      case 'absorption': case 'traded': case 'tpo': case 'keyLevels': case 'vwap':
+        this.#settingsKeys[id].click();
+        return;
+    }
+  }
+
+  /** Adapter for WebMCP browser agent tools (`src/app/agent/register.ts` & `tools.ts`). */
+  barAgentApi(): {
+    spec(): BarSpec;
+    availableIds(): ReadonlySet<BarControlId>;
+    activeIds(): ReadonlySet<BarControlId>;
+    fit(): BarFitSnapshot;
+    usageIfAllowed(): { activeDays: number; items: readonly { id: BarControlId; daysUsed: number; dwellMin: number; hiddenOpens: number; alwaysKeep?: boolean }[] } | null;
+    propose(raw: unknown):
+      | { status: 'shown'; fit: BarFitSnapshot; diff: BarDiffSummary; stale: boolean; warnings: readonly string[] }
+      | { status: 'busy' }
+      | { status: 'invalid'; reason: string };
+  } {
+    return {
+      spec: () => this.#barSpec,
+      availableIds: () => this.#availableBarIds(),
+      activeIds: () => this.#activeBarIds(),
+      fit: () => this.#barFitSnapshot(),
+      usageIfAllowed: () => this.#shareUsageWithAgent ? usageSummaryForAi(this.#barUsage.data, this.#availableBarIds()) : null,
+      propose: raw => {
+        if (compactBar()) return { status: 'invalid', reason: 'compact-bar' };
+        // Refuse busy/modal states before doing any validation work.
+        if (this.#barEditing || document.querySelector('dialog[open]') !== null) return { status: 'busy' };
+        const latest = loadBarSpec();
+        this.#barSpec = latest;
+        const parsed = parseProposedBarSpec(raw, latest);
+        if (!parsed.ok) return { status: 'invalid', reason: parsed.reason };
+        const diff = diffBarSpecs(latest, parsed.spec, this.#activeBarIds());
+        const opened = this.#barEditor.open({ spec: parsed.spec, diff, stale: parsed.stale, warnings: parsed.warnings, ignoredCount: parsed.ignoredCount, source: 'agent' });
+        if (opened === 'busy') return { status: 'busy' };
+        return { status: 'shown', fit: this.#barFitSnapshot(), diff, stale: parsed.stale, warnings: parsed.warnings };
+      },
+    };
   }
 }

@@ -1,17 +1,18 @@
 import { t } from '../i18n.ts';
 import type { ScriptRecord } from './records.ts';
-import { CVD_ID, CVD_SOURCE, HEATMAP_ID, HEATMAP_SOURCE, STARTER_ID, SWING_ID, SWING_SOURCE, VWAP_SOURCE } from './starter.ts';
+import { CVD_ID, CVD_SOURCE, HEATMAP_ID, HEATMAP_SOURCE, LIQ_PROFILE_ID, LIQ_PROFILE_SOURCE, STARTER_ID, SWING_ID, SWING_SOURCE, VWAP_SOURCE } from './starter.ts';
 
 /** Each example's key, the same in every language: the starters' ids, and the start of the id of a script added from an example (about.ts). */
-export type ExampleKey = typeof STARTER_ID | typeof HEATMAP_ID | typeof CVD_ID | typeof SWING_ID | 'recent-moves' | 'depth-bands' | 'bar-patterns' | 'buyer-and-seller-vwaps' | 'liquidations' | 'volume-anomalies' | 'cumulative-delta' | 'delta-histogram' | 'buy-share';
+export type ExampleKey = typeof STARTER_ID | typeof HEATMAP_ID | typeof CVD_ID | typeof SWING_ID | typeof LIQ_PROFILE_ID | 'recent-moves' | 'depth-bands' | 'bar-patterns' | 'buyer-and-seller-vwaps' | 'liquidations' | 'volume-anomalies' | 'cumulative-delta' | 'delta-histogram' | 'buy-share';
 
-/** Scripts to start from, written for this page: the four a page starts with first, then the others. */
+/** Scripts to start from, written for this page: the five a page starts with first, then the others. */
 export function examples(): { key: ExampleKey; name: string; source: string; place?: ScriptRecord['place'] }[] {
   return [
     { key: STARTER_ID, name: t('VWAP with bands'), source: VWAP_SOURCE, place: 'map' },
     { key: HEATMAP_ID, name: t('Stochastic heat map'), source: HEATMAP_SOURCE },
     { key: CVD_ID, name: t('Spot and perpetual CVD'), source: CVD_SOURCE },
     { key: SWING_ID, name: t('Strong and weak highs and lows'), source: SWING_SOURCE, place: 'map' },
+    { key: LIQ_PROFILE_ID, name: t('Liquidation profile'), source: LIQ_PROFILE_SOURCE, place: 'map' },
     // A table alone: what the last hour, four hours, day and week did, in figures that stay on the chart.
     { key: 'recent-moves', name: t('Recent moves'), place: 'map', source: `// Recent moves: a table of how far the price went over the last hour, four hours, day and week, and of Binance's delta, what
 // was bought there at market less what was sold, over the same time. The newest candle writes the table; table.place("top right") would start it in another corner.

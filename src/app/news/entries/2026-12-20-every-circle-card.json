@@ -1,0 +1,20 @@
+{
+ "id": "2026-12-20-every-circle-card",
+ "date": "2026-12-20",
+ "kind": "better",
+ "plus": true,
+ "text": {
+  "en": "Every live position circle now opens its trader's card, also positions held only minutes between our checks. The card starts with the position you clicked, read from the trades. Circles from before today still open only where a check saw them.",
+  "de": "Jeder Live-Positionskreis öffnet jetzt die Karte seines Traders, auch bei Positionen, die nur Minuten zwischen unseren Prüfungen gehalten wurden. Die Karte beginnt mit der angeklickten Position, aus den Trades gelesen. Ältere Kreise öffnen nur, wo eine Prüfung sie sah.",
+  "es": "Cada círculo de posición en vivo abre ahora la tarjeta de su trader, también posiciones mantenidas solo minutos entre nuestras comprobaciones. La tarjeta empieza con la posición que pulsaste, leída de las operaciones. Los círculos anteriores solo abren donde una comprobación los vio.",
+  "fr": "Chaque cercle de position en direct ouvre désormais la fiche de son trader, même pour les positions tenues quelques minutes entre nos vérifications. La fiche commence par la position cliquée, lue dans les transactions. Les cercles plus anciens n'ouvrent que là où une vérification les a vus.",
+  "it": "Ogni cerchio di posizione dal vivo apre ora la scheda del suo trader, anche per posizioni tenute pochi minuti tra i nostri controlli. La scheda inizia con la posizione cliccata, letta dagli scambi. I cerchi precedenti si aprono solo dove un controllo li ha visti.",
+  "ja": "ライブのポジション円はすべてトレーダーカードを開くようになり、チェックの合間に数分だけ保有されたポジションも対象です。カードはクリックしたポジションから始まり、約定から読み取られます。今日より前の円は、チェックで確認されたものだけが開きます。",
+  "ko": "이제 모든 실시간 포지션 원이 트레이더 카드를 엽니다. 점검 사이에 몇 분만 보유된 포지션도 마찬가지입니다. 카드는 클릭한 포지션부터 보여 주며 체결에서 읽습니다. 오늘 이전의 원은 점검에서 확인된 것만 열립니다.",
+  "pt": "Cada círculo de posição ao vivo agora abre o cartão do seu trader, inclusive posições mantidas só minutos entre nossas verificações. O cartão começa pela posição clicada, lida das negociações. Círculos anteriores só abrem onde uma verificação os viu.",
+  "ru": "Каждый круг живой позиции теперь открывает карточку своего трейдера, даже если позицию держали лишь минуты между нашими проверками. Карточка начинается с выбранной позиции, прочитанной по сделкам. Более старые круги открываются, только если их видела проверка.",
+  "tr": "Her canlı pozisyon dairesi artık trader kartını açıyor; kontrollerimiz arasında yalnızca dakikalarca tutulan pozisyonlar da dahil. Kart, tıkladığınız ve işlemlerden okunan pozisyonla başlar. Bugünden önceki daireler yalnızca bir kontrolün gördüğü yerde açılır.",
+  "uk": "Кожне коло живої позиції тепер відкриває картку свого трейдера, навіть якщо позицію тримали лише хвилини між нашими перевірками. Картка починається з вибраної позиції, прочитаної з угод. Старіші кола відкриваються, лише якщо їх бачила перевірка.",
+  "zh": "现在每个实时仓位圆圈都会打开其交易者卡片，包括在两次检查之间只持有几分钟的仓位。卡片从你点击的仓位开始，数据来自成交。今天之前的圆圈仍只在检查见过时才能打开。"
+ }
+}

@@ -114,7 +114,11 @@ export function installTips(doc: Document = document, keyCaps: (shortcut: string
     watcher = new MutationObserver(() => { if (current !== node) return; const next = node.dataset.tip; if (next) { write(node, next); place(); } else hide(); });
     watcher.observe(node, { attributes: true, attributeFilter: ['data-tip'] });
   };
-  const target = (event: Event): HTMLElement | null => (event.target instanceof Element ? event.target.closest<HTMLElement>('[data-tip]') : null);
+  const target = (event: Event): HTMLElement | null => {
+    const node = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-tip]') : null;
+    // Suppress tooltips on live controls inside the top bar while dragging in customize mode.
+    return node?.closest('.toolbar.bar-editing') ? null : node;
+  };
 
   const cancelPress = (): void => { if (press) { window.clearTimeout(press.id); press = null; } };
   const pressDown = (event: PointerEvent): void => {

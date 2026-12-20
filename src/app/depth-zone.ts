@@ -9,12 +9,10 @@
  * - the liquidation levels: their history is not on the map, whose stripe right of the live edge draws the live levels (read every 5 minutes
  *   since 2026-11-24, a newer snapshot than the history's newest), so the ring is shaded across the stripe from the mark of the snapshot it
  *   draws (`stripeRing`: until 2026-12-03 the history's newest, up to 2 % away in a fast hour), its edges dashed unless the table reads that
- *   very snapshot. The moment read is a slab at the time its positions describe (`asOf`), on its mark: the pane draws a snapshot from when it
- *   was fetched, 45 to 105 minutes after that, by when the price may have moved several percent (Karl, 2026-12-03: "there is a big gap between
- *   the chart and the 1% range values from the depth chart, they are not centered"; at 10:05 that day the slab stood 4 % above the candle),
- *   while at `asOf` the mark is the chart's price (that day's 49 snapshots: median 0.08 %, at most 0.7 % apart). The ring's edges run on from
- *   it, dashed, to the column read (`momentPlace`), so the gap there says how far the price has gone since. The band is named, and its edge's
- *   price given on the axis, on the stripe's zone. Their edges are the history's bucket edges the figure was read from, not the bands asked.
+ *   very snapshot. The moment read is a slab aligned on the x-axis with the hovered column / crosshair (`momentPlace`), centred on the
+ *   snapshot's mark (the price its buckets were measured from), with a "positions as of <time>" plate placed clear of the toolbar, legend and
+ *   note (`asOfLabelY`). The band is named, and its edge's price given on the axis, on the stripe's zone. Their edges are the history's bucket
+ *   edges the figure was read from, not the bands asked.
  *
  * `?depthZone=off` draws none, for comparing.
  */
@@ -33,8 +31,8 @@ export interface DepthZone {
   /** The ring's ink (the palette's bid or ask colour, as the pane draws that side) and the side across the price's. */
   ink: 'bid' | 'ask'; across: 'bid' | 'ask';
   /**
-   * The moment read: its pixel column's start and end, the price its bands were measured from, and when that was the price: the levels' snapshot
-   * time (their positions as of it, often well before the column, where the slab is drawn: `momentPlace`), null for the order book (the column).
+   * The moment read: its x-axis time span (aligned with the hovered column / crosshair), the price its bands were measured from, and when
+   * those positions stood (the levels' snapshot `asOf`, shown in the "positions as of …" plate; null for the order book).
    */
   moment: { t0: number; t1: number; centre: number; asOf: number | null };
   /** The order book: each pixel column's centre over [t0, t1] (0 or NaN: none), the first `cut` columns only (a replay's moment). */
@@ -57,16 +55,40 @@ export function stripeRing(live: LevelsSnapshot | null, newest: LevelsSnapshot |
 
 /**
  * Where the moment read is drawn on the map (`xOf` maps a time to x; the plot spans `xMin`..`xMax`): the slab of its column, at least `minW`
- * wide (`momentSlab`), for the order book and for levels read at or after the column's start. Levels older than the column that draws them
- * (`asOf` before `t0`) have the slab, as wide, centred on `asOf`, where their mark was the chart's price, and the ring's edges carried from it
- * (from the plot's left edge where `asOf` is left of it) to the column's end. Either is null where none of it is in view.
+ * wide (`momentSlab`), always aligned on the x-axis with the hovered column / crosshair (both for the order book and for liquidation levels).
+ * `carry` is always null; `slab` is null where none of the column is in view.
  */
-export function momentPlace(m: DepthZone['moment'], xOf: (t: number) => number, minW: number, xMin: number, xMax: number): { slab: { x0: number; x1: number } | null; carry: { x0: number; x1: number } | null } {
-  const c0 = xOf(m.t0), c1 = xOf(m.t1);
-  if (m.asOf === null || !(m.asOf < m.t0)) return { slab: momentSlab(c0, c1, minW, xMin, xMax), carry: null };
-  const at = xOf(m.asOf), half = (c1 - c0) / 2, slab = momentSlab(at - half, at + half, minW, xMin, xMax);
-  const x0 = Math.max(xMin, slab ? slab.x1 : at), x1 = Math.min(xMax, c1);
-  return { slab, carry: x1 > x0 ? { x0, x1 } : null };
+export function momentPlace(m: DepthZone['moment'], xOf: (t: number) => number, minW: number, xMin: number, xMax: number): { slab: { x0: number; x1: number } | null; carry: null } {
+  return { slab: momentSlab(xOf(m.t0), xOf(m.t1), minW, xMin, xMax), carry: null };
+}
+
+/** A keep-out rectangle on the main chart plot (corner tools, legend, note). */
+export interface LabelKeepOut { x0: number; y0: number; x1: number; y1: number }
+
+/**
+ * Vertical placement (`y` top) for the "positions as of …" plate (`tx..tx + w`, height `h`) on a plot `ph` px tall, keeping clear of `keep`
+ * and inside `[0, ph - h]`. Tries each preferred spot in `spots` first (outside the ring's outer edges), then walks down from the top margin
+ * past any overlapping keep-out box (so the plate is never clipped behind corner tools or the legend when the ring's outer edges are off-plot),
+ * then tries the bottom margin, falling back to an on-plot spot or clamped inside the plot.
+ */
+export function asOfLabelY(spots: readonly number[], tx: number, w: number, h: number, ph: number, keep: readonly LabelKeepOut[], margin = 4): number {
+  const hi = Math.max(0, ph - h), minY = Math.min(margin, hi), maxY = Math.max(0, ph - h - margin);
+  const inBounds = (y: number): boolean => y >= 0 && y + h <= ph;
+  const hits = (y: number): LabelKeepOut | undefined => keep.find(k => tx < k.x1 && tx + w > k.x0 && y < k.y1 && y + h > k.y0);
+  const clear = (y: number): boolean => inBounds(y) && !hits(y);
+  const preferred = spots.find(clear);
+  if (preferred !== undefined) return preferred;
+  let topY = minY;
+  for (let i = 0; i <= keep.length; i++) {
+    const hit = hits(topY);
+    if (!hit) break;
+    topY = Math.ceil(hit.y1);
+  }
+  if (clear(topY)) return topY;
+  if (clear(maxY)) return maxY;
+  const anyOnPlot = spots.find(inBounds);
+  if (anyOnPlot !== undefined) return anyOnPlot;
+  return Math.max(0, Math.min(hi, topY));
 }
 
 /**

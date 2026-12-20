@@ -12,9 +12,9 @@
 import { el } from '../dom.ts';
 import { t, tn } from '../i18n.ts';
 import { PLUS_NAME } from '../plus/name.ts';
-import { price as priceText, timeZone } from '../format.ts';
+import { clock, price as priceText, timeZone } from '../format.ts';
 import { inCoins } from '../units.ts';
-import { replaying } from '../replay/clock.ts';
+import { pageNow, replaying } from '../replay/clock.ts';
 import { FLOW_MAX_DAYS, WHO_CLOSED_MOVE, whoClosed, type GroupFlows } from '../group-flows.ts';
 import type { RangeLine } from '../range/stats.ts';
 import type { RangeLead } from '../range/tool.ts';
@@ -27,6 +27,7 @@ import { sizeText } from '../sizes.ts';
 import { onlyWords } from './legend.ts';
 import { GroupPick } from './group-pick.ts';
 import { unreadWords } from './group-words.ts';
+import { isStale } from './life-words.ts';
 import { bandOf, dotRadius, dotShown, halfOf, splitOf } from './model.ts';
 import { howWords, type HowWords } from './traces-words.ts';
 import { countOf, entryWords, groupWords, heldWords, inSpan, largestWords, leans, pickedWords, positionsSum, railBeats, railOf, sidesWords, spanWords, touches, valueOf, verdict, whoClosedWords, type HeldSum, type Picked, type PositionsSum } from './range.ts';
@@ -116,7 +117,7 @@ export class PositionsRange implements RangeLead {
     this.#due = 0; this.#rest(); this.positions.setAverages(null); this.positions.setTraces(null);
     this.#pressed = -Infinity; this.root.style.minHeight = '';
     if (!away) return;
-    this.#sum = null; this.#sumKey = this.#drawn = this.#wcDrawn = this.#wcSelKey = this.#howSaid = this.#howShape = ''; this.#howBox.textContent = ''; this.#wcHadResult = false; this.#pieces = []; this.#railOf = []; this.#more = null;
+    this.#sum = null; this.#live = null; this.#sumKey = this.#drawn = this.#wcDrawn = this.#wcSelKey = this.#howSaid = this.#howShape = ''; this.#howBox.textContent = ''; this.#wcHadResult = false; this.#pieces = []; this.#railOf = []; this.#more = null; this.#circles = 0; this.#circlesCounted = 0; this.#staleAsOf = null;
     this.#body.replaceChildren();
     this.#whoClosed.replaceChildren();
   }
@@ -129,23 +130,43 @@ export class PositionsRange implements RangeLead {
     const pane = sel.pane === 'positions', days = pane ? p.days().filter(d => d.dayStart < sel.t1 && d.dayStart + 86_400_000 > sel.t0) : [];
     const key = `${touched.map(d => `${d.dayStart}:${d.n}:${d.anchor.asOf}:${d.anchor.createdAt}:${d.anchor.fetchedAt}`).join()}|${days.map(d => `${d.dayStart}:${d.provisional ? `${d.bars[0]?.anchor.asOf}:${d.bars[0]?.anchor.createdAt}` : ''}`).join()}|${group}|${p.prefs.value.minUsd}|${coins}|${sel.t0}|${sel.t1}|${sel.p0}|${sel.p1}|${closes.every(c => c !== null) ? closes.join() : ''}`;
     // A box counts the circles by where they stand, and the largest are lit there: a day's lives move them, and its counted dots are made again when they change (lives.ts).
-    const sumKey = `${key}|${touched.map(d => this.#idOf(d)).join()}`;
+    // Today's: those read from the trades since its count are counted too, so the trades' files change the figures (Karl, 2026-12-20).
+    const todayDay = p.days().find(d => d.provisional && d.dayStart < sel.t1 && d.dayStart + 86_400_000 > sel.t0) ?? null;
+    const todayPrice = todayDay?.bars[0] ? this.prices.at(todayDay.bars[0].anchor.asOf) : null;
+    const live = todayDay && p.live ? p.drawnSets().find(d => d.live) ?? null : null;
+    const sumKey = `${key}|${todayPrice ?? ''}|${touched.map(d => this.#idOf(d)).join()}|${live ? `${p.circlesKey}|${p.live!.floor}` : ''}`;
     if (sumKey !== this.#sumKey) {
-      this.#sumKey = sumKey;
-      this.#sum = positionsSum({ sets, bars: p.days().flatMap(d => d.bars), group, coins, minUsd: p.prefs.value.minUsd, closeOf: at => this.prices.at(at) }, { t0: sel.t0, t1: sel.t1, p0: sel.p0, p1: sel.p1 });
+      this.#sumKey = sumKey; this.#live = live;
+      const floor = Math.max(p.live?.floor ?? 0, p.prefs.value.minUsd);
+      this.#sum = positionsSum({ sets, bars: p.days().flatMap(d => d.bars), group, coins, minUsd: p.prefs.value.minUsd, closeOf: at => this.prices.at(at), newer: live ? { dots: live, floor, minCurrent: floor } : null }, { t0: sel.t0, t1: sel.t1, p0: sel.p0, p1: sel.p1 });
     }
     // A box on the map: its circles draw their lines (traces.ts), and the panel says how they went.
-    p.setTraces(!pane && !sel.draft && sel.p0 !== null && sel.p1 !== null ? { t0: sel.t0, t1: sel.t1, p0: sel.p0, p1: sel.p1 } : null);
+    const box = !pane && !sel.draft && sel.p0 !== null && sel.p1 !== null ? { t0: sel.t0, t1: sel.t1, p0: sel.p0, p1: sel.p1 } : null;
+    p.setTraces(box);
     const area = p.traces(), how = area ? howWords(area.sum) : null;
     // Lines that came in while it played (their files after the days'): nothing moves over them.
     if (this.#playing && area?.traces.length) this.#rest();
     const s = this.#sum!, missing = this.#missing(s), said = this.#empty(s, missing, (area?.members ?? 0) > 0);
-    // The averages across the selection, a box on the map or a stretch of the pane, with the figures that say them.
-    this.positions.setAverages(s.entries && !said ? { t0: sel.t0, t1: sel.t1, long: s.entries.long?.average ?? null, short: s.entries.short?.average ?? null } : null);
+    const counts = box ? p.boxCounted(box, group, s.liveIn) : { drawn: 0, counted: 0 };
+    this.#circles = counts.drawn; this.#circlesCounted = counts.counted;
+    let staleAsOf: number | null = null;
+    if (live && s.liveIn?.size) {
+      const now = pageNow();
+      for (const i of s.liveIn) {
+        const life = live.life?.(i);
+        if (life && isStale(life, now)) staleAsOf = staleAsOf === null ? life.asOf : Math.min(staleAsOf, life.asOf);
+      }
+    }
+    this.#staleAsOf = staleAsOf;
+    // The averages across the selection, a box on the map or a stretch of the pane, with the figures that say them: no further than what they count, today's count where
+    // nothing since it is (a line through a breakout the figures do not have read as its entries, Neon 2026-12-20).
+    const counted = s.today !== null && !s.newer?.n ? Math.min(sel.t1, Math.max(sel.t0, s.today)) : sel.t1;
+    this.positions.setAverages(s.entries && !said ? { t0: sel.t0, t1: counted, long: s.entries.long?.average ?? null, short: s.entries.short?.average ?? null } : null);
     // Written again only when it says something else (the figures as drawn, not the moment they were read).
     this.#updateWhoClosed(sel);
-    const drawn = JSON.stringify([key, pane, said, missing, this.#unread(s), spanWords(s), s.group, s.unit, s.span, s.n, s.long, s.short, s.profitable, s.losing, s.today, s.days, s.held, s.entries, s.largest && [s.largest.share, s.largest.positions.map(x => [x.dots.dayStart, x.i, x.side, x.value, x.price, momentOf(x.dots, x.i), placeOf(x.dots, x.i)])]]);
-    this.#how(how, !said);
+    const drawn = JSON.stringify([key, pane, said, missing, this.#unread(s), spanWords(s), s.group, s.unit, s.span, s.n, s.long, s.short, s.profitable, s.losing, s.today, s.days, s.newer, this.#circles, this.#circlesCounted, this.#staleAsOf, s.held, s.entries, s.largest && [s.largest.share, s.largest.positions.map(x => [x.dots.dayStart, x.i, x.side, x.value, x.price, momentOf(x.dots, x.i), placeOf(x.dots, x.i)])]]);
+    // With those read from the trades since today's count among the figures, the note that they count only what a count saw would be wrong.
+    this.#how(how, !said && !s.newer?.n);
     if (drawn === this.#drawn) { this.#begin(); return; }
     this.#drawn = drawn;
     // Figures that change as it plays end it: it never plays twice.
@@ -245,7 +266,12 @@ export class PositionsRange implements RangeLead {
     // Days whose files do not tell the group chosen apart say nothing of it: never that none was open in them.
     const minUsd = this.positions.prefs.value.minUsd, unread = this.#unread(s);
     if (unread.length >= s.days) return unreadWords(unread, splitOf(s.group));
-    return minUsd > 0 ? lined ? t('No position of {size} or larger from here was still open at the day\'s end.', { size: `$${sizeText(minUsd)}` }) : t('No position of {size} or larger here.', { size: `$${sizeText(minUsd)}` }) : t('No position from here was still open at the day\'s end.');
+    if (minUsd > 0) return lined
+      ? s.today !== null && s.days === 1
+        ? t('No position of {size} or larger from here was still open at {time}.', { size: `$${sizeText(minUsd)}`, time: clock(s.today) })
+        : t('No position of {size} or larger from here was still open at the day\'s end.', { size: `$${sizeText(minUsd)}` })
+      : t('No position of {size} or larger here.', { size: `$${sizeText(minUsd)}` });
+    return s.today !== null && s.days === 1 ? t('No position from here was still open at {time}.', { time: clock(s.today) }) : t('No position from here was still open at the day\'s end.');
   }
 
   /** The days of the selection whose files do not tell the group chosen, one of the eight, apart. */
@@ -253,10 +279,14 @@ export class PositionsRange implements RangeLead {
 
   #build(s: PositionsSum, pane: boolean, empty: string | null, missing: number): void {
     this.#pieces = []; this.#railOf = []; this.#more = null;
-    const unread = unreadWords(this.#unread(s), splitOf(s.group)), untold = unread && unread !== empty ? [el('p', { class: 'pr-when', textContent: unread })] : [];
-    if (empty) { this.#body.replaceChildren(el('p', { class: 'pr-when', textContent: empty }), ...untold, ...(pane && s.held ? this.#held(s.held, s) : []), this.#howBox); return; }
+    const unreadDays = this.#unread(s), unread = unreadWords(unreadDays, splitOf(s.group)), untold = unread && unread !== empty ? [el('p', { class: 'pr-when', textContent: unread })] : [];
+    if (empty) {
+      const drawn = s.days > 0 && !missing && unreadDays.length < s.days ? this.#drawnNote() : [];
+      this.#body.replaceChildren(el('p', { class: 'pr-when', textContent: empty }), ...drawn, ...untold, ...(pane && s.held ? this.#held(s.held, s) : []), this.#howBox);
+      return;
+    }
     const v = verdict(s), held = pane && s.held ? this.#held(s.held, s) : [];
-    this.#body.replaceChildren(el('p', { class: 'pr-when', textContent: [spanWords(s), onlyWords(this.positions.prefs.value.minUsd)].filter(Boolean).join(' · ') }), ...(missing ? [el('p', { class: 'pr-when', textContent: t('{n} of {total} days are loaded.', { n: s.days, total: s.days + missing }) })] : []), ...untold, el('p', { class: `pr-verdict${sideClass(v.side)}`, textContent: v.text }),
+    this.#body.replaceChildren(el('p', { class: 'pr-when', textContent: [spanWords(s), onlyWords(this.positions.prefs.value.minUsd)].filter(Boolean).join(' · ') }), ...this.#since(s), ...(missing ? [el('p', { class: 'pr-when', textContent: t('{n} of {total} days are loaded.', { n: s.days, total: s.days + missing }) })] : []), ...untold, el('p', { class: `pr-verdict${sideClass(v.side)}`, textContent: v.text }),
       this.#split(t('Positions'), s.long.n, s.short.n, countOf, true, undefined), this.#split(t('Position value'), s.long.value, s.short.value, x => valueOf(x, s.unit), true, undefined),
       ...held, ...this.#largest(s), ...this.#groups(s), ...this.#entries(s), this.#howBox);
   }
@@ -349,6 +379,30 @@ export class PositionsRange implements RangeLead {
       row('+PnL', s.profitable, DOT_GROUP.profitable, halfOf(s.group) === 'profitable'), row('−PnL', s.losing, DOT_GROUP.losing, halfOf(s.group) === 'losing')];
   }
 
+  /** The circles drawn in a box (`traces`), and how many of those same drawn circles the summary counts. */
+  #circles = 0;
+  #circlesCounted = 0;
+  #staleAsOf: number | null = null;
+  #live: PositionsDots | null = null;
+  #drawnNote(): HTMLElement[] {
+    const m = this.#circles, n = this.#circlesCounted;
+    return m > n ? [el('p', { class: 'pr-when', textContent: tn(m, '{n} of the {m} circle drawn here is counted.', '{n} of the {m} circles drawn here are counted.', { n: countOf(n), m: countOf(m) }) })] : [];
+  }
+  /** What the figures leave out after today's count, and how many of the circles drawn in a box they count (Karl, 2026-12-20). */
+  #since(s: PositionsSum): HTMLElement[] {
+    const out: HTMLElement[] = [], at = s.today;
+    if (at !== null && s.span.t1 > at) {
+      if (s.newer?.n) {
+        const seen = this.#staleAsOf;
+        out.push(el('p', { class: 'pr-when', textContent: seen !== null
+          ? tn(s.newer.n, 'With {n} position opened since {time} and last seen open at {seen}, of {size} and up, read from the trades.', 'With {n} positions opened since {time} and last seen open at {seen}, of {size} and up, read from the trades.', { n: countOf(s.newer.n), time: clock(at), seen: clock(seen), size: `$${sizeText(s.newer.floor)}` })
+          : tn(s.newer.n, 'With {n} position opened since {time} and open now, of {size} and up, read from the trades.', 'With {n} positions opened since {time} and open now, of {size} and up, read from the trades.', { n: countOf(s.newer.n), time: clock(at), size: `$${sizeText(s.newer.floor)}` }) }));
+      } else out.push(el('p', { class: 'pr-when', textContent: t('Positions opened after {time} are not in these figures yet.', { time: clock(at) }) }));
+    }
+    out.push(...this.#drawnNote());
+    return out;
+  }
+
   #entries(s: PositionsSum): HTMLElement[] {
     const e = s.entries;
     if (!e || !(e.max > 0)) return [];
@@ -356,16 +410,24 @@ export class PositionsRange implements RangeLead {
     for (const r of [...e.rows].reverse()) {
       const row = el('div', { class: 'pr-entry' }, el('span', { class: 'price', textContent: priceText(Math.round((r.lo + r.hi) / 2), 1) }), el('span', { class: 'half' }, el('i', { class: 'buy' })), el('span', { class: 'half' }, el('i', { class: 'sell' })));
       row.style.setProperty('--l', `${(r.long / e.max * 100).toFixed(2)}%`); row.style.setProperty('--s', `${(r.short / e.max * 100).toFixed(2)}%`);
-      this.#lights(row, `row|${r.lo}`, (d, i) => dotShown(d, i, s.group) && d.price[i]! >= r.lo && d.price[i]! < r.hi);
+      // A position read from the trades is lit by its average entry now, as it is counted; `#lights` limits live sets to rows included in the summary.
+      this.#lights(row, `row|${r.lo}`, (d, i) => {
+        if (!dotShown(d, i, s.group)) return false;
+        const entry = d.live ? d.life?.(i)?.entry ?? d.price[i]! : d.price[i]!;
+        return entry >= r.lo && entry < r.hi;
+      });
       box.append(row);
     }
+    const closeWords = e.close === null ? '' : s.today !== null ? t('Latest snapshot {price}', { price: `≈${priceText(Math.round(e.close), 1)}` }) : t('Day\'s close {price}', { price: `≈${priceText(Math.round(e.close), 1)}` });
     if (e.close !== null && e.close > foot && e.close < top) {
-      const line = el('div', { class: 'pr-close' }, el('span', { textContent: s.today !== null ? t('Latest snapshot {price}', { price: `≈${priceText(Math.round(e.close), 1)}` }) : t('Day\'s close {price}', { price: `≈${priceText(Math.round(e.close), 1)}` }) }));
+      const line = el('div', { class: 'pr-close' }, el('span', { textContent: closeWords }));
       line.style.setProperty('--y', `${((top - e.close) / (top - foot) * 100).toFixed(2)}%`);
       box.append(line);
     }
+    // Past the rows the price is still said, or "100% below the latest snapshot" names a price nobody sees (Neon, 2026-12-20).
+    const beyond = e.close !== null && !(e.close > foot && e.close < top) ? [el('p', { class: 'pr-when', textContent: closeWords })] : [];
     const say = ([1, -1] as const).map(side => ({ side, text: entryWords(s, side) })).filter((x): x is { side: 1 | -1; text: { average: string; share: string } } => x.text !== null);
-    return [el('h4', { textContent: t('Average entries, by value') }), box, ...say.map(x => el('p', { class: `pr-line pr-avg${sideClass(x.side)}` }, el('b', { textContent: x.text.average }), el('span', { textContent: x.text.share })))];
+    return [el('h4', { textContent: t('Average entries, by value') }), box, ...beyond, ...say.map(x => el('p', { class: `pr-line pr-avg${sideClass(x.side)}` }, el('b', { textContent: x.text.average }), el('span', { textContent: x.text.share })))];
   }
 
   /* ------------------------------------------------------------- light -- */
@@ -373,10 +435,10 @@ export class PositionsRange implements RangeLead {
   #lights(node: HTMLElement, key: string, test: (d: PositionsDots, i: number) => boolean): void {
     node.addEventListener('pointerenter', () => {
       if (this.#playing) this.#rest();
-      const s = this.#sum;
+      const s = this.#sum, live = this.#live;
       if (!s || !this.positions.drawn) return;
       const span = s.span;
-      this.positions.setPick({ key: `${this.#sumKey}|${key}`, span, back: 0, only: (d, i) => inSpan(d, i, span) && test(d, i) });
+      this.positions.setPick({ key: `${this.#sumKey}|${key}`, span, back: 0, only: (d, i) => (!d.live || (d === live && (s.liveEligible?.has(i) ?? false))) && inSpan(d, i, span) && test(d, i) });
     });
     node.addEventListener('pointerleave', () => { this.positions.setPick(null); });
   }

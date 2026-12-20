@@ -24,31 +24,37 @@
 .lb-fact { margin: 0; min-height: calc(2 * 1.35em); font-size: 12px; line-height: 1.35; font-variant-numeric: tabular-nums; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .lb-fact[hidden] { display: none; }
 /* The steps: each row what the step holds (bold) over what stood up to it (muted); a column per group's levels and take profits. */
-.lb-steps { outline: none; }
+.lb-steps { outline: none; overflow-x: auto; max-width: 100%; }
 .lb-steps[hidden] { display: none; }
 .lb-steps:focus-visible { outline: 1px solid var(--ui); outline-offset: 1px; }
-.lb-steps table { width: 100%; border-collapse: collapse; table-layout: fixed; font-variant-numeric: tabular-nums; }
+.lb-steps table { width: 100%; min-width: max-content; border-collapse: collapse; table-layout: auto; font-variant-numeric: tabular-nums; }
 .lb-steps th, .lb-steps td { padding: 1px 4px 2px; text-align: right; vertical-align: top; font-weight: 400; }
-.lb-steps th.lb-st { text-align: left; width: 72px; padding-left: 2px; }
-.lb-steps b, .lb-steps span { display: block; white-space: nowrap; overflow: hidden; text-overflow: clip; }
+.lb-steps td, .lb-kinds th:not(.lb-st) { min-width: 48px; }
+.lb-steps th.lb-st { text-align: left; width: 72px; min-width: 72px; padding-left: 4px; position: sticky; left: 0; z-index: 1; background: var(--panel); }
+.lb-steps b, .lb-steps span { display: block; white-space: nowrap; }
 .lb-steps b { font-size: 12.5px; font-weight: 650; line-height: 14px; }
 .lb-steps span { font-size: 11px; line-height: 12px; color: var(--muted); }
 .lb-steps td b { color: color-mix(in srgb, var(--ink, var(--text)) 82%, var(--text)); }
 .lb-steps td b.zero { color: var(--muted); font-weight: 400; }
-.lb-kinds th { font-size: 11px; line-height: 13px; color: var(--muted); vertical-align: bottom; overflow-wrap: break-word; hyphens: auto; border-bottom: 1px solid var(--line); padding-bottom: 3px; }
+.lb-kinds th { font-size: 11px; line-height: 13px; color: var(--muted); vertical-align: bottom; white-space: nowrap; overflow-wrap: normal; word-break: normal; hyphens: none; border-bottom: 1px solid var(--line); padding-bottom: 3px; }
+.lb-kinds th.lb-both { white-space: normal; }
 .lb-kinds th.lb-st b { font-size: 11px; line-height: 13px; font-weight: 650; color: var(--text); }
 .lb-kinds th.lb-st span { font-size: 11px; }
 .lb-groups th { padding-bottom: 2px; text-align: center; }
 /* A group's name switches it in and out of the picture: underlined while in, faint while out (never the theme's pressed look, a slab). */
-.lb-grp { width: 100%; min-width: 0; min-height: 22px; padding: 1px 4px; font-size: 11.5px; font-weight: 650; color: var(--text); background: transparent; border-color: transparent; box-shadow: none; }
+.lb-grp { width: 100%; min-width: 0; min-height: 22px; padding: 1px 4px; font-size: 11.5px; font-weight: 650; color: var(--text); background: transparent; border-color: transparent; box-shadow: none; white-space: nowrap; }
 .lb-grp[aria-pressed="true"] { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
 .lb-grp[aria-pressed="false"] { color: var(--muted); opacity: 0.6; }
 .lb-grp:hover { background: color-mix(in srgb, var(--text) 6%, transparent); }
-.lb-steps .lb-gap { border-left: 1px solid var(--line); }
+.lb-steps .lb-gap { border-left: 1px solid color-mix(in srgb, var(--line) 65%, var(--muted)); padding-left: 6px; }
 .lb-steps tbody tr[data-step] { cursor: pointer; }
 .lb-steps tbody tr[data-step]:hover { background: color-mix(in srgb, var(--text) 4%, transparent); }
+.lb-steps tbody tr[data-step]:hover th.lb-st { background: color-mix(in srgb, var(--text) 4%, var(--panel)); }
 .lb-steps tbody tr.lit { background: color-mix(in srgb, var(--text) 10%, transparent); }
+.lb-steps tbody tr.lit th.lb-st { background: color-mix(in srgb, var(--text) 10%, var(--panel)); }
 .lb-steps tbody tr.lit:hover { background: color-mix(in srgb, var(--text) 12%, transparent); }
+.lb-steps tbody tr.lit:hover th.lb-st { background: color-mix(in srgb, var(--text) 12%, var(--panel)); }
+.lb-steps tbody tr.pinned th.lb-st { box-shadow: inset 2px 0 0 var(--ui); }
 .lb-steps .off { opacity: 0.55; }
 .lb-price td { padding: 3px 0; }
 .lb-rule { display: flex; align-items: center; gap: 6px; font-size: 11px; line-height: 13px; color: var(--muted); white-space: nowrap; }

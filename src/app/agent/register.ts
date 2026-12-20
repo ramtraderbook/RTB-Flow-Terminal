@@ -7,6 +7,7 @@ import { TIMEFRAMES } from '../hub.ts';
 import type { ScriptPane } from '../panes/script-pane.ts';
 import { replaying } from '../replay/clock.ts';
 import type { Store } from '../store.ts';
+import type { Toolbar } from '../toolbar.ts';
 import { agentTools, type AgentPage, type AgentTool } from './tools.ts';
 
 /** The part of the page-tools interface the page uses. */
@@ -15,7 +16,7 @@ interface ModelContextLike {
 }
 
 /** The page as the tools see it. */
-export function agentPage(store: Store, script: ScriptPane): AgentPage {
+export function agentPage(store: Store, script: ScriptPane, toolbar?: Toolbar): AgentPage {
   return {
     view: () => {
       const s = store.state, last = s.candles[s.candles.length - 1];
@@ -31,16 +32,17 @@ export function agentPage(store: Store, script: ScriptPane): AgentPage {
     tryScript: (source, options, signal) => script.tryScript(source, options, signal),
     propose: p => script.proposeScript(p),
     setTimeframe: timeframe => { if (store.state.timeframe !== timeframe) store.set({ timeframe }); },
+    ...(toolbar ? { toolbar: toolbar.barAgentApi() } : {}),
   };
 }
 
 /** Offer the tools; the answer withdraws them. Nothing where the browser has no page tools. */
-export function registerAgentTools(store: Store, script: ScriptPane): () => void {
+export function registerAgentTools(store: Store, script: ScriptPane, toolbar?: Toolbar): () => void {
   const context = (document as Document & { modelContext?: ModelContextLike }).modelContext;
   if (typeof context?.registerTool !== 'function') return () => {};
   const stop = new AbortController();
   script.warmTrials();
-  for (const tool of agentTools(agentPage(store, script))) {
+  for (const tool of agentTools(agentPage(store, script, toolbar))) {
     void Promise.resolve().then(() => context.registerTool(tool, { signal: stop.signal })).catch(() => { /* refused: left out */ });
   }
   return () => stop.abort();

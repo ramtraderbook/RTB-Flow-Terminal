@@ -1,0 +1,20 @@
+{
+ "id": "2026-12-20-trader-curve-reading",
+ "date": "2026-12-20",
+ "kind": "new",
+ "plus": true,
+ "text": {
+  "en": "On the trader card, point at the PnL curve, or tap it, to read any moment: the PnL then, the perp equity then, and how far it stood under its high so far. Show on map now centres the position on the chart.",
+  "de": "Auf der Trader-Karte zeigt ein Zeigen oder Tippen auf die PnL-Kurve jeden Moment: den PnL, das Perp-Eigenkapital damals und wie weit es unter dem bisherigen Hoch lag. Auf der Karte zeigen setzt die Position jetzt in die Mitte des Charts.",
+  "es": "En la tarjeta del trader, señala o toca la curva de PnL para leer cualquier momento: el PnL, el capital en perps entonces y cuánto estaba por debajo de su máximo. Mostrar en el mapa ahora centra la posición en el gráfico.",
+  "fr": "Sur la fiche du trader, pointez ou touchez la courbe de PnL pour lire chaque moment : le PnL, le capital perp d'alors et l'écart à son sommet jusque-là. Afficher sur la carte centre maintenant la position sur le graphique.",
+  "it": "Nella scheda del trader, punta o tocca la curva del PnL per leggere ogni momento: il PnL, il capitale perp di allora e quanto era sotto il massimo fino a lì. Mostra sulla mappa ora centra la posizione sul grafico.",
+  "ja": "トレーダーカードの PnL 曲線にポインターを合わせるかタップすると、その時点の PnL、無期限の資産、それまでの高値からの下落幅が読めます。「マップで表示」はポジションをチャートの中央に表示するようになりました。",
+  "ko": "트레이더 카드의 PnL 곡선을 가리키거나 탭하면 그 시점의 PnL, 무기한 선물 자산, 그때까지의 고점 대비 하락폭을 읽을 수 있습니다. 지도에서 보기는 이제 포지션을 차트 가운데에 놓습니다.",
+  "pt": "No cartão do trader, aponte ou toque na curva de PnL para ler qualquer momento: o PnL, o patrimônio em perps de então e quanto estava abaixo do pico até ali. Mostrar no mapa agora centraliza a posição no gráfico.",
+  "ru": "В карточке трейдера наведите курсор на кривую PnL или коснитесь её, чтобы прочитать любой момент: PnL, капитал в перпах тогда и насколько он был ниже прежнего максимума. «Показать на карте» теперь ставит позицию в центр графика.",
+  "tr": "Trader kartında PnL eğrisinin üzerine gelin veya dokunun: o anki PnL'yi, perp özsermayesini ve o ana kadarki zirvenin ne kadar altında olduğunu okuyun. Haritada göster artık pozisyonu grafiğin ortasına alıyor.",
+  "uk": "У картці трейдера наведіть курсор на криву PnL або торкніться її, щоб прочитати будь-який момент: PnL, капітал у перпах тоді й наскільки він був нижче попереднього максимуму. «Показати на карті» тепер ставить позицію в центр графіка.",
+  "zh": "在交易者卡片上指向或轻点 PnL 曲线，即可读取任意时刻：当时的 PnL、永续合约权益，以及距此前高点的回撤。“在地图上显示”现在会把仓位放在图表中央。"
+ }
+}

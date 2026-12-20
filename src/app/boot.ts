@@ -5,8 +5,11 @@ import { takeRestore } from './backup.ts';
 import { loadLanguage } from './i18n-load.ts';
 import { lazy } from './lazy.ts';
 import { restoreLongReturn } from './plus/patreon-return.ts';
+import { stripUpdateParam } from './update-check.ts';
 
 takeRestore();
+// Strip the transient `_u` update-navigation token before return restoration or language setup so the address bar stays clean.
+stripUpdateParam();
 // A way back from Patreon to the bare path an over-long address fell back to gets that address first, so its `?lang=` counts (patreon-return.ts).
 restoreLongReturn();
 await loadLanguage();

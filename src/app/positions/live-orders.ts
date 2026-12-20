@@ -12,7 +12,7 @@
  *   there gives way to this one (`seenTwice`: the service says which is which), so a position is one circle that never moves. Where the checks know of a later
  *   moment (it is no longer followed here, or these files stopped), how it went on since is theirs to tell (`carriedOn`).
  *
- * Nothing here names a wallet or tells its leverage or liquidation price. Since 2026-12-17 a position says which of the eight groups by account size its trader was in
+ * Since 2026-12-20 a file carries its positions' public wallet addresses (`wallets` table and per-position `wallet` index, lowercase `0x` + 40 hex) so every live circle can open a trader card; nothing here tells leverage or liquidation price. Since 2026-12-17 a position says which of the eight groups by account size its trader was in
  * when it was first seen (`accountSize`, null until a check tells it), as a dot does (format.ts, with what that gives away); an order does not say it.
  */
 import { BANDS, DAY_MS, DOT_GROUP, NOT_TOLD, accountFrom, accountsTold, dayStartOf, dayText, lowerTime, type Life, type LifeStep, type PositionsDots } from './format.ts';
@@ -31,13 +31,14 @@ export type Did = (typeof DID)[number];
 export interface LiveOrder { t: number; side: 1 | -1; usd: number; price: number; did: Did; long: boolean; band: number; position: number; traders: number }
 /**
  * A position an order opened, as a file of the moment `at` told it. `until`: when it was no longer followed (0: it still is); `end`: between which moments it closed, and where (null: it was found closed, by a look at its trader and not by a trade). `life`: its row's `id` in the checks'
- * files (lives.ts) once one of HyperTracker's checks has seen it, 0 before that; null where the service does not say. `account`: which of the eight by account size its
+ * files (lives.ts) once one of HyperTracker's checks has seen it, 0 before that; null where the service does not say. `address`: its trader's lowercase `0x` wallet address, or null where the file did not record it. `account`: which of the eight by account size its
  * trader is in, as a dot's (`PositionsDots`); missing where that is not known.
  */
-export interface LivePosition { id: number; at: number; life: number | null; t: number; price: number; long: boolean; band: number; account?: number; coins0: number; coins: number; most: number; entry: number; steps: readonly LifeStep[]; until: number; end: { from: number; to: number; price: number | null } | null }
+export interface LivePosition { id: number; at: number; life: number | null; address: string | null; t: number; price: number; long: boolean; band: number; account?: number; coins0: number; coins: number; most: number; entry: number; steps: readonly LifeStep[]; until: number; end: { from: number; to: number; price: number | null } | null }
 export interface LiveFile { at: number; since: number; floor: number; day: string | null; holes: readonly (readonly [number, number])[]; orders: LiveOrder[]; positions: LivePosition[] }
 
 const MAX_ROWS = 100_000, MAX_STEPS = 64;
+const ADDRESS = /^0x[0-9a-f]{40}$/;
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 const above = (v: unknown): v is number => finite(v) && v > 0;
@@ -51,7 +52,10 @@ export function parseLiveOrders(body: unknown): LiveFile | null {
   const on = (names: readonly unknown[], fields: readonly string[]): number[] | null => { const at = fields.map(f => names.indexOf(f)); return at.some(i => i < 0) ? null : at; };
   const o = on(body.order, ['t', 'side', 'usd', 'price', 'did', 'long', 'band', 'position']), p = on(body.position, ['id', 't', 'price', 'long', 'band', 'coins0', 'coins', 'most', 'entry', 'steps', 'until', 'end', 'endPrice']);
   if (!o || !p) return null;
-  const many = body.order.indexOf('traders'), seen = body.position.indexOf('life'), sized = body.position.indexOf('accountSize');
+  const many = body.order.indexOf('traders'), seen = body.position.indexOf('life'), sized = body.position.indexOf('accountSize'), who = body.position.indexOf('wallet');
+  const wallets: (string | null)[] = Array.isArray(body.wallets) && body.wallets.length <= MAX_ROWS
+    ? (body.wallets as unknown[]).map(w => typeof w === 'string' && ADDRESS.test(w) ? w : null)
+    : [];
   const orders: LiveOrder[] = [], positions: LivePosition[] = [];
   for (const row of body.orders as unknown[]) {
     if (!Array.isArray(row)) continue;
@@ -75,7 +79,9 @@ export function parseLiveOrders(body: unknown): LiveFile | null {
     if (shut) while (steps.length && steps[steps.length - 1]!.t > shut.to) steps.pop();
     const last = steps[steps.length - 1], closed = shut && { ...shut, from: Math.max(last?.t ?? t, shut.price === null && shut.from === shut.to ? 0 : shut.from) };
     const life: unknown = seen < 0 ? null : row[seen], account = sized < 0 ? NOT_TOLD : accountFrom(row[sized]);
-    positions.push({ id, at: body.at, life: seen < 0 ? null : finite(life) && life > 0 ? life : 0, t, price, long: long === 1, band: bandFrom(band), ...(account === NOT_TOLD ? {} : { account }), coins0, coins, most: Math.max(most, coins, coins0), entry: steps.length < told ? last?.entry ?? price : entry, steps, until: finite(until) ? until : 0, end: closed });
+    const wi: unknown = who < 0 ? null : row[who];
+    const address = finite(wi) && Number.isInteger(wi) && wi >= 0 && wi < wallets.length ? wallets[wi]! : null;
+    positions.push({ id, at: body.at, life: seen < 0 ? null : finite(life) && life > 0 ? life : 0, address, t, price, long: long === 1, band: bandFrom(band), ...(account === NOT_TOLD ? {} : { account }), coins0, coins, most: Math.max(most, coins, coins0), entry: steps.length < told ? last?.entry ?? price : entry, steps, until: finite(until) ? until : 0, end: closed });
   }
   const holes = Array.isArray(body.holes) ? (body.holes as unknown[]).filter((h): h is [number, number] => Array.isArray(h) && (h[0] === 0 || time(h[0])) && time(h[1])) : []; // from 0: all of before it started
   return { at: body.at, since: body.since, floor: body.floor, day: dayStartOf(body.day) === null ? null : body.day as string, holes, orders, positions };
@@ -185,15 +191,28 @@ export function seenTwice(positions: readonly LivePosition[], checks: readonly P
     const give = gives.get(d) ?? new Map<number, number>();
     gives.set(d, give.set(i, p.id));
   };
+  const numeric: { p: LivePosition; d: PositionsDots; i: number }[] = [], seenRow = new Map<PositionsDots, Map<number, number>>();
   for (const p of positions) {
     if (p.life === 0) continue;
+    const from = p.t - FOUND_BEFORE_MS, to = Math.min(p.t + FOUND_WITHIN_MS, p.end ? p.end.to + 60_000 : Infinity);
     if (p.life !== null) {
-      // No check finds one before it opened: the days before are not looked through.
-      let found = false;
-      for (const d of checks) { const i = d.dayStart + DAY_MS > p.t - FOUND_BEFORE_MS ? lifeIndex(d).get(p.life) : undefined; if (i !== undefined) { pair(p, d, i); found = true; break; } }
-      if (found) continue;
+      // A row id can restart after lost lives state: inspect every eligible day, require matching side and time, and decline ambiguous matches.
+      const hits: { d: PositionsDots; i: number }[] = [];
+      for (const d of checks) {
+        if (d.dayStart + DAY_MS <= from || d.dayStart > to) continue;
+        const i = lifeIndex(d).get(p.life);
+        if (i !== undefined && (d.side[i]! > 0) === p.long && d.t[i]! >= from && d.t[i]! <= to) hits.push({ d, i });
+      }
+      if (hits.length === 1) {
+        const { d, i } = hits[0]!;
+        let counts = seenRow.get(d); if (!counts) seenRow.set(d, counts = new Map());
+        counts.set(i, (counts.get(i) ?? 0) + 1);
+        numeric.push({ p, d, i });
+        continue;
+      }
+      if (hits.length > 1) continue;
     }
-    const from = p.t - FOUND_BEFORE_MS, to = Math.min(p.t + FOUND_WITHIN_MS, p.end ? p.end.to + 60_000 : Infinity), entries = new Set([p.price, ...p.steps.map(s => s.entry), p.entry]), sizes = [p.coins0, ...p.steps.map(s => s.coins), p.most, p.coins];
+    const entries = new Set([p.price, ...p.steps.map(s => s.entry), p.entry]), sizes = [p.coins0, ...p.steps.map(s => s.coins), p.most, p.coins];
     for (const d of checks) {
       if (!d.n || d.t[d.n - 1]! < from || d.t[0]! > to) continue;
       const index = pricesOf(d), best = new Map<number, number>();
@@ -208,8 +227,11 @@ export function seenTwice(positions: readonly LivePosition[], checks: readonly P
       for (const [i, off] of best) pairs.push({ p, d, i, off });
     }
   }
+  for (const { p, d, i } of numeric) if (seenRow.get(d)?.get(i) === 1) pair(p, d, i);
   pairs.sort((a, b) => a.off - b.off || a.p.t - b.p.t);
   const had = new Set<number>(), claimed = new Map<PositionsDots, Set<number>>();
+  // Reserve every exact numeric match so likeness guesses can never overwrite one.
+  for (const [d, own] of gives) { const of = new Set<number>(); for (const [i, id] of own) { of.add(i); had.add(id); } claimed.set(d, of); }
   for (const { p, d, i } of pairs) {
     const of = claimed.get(d) ?? new Set<number>();
     if (had.has(p.id) || of.has(i)) continue;
@@ -235,7 +257,7 @@ interface Told { orders: Map<string, LiveOrder[]>; positions: Map<number, LivePo
 function toldBy(file: LiveFile): Told {
   const orders = new Map<string, LiveOrder[]>();
   for (const o of file.orders) { const key = `${o.t}|${o.side}`, at = orders.get(key); if (at) at.push(o); else orders.set(key, [o]); }
-  return { orders, positions: new Map(file.positions.map(p => [p.id, p])), said: file.positions.map(p => `${p.id},${p.coins},${p.entry},${p.most},${p.steps.length},${p.band},${p.until},${p.end?.to ?? 0},${p.life}`).join(';') };
+  return { orders, positions: new Map(file.positions.map(p => [p.id, p])), said: file.positions.map(p => `${p.id},${p.coins},${p.entry},${p.most},${p.steps.length},${p.band},${p.until},${p.end?.to ?? 0},${p.life},${p.address ?? ''}`).join(';') };
 }
 export class LiveOrders {
   #tail: LiveFile | null = null;
@@ -383,7 +405,7 @@ export function whoseOf(p: LivePosition, told: Found | undefined): { group: numb
  * `told`: what the check said that found it, of each one found. Its trader's group is that check's from then on: every count goes by it, and the trades' was read at another moment, so a
  * trader near the line between two groups would be counted in one and drawn in the other. Where the check does not tell it, the trades' stands.
  */
-export function liveDots(positions: readonly LivePosition[], o: { at: number; counting?: number; countedTo?: number; checkedTo: (p: LivePosition) => number; counted: ReadonlyMap<number, number>; confirmed?: ReadonlySet<number>; told?: Pick<ReadonlyMap<number, Found>, 'get'>; lifeOf: (p: LivePosition) => Life }): PositionsDots | null {
+export function liveDots(positions: readonly LivePosition[], o: { at: number; counting?: number; countedTo?: number; countedCover?: number; checkedTo: (p: LivePosition) => number; counted: ReadonlyMap<number, number>; confirmed?: ReadonlySet<number>; told?: Pick<ReadonlyMap<number, Found>, 'get'>; lifeOf: (p: LivePosition) => Life; rowOf?: (p: LivePosition) => { id: number; dayStart: number } | null }): PositionsDots | null {
   const list = positions, n = list.length, at = o.at, lives = list.map(o.lifeOf), whose = list.map(p => whoseOf(p, o.told?.get(p.id)));
   if (!n) return null;
   const of = (f: (p: LivePosition) => number): Float64Array => Float64Array.from(list, f);
@@ -392,6 +414,9 @@ export function liveDots(positions: readonly LivePosition[], o: { at: number; co
     t: of(p => p.t), price: of(p => p.price), usd: Float64Array.from(lives, lifeWorth), side: Int8Array.from(list, p => p.long ? 1 : -1),
     group: Uint8Array.from(whose, w => w.group), band: Int8Array.from(whose, w => w.band), ...accountsTold(Int8Array.from(whose, w => w.account)),
     gone: Uint8Array.from(list, (p, i) => lives[i]!.end || (p.until && !(p.life !== null && p.life > 0) && !(o.confirmed ?? o.counted).has(p.id) && o.checkedTo(p) > p.until + 60_000) ? 1 : 0), dayUsd: of(p => o.counted.get(p.id) ?? NaN), foundAt: of(p => o.counted.has(p.id) ? o.told?.get(p.id)?.t ?? p.t : p.t),
-    newer: Uint8Array.from(list, (p, i) => p.t >= (o.counting ?? Infinity) && p.t < (o.counting ?? Infinity) + DAY_MS && !p.until && !lives[i]!.end && !o.counted.has(p.id) && lives[i]!.asOf >= (o.countedTo ?? o.checkedTo(p)) ? 1 : 0), life: i => { const p = list[i]; return p ? o.lifeOf(p) : null; },
+    newer: Uint8Array.from(list, (p, i) => p.t >= (o.counting ?? Infinity) && p.t < (o.counting ?? Infinity) + DAY_MS && !p.until && !lives[i]!.end && !o.counted.has(p.id) && !(p.life === 0 && o.countedCover !== undefined && p.t <= o.countedCover) && lives[i]!.asOf >= (o.countedTo ?? o.checkedTo(p)) ? 1 : 0), life: i => { const p = list[i]; return p ? o.lifeOf(p) : null; },
+    // The row of the checks' file a position is, where a check found it by the number the service gives (`rowOf`): its circle is then that row's on the map, for the
+    // trader card, its rings and the favourites' stars, as the check's own circle it is drawn in place of was (Karl, 2026-12-20: those circles opened nothing).
+    ...(o.rowOf ? (() => { const rows = list.map(p => o.rowOf!(p)); return { lifeId: Float64Array.from(rows, r => r?.id ?? 0), lifeDay: Float64Array.from(rows, r => r?.dayStart ?? 0) }; })() : {}),
   };
 }

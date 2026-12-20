@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-20-selected-levels-hover",
+ "date": "2026-12-20",
+ "kind": "better",
+ "text": {
+  "en": "In Selected levels, pointing at a step's row now lights that step on the chart, and the pop-up takes the width the screen leaves beside your selection.",
+  "de": "In Ausgewählte Niveaus leuchtet jetzt der Schritt im Chart, auf dessen Zeile Sie zeigen, und das Fenster nimmt die Breite, die der Bildschirm neben Ihrer Auswahl lässt.",
+  "es": "En Niveles seleccionados, señalar la fila de un paso ahora lo ilumina en el gráfico, y la ventana toma el ancho que la pantalla deja junto a tu selección.",
+  "fr": "Dans Niveaux sélectionnés, pointer la ligne d’une étape l’allume désormais sur le graphique, et la fenêtre prend la largeur que l’écran laisse à côté de votre sélection.",
+  "it": "In Livelli selezionati, puntare la riga di un passo ora lo illumina sul grafico, e il pop-up prende la larghezza che lo schermo lascia accanto alla selezione.",
+  "ja": "「選択したレベル」で、ステップの行を指すとそのステップがチャート上で光るようになり、ポップアップは選択範囲の横に残る画面の幅を使います。",
+  "ko": "선택한 레벨에서 이제 단계의 행을 가리키면 그 단계가 차트에서 빛나고, 팝업은 선택 영역 옆에 남은 화면 너비를 씁니다.",
+  "pt": "Em Níveis selecionados, apontar para a linha de um passo agora acende-o no gráfico, e a janela ocupa a largura que o ecrã deixa ao lado da seleção.",
+  "ru": "В «Выделенных уровнях» шаг, на строку которого вы наводите, теперь подсвечивается на графике, а окно занимает ширину, которую экран оставляет рядом с выделением.",
+  "tr": "Seçili seviyeler'de bir adımın satırının üzerine gelmek artık o adımı grafikte yakıyor ve pencere, ekranın seçiminizin yanında bıraktığı genişliği alıyor.",
+  "uk": "У «Виділених рівнях» крок, на рядок якого ви наводите, тепер підсвічується на графіку, а вікно займає ширину, яку екран лишає поруч із виділенням.",
+  "zh": "在“所选价位”中，指向某一步的行现在会在图上高亮该步，弹窗也会使用所选区域旁屏幕剩余的宽度。"
+ }
+}

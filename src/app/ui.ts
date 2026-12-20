@@ -76,7 +76,12 @@ function writeSize(name: string, size: PanelSize | null): void {
 function placedBy(anchor: HTMLElement): HTMLElement {
   if (anchor.getClientRects().length) return anchor;
   const key = anchor.closest('.pane-head')?.querySelector<HTMLElement>(':scope > .tune-btn');
-  return key && key.getClientRects().length ? key : anchor;
+  if (key && key.getClientRects().length) return key;
+  for (const sel of ['.statusbar .offbar-btn:not([hidden])', '.statusbar .bar-customize-btn', '.toolbar .bar-expand', '.toolbar']) {
+    const fallback = document.querySelector<HTMLElement>(sel);
+    if (fallback && fallback.getClientRects().length) return fallback;
+  }
+  return anchor;
 }
 
 export function openPanel(anchor: HTMLElement, options: PanelOptions, build: (tools: HTMLElement, body: HTMLElement) => void): Panel {
@@ -139,7 +144,7 @@ export function openPanel(anchor: HTMLElement, options: PanelOptions, build: (to
       return;
     }
     // A button of a top-bar deck places its panel by the whole deck: under the button alone the panel hid the deck's other row of buttons.
-    const a = placedBy(anchor).getBoundingClientRect(), deck = anchor.closest('fieldset.deck')?.getBoundingClientRect();
+    const target = placedBy(anchor), a = target.getBoundingClientRect(), deck = target.closest('fieldset.deck')?.getBoundingClientRect();
     const box = anchorBox({ left: a.left, top: a.top, right: a.right, bottom: a.bottom }, deck ? { left: deck.left, top: deck.top, right: deck.right, bottom: deck.bottom } : null);
     const need = natural(), view = { width: window.innerWidth, height: window.innerHeight };
     if (side === null || rechoose) side = chooseSide(box, need, view);
