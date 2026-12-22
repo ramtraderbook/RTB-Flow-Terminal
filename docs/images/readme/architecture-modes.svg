@@ -1,0 +1,264 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 432" width="920" height="432" role="img" aria-label="HOW IT WORKS — TWO MODES, ONE DataSource INTERFACE">
+<defs>
+  <linearGradient id="cardBg" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#0f1623"/>
+    <stop offset="100%" stop-color="#0b1018"/>
+  </linearGradient>
+  <linearGradient id="panelBg" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#131c2b"/>
+    <stop offset="100%" stop-color="#0e1522"/>
+  </linearGradient>
+  <linearGradient id="thermalRamp" x1="0" y1="0" x2="1" y2="0">
+    <stop offset="0%" stop-color="#050f1f"/>
+    <stop offset="22%" stop-color="#0a3a66"/>
+    <stop offset="42%" stop-color="#1479b8"/>
+    <stop offset="60%" stop-color="#7fd0f0"/>
+    <stop offset="70%" stop-color="#f4fbff"/>
+    <stop offset="80%" stop-color="#ffe14a"/>
+    <stop offset="90%" stop-color="#ff8a00"/>
+    <stop offset="100%" stop-color="#e8281c"/>
+  </linearGradient>
+  <linearGradient id="headerLine" x1="0" y1="0" x2="1" y2="0">
+    <stop offset="0%" stop-color="#00e6b8" stop-opacity="0.72"/>
+    <stop offset="35%" stop-color="#56b4e9" stop-opacity="0.45"/>
+    <stop offset="70%" stop-color="#ffe14a" stop-opacity="0.32"/>
+    <stop offset="100%" stop-color="#253347" stop-opacity="0.2"/>
+  </linearGradient>
+  
+  <marker id="arrowMint" viewBox="0 0 10 10" refX="7.5" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+    <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#00e6b8"/>
+  </marker>
+  <marker id="arrowCyan" viewBox="0 0 10 10" refX="7.5" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+    <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#56b4e9"/>
+  </marker>
+  <marker id="arrowGold" viewBox="0 0 10 10" refX="7.5" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+    <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#ffe14a"/>
+  </marker>
+  <marker id="arrowOrchid" viewBox="0 0 10 10" refX="7.5" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+    <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#c48aff"/>
+  </marker>
+  <linearGradient id="hubGrad" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0%" stop-color="#132a3c"/>
+    <stop offset="100%" stop-color="#0e1c2c"/>
+  </linearGradient>
+  <linearGradient id="wasmGrad" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0%" stop-color="#1f1733"/>
+    <stop offset="100%" stop-color="#121625"/>
+  </linearGradient>
+
+</defs>
+<style>
+  
+  .sans { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-variant-numeric: tabular-nums; }
+  .title { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; font-size: 14.5px; font-weight: 700; letter-spacing: 0.35px; }
+  .eyebrow { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 9.5px; font-weight: 700; letter-spacing: 0.8px; }
+  .label { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; font-size: 11.5px; font-weight: 600; }
+  .micro { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 9px; font-variant-numeric: tabular-nums; }
+  .micro-xs { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 8.4px; font-variant-numeric: tabular-nums; }
+  .pill-txt { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 9.2px; font-weight: 700; letter-spacing: 0.3px; }
+
+  @keyframes ledPulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.38; }
+  }
+  .led { animation: ledPulse 2.4s ease-in-out infinite; }
+  
+  @keyframes packetFlow {
+    from { stroke-dashoffset: 36; }
+    to   { stroke-dashoffset: 0; }
+  }
+  @keyframes packetFlowSlow {
+    from { stroke-dashoffset: 48; }
+    to   { stroke-dashoffset: 0; }
+  }
+  @keyframes hubPulse {
+    0%, 100% { stroke-opacity: 0.94; }
+    50%      { stroke-opacity: 0.44; }
+  }
+  @keyframes chipGlow {
+    0%, 100% { stroke-opacity: 0.82; }
+    50%      { stroke-opacity: 0.30; }
+  }
+  .flow-mint { stroke-dasharray: 6 12; animation: packetFlow 1.35s linear infinite; }
+  .flow-cyan { stroke-dasharray: 6 12; animation: packetFlow 1.55s linear infinite; }
+  .flow-vert { stroke-dasharray: 5 11; animation: packetFlowSlow 1.4s linear infinite; }
+  .hub-glow  { animation: hubPulse 2.8s ease-in-out infinite; }
+  .chip-1    { animation: chipGlow 3.0s ease-in-out 0.0s infinite; }
+  .chip-2    { animation: chipGlow 3.0s ease-in-out 0.75s infinite; }
+  .chip-3    { animation: chipGlow 3.0s ease-in-out 1.5s infinite; }
+  .chip-4    { animation: chipGlow 3.0s ease-in-out 2.25s infinite; }
+
+</style>
+
+<!-- Outer Obsidian Card (GitHub Light & Dark Safe) -->
+<rect x="0.5" y="0.5" width="919" height="431" rx="12" fill="url(#cardBg)" stroke="#253347" stroke-width="1"/>
+<rect x="1.5" y="1.5" width="917" height="429" rx="11" fill="none" stroke="#ffffff" stroke-opacity="0.035" stroke-width="1"/>
+
+<!-- Top Header Bar -->
+<rect x="22" y="20" width="4" height="15" rx="2" fill="url(#thermalRamp)"/>
+<circle cx="36" cy="27.5" r="3.5" fill="#00e6b8" class="led"/>
+<text x="48" y="32" class="title" fill="#eef4fc">HOW IT WORKS — TWO MODES, ONE DataSource INTERFACE</text>
+<g><rect x="720.0" y="16" width="178.0" height="22" rx="11" fill="#0a2420" stroke="#00e6b8" stroke-opacity="0.48" stroke-width="1"/><text x="809.0" y="30.2" text-anchor="middle" class="pill-txt" fill="#00e6b8">BROWSER-ONLY · 147 COINS</text></g><g><rect x="550.0" y="16" width="162.0" height="22" rx="11" fill="#0c2033" stroke="#56b4e9" stroke-opacity="0.48" stroke-width="1"/><text x="631.0" y="30.2" text-anchor="middle" class="pill-txt" fill="#56b4e9">LOCAL SERVER · BTC 7D</text></g>
+<line x1="22" y1="50" x2="898" y2="50" stroke="url(#headerLine)" stroke-width="1"/>
+
+<!-- ==================== TOP LANE: BROWSER-ONLY MODE ==================== -->
+<rect x="22" y="62" width="508" height="142" rx="9" fill="url(#panelBg)" stroke="#1e4440" stroke-width="1"/>
+<rect x="22" y="62" width="4" height="142" rx="2" fill="#00e6b8"/>
+<circle cx="40" cy="81" r="3.5" fill="#00e6b8" class="led"/>
+<text x="51" y="85" class="label" fill="#eef4fc">Browser-Only Mode</text>
+<text x="176" y="85" class="micro" fill="#8fa2bd">Default on static hosts · Zero backend</text>
+<rect x="430" y="70" width="88" height="19" rx="9.5" fill="#0a2420" stroke="#00e6b8" stroke-opacity="0.55" stroke-width="1"/>
+<text x="474" y="82.8" text-anchor="middle" class="pill-txt" fill="#00e6b8">147 COINS</text>
+
+
+<g>
+  <rect x="36" y="100" width="140" height="86" rx="7" fill="#0b121e" stroke="#25364d" stroke-width="1"/>
+  <rect x="36" y="100" width="140" height="2.5" rx="1.2" fill="#00e6b8" fill-opacity="0.88"/>
+  <text x="46" y="118" class="eyebrow" fill="#00e6b8">INGEST</text>
+  <text x="46" y="136" class="label" fill="#eef4fc">12 Exchange Feeds</text>
+  <text x="46" y="153" class="micro" fill="#a8bcd6">11 defaults + MEXC</text>
+  <text x="46" y="167" class="micro-xs" fill="#778ca8">Direct WS / REST</text>
+</g>
+
+<g>
+  <rect x="202" y="100" width="152" height="86" rx="7" fill="#0b121e" stroke="#25364d" stroke-width="1"/>
+  <rect x="202" y="100" width="152" height="2.5" rx="1.2" fill="#00e6b8" fill-opacity="0.88"/>
+  <text x="212" y="118" class="eyebrow" fill="#00e6b8">WEB WORKER</text>
+  <text x="212" y="136" class="label" fill="#eef4fc">feeds.worker.ts</text>
+  <text x="212" y="153" class="micro" fill="#a8bcd6">src/shared/Engine</text>
+  <text x="212" y="167" class="micro-xs" fill="#778ca8">step(now) · 5s → 1m</text>
+</g>
+
+<g>
+  <rect x="380" y="100" width="138" height="86" rx="7" fill="#0b121e" stroke="#25364d" stroke-width="1"/>
+  <rect x="380" y="100" width="138" height="2.5" rx="1.2" fill="#00e6b8" fill-opacity="0.88"/>
+  <text x="390" y="118" class="eyebrow" fill="#00e6b8">LOCAL CACHE</text>
+  <text x="390" y="136" class="label" fill="#eef4fc">IndexedDB (24 h)</text>
+  <text x="390" y="153" class="micro" fill="#a8bcd6">Per-coin DB + lock</text>
+  <text x="390" y="167" class="micro-xs" fill="#778ca8">Single-tab Web Lock</text>
+</g>
+
+<line x1="176" y1="143" x2="199" y2="143" stroke="#1d443d" stroke-width="2"/>
+<line x1="176" y1="143" x2="199" y2="143" stroke="#00e6b8" stroke-width="2" class="flow-mint" marker-end="url(#arrowMint)"/>
+<line x1="354" y1="143" x2="377" y2="143" stroke="#1d443d" stroke-width="2"/>
+<line x1="354" y1="143" x2="377" y2="143" stroke="#00e6b8" stroke-width="2" class="flow-mint" marker-end="url(#arrowMint)"/>
+
+
+<!-- ==================== BOTTOM LANE: OPTIONAL LOCAL SERVER ==================== -->
+<rect x="22" y="220" width="508" height="142" rx="9" fill="url(#panelBg)" stroke="#1f3b58" stroke-width="1"/>
+<rect x="22" y="220" width="4" height="142" rx="2" fill="#56b4e9"/>
+<circle cx="40" cy="239" r="3.5" fill="#56b4e9" class="led"/>
+<text x="51" y="243" class="label" fill="#eef4fc">Optional Local Server</text>
+<text x="190" y="243" class="micro" fill="#8fa2bd">Node &gt;=22.13 · 127.0.0.1:8787</text>
+<rect x="420" y="228" width="98" height="19" rx="9.5" fill="#0d2236" stroke="#56b4e9" stroke-opacity="0.58" stroke-width="1"/>
+<text x="469" y="240.8" text-anchor="middle" class="pill-txt" fill="#7fd0f0">BTC · 7 DAYS</text>
+
+
+<g>
+  <rect x="36" y="258" width="140" height="86" rx="7" fill="#0b121e" stroke="#25364d" stroke-width="1"/>
+  <rect x="36" y="258" width="140" height="2.5" rx="1.2" fill="#56b4e9" fill-opacity="0.88"/>
+  <text x="46" y="276" class="eyebrow" fill="#56b4e9">DEEP INGEST</text>
+  <text x="46" y="294" class="label" fill="#eef4fc">29 Markets / 20 Ven.</text>
+  <text x="46" y="311" class="micro" fill="#a8bcd6">Full BTC books</text>
+  <text x="46" y="325" class="micro-xs" fill="#778ca8">Records tab-closed</text>
+</g>
+
+<g>
+  <rect x="202" y="258" width="152" height="86" rx="7" fill="#0b121e" stroke="#25364d" stroke-width="1"/>
+  <rect x="202" y="258" width="152" height="2.5" rx="1.2" fill="#56b4e9" fill-opacity="0.88"/>
+  <text x="212" y="276" class="eyebrow" fill="#56b4e9">NODE RECORDER</text>
+  <text x="212" y="294" class="label" fill="#eef4fc">LiveFeedManager</text>
+  <text x="212" y="311" class="micro" fill="#a8bcd6">src/server/v2 SQLite</text>
+  <text x="212" y="325" class="micro-xs" fill="#778ca8">7d rolling (~2 GB)</text>
+</g>
+
+<g>
+  <rect x="380" y="258" width="138" height="86" rx="7" fill="#0b121e" stroke="#25364d" stroke-width="1"/>
+  <rect x="380" y="258" width="138" height="2.5" rx="1.2" fill="#56b4e9" fill-opacity="0.88"/>
+  <text x="390" y="276" class="eyebrow" fill="#56b4e9">WIRE STREAM</text>
+  <text x="390" y="294" class="label" fill="#eef4fc">StartGate + v2 WS</text>
+  <text x="390" y="311" class="micro" fill="#a8bcd6">/api/v2/ws (~4 Hz)</text>
+  <text x="390" y="325" class="micro-xs" fill="#778ca8">Binary + /columns</text>
+</g>
+
+<line x1="176" y1="301" x2="199" y2="301" stroke="#1c3952" stroke-width="2"/>
+<line x1="176" y1="301" x2="199" y2="301" stroke="#56b4e9" stroke-width="2" class="flow-cyan" marker-end="url(#arrowCyan)"/>
+<line x1="354" y1="301" x2="377" y2="301" stroke="#1c3952" stroke-width="2"/>
+<line x1="354" y1="301" x2="377" y2="301" stroke="#56b4e9" stroke-width="2" class="flow-cyan" marker-end="url(#arrowCyan)"/>
+
+
+<!-- ==================== RIGHT PANEL: SHARED RENDERING PIPELINE ==================== -->
+<rect x="588" y="62" width="310" height="300" rx="9" fill="url(#panelBg)" stroke="#2c3e59" stroke-width="1"/>
+<text x="602" y="81" class="eyebrow" fill="#ffe14a">SHARED CLIENT PIPELINE · BOTH MODES</text>
+
+<!-- HUB 1: DataSource Interface -->
+<rect x="600" y="92" width="286" height="60" rx="8" fill="url(#hubGrad)" stroke="#ffe14a" stroke-width="1.4" class="hub-glow"/>
+<circle cx="615" cy="111" r="3.5" fill="#ffe14a" class="led"/>
+<text x="626" y="115" class="label" fill="#eef4fc">DataSource Interface</text>
+<rect x="780" y="101" width="96" height="18" rx="9" fill="#1d1a0d" stroke="#ffe14a" stroke-opacity="0.58" stroke-width="1"/>
+<text x="828" y="113" text-anchor="middle" class="pill-txt" fill="#ffe14a">src/app/source</text>
+<text x="612" y="138" class="micro" fill="#a8bcd6">Uniform columns · live books · tape · LT · OI</text>
+
+<!-- Converging Animated Conduits landing cleanly on DataSource left ports -->
+<path d="M 530 143 C 560 143, 564 112, 596 112" fill="none" stroke="#1c443c" stroke-width="2.4"/>
+<path d="M 530 143 C 560 143, 564 112, 596 112" fill="none" stroke="#00e6b8" stroke-width="2.2" class="flow-mint" marker-end="url(#arrowMint)"/>
+<circle cx="600" cy="112" r="3" fill="#00e6b8"/>
+
+<path d="M 530 301 C 564 301, 564 132, 596 132" fill="none" stroke="#1c3b55" stroke-width="2.4"/>
+<path d="M 530 301 C 564 301, 564 132, 596 132" fill="none" stroke="#56b4e9" stroke-width="2.2" class="flow-cyan" marker-end="url(#arrowCyan)"/>
+<circle cx="600" cy="132" r="3" fill="#56b4e9"/>
+
+<!-- Clean OR Pill positioned beside curves without crossing lines -->
+<rect x="539" y="203" width="38" height="18" rx="9" fill="#121b2a" stroke="#314661" stroke-width="1"/>
+<text x="558" y="215" text-anchor="middle" class="pill-txt" fill="#ffe14a">OR</text>
+
+<!-- Vertical Conduit 1 -> 2 -->
+<line x1="743" y1="152" x2="743" y2="173" stroke="#423a1a" stroke-width="2.4"/>
+<line x1="743" y1="152" x2="743" y2="173" stroke="#ffe14a" stroke-width="2.2" class="flow-vert" marker-end="url(#arrowGold)"/>
+
+<!-- HUB 2: Raster Worker + Rust/WASM (hlm-kernels) -->
+<rect x="600" y="176" width="286" height="94" rx="8" fill="url(#wasmGrad)" stroke="#c48aff" stroke-opacity="0.72" stroke-width="1.2"/>
+<circle cx="614" cy="195" r="3.5" fill="#c48aff" class="led"/>
+<text x="624" y="198.5" class="sans" font-size="10.8" font-weight="600" fill="#eef4fc">Raster Worker + Rust/WASM</text>
+<rect x="798" y="185" width="78" height="18" rx="9" fill="#231636" stroke="#c48aff" stroke-opacity="0.62" stroke-width="1"/>
+<text x="837" y="197" text-anchor="middle" class="pill-txt" fill="#d5aaff">hlm-kernels</text>
+
+<!-- 4 Kernel Chips (2x2) with staggered breathing glow -->
+<rect x="612" y="211" width="126" height="20" rx="4" fill="#0d111c" stroke="#c48aff" stroke-width="1" class="chip-1"/>
+<text x="675" y="224.2" text-anchor="middle" class="micro" fill="#e5d0ff">spread_levels</text>
+<rect x="748" y="211" width="128" height="20" rx="4" fill="#0d111c" stroke="#c48aff" stroke-width="1" class="chip-2"/>
+<text x="812" y="224.2" text-anchor="middle" class="micro" fill="#e5d0ff">raster_columns</text>
+
+<rect x="612" y="237" width="126" height="20" rx="4" fill="#0d111c" stroke="#ff8a00" stroke-width="1" class="chip-3"/>
+<text x="675" y="250.2" text-anchor="middle" class="micro" fill="#ffc480">blur_rows</text>
+<rect x="748" y="237" width="128" height="20" rx="4" fill="#0d111c" stroke="#ff8a00" stroke-width="1" class="chip-4"/>
+<text x="812" y="250.2" text-anchor="middle" class="micro" fill="#ffc480">merge_by_distance</text>
+
+<!-- Vertical Conduit 2 -> 3 -->
+<line x1="743" y1="270" x2="743" y2="291" stroke="#36224a" stroke-width="2.4"/>
+<line x1="743" y1="270" x2="743" y2="291" stroke="#c48aff" stroke-width="2.2" class="flow-vert" marker-end="url(#arrowOrchid)"/>
+
+<!-- HUB 3: WebGL2 Shader / 2D Canvas -->
+<rect x="600" y="294" width="286" height="58" rx="8" fill="#0b121e" stroke="#2f4d6d" stroke-width="1.2"/>
+<rect x="612" y="304" width="262" height="6" rx="3" fill="url(#thermalRamp)"/>
+<text x="612" y="327" class="label" fill="#eef4fc">WebGL2 Shader / 2D Canvas</text>
+<text x="874" y="327" text-anchor="end" class="pill-txt" fill="#00e6b8">60 FPS</text>
+<text x="612" y="343" class="micro-xs" fill="#9fb2cc">HeatGL + HeatCanvas fallback · 256×1 RGBA8 LUT</text>
+
+
+<!-- ==================== BOTTOM SUMMARY TELEMETRY STRIP ==================== -->
+<rect x="22" y="376" width="876" height="38" rx="7" fill="#0c1320" stroke="#1e2c40" stroke-width="1"/>
+
+<rect x="32" y="385" width="194" height="20" rx="4" fill="#111b2a" stroke="#25364d" stroke-width="0.9"/>
+<text x="129" y="398" text-anchor="middle" class="micro-xs" fill="#a8bcd6">Data plane: <tspan fill="#00e6b8" font-weight="700">src/shared/</tspan></text>
+
+<rect x="234" y="385" width="208" height="20" rx="4" fill="#111b2a" stroke="#25364d" stroke-width="0.9"/>
+<text x="338" y="398" text-anchor="middle" class="micro-xs" fill="#a8bcd6">Non-blocking boot: <tspan fill="#7fd0f0" font-weight="700">StartGate</tspan></text>
+
+<rect x="450" y="385" width="224" height="20" rx="4" fill="#111b2a" stroke="#25364d" stroke-width="0.9"/>
+<text x="562" y="398" text-anchor="middle" class="micro-xs" fill="#a8bcd6">Non-BTC on server: <tspan fill="#ffe14a" font-weight="700">browser mode</tspan></text>
+
+<rect x="682" y="385" width="206" height="20" rx="4" fill="#111b2a" stroke="#25364d" stroke-width="0.9"/>
+<text x="785" y="398" text-anchor="middle" class="micro-xs" fill="#a8bcd6">JS fallback: <tspan fill="#c48aff" font-weight="700">src/shared/merge.ts</tspan></text>
+</svg>

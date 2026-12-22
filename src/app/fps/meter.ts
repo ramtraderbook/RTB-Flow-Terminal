@@ -20,8 +20,11 @@ import { showGuide } from '../help.ts';
 import { pixelRatio, sharpens } from '../pixel-ratio.ts';
 import { layoutMode, onLayoutMode } from '../device.ts';
 import type { Store } from '../store.ts';
+import type { FpsStyle } from '../look.ts';
 import { FrameWindow, JUDGE_AFTER_S, hitchOf, nextLevel, toneOf, verdictOf, type FrameStats, type Tone } from './model.ts';
 import { LED_H, LED_W, drawLed, ledSprites, type LedSprites, type LedTone } from './led.ts';
+import { StreamRing, drawStream } from './stream.ts';
+import { drawScope } from './scope.ts';
 import { openPanels, pageAddress, speedReport, type Graphics, type SpeedInfo } from './report.ts';
 
 /** How often the window is drawn again and the tip rewritten (ms). */
@@ -45,6 +48,8 @@ export class FpsMeter {
   /** Sprites by pixel ratio, two at most: the screen's, and a sharp picture's while one is taken. */
   #spriteSets = new Map<number, LedSprites>();
   #frames = new FrameWindow();
+  #stream = new StreamRing();
+  #style: FpsStyle = 'stream';
   #graphics: Graphics = 'webgl2';
   #raf = 0; #last = 0; #lastDraw = 0; #level = 0;
   #stats: FrameStats | null = null;
@@ -56,6 +61,7 @@ export class FpsMeter {
   #tip = '';
 
   constructor(private store: Store) {
+    this.#style = store.state.look.fps;
     this.root.append(this.#canvas);
     this.root.setAttribute('aria-label', t('Frame rate'));
     this.root.setAttribute('aria-expanded', 'false');
@@ -73,6 +79,13 @@ export class FpsMeter {
   /** How the map draws (`heatmap/canvas.ts`): the lamp is green with WebGL2, red without, amber where WebGL2 could not draw it. */
   setGraphics(graphics: Graphics): void { this.#graphics = graphics; this.#draw(); }
 
+  /** Switch between the default high-rate scrolling stream display and the classic 7-segment LED display. */
+  setStyle(style: FpsStyle): void {
+    if (this.#style === style) return;
+    this.#style = style;
+    this.#drawCanvas();
+  }
+
   /** Run the frame loop only where the meter is seen: a desktop's status bar, the tab shown. A loop that comes back starts its count afresh. */
   #sync(): void {
     const on = !document.hidden && layoutMode() === 'desktop';
@@ -86,6 +99,7 @@ export class FpsMeter {
   #restart(now: number): void {
     const screen = screenKey(), moved = screen !== this.#screen;
     this.#frames.restart(now, moved);
+    this.#stream.clear();
     if (moved) this.#screen = screen;
     if (ratioNow() !== this.#ratio) this.#size();
     this.#last = 0; this.#level = 0; this.#stats = null;
@@ -94,9 +108,14 @@ export class FpsMeter {
   #tick(now: number): void {
     this.#raf = 0;
     if (this.#last && now - this.#last > GAP_MS) this.#restart(now);
-    else if (this.#last) this.#frames.push(now, now - this.#last);
+    else if (this.#last) {
+      const dt = now - this.#last;
+      this.#frames.push(now, dt);
+      this.#stream.push(dt);
+    }
     this.#last = now;
-    if (now - this.#lastDraw >= DRAW_MS) {
+    const due = now - this.#lastDraw >= DRAW_MS;
+    if (due) {
       this.#lastDraw = now;
       if (screenKey() !== this.#screen) this.#restart(now);
       else if (ratioNow() !== this.#ratio) this.#size();
@@ -104,6 +123,9 @@ export class FpsMeter {
       this.#stats = stats;
       this.#level = nextLevel(this.#level, hitchOf(stats.worstQuarter, stats.hz));
       this.#draw();
+    } else if (this.#style === 'stream' || this.#style === 'scope') {
+      // High-rate live stream & CRT oscilloscope update every rAF; tooltip & panel diagnostics stay on the 250 ms cadence.
+      this.#drawCanvas();
     }
     if (!document.hidden && layoutMode() === 'desktop') this.#raf = requestAnimationFrame(next => this.#tick(next));
   }
@@ -121,11 +143,25 @@ export class FpsMeter {
 
   #tone(): LedTone { const s = this.#stats; return s && s.fps !== null ? toneOf(s.fps, s.hz) : 'idle'; }
 
-  #draw(): void {
-    if (!this.#sprites) return;
-    const s = this.#stats, tone = this.#tone();
+  #drawCanvas(): void {
+    const s = this.#stats;
     const lamp: LedTone = this.#graphics === 'webgl2' ? 'green' : this.#graphics === 'failed' ? 'amber' : 'red';
+    if (this.#style === 'stream') {
+      drawStream(this.#ctx, this.#ratio || ratioNow(), { ring: this.#stream, hz: s?.hz ?? 60, fpsFallback: s?.fps ?? null, lamp });
+      return;
+    }
+    if (this.#style === 'scope') {
+      drawScope(this.#ctx, this.#ratio || ratioNow(), { ring: this.#stream, hz: s?.hz ?? 60, fpsFallback: s?.fps ?? null, lamp });
+      return;
+    }
+    if (!this.#sprites) return;
+    const tone = this.#tone();
     drawLed(this.#ctx, this.#sprites, { text: s && s.fps !== null ? String(Math.min(999, s.fps)) : '---', tone, lamp, level: s && s.fps !== null ? this.#level : 0 });
+  }
+
+  #draw(): void {
+    this.#drawCanvas();
+    const s = this.#stats, tone = this.#tone();
     const tip = this.#tipText();
     if (tip !== this.#tip) { this.#tip = tip; setTip(this.root, tip); this.root.setAttribute('aria-description', tip); }
     const live = this.#live;

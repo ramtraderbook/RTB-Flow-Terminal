@@ -1,29 +1,15 @@
-/* The PnL positions (positions/, under the tiers only): the Chart deck's button, the pane's header and the block inspector. */
+/* The PnL positions (positions/, under the tiers only): the Plus deck's button, the pane's header and the block inspector. */
 
-/* The button's marks: New beside the name, or the Plus mark below Plus's level. */
+/* The button's lock mark below Plus's level. */
 .pos-btn .plus-tag { margin-left: 5px; }
 .pos-btn .plus-tag[hidden], .pane.positions .pos-plus-link[hidden], .pane.positions .pos-groups-btn[hidden], .pane.positions .pos-view[hidden], .pane.positions .pos-legend[hidden], .pane.positions .pos-flow-note[hidden], .pane.positions .ctl[hidden] { display: none; }
 .pane.positions .pos-groups-btn { color: var(--text); white-space: nowrap; font-variant-numeric: tabular-nums; }
-.pos-btn .pos-new { text-transform: uppercase; letter-spacing: .04em; }
 .pos-see { margin-top: 6px; }
 /* The panel's question, a quiet link to its answer in the help; away while the help shows it. */
 :root .panel .pos-why { display: block; margin: 8px 0 0; padding: 0; border: 0; background: none; box-shadow: none; color: var(--text); font-size: 12px; line-height: 1.4; text-align: left; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 :root .panel .pos-why:hover { text-decoration-thickness: 2px; }
 :root .panel .pos-why:focus-visible { outline-offset: 2px; }
 :root .panel .help-inline[data-topic="positions"] ~ .pos-why { display: none; }
-
-/* In the full bar the button is a little special, for good (Karl, 2026-12-07: "give its borders a slight glow, perhaps, that stays on"): its edge in
-   Plus's violet (`--plus`, theme.ts `plusTone`) with a soft, still light round it. All of it is paint outside the boxes: nothing in the bar moves or
-   grows. Not the page's accent: that is the keyboard's ring and, on a dark theme, what is switched on. A frame with no blur has its own way:
-   Classic 95 the one-pixel outline its desktop drew round a window's default key, text mode a double rule, its outer line the
-   quieter, so the keyboard's box, drawn where that line runs, is the brighter. */
-.toolbar.cockpit .pos-split { --glow: color-mix(in srgb, var(--plus) 50%, transparent); border-radius: var(--radius); box-shadow: 0 0 6px 1px var(--glow); }
-:where(:root[data-theme="light"]) .toolbar.cockpit .pos-split { --glow: color-mix(in srgb, var(--plus) 62%, transparent); }
-.toolbar.cockpit .pos-split:hover { --glow: color-mix(in srgb, var(--plus) 80%, transparent); }
-:root:not([data-frame="bevel"]) .toolbar.cockpit .pos-split > button { border-color: var(--plus); }
-:root:not([data-frame="bevel"]) .toolbar.cockpit .pos-split > :is(button:hover, button.open) { border-color: color-mix(in srgb, var(--plus) 40%, var(--text)); }
-:root[data-frame="textmode"] .toolbar.cockpit .pos-split { box-shadow: 0 0 0 1px var(--panel), 0 0 0 2px color-mix(in srgb, var(--plus) 55%, var(--panel)); }
-:root[data-frame="bevel"] .toolbar.cockpit .pos-split { box-shadow: 0 0 0 1px var(--plus); }
 
 /* The pane's header: the view segment, whose positions, the title they begin ("+PnL per 6 hours"), then the legend (or flow note), which gives way first. */
 .pane.positions .pos-view .seg button { padding: 0 6px; line-height: 16px; white-space: nowrap; }

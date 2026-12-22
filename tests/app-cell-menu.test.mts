@@ -11,6 +11,13 @@ const TPO: MenuItem[] = ['split', 'prev', 'next', 'fold', 'reset'].map(id => ({ 
 const place = (over: Partial<MenuPlace> = {}): MenuPlace => ({ where: 'plot', mode: 'menu', replay: false, card: true, alert: '92,350', tpo: null, ...over });
 const ids = (over: Partial<MenuPlace> = {}): string[] => cellMenuItems(place(over)).map(x => x.id);
 
+test('under the Liquidations layer Cell details says it pins the levels there, not the depth of the book', () => {
+  const tip = (liq: boolean): string => cellMenuItems(place({ liq })).find(x => x.id === 'details')!.tip!;
+  assert.match(tip(true), /^The liquidation levels at this price and moment, pinned/);
+  assert.match(tip(false), /its depth over the chart/);
+  assert.deepEqual(ids({ liq: true }), ['details', 'alert']);
+});
+
 test('the rows for each target: a cell, a TPO block, the price scale', () => {
   assert.deepEqual(ids(), ['details', 'alert']);
   assert.deepEqual(cellMenuItems(place()).map(x => x.label), ['Cell details', 'Alert at 92,350']);

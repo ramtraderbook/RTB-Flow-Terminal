@@ -17,6 +17,8 @@ export interface DragOptions {
   enabled(): boolean;
   /** The window's width and its height as its contents make it, read when a drag begins (and when the window is asked to keep inside the page). */
   size(): { width: number; need: number };
+  /** Effective viewport bounds the window clamps against (defaults to the full window). */
+  view?: () => View;
 }
 export interface Draggable {
   /** The window has been dragged: it has a place of its own now, and is no longer put under the button it came from. */
@@ -37,7 +39,7 @@ export function makeDraggable(root: HTMLElement, options: DragOptions): Draggabl
   let grab: { dx: number; dy: number; x: number; y: number; id: number; size: ReturnType<DragOptions['size']> } | null = null;
   let want = { left: 0, top: 0 };
   const written = { left: NaN, top: NaN, maxHeight: NaN };
-  const view = (): View => ({ width: window.innerWidth, height: window.innerHeight });
+  const view = (): View => options.view?.() ?? { width: window.innerWidth, height: window.innerHeight };
 
   /** Put the window where `want` says, within the rules; touch the page only for what is different from what was last written. */
   const place = (size: ReturnType<DragOptions['size']>): void => {

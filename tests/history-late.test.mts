@@ -459,3 +459,32 @@ test('a phone reads no more than its share behind the page either, one file at a
   const flaky = slowService(() => 5, (hour, asked) => hour === DAY[3] && asked === 1 ? 503 : null), again = await imported(flaky, { work: 1_000 });
   assert.deepEqual(again.taken.map(t => [t.hour, t.prints]), quick.taken.map(t => [t.hour, t.prints]));
 });
+
+test('deferStart holds m1 hour downloads while archive tiles are present until released, and is ignored when latest.json has no tiles', async () => {
+  const noTiles = slowService(() => 5);
+  const g1 = gate();
+  // No `tiles` in latest.json: deferStart must NOT block m1 import at all.
+  const r1 = await imported(noTiles, { budgetMs: 5_000, deferStart: g1.shut });
+  assert.equal(r1.done.hours, 5, 'without tiles, m1 starts immediately without waiting on deferStart');
+
+  // With `tiles` in latest.json: m1 waits for deferStart so visible tiles use the shared CDN pipe uncontested.
+  const askedWithTiles: number[] = [];
+  const latestWithTiles: HistoryLatest = {
+    v: 1, coin: 'BTC', first: DAY[0]!, last: DAY[3]!, open: OPEN,
+    steps: { 'binance:BTCUSDT': 10 }, trades: ['binance:BTCUSDT'],
+    tiles: { v: 1, levels: [2, 8], packSpan: 32_768, through: OPEN, first: DAY[0]! - 10 * 24 * HOUR },
+  };
+  const fetcher: Parameters<typeof importHistory>[0]['fetcher'] = async (url, _init) => {
+    if (url.endsWith('/latest.json')) return { ok: true, status: 200, json: async () => latestWithTiles as unknown, arrayBuffer: async () => new ArrayBuffer(0) };
+    const hour = Number(url.slice(url.lastIndexOf('/') + 1, -4));
+    askedWithTiles.push(hour);
+    return { ok: true, status: 200, headers: { get: (n: string) => n === 'cache-control' ? 'immutable' : null }, json: async () => null as unknown, arrayBuffer: async () => printsFile(hour, 60, 6_000) };
+  };
+  const g2 = gate();
+  const pending = importHistory({ url: 'https://h.test/v1/btc', held: heldOf([]), add: c => c.length, since: DAY[0]!, now: NOW, budgetMs: 5_000, fetcher, deferStart: g2.shut });
+  await new Promise(resolve => setTimeout(resolve, 40));
+  assert.equal(askedWithTiles.length, 0, 'zero m1 hour requests while deferStart holds');
+  g2.open();
+  const done = await pending;
+  assert.equal(done.hours, 5, 'all m1 hours import once deferStart releases');
+});

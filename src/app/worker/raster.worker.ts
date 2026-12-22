@@ -17,8 +17,8 @@ export type WorkerIn =
   | { type: 'columns'; stepMs: number; instruments: ColumnSet[] }
   /** The columns from `from` on (the start of a window) as the source has them now, replacing those held from there; at the step they were asked at. */
   | { type: 'columnsTail'; stepMs: number; from: number; instruments: ColumnSet[] }
-  /** Windows of [from, to) as the source has them now (the long history's tiles came): spliced into what is held, the rest kept (`fillOnly`: insert only absent timestamps). */
-  | { type: 'columnsRange'; stepMs: number; from: number; to: number; instruments: ColumnSet[]; fillOnly?: boolean }
+  /** Windows of [from, to) as the source has them now (the long history's tiles came): spliced into what is held, the rest kept (`fillOnly`: insert only absent timestamps; `overlay`: replace only timestamps present in `instruments`, preserving others on partial replies). */
+  | { type: 'columnsRange'; stepMs: number; from: number; to: number; instruments: ColumnSet[]; fillOnly?: boolean; overlay?: boolean }
   /** Read the columns held at this step from now on (the data of a step is posted before it is used). */
   | { type: 'columnsUse'; stepMs: number }
   /** Forget these instruments' columns at this step, or all of its (`ids` null). */
@@ -56,11 +56,30 @@ const recorded = new RecordedColumns(COLUMN_MS);
 /** The lane's trackers by market (`ltLane`), as stores of trackers alone, and their step. */
 let lane = new Map<string, LtStore>();
 let laneStepMs = COLUMN_MS;
-const live = new Map<string, Store & { minute: number }>();
+/** Latest raw live books kept for lazy column spreading (`liveColumnFor`), avoiding 44 WASM spread calls/sec when `stepMs > 1m`. */
+const liveBooks = new Map<string, { book: LiveBook; now: number }>();
+const live = new Map<string, (Store & { minute: number }) | null>();
 /** Each live book's own time (`LiveBook.timestamp`), and the last frame's: its time on the page's clock and on its source's (`LevelsFrame.asOf`). */
 const liveStamps = new Map<string, number>();
 let liveFrame = { now: -Infinity, asOf: -Infinity };
 const steps = new Map<string, number>();
+
+function liveColumnFor(id: string): (Store & { minute: number }) | undefined {
+  const cached = live.get(id);
+  if (cached !== undefined) return cached ?? undefined;
+  const entry = liveBooks.get(id);
+  if (!entry) return undefined;
+  let step = steps.get(id);
+  if (!step) {
+    const ref = entry.book.bids.hi[0] ?? entry.book.asks.lo[0];
+    if (!ref) { live.set(id, null); return undefined; }
+    step = gridStepFor(ref);
+    steps.set(id, step);
+  }
+  const col = liveColumn(entry.book, step, entry.now);
+  live.set(id, col);
+  return col ?? undefined;
+}
 /** Held per-group baselines in dollars for 'apart' (dropped when a group disappears or the scale leaves 'apart'). */
 const apartBaselines = new Map<'spot' | 'perp', Baseline>();
 /** A held column with the merge's comb undone (`fixedColumn`), kept with what it was made from: its length and a fingerprint. */
@@ -148,14 +167,14 @@ function raster(message: Extract<WorkerIn, { type: 'raster' }>): void {
   let mark = started;
   const lap = (): number => { const now = performance.now(), took = now - mark; mark = now; return took; };
   const held = recorded.current, recordedStepMs = recorded.stepMs;
-  const ids = message.enabled.filter(id => held.has(id) || live.has(id));
+  const useLive = recordedStepMs === COLUMN_MS;
+  const ids = message.enabled.filter(id => held.has(id) || (useLive && liveBooks.has(id)));
   const stepArr = new Float64Array(ids.length);
   const colInst: number[] = [], colTime: number[] = [], colCount: number[] = [];
   const bins: Int32Array[] = [], bid: Float32Array[] = [], ask: Float32Array[] = [];
-  const useLive = recordedStepMs === COLUMN_MS;
   ids.forEach((id, k) => {
-    const rec = held.get(id), lv = useLive ? live.get(id) : undefined;
-    stepArr[k] = rec?.step ?? lv?.step ?? 1;
+    const rec = held.get(id), lv = useLive ? liveColumnFor(id) : undefined;
+    stepArr[k] = (rec && rec.step > 0 ? rec.step : undefined) ?? lv?.step ?? 1;
     if (rec) {
       let at = 0;
       for (let c = 0; c < rec.times.length; c++) {
@@ -213,9 +232,9 @@ function rasterScaled(message: Extract<WorkerIn, { type: 'raster' }>, scale: 'ap
   let mark = started;
   const lap = (): number => { const now = performance.now(), took = now - mark; mark = now; return took; };
   const held = recorded.current, recordedStepMs = recorded.stepMs, useLive = recordedStepMs === COLUMN_MS;
-  const ids = message.enabled.filter(id => held.has(id) || live.has(id));
+  const ids = message.enabled.filter(id => held.has(id) || (useLive && liveBooks.has(id)));
   const allSteps = new Float64Array(ids.length);
-  ids.forEach((id, k) => { allSteps[k] = held.get(id)?.step ?? (useLive ? live.get(id)?.step : undefined) ?? 1; });
+  ids.forEach((id, k) => { const rec = held.get(id); allSteps[k] = (rec && rec.step > 0 ? rec.step : undefined) ?? (useLive ? liveColumnFor(id)?.step : undefined) ?? 1; });
   const finest = ids.length ? Math.min(...allSteps) : 0;
   const rowsPerBin = finest > 0 ? finest / ((message.p1 - message.p0) / message.h) : Infinity;
   const sigma = message.smooth && rowsPerBin < SMOOTH_BELOW_ROWS ? SMOOTH_SIGMA_ROWS : 0;
@@ -231,8 +250,8 @@ function rasterScaled(message: Extract<WorkerIn, { type: 'raster' }>, scale: 'ap
   const prepare = (kind: 'spot' | 'perp', gIds: string[]): GroupPrepared => {
     const gSteps = new Float64Array(gIds.length);
     const entries = gIds.map((id, k) => {
-      const rawRec = held.get(id), rawLv = useLive ? live.get(id) : undefined;
-      gSteps[k] = rawRec?.step ?? rawLv?.step ?? 1;
+      const rawRec = held.get(id), rawLv = useLive ? liveColumnFor(id) : undefined;
+      gSteps[k] = (rawRec && rawRec.step > 0 ? rawRec.step : undefined) ?? rawLv?.step ?? 1;
       return { id, rec: rawRec, lvMinute: rawLv ? rawLv.minute : NaN, lv: rawLv };
     });
     return { kind, steps: gSteps, entries };
@@ -284,7 +303,7 @@ function rasterScaled(message: Extract<WorkerIn, { type: 'raster' }>, scale: 'ap
   if (scale === 'walls' && groupList.length) {
     const midStores: DepthStore[] = [];
     for (const id of ids) {
-      const rec = held.get(id), lv = useLive ? live.get(id) : undefined;
+      const rec = held.get(id), lv = useLive ? liveColumnFor(id) : undefined;
       if (rec) {
         if (lv) {
           let keep = rec.times.length;
@@ -399,7 +418,7 @@ function depth(message: Extract<WorkerIn, { type: 'depth' }>): void {
   const { k, bid, ask, bidCoin, askCoin, present, centred, mid } = depthBands(stores, recorded.stepMs, message.t0, message.t1, message.w, message.radii);
   // The books as they stand now (their live columns), which the table reads at the live edge whatever the zoom: those the recorder would
   // sample, no older than its STALE_MS by the frame's own clock (a frame carries books up to four times that old).
-  const lives = freshBooks(message.enabled, liveStamps, liveFrame.asOf, STALE_MS).map(id => live.get(id)).filter((rec): rec is Store & { minute: number } => rec !== undefined);
+  const lives = freshBooks(message.enabled, liveStamps, liveFrame.asOf, STALE_MS).map(id => liveColumnFor(id)).filter((rec): rec is Store & { minute: number } => rec !== undefined);
   const newest = lives.length ? depthNow(lives, Math.max(...lives.map(rec => rec.minute)), message.radii, liveFrame.now) : null;
   // `present` counts the books held (a market with none at all is not among the stores): the pane compares it with the markets it asked for.
   // `mid`, the price each pixel column's bands were centred on: the map shades the band under the pointer there (depth-zone.ts).
@@ -415,7 +434,7 @@ function cell(message: Extract<WorkerIn, { type: 'cell' }>): void {
   const useLive = recordedStepMs === COLUMN_MS, items: CellShare[] = [], reaches: Map<number, Reach>[] = [];
   const { t0, t1, p0, p1 } = message;
   for (const id of message.enabled) {
-    const rec = held.get(id), lv = useLive ? live.get(id) : undefined;
+    const rec = held.get(id), lv = useLive ? liveColumnFor(id) : undefined;
     const r = rec ? shareInCell(rec, recordedStepMs, t0, t1, p0, p1, lv?.minute) : { bid: 0, ask: 0 };
     const l = lv ? shareInCell(lv, COLUMN_MS, t0, t1, p0, p1) : { bid: 0, ask: 0 };
     const bid = r.bid + l.bid, ask = r.ask + l.ask;
@@ -437,7 +456,7 @@ function lt(message: Extract<WorkerIn, { type: 'lt' }>): void {
   const stepMs = message.lane ? laneStepMs : recorded.stepMs, useLive = stepMs === COLUMN_MS, held = recorded.current;
   const stores: LtStore[] = [];
   message.enabled.forEach((id, owner) => {
-    const rec = message.lane ? lane.get(id) : held.get(id), lv = useLive ? live.get(id) : undefined;
+    const rec = message.lane ? lane.get(id) : held.get(id), lv = useLive ? liveColumnFor(id) : undefined;
     if (rec) stores.push({ ...rec, cutoff: lv?.minute, owner });
     if (lv) stores.push({ ...lv, instant: true, owner });
   });
@@ -448,18 +467,18 @@ function lt(message: Extract<WorkerIn, { type: 'lt' }>): void {
   scope.postMessage({ type: 'lt', id: message.id, times: out.times, bid: out.bid, ask: out.ask, estimated: out.estimated, stepMs, parts, approx: out.approx }, buffers);
 }
 
-scope.onmessage = event => {
-  const message = event.data;
+const pendingMessages: WorkerIn[] = [];
+function handleMessage(message: WorkerIn): void {
   try {
     if (!kernels) throw new Error('Kernels are not ready');
     if (message.type === 'columns') {
       recorded.set(message.stepMs, message.instruments);
-      for (const set of message.instruments) if (set.step > 0) steps.set(set.id, set.step);
+      for (const set of message.instruments) if (set.step > 0) { if (steps.get(set.id) !== set.step) live.delete(set.id); steps.set(set.id, set.step); }
     } else if (message.type === 'columnsTail') {
       recorded.tail(message.stepMs, message.from, message.instruments);
-      for (const set of message.instruments) if (set.step > 0) steps.set(set.id, set.step);
+      for (const set of message.instruments) if (set.step > 0) { if (steps.get(set.id) !== set.step) live.delete(set.id); steps.set(set.id, set.step); }
     } else if (message.type === 'columnsRange') {
-      const fillOnly = message.fillOnly === true;
+      const fillOnly = message.fillOnly === true, overlay = message.overlay === true;
       const heldIds = new Set(recorded.ids(message.stepMs));
       const sets = fillOnly
         ? message.instruments.filter(set => {
@@ -469,25 +488,26 @@ scope.onmessage = event => {
             return !liveStep || !(set.step > 0) || liveStep === set.step;
           })
         : message.instruments;
-      recorded.range(message.stepMs, message.from, message.to, sets, fillOnly);
-      for (const set of sets) if (set.step > 0 && !steps.has(set.id)) steps.set(set.id, set.step);
+      recorded.range(message.stepMs, message.from, message.to, sets, fillOnly, overlay);
+      for (const set of sets) if (set.step > 0 && !steps.has(set.id)) { live.delete(set.id); steps.set(set.id, set.step); }
     } else if (message.type === 'columnsUse') recorded.use(message.stepMs);
     else if (message.type === 'columnsDrop') recorded.drop(message.stepMs, message.ids);
     else if (message.type === 'live') {
-      dropAbsent(live, message.books.map(book => book.id));
-      dropAbsent(liveStamps, message.books.map(book => book.id));
+      const bookIds = message.books.map(book => book.id);
+      dropAbsent(liveBooks, bookIds);
+      dropAbsent(live, bookIds);
+      dropAbsent(liveStamps, bookIds);
       // A source that sends no time of its own: its newest book's, on the same clock as the books' own times.
       const newestBook = message.books.reduce((at, book) => Math.max(at, Number.isFinite(book.timestamp) ? book.timestamp : -Infinity), -Infinity);
       liveFrame = { now: message.now, asOf: Number.isFinite(message.asOf) ? message.asOf! : Number.isFinite(newestBook) ? newestBook : message.now };
       for (const book of message.books) {
-        let step = steps.get(book.id);
-        if (!step) {
+        // Keep `steps` populated eagerly so `columnsRange` `fillOnly` live-grid guard (`TileGapHealer`) always sees live book grids.
+        if (!steps.has(book.id)) {
           const ref = book.bids.hi[0] ?? book.asks.lo[0];
-          if (!ref) continue;
-          step = gridStepFor(ref); steps.set(book.id, step);
+          if (ref) steps.set(book.id, gridStepFor(ref));
         }
-        const column = liveColumn(book, step, message.now);
-        if (column) live.set(book.id, column); else live.delete(book.id);
+        liveBooks.set(book.id, { book, now: message.now });
+        live.delete(book.id);
         liveStamps.set(book.id, book.timestamp);
       }
     } else if (message.type === 'ltLane') {
@@ -498,5 +518,17 @@ scope.onmessage = event => {
     else if (message.type === 'cell') cell(message);
     else raster(message);
   } catch (error) { scope.postMessage({ type: 'error', message: error instanceof Error ? error.message : String(error) }); }
+}
+
+scope.onmessage = event => {
+  if (!kernels) { pendingMessages.push(event.data); return; }
+  handleMessage(event.data);
 };
-loadKernels().then(loaded => { kernels = loaded; scope.postMessage({ type: 'ready' }); }, error => scope.postMessage({ type: 'error', message: String(error) }));
+loadKernels().then(
+  loaded => {
+    kernels = loaded;
+    for (const queued of pendingMessages.splice(0)) handleMessage(queued);
+    scope.postMessage({ type: 'ready' });
+  },
+  error => scope.postMessage({ type: 'error', message: String(error) }),
+);

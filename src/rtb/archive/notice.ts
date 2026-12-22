@@ -57,12 +57,12 @@ function useCutoff(coverage: readonly ArchiveCoverage[], span: ArchiveCoverage):
 }
 
 type DepthRow = { lines: readonly string[]; width: number };
-type NoticeState = Pick<AppState, 'markets' | 'scope' | 'disabledVenues' | 'levels' | 'heatmapSource'>;
+type NoticeState = Pick<AppState, 'markets' | 'scope' | 'disabledVenues' | 'levels' | 'heatmapSource'> & { layer?: AppState['layer'] };
 /** Append to the ordinary legend row, or reserve its own row if the normal depth-start label is hidden. */
 export function withArchiveNotice(source: object, state: NoticeState, view: NoticeView, enabled: () => readonly string[], measure: (text: string) => number,
   legendRoom: number, corner: () => number | undefined, depth: DepthRow | null): DepthRow | null {
   const archive = localArchiveNotice(source);
-  if (!archive || !state.levels) return depth;
+  if (!archive || !state.levels || state.layer === 'liquidation') return depth;
   const span = importedSpan(archive.coverage, view);
   if (!span) return depth;
   const active = enabled(), ids = active.join(','), lang = language();

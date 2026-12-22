@@ -1,0 +1,196 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 422" width="920" height="422" role="img" aria-label="BUILDING ON THE BASE LAYER — 4 ISOLATED MIT MODULES">
+<defs>
+  <linearGradient id="cardBg" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#0f1623"/>
+    <stop offset="100%" stop-color="#0b1018"/>
+  </linearGradient>
+  <linearGradient id="panelBg" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#131c2b"/>
+    <stop offset="100%" stop-color="#0e1522"/>
+  </linearGradient>
+  <linearGradient id="thermalRamp" x1="0" y1="0" x2="1" y2="0">
+    <stop offset="0%" stop-color="#050f1f"/>
+    <stop offset="22%" stop-color="#0a3a66"/>
+    <stop offset="42%" stop-color="#1479b8"/>
+    <stop offset="60%" stop-color="#7fd0f0"/>
+    <stop offset="70%" stop-color="#f4fbff"/>
+    <stop offset="80%" stop-color="#ffe14a"/>
+    <stop offset="90%" stop-color="#ff8a00"/>
+    <stop offset="100%" stop-color="#e8281c"/>
+  </linearGradient>
+  <linearGradient id="headerLine" x1="0" y1="0" x2="1" y2="0">
+    <stop offset="0%" stop-color="#00e6b8" stop-opacity="0.72"/>
+    <stop offset="35%" stop-color="#56b4e9" stop-opacity="0.45"/>
+    <stop offset="70%" stop-color="#ffe14a" stop-opacity="0.32"/>
+    <stop offset="100%" stop-color="#253347" stop-opacity="0.2"/>
+  </linearGradient>
+  
+  <linearGradient id="fenceGrad" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0%" stop-color="#00e6b8"/>
+    <stop offset="33%" stop-color="#56b4e9"/>
+    <stop offset="66%" stop-color="#c48aff"/>
+    <stop offset="100%" stop-color="#ff8a00"/>
+  </linearGradient>
+  <linearGradient id="wireScan" x1="0" y1="0" x2="1" y2="0">
+    <stop offset="0%" stop-color="#ffffff" stop-opacity="0"/>
+    <stop offset="50%" stop-color="#7fd0f0" stop-opacity="0.28"/>
+    <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+  </linearGradient>
+  <pattern id="padHatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+    <rect width="6" height="6" fill="#172030"/>
+    <line x1="0" y1="0" x2="0" y2="6" stroke="#6d82a0" stroke-opacity="0.42" stroke-width="1.6"/>
+  </pattern>
+  <clipPath id="wireBarClip"><rect x="38" y="346" width="844" height="36" rx="6"/></clipPath>
+
+</defs>
+<style>
+  
+  .sans { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-variant-numeric: tabular-nums; }
+  .title { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; font-size: 14.5px; font-weight: 700; letter-spacing: 0.35px; }
+  .eyebrow { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 9.5px; font-weight: 700; letter-spacing: 0.8px; }
+  .label { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; font-size: 11.5px; font-weight: 600; }
+  .micro { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 9px; font-variant-numeric: tabular-nums; }
+  .micro-xs { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 8.4px; font-variant-numeric: tabular-nums; }
+  .pill-txt { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 9.2px; font-weight: 700; letter-spacing: 0.3px; }
+
+  @keyframes ledPulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.38; }
+  }
+  .led { animation: ledPulse 2.4s ease-in-out infinite; }
+  
+  @keyframes fenceMarch {
+    from { stroke-dashoffset: 48; }
+    to   { stroke-dashoffset: 0; }
+  }
+  @keyframes wireSweep {
+    0%   { transform: translateX(0px); }
+    100% { transform: translateX(736px); }
+  }
+  .fence-line { stroke-dasharray: 10 6; animation: fenceMarch 2.6s linear infinite; }
+  .wire-beam  { animation: wireSweep 4.6s ease-in-out infinite alternate; }
+
+</style>
+
+<!-- Outer Obsidian Card (GitHub Light & Dark Safe) -->
+<rect x="0.5" y="0.5" width="919" height="421" rx="12" fill="url(#cardBg)" stroke="#253347" stroke-width="1"/>
+<rect x="1.5" y="1.5" width="917" height="419" rx="11" fill="none" stroke="#ffffff" stroke-opacity="0.035" stroke-width="1"/>
+
+<!-- Top Header Bar -->
+<rect x="22" y="20" width="4" height="15" rx="2" fill="url(#thermalRamp)"/>
+<circle cx="36" cy="27.5" r="3.5" fill="#00e6b8" class="led"/>
+<text x="48" y="32" class="title" fill="#eef4fc">BUILDING ON THE BASE LAYER — 4 ISOLATED MIT MODULES</text>
+<g><rect x="796.0" y="16" width="102.0" height="22" rx="11" fill="#0a2420" stroke="#00e6b8" stroke-opacity="0.48" stroke-width="1"/><text x="847.0" y="30.2" text-anchor="middle" class="pill-txt" fill="#00e6b8">MIT LICENCE</text></g><g><rect x="614.0" y="16" width="174.0" height="22" rx="11" fill="#0e2234" stroke="#7fd0f0" stroke-opacity="0.48" stroke-width="1"/><text x="701.0" y="30.2" text-anchor="middle" class="pill-txt" fill="#7fd0f0">npm run build:lib → .d.ts</text></g>
+<line x1="22" y1="50" x2="898" y2="50" stroke="url(#headerLine)" stroke-width="1"/>
+
+<!-- ==================== ANIMATED COMPILER FENCE ==================== -->
+<rect x="22" y="62" width="876" height="238" rx="10" fill="#0d1421" stroke="#223147" stroke-width="1"/>
+<rect x="30" y="76" width="860" height="216" rx="9" fill="#090f19" stroke="url(#fenceGrad)" stroke-opacity="0.34" stroke-width="3"/>
+<rect x="30" y="76" width="860" height="216" rx="9" fill="none" stroke="url(#fenceGrad)" stroke-width="1.5" class="fence-line"/>
+
+<!-- Fence Top Shield Pill (wide, crisp, zero overflow!) -->
+<rect x="114" y="64" width="692" height="24" rx="12" fill="#0d1726" stroke="#00e6b8" stroke-opacity="0.68" stroke-width="1.1"/>
+<circle cx="132" cy="76" r="3.5" fill="#00e6b8" class="led"/>
+<text x="466" y="79.2" text-anchor="middle" class="pill-txt" fill="#eef4fc">
+  <tspan fill="#00e6b8">tests/layer-boundaries.test.mts</tspan> · TS Compiler API + TypeChecker Fence · <tspan fill="#ff8592">✗ DOM / App-State Leaks</tspan>
+</text>
+
+<!-- Symmetrical 2x2 Standalone Module Cards inside Fence (ch=88 each) -->
+
+<g>
+  <rect x="44" y="98" width="408" height="88" rx="8" fill="#0b121f" stroke="#25364d" stroke-width="1"/>
+  <rect x="44" y="98" width="4" height="88" rx="2" fill="#00e6b8"/>
+  <text x="59" y="118" class="eyebrow" fill="#00e6b8">01 · DATA PLANE</text>
+  <rect x="310" y="106" width="132" height="18" rx="9" fill="#121d2e" stroke="#00e6b8" stroke-opacity="0.58" stroke-width="0.9"/>
+  <text x="376.0" y="117.8" text-anchor="middle" class="pill-txt" fill="#00e6b8">0 NPM / NODE DEPS</text>
+  <text x="59" y="137" class="mono" font-size="11.8" font-weight="700" fill="#eef4fc">src/shared/index.ts</text>
+  <text x="59" y="153" class="micro-xs" fill="#7fd0f0">Runtime: <tspan fill="#cbd8ea">Browser · Web Worker · Node &gt;=22.13</tspan></text>
+  <text x="59" y="167" class="micro-xs" fill="#a8bcd6">BookConnector · Engine step(now) · ValuedBook · OrderBuilder</text>
+  <text x="59" y="179" class="micro-xs" fill="#7b90ac">Depth/footprint/flow recorders · pluggable *Store · wire.ts</text>
+</g>
+
+
+<g>
+  <rect x="468" y="98" width="408" height="88" rx="8" fill="#0b121f" stroke="#25364d" stroke-width="1"/>
+  <rect x="468" y="98" width="4" height="88" rx="2" fill="#ff8a00"/>
+  <text x="483" y="118" class="eyebrow" fill="#ff8a00">02 · RUST + WASM KERNELS</text>
+  <rect x="752" y="106" width="114" height="18" rx="9" fill="#121d2e" stroke="#ff8a00" stroke-opacity="0.58" stroke-width="0.9"/>
+  <text x="809.0" y="117.8" text-anchor="middle" class="pill-txt" fill="#ff8a00">PREBUILT .WASM</text>
+  <text x="483" y="137" class="mono" font-size="11.8" font-weight="700" fill="#eef4fc">crates/hlm-kernels/</text>
+  <text x="483" y="153" class="micro-xs" fill="#7fd0f0">Runtime: <tspan fill="#cbd8ea">Rust (rlib) + wasm-bindgen (cdylib) · src/app/wasm/</tspan></text>
+  <text x="483" y="167" class="micro-xs" fill="#a8bcd6">spread_levels · raster_columns · blur_rows · merge_by_distance</text>
+  <text x="483" y="179" class="micro-xs" fill="#7b90ac">Stateless flat typed arrays · JS mirror in src/shared/merge.ts</text>
+</g>
+
+
+<g>
+  <rect x="44" y="195" width="408" height="88" rx="8" fill="#0b121f" stroke="#25364d" stroke-width="1"/>
+  <rect x="44" y="195" width="4" height="88" rx="2" fill="#56b4e9"/>
+  <text x="59" y="215" class="eyebrow" fill="#56b4e9">03 · HEATMAP RENDERER</text>
+  <rect x="302" y="203" width="140" height="18" rx="9" fill="#121d2e" stroke="#56b4e9" stroke-opacity="0.58" stroke-width="0.9"/>
+  <text x="372.0" y="214.8" text-anchor="middle" class="pill-txt" fill="#56b4e9">PURE LUT · NO STATE</text>
+  <text x="59" y="234" class="mono" font-size="11.8" font-weight="700" fill="#eef4fc">src/app/heatmap/index.ts</text>
+  <text x="59" y="250" class="micro-xs" fill="#7fd0f0">Runtime: <tspan fill="#cbd8ea">Browser Canvas (WebGL2 + 2D Fallback)</tspan></text>
+  <text x="59" y="264" class="micro-xs" fill="#a8bcd6">heatRenderer(canvas) · HeatGL · HeatCanvas · buildLut</text>
+  <text x="59" y="276" class="micro-xs" fill="#7b90ac">Interleaved [bid, ask] Float32Array · zero app state or i18n</text>
+</g>
+
+
+<g>
+  <rect x="468" y="195" width="408" height="88" rx="8" fill="#0b121f" stroke="#25364d" stroke-width="1"/>
+  <rect x="468" y="195" width="4" height="88" rx="2" fill="#c48aff"/>
+  <text x="483" y="215" class="eyebrow" fill="#c48aff">04 · SANDBOXED SCRIPT VM</text>
+  <rect x="730" y="203" width="136" height="18" rx="9" fill="#121d2e" stroke="#c48aff" stroke-opacity="0.58" stroke-width="0.9"/>
+  <text x="798.0" y="214.8" text-anchor="middle" class="pill-txt" fill="#c48aff">ZERO-EVAL · 0 DEPS</text>
+  <text x="483" y="234" class="mono" font-size="11.8" font-weight="700" fill="#eef4fc">src/app/script/lang/index.ts</text>
+  <text x="483" y="250" class="micro-xs" fill="#7fd0f0">Runtime: <tspan fill="#cbd8ea">Browser · Web Worker · Node</tspan></text>
+  <text x="483" y="264" class="micro-xs" fill="#a8bcd6">createRunner · runScript · analyze · prototype-less objects</text>
+  <text x="483" y="276" class="micro-xs" fill="#7b90ac">Per-step &amp; allocation budgets · O(1) windows up to 100k bars</text>
+</g>
+
+
+<!-- ==================== BOTTOM STRIP: v2 BINARY WIRE ANATOMY ==================== -->
+<rect x="22" y="310" width="876" height="98" rx="9" fill="url(#panelBg)" stroke="#25364d" stroke-width="1"/>
+
+<!-- Wire Header -->
+<circle cx="38" cy="328" r="3.5" fill="#7fd0f0" class="led"/>
+<text x="49" y="332" class="label" fill="#eef4fc">Internal v2 Binary Wire Packet</text>
+<text x="256" y="332" class="micro-xs" fill="#8fa2bd">src/shared/wire.ts · unversioned (/api/v2/ws &amp; /api/v2/columns)</text>
+
+<rect x="658" y="317" width="224" height="20" rx="10" fill="#2a141b" stroke="#ff5566" stroke-opacity="0.65" stroke-width="1"/>
+<text x="770" y="330.2" text-anchor="middle" class="pill-txt" fill="#ff8f9b">✗ SharedArrayBuffer → TypeError</text>
+
+<!-- Wire Frame Segments (x=38..882, width=844, y=346..382, height=36) -->
+<!-- Seg 1: u32 LE len (96px: x=38..134) -->
+<rect x="38" y="346" width="96" height="36" rx="5" fill="#241e0d" stroke="#ffe14a" stroke-opacity="0.78" stroke-width="1.1"/>
+<text x="86" y="361" text-anchor="middle" class="pill-txt" fill="#ffe14a">u32 LE len</text>
+<text x="86" y="374" text-anchor="middle" class="micro-xs" fill="#ded088">4 bytes [0..4)</text>
+
+<!-- Seg 2: UTF-8 JSON Header (226px: x=140..366) -->
+<rect x="140" y="346" width="226" height="36" rx="5" fill="#0d2236" stroke="#56b4e9" stroke-opacity="0.78" stroke-width="1.1"/>
+<text x="253" y="361" text-anchor="middle" class="pill-txt" fill="#7fd0f0">UTF-8 JSON Header</text>
+<text x="253" y="374" text-anchor="middle" class="micro-xs" fill="#a8d1ec">type · parts[] · instruments</text>
+
+<!-- Seg 3: 0-7B Align Pad (100px: x=372..472) -->
+<rect x="372" y="346" width="100" height="36" rx="5" fill="url(#padHatch)" stroke="#6f84a1" stroke-opacity="0.75" stroke-width="1"/>
+<text x="422" y="361" text-anchor="middle" class="pill-txt" fill="#eef4fc">0–7B Pad</text>
+<text x="422" y="374" text-anchor="middle" class="micro-xs" fill="#b8c9de">align8(4+N)</text>
+
+<!-- Seg 4: 8B-Aligned TypedArrays (404px: x=478..882) -->
+<rect x="478" y="346" width="404" height="36" rx="5" fill="#0b2421" stroke="#00e6b8" stroke-opacity="0.82" stroke-width="1.1"/>
+<text x="680" y="361" text-anchor="middle" class="pill-txt" fill="#00e6b8">8B-Aligned TypedArrays (f64 · f32 · i32) · Zero-Copy Views</text>
+<text x="680" y="374" text-anchor="middle" class="micro-xs" fill="#a5e6d8">Ingress validated: bounds · alignment · disjoint ranges · monotonic ts</text>
+
+<!-- Animated Scan Highlight across the binary packet -->
+<g clip-path="url(#wireBarClip)">
+  <rect x="38" y="346" width="110" height="36" fill="url(#wireScan)" class="wire-beam"/>
+</g>
+
+<!-- Byte Offset Ruler below segments -->
+<text x="38" y="398" class="micro-xs" fill="#778ca8">0x00</text>
+<text x="140" y="398" class="micro-xs" fill="#778ca8">0x04</text>
+<text x="372" y="398" class="micro-xs" fill="#778ca8">4 + len</text>
+<text x="478" y="398" class="micro-xs" fill="#00e6b8">8B aligned payload start</text>
+<text x="882" y="398" text-anchor="end" class="micro-xs" fill="#778ca8">immutable ArrayBuffer backing</text>
+</svg>

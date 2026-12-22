@@ -43,8 +43,8 @@ export class RecordedColumns {
     for (const set of sets) held.set(set.id, withTail(held.get(set.id), set, from));
   }
 
-  /** `withRange` (or `withMissing` when `fillOnly`) into the columns held at `stepMs`. */
-  range(stepMs: number, from: number, to: number, sets: readonly ColumnSet[], fillOnly = false): void {
+  /** `withRange` (or `withMissing` when `fillOnly`, `withOverlay` when `overlay`) into the columns held at `stepMs`. */
+  range(stepMs: number, from: number, to: number, sets: readonly ColumnSet[], fillOnly = false, overlay = false): void {
     const held = this.#steps.get(stepMs);
     if (!held) {
       if (!fillOnly) return;
@@ -56,7 +56,7 @@ export class RecordedColumns {
     }
     for (const set of sets) {
       const had = held.get(set.id);
-      if (had) held.set(set.id, (fillOnly ? withMissing : withRange)(had, set, from, to));
+      if (had) held.set(set.id, (fillOnly ? withMissing : overlay ? withOverlay : withRange)(had, set, from, to));
       else if (fillOnly && set.times.length > 0) held.set(set.id, toStore(set));
     }
   }
@@ -125,6 +125,42 @@ export function withMissing(held: ColumnStore, set: ColumnSet, from: number, to:
   const rows: { t: number; count: number; held: boolean; start: number; index: number }[] = [...add];
   at = 0;
   held.times.forEach((t, k) => { const count = held.counts[k]!; rows.push({ t, count, held: true, start: at, index: k }); at += count; });
+  rows.sort((a, b) => a.t - b.t);
+  const nBins = rows.reduce((sum, r) => sum + r.count, 0), n = rows.length;
+  const times = new Float64Array(n), counts = new Uint32Array(n), bins = new Int32Array(nBins), bid = new Float32Array(nBins), ask = new Float32Array(nBins);
+  const lt = held.lt || set.lt ? new Float32Array(n * LT_LENGTH).fill(NaN) : undefined;
+  let offset = 0;
+  rows.forEach((r, i) => {
+    const src = r.held ? held : set;
+    times[i] = r.t; counts[i] = r.count;
+    bins.set(src.bins.subarray(r.start, r.start + r.count), offset); bid.set(src.bid.subarray(r.start, r.start + r.count), offset); ask.set(src.ask.subarray(r.start, r.start + r.count), offset);
+    if (lt && src.lt) lt.set(src.lt.subarray(r.index * LT_LENGTH, (r.index + 1) * LT_LENGTH), i * LT_LENGTH);
+    offset += r.count;
+  });
+  return { step: held.step > 0 ? held.step : set.step, times, counts, bins, bid, ask, ...(lt ? { lt } : {}) };
+}
+
+/**
+ * `held` with ONLY timestamps present in `set` within [from, to) replaced/inserted, keeping every other existing column of `held` intact:
+ * used when a late-history splice returns a partial frame (e.g. an evicted archive pack is still refetching) so valid held columns are never erased.
+ */
+export function withOverlay(held: ColumnStore, set: ColumnSet, from: number, to: number): ColumnStore {
+  if (set.step > 0 && held.step > 0 && set.step !== held.step) return held;
+  const incoming = new Set<number>();
+  const rows: { t: number; count: number; held: boolean; start: number; index: number }[] = [];
+  let at = 0;
+  set.times.forEach((t, k) => {
+    const count = set.counts[k]!;
+    if (t >= from && t < to) { incoming.add(t); rows.push({ t, count, held: false, start: at, index: k }); }
+    at += count;
+  });
+  if (!incoming.size) return held;
+  at = 0;
+  held.times.forEach((t, k) => {
+    const count = held.counts[k]!;
+    if (!incoming.has(t)) rows.push({ t, count, held: true, start: at, index: k });
+    at += count;
+  });
   rows.sort((a, b) => a.t - b.t);
   const nBins = rows.reduce((sum, r) => sum + r.count, 0), n = rows.length;
   const times = new Float64Array(n), counts = new Uint32Array(n), bins = new Int32Array(nBins), bid = new Float32Array(nBins), ask = new Float32Array(nBins);

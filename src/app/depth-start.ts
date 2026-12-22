@@ -35,8 +35,9 @@ export function depthStartShown(since: number, t0: number, t1: number): boolean 
  * in French, Italian, Portuguese, German or Spanish), the words before the moment and the moment take a line each, each cut short where it
  * must: an ellipsis at the end of two wrapped lines would cut off the moment, which ends the sentence in most languages.
  */
-export function depthStartLines(measure: (words: string) => number, since: number, now: number, room: number): string[] {
-  const time = clock(since, dayNumber(since) !== dayNumber(now)), text = t('Depth recorded from {time}', { time });
+export function depthStartLines(measure: (words: string) => number, since: number, now: number, room: number, levels = false): string[] {
+  // Under the Liquidations layer the map draws the levels' history: where it begins (`levels`).
+  const time = clock(since, dayNumber(since) !== dayNumber(now)), text = levels ? t('Liquidation levels recorded from {time}', { time }) : t('Depth recorded from {time}', { time });
   if (measure(text) <= room) return [text];
   const at = text.indexOf(time), head = at > 0 ? text.slice(0, at).trim() : '', tail = text.slice(Math.max(0, at)).trim();
   if (head && measure(head) <= room && measure(tail) <= room) return [head, tail];

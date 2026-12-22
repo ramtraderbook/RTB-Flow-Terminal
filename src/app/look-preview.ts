@@ -1,0 +1,793 @@
+/**
+ * Nested-ShadowRoot Real-Component Mini LiquidityMapperFast preview engine for Design Studio.
+ * Mounts an isolated candidate ShadowRoot inside `.ls-preview-host` so hovering/staging designs, themes,
+ * component anatomy, or Waves updates ONLY the miniature without mutating the outer Studio or live cockpit.
+ */
+import { el } from './dom.ts';
+import { t } from './i18n.ts';
+import { venueLabel } from './venues.ts';
+import { pixelRatio } from './pixel-ratio.ts';
+import { resolveThemeId, themeKey, type Palette } from './theme.ts';
+import {
+  applyLookToElement,
+  type FpsStyle, type LookElementState, type LookSettings, type LookSnapshot, type ResolvedLook,
+} from './look.ts';
+import type { ResolvedChrome, SurfaceMaterial } from './chrome-profile.ts';
+import { LED_H, LED_W, drawLed, ledSprites, type LedSprites } from './fps/led.ts';
+import { StreamRing, drawStream } from './fps/stream.ts';
+import { drawScope } from './fps/scope.ts';
+import { createPreviewMap, previewRampCss } from './look-preview-map.ts';
+import { createPreviewWaves, type PreviewGlassRect } from './look-preview-waves.ts';
+
+export type PreviewMode = 'app' | 'panel' | 'states';
+
+export interface LookPreviewOptions {
+  /** Shared rewritten production stylesheet bundle (reused from parent Design Studio). */
+  sheets: CSSStyleSheet[] | null;
+  /** Raw rewritten stylesheet text fallback when `adoptedStyleSheets` is unavailable (e.g. FakeDOM tests). */
+  css: string;
+  /** Shared CSS token reset snippet applied to candidate ShadowRoot `:host`. */
+  tokenResetCss: string;
+  /** Initial narrow/phone compact recomposition flag. */
+  initialCompact?: boolean;
+}
+
+export interface LookPreviewController {
+  /** Outer host element mounted into Design Studio's right stage (contains nested ShadowRoot). */
+  readonly host: HTMLElement;
+  /** Apply candidate appearance strictly to the nested candidate scope without touching parent Studio or documentElement. */
+  update(snapshot: LookSnapshot, material: SurfaceMaterial): void;
+  /** Switch visible preview overlay mode (`app` default, `panel` floating settings, `states` open menu + 3x2 button matrix). */
+  setMode(mode: PreviewMode): void;
+  /** Update responsive narrow/phone layout state & re-measure canvas if resized. */
+  setCompact(compact: boolean): void;
+  /** Sync language/direction attributes from `documentElement`. */
+  syncDocumentMeta(docEl: HTMLElement): void;
+  /** Notify resize (called ONLY on open and window resize, never during hover). */
+  resize(): void;
+  /** Cleanly cancel rAF loops, detach listeners, and release offscreen caches. */
+  destroy(): void;
+}
+
+type MaterialAwareApplyLook = (
+  target: HTMLElement,
+  themeName: string,
+  look: LookSettings,
+  prev?: LookElementState,
+  material?: SurfaceMaterial,
+) => { palette: Palette; resolved: ResolvedLook; chrome: ResolvedChrome; state: LookElementState };
+
+const applyLookWithMaterial: MaterialAwareApplyLook = applyLookToElement;
+
+const MINI_HOST_POSITION_CSS = `
+:host {
+  position: relative !important;
+  inset: auto !important;
+  z-index: auto !important;
+  display: block !important;
+  width: 100% !important;
+  height: 100% !important;
+  overflow: hidden !important;
+  pointer-events: auto !important;
+  contain: layout style;
+}
+ls-scope.ls-scope.ls-mini-scope {
+  position: relative !important;
+  inset: auto !important;
+  display: flex !important;
+  flex-direction: column;
+  width: 100% !important;
+  height: 100% !important;
+  overflow: hidden !important;
+  background: var(--bg);
+  color: var(--text);
+  margin: 0;
+  pointer-events: auto !important;
+}
+`;
+
+const FLOW_VENUES: readonly { id: string; share: number; val: string }[] = [
+  { id: 'binance', share: 0.78, val: '+$2.4M' },
+  { id: 'coinbase', share: 0.56, val: '+$1.6M' },
+  { id: 'bybit', share: -0.34, val: '-$0.8M' },
+  { id: 'hyperliquid', share: 0.44, val: '+$1.1M' },
+  { id: 'okx', share: 0.24, val: '+$0.5M' },
+];
+
+const BOOK_ASKS: readonly { price: string; size: string; width: number }[] = [
+  { price: '78,480', size: '24.8', width: 78 },
+  { price: '78,470', size: '13.2', width: 42 },
+  { price: '78,460', size: '31.4', width: 91 },
+  { price: '78,450', size: '18.6', width: 56 },
+  { price: '78,440', size: '9.5', width: 34 },
+  { price: '78,430', size: '21.0', width: 64 },
+];
+
+const BOOK_BIDS: readonly { price: string; size: string; width: number }[] = [
+  { price: '78,420', size: '22.4', width: 68 },
+  { price: '78,410', size: '14.1', width: 46 },
+  { price: '78,400', size: '28.9', width: 85 },
+  { price: '78,390', size: '16.3', width: 52 },
+  { price: '78,380', size: '34.2', width: 94 },
+  { price: '78,370', size: '11.8', width: 38 },
+];
+
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+function drawPencilIcon(): Element {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('class', 'draw-glyph');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  const path = document.createElementNS(SVG_NS, 'path');
+  path.setAttribute('d', 'M4 20l4.5-1.2L19 8.3 15.7 5 5.2 15.5 4 20z');
+  svg.append(path);
+  return svg;
+}
+
+function swatchNode(colors: readonly string[]): HTMLElement {
+  return el('span', { class: 'swatch' }, ...colors.map(c => { const dot = el('i'); dot.style.background = c; return dot; }));
+}
+
+function makeSplitKey(
+  label: string,
+  state: 'off' | 'on' | 'locked',
+  note: '' | 'running' | 'error',
+  extraClass = '',
+): { wrap: HTMLElement; cfg: HTMLButtonElement } {
+  const main = el('button', { type: 'button', class: 'led-btn', textContent: label, tabIndex: -1 });
+  main.dataset.state = state;
+  if (note) main.dataset.note = note;
+  const cfg = el('button', { type: 'button', class: 'split-cfg', tabIndex: -1, ariaHidden: 'true' });
+  const wrap = el('span', { class: extraClass ? `split ${extraClass}` : 'split' }, main, cfg);
+  return { wrap, cfg };
+}
+
+export function createLookPreview(opts: LookPreviewOptions): LookPreviewController {
+  const host = el('div', { class: 'ls-preview-host' });
+  const localCss = `${opts.tokenResetCss}\n${MINI_HOST_POSITION_CSS}`;
+
+  const candidateScope = document.createElement('ls-scope');
+  candidateScope.className = 'ls-scope ls-mini-scope look-studio-mini';
+  // Keep desktop cockpit CSS rules active inside the miniature even on phones; narrow recomposition uses `data-mini-compact`.
+  candidateScope.dataset.layout = 'desktop';
+  candidateScope.dataset.miniMode = 'app';
+  let currentCompact = Boolean(opts.initialCompact);
+  candidateScope.dataset.miniCompact = currentCompact ? '1' : '0';
+
+  if (typeof host.attachShadow === 'function') {
+    const shadow = host.attachShadow({ mode: 'open' });
+    if (
+      opts.sheets
+      && 'adoptedStyleSheets' in shadow
+      && typeof CSSStyleSheet === 'function'
+      && typeof CSSStyleSheet.prototype.replaceSync === 'function'
+    ) {
+      const miniSheet = new CSSStyleSheet();
+      miniSheet.replaceSync(localCss);
+      shadow.adoptedStyleSheets = [...opts.sheets, miniSheet];
+    } else {
+      const styleEl = document.createElement('style');
+      styleEl.textContent = `${opts.css}\n${localCss}`;
+      shadow.append(styleEl);
+    }
+    shadow.append(candidateScope);
+  } else {
+    host.append(candidateScope);
+  }
+
+  // ---- 1. Mini Cockpit Toolbar (authentic `.toolbar.cockpit` decks, decorative & non-tabbable) ----
+  const tfSeg = el('div', { class: 'seg plain' },
+    el('button', { type: 'button', textContent: '1m', tabIndex: -1, class: 'ls-mini-tf-extra' }),
+    el('button', { type: 'button', textContent: '5m', tabIndex: -1, class: 'ls-mini-tf-extra' }),
+    el('button', { type: 'button', textContent: '15m', tabIndex: -1, class: 'on' }),
+  );
+  const marketDeck = el('fieldset', { class: 'deck deck-market tb-time ls-mini-deck-market' },
+    el('legend', { textContent: t('Market') }),
+    el('div', { class: 'deck-row' },
+      el('button', { type: 'button', class: 'coin-btn', textContent: 'BTC', tabIndex: -1 }),
+      tfSeg,
+    ),
+  );
+
+  const rampPill = el('div', { class: 'legend ls-mini-ramp' },
+    el('i', { textContent: '$50k' }),
+    el('i', { textContent: '$4M' }),
+  );
+  const heatDeck = el('fieldset', { class: 'deck deck-heat ls-mini-deck-heat' },
+    el('legend', { textContent: t('Heatmap') }),
+    el('div', { class: 'deck-row' },
+      el('div', { class: 'scale ls-mini-scale' }, rampPill),
+    ),
+  );
+
+  const footprintKey = makeSplitKey(t('Footprint'), 'off', '', 'ls-mini-key-extra');
+  const liqKey = makeSplitKey(t('Liq levels'), 'on', '');
+  const soundKey = makeSplitKey(t('Sound'), 'locked', '');
+  const scriptsKey = makeSplitKey(t('Scripts'), 'on', 'error', 'ls-mini-key-extra');
+  const chartDeck = el('fieldset', { class: 'deck deck-chart ls-mini-deck-chart' },
+    el('legend', { textContent: t('Chart') }),
+    el('div', { class: 'deck-row' },
+      footprintKey.wrap,
+      liqKey.wrap,
+      soundKey.wrap,
+      scriptsKey.wrap,
+    ),
+  );
+
+  const foldBtn = el('button', { type: 'button', class: 'bar-collapse', tabIndex: -1, ariaHidden: 'true' });
+  const toolsDeck = el('fieldset', { class: 'deck deck-tools ls-mini-deck-tools' },
+    el('legend', { class: 'tools-legend' },
+      el('span', { class: 'lmf-plate', textContent: 'RTB FLOW' }), // RTB: keep the fork's top-bar mark in the Studio preview.
+      el('span', { class: 'tools-legend-rule', ariaHidden: 'true' }),
+      foldBtn,
+    ),
+    el('div', { class: 'deck-row' },
+      el('button', { type: 'button', class: 'guide-btn', textContent: t('Guide'), tabIndex: -1 }),
+      el('button', { type: 'button', textContent: t('More'), tabIndex: -1 }),
+    ),
+  );
+
+  const toolbar = el('div', { class: 'toolbar cockpit ls-mini-bar' }, marketDeck, heatDeck, chartDeck, toolsDeck);
+
+  // ---- 2. 3-Column Workspace (Flow & Range | Deterministic Heatmap | Order Book) ----
+  const splitBar = el('div', { class: 'range-split-bar' }, el('i', { class: 'buy' }), el('i', { class: 'sell' }));
+  splitBar.style.setProperty('--share', '62%');
+  const flowSplit = el('div', { class: 'range-split ls-mini-flow-split' },
+    splitBar,
+    el('div', { class: 'range-split-labels' },
+      el('span', { class: 'buy', textContent: '62%' }),
+      el('span', { class: 'sell', textContent: '38%' }),
+    ),
+  );
+
+  const flowRows = FLOW_VENUES.map(v => {
+    const bars = el('span', { class: 'bars' }, el('i', { class: v.share >= 0 ? 'up' : 'down' }));
+    bars.style.setProperty('--v', `${(Math.abs(v.share) * 50).toFixed(1)}%`);
+    return el('div', { class: `range-signed ls-mini-signed${v.share < 0 ? ' less' : ''}` },
+      el('span', { class: 'label', textContent: venueLabel(v.id) }),
+      bars,
+      el('span', { class: 'total', textContent: v.val }),
+    );
+  });
+
+  const flowRangeSummary = el('div', { class: 'ls-mini-range-box' },
+    el('div', { class: 'ls-mini-sec-k', textContent: t('Range') }),
+    el('div', { class: 'range-stat buy ls-mini-stat' },
+      el('span', { class: 'label', textContent: t('Delta') }),
+      el('span', { class: 'value', textContent: '+$4.8M' }),
+    ),
+    el('div', { class: 'range-stat ls-mini-stat' },
+      el('span', { class: 'label', textContent: t('Volume') }),
+      el('span', { class: 'value', textContent: '$84.2M' }),
+    ),
+  );
+
+  const flowPane = el('section', { class: 'pane cvd ls-mini-flow' },
+    el('div', { class: 'pane-head ls-mini-pane-head' },
+      el('span', { class: 'grip', ariaHidden: 'true' }),
+      el('strong', { class: 'ls-mini-pane-title', textContent: t('Flow') }),
+      el('span', { class: 'readout ls-mini-readout', textContent: '+$4.8M' }),
+    ),
+    el('div', { class: 'ls-mini-flow-body' },
+      flowSplit,
+      el('div', { class: 'ls-mini-flow-rows' }, ...flowRows),
+      flowRangeSummary,
+    ),
+  );
+
+  const mapCanvas = el('canvas', { class: 'ls-mini-map-canvas' });
+  const mapRenderer = createPreviewMap(mapCanvas);
+
+  const selectBtn = el('button', { type: 'button', class: 'led-btn map-select', tabIndex: -1 },
+    el('span', { class: 'select-glyph', ariaHidden: 'true' }),
+    t('Select'),
+  );
+  selectBtn.dataset.state = 'on';
+  const drawBtn = el('button', { type: 'button', class: 'led-btn map-draw', tabIndex: -1 },
+    drawPencilIcon(),
+    t('Draw'),
+  );
+  drawBtn.dataset.state = 'off';
+  const recenterBtn = el('button', { type: 'button', class: 'map-recenter', textContent: t('Recenter'), tabIndex: -1 });
+  const mapTools = el('div', { class: 'map-tools compact ls-mini-map-tools' }, selectBtn, drawBtn, recenterBtn);
+
+  const mapHud = el('div', { class: 'ls-mini-hud' },
+    el('span', { class: 'ls-mini-hud-sym', textContent: 'BTCUSDT' }),
+    el('span', { class: 'ls-mini-hud-dot', textContent: '·' }),
+    el('span', { class: 'ls-mini-hud-tf', textContent: '15m' }),
+  );
+
+  const mapPane = el('section', { class: 'pane heat ls-mini-map' }, mapCanvas, mapHud, mapTools);
+
+  const makeBookRow = (row: { price: string; size: string; width: number }, side: 'ask' | 'bid'): HTMLElement => {
+    const bar = el('span', { class: `ls-mini-book-bar ${side}` });
+    bar.style.setProperty('--w', `${row.width}%`);
+    return el('div', { class: `ls-mini-book-row ${side}` },
+      bar,
+      el('span', { class: 'ls-mini-book-px', textContent: row.price }),
+      el('span', { class: 'ls-mini-book-sz', textContent: row.size }),
+    );
+  };
+
+  const bookPane = el('section', { class: 'pane ladder ls-mini-book' },
+    el('div', { class: 'pane-head ls-mini-pane-head' },
+      el('span', { class: 'grip', ariaHidden: 'true' }),
+      el('strong', { class: 'ls-mini-pane-title', textContent: t('Order Book') }),
+    ),
+    el('div', { class: 'ls-mini-book-body' },
+      el('div', { class: 'ls-mini-book-side asks' }, ...BOOK_ASKS.map(r => makeBookRow(r, 'ask'))),
+      el('div', { class: 'ls-mini-book-spread' },
+        el('span', { class: 'ls-mini-spread-px', textContent: '78,422.7' }),
+        el('span', { class: 'ls-mini-spread-bp', textContent: '0.1bp' }),
+      ),
+      el('div', { class: 'ls-mini-book-side bids' }, ...BOOK_BIDS.map(r => makeBookRow(r, 'bid'))),
+    ),
+  );
+
+  // ---- 3. Mode Overlays (absolutely positioned inside workspace — zero layout shift on mode switch) ----
+  const hoverCard = el('div', { class: 'hovercard on ls-mini-hovercard' },
+    el('div', { class: 'hc-line bold', textContent: '78,422.7' }),
+    el('div', { class: 'hc-line hc-row c-below' },
+      el('span', { class: 'hc-label', textContent: t('Bids') }),
+      el('span', { class: 'hc-value', textContent: '$14.8M' }),
+    ),
+    el('div', { class: 'hc-line hc-row c-above' },
+      el('span', { class: 'hc-label', textContent: t('Asks') }),
+      el('span', { class: 'hc-value', textContent: '$9.2M' }),
+    ),
+    el('div', { class: 'hc-line hc-row rule ls-mini-hc-venue' },
+      el('span', { class: 'hc-label', textContent: venueLabel('binance') }),
+      el('span', { class: 'hc-value', textContent: '44%' }),
+    ),
+  );
+
+  const panelSwitchInput = el('input', { type: 'checkbox', checked: true, tabIndex: -1 });
+  const panelSwitch = el('label', { class: 'switch' }, panelSwitchInput, el('i'));
+  const panelSeg = el('div', { class: 'seg plain ls-mini-panel-seg' },
+    el('button', { type: 'button', class: 'on', textContent: t('All'), tabIndex: -1 }),
+    el('button', { type: 'button', textContent: t('Perp'), tabIndex: -1 }),
+    el('button', { type: 'button', textContent: t('Spot'), tabIndex: -1 }),
+  );
+  const panelNum = el('input', { type: 'number', value: '78420', step: '10', readOnly: true, tabIndex: -1 });
+  const panelRange = el('input', { type: 'range', min: '0', max: '100', value: '68', tabIndex: -1 });
+  const floatingPanel = el('div', { class: 'panel ls-mini-panel', hidden: true },
+    el('div', { class: 'panel-head' },
+      el('h3', { textContent: t('Liq levels') }),
+      el('span', { class: 'ls-mini-panel-tag', textContent: t('Inspector') }),
+      el('button', { type: 'button', class: 'panel-x', tabIndex: -1, ariaHidden: 'true' }),
+    ),
+    el('div', { class: 'panel-body ls-mini-panel-body' },
+      el('div', { class: 'ls-mini-insp-row' }, el('span', { textContent: t('Live levels') }), panelSwitch),
+      el('div', { class: 'ls-mini-insp-row' }, el('span', { textContent: t('Mode') }), panelSeg),
+      el('div', { class: 'ls-mini-insp-row' }, el('span', { textContent: t('Threshold') }), panelNum),
+      el('div', { class: 'ls-mini-insp-row' }, el('span', { textContent: t('Intensity') }), panelRange),
+    ),
+  );
+
+  const statesMenu = el('div', { class: 'menu ls-inline-menu ls-mini-menu' },
+    el('div', { class: 'menu-heading', textContent: t('Overlays') }),
+    el('button', { type: 'button', class: 'menu-item current', tabIndex: -1 },
+      swatchNode(['#22e39e', '#58a6ff']),
+      el('span', { class: 'label', textContent: t('Order book depth') }),
+      el('span', { class: 'tick' }),
+    ),
+    el('button', { type: 'button', class: 'menu-item ls-sim-menu-hi', tabIndex: -1 },
+      swatchNode(['#f0b429', '#c48aff']),
+      el('span', { class: 'label', textContent: t('Volume profile') }),
+      el('span', { class: 'tick' }),
+    ),
+    el('button', { type: 'button', class: 'menu-item plain', tabIndex: -1 },
+      el('span', { class: 'label', textContent: t('Key levels') }),
+      el('span', { class: 'tick' }),
+    ),
+    el('button', { type: 'button', class: 'menu-item plain ls-mini-menu-extra', tabIndex: -1 },
+      el('span', { class: 'label', textContent: t('VWAP') }),
+      el('span', { class: 'tick' }),
+    ),
+  );
+
+  const ledRun = el('button', { type: 'button', class: 'led-btn', textContent: t('Trades'), tabIndex: -1 });
+  ledRun.dataset.state = 'on';
+  ledRun.dataset.note = 'running';
+  const ledLock = el('button', { type: 'button', class: 'led-btn', textContent: t('Sound'), tabIndex: -1 });
+  ledLock.dataset.state = 'locked';
+  const ledErr = el('button', { type: 'button', class: 'led-btn', textContent: t('Scripts'), tabIndex: -1 });
+  ledErr.dataset.state = 'on';
+  ledErr.dataset.note = 'error';
+
+  const statesCard = el('div', { class: 'ls-mini-card ls-mini-states-card' },
+    el('div', { class: 'ls-mini-card-k', textContent: t('Button states') }),
+    el('div', { class: 'ls-states-row' },
+      el('button', { type: 'button', textContent: t('Idle'), tabIndex: -1 }),
+      el('button', { type: 'button', class: 'ls-sim-hover', textContent: t('Hover'), tabIndex: -1 }),
+      el('button', { type: 'button', class: 'ls-sim-active', textContent: t('Pressed'), tabIndex: -1 }),
+      el('button', { type: 'button', class: 'on', textContent: t('Latched'), tabIndex: -1 }),
+      el('button', { type: 'button', class: 'ls-sim-focus', textContent: t('Focused'), tabIndex: -1 }),
+      el('button', { type: 'button', disabled: true, textContent: t('Disabled'), tabIndex: -1 }),
+    ),
+    el('div', { class: 'ls-mini-led-row' }, ledRun, ledLock, ledErr),
+  );
+
+  const statesOverlay = el('div', { class: 'ls-mini-states', hidden: true }, statesMenu, statesCard);
+  const overlays = el('div', { class: 'ls-mini-overlays' }, hoverCard, floatingPanel, statesOverlay);
+
+  const workspace = el('div', { class: 'ls-mini-workspace' }, flowPane, mapPane, bookPane, overlays);
+
+  // ---- 4. Compact Horizontal Flow/Book Summary Strip (shown ONLY in narrow/phone compact mode) ----
+  const compactSplitBar = el('div', { class: 'range-split-bar ls-mini-compact-bar' },
+    el('i', { class: 'buy' }),
+    el('i', { class: 'sell' }),
+  );
+  compactSplitBar.style.setProperty('--share', '62%');
+  const compactStrip = el('div', { class: 'ls-mini-compact-strip' },
+    el('div', { class: 'ls-mini-compact-flow' },
+      el('span', { class: 'ls-mini-compact-k', textContent: t('Flow') }),
+      compactSplitBar,
+      el('span', { class: 'ls-mini-compact-val buy', textContent: '+$4.8M' }),
+    ),
+    el('div', { class: 'ls-mini-compact-book' },
+      el('span', { class: 'ls-mini-compact-k', textContent: t('Book') }),
+      el('span', { class: 'ls-mini-compact-val buy', textContent: '$14.8M' }),
+      el('span', { class: 'ls-mini-compact-sep', textContent: '/' }),
+      el('span', { class: 'ls-mini-compact-val sell', textContent: '$9.2M' }),
+    ),
+  );
+
+  // ---- 5. Mini Statusbar with Live Animated 106x20 FPS Canvas ----
+  const fpsCanvas = el('canvas', { class: 'ls-fps-canvas', width: LED_W, height: LED_H });
+  const connItem = el('span', { class: 'status-item status-conn' });
+  const syncConnItem = (): void => {
+    if (currentCompact) {
+      connItem.classList.remove('status-conn');
+      connItem.classList.add('ls-mini-sample');
+      delete connItem.dataset.state;
+      connItem.textContent = t('Sample data');
+    } else {
+      connItem.classList.remove('ls-mini-sample');
+      connItem.classList.add('status-conn');
+      connItem.dataset.state = 'live';
+      connItem.textContent = t('live');
+    }
+  };
+  syncConnItem();
+  const venuesItem = el('span', { class: 'status-item status-venues ls-mini-venues', textContent: '26/28' });
+  const markItem = el('span', { class: 'status-item status-mark ls-mini-mark' },
+    el('span', { textContent: 'BTC' }),
+    el('span', { textContent: '78,422' }),
+  );
+  const statusbar = el('footer', { class: 'statusbar ls-mini-status' },
+    el('div', { class: 'fps-meter ls-mini-fps' }, fpsCanvas),
+    connItem,
+    venuesItem,
+    el('span', { class: 'spacer' }),
+    markItem,
+  );
+
+  const waves = createPreviewWaves();
+  waves.canvas.hidden = true;
+
+  const shell = el('div', { class: 'look-studio ls-mini-shell ls-specimen', ariaHidden: 'true' },
+    toolbar,
+    workspace,
+    compactStrip,
+    statusbar,
+    waves.canvas,
+  );
+  candidateScope.append(shell);
+
+  // ---- State & Caches ----
+  let destroyed = false;
+  let currentMode: PreviewMode = 'app';
+  let prevLookState: LookElementState | undefined;
+  let lastSig = '';
+  let lastThemeKey = '';
+  let activeTheme = '';
+  let activeMaterial: SurfaceMaterial = 'solid';
+  let activePalette: Palette | null = null;
+  let activeChrome: ResolvedChrome | null = null;
+  let mapW = 0;
+  let mapH = 0;
+  let mapDpr = 1;
+  let shellW = 0;
+  let shellH = 0;
+  let cachedMapRect = { x: 155, y: 48, w: 480, h: 360 };
+  let cachedGlassRects: PreviewGlassRect[] = [];
+  let glassRectsDirty = true;
+  const reducedMotionQuery = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
+
+  // Live animated FPS meter (lazy 7-segment sprite allocation; null-context safe).
+  const fpsCtx = typeof fpsCanvas.getContext === 'function' ? fpsCanvas.getContext('2d') : null;
+  const fpsRing = new StreamRing();
+  for (let i = 0; i < 16; i++) {
+    fpsRing.push(16.55 + Math.sin(i * 0.7) * 0.45);
+  }
+  let fpsSprites: LedSprites | null = null;
+  let activeFpsMode: FpsStyle = 'stream';
+  let fpsRaf = 0;
+  let fpsLast = 0;
+  let fpsLastSeg = 0;
+  let fpsRatio = 1;
+  let fpsCeiling = 60;
+
+  const ensureLedSprites = (): LedSprites | null => {
+    if (fpsSprites) return fpsSprites;
+    try { fpsSprites = ledSprites(fpsRatio); } catch { fpsSprites = null; }
+    return fpsSprites;
+  };
+
+  const sizeFpsCanvas = (): void => {
+    const nextRatio = Math.max(1, Math.min(4, pixelRatio()));
+    const nextW = Math.round(LED_W * nextRatio);
+    const nextH = Math.round(LED_H * nextRatio);
+    if (nextRatio === fpsRatio && fpsCanvas.width === nextW && fpsCanvas.height === nextH) return;
+    fpsRatio = nextRatio;
+    fpsCanvas.width = nextW;
+    fpsCanvas.height = nextH;
+    fpsSprites = null;
+    fpsLastSeg = 0;
+  };
+
+  const relRect = (node: HTMLElement, origin: { left: number; top: number }): { x: number; y: number; w: number; h: number } | null => {
+    if (node.hidden) return null;
+    const r = typeof node.getBoundingClientRect === 'function' ? node.getBoundingClientRect() : null;
+    if (!r || r.width <= 0 || r.height <= 0) return null;
+    return { x: r.left - origin.left, y: r.top - origin.top, w: r.width, h: r.height };
+  };
+
+  const measureGlassGeometry = (): void => {
+    glassRectsDirty = false;
+    const rootRect = typeof shell.getBoundingClientRect === 'function' ? shell.getBoundingClientRect() : null;
+    if (rootRect && rootRect.width >= 40 && rootRect.height >= 40) {
+      shellW = Math.round(rootRect.width);
+      shellH = Math.round(rootRect.height);
+      const mapBox = relRect(mapPane, rootRect);
+      if (mapBox) cachedMapRect = mapBox;
+      const rects: PreviewGlassRect[] = [];
+      const barBox = relRect(toolbar, rootRect);
+      if (barBox) rects.push({ ...barBox, kind: 'bar', radius: 0 });
+      const statusBox = relRect(statusbar, rootRect);
+      if (statusBox) rects.push({ ...statusBox, kind: 'bar', radius: 0 });
+      if (!currentCompact && mapBox) {
+        rects.push({ x: mapBox.x - 1, y: mapBox.y, w: 2, h: mapBox.h, kind: 'wall', radius: 0 });
+        rects.push({ x: mapBox.x + mapBox.w - 1, y: mapBox.y, w: 2, h: mapBox.h, kind: 'wall', radius: 0 });
+      }
+      if (currentMode === 'panel') {
+        const panelBox = relRect(floatingPanel, rootRect);
+        if (panelBox) rects.push({ ...panelBox, kind: 'panel', radius: 6 });
+      } else if (currentMode === 'states') {
+        const menuBox = relRect(statesMenu, rootRect);
+        if (menuBox) rects.push({ ...menuBox, kind: 'panel', radius: 6 });
+        const cardBox = relRect(statesCard, rootRect);
+        if (cardBox) rects.push({ ...cardBox, kind: 'panel', radius: 6 });
+      }
+      cachedGlassRects = rects;
+      return;
+    }
+    // Headless / FakeDOM fallback geometry so tests verify Glass waves rendering cleanly.
+    shellW = currentCompact ? 340 : 768;
+    shellH = currentCompact ? 196 : 450;
+    const barH = currentCompact ? 30 : 48;
+    const footH = currentCompact ? 24 : 28;
+    const mapX = currentCompact ? 0 : 155;
+    const mapWidth = currentCompact ? shellW : Math.max(120, shellW - 290);
+    const mapHeight = Math.max(60, shellH - barH - footH - (currentCompact ? 22 : 0));
+    cachedMapRect = { x: mapX, y: barH, w: mapWidth, h: mapHeight };
+    const fallbackRects: PreviewGlassRect[] = [
+      { x: 0, y: 0, w: shellW, h: barH, kind: 'bar', radius: 0 },
+      { x: 0, y: shellH - footH, w: shellW, h: footH, kind: 'bar', radius: 0 },
+    ];
+    if (!currentCompact) {
+      fallbackRects.push(
+        { x: mapX - 1, y: barH, w: 2, h: mapHeight, kind: 'wall', radius: 0 },
+        { x: mapX + mapWidth - 1, y: barH, w: 2, h: mapHeight, kind: 'wall', radius: 0 },
+      );
+    }
+    if (currentMode === 'panel') {
+      fallbackRects.push({ x: mapX + Math.round((mapWidth - 240) / 2), y: barH + 8, w: 240, h: 184, kind: 'panel', radius: 6 });
+    } else if (currentMode === 'states') {
+      fallbackRects.push(
+        { x: mapX + 12, y: barH + 24, w: 162, h: 122, kind: 'panel', radius: 6 },
+        { x: mapX + 184, y: barH + 24, w: 264, h: 136, kind: 'panel', radius: 6 },
+      );
+    }
+    cachedGlassRects = fallbackRects;
+  };
+
+  const drawWavesFrame = (now?: number): void => {
+    if (destroyed || activeMaterial !== 'glass' || !activePalette || !activeChrome) return;
+    if (glassRectsDirty || shellW === 0 || shellH === 0) measureGlassGeometry();
+    const ts = typeof now === 'number' && Number.isFinite(now) ? now : (typeof performance !== 'undefined' ? performance.now() : 0);
+    waves.draw({
+      now: ts,
+      width: shellW,
+      height: shellH,
+      dpr: mapDpr,
+      mapRect: cachedMapRect,
+      rects: cachedGlassRects,
+      palette: activePalette,
+      chrome: activeChrome,
+      reducedMotion: Boolean(reducedMotionQuery?.matches),
+    });
+    const fc = String(waves.frameCount);
+    if (waves.canvas.dataset.frames !== fc) waves.canvas.dataset.frames = fc;
+  };
+
+  if (fpsCtx) {
+    sizeFpsCanvas();
+    const tickFps = (now: number): void => {
+      if (destroyed || !fpsCtx) return;
+      if (fpsLast > 0) {
+        const dt = now - fpsLast;
+        if (dt > 0.5 && dt < 250) {
+          fpsRing.push(dt);
+          const rate = 1000 / dt;
+          if (rate > fpsCeiling * 1.1) {
+            fpsCeiling = Math.min(480, Math.round(rate / 12) * 12 || 60);
+          }
+        }
+      }
+      fpsLast = now;
+      if (activeFpsMode === 'stream') {
+        drawStream(fpsCtx, fpsRatio, { ring: fpsRing, hz: fpsCeiling, fpsFallback: 60, lamp: 'green' });
+      } else if (activeFpsMode === 'scope') {
+        drawScope(fpsCtx, fpsRatio, { ring: fpsRing, hz: fpsCeiling, fpsFallback: 60, lamp: 'green' });
+      } else if (fpsLastSeg === 0 || now - fpsLastSeg >= 250) {
+        const sprites = ensureLedSprites();
+        if (sprites) {
+          fpsLastSeg = now;
+          drawLed(fpsCtx, sprites, { text: String(fpsRing.liveFps ?? 60), tone: 'green', lamp: 'green', level: 0.1 });
+        }
+      }
+      if (activeMaterial === 'glass' && !reducedMotionQuery?.matches) {
+        drawWavesFrame(now);
+      }
+      fpsRaf = requestAnimationFrame(tickFps);
+    };
+    fpsRaf = requestAnimationFrame(tickFps);
+  }
+
+  const syncMapStats = (): void => {
+    const d = String(mapRenderer.drawCount);
+    const b = String(mapRenderer.blitCount);
+    if (mapCanvas.dataset.draws !== d) mapCanvas.dataset.draws = d;
+    if (mapCanvas.dataset.blits !== b) mapCanvas.dataset.blits = b;
+  };
+
+  const renderMap = (): void => {
+    if (destroyed || !activeTheme) return;
+    const w = mapW > 0 ? mapW : (currentCompact ? 340 : 480);
+    const h = mapH > 0 ? mapH : (currentCompact ? 116 : 360);
+    mapRenderer.render(activeTheme, w, h, mapDpr);
+    syncMapStats();
+  };
+
+  const measureAndRender = (): void => {
+    if (destroyed) return;
+    if (fpsCtx) sizeFpsCanvas();
+    const cw = Math.round(mapPane.clientWidth || 0);
+    const ch = Math.round(mapPane.clientHeight || 0);
+    const nextW = cw >= 20 ? cw : (currentCompact ? 340 : 480);
+    const nextH = ch >= 20 ? ch : (currentCompact ? 116 : 360);
+    const nextDpr = Math.min(2, Math.max(1, pixelRatio()));
+    glassRectsDirty = true;
+    if (nextW === mapW && nextH === mapH && nextDpr === mapDpr) {
+      if (activeMaterial === 'glass') drawWavesFrame();
+      return;
+    }
+    mapW = nextW;
+    mapH = nextH;
+    mapDpr = nextDpr;
+    renderMap();
+    if (activeMaterial === 'glass') drawWavesFrame();
+  };
+
+  let ro: ResizeObserver | null = null;
+  if (typeof ResizeObserver === 'function') {
+    ro = new ResizeObserver(() => {
+      if (!destroyed) measureAndRender();
+    });
+    ro.observe(mapPane);
+  }
+
+  const update = (snapshot: LookSnapshot, material: SurfaceMaterial): void => {
+    if (destroyed) return;
+    const resolvedThemeId = resolveThemeId(snapshot.theme);
+    const tKey = themeKey(resolvedThemeId);
+    const sig = `${tKey}|${snapshot.look.design}|${snapshot.look.led}|${snapshot.look.ledGlow}|${snapshot.look.focus}|${snapshot.look.cap}|${snapshot.look.finish}|${snapshot.look.fps}|${snapshot.look.backlight}|${material}`;
+    if (sig === lastSig) return;
+    lastSig = sig;
+    activeTheme = snapshot.theme;
+
+    const applied = applyLookWithMaterial(candidateScope, snapshot.theme, snapshot.look, prevLookState, material);
+    prevLookState = applied.state;
+    activePalette = applied.palette;
+    activeChrome = applied.chrome;
+
+    if (material === 'glass') {
+      if (candidateScope.dataset.lsGlass !== '1') candidateScope.dataset.lsGlass = '1';
+      if (activeMaterial !== 'glass') {
+        activeMaterial = 'glass';
+        waves.canvas.hidden = false;
+        waves.resetClock();
+        glassRectsDirty = true;
+      }
+      drawWavesFrame();
+    } else {
+      if ('lsGlass' in candidateScope.dataset) delete candidateScope.dataset.lsGlass;
+      if (activeMaterial !== 'solid') {
+        activeMaterial = 'solid';
+        waves.clear();
+        waves.canvas.hidden = true;
+      }
+    }
+
+    if (activeFpsMode !== applied.resolved.fps) {
+      activeFpsMode = applied.resolved.fps;
+      fpsLastSeg = 0;
+    }
+
+    // Palette-only chart & ramp repaint gate: Design, LED, glow, finish, focus, cap, Waves, backlight never redraw the map!
+    if (tKey !== lastThemeKey) {
+      lastThemeKey = tKey;
+      rampPill.style.background = previewRampCss(applied.palette.dark);
+      if (mapW === 0 || mapH === 0) {
+        mapW = Math.round(mapPane.clientWidth || 0) || (currentCompact ? 340 : 480);
+        mapH = Math.round(mapPane.clientHeight || 0) || (currentCompact ? 116 : 360);
+        mapDpr = Math.min(2, Math.max(1, pixelRatio()));
+      }
+      renderMap();
+    }
+  };
+
+  const setMode = (mode: PreviewMode): void => {
+    if (destroyed || mode === currentMode) return;
+    currentMode = mode;
+    candidateScope.dataset.miniMode = mode;
+    liqKey.cfg.classList.toggle('open', mode === 'panel');
+    hoverCard.hidden = mode !== 'app';
+    floatingPanel.hidden = mode !== 'panel';
+    statesOverlay.hidden = mode !== 'states';
+    glassRectsDirty = true;
+    if (activeMaterial === 'glass') drawWavesFrame();
+  };
+
+  const setCompact = (compact: boolean): void => {
+    if (destroyed) return;
+    const next = Boolean(compact);
+    if (next === currentCompact) return;
+    currentCompact = next;
+    candidateScope.dataset.miniCompact = next ? '1' : '0';
+    syncConnItem();
+    measureAndRender();
+  };
+
+  const syncDocumentMeta = (docEl: HTMLElement): void => {
+    if (destroyed) return;
+    if (docEl.lang) candidateScope.lang = docEl.lang;
+    else candidateScope.removeAttribute('lang');
+    if (docEl.dir) candidateScope.dir = docEl.dir;
+    else candidateScope.removeAttribute('dir');
+  };
+
+  const resize = (): void => {
+    if (!destroyed) measureAndRender();
+  };
+
+  const destroy = (): void => {
+    if (destroyed) return;
+    destroyed = true;
+    if (fpsRaf) {
+      cancelAnimationFrame(fpsRaf);
+      fpsRaf = 0;
+    }
+    ro?.disconnect();
+    ro = null;
+    fpsSprites = null;
+    waves.clear();
+    mapRenderer.clearCache();
+    host.remove();
+  };
+
+  return { host, update, setMode, setCompact, syncDocumentMeta, resize, destroy };
+}

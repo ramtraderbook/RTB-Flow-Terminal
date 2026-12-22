@@ -9,6 +9,7 @@
 import { el } from '../dom.ts';
 import { t, tn } from '../i18n.ts';
 import { copyText } from '../clipboard.ts';
+import { closeLookStudio } from '../look-studio.ts';
 import { closeMenus, openMenu, type MenuItem } from '../menu.ts';
 import { closePanel, heading, note } from '../ui.ts';
 import {
@@ -177,10 +178,11 @@ export class BarEditor {
       }
       return 'opened';
     }
-    if (proposal?.source === 'agent' && document.querySelector('dialog[open]') !== null) return 'busy';
+    if (proposal?.source === 'agent' && document.querySelector('dialog[open], .look-studio-host') !== null) return 'busy';
     this.#returnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     closePanel();
     closeMenus();
+    closeLookStudio();
     const latest = this.host.getLatestSavedSpec();
     this.#open = true;
     this.#baseRev = latest.rev;
@@ -207,7 +209,7 @@ export class BarEditor {
     // Bubble-phase Escape so topmost menus, panels, and modal dialogs always take Escape first.
     this.#onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.defaultPrevented) return;
-      if (document.querySelector('dialog[open]') !== null || document.querySelector('.menu') !== null || document.querySelector('.panel') !== null) return;
+      if (document.querySelector('dialog[open]') !== null || document.querySelector('.menu') !== null || document.querySelector('.panel') !== null || document.querySelector('.look-studio-host') !== null) return;
       if (this.#addDeckOpen || this.#pasteOpen || this.#renamingDeck) {
         e.preventDefault();
         this.#addDeckOpen = false; this.#pasteOpen = false; this.#renamingDeck = null; this.#pasteError = ''; this.#pasteToken++;
@@ -303,8 +305,8 @@ export class BarEditor {
       if (legend) {
         const idx = spec.decks.findIndex(d => d.id === deckId);
         const maxMove = Math.max(0, spec.decks.length - 2);
-        legend.classList.add('bar-ed-legend');
         if (!isTools) {
+          legend.classList.add('bar-ed-legend');
           legend.draggable = true;
           legend.dataset.dragDeck = deckId;
           const titleSpan = el('span', { class: 'bar-ed-deck-title', textContent: deckTitleOf(deckSpec) });
@@ -318,14 +320,19 @@ export class BarEditor {
             ariaLabel: t('Move deck right'), disabled: idx >= maxMove,
             onclick: e => { e.stopPropagation(); this.#mutate(moveDeck(this.#draft!, deckId, idx + 1)); },
           });
-          const tools: HTMLElement[] = [el('span', { class: 'bar-ed-grip-dots', textContent: '⋮⋮', ariaHidden: 'true' }), titleSpan, leftBtn, rightBtn];
+          const tools: HTMLElement[] = [
+            el('span', { class: 'bar-ed-grip-dots', textContent: '⋮⋮', ariaHidden: 'true' }),
+            titleSpan,
+            leftBtn,
+            rightBtn,
+            el('button', {
+              type: 'button', class: 'bar-ed-mini', textContent: '✎',
+              ariaLabel: t('Rename deck'),
+              onclick: e => { e.stopPropagation(); this.#renamingDeck = deckId; this.#renderDrawer(); },
+            }),
+          ];
           if (isCustom) {
             tools.push(
-              el('button', {
-                type: 'button', class: 'bar-ed-mini', textContent: '✎',
-                ariaLabel: t('Rename deck'),
-                onclick: e => { e.stopPropagation(); this.#renamingDeck = deckId; this.#renderDrawer(); },
-              }),
               el('button', {
                 type: 'button', class: 'bar-ed-mini bar-ed-del', textContent: '×',
                 ariaLabel: t('Remove custom deck'),
@@ -705,9 +712,9 @@ export class BarEditor {
       const targetId = this.#renamingDeck;
       const curDeck = draft.decks.find(d => d.id === targetId);
       if (curDeck) {
-        const input = el('input', { type: 'text', class: 'bar-ed-input', maxLength: MAX_DECK_TITLE, value: curDeck.title ?? '', ariaLabel: t('Deck name') });
+        const input = el('input', { type: 'text', class: 'bar-ed-input', maxLength: MAX_DECK_TITLE, value: curDeck.title ?? deckTitleOf(curDeck), ariaLabel: t('Deck name') });
         const commit = (): void => {
-          if (!cleanDeckTitle(input.value)) return;
+          if (isCustomDeckId(targetId) && !cleanDeckTitle(input.value)) return;
           this.#renamingDeck = null;
           this.#mutate(renameDeck(draft, targetId, input.value));
         };

@@ -26,7 +26,23 @@ import { historyUrl } from './history-url.ts';
 import { DAY_HOURS, type MemoryClass } from './history-window.ts';
 import { depthSinceOf, type ArchiveChange } from './archive/archive-source.ts';
 import { ArchiveClient } from './archive/archive-client.ts';
+import type { TilesInfo } from './archive/tiles.ts';
 import { track } from './quiet.ts';
+
+function sameTiles(a: TilesInfo | null, b: TilesInfo | null): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return a.first === b.first && a.through === b.through && a.packSpan === b.packSpan
+    && a.levels.length === b.levels.length && a.levels.every((l, i) => l === b.levels[i]);
+}
+
+function emptyColumnsFrame(ids: readonly string[], from: number, to: number, stepMs: number): ColumnsFrame {
+  return {
+    from, to, stepMs,
+    instruments: ids.map(id => ({ id, step: 0, times: [], counts: [], samples: [], bins: new Int32Array(0), bid: new Float32Array(0), ask: new Float32Array(0) })),
+    since: Object.fromEntries(ids.map(id => [id, Infinity])),
+  };
+}
 
 /** Where a person's venue choice is kept between visits, and the venues there were when it was made (so ones added since can start). */
 const SELECTION_KEY = 'lmf.venues', KNOWN_KEY = 'lmf.venues.known';
@@ -133,6 +149,19 @@ export class BrowserSource implements DataSource, VenueControl {
    * (`previewing`).
    */
   #previewed = false;
+  /** Whether the worker's IDB open already populated `Engine.preview` with newest minutes (returning tab vs cold incognito). */
+  #hasPreview = false;
+  /** Whether an early map load bypassed `feeds.worker` to paint from archive tiles immediately; `history` asks once to splice the open hour. */
+  #archiveEarly = false;
+  /** Whether `feeds.worker` has been told initial cold-start archive tiles have finished downloading. */
+  #tilesReadySent = false;
+  /** Last `TilesInfo` handed to `#archive` so `history` does not emit a redundant whole-view invalidation when `depthFrom` already gave it. */
+  #tilesSent: TilesInfo | null = null;
+  /** Whether cold-start archive routing may apply (`persist` + history URL + `historyHours > 0`). */
+  readonly #coldEligible: boolean;
+  /** Whether `depthFrom` has reported the `latest.json` tiles check (present or absent). */
+  #tilesChecked = false;
+  readonly #coldInitWaiters: (() => void)[] = [];
   /** Whether the worker can extend flow on demand (history enabled and opened on fewer than a day), hours covered, and live loading state. */
   readonly #flowExtendable: boolean;
   #flowCoveredHours: number;
@@ -148,6 +177,7 @@ export class BrowserSource implements DataSource, VenueControl {
   constructor(worker: Worker, { persist = true, coin = BTC, tier = 0, historyHours = DAY_HOURS, memory = 'desktop' }: { persist?: boolean; coin?: Coin; tier?: number; historyHours?: number; memory?: MemoryClass } = {}) {
     this.#coin = coin;
     const history = historyUrl(coin.coin);
+    this.#coldEligible = persist && Boolean(history) && historyHours > 0;
     this.#flowExtendable = persist && Boolean(history) && historyHours > 0 && historyHours < DAY_HOURS;
     this.#flowCoveredHours = history && historyHours > 0 ? Math.min(DAY_HOURS, historyHours) : 0;
     if (history) this.#archive = new ArchiveClient(history);
@@ -161,18 +191,33 @@ export class BrowserSource implements DataSource, VenueControl {
     this.#fail = error => {
       if (this.#failure) return;
       this.#failure = error; failReady(error); failKnown(error); this.#rejectCalls(error);
+      this.#resolveColdInit();
       if (this.#flowLoading) { this.#flowLoading = false; this.#flowAskedHours = this.#flowCoveredHours; this.#notifyFlowReach(); }
     };
     worker.onmessage = (event: MessageEvent<FeedsOut>) => {
       const message = event.data;
       switch (message.type) {
         case 'ready': this.#started = true; ready(); break;
-        case 'recordings': this.persisted = message.persisted; this.#openedAt = Date.now(); break;
-        case 'history': this.#historyIn = true; this.#hourBooks = message.hourBooks ?? true; this.#archive?.setInfo(message.tiles ?? null); this.#handlers?.onHistory?.(message.columnsEarly === true); break;
+        case 'recordings': this.persisted = message.persisted; if (message.hasPreview) this.#hasPreview = true; this.#openedAt = Date.now(); this.#resolveColdInit(); break;
+        case 'history': {
+          this.#historyIn = true;
+          this.#heldSince.clear();
+          this.#hourBooks = message.hourBooks ?? true;
+          const nextTiles = message.tiles ?? null;
+          const unchanged = sameTiles(this.#tilesSent, nextTiles);
+          this.#tilesSent = nextTiles;
+          // Skip resending an identical manifest already handed on `depthFrom` so a watermark advanced by `head.bin` is never rolled back.
+          if (!unchanged) this.#archive?.setInfo(nextTiles);
+          const early = message.columnsEarly === true || this.#archiveEarly;
+          this.#archiveEarly = false;
+          this.#resolveColdInit();
+          this.#handlers?.onHistory?.(early);
+          break;
+        }
         case 'late':
           if (message.hourBooks !== undefined) this.#hourBooks = message.hourBooks;
-          if (message.tiles) this.#archive?.setInfo(message.tiles);
-          if (message.to > message.from) this.#handlers?.onLate?.(message.from, message.to);
+          if (message.tiles) { this.#tilesSent = message.tiles; this.#archive?.setInfo(message.tiles); }
+          if (message.to > message.from) { this.#heldSince.clear(); this.#handlers?.onLate?.(message.from, message.to); }
           break;
         case 'flowExtended':
           if (message.from > 0 && Number.isFinite(message.from)) this.#flowFrom = this.#flowFrom === null ? message.from : Math.min(this.#flowFrom, message.from);
@@ -183,7 +228,16 @@ export class BrowserSource implements DataSource, VenueControl {
           }
           this.#notifyFlowReach();
           break;
-        case 'depthFrom': this.#depthFrom = message.first; this.#handlers?.onDepthFrom?.(); break;
+        case 'depthFrom':
+          this.#tilesChecked = true;
+          if (message.first !== null) {
+            this.#depthFrom = message.first;
+            if (message.hourBooks !== undefined) this.#hourBooks = message.hourBooks;
+            if (message.tiles) { this.#tilesSent = message.tiles; this.#archive?.setInfo(message.tiles, true); }
+            this.#handlers?.onDepthFrom?.();
+          }
+          this.#resolveColdInit();
+          break;
         case 'failed': this.#fail(new Error(message.error)); break;
         case 'levels': this.#levels = message.frame; this.#handlers?.onLevels(message.frame); break;
         case 'tick': {
@@ -333,7 +387,57 @@ export class BrowserSource implements DataSource, VenueControl {
    * The engine's columns, and (averages at two minutes or more) the windows before its day from the long history's tiles. `early`: the map's
    * own load, answered from the newest recordings while the rest of the day is read (`DataSource.columns`).
    */
+  #signalTilesReady(frame: ColumnsFrame): void {
+    if (!this.#tilesReadySent && !frame.partial && !this.#historyIn) {
+      this.#tilesReadySent = true;
+      this.#post({ type: 'tilesReady' });
+    }
+  }
+
+  #coldInitReady(): boolean {
+    if (!this.#coldEligible || this.#historyIn || this.#failure) return true;
+    if (this.#openedAt > 0 && (!this.persisted || this.#hasPreview)) return true;
+    return this.#openedAt > 0 && this.#tilesChecked;
+  }
+
+  #resolveColdInit(): void {
+    if (!this.#coldInitWaiters.length || !this.#coldInitReady()) return;
+    for (const wake of this.#coldInitWaiters.splice(0)) wake();
+  }
+
+  #waitColdInit(): Promise<void> {
+    if (this.#coldInitReady()) return Promise.resolve();
+    return new Promise<void>(resolve => {
+      let done = false;
+      const finish = (): void => { if (done) return; done = true; clearTimeout(timer); resolve(); };
+      const timer = setTimeout(finish, 2_200);
+      (timer as { unref?: () => void }).unref?.();
+      this.#coldInitWaiters.push(finish);
+    });
+  }
+
   async columns(ids: string[], from: number, to: number, stepMs: number, close = false, early = false): Promise<ColumnsFrame> {
+    // Wait briefly for `recordings` + `depthFrom` on a fresh persistent session so the very first archive-step map load never misses
+    // the cold-start fast path and locks Hub's single-flight `#columnsLoading` behind `m1` history import. Returning tabs wake immediately on `recordings`.
+    if (early && !close && !this.#historyIn && this.#coldEligible && this.#archive && stepMs > 60_000 && !this.#coldInitReady()) {
+      await this.#waitColdInit();
+    }
+    // Cold-start fast path: only after `recordings` confirmed IDB held no preview minutes (`#openedAt > 0 && !#hasPreview`), an early map
+    // load at an archive-supported step starts fetching & painting Cloudflare tiles immediately instead of waiting up to 5 s on `m1` files.
+    if (early && !close && !this.#historyIn && this.#openedAt > 0 && !this.#hasPreview && this.#archive?.supports(stepMs)) {
+      this.#archiveEarly = true;
+      this.#previewed = true;
+      const out = await this.#archive.extend(emptyColumnsFrame(ids, from, to, stepMs), from, to, stepMs);
+      this.#signalTilesReady(out);
+      return out;
+    }
+    // On tile-only coins (ETH/SOL, `hourBooks === false`), `m1` hours carry no depth books: return empty immediately for a pre-`depthFrom`
+    // finer step so Hub releases `#columnsLoading` and switches straight to `archiveMinStep` tiles on `onDepthFrom`.
+    if (early && !close && !this.#historyIn && this.#openedAt > 0 && !this.#hasPreview && !this.#hourBooks && this.#archive?.first() != null && !this.#archive.supports(stepMs)) {
+      this.#archiveEarly = true;
+      this.#previewed = true;
+      return emptyColumnsFrame(ids, from, to, stepMs);
+    }
     const frame = await this.#call({ method: 'columns', ids, from, to, stepMs, close, ...(early ? { early } : {}) });
     // Answered from the newest recordings (the worker says so on the frame; a page that keeps none never is): the map is drawn from them.
     if (frame.preview === true && !this.#historyIn) this.#previewed = true;
@@ -343,12 +447,26 @@ export class BrowserSource implements DataSource, VenueControl {
 
   /** The columns of [from, to) again after tiles came for it (`setArchiveListener`): what the view needs is added to, not replaced. */
   async archiveRange(ids: string[], from: number, to: number, stepMs: number, grids?: Readonly<Record<string, number>>): Promise<ColumnsFrame> {
+    if (!this.#archive) {
+      const frame: ColumnsFrame = await this.#call({ method: 'columns', ids, from, to, stepMs, close: false });
+      this.#noteSince(frame);
+      return frame;
+    }
+    // Skip round-tripping through busy `feeds.worker` ONLY when the browser engine is guaranteed empty in `[from, to)`:
+    // confirmed empty-IDB cold start before `history`, OR strictly older than the 24 h browser retention (+ 1 h clock margin).
+    const engineEmpty = (!this.#historyIn && this.#openedAt > 0 && !this.#hasPreview)
+      || (this.#historyIn && to <= Date.now() - 25 * 3_600_000);
+    if (engineEmpty) {
+      const out = await this.#archive.extend(emptyColumnsFrame(ids, from, to, stepMs), from, to, stepMs, grids);
+      this.#signalTilesReady(out);
+      return out;
+    }
     const frame: ColumnsFrame = await this.#call({ method: 'columns', ids, from, to, stepMs, close: false });
     this.#noteSince(frame);
-    return this.#archive ? this.#archive.extend(frame, from, to, stepMs, grids) : frame;
+    return this.#archive.extend(frame, from, to, stepMs, grids);
   }
 
-  archiveView(stepMs: number, windows: readonly { from: number; to: number }[]): void { this.#archive?.view(stepMs, windows); }
+  archiveView(stepMs: number, windows: readonly { from: number; to: number }[], focus?: { from: number; to: number }): void { this.#archive?.view(stepMs, windows, focus); }
 
   #noteSince(frame: ColumnsFrame): void { for (const [id, since] of Object.entries(frame.since ?? {})) this.#heldSince.set(id, since); }
 
@@ -356,7 +474,16 @@ export class BrowserSource implements DataSource, VenueControl {
   depthSince(ids: readonly string[]): number | null { return depthSinceOf(this.#heldSince, ids); }
 
   /** Said when tiles have come that the columns already answered could use: the range they bring, or (null) anything (the hub asks again). */
-  setArchiveListener(listener: (change: ArchiveChange) => void): void { if (this.#archive) this.#archive.onChange = listener; }
+  setArchiveListener(listener: (change: ArchiveChange) => void): void {
+    if (!this.#archive) return;
+    this.#archive.onChange = change => {
+      if (change?.visibleDone && !this.#tilesReadySent && !this.#historyIn) {
+        this.#tilesReadySent = true;
+        this.#post({ type: 'tilesReady' });
+      }
+      listener(change);
+    };
+  }
 
   /** Where the long history's depth begins, or null when there is none (yet). */
   archiveFirst(): number | null { return this.#archive?.first() ?? null; }

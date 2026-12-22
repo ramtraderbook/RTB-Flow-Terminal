@@ -13,7 +13,7 @@ scope.onmessage = event => {
     archive.onChange = change => scope.postMessage({ type: 'change', change });
     archive.setInfo(message.info, message.silent === true);
   } else if (message.type === 'info') archive?.setInfo(message.info, message.silent === true);
-  else if (message.type === 'view') archive?.view(message.stepMs, message.windows);
+  else if (message.type === 'view') archive?.view(message.stepMs, message.windows, message.focus);
   else {
     try {
       const frame = archive ? archive.extend(message.frame, message.from, message.to, message.stepMs, message.grids, message.gapsOnly === true, message.cacheOnly === true, message.onlyIds) : message.frame;

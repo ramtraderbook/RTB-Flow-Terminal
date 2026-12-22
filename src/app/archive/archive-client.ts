@@ -25,7 +25,7 @@ export class ArchiveClient {
   #failed = false;
   #next = 0;
   #waiting = new Map<number, { resolve: (frame: ColumnsFrame) => void; reject: (error: Error) => void }>();
-  #view: { stepMs: number; windows: readonly HeldWindow[] } = { stepMs: 0, windows: [] };
+  #view: { stepMs: number; windows: readonly HeldWindow[]; focus?: HeldWindow } = { stepMs: 0, windows: [] };
   /** Said when files have come that answers could now use (`ArchiveColumns.onChange`). */
   onChange: ((change: ArchiveChange) => void) | null = null;
 
@@ -69,19 +69,27 @@ export class ArchiveClient {
   first(): number | null { return this.#info && !this.#failed ? this.#info.first : null; }
   /** The archive's finest window (ms), or null when there is none. */
   minStepMs(): number | null { return this.#info && !this.#failed ? this.#info.levels[0]! * MINUTE : null; }
+  /** Whether the archive knows its tiles and serves `stepMs` directly (not failed, level present in `latest.json`). */
+  supports(stepMs: number): boolean {
+    if (!this.#info || this.#failed) return false;
+    const level = Math.round(stepMs / MINUTE);
+    return level * MINUTE === stepMs && this.#info.levels.includes(level);
+  }
 
   /** The step the map reads now and the windows it holds there (`ArchiveColumns.view`); each frame may say it, and the same again is not sent. */
-  view(stepMs: number, windows: readonly HeldWindow[]): void {
+  view(stepMs: number, windows: readonly HeldWindow[], focus?: HeldWindow): void {
     const had = this.#view;
-    if (had.stepMs === stepMs && had.windows.length === windows.length && had.windows.every((w, i) => w.from === windows[i]!.from && w.to === windows[i]!.to)) return;
-    this.#view = { stepMs, windows: windows.map(w => ({ from: w.from, to: w.to })) };
+    const sameFocus = (!focus && !had.focus) || (Boolean(focus && had.focus) && focus!.from === had.focus!.from && focus!.to === had.focus!.to);
+    if (had.stepMs === stepMs && sameFocus && had.windows.length === windows.length && had.windows.every((w, i) => w.from === windows[i]!.from && w.to === windows[i]!.to)) return;
+    this.#view = { stepMs, windows: windows.map(w => ({ from: w.from, to: w.to })), ...(focus ? { focus: { from: focus.from, to: focus.to } } : {}) };
     this.#sayView();
   }
 
   #sayView(): void {
-    const { stepMs, windows } = this.#view;
+    const { stepMs, windows, focus } = this.#view;
     if (!stepMs) return;
-    if (this.#here) this.#here.view(stepMs, windows); else this.#post({ type: 'view', stepMs, windows: [...windows] });
+    if (this.#here) this.#here.view(stepMs, windows, focus);
+    else this.#post({ type: 'view', stepMs, windows: [...windows], ...(focus ? { focus } : {}) });
   }
 
   /** The engine's answer with the windows before its data filled from the archive (`ArchiveColumns.extend`). The frame is handed over: use the one that comes back. */

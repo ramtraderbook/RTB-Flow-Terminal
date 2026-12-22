@@ -31,7 +31,7 @@ export class StatusLeads {
     const refit = (): void => { if (this.#frame) return; this.#frame = requestAnimationFrame(() => { this.#frame = 0; this.fit(); }); };
     addEventListener('resize', refit);
     void document.fonts?.ready.then(refit);
-    new MutationObserver(refit).observe(document.documentElement, { attributes: true, attributeFilter: ['data-frame', 'data-theme', 'data-bar', 'data-layout', 'lang'] });
+    new MutationObserver(refit).observe(document.documentElement, { attributes: true, attributeFilter: ['data-frame', 'data-theme', 'data-design', 'data-led', 'data-finish', 'data-bar', 'data-layout', 'lang'] });
     // The buttons beside them (a theme's name, the units) change the room left; their own change comes back here and finds the same answer.
     new ResizeObserver(refit).observe(bar.controls);
   }

@@ -9,8 +9,10 @@
  * never presses it. Moving the finger first (to scroll, say) cancels it; the next touch anywhere closes the tip.
  */
 
-const SHOW_DELAY_MS = 380, FOLLOW_MS = 600, GAP = 8, MARGIN = 8;
+const SHOW_DELAY_MS = 380, FOLLOW_MS = 600, GAP = 8, MARGIN = 8, MIN_SIDE_W = 140;
 const LONG_PRESS_MS = 450, PRESS_SLOP = 10, TOUCH_VISIBLE_MS = 6000;
+
+export interface TipRect { left: number; right: number; top: number; bottom: number }
 
 export function setTip(node: HTMLElement, text: string | null | undefined): void {
   if (text) node.dataset.tip = text; else delete node.dataset.tip;
@@ -18,8 +20,34 @@ export function setTip(node: HTMLElement, text: string | null | undefined): void
 /** A control's tip goes above it where there is room: below it stands what the control changes, which its tip would cover. */
 export function tipAbove(node: HTMLElement): void { node.dataset.tipSide = 'above'; }
 
-/** Where a tooltip of `size` goes for an anchor `rect`: centred below it, or above when there is no room, kept inside the viewport. */
-export function placeTip(rect: { left: number; right: number; top: number; bottom: number }, size: { w: number; h: number }, viewport: { w: number; h: number }, prefer: 'below' | 'above' = 'below'): { left: number; top: number; above: boolean } {
+/**
+ * Where a tooltip of `size` goes for an anchor `rect`:
+ * - `'below'` / `'above'` (default): centred below it, or above when there is no room, kept inside the viewport.
+ * - `'side'`: beside the anchor (or its enclosing `avoid` box, e.g. an open vertical `.menu`) — to the right when there is room,
+ *   otherwise to the left, vertically centred on `rect` and clamped to the viewport; falls back to vertical placement if neither side fits.
+ */
+export function placeTip(
+  rect: TipRect,
+  size: { w: number; h: number },
+  viewport: { w: number; h: number },
+  prefer: 'below' | 'above' | 'side' = 'below',
+  avoid?: TipRect,
+): { left: number; top: number; above: boolean; side?: 'left' | 'right' } {
+  if (prefer === 'side') {
+    const hostLeft = avoid ? Math.min(avoid.left, rect.left) : rect.left;
+    const hostRight = avoid ? Math.max(avoid.right, rect.right) : rect.right;
+    const rightLeft = hostRight + GAP;
+    const leftLeft = hostLeft - GAP - size.w;
+    const fitsRight = rightLeft + size.w <= viewport.w - MARGIN;
+    const fitsLeft = leftLeft >= MARGIN;
+    if (fitsRight || fitsLeft) {
+      const side = fitsRight ? 'right' : 'left';
+      const left = fitsRight ? rightLeft : leftLeft;
+      const mid = (rect.top + rect.bottom) / 2 - size.h / 2;
+      const top = Math.max(MARGIN, Math.min(mid, viewport.h - MARGIN - size.h));
+      return { left, top, above: false, side };
+    }
+  }
   const fitsAbove = rect.top - GAP - size.h >= MARGIN;
   const above = prefer === 'above' ? fitsAbove : rect.bottom + GAP + size.h > viewport.h - MARGIN && fitsAbove;
   const top = above ? rect.top - GAP - size.h : Math.min(rect.bottom + GAP, viewport.h - MARGIN - size.h);
@@ -59,6 +87,16 @@ export class PressGuard<T> {
   key(): void { const pressed = this.#pressed; if (pressed !== null && this.open(pressed)) return; this.#pressed = null; }
 }
 
+let attachShadowTarget: ((root: ShadowRoot) => () => void) | null = null;
+/**
+ * Forward delegated tooltip events from an open Shadow DOM root to the active page tooltip manager.
+ * Needed because pointer/focus transitions between two descendants of the same ShadowRoot do not
+ * re-dispatch `pointerover` to `document` once both target and relatedTarget retarget to the host.
+ */
+export function attachTipRoot(root: ShadowRoot): () => void {
+  return attachShadowTarget ? attachShadowTarget(root) : () => {};
+}
+
 /** Start listening on `doc`, with the caps of a shortcut's keys (keys.ts); returns how to stop (for tests and hot reload). */
 export function installTips(doc: Document = document, keyCaps: (shortcut: string) => readonly string[] = () => []): () => void {
   const box = doc.createElement('div');
@@ -88,15 +126,41 @@ export function installTips(doc: Document = document, keyCaps: (shortcut: string
 
   const place = (): void => {
     if (!current) return;
-    box.style.left = '0px'; box.style.top = '0px';
-    const rect = current.getBoundingClientRect(), size = { w: box.offsetWidth, h: box.offsetHeight };
-    const at = placeTip(rect, size, { w: doc.documentElement.clientWidth, h: doc.documentElement.clientHeight }, touchTip || current.dataset.tipSide === 'above' ? 'above' : 'below');
+    box.style.left = '0px'; box.style.top = '0px'; box.style.maxWidth = '';
+    const rect = current.getBoundingClientRect();
+    const viewport = { w: doc.documentElement.clientWidth, h: doc.documentElement.clientHeight };
+    // Items inside an open vertical dropdown (.menu) show their tip beside the menu box so it never covers sibling rows.
+    const menu = !touchTip && current.dataset.tipSide !== 'above' ? current.closest<HTMLElement>('.menu') : null;
+    const rawAvoid = menu && menu !== current ? menu.getBoundingClientRect() : undefined;
+    const avoid = rawAvoid && rawAvoid.right > rawAvoid.left ? rawAvoid : undefined;
+    let size = { w: box.offsetWidth, h: box.offsetHeight };
+    let narrowed = false;
+    if (avoid) {
+      const hostLeft = Math.min(avoid.left, rect.left);
+      const hostRight = Math.max(avoid.right, rect.right);
+      const rightRoom = viewport.w - MARGIN - (hostRight + GAP);
+      const leftRoom = (hostLeft - GAP) - MARGIN;
+      const bestRoom = Math.max(rightRoom, leftRoom);
+      if (size.w > rightRoom && size.w > leftRoom && bestRoom >= MIN_SIDE_W) {
+        box.style.maxWidth = `${Math.floor(bestRoom)}px`;
+        size = { w: box.offsetWidth, h: box.offsetHeight };
+        narrowed = true;
+      }
+    }
+    const prefer = avoid ? 'side' : (touchTip || current.dataset.tipSide === 'above' ? 'above' : 'below');
+    let at = placeTip(rect, size, viewport, prefer, avoid);
+    if (narrowed && at.side === undefined) {
+      // Unbreakable content prevented fitting beside .menu even after narrowing: restore full default width for vertical fallback.
+      box.style.maxWidth = '';
+      size = { w: box.offsetWidth, h: box.offsetHeight };
+      at = placeTip(rect, size, viewport, 'below');
+    }
     box.style.left = `${Math.round(at.left)}px`; box.style.top = `${Math.round(at.top)}px`;
   };
   const hide = (): void => {
     window.clearTimeout(timer); timer = 0; window.clearTimeout(touchHide); touchHide = 0; touchTip = false; watcher?.disconnect(); watcher = null; current = null;
     if (!visible) return;
-    visible = false; lastShown = Date.now(); box.classList.remove('on');
+    visible = false; lastShown = Date.now(); box.classList.remove('on'); box.style.maxWidth = '';
     if (canPopover && box.matches(':popover-open')) box.hidePopover();
   };
   /** The tip's words, and its keys: not for a finger, which has no keyboard by it. */
@@ -114,8 +178,10 @@ export function installTips(doc: Document = document, keyCaps: (shortcut: string
     watcher = new MutationObserver(() => { if (current !== node) return; const next = node.dataset.tip; if (next) { write(node, next); place(); } else hide(); });
     watcher.observe(node, { attributes: true, attributeFilter: ['data-tip'] });
   };
+  const originOf = (event: Event): EventTarget | null => (typeof event.composedPath === 'function' ? event.composedPath()[0] : undefined) ?? event.target;
   const target = (event: Event): HTMLElement | null => {
-    const node = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-tip]') : null;
+    const raw = originOf(event);
+    const node = raw instanceof Element ? raw.closest<HTMLElement>('[data-tip]') : null;
     // Suppress tooltips on live controls inside the top bar while dragging in customize mode.
     return node?.closest('.toolbar.bar-editing') ? null : node;
   };
@@ -142,7 +208,14 @@ export function installTips(doc: Document = document, keyCaps: (shortcut: string
   };
   const swallow = (event: MouseEvent): void => {
     const s = swallowed; swallowed = null;
-    if (s && Date.now() < s.until && event.target instanceof Node && s.node.contains(event.target)) { event.preventDefault(); event.stopImmediatePropagation(); }
+    const raw = originOf(event);
+    if (s && Date.now() < s.until && raw instanceof Node && s.node.contains(raw)) { event.preventDefault(); event.stopImmediatePropagation(); return; }
+    // Any click on a button or interactive control dismisses the hover tooltip immediately and arms the press guard (including keyboard activation).
+    if (!touchTip) {
+      hide();
+      const hit = target(event);
+      if (hit && !(raw instanceof Element && raw.closest('.menu'))) guard.press(hit);
+    }
   };
   // The tip a finger opened stays when focus moves (the browser moves it when it sends that click); the next touch closes it.
   const blurred = (): void => { if (!touchTip) hide(); };
@@ -164,7 +237,8 @@ export function installTips(doc: Document = document, keyCaps: (shortcut: string
   };
   const focus = (event: FocusEvent): void => {
     const node = target(event);
-    if (node && guard.focus(node) && event.target instanceof Element && event.target.matches(':focus-visible')) { hide(); show(node); }
+    const raw = originOf(event);
+    if (node && guard.focus(node) && raw instanceof Element && raw.matches(':focus-visible')) { hide(); show(node); }
   };
   // A finger always "leaves" when it lifts, which would close a tip it had just opened.
   const leave = (event: PointerEvent): void => { if (event.pointerType !== 'touch' && !event.relatedTarget) hide(); };
@@ -173,35 +247,91 @@ export function installTips(doc: Document = document, keyCaps: (shortcut: string
     hide();
     // A press on a row of a list the page draws (menu.ts) leaves the guard on the control the list belongs to: closing the list gives that
     // control the focus again.
-    if (event.target instanceof Element && event.target.closest('.menu')) return;
+    const raw = originOf(event);
+    if (raw instanceof Element && raw.closest('.menu')) return;
     guard.press(event.pointerType !== 'touch' ? target(event) : null); pressedAt = event.pointerType !== 'touch' ? { x: event.clientX, y: event.clientY } : null;
   };
   // Escape puts the tip away; so does a key on a dropdown (Space, Alt+Down or F4 open its list, the arrows change it).
   const key = (event: KeyboardEvent): void => {
     guard.key();
-    if (event.key === 'Escape' || (event.target instanceof Element && event.target.tagName === 'SELECT')) hide();
+    const raw = originOf(event);
+    if (event.key === 'Escape' || (raw instanceof Element && raw.tagName === 'SELECT')) hide();
   };
   // A value changed (a choice in a dropdown, a box ticked): whatever tip is up goes.
   const changed = (): void => hide();
 
-  doc.addEventListener('pointerover', over, true);
-  doc.addEventListener('pointerleave', leave, true);
-  doc.addEventListener('pointerdown', down, true);
-  doc.addEventListener('change', changed, true);
-  doc.addEventListener('pointerdown', pressDown, true); doc.addEventListener('pointermove', pressMove, true);
-  doc.addEventListener('pointerup', lifted, true); doc.addEventListener('pointercancel', lifted, true); doc.addEventListener('click', swallow, true);
-  doc.addEventListener('wheel', stop, { capture: true, passive: true });
-  doc.addEventListener('focusin', focus, true);
-  doc.addEventListener('focusout', blurred, true);
-  doc.addEventListener('keydown', key, true);
+  const once = <E extends Event>(fn: (event: E) => void) => {
+    const seen = new WeakSet<Event>();
+    return (event: E): void => {
+      if (seen.has(event)) return;
+      seen.add(event);
+      fn(event);
+    };
+  };
+  const onOver = once(over);
+  const onLeave = once(leave);
+  const onDown = once(down);
+  const onChanged = once(changed);
+  const onPressDown = once(pressDown);
+  const onPressMove = once(pressMove);
+  const onLifted = once(lifted);
+  const onSwallow = once(swallow);
+  const onStop = once(stop);
+  const onFocus = once(focus);
+  const onBlurred = once(blurred);
+  const onKey = once(key);
+
+  const bind = (host: Document | ShadowRoot): (() => void) => {
+    host.addEventListener('pointerover', onOver as EventListener, true);
+    host.addEventListener('pointerleave', onLeave as EventListener, true);
+    host.addEventListener('pointerdown', onDown as EventListener, true);
+    host.addEventListener('change', onChanged as EventListener, true);
+    host.addEventListener('pointerdown', onPressDown as EventListener, true);
+    host.addEventListener('pointermove', onPressMove as EventListener, true);
+    host.addEventListener('pointerup', onLifted as EventListener, true);
+    host.addEventListener('pointercancel', onLifted as EventListener, true);
+    host.addEventListener('click', onSwallow as EventListener, true);
+    host.addEventListener('wheel', onStop as EventListener, { capture: true, passive: true });
+    host.addEventListener('focusin', onFocus as EventListener, true);
+    host.addEventListener('focusout', onBlurred as EventListener, true);
+    host.addEventListener('keydown', onKey as EventListener, true);
+    return () => {
+      host.removeEventListener('pointerover', onOver as EventListener, true);
+      host.removeEventListener('pointerleave', onLeave as EventListener, true);
+      host.removeEventListener('pointerdown', onDown as EventListener, true);
+      host.removeEventListener('change', onChanged as EventListener, true);
+      host.removeEventListener('pointerdown', onPressDown as EventListener, true);
+      host.removeEventListener('pointermove', onPressMove as EventListener, true);
+      host.removeEventListener('pointerup', onLifted as EventListener, true);
+      host.removeEventListener('pointercancel', onLifted as EventListener, true);
+      host.removeEventListener('click', onSwallow as EventListener, true);
+      host.removeEventListener('wheel', onStop as EventListener, true);
+      host.removeEventListener('focusin', onFocus as EventListener, true);
+      host.removeEventListener('focusout', onBlurred as EventListener, true);
+      host.removeEventListener('keydown', onKey as EventListener, true);
+    };
+  };
+
+  const unbindDoc = bind(doc);
+  const shadowUnbinds = new Set<() => void>();
+  const attach = (root: ShadowRoot): (() => void) => {
+    const off = bind(root);
+    const detach = (): void => {
+      if (current && typeof current.getRootNode === 'function' && current.getRootNode() === root) hide();
+      shadowUnbinds.delete(detach);
+      off();
+    };
+    shadowUnbinds.add(detach);
+    return detach;
+  };
+  attachShadowTarget = attach;
   window.addEventListener('blur', stop);
   return () => {
     hide();
-    doc.removeEventListener('pointerover', over, true); doc.removeEventListener('pointerleave', leave, true); doc.removeEventListener('pointerdown', down, true);
-    doc.removeEventListener('change', changed, true);
-    doc.removeEventListener('pointerdown', pressDown, true); doc.removeEventListener('pointermove', pressMove, true); doc.removeEventListener('pointerup', lifted, true);
-    doc.removeEventListener('pointercancel', lifted, true); doc.removeEventListener('click', swallow, true); cancelPress();
-    doc.removeEventListener('wheel', stop, true); doc.removeEventListener('focusin', focus, true); doc.removeEventListener('focusout', blurred, true); doc.removeEventListener('keydown', key, true);
+    if (attachShadowTarget === attach) attachShadowTarget = null;
+    for (const detach of [...shadowUnbinds]) detach();
+    unbindDoc();
+    cancelPress();
     window.removeEventListener('blur', stop); box.remove();
   };
 }

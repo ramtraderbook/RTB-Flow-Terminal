@@ -174,7 +174,7 @@ export interface DataSource {
    * The step the map reads now and the windows it holds columns for there (`Hub.loadColumns`): the long history keeps and refreshes the files
    * meeting them, and no others.
    */
-  archiveView?(stepMs: number, windows: readonly { from: number; to: number }[]): void;
+  archiveView?(stepMs: number, windows: readonly { from: number; to: number }[], focus?: { from: number; to: number }): void;
   /** Where that long history's depth begins (ms), or null when there is none. */
   archiveFirst?(): number | null;
   /** Where it begins, or will once the recorded history still being read is in. */

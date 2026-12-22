@@ -318,7 +318,7 @@ export class PositionsPane extends TimePane {
     document.addEventListener('keydown', e => {
       if (!this.#inFlowView || this.#laneLayer.hidden || (this.#moPin === null && this.#moLock === null) || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
       const at = document.activeElement;
-      if ((at instanceof HTMLInputElement && at.type !== 'checkbox') || at instanceof HTMLSelectElement || at instanceof HTMLTextAreaElement || document.querySelector('dialog[open]')) return;
+      if ((at instanceof HTMLInputElement && at.type !== 'checkbox') || at instanceof HTMLSelectElement || at instanceof HTMLTextAreaElement || document.querySelector('dialog[open], .look-studio-host')) return;
       if (e.key === 'Escape') {
         // A bar the view has left shows nothing held: it goes with what Esc visibly lets go of.
         const shown = this.#moPin !== null && this.#moShown, locked = this.#moLock !== null;
@@ -334,14 +334,14 @@ export class PositionsPane extends TimePane {
     // Esc shows every lane again after one was shown alone.
     document.addEventListener('keydown', e => {
       const at = document.activeElement;
-      if (!this.#inFlowView || this.#laneLayer.hidden || this.#solo === null || e.key !== 'Escape' || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || (at instanceof HTMLInputElement && at.type !== 'checkbox') || at instanceof HTMLSelectElement || at instanceof HTMLTextAreaElement || document.querySelector('dialog[open]')) return;
+      if (!this.#inFlowView || this.#laneLayer.hidden || this.#solo === null || e.key !== 'Escape' || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || (at instanceof HTMLInputElement && at.type !== 'checkbox') || at instanceof HTMLSelectElement || at instanceof HTMLTextAreaElement || document.querySelector('dialog[open], .look-studio-host')) return;
       this.#solo = this.#named = this.#focused = null; this.#laneKey = ''; this.#unpinTouch(); this.invalidate(); e.preventDefault(); // the name pressed lets go with it
     });
     // New positions: the same two keys for the block pinned, while it is in view; the arrows stop at the first and last block there.
     document.addEventListener('keydown', e => {
       const at = document.activeElement; // a checkbox just ticked keeps the focus and has no use for these keys
       const field = (at instanceof HTMLInputElement && at.type !== 'checkbox') || at instanceof HTMLSelectElement || at instanceof HTMLTextAreaElement;
-      if (this.#inFlowView || !this.#bars.some(b => b.start === this.#pinned && blockIn(b, this.view, pageNow())) || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || field || document.querySelector('dialog[open]')) return;
+      if (this.#inFlowView || !this.#bars.some(b => b.start === this.#pinned && blockIn(b, this.view, pageNow())) || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || field || document.querySelector('dialog[open], .look-studio-host')) return;
       if (e.key === 'Escape') { this.#pin(null); e.preventDefault(); return; }
       if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
       const bars = this.#bars.filter(b => !b.unread), next = bars[bars.findIndex(b => b.start === this.#pinned) + (e.key === 'ArrowLeft' ? -1 : 1)];

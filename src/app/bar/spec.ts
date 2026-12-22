@@ -153,11 +153,22 @@ export function readBarSpec(raw: unknown): BarSpec {
     }
   }
 
+  const hadPlusDeck = seenDecks.has('plus');
   // Ensure every built-in deck exists (in default order for any missing ones).
   for (const id of BUILTIN_DECK_IDS) {
     if (!seenDecks.has(id)) {
       seenDecks.add(id);
       decks.push({ id, items: [] });
+    }
+  }
+  // Legacy spec migration: saved bars created before the dedicated `plus` deck existed left `positions` in `chart`; move it into `plus`.
+  if (!hadPlusDeck) {
+    const chartDeck = decks.find(d => d.id === 'chart');
+    const plusDeck = decks.find(d => d.id === 'plus');
+    const posIdx = chartDeck ? chartDeck.items.indexOf('positions') : -1;
+    if (chartDeck && plusDeck && posIdx >= 0 && !plusDeck.items.includes('positions')) {
+      chartDeck.items.splice(posIdx, 1);
+      plusDeck.items.push('positions');
     }
   }
 

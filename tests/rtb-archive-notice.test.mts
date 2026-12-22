@@ -71,6 +71,18 @@ test('legend wraps within its room and picks up source, range, filter and manife
   assert.equal(row(local), original);
 });
 
+test('the local depth archive notice stays off the Liquidation levels layer', () => {
+  const local = {}, healer = registerLocalArchive(local, {});
+  archiveManifestArrived(healer, manifest);
+  const reading: Pick<AppState, 'scope' | 'heatmapSource' | 'disabledVenues' | 'markets' | 'levels' | 'layer'> = {
+    scope: 'all', heatmapSource: 'aggregated', disabledVenues: [], markets: [], levels: { asOf: from, books: [] }, layer: 'liquidation',
+  };
+  const measure = (text: string) => text.length * 6;
+  const original = { lines: ['Levels recorded from Jan 2'], width: 180 };
+  assert.equal(withArchiveNotice(local, reading, view, () => [id], measure, 180, () => undefined, original), original);
+  assert.equal(withArchiveNotice(local, reading, view, () => [id], measure, 180, () => undefined, null), null);
+});
+
 test('republishing unchanged legacy inputs adds dated coverage without rewriting tiles', t => {
   const root = mkdtempSync(join(tmpdir(), 'rtb-notice-'));
   t.after(() => rmSync(root, { force: true, recursive: true }));

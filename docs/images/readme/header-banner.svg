@@ -1,0 +1,327 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 196" width="960" height="196" role="img" aria-label="LiquidityMapperFast — Live Multi-Venue Crypto Liquidity Heatmap, Order Book, and Order Flow Workbench">
+  <defs>
+    <clipPath id="cardClip">
+      <rect x="0.5" y="0.5" width="959" height="195" rx="12"/>
+    </clipPath>
+    <clipPath id="cockpitClip">
+      <rect x="652" y="18" width="286" height="118" rx="6"/>
+    </clipPath>
+
+    <radialGradient id="bgGlow" cx="24%" cy="32%" r="72%">
+      <stop offset="0%" stop-color="#112238"/>
+      <stop offset="48%" stop-color="#0b1018"/>
+      <stop offset="100%" stop-color="#070b12"/>
+    </radialGradient>
+
+    <!-- Exact DARK thermal ramp from src/app/heatmap/ramp.ts -->
+    <linearGradient id="thermalFull" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#050f1f"/>
+      <stop offset="14%" stop-color="#0a3a66"/>
+      <stop offset="30%" stop-color="#1479b8"/>
+      <stop offset="48%" stop-color="#7fd0f0"/>
+      <stop offset="60%" stop-color="#f4fbff"/>
+      <stop offset="74%" stop-color="#ffe14a"/>
+      <stop offset="88%" stop-color="#ff8a00"/>
+      <stop offset="100%" stop-color="#e8281c"/>
+    </linearGradient>
+
+    <linearGradient id="topTrim" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#0a3a66" stop-opacity="0.25"/>
+      <stop offset="18%" stop-color="#1479b8" stop-opacity="0.95"/>
+      <stop offset="36%" stop-color="#7fd0f0"/>
+      <stop offset="52%" stop-color="#f4fbff"/>
+      <stop offset="66%" stop-color="#ffe14a"/>
+      <stop offset="80%" stop-color="#ff8a00"/>
+      <stop offset="92%" stop-color="#e8281c" stop-opacity="0.95"/>
+      <stop offset="100%" stop-color="#0a3a66" stop-opacity="0.25"/>
+    </linearGradient>
+
+    <linearGradient id="waveDeepGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0a3a66" stop-opacity="0.48"/>
+      <stop offset="50%" stop-color="#1479b8" stop-opacity="0.35"/>
+      <stop offset="100%" stop-color="#050f1f" stop-opacity="0.20"/>
+    </linearGradient>
+    <linearGradient id="waveMidGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#0a3a66" stop-opacity="0.30"/>
+      <stop offset="35%" stop-color="#1479b8" stop-opacity="0.40"/>
+      <stop offset="68%" stop-color="#7fd0f0" stop-opacity="0.30"/>
+      <stop offset="88%" stop-color="#ffe14a" stop-opacity="0.24"/>
+      <stop offset="100%" stop-color="#ff8a00" stop-opacity="0.26"/>
+    </linearGradient>
+    <linearGradient id="waveHotGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#1479b8" stop-opacity="0.18"/>
+      <stop offset="45%" stop-color="#7fd0f0" stop-opacity="0.26"/>
+      <stop offset="72%" stop-color="#ffe14a" stop-opacity="0.32"/>
+      <stop offset="88%" stop-color="#ff8a00" stop-opacity="0.36"/>
+      <stop offset="100%" stop-color="#e8281c" stop-opacity="0.34"/>
+    </linearGradient>
+
+    <linearGradient id="heatAskWall" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#0a3a66" stop-opacity="0"/>
+      <stop offset="28%" stop-color="#ff8a00" stop-opacity="0.58"/>
+      <stop offset="65%" stop-color="#e8281c" stop-opacity="0.76"/>
+      <stop offset="100%" stop-color="#ffe14a" stop-opacity="0.68"/>
+    </linearGradient>
+    <linearGradient id="heatCoreAsk" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#ff8a00" stop-opacity="0"/>
+      <stop offset="40%" stop-color="#ffe14a" stop-opacity="0.78"/>
+      <stop offset="78%" stop-color="#f4fbff" stop-opacity="0.88"/>
+      <stop offset="100%" stop-color="#ff8a00" stop-opacity="0.72"/>
+    </linearGradient>
+    <linearGradient id="heatBidWall" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#050f1f" stop-opacity="0"/>
+      <stop offset="22%" stop-color="#1479b8" stop-opacity="0.64"/>
+      <stop offset="62%" stop-color="#7fd0f0" stop-opacity="0.70"/>
+      <stop offset="88%" stop-color="#ffe14a" stop-opacity="0.65"/>
+      <stop offset="100%" stop-color="#ff8a00" stop-opacity="0.55"/>
+    </linearGradient>
+    <linearGradient id="heatCoreBid" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#1479b8" stop-opacity="0"/>
+      <stop offset="35%" stop-color="#7fd0f0" stop-opacity="0.72"/>
+      <stop offset="72%" stop-color="#f4fbff" stop-opacity="0.90"/>
+      <stop offset="100%" stop-color="#ffe14a" stop-opacity="0.85"/>
+    </linearGradient>
+    <linearGradient id="heatMidBand" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#0a3a66" stop-opacity="0"/>
+      <stop offset="50%" stop-color="#1479b8" stop-opacity="0.65"/>
+      <stop offset="100%" stop-color="#7fd0f0" stop-opacity="0.45"/>
+    </linearGradient>
+    <linearGradient id="heatDeepBand" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#050f1f" stop-opacity="0"/>
+      <stop offset="45%" stop-color="#0a3a66" stop-opacity="0.75"/>
+      <stop offset="100%" stop-color="#1479b8" stop-opacity="0.65"/>
+    </linearGradient>
+
+    <linearGradient id="fastGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#7fd0f0"/>
+      <stop offset="42%" stop-color="#f4fbff"/>
+      <stop offset="76%" stop-color="#ffe14a"/>
+      <stop offset="100%" stop-color="#ff8a00"/>
+    </linearGradient>
+
+    <linearGradient id="emblemRim" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#7fd0f0"/>
+      <stop offset="52%" stop-color="#ffe14a"/>
+      <stop offset="100%" stop-color="#e8281c"/>
+    </linearGradient>
+
+    <linearGradient id="scanSweep" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#7fd0f0" stop-opacity="0"/>
+      <stop offset="50%" stop-color="#7fd0f0" stop-opacity="0.15"/>
+      <stop offset="100%" stop-color="#7fd0f0" stop-opacity="0"/>
+    </linearGradient>
+
+    <filter id="softGlow" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="3.2" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+    <filter id="heatBlur" x="-10%" y="-40%" width="120%" height="180%">
+      <feGaussianBlur stdDeviation="4.2"/>
+    </filter>
+  </defs>
+
+  <style>
+    .title-main { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Ubuntu', 'Noto Sans', Roboto, 'DejaVu Sans', sans-serif; font-weight: 800; font-size: 34px; letter-spacing: -0.7px; }
+    .eyebrow { font-family: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Source Code Pro', 'DejaVu Sans Mono', monospace; font-weight: 600; font-size: 9.5px; letter-spacing: 2.1px; }
+    .subtitle { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Ubuntu', 'Noto Sans', Roboto, 'DejaVu Sans', sans-serif; font-weight: 450; font-size: 13.5px; letter-spacing: 0.1px; }
+    .status-mono { font-family: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Source Code Pro', 'DejaVu Sans Mono', monospace; font-weight: 600; font-size: 11px; letter-spacing: 0.68px; }
+    .axis-mono { font-family: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Source Code Pro', 'DejaVu Sans Mono', monospace; font-weight: 600; font-size: 8.3px; letter-spacing: 0.35px; }
+
+    @keyframes waveDriftA {
+      0%, 100% { transform: translateX(0px); }
+      50% { transform: translateX(-48px); }
+    }
+    @keyframes waveDriftB {
+      0%, 100% { transform: translateX(0px); }
+      50% { transform: translateX(42px); }
+    }
+    @keyframes ridgePulse {
+      0%, 100% { opacity: 0.62; }
+      50% { opacity: 0.96; }
+    }
+    @keyframes wallBreathe {
+      0%, 100% { opacity: 0.60; }
+      50% { opacity: 0.94; }
+    }
+    @keyframes livePulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.42; }
+    }
+    @keyframes sonarRing {
+      0% { transform: scale(1); opacity: 0.85; }
+      70% { transform: scale(2.6); opacity: 0; }
+      100% { transform: scale(2.6); opacity: 0; }
+    }
+    @keyframes scanMove {
+      0% { transform: translateX(-180px); opacity: 0; }
+      15% { opacity: 1; }
+      85% { opacity: 1; }
+      100% { transform: translateX(960px); opacity: 0; }
+    }
+    @keyframes depthBreath0 {
+      0%, 100% { transform: scaleX(1); }
+      50% { transform: scaleX(0.84); }
+    }
+    @keyframes depthBreath1 {
+      0%, 100% { transform: scaleX(1); }
+      45% { transform: scaleX(1.12); }
+      80% { transform: scaleX(0.92); }
+    }
+    @keyframes depthBreath2 {
+      0%, 100% { transform: scaleX(1); }
+      55% { transform: scaleX(0.76); }
+    }
+    @keyframes candleGlow {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.72; }
+    }
+    @keyframes pipWave {
+      0%, 100% { opacity: 0.95; }
+      50% { opacity: 0.35; }
+    }
+
+    .wave-a { animation: waveDriftA 11s ease-in-out infinite; }
+    .wave-b { animation: waveDriftB 9s ease-in-out infinite; }
+    .ridge-glow { animation: ridgePulse 5.5s ease-in-out infinite; }
+    .wall-breathe-a { animation: wallBreathe 4.8s ease-in-out infinite; }
+    .wall-breathe-b { animation: wallBreathe 6.2s ease-in-out infinite 1.4s; }
+    .live-dot { animation: livePulse 2.1s ease-in-out infinite; }
+    .sonar { animation: sonarRing 2.1s cubic-bezier(0.2, 0.7, 0.3, 1) infinite; }
+    .scan-beam { animation: scanMove 7.5s linear infinite; }
+    .depth-a0 { animation: depthBreath0 4.2s ease-in-out infinite; }
+    .depth-a1 { animation: depthBreath1 5.0s ease-in-out infinite 0.7s; }
+    .depth-a2 { animation: depthBreath2 3.8s ease-in-out infinite 1.3s; }
+    .depth-b0 { animation: depthBreath1 4.4s ease-in-out infinite 0.4s; }
+    .depth-b1 { animation: depthBreath0 5.3s ease-in-out infinite 1.1s; }
+    .depth-b2 { animation: depthBreath2 4.0s ease-in-out infinite 0.9s; }
+    .live-candle { animation: candleGlow 2.4s ease-in-out infinite; }
+    .fps-pip-0 { animation: pipWave 2.4s ease-in-out infinite 0.0s; }
+    .fps-pip-1 { animation: pipWave 2.4s ease-in-out infinite 0.2s; }
+    .fps-pip-2 { animation: pipWave 2.4s ease-in-out infinite 0.4s; }
+    .fps-pip-3 { animation: pipWave 2.4s ease-in-out infinite 0.6s; }
+    .fps-pip-4 { animation: pipWave 2.4s ease-in-out infinite 0.8s; }
+  </style>
+
+  <!-- Outer obsidian cockpit card -->
+  <g clip-path="url(#cardClip)">
+    <rect x="0" y="0" width="960" height="196" fill="url(#bgGlow)"/>
+
+    <!-- Subtle 1-2-5 price grid -->
+    <line x1="16" y1="38" x2="944" y2="38" stroke="#172436" stroke-width="1" stroke-dasharray="2 6" opacity="0.55"/><line x1="16" y1="64" x2="944" y2="64" stroke="#172436" stroke-width="1" stroke-dasharray="2 6" opacity="0.55"/><line x1="16" y1="90" x2="944" y2="90" stroke="#172436" stroke-width="1" stroke-dasharray="2 6" opacity="0.55"/><line x1="16" y1="116" x2="944" y2="116" stroke="#172436" stroke-width="1" stroke-dasharray="2 6" opacity="0.55"/><line x1="16" y1="142" x2="944" y2="142" stroke="#172436" stroke-width="1" stroke-dasharray="2 6" opacity="0.55"/><line x1="120" y1="14" x2="120" y2="144" stroke="#152132" stroke-width="1" opacity="0.35"/><line x1="220" y1="14" x2="220" y2="144" stroke="#152132" stroke-width="1" opacity="0.35"/><line x1="320" y1="14" x2="320" y2="144" stroke="#152132" stroke-width="1" opacity="0.35"/><line x1="420" y1="14" x2="420" y2="144" stroke="#152132" stroke-width="1" opacity="0.35"/><line x1="520" y1="14" x2="520" y2="144" stroke="#152132" stroke-width="1" opacity="0.35"/><line x1="620" y1="14" x2="620" y2="144" stroke="#152132" stroke-width="1" opacity="0.35"/><line x1="720" y1="14" x2="720" y2="144" stroke="#152132" stroke-width="1" opacity="0.35"/><line x1="820" y1="14" x2="820" y2="144" stroke="#152132" stroke-width="1" opacity="0.35"/>
+
+    <!-- Multi-layer animated thermal heatmap horizon waves -->
+    <g class="wave-a">
+      <path d="M -160.0,147.4 L -146.7,147.7 L -133.3,147.7 L -120.0,147.4 L -106.7,147.1 L -93.3,146.8 L -80.0,146.6 L -66.7,146.6 L -53.3,146.8 L -40.0,146.9 L -26.7,147.0 L -13.3,146.9 L 0.0,146.5 L 13.3,145.9 L 26.7,145.1 L 40.0,144.2 L 53.3,143.4 L 66.7,142.7 L 80.0,142.4 L 93.3,142.5 L 106.7,142.8 L 120.0,143.4 L 133.3,144.0 L 146.7,144.4 L 160.0,144.5 L 173.3,144.1 L 186.7,143.1 L 200.0,141.6 L 213.3,139.6 L 226.7,137.3 L 240.0,135.0 L 253.3,132.9 L 266.7,131.2 L 280.0,130.0 L 293.3,129.5 L 306.7,129.5 L 320.0,130.1 L 333.3,131.0 L 346.7,132.1 L 360.0,133.3 L 373.3,134.4 L 386.7,135.4 L 400.0,136.5 L 413.3,137.5 L 426.7,138.6 L 440.0,139.9 L 453.3,141.4 L 466.7,143.1 L 480.0,144.9 L 493.3,146.7 L 506.7,148.3 L 520.0,149.6 L 533.3,150.3 L 546.7,150.4 L 560.0,149.9 L 573.3,148.9 L 586.7,147.5 L 600.0,146.1 L 613.3,144.7 L 626.7,143.6 L 640.0,142.9 L 653.3,142.7 L 666.7,143.0 L 680.0,143.6 L 693.3,144.5 L 706.7,145.2 L 720.0,145.8 L 733.3,146.0 L 746.7,145.9 L 760.0,145.2 L 773.3,144.3 L 786.7,143.1 L 800.0,141.8 L 813.3,140.6 L 826.7,139.6 L 840.0,138.7 L 853.3,137.9 L 866.7,137.2 L 880.0,136.5 L 893.3,135.7 L 906.7,134.7 L 920.0,133.5 L 933.3,132.2 L 946.7,131.0 L 960.0,129.9 L 973.3,129.2 L 986.7,129.1 L 1000.0,129.7 L 1013.3,131.0 L 1026.7,132.8 L 1040.0,135.2 L 1053.3,137.9 L 1066.7,140.5 L 1080.0,143.0 L 1093.3,145.0 L 1106.7,146.5 L 1120.0,147.4 L 1120.0,196.0 L -160.0,196.0 Z" fill="url(#waveDeepGrad)"/>
+    </g>
+    <g class="wave-b">
+      <path d="M -160.0,162.4 L -146.7,163.0 L -133.3,162.8 L -120.0,162.3 L -106.7,161.7 L -93.3,161.2 L -80.0,160.7 L -66.7,160.2 L -53.3,159.5 L -40.0,158.3 L -26.7,156.5 L -13.3,154.3 L 0.0,151.8 L 13.3,149.5 L 26.7,147.8 L 40.0,146.9 L 53.3,147.0 L 66.7,148.0 L 80.0,149.4 L 93.3,150.9 L 106.7,152.0 L 120.0,152.4 L 133.3,152.2 L 146.7,151.4 L 160.0,150.3 L 173.3,149.4 L 186.7,148.9 L 200.0,149.0 L 213.3,149.6 L 226.7,150.4 L 240.0,151.3 L 253.3,152.1 L 266.7,152.5 L 280.0,152.8 L 293.3,153.1 L 306.7,153.8 L 320.0,155.0 L 333.3,156.8 L 346.7,159.1 L 360.0,161.6 L 373.3,163.7 L 386.7,165.0 L 400.0,165.3 L 413.3,164.5 L 426.7,162.7 L 440.0,160.4 L 453.3,157.9 L 466.7,155.6 L 480.0,153.9 L 493.3,152.8 L 506.7,152.2 L 520.0,151.7 L 533.3,151.2 L 546.7,150.6 L 560.0,149.7 L 573.3,148.8 L 586.7,148.1 L 600.0,147.8 L 613.3,148.2 L 626.7,149.2 L 640.0,150.5 L 653.3,151.8 L 666.7,152.7 L 680.0,152.9 L 693.3,152.4 L 706.7,151.3 L 720.0,149.9 L 733.3,148.7 L 746.7,148.1 L 760.0,148.4 L 773.3,149.5 L 786.7,151.4 L 800.0,153.7 L 813.3,155.9 L 826.7,157.8 L 840.0,159.2 L 853.3,160.0 L 866.7,160.6 L 880.0,161.0 L 893.3,161.4 L 906.7,162.0 L 920.0,162.6 L 933.3,162.9 L 946.7,162.7 L 960.0,161.7 L 973.3,159.9 L 986.7,157.4 L 1000.0,154.5 L 1013.3,151.7 L 1026.7,149.4 L 1040.0,148.1 L 1053.3,147.7 L 1066.7,148.2 L 1080.0,149.2 L 1093.3,150.2 L 1106.7,151.1 L 1120.0,151.4 L 1120.0,196.0 L -160.0,196.0 Z" fill="url(#waveMidGrad)"/>
+    </g>
+    <g class="wave-a">
+      <path d="M -160.0,171.8 L -146.7,171.6 L -133.3,170.9 L -120.0,169.8 L -106.7,168.2 L -93.3,166.5 L -80.0,164.6 L -66.7,162.8 L -53.3,161.3 L -40.0,160.2 L -26.7,159.5 L -13.3,159.4 L 0.0,159.8 L 13.3,160.5 L 26.7,161.6 L 40.0,162.8 L 53.3,164.0 L 66.7,165.1 L 80.0,165.9 L 93.3,166.4 L 106.7,166.7 L 120.0,166.9 L 133.3,166.9 L 146.7,166.8 L 160.0,166.9 L 173.3,167.2 L 186.7,167.7 L 200.0,168.4 L 213.3,169.2 L 226.7,170.1 L 240.0,170.9 L 253.3,171.5 L 266.7,171.8 L 280.0,171.6 L 293.3,170.9 L 306.7,169.8 L 320.0,168.2 L 333.3,166.5 L 346.7,164.6 L 360.0,162.8 L 373.3,161.3 L 386.7,160.2 L 400.0,159.5 L 413.3,159.4 L 426.7,159.8 L 440.0,160.5 L 453.3,161.6 L 466.7,162.8 L 480.0,164.0 L 493.3,165.1 L 506.7,165.9 L 520.0,166.4 L 533.3,166.7 L 546.7,166.9 L 560.0,166.9 L 573.3,166.8 L 586.7,166.9 L 600.0,167.2 L 613.3,167.7 L 626.7,168.4 L 640.0,169.2 L 653.3,170.1 L 666.7,170.9 L 680.0,171.5 L 693.3,171.8 L 706.7,171.6 L 720.0,170.9 L 733.3,169.8 L 746.7,168.2 L 760.0,166.5 L 773.3,164.6 L 786.7,162.8 L 800.0,161.3 L 813.3,160.2 L 826.7,159.5 L 840.0,159.4 L 853.3,159.8 L 866.7,160.5 L 880.0,161.6 L 893.3,162.8 L 906.7,164.0 L 920.0,165.1 L 933.3,165.9 L 946.7,166.4 L 960.0,166.7 L 973.3,166.9 L 986.7,166.9 L 1000.0,166.8 L 1013.3,166.9 L 1026.7,167.2 L 1040.0,167.7 L 1053.3,168.4 L 1066.7,169.2 L 1080.0,170.1 L 1093.3,170.9 L 1106.7,171.5 L 1120.0,171.8 L 1120.0,196.0 L -160.0,196.0 Z" fill="url(#waveHotGrad)"/>
+    </g>
+    <path d="M 0.0,150.7 L 10.0,151.7 L 20.0,152.1 L 30.0,151.9 L 40.0,151.1 L 50.0,149.9 L 60.0,148.5 L 70.0,147.2 L 80.0,146.3 L 90.0,145.9 L 100.0,146.1 L 110.0,146.7 L 120.0,147.5 L 130.0,148.4 L 140.0,149.0 L 150.0,149.3 L 160.0,149.1 L 170.0,148.6 L 180.0,147.7 L 190.0,146.8 L 200.0,145.8 L 210.0,145.0 L 220.0,144.4 L 230.0,143.7 L 240.0,143.0 L 250.0,142.1 L 260.0,140.9 L 270.0,139.3 L 280.0,137.6 L 290.0,135.8 L 300.0,134.3 L 310.0,133.3 L 320.0,132.9 L 330.0,133.3 L 340.0,134.5 L 350.0,136.2 L 360.0,138.2 L 370.0,140.3 L 380.0,142.1 L 390.0,143.5 L 400.0,144.4 L 410.0,144.8 L 420.0,144.9 L 430.0,144.9 L 440.0,145.0 L 450.0,145.2 L 460.0,145.6 L 470.0,146.2 L 480.0,146.8 L 490.0,147.3 L 500.0,147.6 L 510.0,147.6 L 520.0,147.4 L 530.0,147.1 L 540.0,146.9 L 550.0,146.9 L 560.0,147.3 L 570.0,148.2 L 580.0,149.4 L 590.0,150.8 L 600.0,152.0 L 610.0,152.9 L 620.0,153.2 L 630.0,152.7 L 640.0,151.5 L 650.0,149.7 L 660.0,147.6 L 670.0,145.3 L 680.0,143.2 L 690.0,141.5 L 700.0,140.1 L 710.0,139.2 L 720.0,138.6 L 730.0,138.2 L 740.0,137.8 L 750.0,137.3 L 760.0,136.9 L 770.0,136.4 L 780.0,136.2 L 790.0,136.3 L 800.0,136.8 L 810.0,137.7 L 820.0,139.0 L 830.0,140.5 L 840.0,141.9 L 850.0,143.0 L 860.0,143.7 L 870.0,143.8 L 880.0,143.3 L 890.0,142.5 L 900.0,141.6 L 910.0,140.9 L 920.0,140.5 L 930.0,140.7 L 940.0,141.5 L 950.0,142.8 L 960.0,144.4" fill="none" stroke="url(#thermalFull)" stroke-width="1.6" opacity="0.78" class="ridge-glow"/>
+    <path d="M 0.0,163.5 L 10.0,163.8 L 20.0,163.7 L 30.0,163.3 L 40.0,162.5 L 50.0,161.3 L 60.0,160.0 L 70.0,158.5 L 80.0,157.0 L 90.0,155.6 L 100.0,154.4 L 110.0,153.4 L 120.0,152.9 L 130.0,152.7 L 140.0,152.8 L 150.0,153.2 L 160.0,153.8 L 170.0,154.4 L 180.0,155.1 L 190.0,155.7 L 200.0,156.2 L 210.0,156.4 L 220.0,156.6 L 230.0,156.5 L 240.0,156.4 L 250.0,156.3 L 260.0,156.3 L 270.0,156.4 L 280.0,156.8 L 290.0,157.4 L 300.0,158.2 L 310.0,159.3 L 320.0,160.4 L 330.0,161.6 L 340.0,162.8 L 350.0,163.7 L 360.0,164.3 L 370.0,164.6 L 380.0,164.5 L 390.0,164.0 L 400.0,163.2 L 410.0,162.0 L 420.0,160.7 L 430.0,159.3 L 440.0,158.0 L 450.0,156.8 L 460.0,155.8 L 470.0,155.1 L 480.0,154.7 L 490.0,154.6 L 500.0,154.7 L 510.0,154.9 L 520.0,155.2 L 530.0,155.5 L 540.0,155.7 L 550.0,155.7 L 560.0,155.6 L 570.0,155.3 L 580.0,154.9 L 590.0,154.5 L 600.0,154.2 L 610.0,154.0 L 620.0,154.0 L 630.0,154.3 L 640.0,154.9 L 650.0,155.9 L 660.0,157.1 L 670.0,158.4 L 680.0,159.9 L 690.0,161.3 L 700.0,162.5 L 710.0,163.5 L 720.0,164.2 L 730.0,164.5 L 740.0,164.4 L 750.0,163.9 L 760.0,163.1 L 770.0,162.1 L 780.0,161.0 L 790.0,160.0 L 800.0,159.0 L 810.0,158.2 L 820.0,157.6 L 830.0,157.2 L 840.0,157.1 L 850.0,157.1 L 860.0,157.1 L 870.0,157.2 L 880.0,157.2 L 890.0,157.0 L 900.0,156.6 L 910.0,156.1 L 920.0,155.4 L 930.0,154.6 L 940.0,153.8 L 950.0,153.0 L 960.0,152.5" fill="none" stroke="url(#thermalFull)" stroke-width="1" opacity="0.48"/>
+
+    <!-- Subtle moving telemetry scan beam -->
+    <rect x="0" y="0" width="150" height="196" fill="url(#scanSweep)" class="scan-beam"/>
+
+    <!-- Right-side mini cockpit: dedicated header strip + heatmap walls + candles + aligned order book -->
+    <g clip-path="url(#cockpitClip)">
+      <rect x="652" y="18" width="286" height="118" rx="6" fill="#060b13" fill-opacity="0.78"/>
+      <!-- Clean dedicated 16px header strip (zero overlap with bars!) -->
+      <rect x="652" y="18" width="286" height="16" fill="#0b1320" fill-opacity="0.92"/>
+      <line x1="652" y1="34" x2="938" y2="34" stroke="#1d2c41" stroke-width="1"/>
+      <text x="661" y="29" class="axis-mono" fill="#7c94b3">BTC · 1-2-5 GRID · DARK RAMP</text>
+      <text x="929" y="29" text-anchor="end" class="axis-mono" fill="#7fd0f0">BOOK</text>
+
+      <!-- Soft blurred thermal liquidity shelves aligned with book clusters -->
+      <g filter="url(#heatBlur)">
+        <rect x="652" y="45" width="210" height="14" rx="4" fill="url(#heatAskWall)" opacity="0.68" class="wall-breathe-a"/><rect x="668" y="49" width="194" height="5" rx="2.5" fill="url(#heatCoreAsk)" opacity="0.86" class="wall-breathe-b"/><rect x="660" y="64" width="202" height="7" rx="3" fill="url(#heatMidBand)" opacity="0.32"/><rect x="652" y="102" width="210" height="16" rx="4" fill="url(#heatBidWall)" opacity="0.72" class="wall-breathe-b"/><rect x="664" y="107" width="198" height="6" rx="3" fill="url(#heatCoreBid)" opacity="0.90" class="wall-breathe-a"/><rect x="660" y="121" width="202" height="8" rx="3" fill="url(#heatDeepBand)" opacity="0.45"/>
+      </g>
+      <!-- Vertical divider between chart & order book profile -->
+      <line x1="862" y1="34" x2="862" y2="136" stroke="#1e2d42" stroke-width="1"/>
+      <!-- Dashed live mark price line aligned exactly with last candle close & book bid/ask split -->
+      <line x1="656" y1="78.0" x2="934" y2="78.0" stroke="#7fd0f0" stroke-width="1" stroke-dasharray="3 3" opacity="0.72"/>
+      <!-- Candlesticks -->
+      <g><line x1="674.0" y1="94" x2="674.0" y2="113" stroke="#00d9b8" stroke-width="1.3" opacity="0.88"/><rect x="670.5" y="99" width="7" height="9" rx="1.2" fill="#00d9b8" opacity="0.94"/></g><g><line x1="686.2" y1="96" x2="686.2" y2="109" stroke="#ff4d4d" stroke-width="1.3" opacity="0.88"/><rect x="682.7" y="99" width="7" height="5" rx="1.2" fill="#ff4d4d" opacity="0.94"/></g><g><line x1="698.4" y1="89" x2="698.4" y2="107" stroke="#00d9b8" stroke-width="1.3" opacity="0.88"/><rect x="694.9" y="94" width="7" height="10" rx="1.2" fill="#00d9b8" opacity="0.94"/></g><g><line x1="710.6" y1="83" x2="710.6" y2="98" stroke="#00d9b8" stroke-width="1.3" opacity="0.88"/><rect x="707.1" y="88" width="7" height="6" rx="1.2" fill="#00d9b8" opacity="0.94"/></g><g><line x1="722.8" y1="85" x2="722.8" y2="97" stroke="#ff4d4d" stroke-width="1.3" opacity="0.88"/><rect x="719.3" y="88" width="7" height="5" rx="1.2" fill="#ff4d4d" opacity="0.94"/></g><g><line x1="735.0" y1="79" x2="735.0" y2="96" stroke="#00d9b8" stroke-width="1.3" opacity="0.88"/><rect x="731.5" y="84" width="7" height="9" rx="1.2" fill="#00d9b8" opacity="0.94"/></g><g><line x1="747.2" y1="72" x2="747.2" y2="87" stroke="#00d9b8" stroke-width="1.3" opacity="0.88"/><rect x="743.7" y="77" width="7" height="7" rx="1.2" fill="#00d9b8" opacity="0.94"/></g><g><line x1="759.4" y1="74" x2="759.4" y2="88" stroke="#ff4d4d" stroke-width="1.3" opacity="0.88"/><rect x="755.9" y="77" width="7" height="6" rx="1.2" fill="#ff4d4d" opacity="0.94"/></g><g><line x1="771.6" y1="69" x2="771.6" y2="86" stroke="#00d9b8" stroke-width="1.3" opacity="0.88"/><rect x="768.1" y="75" width="7" height="8" rx="1.2" fill="#00d9b8" opacity="0.94"/></g><g><line x1="783.8" y1="62" x2="783.8" y2="79" stroke="#00d9b8" stroke-width="1.3" opacity="0.88"/><rect x="780.3" y="68" width="7" height="7" rx="1.2" fill="#00d9b8" opacity="0.94"/></g><g><line x1="796.0" y1="65" x2="796.0" y2="81" stroke="#ff4d4d" stroke-width="1.3" opacity="0.88"/><rect x="792.5" y="68" width="7" height="8" rx="1.2" fill="#ff4d4d" opacity="0.94"/></g><g><line x1="808.2" y1="73" x2="808.2" y2="86" stroke="#ff4d4d" stroke-width="1.3" opacity="0.88"/><rect x="804.7" y="76" width="7" height="6" rx="1.2" fill="#ff4d4d" opacity="0.94"/></g><g><line x1="820.4" y1="68" x2="820.4" y2="84" stroke="#00d9b8" stroke-width="1.3" opacity="0.88"/><rect x="816.9" y="74" width="7" height="8" rx="1.2" fill="#00d9b8" opacity="0.94"/></g><g class="live-candle"><line x1="832.6" y1="70" x2="832.6" y2="82" stroke="#ff4d4d" stroke-width="1.3" opacity="0.88"/><rect x="829.1" y="74" width="7" height="4" rx="1.2" fill="#ff4d4d" opacity="0.94"/></g>
+      <!-- Live edge beacon dot right on last candle close -->
+      <g transform="translate(832.6, 78.0)">
+        <circle cx="0" cy="0" r="3" fill="#00ffda" class="sonar"/>
+        <circle cx="0" cy="0" r="2.5" fill="#00ffda"/>
+      </g>
+      <!-- Order book depth profile bars (asks above mark_y, bids below mark_y) -->
+      <g transform="translate(932, 40)"><rect x="-26" y="0" width="26" height="4.5" rx="1.4" fill="#ff4d57" opacity="0.86" class="depth-a0"/></g><g transform="translate(932, 47)"><rect x="-56" y="0" width="56" height="4.5" rx="1.4" fill="#ff4d57" opacity="0.86" class="depth-a1"/></g><g transform="translate(932, 54)"><rect x="-42" y="0" width="42" height="4.5" rx="1.4" fill="#ff4d57" opacity="0.86" class="depth-a2"/></g><g transform="translate(932, 61)"><rect x="-22" y="0" width="22" height="4.5" rx="1.4" fill="#ff4d57" opacity="0.86" class="depth-a0"/></g><g transform="translate(932, 68)"><rect x="-16" y="0" width="16" height="4.5" rx="1.4" fill="#ff4d57" opacity="0.86" class="depth-a1"/></g><g transform="translate(932, 83)"><rect x="-18" y="0" width="18" height="4.5" rx="1.4" fill="#00ffda" opacity="0.88" class="depth-b0"/></g><g transform="translate(932, 90)"><rect x="-28" y="0" width="28" height="4.5" rx="1.4" fill="#00ffda" opacity="0.88" class="depth-b1"/></g><g transform="translate(932, 97)"><rect x="-40" y="0" width="40" height="4.5" rx="1.4" fill="#00ffda" opacity="0.88" class="depth-b2"/></g><g transform="translate(932, 104)"><rect x="-58" y="0" width="58" height="4.5" rx="1.4" fill="#00ffda" opacity="0.88" class="depth-b0"/></g><g transform="translate(932, 111)"><rect x="-46" y="0" width="46" height="4.5" rx="1.4" fill="#00ffda" opacity="0.88" class="depth-b1"/></g><g transform="translate(932, 118)"><rect x="-30" y="0" width="30" height="4.5" rx="1.4" fill="#00ffda" opacity="0.88" class="depth-b2"/></g><g transform="translate(932, 125)"><rect x="-24" y="0" width="24" height="4.5" rx="1.4" fill="#00ffda" opacity="0.88" class="depth-b0"/></g>
+    </g>
+    <rect x="652" y="18" width="286" height="118" rx="6" fill="none" stroke="#1f2f46" stroke-width="1"/>
+
+    <!-- Left-side Brand Emblem (54x54) -->
+    <g transform="translate(28, 30)">
+      <rect x="0" y="0" width="54" height="54" rx="11" fill="#08101c" stroke="url(#emblemRim)" stroke-width="1.5"/>
+      <rect x="8" y="10" width="38" height="4.5" rx="2" fill="#e8281c" opacity="0.88"/>
+      <rect x="8" y="17" width="32" height="4" rx="2" fill="#ff8a00" opacity="0.88"/>
+      <rect x="8" y="24" width="24" height="4" rx="2" fill="#ffe14a" opacity="0.9"/>
+      <rect x="8" y="31" width="30" height="4" rx="2" fill="#7fd0f0" opacity="0.85"/>
+      <rect x="8" y="38" width="38" height="4.5" rx="2" fill="#1479b8" opacity="0.88"/>
+      <line x1="36" y1="11" x2="36" y2="43" stroke="#00ffda" stroke-width="1.8" stroke-linecap="round"/>
+      <rect x="32.5" y="19" width="7" height="16" rx="1.5" fill="#00ffda" stroke="#08101c" stroke-width="1"/>
+    </g>
+
+    <!-- Eyebrow + Glowing Wordmark + Subtitle -->
+    <text x="98" y="36" class="eyebrow" fill="#7fd0f0">MULTI-VENUE ORDER BOOK &amp; THERMAL LIQUIDITY ENGINE</text>
+    <text x="97" y="74" class="title-main">
+      <tspan fill="#fffcf0">LiquidityMapper</tspan><tspan fill="url(#fastGrad)" filter="url(#softGlow)">Fast</tspan>
+    </text>
+    <text x="98" y="99" class="subtitle" fill="#c3d4e8">Live Multi-Venue Crypto Liquidity Heatmap · Order Book · Order Flow Workbench</text>
+
+    <!-- Exact DARK thermal ramp legend micro-bar -->
+    <g transform="translate(98, 114)">
+      <rect x="0" y="2" width="142" height="6" rx="3" fill="url(#thermalFull)"/>
+      <text x="150" y="8" class="axis-mono" fill="#7e95b3">SIZE LOG RAMP</text>
+      <circle cx="242" cy="5" r="2.5" fill="#00ffda"/>
+      <text x="249" y="8" class="axis-mono" fill="#7e95b3">BID / UP</text>
+      <circle cx="312" cy="5" r="2.5" fill="#ff4d57"/>
+      <text x="319" y="8" class="axis-mono" fill="#7e95b3">ASK / DOWN</text>
+      <circle cx="394" cy="5" r="2.5" fill="#c4a7ff"/>
+      <text x="401" y="8" class="axis-mono" fill="#7e95b3">POC / LEVELS</text>
+    </g>
+
+    <!-- Bottom Live Status LED Telemetry Strip (evenly balanced across 904px) -->
+    <rect x="28" y="146" width="904" height="32" rx="7" fill="#070c14" fill-opacity="0.93" stroke="#1f2f45" stroke-width="1"/>
+    <g transform="translate(46, 162)">
+      <circle cx="0" cy="0" r="4.2" fill="#00ffda" class="sonar"/>
+      <circle cx="0" cy="0" r="4" fill="#00ffda" class="live-dot"/>
+    </g>
+    <text x="59" y="166" class="status-mono">
+      <tspan fill="#00ffda">LIVE</tspan>
+      <tspan fill="#3a506b">  ·  </tspan>
+      <tspan fill="#fffcf0">147 COINS</tspan>
+      <tspan fill="#3a506b">  ·  </tspan>
+      <tspan fill="#7fd0f0">29 MARKETS</tspan>
+      <tspan fill="#3a506b">  ·  </tspan>
+      <tspan fill="#ffe14a">RUST/WASM + WEBGL2</tspan>
+      <tspan fill="#3a506b">  ·  </tspan>
+      <tspan fill="#00ffda">ZERO RUNTIME DEPS</tspan>
+      <tspan fill="#3a506b">  ·  </tspan>
+      <tspan fill="#7fd0f0">LOCAL-FIRST</tspan>
+      <tspan fill="#3a506b">  ·  </tspan>
+      <tspan fill="#c4a7ff">NO API KEYS</tspan>
+      <tspan fill="#3a506b">  ·  </tspan>
+      <tspan fill="#eef4fc">MIT</tspan>
+    </text>
+    <!-- Live LED frame-rate meter on far right of status bar -->
+    <line x1="848" y1="153" x2="848" y2="171" stroke="#1d2d42" stroke-width="1"/>
+    <g>
+      <rect x="860.0" y="162.0" width="3.4" height="6.0" rx="1" fill="#00ffda" opacity="0.55" class="fps-pip-0"/><rect x="865.8" y="160.6" width="3.4" height="7.4" rx="1" fill="#00ffda" opacity="0.72" class="fps-pip-1"/><rect x="871.6" y="159.2" width="3.4" height="8.8" rx="1" fill="#00ffda" opacity="0.88" class="fps-pip-2"/><rect x="877.4" y="157.8" width="3.4" height="10.2" rx="1" fill="#00ffda" opacity="1.0" class="fps-pip-3"/><rect x="883.2" y="156.4" width="3.4" height="11.6" rx="1" fill="#00ffda" opacity="0.92" class="fps-pip-4"/>
+      <text x="922" y="166" text-anchor="end" class="axis-mono" fill="#7fd0f0">60 FPS</text>
+    </g>
+
+    <!-- Razor-thin top thermal trim -->
+    <rect x="12" y="1" width="936" height="2" rx="1" fill="url(#topTrim)"/>
+  </g>
+
+  <!-- Crisp 1px outer card border -->
+  <rect x="0.5" y="0.5" width="959" height="195" rx="12" fill="none" stroke="#253347" stroke-width="1"/>
+</svg>

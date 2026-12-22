@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-18-liquidation-heat-map",
+ "date": "2026-12-18",
+ "kind": "new",
+ "text": {
+  "en": "Chart: a new layer, Liquidations (Heatmap menu), draws the liquidation levels over time: shorts above the price, longs below. Its settings pick kinds, traders, sides and shading; five Looks set the shading in one click, and you can save your own. Pin a reading with Cell details.",
+  "de": "Chart: eine neue Ebene, Liquidationen (Heatmap-Menü), zeigt die Liquidationsniveaus im Zeitverlauf: Shorts über dem Preis, Longs darunter. Die Einstellungen wählen Arten, Trader, Seiten und Schattierung; fünf Stile setzen die Schattierung per Klick, eigene lassen sich speichern. Zellendetails heftet eine Ablesung an.",
+  "es": "Gráfico: una nueva capa, Liquidaciones (menú del mapa de calor), dibuja los niveles de liquidación en el tiempo: cortos sobre el precio, largos debajo. Sus ajustes eligen tipos, traders, lados y sombreado; cinco Estilos fijan el sombreado con un clic, guarda los tuyos. Fija una lectura con Detalles de la celda.",
+  "fr": "Graphique : une nouvelle couche, Liquidations (menu Heatmap), dessine les niveaux de liquidation dans le temps : shorts au-dessus du prix, longs en dessous. Ses réglages choisissent types, traders, côtés et teinte ; cinq Styles règlent la teinte d'un clic, gardez les vôtres. Détails de la cellule épingle une lecture.",
+  "it": "Grafico: un nuovo livello, Liquidazioni (menu Heatmap), disegna i livelli di liquidazione nel tempo: short sopra il prezzo, long sotto. Le impostazioni scelgono tipi, trader, lati e ombreggiatura; cinque Stili fissano l'ombreggiatura con un clic e puoi salvarne di tuoi. Fissa una lettura con Dettagli della cella.",
+  "ja": "チャート：新しいレイヤー「清算」（ヒートマップのメニュー）は、清算レベルの推移を描きます。ショートは価格の上、ロングは下です。設定で種類、トレーダー、サイド、濃淡を選べ、5つのスタイルで濃淡を一度に切り替えられ、自分のスタイルも保存できます。「セルの詳細」で読み取りを固定できます。",
+  "ko": "차트: 새 레이어 ‘청산’(히트맵 메뉴)이 시간에 따른 청산 레벨을 그립니다. 숏은 가격 위, 롱은 아래입니다. 설정에서 종류, 트레이더, 양측, 음영을 고르고, 다섯 가지 스타일로 음영을 한 번에 바꾸며, 나만의 스타일도 저장할 수 있습니다. ‘셀 세부 정보’로 읽은 값을 고정할 수 있습니다.",
+  "pt": "Gráfico: uma nova camada, Liquidações (menu do mapa de calor), desenha os níveis de liquidação ao longo do tempo: shorts acima do preço, longs abaixo. As configurações escolhem tipos, traders, lados e sombreado; cinco Estilos mudam o sombreado num clique, salve os seus. Fixe uma leitura com Detalhes da célula.",
+  "ru": "График: новый слой «Ликвидации» (меню тепловой карты) рисует уровни ликвидаций во времени: шорты над ценой, лонги под ней. В настройках выбираются виды, трейдеры, стороны и заливка; пять стилей задают заливку одним нажатием, свои можно сохранить. «Детали ячейки» закрепляют показания.",
+  "tr": "Grafik: yeni katman Tasfiyeler (ısı haritası menüsü), tasfiye seviyelerini zaman içinde çizer: short'lar fiyatın üstünde, long'lar altında. Ayarlar türleri, trader'ları, tarafları ve tonlamayı seçer; beş stil tonlamayı tek tıkla ayarlar, kendi stillerinizi kaydedebilirsiniz. Hücre ayrıntıları bir okumayı sabitler.",
+  "uk": "Графік: новий шар «Ліквідації» (меню теплової карти) малює рівні ліквідацій у часі: шорти над ціною, лонги під нею. У налаштуваннях обираються види, трейдери, сторони й заливка; п'ять стилів задають заливку одним натисканням, власні можна зберегти. «Деталі комірки» закріплюють показання.",
+  "zh": "图表：新图层“强平”（热力图菜单）绘制强平价位随时间的分布：空头的在价格上方，多头的在下方。设置中可选种类、交易者、买卖双方和深浅；五种样式一键设定深浅，也能保存自己的样式。用“单元格详情”固定一次读数。"
+ }
+}

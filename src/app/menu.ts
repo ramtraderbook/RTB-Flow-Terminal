@@ -33,11 +33,24 @@ export interface MenuOptions {
    * menu opens from a point of no size, heatmap/cell-menu.ts).
    */
   onClose?: () => void;
+  /** Optional container to mount the menu inside (e.g. a modal dialog so the menu stays inside its interactive subtree). */
+  host?: HTMLElement;
 }
 export interface MenuHandlers {
   /** The pointer or keyboard is on an item (`id`), or has left the menu without choosing (`null`). */
   onPreview(id: string | null): void;
   onSelect(id: string): void;
+}
+
+/**
+ * Target border-box width for a desktop dropdown menu after `max-height` triggers vertical scrolling:
+ * when a classic (non-overlay) scrollbar steals `scrollbarWidth` pixels inside a `width: max-content` menu
+ * (e.g. 16 px in Bevel or thin Windows scrollbars in Editor), widen the box by the scrollbar width so
+ * single-line labels never clip with an ellipsis or wrap onto two lines, without double-counting if the
+ * browser already expanded the border-box.
+ */
+export function menuBoxWidth(naturalW: number, offsetW: number, scrollbarWidth: number, maxW: number): number {
+  return Math.max(0, Math.min(maxW, Math.max(offsetW, Math.ceil(naturalW + Math.max(0, scrollbarWidth)))));
 }
 
 /** The menus that are open, so that they can be closed from outside (the tour clears the page before it points at it; a key pressed for it would reach the chart too). */
@@ -50,7 +63,12 @@ export const closeMenus = (): void => { for (const close of [...opened]) close()
  */
 export function openMenu(anchor: HTMLElement, items: readonly MenuItem[], current: string, handlers: MenuHandlers, align: 'left' | 'right' = 'right', options: MenuOptions = {}): { close(): void; check(id: string, on: boolean): void } {
   if (!options.keepPanel) closePanel();
-  let done = false, closed = false;
+  let done = false, closed = false, lastPreview: string | null | undefined;
+  const emitPreview = (id: string | null): void => {
+    if (id === lastPreview) return;
+    lastPreview = id;
+    handlers.onPreview(id);
+  };
   const root = el('div', { class: 'menu', role: 'listbox' });
   // Named for a screen reader by what it chooses (the select's or the button's caption), shown or not.
   if (options.title) root.setAttribute('aria-label', options.title);
@@ -68,16 +86,53 @@ export function openMenu(anchor: HTMLElement, items: readonly MenuItem[], curren
     row.setAttribute('aria-selected', String(isCurrent)); row.dataset.id = item.id;
     // With a mouse the row under the pointer takes the focus too: the pointer and the keyboard move one place, so the keys go on from where
     // the pointer is, and a row the keys have left is not lit for the pointer still resting on it (the frames light the focused row).
-    row.onpointerenter = () => { handlers.onPreview(item.id); if (!compactBar() && !row.disabled) row.focus({ preventScroll: true }); };
-    row.onfocus = () => handlers.onPreview(item.id);
+    row.onpointerenter = event => { if (event?.pointerType === 'touch') return; emitPreview(item.id); if (!compactBar() && !row.disabled) row.focus({ preventScroll: true }); };
+    row.onfocus = () => emitPreview(item.id);
     row.onclick = () => { if (options.stays && item.checked !== undefined) { handlers.onSelect(item.id); return; } done = true; handlers.onSelect(item.id); close(); };
     root.append(row);
     rows.push(row);
   }
-  document.body.append(root);
+  (options.host ?? document.body).append(root);
+  let desktopLocked = false;
+  const unlockDesktopGeometry = (): void => {
+    desktopLocked = false;
+    Object.assign(root.style, { top: '', left: '', maxHeight: '', width: '', height: '', minWidth: '', boxSizing: '' });
+    for (const row of rows) Object.assign(row.style, { height: '', minHeight: '', maxHeight: '', paddingTop: '', paddingBottom: '' });
+  };
+  const lockDesktopGeometry = (): void => {
+    if (compactBar() || desktopLocked) return;
+    if (options.list) root.style.minWidth = `${Math.round(anchor.getBoundingClientRect().width)}px`;
+    const naturalW = Math.ceil(root.getBoundingClientRect().width) || root.offsetWidth;
+    place();
+    // If max-height just introduced a classic vertical scrollbar (e.g. 16 px in Bevel), widen the menu by the scrollbar's width
+    // before measuring and locking row heights so long single-line labels ("Automatic · Colour-blind safe, light") neither wrap nor clip.
+    const cs = getComputedStyle(root);
+    const borderX = (parseFloat(cs.borderLeftWidth) || 0) + (parseFloat(cs.borderRightWidth) || 0);
+    const sb = root.clientWidth > 0 ? Math.max(0, root.offsetWidth - root.clientWidth - borderX) : 0;
+    const targetW = menuBoxWidth(naturalW, root.offsetWidth, sb, window.innerWidth - 16);
+    if (targetW > root.offsetWidth) {
+      const a = anchor.getBoundingClientRect();
+      root.style.boxSizing = 'border-box';
+      root.style.width = `${targetW}px`;
+      root.style.left = `${Math.min(Math.max(8, align === 'right' ? a.right - targetW : a.left), window.innerWidth - targetW - 8)}px`;
+    }
+    // A preview restyles the whole page, and another frame's rows are taller or shorter: the list grew past the window's edge (the last themes
+    // vanished while the pointer was on it, Karl 2026-10-17) and its rows slid under a still pointer, previewing a neighbour. The menu keeps
+    // the sizes it opened with on desktop, so a preview changes colours and type, never where a row is.
+    const rowHeights = rows.map(row => `${row.offsetHeight}px`);
+    for (let i = 0; i < rows.length; i++) {
+      const h = rowHeights[i]!;
+      Object.assign(rows[i]!.style, { height: h, minHeight: h, maxHeight: h, paddingTop: '0', paddingBottom: '0' });
+    }
+    Object.assign(root.style, { boxSizing: 'border-box', width: `${root.offsetWidth}px`, height: `${root.offsetHeight}px` });
+    desktopLocked = true;
+  };
   const place = (): void => {
-    // On a phone the stylesheet makes the menu a bottom sheet.
-    if (compactBar()) { root.style.top = ''; root.style.left = ''; root.style.maxHeight = ''; return; }
+    // On a phone the stylesheet makes the menu a bottom sheet; clear any locked desktop box and row geometry too.
+    if (compactBar()) {
+      unlockDesktopGeometry();
+      return;
+    }
     const a = anchor.getBoundingClientRect(), w = root.offsetWidth, height = root.offsetHeight;
     // The room between the menu and what opened it is the frame's (`--menu-gap`): the Classic frame opens it flush, as the desktop did.
     const gapCss = parseFloat(getComputedStyle(root).getPropertyValue('--menu-gap')), gap = Number.isFinite(gapCss) ? gapCss : 4;
@@ -86,14 +141,25 @@ export function openMenu(anchor: HTMLElement, items: readonly MenuItem[], curren
     root.style.left = `${Math.min(Math.max(8, align === 'right' ? a.right - w : a.left), window.innerWidth - w - 8)}px`;
     root.style.maxHeight = `${Math.max(160, up ? a.top - 12 : below)}px`;
   };
-  const onPointer = (event: PointerEvent): void => { if (compactBar()) return; const t = event.target as Node; if (!root.contains(t) && !anchor.contains(t)) close(); };
-  const scrim = scrimFor(root, 69, () => close());
+  const rootOf = (node: Node): Node => (typeof node.getRootNode === 'function' ? node.getRootNode() : document);
+  const activeIn = (node: Node): Element | null => {
+    const r = rootOf(node);
+    return (typeof Document !== 'undefined' && r instanceof Document) || (typeof ShadowRoot !== 'undefined' && r instanceof ShadowRoot)
+      ? r.activeElement
+      : document.activeElement;
+  };
+  const containsEvent = (event: Event, node: Node): boolean => {
+    if (typeof event.composedPath === 'function') return event.composedPath().includes(node);
+    return event.target instanceof Node && node.contains(event.target);
+  };
+  const onPointer = (event: PointerEvent): void => { if (compactBar()) return; if (!containsEvent(event, root) && !containsEvent(event, anchor)) close(); };
+  const scrim = scrimFor(root, options.host ? 115 : 69, () => close());
   const onKey = (event: KeyboardEvent): void => {
     if (event.key === 'Escape') { event.preventDefault(); close(); anchor.focus(); return; }
     // Tab leaves the menu as it leaves the desktop's: closed, the keyboard going on from what opened it (not stranded on a row taken away).
     if (event.key === 'Tab') { close(); if (anchor.isConnected) anchor.focus({ preventScroll: true }); return; }
     // Keys belong to the menu only while the keyboard is in it or on what opened it: one typed in a field elsewhere is that field's (Sol).
-    const active = document.activeElement;
+    const active = activeIn(root);
     if (!root.contains(active) && !anchor.contains(active)) return;
     const at = rows.indexOf(active as HTMLButtonElement);
     // A row that cannot be chosen (the traders while stops are shown) is stepped over: focus cannot rest on a disabled button.
@@ -115,33 +181,39 @@ export function openMenu(anchor: HTMLElement, items: readonly MenuItem[], curren
       const letter = event.key.toLocaleLowerCase(), order = [...rows.slice(at + 1), ...rows.slice(0, at + 1)];
       const hit = order.find(row => !row.disabled && (row.querySelector('.label')?.textContent ?? '').trim().toLocaleLowerCase().startsWith(letter));
       // The row already focused takes no focus event, so its preview is asked for again (it may have ended when the pointer left, Sol).
-      if (hit === active && hit?.dataset.id) handlers.onPreview(hit.dataset.id); else hit?.focus();
+      if (hit === active && hit?.dataset.id) emitPreview(hit.dataset.id); else hit?.focus();
     }
   };
-  const stopMode = onLayoutMode(() => { scrim.sync(); place(); });
+  const stopMode = onLayoutMode(() => {
+    scrim.sync();
+    if (compactBar()) unlockDesktopGeometry();
+    else if (!desktopLocked) lockDesktopGeometry();
+    else place();
+  });
   function close(): void {
     if (closed) return;
     closed = true; stopMode(); opened.delete(close);
     // After a choice the keyboard goes back to what opened the menu when it was in the menu (Enter left it nowhere, Sol); not after a press
     // elsewhere, which puts it where that press was (on a select left focused, the arrow keys would change it unseen), nor on a phone, where
     // a select taking the focus zooms an iPhone's page in. Escape gives it back itself.
-    const hadFocus = root.contains(document.activeElement);
+    const hadFocus = root.contains(activeIn(root));
+    const searchRoot = rootOf(root);
     root.remove(); scrim.remove(); anchor.classList.remove('open');
     // A choice that rebuilt the panel the anchor was in left a new control in its place: found by the key a panel's controls keep the focus by.
     const key = anchor.dataset.focus;
-    const back = anchor.isConnected ? anchor : key ? [...document.querySelectorAll<HTMLElement>('[data-focus]')].find(x => x.dataset.focus === key) : undefined;
+    const scope = (typeof Document !== 'undefined' && searchRoot instanceof Document) || (typeof ShadowRoot !== 'undefined' && searchRoot instanceof ShadowRoot)
+      ? searchRoot
+      : document;
+    const back = anchor.isConnected ? anchor : key ? [...scope.querySelectorAll<HTMLElement>('[data-focus]')].find(x => x.dataset.focus === key) : undefined;
     if (done && hadFocus && back && !compactBar()) back.focus({ preventScroll: true });
     document.removeEventListener('pointerdown', onPointer, true); document.removeEventListener('keydown', onKey, true); window.removeEventListener('resize', place);
-    if (!done) handlers.onPreview(null);
+    if (!done && lastPreview !== null) { lastPreview = null; handlers.onPreview(null); }
     options.onClose?.();
   }
-  root.onpointerleave = () => handlers.onPreview(null);
-  anchor.classList.add('open'); scrim.sync(); place(); opened.add(close);
-  // A preview restyles the whole page, and another frame's rows are taller or shorter: the list grew past the window's edge (the last themes
-  // vanished while the pointer was on it, Karl 2026-10-17) and its rows slid under a still pointer, previewing a neighbour. The menu keeps
-  // the sizes it opened with, so a preview changes colours and type, never where a row is.
-  for (const row of rows) { const h = `${row.offsetHeight}px`; Object.assign(row.style, { height: h, minHeight: h, maxHeight: h, paddingTop: '0', paddingBottom: '0' }); }
-  if (!compactBar()) Object.assign(root.style, { boxSizing: 'border-box', width: `${root.offsetWidth}px`, height: `${root.offsetHeight}px` });
+  root.onpointerleave = () => emitPreview(null);
+  anchor.classList.add('open'); scrim.sync(); opened.add(close);
+  if (compactBar()) place();
+  else lockDesktopGeometry();
   document.addEventListener('pointerdown', onPointer, true); document.addEventListener('keydown', onKey, true); window.addEventListener('resize', place);
   const chosen = rows.find(row => row.dataset.id === current) ?? rows.find(row => !row.disabled) ?? rows[0];
   chosen?.focus({ preventScroll: true });

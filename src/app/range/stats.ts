@@ -11,6 +11,8 @@ import { MINUTE, type RangeSelection } from './selection.ts';
 import type { CandleRow, OiBar } from '../types.ts';
 import { TIMEFRAMES } from '../../shared/series.ts';
 import { amount, coinsAt, inCoins, signedAmount } from '../units.ts';
+import { BALANCED_RATIO, ratioWords } from '../mirror.ts';
+import type { LiqBoxSum } from '../liq-map.ts';
 
 /**
  * What the Range panel says about a selection, worked out from what was gathered for it: every number and word here, the panel only lays the
@@ -70,6 +72,10 @@ export interface RangeInput {
   oiPane?: boolean;
   /** The chart market's price across the selection, from its finest candles that fit (`tf`); 'asking' while asked for, null when it has none. */
   price?: { market: string; tf: string; open: number; close: number; high: number; low: number } | null | 'asking';
+  /** The map's layer: under the Liquidations layer a box reads the liquidation levels the map draws, not the book's resting orders. */
+  layer?: 'liquidity' | 'liquidation';
+  /** Those levels inside the box (liq-map.ts `liqBoxSum`): 'none' where the map holds none there, null where it is not drawn over the box. */
+  liqBox?: LiqBoxSum | 'none' | null;
 }
 
 /** One bar of a volume profile: the price it starts at, buys and sells as 0..1 of the busiest bar, its total, and whether it is the busiest. */
@@ -341,7 +347,8 @@ export function rangeLines(input: RangeInput): RangeLine[] {
   }
   lines.push(...oiLines(input, box));
   lines.push(...absorptionLines(input, answer ? totals(answer) : null, coinRates));
-  if (box) lines.push(...restingLines(input.resting, input.books, (sel.p0! + sel.p1!) / 2));
+  // A box says what the map draws in it: the book's resting orders, or under the Liquidations layer the levels that stood there.
+  if (box) lines.push(...(input.layer === 'liquidation' ? liqBoxLines(input.liqBox ?? null) : restingLines(input.resting, input.books, (sel.p0! + sel.p1!) / 2)));
   return lines;
 }
 
@@ -556,6 +563,37 @@ function restingLines(resting: readonly CellShare[] | null, books: RangeInput['b
   out.push({ key: 'rest-note', kind: 'note', tone: 'muted', cells: [on > 0 ? tn(on, 'What rested inside the box on average over its time, on the {n} order book switched on (those without recorded trades too).', 'What rested inside the box on average over its time, on the {n} order books switched on (those without recorded trades too).')
     : t('What rested inside the box on average over its time, on the exchanges switched on.')] });
   return out;
+}
+
+/**
+ * The liquidation levels inside a box under the Liquidations layer (Karl, 2026-12-19: a box there said the book's resting orders, not on
+ * screen): each side on average over the box's snapshots, shorts first in the buying colour as they stand above the price and buy when
+ * hit, longs in the selling one; which leads; and what could not be read inside it, in words, never as 0. Nothing on whether the price
+ * reached them: snapshots five minutes apart of positions that move cannot say what was liquidated (Astra 6.3 and Fable).
+ */
+function liqBoxLines(box: LiqBoxSum | 'none' | null): RangeLine[] {
+  const head = (kind?: LiqBoxSum['kind']): RangeLine => ({ key: 'h-liq-box', kind: 'heading', cells: [kind === 'stops' ? t('Stop levels in the box') : kind === 'takes' ? t('Take profits in the box') : t('Liquidation levels in the box')] });
+  if (box === null) return [head(), { key: 'liq-box-off', kind: 'note', tone: 'muted', cells: [t('Liquidation levels are read from the map: bring the box back on screen.')] }];
+  if (box === 'none') return [head(), { key: 'liq-box-none', kind: 'note', tone: 'muted', cells: [t('No liquidation levels stood inside this box.')] }];
+  const out: RangeLine[] = [head(box.kind)];
+  if (box.caption) out.push({ key: 'liq-box-caption', kind: 'note', tone: 'muted', cells: [box.caption] });
+  const unread = [...new Set([...(box.unread ?? []), ...(box.closed ? [t('This stretch of the liquidation levels\' history is part of Plus.')] : [])])];
+  const said = unread.map((text, i): RangeLine => ({ key: `liq-box-gap-${i}`, kind: 'note', tone: 'muted', cells: [text] }));
+  const total = box.long + box.short;
+  if (!(total > 0)) return [...out, ...(said.length ? said : [{ key: 'liq-box-none', kind: 'note', tone: 'muted', cells: [t('No liquidation levels stood inside this box.')] } as RangeLine])];
+  if (box.sides === 'longs') out.push({ key: 'liq-box-split', kind: 'stat', cells: [t('Longs'), amount(box.long)] });
+  else if (box.sides === 'shorts') out.push({ key: 'liq-box-split', kind: 'stat', cells: [t('Shorts'), amount(box.short)] });
+  else {
+    out.push({ key: 'liq-box-split', kind: 'split', share: box.short / total, cells: [t('Shorts {value}', { value: amount(box.short) }), t('Longs {value}', { value: amount(box.long) })] });
+    if (box.long > 0 && box.short > 0) {
+      const [lead, lag] = box.long >= box.short ? [{ name: t('Longs'), v: box.long, tone: 'sell' as const }, { name: t('Shorts'), v: box.short }] : [{ name: t('Shorts'), v: box.short, tone: 'buy' as const }, { name: t('Longs'), v: box.long }];
+      const even = lead.v / lag.v < BALANCED_RATIO;
+      out.push({ key: 'liq-box-lead', kind: 'note', ...(even ? {} : { tone: lead.tone }), cells: [even ? t('About even') : t('{leader}: {ratio} as much as {other}', { leader: lead.name, ratio: ratioWords(lead.v, lag.v), other: lag.name })] });
+    }
+  }
+  if (box.kind === 'both') out.push({ key: 'liq-box-both', kind: 'note', tone: 'muted', cells: [t('One position can add both a liquidation and a stop.')] });
+  out.push({ key: 'liq-box-note', kind: 'note', tone: 'muted', cells: [tn(box.snapshots, 'On average over the box\'s {n} snapshot.', 'On average over the box\'s {n} snapshots.', { n: box.snapshots })] });
+  return [...out, ...said];
 }
 
 /** The size of a selection while it is dragged, for the tag beside it: its minutes, and a box's height as a share of its price. */

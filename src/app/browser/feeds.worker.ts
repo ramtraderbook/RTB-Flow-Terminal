@@ -72,8 +72,16 @@ const historyLanded = new Promise<void>(resolve => { historyIn = resolve; });
  * Settled once the engine holds the newest minutes of the recordings (`Engine.preview`), never when there are none: the map's own load waits
  * for this or the history, whichever comes first (a day takes seconds to read back; the hours the map opens on, a fifth of one).
  */
-let previewIn!: () => void;
-const previewLanded = new Promise<void>(resolve => { previewIn = resolve; });
+let previewIn!: () => void, previewDone = false;
+const previewLanded = new Promise<void>(resolve => { previewIn = () => { previewDone = true; resolve(); }; });
+/** Released once the page's initial cold-start visible archive tiles have landed (or on a 1m columns request / `TILES_YIELD_MS`). */
+const TILES_YIELD_MS = 1_800;
+const isSlowConnection = (): boolean => {
+  const link = (globalThis.navigator as { connection?: { saveData?: boolean; effectiveType?: string } } | undefined)?.connection;
+  return Boolean(link && (link.saveData === true || /(^|-)(2g|3g)$/.test(link.effectiveType ?? '')));
+};
+let releaseM1Import: (() => void) | null = null;
+let tilesAlreadyReady = false;
 /** Whether columns were answered from the newest minutes alone: the history's message says so, and the page asks for them again. */
 let columnsEarly = false;
 /** Settled once the first history import (including any late `rest` tail) has finished, or determined there will be none. */
@@ -121,11 +129,14 @@ async function init(selected: string[] | null, known: string[] | null, persist: 
   const gridSteps = new Map<string, number>(), tiles: { info: TilesInfo | null; hourBooks: boolean } = { info: null, hourBooks: true };
   // The engine runs whatever becomes of them: a failure here is not the engine's.
   // The newest minutes come first: the map is drawn from them while the rest is read.
-  const newest = (columns: StoredColumn[]): void => { if (next.preview({ load: () => columns })) previewIn(); };
+  const newest = (columns: StoredColumn[]): void => {
+    if (previewDone) return;
+    if (next.preview({ load: () => columns })) previewIn();
+  };
   const late = new LateHours(next);
   lateHours = late;
   let rest: Promise<void> | undefined;
-  try { rest = (await readRecordings(database, lock, history, historyHours, memory, gridSteps, tiles, newest, late)).rest; }
+  try { rest = (await readRecordings(database, lock, history, historyHours, memory, gridSteps, tiles, newest, late, () => previewDone)).rest; }
   catch (error) { console.warn('the recordings could not be read:', error); }
   // No task runs between the import's word and this hand-over, so every hour goes either into the recordings before it or to the engine after.
   try { next.attach(recordings, gridSteps, rest !== undefined); }
@@ -140,7 +151,7 @@ async function init(selected: string[] | null, known: string[] | null, persist: 
  * The page hears of the hours that come in late this long after the first of them, then after 4 s, 8 s, and every 16 s at most, and once more
  * when no more will come: each word of it makes every pane ask again, so a slow line costs a few rounds of questions rather than one an hour.
  */
-const LATE_FIRST_MS = 1_000, LATE_AGAIN_MS = 4_000, LATE_MOST_MS = 16_000;
+const LATE_FIRST_MS = 800, LATE_AGAIN_MS = 2_500, LATE_MOST_MS = 8_000;
 /**
  * The hours of the recorded history that come in once the engine runs: into it and its recordings, and the page told where they are, several
  * at a time.
@@ -183,7 +194,7 @@ class LateHours {
  * map's newest minutes, given before the rest is read). What of the history has not come in time is read on behind the page into `late`:
  * `rest` settles once it is in, or given up.
  */
-async function readRecordings(database: string, lock: string, history: string, historyHours: number, memory: MemoryClass, gridSteps: Map<string, number>, tiles: { info: TilesInfo | null; hourBooks: boolean }, newest: (columns: StoredColumn[]) => void, late: LateHours): Promise<{ rest?: Promise<void> }> {
+async function readRecordings(database: string, lock: string, history: string, historyHours: number, memory: MemoryClass, gridSteps: Map<string, number>, tiles: { info: TilesInfo | null; hourBooks: boolean }, newest: (columns: StoredColumn[]) => void, late: LateHours, hasPreview: () => boolean): Promise<{ rest?: Promise<void> }> {
   // A write that fails is tried again (the status bar says so meanwhile); only a newer page taking the database over ends the saving here.
   let failing = false;
   const events = {
@@ -195,8 +206,13 @@ async function readRecordings(database: string, lock: string, history: string, h
   };
   // The service's latest.json is asked for while the recordings are read back: the import asks it first, and it is in by then.
   const latest = history && historyHours > 0 ? readLatest(history) : null;
-  // Where the long history begins, said at once: the page frames its first view on it (`Hub.framedSince`) while the hours are still being read.
-  void latest?.then(answer => { const ahead = parseTilesInfo(answer.latest?.tiles); if (ahead) post({ type: 'depthFrom', first: ahead.first }); });
+  // Where the long history begins (and its tile manifest), said at once: the page frames its first view and starts fetching archive tiles
+  // immediately while the heavy m1 hour files are still being read in the background.
+  void latest?.then(answer => {
+    const ahead = parseTilesInfo(answer.latest?.tiles);
+    if (ahead) post({ type: 'depthFrom', first: ahead.first, tiles: ahead, hourBooks: Object.keys(answer.latest?.steps ?? {}).length > 0 });
+    else post({ type: 'depthFrom', first: null });
+  });
   // A phone or a tablet holds what its memory takes (app/history-window.ts `HISTORY_WORK`): its recordings from the hours it reads of the
   // recorded history, newest first, as far as its share goes, and the recorded history within what is left of it.
   const work = historyWork(memory), opened = Date.now();
@@ -204,7 +220,7 @@ async function readRecordings(database: string, lock: string, history: string, h
   flowLoadedFrom = limit ? limit.from : opened - BROWSER_RETENTION_MS;
   try { recordings = await openRecordings(database, opened - BROWSER_RETENTION_MS, () => recording, events, { since: opened - PREVIEW_MS, take: newest }, limit); }
   catch (error) { console.warn('recordings are not kept this session:', error); }
-  post({ type: 'recordings', persisted: recordings !== null });
+  post({ type: 'recordings', persisted: recordings !== null, ...(hasPreview() ? { hasPreview: true } : {}) });
   if (!recordings) return {};
   // Ask the browser not to evict the recordings when disk is short (it may decline, and some browsers ask the person).
   void navigator.storage?.persist?.().catch(() => false);
@@ -219,9 +235,27 @@ async function readRecordings(database: string, lock: string, history: string, h
     const left = Number.isFinite(work) ? Math.max(0, work - kept.work) : Infinity;
     // Whether its hours carry the coin's book minutes (book steps named): a coin kept as tiles alone (ETH, SOL) has its day from the tiles too.
     const hourBooks = (steps: Record<string, number> | undefined): boolean => Object.keys(steps ?? {}).length > 0;
+    // Cold start with empty IDB on a normal connection: hold `m1` downloads briefly while visible archive tiles download uncontested over the shared CDN pipe.
+    // Released immediately on `tilesReady`, any `columns` RPC (1m chart), absent tiles, or `TILES_YIELD_MS`. Skipped on slow/2g/3g/saveData links.
+    let deferStart: Promise<void> | undefined;
+    if (!hasPreview() && !tilesAlreadyReady && !isSlowConnection()) {
+      let timer: ReturnType<typeof setTimeout> | null = null;
+      deferStart = new Promise<void>(resolve => {
+        const go = (): void => { if (timer !== null) { clearTimeout(timer); timer = null; } releaseM1Import = null; resolve(); };
+        releaseM1Import = go;
+        timer = setTimeout(go, TILES_YIELD_MS);
+      });
+      void latest?.then(answer => { if (!parseTilesInfo(answer.latest?.tiles)) releaseM1Import?.(); });
+    }
     const done = await importHistory({
-      url: history, held, since, now, work: left, ...(latest ? { latest } : {}),
-      add: columns => late.on ? late.addColumns(kept, columns) : kept.importColumns(columns),
+      url: history, held, since, now, work: left, ...(latest ? { latest } : {}), ...(deferStart ? { deferStart } : {}),
+      add: columns => {
+        if (late.on) return late.addColumns(kept, columns);
+        const added = kept.importColumns(columns);
+        // Cold start (empty IDB): hand the first newest hour's imported columns directly to `Engine.preview` so 1m views never stall 5 s.
+        if (!hasPreview() && added > 0) newest(columns.map(c => ({ instrumentId: c.inst, step: c.step, column: c.column })));
+        return added;
+      },
       addRows: rows => {
         if (late.on) return late.addRows(kept, rows).then(count => { if (rows.hour !== null && rows.hour >= since) flowHoursRead.add(rows.hour); return count; });
         const count = kept.importRows(rows);
@@ -250,6 +284,8 @@ async function readRecordings(database: string, lock: string, history: string, h
 }
 
 async function answer(call: RpcCall, run: Engine): Promise<{ result: unknown; transfer: Transferable[] }> {
+  // Cancel the cold-start `m1` yield only when a `columns` RPC genuinely needs `m1` hours (`1m` step or non-early reader).
+  if (call.method === 'columns' && (!call.early || call.stepMs <= 60_000)) { tilesAlreadyReady = true; releaseM1Import?.(); }
   // The questions held for the history are answered a task each, so the live feeds' passes run between them. The map's own load waits for
   // the newest recordings only, when the page has any (`previewLanded`, browser/waits.ts).
   const wait = historyDone ? 'none' : waitOf(call);
@@ -263,7 +299,9 @@ async function answer(call: RpcCall, run: Engine): Promise<{ result: unknown; tr
       if (preview) columnsEarly = true;
       // With where each book's own minutes begin: the page fills what lies before it from the long history (app/archive/).
       const frame = { ...run.columns(call.ids, call.from, call.to, call.stepMs, call.close === true), since: run.heldSince(call.ids, CONTIGUOUS_GAP_MS), ...(preview ? { preview } : {}) };
-      return { result: frame, transfer: frame.instruments.flatMap(set => [set.bins.buffer, set.bid.buffer, set.ask.buffer]) };
+      const buffers = new Set<ArrayBuffer>();
+      for (const set of frame.instruments) for (const arr of [set.bins, set.bid, set.ask, set.lt]) if (arr?.buffer instanceof ArrayBuffer) buffers.add(arr.buffer);
+      return { result: frame, transfer: [...buffers] };
     }
     case 'footprint': return { result: run.footprint(call.inst, call.tfMs, call.from, call.to, call.rowStep, call.cuts ?? [], call.budget, call.venues === true, call.sums === true), transfer: [] };
     case 'prints': return { result: run.prints(call.from, call.to, call.minUsd, undefined, call.only), transfer: [] };
@@ -366,6 +404,7 @@ scope.onmessage = event => {
   if (message.type === 'select') engine.select(message.selected);
   else if (message.type === 'flush') { engine.flush(); void recordings?.flush(); }
   else if (message.type === 'extendFlow') requestExtendFlow(message.hours);
+  else if (message.type === 'tilesReady') { tilesAlreadyReady = true; releaseM1Import?.(); }
   else {
     const { id, type: _type, ...call } = message;
     answer(call as RpcCall, engine).then(

@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { DEFAULTS_REV, DEFAULT_THEME, PHONE_DARK_THEME, autoTheme, flippedTheme, initialState, themeChange } from '../src/app/store.ts';
+import { customPalette, newTheme, themeWarnings } from '../src/app/custom-themes.ts';
 import { CAUTION, FRAMES, FRAME_STRENGTH, PALETTES, THEME_ORDER, chromeFor, hueGap, hueOf, mixHex, plusTone, resolveThemeId, rgb, textOn, themeColorOf, themeVars, type Palette } from '../src/app/theme.ts';
 import { WEAK_ALPHA, emphasisRamps } from '../src/app/traded/emphasis.ts';
 
@@ -48,10 +50,10 @@ test('ids from earlier builds still resolve, and anything unknown falls back to 
   assert.equal(resolveThemeId(undefined), 'light');
 });
 
-test('every theme is drawn in one of the frames, only the classic desktop is bevelled, and its own tones arrive at full strength', () => {
+test('every theme is drawn in one of the frames, only the classic desktop themes are bevelled, and their own tones arrive at full strength', () => {
   for (const [id, p] of Object.entries(PALETTES)) {
     assert.ok(FRAMES.includes(p.frame), `${id}: frame ${p.frame}`);
-    if (p.frame === 'bevel') assert.equal(id, 'classic', `${id}: the raised look is the classic theme's alone`);
+    if (p.frame === 'bevel') assert.ok(id === 'classic' || id === 'classicdark', `${id}: the raised look is the classic desktop themes' alone`);
     for (const [key, pin] of Object.entries(p.chrome ?? {})) {
       const full = chromeFor(p, 1) as unknown as Record<string, string>;
       assert.equal(full[key], pin, `${id}: ${key} is the palette's own at full strength`);
@@ -61,6 +63,9 @@ test('every theme is drawn in one of the frames, only the classic desktop is bev
   for (const frame of ['editor', 'paper', 'textmode'] as const) assert.ok(FRAME_STRENGTH[frame] < 1, `${frame} is flatter than the bevel`);
   const classic = chromeFor(PALETTES.classic!);
   assert.equal(classic.face, '#c0c0c0'); assert.equal(classic.bar, '#000080');
+  const classicDark = chromeFor(PALETTES.classicdark!);
+  assert.equal(PALETTES.classicdark!.dark, true);
+  assert.equal(classicDark.face, '#262a33'); assert.equal(classicDark.bar, '#153a7a');
 });
 
 test('mixing moves a colour part of the way to another and stops at both ends', () => {
@@ -311,4 +316,66 @@ test('the stronger side of a split bar, fully one-sided, keeps its contrast in e
       assert.ok(contrast(weak, p.panel) >= 1.2, `${id}: the weaker ${side} at ${WEAK_ALPHA} is ${contrast(weak, p.panel).toFixed(2)} on the panel`);
     }
   }
+});
+
+test('Classic 95 Dark and Machined Cockpit CSS invariants hold in chrome.css', () => {
+  const p = PALETTES.classicdark!;
+  assert.ok(p && p.dark && p.frame === 'bevel');
+  const css = fs.readFileSync('src/app/chrome.css', 'utf8');
+  const start = css.indexOf(':root[data-frame="bevel"][data-theme="dark"] {');
+  assert.ok(start >= 0, 'dark bevel root block exists');
+  const block = css.slice(start, css.indexOf('}', start) + 1);
+  for (const token of [
+    '--bv-raised', '--bv-pressed', '--bv-sunken', '--bv-window', '--bv-default', '--bv-etched', '--bv-field',
+    '--bv-select', '--bv-tab', '--bv-tab-right', '--bv-dither', '--bv-dither-pressed', '--bv-latch', '--bv-dither-dark',
+    '--bv-check', '--bv-check-grey', '--bv-check-white', '--bv-down', '--bv-down-off',
+    '--bv-grip', '--bv-gripper', '--bv-bullet', '--bv-bullet-white',
+    '--bv-bar-bg', '--bv-led-on', '--bv-led-run', '--bv-led-err', '--bv-led-lock', '--bv-thumb-grip',
+    '--bv-tip', '--bv-tip-text', '--bv-tip-muted', '--bv-tip-border', '--bv-tip-rule',
+    '--bv-hc-bg', '--bv-hc-text', '--bv-hc-muted', '--bv-hc-border', '--bv-hc-rule', '--bv-list-border',
+  ]) {
+    assert.ok(block.includes(`${token}:`), `dark bevel defines ${token}`);
+  }
+  assert.ok(css.includes(':where([data-frame="bevel"][data-theme="dark"]) ::-webkit-scrollbar-button:vertical:decrement'), 'dark bevel scrollbar arrows defined');
+  assert.equal(themeColorOf(p), '#262a33', 'browser chrome matches dark bevel top bar face');
+  // No pseudo-element may appear inside :where(...) (CSS Selectors Level 4 drops the whole rule).
+  assert.doesNotMatch(css, /:where\([^)]*::(?:before|after)/, 'no ::before/::after inside :where(...)');
+  // Paper frame decks keep their rounded corners (--radius: 5px).
+  assert.match(css, /:where\(\[data-frame="paper"\]\)\s+\.toolbar\s+\.deck\s*\{[^}]*border-radius:\s*var\(--radius\)/, 'Paper frame deck keeps border-radius: var(--radius)');
+  // Editor keycap rules keep base specificity via :where(:not(...)) and exclude custom-filled / borderless controls.
+  assert.ok(css.includes(':where([data-frame="editor"][data-theme="dark"]) :is(button:where(:not('), 'Editor dark keycap rule keeps base specificity');
+  for (const cls of ['.pos-why', '.chip', '.install', '.pt-login', '.lv-how', '.lb-grp', '.lens-btn', '.toast-action', '.mo-name', '.mo-eye', '.mo-unusual', '.liq-look-x', '.px-cta', '.px-subscribe', '.px-link', '.pd-scene', '.pd-lv-row']) {
+    assert.ok(css.includes(`${cls},`) || css.includes(`${cls})`), `Editor keycap rules exclude ${cls}`);
+  }
+  assert.ok(css.includes(':where([data-frame="editor"]) .data-login button:is(:hover, :active)'), 'Editor keeps borderless .data-login link buttons unstyled');
+  // Editor Machined Cockpit rules put only the frame qualifier inside :where(), preserving natural specificity.
+  assert.ok(css.includes(':where([data-frame="editor"]) .led-btn[data-state="on"]::before'), 'Editor LED socket rule has ::before outside :where()');
+  assert.ok(css.includes(':where([data-frame="editor"]) .menu-item:is(:hover, :focus-visible)'), 'Editor menu focus/hover rail wins over .menu-item reset');
+  // Dark bevel phone guide-head keeps the cobalt gradient title bar, latched buttons preserve base (0,4,1) specificity via :where([data-theme="dark"]) so .gf-row.on wins, and keyboard focus covers checkboxes, sliders, and switches.
+  assert.ok(css.includes(':root[data-frame="bevel"][data-theme="dark"][data-layout^="phone"] .guide-head { background: var(--bv-bar-bg)'), 'dark bevel phone guide-head preserves cobalt gradient');
+  assert.ok(css.includes(':root[data-frame="bevel"]:where([data-theme="dark"]) :is(.toolbar, .statusbar, .pane-head, .panel, .sheet, .replay-bar) button.on'), 'dark bevel latched button.on preserves base specificity');
+  assert.ok(css.includes('linear-gradient(var(--bv-latch), var(--bv-latch))') && css.includes('var(--bv-dither-pressed)'), 'dark bevel latched button.on uses recessed dither and top cyan cue');
+  assert.ok(luminance('#151b26') < luminance(chromeFor(p).face) * 0.6, 'dark bevel latched button average fill is unmistakably recessed vs idle face');
+  assert.ok(contrast('#52c8ff', '#151b26') >= 7, 'dark bevel cyan latch cue is crisp on recessed button well');
+  assert.ok(css.includes(':where([data-frame="bevel"][data-theme="dark"]) input[type="checkbox"]:focus-visible { outline: 1px dotted #92dfff;'), 'dark bevel checkbox focus-visible uses #92dfff');
+  assert.ok(css.includes(':where([data-frame="bevel"][data-theme="dark"]) input[type="range"]:focus-visible { outline: 1px dotted #92dfff;'), 'dark bevel range focus-visible uses #92dfff');
+  assert.ok(css.includes(':root[data-frame="bevel"][data-theme="dark"] :is(.panel, .sheet) .switch input:focus-visible + i { outline: 1px dotted #92dfff;'), 'dark bevel switch focus-visible matches :root specificity and uses #92dfff');
+  // Bevel keeps Scripts running/error, locked Notify, and Sound flash distinct from healthy checked lamps, and keeps compact split-cfg touch width intact.
+  assert.ok(css.includes(':root[data-frame="bevel"] .led-btn[data-state="on"][data-note="error"]::before'), 'bevel distinguishes error Scripts lamp');
+  assert.ok(css.includes(':root[data-frame="bevel"]:where([data-theme="dark"]) .led-btn[data-state="on"][data-note="error"]::before'), 'dark bevel distinguishes error Scripts lamp without specificity inflation');
+  assert.ok(css.indexOf(':root[data-frame="bevel"] .sound-btn.flash::before') > css.indexOf(':root[data-frame="bevel"]:where([data-theme="dark"]) .led-btn[data-state="on"]::before'), 'bevel sound flash rule wins after dark bevel LED rule');
+  assert.ok(css.includes(':root[data-frame="bevel"]:not([data-bar="compact"]) .split > .split-cfg { width: 18px; }'), 'bevel 18px split-cfg width restricted to desktop');
+  // Editor statusbar dividers preserve 8+7+1=16px rhythm and mirror onto .status-forms so StatusBar.widest() stays pixel-exact.
+  assert.ok(css.includes(':where([data-frame="editor"]) .statusbar { column-gap: 8px; }'), 'editor statusbar column-gap wins over .statusbar');
+  assert.ok(css.includes(':where([data-frame="editor"]) .statusbar > .status-item:not([hidden]) ~ .status-item') && css.includes(':where([data-frame="editor"]) .statusbar > .status-forms ~ .status-forms'), 'editor statusbar dividers match StatusBar.widest() structure');
+  // Dark bevel edge & disabled text meet strong contrast against gunmetal face.
+  const ch = chromeFor(p);
+  assert.ok(contrast(ch.edge, ch.face) >= 3.5, `classicdark edge on face contrast ${contrast(ch.edge, ch.face).toFixed(2)}`);
+  assert.ok(contrast('#8993a6', ch.face) >= 4.5, `classicdark disabled text contrast ${contrast('#8993a6', ch.face).toFixed(2)}`);
+  // Copying Classic 95 Dark into a custom theme keeps every colour untouched with zero contrast warnings.
+  const copy = newTheme('classicdark', [], s => `${s} copy`, Date.now());
+  assert.ok(copy, 'custom theme copy created');
+  const { palette, adjusted } = customPalette(copy);
+  assert.deepEqual(adjusted, [], 'classicdark custom copy needs no readability adjustment');
+  assert.deepEqual(themeWarnings(palette), { faint: [], alike: false, clash: false }, 'classicdark custom copy has no warnings');
 });

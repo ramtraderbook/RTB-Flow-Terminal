@@ -208,9 +208,10 @@ export class ColumnHolds {
    * Expire every hold intersecting `[from, to)` (and matching `ids`, or all instruments when `ids` is empty) so the next load refreshes
    * authoritative server columns while keeping the worker's current columns visible until the answer lands.
    */
-  expireRange(from: number, to: number, ids: readonly string[] = []): void {
+  expireRange(from: number, to: number, ids: readonly string[] = [], maxStepMs = Infinity): void {
     const filter = ids.length ? new Set(ids) : null;
-    for (const held of this.#steps.values()) {
+    for (const [stepMs, held] of this.#steps) {
+      if (stepMs > maxStepMs) continue;
       for (const [id, hold] of held) {
         if (filter && !filter.has(id)) continue;
         if (hold.from < to && hold.to > from) held.set(id, { ...hold, whole: -Infinity });

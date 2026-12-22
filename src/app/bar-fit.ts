@@ -62,12 +62,32 @@ export function fitBar(widths: readonly number[], gap: number, pad: number, avai
  * the context and its colouring on the first row (Market, Time, Heatmap, Alerts) and the switches of what is drawn on the second (Panels,
  * Chart). One row keeps the decks' own order.
  */
-export const ROWS_ORDER: readonly string[] = ['market', 'time', 'heat', 'alerts', 'panels', 'chart', 'tools'];
+export const ROWS_ORDER: readonly string[] = ['market', 'time', 'heat', 'plus', 'alerts', 'panels', 'chart', 'tools'];
+
+/**
+ * Deterministic collapse priority when the desktop top bar runs out of horizontal room on non-4K monitors (tracking is OFF by default, so
+ * collapse order stays predictable and never silently rearranges mid-session):
+ * 1. Alerts (set-and-forget notification/sound/wave preferences)
+ * 2. Panels (12 pane visibility toggles — set once per layout, huge width savings)
+ * 3. Chart (overlay split buttons — preserved longer than Panels for active analysis)
+ * 4. Custom decks (last-resort collapsible if user created wide custom decks)
+ * Protected decks NEVER in this list: Market, Time, Heatmap, PLUS (dedicated flagship features), and LMF (tools + fold arrow).
+ */
+export const DEFAULT_COLLAPSE_ORDER: readonly string[] = ['alerts', 'panels', 'chart', 'custom-1', 'custom-2'];
+/** Extra pixels required before uncollapsing a previously collapsed deck so resizing near a boundary never flickers. */
+export const COLLAPSE_HYSTERESIS_PX = 24;
+/** Minimum width savings (px) required for collapsing a deck to be worthwhile. */
+const MIN_COLLAPSE_SAVINGS_PX = 8;
 
 export interface BarArrangement {
   fit: BarFit;
   /** The decks as they stand, each the index of one in the order given; `fit.breaks` are positions in this. */
   order: readonly number[];
+}
+
+export interface BarCollapsePlan extends BarArrangement {
+  /** Deck ids collapsed into compact popover trigger buttons (in priority order). */
+  collapsed: readonly string[];
 }
 
 /**
@@ -80,4 +100,55 @@ export function arrangeBar(ids: readonly string[], widths: readonly number[], ga
   const rank = (k: number): number => { const r = rowsOrder.indexOf(ids[k]!); return r < 0 ? rowsOrder.length + k : r; };
   const order = [...own].sort((a, b) => rank(a) - rank(b));
   return { fit: fitBar(order.map(k => widths[k]!), gap, pad, available, floor), order };
+}
+
+/**
+ * Priority-based responsive top-bar fit: keeps all decks expanded at `zoom = 1` when they fit, progressively collapses lowest-priority decks
+ * into compact trigger buttons (protecting Market, Time, Heatmap, PLUS, and LMF) so non-4K monitors stay on a single crisp unscaled row, and
+ * falls back to `arrangeBar` (mild scaling down to `floor`, then balanced rows) only if even the compacted bar exceeds `available`.
+ */
+export function planBarCollapse(
+  ids: readonly string[],
+  expandedWidths: readonly number[],
+  collapsedWidths: readonly number[],
+  gap: number,
+  pad: number,
+  available: number,
+  floor: number = BAR_ZOOM_FLOOR,
+  rowsOrder: readonly string[] = ROWS_ORDER,
+  prevCollapsed: ReadonlySet<string> = new Set(),
+  collapseOrder: readonly string[] = DEFAULT_COLLAPSE_ORDER,
+  hysteresisPx: number = COLLAPSE_HYSTERESIS_PX,
+): BarCollapsePlan {
+  const own = ids.map((_, k) => k);
+  if (!(available > 0) || ids.length < 2) return { fit: { zoom: 1, breaks: [] }, order: own, collapsed: [] };
+
+  const indexOfId = new Map<string, number>();
+  ids.forEach((id, k) => { if (!indexOfId.has(id)) indexOfId.set(id, k); });
+
+  const collapsible = collapseOrder.filter(id => {
+    const idx = indexOfId.get(id);
+    if (idx === undefined) return false;
+    const exp = expandedWidths[idx] ?? 0, col = collapsedWidths[idx] ?? exp;
+    return Number.isFinite(col) && col > 0 && col + MIN_COLLAPSE_SAVINGS_PX < exp;
+  });
+
+  const widthsFor = (collapsedSet: ReadonlySet<string>): number[] =>
+    ids.map((id, k) => collapsedSet.has(id) ? collapsedWidths[k]! : expandedWidths[k]!);
+
+  for (let count = 0; count <= collapsible.length; count++) {
+    const chosen = collapsible.slice(0, count);
+    const chosenSet = new Set(chosen);
+    const widths = widthsFor(chosenSet);
+    const expandingPrev = collapsible.slice(count).some(id => prevCollapsed.has(id));
+    const need = rowWidth(widths, gap, pad) + (expandingPrev ? hysteresisPx : 0);
+    if (need <= available) {
+      return { fit: { zoom: 1, breaks: [] }, order: own, collapsed: chosen };
+    }
+  }
+
+  // Every eligible deck is collapsed and the bar still exceeds `available`: let `arrangeBar` scale (to `floor`) or wrap into balanced rows.
+  const allCollapsed = new Set(collapsible);
+  const arranged = arrangeBar(ids, widthsFor(allCollapsed), gap, pad, available, floor, rowsOrder);
+  return { ...arranged, collapsed: collapsible };
 }

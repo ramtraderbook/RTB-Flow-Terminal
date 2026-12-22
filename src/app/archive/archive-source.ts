@@ -45,18 +45,30 @@ export const ARCHIVE_BYTES = 48 << 20;
 export const MAX_FILE_BYTES = 16 << 20;
 /** Files held at most, whatever their bytes (a 404 is held as none, of no size). */
 export const MAX_HELD_FILES = 512;
-/** Files fetched at once. */
-export const ARCHIVE_PARALLEL = 4;
-/** `onChange` waits this long for more files of one level, so a view's packs arriving together cost one question per level. */
-const CHANGE_DEBOUNCE_MS = 250;
+/** Files fetched at once on normal connections (HTTP/2 & HTTP/3 multiplex over one Cloudflare connection); slow/save-data links keep four. */
+export const ARCHIVE_PARALLEL = 10;
+const ARCHIVE_PARALLEL_SLOW = 4;
+const parallelTiles = (): number => {
+  const nav = globalThis.navigator as { deviceMemory?: number; connection?: { saveData?: boolean; effectiveType?: string } } | undefined;
+  const link = nav?.connection;
+  if (link && (link.saveData === true || /(^|-)(2g|3g)$/.test(link.effectiveType ?? ''))) return ARCHIVE_PARALLEL_SLOW;
+  if (typeof nav?.deviceMemory === 'number' && nav.deviceMemory <= 4) return ARCHIVE_PARALLEL_SLOW;
+  return ARCHIVE_PARALLEL;
+};
+const defaultArchiveBudget = (): number => {
+  const mem = (globalThis.navigator as { deviceMemory?: number } | undefined)?.deviceMemory;
+  return typeof mem === 'number' && mem <= 4 ? 24 << 20 : ARCHIVE_BYTES;
+};
+/** `onChange` waits at most this long for sibling packs still in flight, and flushes immediately once visible packs or a level's queue & flights drain. */
+const CHANGE_DEBOUNCE_MS = 80;
 
 export type TileResponse = { ok: boolean; status: number; headers?: { get(name: string): string | null }; body?: ReadableStream<Uint8Array> | null; arrayBuffer(): Promise<ArrayBuffer> };
-export type TileFetch = (url: string, init: { signal: AbortSignal; cache: RequestCache }) => Promise<TileResponse>;
-/** What new files have brought: the windows of [from, to) at `level` minutes, or (null) anything at all. */
-export type ArchiveChange = { level: number; from: number; to: number } | null;
+export type TileFetch = (url: string, init: { signal: AbortSignal; cache: RequestCache; priority?: 'high' | 'low' }) => Promise<TileResponse>;
+/** What new files have brought: the windows of [from, to) at `level` minutes, or (null) anything at all. `visibleDone`: every pack overlapping `#view.focus` at `level` has landed. */
+export type ArchiveChange = { level: number; from: number; to: number; visibleDone?: boolean } | null;
 /** A window of time the page holds columns for (`ColumnHold`'s from and to). */
 export interface HeldWindow { from: number; to: number }
-interface Held { bytes: ArrayBuffer | null; at: number; size: number; fresh: number }
+interface Held { file: TileFile | null; at: number; size: number; fresh: number }
 interface Failed { tries: number; retryAt: number }
 interface Range { level: number; from: number; to: number }
 
@@ -85,29 +97,37 @@ export class ArchiveColumns {
   #queue: string[] = [];
   #failed = new Map<string, Failed>();
   /**
-   * What the map holds at the step it reads (`view`): its level (0 for a step the archive does not keep) and the windows its books' columns
-   * were asked for. A file whose range meets one of them is needed: kept whatever the budget, fetched again when stale or after a failure.
+   * What the map holds at the step it reads (`view`): its level (0 for a step the archive does not keep), the windows its books' columns
+   * were asked for, and optionally the visible viewport (`focus`) so on-screen packs fetch ahead of off-screen `columnReach` margins.
    */
-  #view: { level: number; windows: HeldWindow[] } = { level: 0, windows: [] };
+  #view: { level: number; stepMs: number; windows: HeldWindow[]; focus: HeldWindow | null } = { level: 0, stepMs: 0, windows: [], focus: null };
   /** What each file is: the pack range it holds (a head: the pack under way), for what the view needs and the range an arrival brings. */
   #ranges = new Map<string, Range>();
-  #pending = new Map<number, { from: number; to: number }>();
+  /** Disjoint sorted arrived ranges per level so non-adjacent packs never collapse into a giant multi-day bounding box re-merge. */
+  #pending = new Map<number, { from: number; to: number }[]>();
   #changeTimer: ReturnType<typeof setTimeout> | null = null;
   #wholeChange = false;
   /** Said when files have come that answers could now use. */
   onChange: ((change: ArchiveChange) => void) | null = null;
 
-  constructor(private readonly base: string, private readonly fetchTile: TileFetch = (url, init) => fetch(url, init), private readonly now: () => number = Date.now, private readonly budget = ARCHIVE_BYTES, private readonly schedule: Schedule = realSchedule) {}
+  constructor(private readonly base: string, private readonly fetchTile: TileFetch = (url, init) => fetch(url, init), private readonly now: () => number = Date.now, private readonly budget = defaultArchiveBudget(), private readonly schedule: Schedule = realSchedule) {}
 
   /** The service's `tiles` section (from the `latest.json` the history import read), or null when it has none. `silent`: do not emit `onChange(null)`. */
   setInfo(info: TilesInfo | null, silent = false): void {
     const old = this.#info;
-    if (old && (!info || old.first !== info.first || old.generation !== info.generation || old.packSpan !== info.packSpan)) {
+    const reset = old !== null && (!info || old.first !== info.first || old.generation !== info.generation || old.packSpan !== info.packSpan);
+    if (reset) {
       this.#epoch++;
       this.#held.clear(); this.#failed.clear(); this.#ranges.clear(); this.#pending.clear();
       this.#bytes = 0; this.#queue = [];
     }
-    this.#info = info;
+    // Never roll the watermark backward when a later manifest repeats an older `through` after `head.bin` already advanced it.
+    if (!reset && info && old && info.first === old.first && info.packSpan === old.packSpan && old.through > info.through) {
+      this.#info = { ...info, through: old.through };
+    } else {
+      this.#info = info;
+    }
+    if (this.#view.stepMs > 0) this.#view.level = this.#level(this.#view.stepMs);
     if (info && !silent) { this.#wholeChange = true; this.#schedule(); }
   }
   get info(): TilesInfo | null { return this.#info; }
@@ -121,14 +141,17 @@ export class ArchiveColumns {
    * view needs are those meeting these windows, whoever asked for them and in whatever order the answers came. A view that comes to a level
    * fetches what it needs there that went stale or failed meanwhile. What is known of files no longer held, coming or waiting is let go.
    */
-  view(stepMs: number, windows: readonly HeldWindow[]): void {
+  view(stepMs: number, windows: readonly HeldWindow[], focus?: HeldWindow | null): void {
     const level = this.#level(stepMs), came = level !== this.#view.level;
+    const nextFocus = focus ? { from: focus.from, to: focus.to } : null;
+    const sameFocus = (!nextFocus && !this.#view.focus) || (Boolean(nextFocus && this.#view.focus) && nextFocus!.from === this.#view.focus!.from && nextFocus!.to === this.#view.focus!.to);
     // The same view again (each frame may say it) costs nothing.
-    if (!came && windows.length === this.#view.windows.length && windows.every((w, i) => w.from === this.#view.windows[i]!.from && w.to === this.#view.windows[i]!.to)) return;
-    this.#view = { level, windows: windows.map(w => ({ from: w.from, to: w.to })) };
-    const now = this.now();
+    if (!came && stepMs === this.#view.stepMs && sameFocus && windows.length === this.#view.windows.length && windows.every((w, i) => w.from === this.#view.windows[i]!.from && w.to === this.#view.windows[i]!.to)) return;
+    this.#view = { level, stepMs, windows: windows.map(w => ({ from: w.from, to: w.to })), focus: nextFocus };
+    const now = this.now(), queued = new Set(this.#queue);
     for (const [url, failed] of [...this.#failed]) if (failed.retryAt <= now && !this.#needed(url)) this.#failed.delete(url);
-    for (const url of [...this.#ranges.keys()]) if (!this.#held.has(url) && !this.#flying.has(url) && !this.#failed.has(url) && !this.#queue.includes(url)) this.#ranges.delete(url);
+    for (const url of [...this.#ranges.keys()]) if (!this.#held.has(url) && !this.#flying.has(url) && !this.#failed.has(url) && !queued.has(url)) this.#ranges.delete(url);
+    this.#pump();
     if (!came || !level) return;
     for (const [url, held] of this.#held) if (this.#needed(url) && now - held.at >= held.fresh) this.#want(url);
     for (const url of this.#failed.keys()) if (this.#needed(url)) this.#want(url);
@@ -231,23 +254,40 @@ export class ArchiveColumns {
     return false;
   }
 
-  /** The files that hold [lo, hi) at this level, decoded afresh: complete packs, or the head for the pack under way (the rest are fetched). */
+  /** The decoded files that hold [lo, hi) at this level (cached on fetch; `merged()` always allocates fresh output arrays). */
   #files(lo: number, hi: number, level: number, info: TilesInfo): TileFile[] {
     return this.#filesForStarts(packStarts(lo, hi, level, info.packSpan), level, info, false);
   }
 
+  /** Priority order for pack starts: visible viewport (`#view.focus`) packs first (newest-first), then nearest margins, then newest-first. */
+  #orderStarts(starts: readonly number[], len: number): number[] {
+    if (starts.length <= 1) return [...starts];
+    const focus = this.#view.focus;
+    if (!focus) return [...starts].sort((a, b) => b - a);
+    const score = (s: number): [number, number] => {
+      const e = s + len;
+      if (s < focus.to && e > focus.from) return [0, -s];
+      const dist = e <= focus.from ? focus.from - e : s - focus.to;
+      return [1, dist];
+    };
+    return [...starts].sort((a, b) => {
+      const [ta, da] = score(a), [tb, db] = score(b);
+      return ta !== tb ? ta - tb : da !== db ? da - db : b - a;
+    });
+  }
+
   #filesForStarts(starts: readonly number[], level: number, info: TilesInfo, cacheOnly: boolean): TileFile[] {
     const out: TileFile[] = [], len = packMs(level, info.packSpan);
-    const read = (url: string): ArrayBuffer | null | undefined => cacheOnly ? this.#held.get(url)?.bytes : this.#take(url);
-    for (const start of starts) {
+    const ordered = cacheOnly ? starts : this.#orderStarts(starts, len);
+    const read = (url: string): TileFile | null | undefined => cacheOnly ? this.#held.get(url)?.file : this.#take(url);
+    for (const start of ordered) {
       const range = { level, from: start, to: start + len };
       let url = start + len <= info.through ? packUrl(this.base, level, start) : null;
       if (!url) {
         const head = headUrl(this.base, level);
         if (!cacheOnly) this.#ranges.set(head, range);
-        const bytes = read(head);
-        if (bytes === undefined) continue;
-        const file = bytes ? decodeTile(bytes, info.packSpan) : null;
+        const file = read(head);
+        if (file === undefined) continue;
         if (file && file.level === level && file.through > info.through) info.through = file.through;
         if (!file || file.level !== level || file.packStart < start) continue;
         // The service has moved on to a later pack: this one is complete now.
@@ -255,8 +295,7 @@ export class ArchiveColumns {
         else { out.push(file); continue; }
       }
       if (!cacheOnly) this.#ranges.set(url, range);
-      const bytes = read(url);
-      const file = bytes ? decodeTile(bytes, info.packSpan) : null;
+      const file = read(url);
       if (file && file.packStart === start && file.level === level) out.push(file);
     }
     return out;
@@ -271,16 +310,16 @@ export class ArchiveColumns {
   }
 
   /**
-   * The bytes held for `url`: ArrayBuffer, null for a file the service has none of, undefined while it is not held (it is then fetched, unless
+   * The decoded file held for `url`: TileFile, null for a file the service has none of, undefined while it is not held (it is then fetched, unless
    * it failed and waits for its next try). A stale copy is used while its fresh one comes.
    */
-  #take(url: string): ArrayBuffer | null | undefined {
+  #take(url: string): TileFile | null | undefined {
     const held = this.#held.get(url);
     if (held) {
       // Used: last to go.
       this.#held.delete(url); this.#held.set(url, held);
       if (this.now() - held.at >= held.fresh) this.#want(url);
-      return held.bytes;
+      return held.file;
     }
     this.#want(url);
     return undefined;
@@ -293,17 +332,72 @@ export class ArchiveColumns {
     this.#pump();
   }
 
+  /** Priority tuple for queued URLs: active level + visible focus packs first (newest-first), then nearest margins, then other levels. */
+  #priority(url: string): [number, number, number] {
+    const range = this.#ranges.get(url);
+    if (!range) return [3, 0, 0];
+    const active = this.#view.level === 0 || range.level === this.#view.level;
+    const focus = this.#view.focus;
+    if (active && focus) {
+      if (range.from < focus.to && range.to > focus.from) return [0, -range.from, 0];
+      const dist = range.to <= focus.from ? focus.from - range.to : range.from - focus.to;
+      return [1, dist, -range.from];
+    }
+    return [active ? 0 : 2, -range.from, 0];
+  }
+
+  /** Whether `url` overlaps the visible viewport (`#view.focus`) at the active level. */
+  #isFocus(url: string): boolean {
+    const focus = this.#view.focus;
+    if (!focus) return false;
+    const range = this.#ranges.get(url);
+    return !!range && (this.#view.level === 0 || range.level === this.#view.level) && range.from < focus.to && range.to > focus.from;
+  }
+
+  /** Whether any visible viewport (`#view.focus`) pack is currently flying or waiting in the queue (for `level`, or active level if omitted). */
+  #focusInFlight(level?: number): boolean {
+    if (!this.#view.focus) return false;
+    const match = (url: string): boolean => this.#isFocus(url) && (level === undefined || this.#ranges.get(url)?.level === level);
+    for (const url of this.#flying) if (match(url)) return true;
+    for (const url of this.#queue) if (match(url)) return true;
+    return false;
+  }
+
+  #inFlightFor(level: number): boolean {
+    for (const url of this.#flying) if (this.#ranges.get(url)?.level === level) return true;
+    for (const url of this.#queue) if (this.#ranges.get(url)?.level === level) return true;
+    return false;
+  }
+
   #pump(): void {
-    while (this.#flying.size < ARCHIVE_PARALLEL && this.#queue.length) {
-      const url = this.#queue.shift()!;
+    const limit = parallelTiles();
+    while (this.#flying.size < limit && this.#queue.length) {
+      // Hold off-screen margin packs while any visible viewport pack is still downloading so 100% of bandwidth paints the screen first.
+      const focusBusy = this.#focusInFlight();
+      const idx = this.#pickNextQueued(focusBusy);
+      if (idx < 0) break;
+      const url = this.#queue.splice(idx, 1)[0]!;
       this.#flying.add(url);
       const epoch = this.#epoch;
       void this.#fetch(url, epoch).finally(() => {
         this.#flying.delete(url);
         if (epoch !== this.#epoch && this.#ranges.has(url)) this.#want(url);
+        this.#flushIdlePending();
         this.#pump();
       });
     }
+  }
+
+  #pickNextQueued(focusOnly: boolean): number {
+    let best = -1;
+    let bp: [number, number, number] = [Infinity, Infinity, Infinity];
+    for (let i = 0; i < this.#queue.length; i++) {
+      const url = this.#queue[i]!;
+      if (focusOnly && !this.#isFocus(url)) continue;
+      const p = this.#priority(url);
+      if (best < 0 || p[0] < bp[0] || (p[0] === bp[0] && (p[1] < bp[1] || (p[1] === bp[1] && p[2] < bp[2])))) { best = i; bp = p; }
+    }
+    return best;
   }
 
   async #fetch(url: string, epoch: number): Promise<void> {
@@ -312,11 +406,14 @@ export class ArchiveColumns {
     const gaveUp = new Promise<never>((_, reject) => { abort.signal.addEventListener('abort', () => reject(new Error('deadline')), { once: true }); });
     gaveUp.catch(() => undefined);
     const head = url.endsWith('/head.bin');
+    const rangeAtStart = this.#ranges.get(url);
+    const focus = this.#view.focus;
+    const isVisible = !focus || !rangeAtStart || (rangeAtStart.from < focus.to && rangeAtStart.to > focus.from);
     try {
       // A head is revalidated (it changes each hour, and an unchanged one costs a 304); a pack never changes.
-      const r = await Promise.race([this.fetchTile(url, { signal: abort.signal, cache: head ? 'no-cache' : 'default' }), gaveUp]);
+      const r = await Promise.race([this.fetchTile(url, { signal: abort.signal, cache: head ? 'no-cache' : 'default', ...(isVisible ? { priority: 'high' as const } : {}) }), gaveUp]);
       if (epoch !== this.#epoch) { abort.abort(); return; }
-      if (r.status === 404) { this.#keep(url, null, MISSING_FRESH_MS); this.#failed.delete(url); return; }
+      if (r.status === 404) { this.#keep(url, null, 0, MISSING_FRESH_MS); this.#failed.delete(url); return; }
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
       const announced = Number(r.headers?.get('content-length') ?? NaN);
       if (announced > MAX_FILE_BYTES) { abort.abort(); throw new Error('too large'); }
@@ -324,7 +421,7 @@ export class ArchiveColumns {
       if (epoch !== this.#epoch) return;
       const range = this.#ranges.get(url), file = decodeTile(bytes, this.#info?.packSpan);
       if (!file || (range && file.level !== range.level)) throw new Error('not a tile file');
-      this.#keep(url, bytes, head ? HEAD_FRESH_MS : Infinity);
+      this.#keep(url, file, bytes.byteLength, head ? HEAD_FRESH_MS : Infinity);
       this.#failed.delete(url);
       if (!range) return;
       if (!head) { this.#arrived(range); return; }
@@ -343,12 +440,11 @@ export class ArchiveColumns {
     } finally { cancel(); }
   }
 
-  /** Keeps a file's bytes (null: the service has none), with a timer to ask again when it goes stale while the view needs it. */
-  #keep(url: string, bytes: ArrayBuffer | null, fresh: number): void {
+  /** Keeps a decoded file (null: the service has none), accounted by its raw byte size, with a timer to ask again when stale while needed. */
+  #keep(url: string, file: TileFile | null, size: number, fresh: number): void {
     const old = this.#held.get(url);
     if (old) { this.#bytes -= old.size; this.#held.delete(url); }
-    const size = bytes?.byteLength ?? 0;
-    this.#held.set(url, { bytes, at: this.now(), size, fresh });
+    this.#held.set(url, { file, at: this.now(), size, fresh });
     this.#bytes += size;
     if (Number.isFinite(fresh)) this.schedule(() => { if (this.#needed(url)) this.#want(url); }, fresh + 50);
     // The oldest used go first; never one the view needs, nor the one just kept.
@@ -365,11 +461,39 @@ export class ArchiveColumns {
     return !!range && range.level === view.level && view.windows.some(w => range.from < w.to && range.to > w.from);
   }
 
-  /** A file has come: its range is said once the others of its level that come with it are in. */
+  /** A file has come: merge into contiguous pending intervals so adjacent packs emit once while disjoint packs avoid re-merging middle packs. */
   #arrived(range: Range): void {
-    const pending = this.#pending.get(range.level);
-    this.#pending.set(range.level, pending ? { from: Math.min(pending.from, range.from), to: Math.max(pending.to, range.to) } : { from: range.from, to: range.to });
+    const list = this.#pending.get(range.level) ?? [];
+    let from = range.from, to = range.to;
+    const next: { from: number; to: number }[] = [];
+    for (const r of list) {
+      if (r.to < from || r.from > to) next.push(r);
+      else { from = Math.min(from, r.from); to = Math.max(to, r.to); }
+    }
+    next.push({ from, to });
+    next.sort((a, b) => a.from - b.from);
+    this.#pending.set(range.level, next);
     this.#schedule();
+  }
+
+  /** Flush pending arrivals immediately once a level's queue & flights drain — OR the instant every visible `#view.focus` pack has landed. */
+  #flushIdlePending(): void {
+    if (this.#wholeChange || !this.#pending.size) return;
+    const ready: [number, { from: number; to: number }[], boolean][] = [];
+    for (const [level, ranges] of this.#pending) {
+      const allDone = !this.#inFlightFor(level);
+      const focusDone = this.#view.focus !== null && (this.#view.level === 0 || level === this.#view.level) && !this.#focusInFlight(level);
+      if (allDone || focusDone) ready.push([level, ranges, focusDone]);
+    }
+    if (!ready.length) return;
+    for (const [level] of ready) this.#pending.delete(level);
+    if (!this.#pending.size && this.#changeTimer !== null) { clearTimeout(this.#changeTimer); this.#changeTimer = null; }
+    for (const [level, ranges, visibleDone] of ready) {
+      for (let i = 0; i < ranges.length; i++) {
+        const r = ranges[i]!;
+        this.onChange?.({ level, from: r.from, to: r.to, ...(visibleDone && i === ranges.length - 1 ? { visibleDone: true } : {}) });
+      }
+    }
   }
 
   #schedule(): void {
@@ -378,7 +502,7 @@ export class ArchiveColumns {
       this.#changeTimer = null;
       if (this.#wholeChange) { this.#wholeChange = false; this.#pending.clear(); this.onChange?.(null); return; }
       const pending = [...this.#pending]; this.#pending.clear();
-      for (const [level, r] of pending) this.onChange?.({ level, from: r.from, to: r.to });
+      for (const [level, ranges] of pending) for (const r of ranges) this.onChange?.({ level, from: r.from, to: r.to });
     }, CHANGE_DEBOUNCE_MS);
   }
 

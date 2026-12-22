@@ -21,9 +21,10 @@ test('the full bar\'s Heatmap deck holds its menus over the colour scale with it
   assert.ok(deck.includes('[this.#heatSplit]'), 'its second row is the colour scale with the key at its end');
   assert.ok(!deck.includes('#heat.auto') && !deck.includes('#heat.smooth'), 'no Auto lamp or Smoothing menu in the bar');
   // Every arrangement of the full bar gathers the controls first and then pairs the scale with the key: the other way round, the gathering
-  // would take the scale back out of the pair and leave the key alone.
+  // would take the scale back out of the pair and leave the key alone. Between them stands the Liquidations layer's lock, hidden under the
+  // order book (2026-12-18).
   const arrange = method('#arrange(): void {');
-  const gather = arrange.indexOf('this.#fillHeatControls();'), pair = arrange.indexOf('this.#heatSplit.replaceChildren(this.#heatScale, this.#heatKey);');
+  const gather = arrange.indexOf('this.#fillHeatControls();'), pair = arrange.indexOf('this.#heatSplit.replaceChildren(this.#heatScale, this.#liqLock, this.#heatKey);');
   assert.ok(gather >= 0 && pair > gather, 'the scale is paired with the key after the controls are gathered');
 });
 
@@ -47,6 +48,6 @@ test('a phone\'s Settings keeps the colour range and the smoothing as rows of th
 });
 
 test('Source keeps its held width in the deck\'s grid, so the deck does not widen as venues connect', () => {
-  assert.match(css, /\.toolbar \.deck\.deck-grid\.deck-heat > \.deck-row > select\.heat-source \{ width: 96px; \}/);
-  assert.match(css, /\.toolbar\.cockpit\.wrapped:not\(\.fitting\) \.deck\.deck-grid\.deck-heat > \.deck-row > select\.heat-source \{ min-width: 100%; \}/);
+  assert.match(css, /\.toolbar \.deck\.deck-grid\.deck-heat > \.deck-row > \.heat-slot > select\.heat-source \{ width: 96px; \}/);
+  assert.match(css, /\.toolbar\.cockpit\.wrapped:not\(\.fitting\) \.deck\.deck-grid\.deck-heat > \.deck-row > \.heat-slot > select\.heat-source \{ min-width: 100%; \}/);
 });

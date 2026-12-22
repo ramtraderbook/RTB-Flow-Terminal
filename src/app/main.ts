@@ -13,7 +13,8 @@ import { ANCHOR_BAR_MS, PROFILE_ANCHOR_REACH_MS, anchorAt } from './traded/ancho
 import type { DataSource } from './source.ts';
 import { loadKernels } from './kernels.ts';
 import { Store, autoTheme, initialState, slotsFor, themeChange, type AppState } from './store.ts';
-import { applyTheme, paletteOf, resolveThemeId } from './theme.ts';
+import { paletteOf, resolveThemeId } from './theme.ts';
+import { applyLook, type LookSettings } from './look.ts';
 import { CUSTOM_THEMES_KEY, loadCustomThemes, registerCustomThemes } from './custom-themes.ts';
 import { RESTORED_KEY, restoreResult } from './backup.ts';
 import { UiGlass } from './glass/ui-glass.ts';
@@ -44,6 +45,7 @@ import { SizeHistoryPane } from './panes/size-history-pane.ts';
 import { LiqPane } from './panes/liq-pane.ts';
 import { setTourDemo } from './tour/demo.ts';
 import { liqLevelsUrl } from './liq-url.ts';
+import { sharedLiqHistory } from './liq-history-shared.ts';
 import { linkedWebFetch } from './liq-history.ts';
 import { GroupFlows } from './group-flows.ts';
 import { DeltaPane, deltaHeldKey } from './panes/delta-pane.ts';
@@ -130,6 +132,13 @@ import { priceTarget } from '../shared/price-history.ts';
 import { pixelRatio } from './pixel-ratio.ts';
 import './positions/positions.css';
 import './liq-band/liq-band.css';
+import './chrome/analytics.css';
+import './chrome/overlays.css';
+import './chrome/panels.css';
+import './chrome/dialogs.css';
+import './chrome/panes.css';
+import './chrome/studio.css';
+import './chrome/studio-preview.css';
 import { onNicknames } from './trader-names.ts';
 import { loginTrouble, takePatreonReturn } from './plus/patreon.ts';
 import { useMarkets } from './venue-marks.ts';
@@ -214,7 +223,7 @@ async function main(): Promise<void> {
   useMarkets(() => store.state.markets);
   setTimeZone(store.state.timeZone);
   setUnits(store.state.units);
-  applyTheme(store.state.theme);
+  applyLook(store.state.theme, store.state.look, true, store.state.material);
   // A theme never picked follows the device's light or dark setting as it changes (a phone at dusk; `autoTheme`).
   if (typeof matchMedia === 'function') matchMedia('(prefers-color-scheme: dark)').addEventListener('change', e => {
     const s = store.state, id = autoTheme(isPhone() && isCoarse(), e.matches);
@@ -338,7 +347,7 @@ async function main(): Promise<void> {
   } : undefined) : null;
   if (positions && positionsToggle) {
     toolbar.placePositions(positionsToggle.root);
-    toolbar.positionsOffered = () => positions.offered;
+    toolbar.positionsOffered = () => positions.offered; toolbar.syncPositionsAccess();
     heat.positionsLayer = (ctx, pw, ph) => { positions.paintOnMap(ctx, heat.view, pw, ph, pixelRatio()); };
     heat.positionsOver = (ctx, pw, ph) => { positions.paintOver(ctx, heat.view, pw, ph, pixelRatio(), heat.volumeTop ?? ph); };
     // The circles a lane of Market orders lights, and the bar read there (positions/group-circles.ts): never a trade bubble.
@@ -523,7 +532,7 @@ async function main(): Promise<void> {
     liveFlows?.subscribe(() => { pane.invalidate(); });
     positions.listen(() => { heat.invalidate(); });
     positions.prefs.subscribe(() => { layout(); heat.invalidate(); pane.invalidate(); });
-    plus().subscribe(() => { groupFlows?.accessChanged(); liveFlows?.accessChanged(); positionsToggle?.sync(); heat.invalidate(); pane.invalidate(); });
+    plus().subscribe(() => { groupFlows?.accessChanged(); liveFlows?.accessChanged(); positionsToggle?.sync(); toolbar.syncPositionsAccess(); heat.invalidate(); pane.invalidate(); });
     onLayoutMode(() => { positionsToggle?.sync(); });
   }
   /**
@@ -626,7 +635,7 @@ async function main(): Promise<void> {
   toolbar.profileAnchorBar = at => heat.profileAnchorBar(at);
   heat.onAnchoredWindow = () => toolbar.refreshTradedPanel();
   // The Range tool: a drag on the map, on a pane under it or across the flow column selects, and its panel adds up what happened there.
-  const range = new RangeTool(store, hub); range.anchorOf = () => toolbar.rangeButton; range.mapWindow = () => ({ t0: heat.view.t0, t1: heat.view.t1 });
+  const range = new RangeTool(store, hub); range.anchorOf = () => toolbar.rangeButton; range.mapWindow = () => ({ t0: heat.view.t0, t1: heat.view.t1 }); range.liqBox = sel => heat.liqBox(sel);
   heat.range = range; cvd.range = range; for (const pane of [depth, oi, delta, ls, funding, lt, bars, script]) pane.useRange(range);
   toolbar.onRange = () => range.toggle();
   // The PnL positions first in the panel while they are drawn, and the pane's own summary: whole 6-hour blocks (positions/range-card.ts).
@@ -767,7 +776,8 @@ async function main(): Promise<void> {
   toolbar.goTo = {
     replay: t => replayBar.start(t),
     centre: () => (heat.view.t0 + heat.view.t1) / 2,
-    earliest: () => ({ depth: hub.depthSince() > 0 ? hub.depthSince() : null, candles: store.state.candles[0]?.[0] ?? null, plus: hub.older && plusEnt() >= PLUS_ENT ? PLUS_LEVELS_FROM : null }),
+    earliest: () => ({ depth: hub.depthSince() > 0 ? hub.depthSince() : null, candles: store.state.candles[0]?.[0] ?? null, plus: hub.older && plusEnt() >= PLUS_ENT ? PLUS_LEVELS_FROM : null,
+      levels: currentCoin().coin === 'BTC' && liqLevelsUrl() ? sharedLiqHistory().index?.first ?? null : null }),
     go: t => heat.goTo(t),
     live: () => { if (replaying()) replayBar.stop(); else toolbar.onRecenter(); },
   };
@@ -847,6 +857,7 @@ async function main(): Promise<void> {
   // The glass around the chart (glass/ui-glass.ts): lit by the large orders where the map shows them.
   const glass = new UiGlass((price, t) => heat.liveSpot(price, t), () => hub.tape);
   cvd.onLargeFlow = (x, y, usd) => glass.pulse(x, y, usd, scaledUsd(100_000), usd > 0 ? 0 : 1);
+  glass.onWave = strength => toolbar.flashWaves(strength);
   glass.setStrength(store.state.waveStrength);
   // A phone's Liq tab: the border of its ladder is lit by liquidations as they come in (glass/liq-rim.ts).
   glass.rimBox = () => liq.rimBox(); liq.onMoved = () => glass.moved();
@@ -858,7 +869,8 @@ async function main(): Promise<void> {
   document.addEventListener('visibilitychange', () => { if (document.hidden) rim.drop(); else rim.woken(); });
   // The chrome turns see-through once the glass can draw behind it: its programs are built beside the page, and it says so itself then.
   const applyMaterial = (): void => {
-    glass.setPalette(applyTheme(store.state.theme));
+    const applied = applyLook(store.state.theme, store.state.look, true, store.state.material);
+    glass.setPalette(applied.palette, applied.chrome.face);
     glass.setOn(store.state.material === 'glass'); liq.setRim(store.state.material === 'glass'); if (store.state.material !== 'glass') rim.drop();
     document.documentElement.dataset.material = glass.showing ? 'glass' : 'solid';
   };
@@ -975,9 +987,17 @@ async function main(): Promise<void> {
   hub.onTraded = () => heat.invalidate();
   hub.onAbsorptionChanged = () => { heat.invalidate(); range.refreshHeld(); };
   toolbar.absorptionInfo = () => heat.absorptionThresholdText();
-  // Hovering a theme shows it everywhere without saving it; leaving the menu puts the saved one back.
-  toolbar.onPreviewTheme = id => { const name = id ?? store.state.theme; glass.setPalette(applyTheme(name, id === null)); for (const p of themedAll()) p.setPalette(name); toolbar.previewTheme(name); };
+  // Hovering a theme or design in the Appearance Studio shows it everywhere without saving it; Cancel puts the saved look back.
+  const previewLook = (theme: string, look: LookSettings, persist: boolean): void => {
+    const { palette, resolved, chrome } = applyLook(theme, look, persist, store.state.material);
+    glass.setPalette(palette, chrome.face); meter.setStyle(resolved.fps);
+    for (const p of themedAll()) p.setPalette(theme);
+    toolbar.previewTheme(theme);
+  };
+  toolbar.onPreviewTheme = id => previewLook(id ?? store.state.theme, store.state.look, id === null);
+  toolbar.onPreviewLook = snap => previewLook(snap ? snap.theme : store.state.theme, snap ? snap.look : store.state.look, snap === null);
   heat.onStats = () => toolbar.sync(store.state, heat.window, heat.drawnScale);
+  toolbar.liqScaleOf = () => heat.liqMapScale;
   // A backup restored as this page started (backup.ts): said once.
   const restored = restoreResult();
   if (restored) toast(restored === 'ok' ? t('The backup was restored.') : t('This browser did not let the page restore the backup: nothing was changed.'), { ms: 8_000 });
@@ -1026,7 +1046,7 @@ async function main(): Promise<void> {
   // before the panels' own keys, so Esc stops the placing and leaves the panel open (a second Esc closes it; Sol, review 2026-11-11).
   window.addEventListener('keydown', e => {
     const placing = store.state.vwapAnchoring || store.state.profileAnchoring, field = document.activeElement instanceof HTMLInputElement || document.activeElement instanceof HTMLSelectElement || document.activeElement instanceof HTMLTextAreaElement;
-    if (!placing || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || field || document.querySelector('dialog[open], .menu') !== null) return;
+    if (!placing || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || field || document.querySelector('dialog[open], .menu, .look-studio-host') !== null) return;
     // The arrows and Enter only where the keyboard is on the page itself, the chart, or a "Click a candle" button: any other control keeps
     // its keys (a pane splitter its arrows, a button or a toast's its Enter; Sol, review round 2). Esc stops placing wherever it is.
     const active = document.activeElement, neutral = !active || active === document.body || active instanceof HTMLCanvasElement || (active instanceof HTMLElement && active.dataset.placing === 'true');
@@ -1044,9 +1064,10 @@ async function main(): Promise<void> {
   }, true);
   window.addEventListener('keydown', e => {
     // The drawing tools' keys first (Esc, Delete, Undo and Redo), when no field or window has them.
-    const inPanel = document.activeElement instanceof HTMLElement && document.activeElement.closest('.panel') !== null;
+    const studioOpen = document.querySelector('.look-studio-host') !== null;
+    const inPanel = studioOpen || (document.activeElement instanceof HTMLElement && document.activeElement.closest('.panel') !== null);
     if (draw.key(e, document.querySelector('dialog[open]') !== null || openedSheet() !== null || inPanel || toolbar.isCustomizingBar)) { e.preventDefault(); return; }
-    const hit = matchShortcut(e, document.querySelector('dialog[open]') !== null || toolbar.isCustomizingBar, shortcuts());
+    const hit = matchShortcut(e, document.querySelector('dialog[open]') !== null || studioOpen || toolbar.isCustomizingBar, shortcuts());
     if (!hit) return;
     // The map's menu opens only while the map has the keyboard; elsewhere the key is the browser's or the control's.
     if (hit.action.kind === 'menu') { if (heat.keyMenu()) e.preventDefault(); return; }
@@ -1129,7 +1150,12 @@ async function main(): Promise<void> {
     // Every size on the page is written in the one setting's units (units.ts): say they changed, and have whatever writes sizes draw again
     // (the map asks for its raster in the new units; the Range reads what it holds again).
     if (changed.has('units')) { setUnits(state.units); hub.flow.setCoins(state.units === 'coin'); heat.invalidate(); ladder.invalidate(); lower(); cvd.invalidate(); cvd.trades.redraw(); candle.invalidate(); liq.invalidate(); positionsPane?.syncGroups(); range.refreshHeld(); toolbar.refreshOpenPanel(); }
-    if (changed.has('theme')) { glass.setPalette(applyTheme(state.theme)); for (const p of themedAll()) p.setPalette(state.theme); }
+    if (changed.has('theme') || changed.has('look')) {
+      const { palette, resolved, chrome } = applyLook(state.theme, state.look, true, state.material);
+      glass.setPalette(palette, chrome.face); meter.setStyle(resolved.fps);
+      for (const p of themedAll()) p.setPalette(state.theme);
+      toolbar.refitAppearance();
+    }
     if (changed.has('material')) { applyMaterial(); hub.setTape(tapeWanted()); if (state.material === 'glass' && liqShown()) glass.greetRim(); }
     // The page's glass draws its next frame with the new strength; the Tape's reads it with each frame it draws.
     if (changed.has('waveStrength')) { glass.setStrength(state.waveStrength); candle.invalidate(); }
@@ -1218,7 +1244,7 @@ async function main(): Promise<void> {
     if (changed.has('replay')) { rim.drop(); ladder.invalidate(); cvd.invalidate(); heat.invalidate(); lower(); positionsPane?.syncGroups(); }
     if (changed.has('heat')) heat.heatChanged();
     if (changed.has('cellDetails')) heat.cellDetailsChanged();
-    if (changed.has('layers') || changed.has('layer') || changed.has('candles') || changed.has('mark') || changed.has('heat') || changed.has('show')) heat.invalidate();
+    if (changed.has('layers') || changed.has('layer') || changed.has('candles') || changed.has('mark') || changed.has('heat') || changed.has('liqMap') || changed.has('show')) heat.invalidate();
     if (changed.has('oi') || changed.has('show')) { oi.invalidate(); bars.invalidate(); sizes.invalidate(); }
     else if (changed.has('oiReading') || changed.has('oiFine')) oi.invalidate();
     if (changed.has('oiChange') || changed.has('oiTable')) oi.settingsChanged();
@@ -1266,7 +1292,7 @@ async function main(): Promise<void> {
     if (changed.has('barCollapsed')) toolbar.setCollapsed(state.barCollapsed);
     if (['show', 'timeframe', 'marketId', 'disabledVenues', 'scope', 'markets', 'oiMarkets', 'customMarkets', 'oiInstrument', 'oiParts', 'seriesInstrument', 'range'].some(k => changed.has(k as never))) ls.invalidate();
     if (['show', 'candles', 'timeframe', 'marketId', 'disabledVenues', 'scope', 'markets', 'traded', 'timeZone', 'range', 'oi', 'oiInstrument', 'oiParts', 'oiFine'].some(k => changed.has(k as never))) delta.invalidate();
-    if (['markets', 'marketId', 'timeframe', 'layer', 'show', 'heat', 'theme', 'status', 'connected', 'disabledVenues', 'heatmapSource', 'levels', 'scope', 'sounds', 'soundState', 'lastSound', 'waveStrength', 'timeZone', 'units', 'absorption', 'highlight', 'range', 'rangeTool', 'liquidations', 'keyLevels', 'vwap', 'tpo', 'footprint', 'tabPrice', 'tabIcon', 'chartType', 'phoneHistory'].some(k => changed.has(k as never))) toolbar.sync(state, heat.window, heat.drawnScale);
+    if (['markets', 'marketId', 'timeframe', 'layer', 'show', 'heat', 'liqMap', 'liqLooks', 'liqLevels', 'theme', 'status', 'connected', 'disabledVenues', 'heatmapSource', 'levels', 'scope', 'sounds', 'soundState', 'lastSound', 'material', 'waveStrength', 'timeZone', 'units', 'absorption', 'highlight', 'range', 'rangeTool', 'liquidations', 'keyLevels', 'vwap', 'tpo', 'footprint', 'tabPrice', 'tabIcon', 'chartType', 'phoneHistory'].some(k => changed.has(k as never))) toolbar.sync(state, heat.window, heat.drawnScale);
   });
 
   // Plus coming or going changes what the liquidation column can be (a split is Plus's, and widens it): the columns are laid out again.

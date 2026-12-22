@@ -20,11 +20,11 @@
  */
 import { clock } from '../format.ts';
 import { t, tn } from '../i18n.ts';
-import type { Palette } from '../theme.ts';
+import { mixHex, rgb, type Chrome, type Palette } from '../theme.ts';
 import { amount, inUnits } from '../units.ts';
 import { venueLabel } from '../venues.ts';
 import { drawVenueMark } from '../venue-marks.ts';
-import { chromeOf } from '../infobox.ts';
+import { activeInfoLook, chromeOf, neuSurfaceColor, paintInfoSurface, traceRoundedRect, type InfoLook, type InfoSurfaceStyle } from '../infobox.ts';
 import type { CellReach, CellShare } from '../cell-sources.ts';
 import type { Kind } from '../types.ts';
 
@@ -202,37 +202,411 @@ function nameColumn(ctx: CanvasRenderingContext2D, c: RestCard, w: Words): numbe
   return most ? most + 10 : 0;
 }
 
+function rgbaHex(hex: string, alpha: number): string {
+  if (hex.length !== 7 || hex[0] !== '#') return hex;
+  const [r, g, b] = rgb(hex);
+  return `rgba(${Math.round(r * 255)}, ${Math.round(g * 255)}, ${Math.round(b * 255)}, ${alpha})`;
+}
+
+function vLinear(
+  ctx: CanvasRenderingContext2D,
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number,
+  stops: readonly (readonly [number, string])[],
+  fallback: string,
+): string | CanvasGradient {
+  const g = typeof ctx.createLinearGradient === 'function' ? ctx.createLinearGradient(x0, y0, x1, y1) : null;
+  if (!g || typeof g.addColorStop !== 'function') return fallback;
+  for (const [offset, color] of stops) g.addColorStop(offset, color);
+  return g;
+}
+
+/** Paint the sparkline recessed/tonal/glass well behind the history bars to match the active design philosophy. */
+function paintSparkWell(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  p: Palette,
+  chrome: Chrome,
+  look: InfoLook,
+  surface: InfoSurfaceStyle,
+): void {
+  const { design, philosophy, frame } = look;
+  if (design === 'baseline') return;
+  ctx.save();
+  if (design === 'retro95' || frame === 'bevel') {
+    const outerTL = p.dark ? mixHex(chrome.face, '#000000', 0.52) : chrome.lo;
+    const outerBR = p.dark ? mixHex(chrome.face, p.text, 0.34) : '#ffffff';
+    ctx.fillStyle = p.dark ? chrome.well : mixHex(chrome.well, surface.bg, 0.35);
+    ctx.fillRect(x, y, w, h);
+    ctx.fillStyle = outerTL;
+    ctx.fillRect(x, y, w - 1, 1); ctx.fillRect(x, y + 1, 1, h - 2);
+    ctx.fillStyle = outerBR;
+    ctx.fillRect(x + w - 1, y, 1, h); ctx.fillRect(x, y + h - 1, w, 1);
+  } else if (design === 'mixer') {
+    // Analog Mixer: recessed matte-enamel VU meter well with graduated scale ticks along the floor
+    traceRoundedRect(ctx, x, y, w, h, 2);
+    ctx.fillStyle = mixHex(chrome.well, p.panel, p.dark ? 0.16 : 0.34);
+    ctx.fill();
+    ctx.fillStyle = rgbaHex(chrome.lo, p.dark ? 0.58 : 0.34);
+    ctx.fillRect(x + 1, y + 1, Math.max(0, w - 2), 1);
+    traceRoundedRect(ctx, x + 0.5, y + 0.5, w - 1, h - 1, 2);
+    ctx.strokeStyle = rgbaHex(chrome.edge, p.dark ? 0.55 : 0.48);
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.fillStyle = rgbaHex(chrome.edge, p.dark ? 0.45 : 0.36);
+    for (let tx = x + 6; tx < x + w - 2; tx += 6) ctx.fillRect(tx, y + h - 3, 1, 2);
+  } else if (design === 'machined' || design === 'neows' || philosophy === 'skeuomorphism') {
+    const r = design === 'neows' ? 1 : 2;
+    traceRoundedRect(ctx, x, y, w, h, r);
+    ctx.fillStyle = mixHex(chrome.well, p.panel, p.dark ? 0.30 : 0.42);
+    ctx.fill();
+    ctx.fillStyle = rgbaHex(chrome.lo, p.dark ? 0.55 : 0.32);
+    ctx.fillRect(x + 1, y + 1, Math.max(0, w - 2), 1);
+    if (design === 'machined') {
+      ctx.fillStyle = rgbaHex(chrome.hi, p.dark ? 0.14 : 0.55);
+      ctx.fillRect(x + 1, y + h - 1, Math.max(0, w - 2), 1);
+    }
+    traceRoundedRect(ctx, x + 0.5, y + 0.5, w - 1, h - 1, r);
+    ctx.strokeStyle = rgbaHex(chrome.edge, p.dark ? 0.48 : 0.42);
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  } else if (design === 'precision' || design === 'avionics' || design === 'vellum' || philosophy === 'flat') {
+    const r = design === 'precision' ? 2 : design === 'avionics' ? 1 : 0;
+    traceRoundedRect(ctx, x, y, w, h, r);
+    ctx.fillStyle = design === 'vellum' ? mixHex(chrome.well, p.panel, 0.5) : mixHex(chrome.well, p.panel, 0.45);
+    ctx.fill();
+    traceRoundedRect(ctx, x + 0.5, y + 0.5, w - 1, h - 1, r);
+    ctx.strokeStyle = design === 'precision' ? p.line : rgbaHex(chrome.edge, 0.55);
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    if (design === 'vellum' || design === 'avionics') {
+      // Crisp engineering ruler/MFD quartile ticks along the well floor
+      ctx.strokeStyle = rgbaHex(design === 'avionics' ? p.ui : chrome.edge, 0.55);
+      ctx.beginPath();
+      for (const frac of [0.25, 0.5, 0.75]) {
+        const tx = Math.round(x + w * frac) + 0.5;
+        ctx.moveTo(tx, y + h - 4); ctx.lineTo(tx, y + h - 1);
+      }
+      ctx.stroke();
+    }
+  } else if (design === 'material' || design === 'matcard' || philosophy === 'material') {
+    const r = design === 'matcard' ? 3 : 5;
+    traceRoundedRect(ctx, x, y, w, h, r);
+    ctx.fillStyle = mixHex(p.panel, p.dark ? p.text : p.ui, p.dark ? 0.04 : 0.05);
+    ctx.fill();
+    traceRoundedRect(ctx, x + 0.5, y + 0.5, w - 1, h - 1, r);
+    ctx.strokeStyle = rgbaHex(chrome.edge, 0.24);
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  } else if (design === 'neumorph' || design === 'neupress' || philosophy === 'neumorphism') {
+    const r = design === 'neupress' ? 3 : 6;
+    traceRoundedRect(ctx, x, y, w, h, r);
+    ctx.fillStyle = mixHex(chrome.well, surface.bg, 0.54);
+    ctx.fill();
+    // Carved concave inner shadow top/left & inner catchlight bottom/right
+    ctx.save();
+    traceRoundedRect(ctx, x + 0.5, y + 0.5, w - 1, h - 1, r);
+    ctx.clip();
+    ctx.strokeStyle = p.dark ? 'rgba(0,0,0,0.55)' : rgbaHex(p.text, 0.16);
+    ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(x, y + h); ctx.lineTo(x, y); ctx.lineTo(x + w, y); ctx.stroke();
+    ctx.strokeStyle = p.dark ? rgbaHex(chrome.hi, 0.22) : 'rgba(255,255,255,0.75)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.moveTo(x + w, y); ctx.lineTo(x + w, y + h); ctx.lineTo(x, y + h); ctx.stroke();
+    ctx.restore();
+    traceRoundedRect(ctx, x + 0.5, y + 0.5, w - 1, h - 1, r);
+    ctx.strokeStyle = rgbaHex(chrome.edge, 0.28);
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  } else {
+    // Glassmorphism (frosted / acrylic)
+    const r = design === 'acrylic' ? 3 : 6;
+    traceRoundedRect(ctx, x, y, w, h, r);
+    ctx.fillStyle = rgbaHex(chrome.well, p.dark ? 0.48 : 0.42);
+    ctx.fill();
+    traceRoundedRect(ctx, x + 0.5, y + 0.5, w - 1, h - 1, r);
+    ctx.strokeStyle = p.dark ? 'rgba(255,255,255,0.16)' : rgbaHex(chrome.edge, 0.42);
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.fillStyle = p.dark ? 'rgba(255,255,255,0.12)' : 'rgba(255,255,255,0.55)';
+    ctx.fillRect(x + r, y + 1, Math.max(0, w - r * 2), 1);
+  }
+  ctx.restore();
+}
+
+/** Paint a venue share track & filled progress bar in the active design philosophy. */
+function paintShareBar(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  share: number,
+  named: boolean,
+  ink: string,
+  p: Palette,
+  chrome: Chrome,
+  look: InfoLook,
+  surface: InfoSurfaceStyle,
+): void {
+  const { design, philosophy, frame } = look;
+  const fillW = Math.max(1, w * Math.min(1, Math.max(0, share)));
+  const fillAlpha = named ? 0.88 : 0.48;
+
+  if (design === 'baseline') {
+    ctx.fillStyle = p.line; ctx.globalAlpha = 0.5; ctx.fillRect(x, y, w, h);
+    ctx.fillStyle = ink; ctx.globalAlpha = named ? 0.85 : 0.45; ctx.fillRect(x, y, fillW, h);
+    ctx.globalAlpha = 1;
+    return;
+  }
+
+  ctx.save();
+  // ---- Bevel (Retro '95 segmented phosphor blocks) ----
+  if (design === 'retro95' || frame === 'bevel') {
+    const outerTL = p.dark ? mixHex(chrome.face, '#000000', 0.52) : chrome.lo;
+    const outerBR = p.dark ? mixHex(chrome.face, p.text, 0.34) : '#ffffff';
+    ctx.fillStyle = chrome.well;
+    ctx.fillRect(x, y, w, h);
+    ctx.fillStyle = outerTL;
+    ctx.fillRect(x, y, w - 1, 1); ctx.fillRect(x, y + 1, 1, h - 2);
+    ctx.fillStyle = outerBR;
+    ctx.fillRect(x + w - 1, y, 1, h); ctx.fillRect(x, y + h - 1, w, 1);
+    const innerX = x + 1, innerY = y + 1, innerW = Math.max(0, w - 2), innerH = Math.max(1, h - 2);
+    const activeW = Math.min(innerW, Math.max(2, Math.round(innerW * Math.min(1, share))));
+    const step = 5, segW = step - 1;
+    ctx.globalAlpha = fillAlpha;
+    for (let sx = 0; sx < activeW; sx += step) {
+      const bw = Math.min(segW, activeW - sx);
+      if (bw <= 0) break;
+      ctx.fillStyle = ink;
+      ctx.fillRect(innerX + sx, innerY, bw, innerH);
+      if (design === 'retro95' && p.dark && innerH >= 3) {
+        ctx.fillStyle = mixHex(ink, '#ffffff', 0.42);
+        ctx.fillRect(innerX + sx, innerY, bw, 1);
+      }
+    }
+    ctx.restore();
+    return;
+  }
+
+  // ---- Analog Mixer: recessed VU meter track with graduated ticks + peak-cap edge ----
+  if (design === 'mixer') {
+    traceRoundedRect(ctx, x, y, w, h, 2);
+    ctx.fillStyle = mixHex(chrome.well, p.panel, p.dark ? 0.16 : 0.34);
+    ctx.fill();
+    traceRoundedRect(ctx, x + 0.5, y + 0.5, w - 1, h - 1, 2);
+    ctx.strokeStyle = rgbaHex(chrome.edge, p.dark ? 0.55 : 0.48);
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.fillStyle = ink;
+    ctx.globalAlpha = fillAlpha;
+    const innerH = Math.max(1, h - 2);
+    ctx.fillRect(x + 1, y + 1, Math.max(1, fillW - 2), innerH);
+    ctx.globalAlpha = 1;
+    if (fillW >= 3) {
+      ctx.fillStyle = mixHex(ink, p.text, p.dark ? 0.45 : 0.35);
+      ctx.fillRect(x + Math.min(w - 2, Math.max(1, Math.round(fillW) - 1)), y + 1, 1.5, innerH);
+    }
+    ctx.fillStyle = rgbaHex(chrome.edge, p.dark ? 0.42 : 0.35);
+    for (let tx = x + 6; tx < x + w - 2; tx += 6) ctx.fillRect(tx, y + 1, 1, Math.min(2, innerH));
+    ctx.restore();
+    return;
+  }
+
+  // ---- Machined Cockpit ----
+  if (design === 'machined') {
+    const r = 2;
+    traceRoundedRect(ctx, x, y, w, h, r);
+    ctx.fillStyle = chrome.well;
+    ctx.fill();
+    ctx.save();
+    traceRoundedRect(ctx, x + 0.5, y + 0.5, w - 1, h - 1, r);
+    ctx.clip();
+    ctx.fillStyle = rgbaHex(chrome.lo, 0.65);
+    ctx.fillRect(x + 1, y + 1, w - 2, 1);
+    ctx.globalAlpha = fillAlpha;
+    ctx.fillStyle = vLinear(
+      ctx,
+      x,
+      y,
+      x,
+      y + h,
+      [[0, mixHex(ink, '#ffffff', 0.28)], [0.45, ink], [1, mixHex(ink, '#000000', 0.20)]],
+      ink,
+    );
+    ctx.fillRect(x + 1, y + 1, Math.max(1, fillW - 1), Math.max(1, h - 2));
+    ctx.restore();
+    traceRoundedRect(ctx, x + 0.5, y + 0.5, w - 1, h - 1, r);
+    ctx.strokeStyle = rgbaHex(chrome.edge, 0.55);
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.restore();
+    return;
+  }
+
+  // ---- Neo-Workstation ----
+  if (design === 'neows' || philosophy === 'skeuomorphism') {
+    ctx.fillStyle = chrome.well;
+    ctx.fillRect(x, y, w, h);
+    ctx.strokeStyle = rgbaHex(chrome.edge, 0.6);
+    ctx.lineWidth = 1;
+    ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+    ctx.globalAlpha = fillAlpha;
+    ctx.fillStyle = ink;
+    ctx.fillRect(x + 1, y + 1, Math.max(1, fillW - 2), Math.max(1, h - 2));
+    ctx.globalAlpha = 0.85;
+    ctx.fillStyle = chrome.caution;
+    ctx.fillRect(Math.round(x + w * 0.5), y, 1, h);
+    ctx.restore();
+    return;
+  }
+
+  // ---- Flat Design: Precision, Avionics MFD, Vellum Drafting ----
+  if (design === 'precision' || design === 'avionics' || design === 'vellum' || philosophy === 'flat') {
+    const r = design === 'precision' ? 2 : design === 'avionics' ? 1 : 0;
+    traceRoundedRect(ctx, x, y, w, h, r);
+    ctx.fillStyle = design === 'vellum' ? p.panel : mixHex(chrome.well, p.panel, 0.4);
+    ctx.fill();
+    ctx.save();
+    traceRoundedRect(ctx, x + 0.5, y + 0.5, w - 1, h - 1, r);
+    ctx.clip();
+    if (design === 'vellum') {
+      // Subtle 45deg drafting hatch across unfilled zone
+      ctx.strokeStyle = rgbaHex(chrome.edge, 0.25);
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      for (let hx = x - h; hx < x + w; hx += 5) {
+        ctx.moveTo(hx, y + h); ctx.lineTo(hx + h, y);
+      }
+      ctx.stroke();
+    }
+    ctx.globalAlpha = fillAlpha;
+    ctx.fillStyle = ink;
+    ctx.fillRect(x, y, fillW, h);
+    if (design === 'avionics') {
+      ctx.globalAlpha = 0.55;
+      ctx.fillStyle = chrome.edge;
+      for (const frac of [0.25, 0.5, 0.75]) ctx.fillRect(Math.round(x + w * frac), y, 1, 2);
+    }
+    ctx.restore();
+    traceRoundedRect(ctx, x + 0.5, y + 0.5, w - 1, h - 1, r);
+    ctx.strokeStyle = design === 'precision' ? p.line : rgbaHex(chrome.edge, 0.65);
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.restore();
+    return;
+  }
+
+  // ---- Material Design: Material Paper (full pill) & Material Surface (3px) ----
+  if (design === 'material' || design === 'matcard' || philosophy === 'material') {
+    const r = design === 'matcard' ? 3 : h / 2;
+    traceRoundedRect(ctx, x, y, w, h, r);
+    ctx.fillStyle = mixHex(p.panel, p.text, p.dark ? 0.14 : 0.10);
+    ctx.fill();
+    ctx.save();
+    traceRoundedRect(ctx, x, y, w, h, r);
+    ctx.clip();
+    traceRoundedRect(ctx, x, y, Math.max(h * 0.5, fillW), h, r);
+    ctx.globalAlpha = fillAlpha;
+    ctx.fillStyle = ink;
+    ctx.fill();
+    ctx.restore();
+    ctx.restore();
+    return;
+  }
+
+  // ---- Neumorphism: Soft Extruded (pill concave trough) & Tactile Ceramic (2px) ----
+  if (design === 'neumorph' || design === 'neupress' || philosophy === 'neumorphism') {
+    const r = design === 'neupress' ? 2 : h / 2;
+    traceRoundedRect(ctx, x, y, w, h, r);
+    ctx.fillStyle = mixHex(chrome.well, surface.bg, 0.52);
+    ctx.fill();
+    ctx.save();
+    traceRoundedRect(ctx, x, y, w, h, r);
+    ctx.clip();
+    // Concave shadow along top edge + catchlight along bottom edge
+    ctx.fillStyle = p.dark ? 'rgba(0,0,0,0.55)' : rgbaHex(p.text, 0.18);
+    ctx.fillRect(x, y, w, 1.5);
+    ctx.fillStyle = p.dark ? rgbaHex(chrome.hi, 0.22) : 'rgba(255,255,255,0.72)';
+    ctx.fillRect(x, y + h - 1, w, 1);
+    const barR = Math.max(1, r - 1);
+    traceRoundedRect(ctx, x + 1, y + 1, Math.max(2, fillW - 2), Math.max(2, h - 2), barR);
+    ctx.globalAlpha = fillAlpha;
+    ctx.fillStyle = ink;
+    ctx.fill();
+    ctx.restore();
+    traceRoundedRect(ctx, x + 0.5, y + 0.5, w - 1, h - 1, r);
+    ctx.strokeStyle = rgbaHex(chrome.edge, 0.30);
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.restore();
+    return;
+  }
+
+  // ---- Glassmorphism: Frosted Glass & Smoked Acrylic ----
+  const r = design === 'acrylic' ? 2 : h / 2;
+  traceRoundedRect(ctx, x, y, w, h, r);
+  ctx.fillStyle = rgbaHex(chrome.well, p.dark ? 0.55 : 0.45);
+  ctx.fill();
+  ctx.save();
+  traceRoundedRect(ctx, x + 0.5, y + 0.5, w - 1, h - 1, r);
+  ctx.clip();
+  traceRoundedRect(ctx, x, y, Math.max(2, fillW), h, r);
+  ctx.globalAlpha = fillAlpha;
+  ctx.fillStyle = vLinear(ctx, x, y, x, y + h, [[0, mixHex(ink, '#ffffff', 0.26)], [0.55, ink]], ink);
+  ctx.fill();
+  ctx.globalAlpha = p.dark ? 0.30 : 0.55;
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(x + 1, y + 1, Math.max(0, fillW - 2), 1);
+  ctx.restore();
+  traceRoundedRect(ctx, x + 0.5, y + 0.5, w - 1, h - 1, r);
+  ctx.strokeStyle = p.dark ? 'rgba(255,255,255,0.20)' : rgbaHex(chrome.edge, 0.48);
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  ctx.restore();
+}
+
 /** The drawer at `box`: the history, the exchanges, the coverage line. */
 export function paintRestCard(ctx: CanvasRenderingContext2D, c: RestCard, box: { x: number; y: number; w: number; h: number }, p: Palette): void {
-  const chrome = chromeOf(p), w = wordsOf(c);
+  const chrome = chromeOf(p), w = wordsOf(c), look = activeInfoLook();
   ctx.save();
-  ctx.fillStyle = chrome.shadow; ctx.globalAlpha = 1; ctx.fillRect(box.x + 2, box.y + 2, box.w, box.h);
-  ctx.globalAlpha = 0.97; ctx.fillStyle = p.panel; ctx.fillRect(box.x, box.y, box.w, box.h);
-  ctx.globalAlpha = 1; ctx.strokeStyle = chrome.edge; ctx.lineWidth = 1; ctx.setLineDash([]); ctx.strokeRect(box.x + 0.5, box.y + 0.5, box.w - 1, box.h - 1);
+  const surface = paintInfoSurface(ctx, box.x, box.y, box.w, box.h, p, undefined, true);
+  const mutedInk = surface.mutedColor ?? p.muted;
   const x0 = box.x + PAD, x1 = box.x + box.w - PAD, wide = x1 - x0;
   let y = box.y + PAD / 2;
   ctx.textBaseline = 'middle';
   if (c.history) {
-    const r = c.history, n = r.bid.length, half = (SPARK_H - 3) / 2, bars = historyBars(r, half), span = r.t1 - r.t0;
-    ctx.font = FONT; ctx.textAlign = 'left'; ctx.fillStyle = p.muted; ctx.fillText(w.title, x0, y + CAP / 2);
+    const r = c.history, n = r.bid.length, half = look.design === 'baseline' ? (SPARK_H - 3) / 2 : (SPARK_H - 5) / 2, bars = historyBars(r, half), span = r.t1 - r.t0;
+    ctx.font = FONT; ctx.textAlign = 'left'; ctx.fillStyle = mutedInk; ctx.fillText(w.title, x0, y + CAP / 2);
     y += CAP;
-    const zero = Math.round(y + SPARK_H / 2) + 0.5, xOf = (at: number): number => x0 + wide * Math.min(1, Math.max(0, (at - r.t0) / span)), at = xOf(c.at);
+    paintSparkWell(ctx, x0, y, wide, SPARK_H, p, chrome, look, surface);
+    const padX = look.design === 'baseline' ? 0 : 2, sx0 = x0 + padX, sx1 = x1 - padX, swide = Math.max(1, sx1 - sx0);
+    const zero = Math.round(y + SPARK_H / 2) + 0.5, xOf = (at: number): number => sx0 + swide * Math.min(1, Math.max(0, (at - r.t0) / span)), at = xOf(c.at);
     for (let i = 0; i < n; i++) {
-      const a = x0 + wide * i / n, bw = Math.max(0.75, wide / n + 0.3), after = r.t0 + i * span / n >= c.at;
+      const a = sx0 + swide * i / n, bw = Math.max(0.75, swide / n + 0.3), after = r.t0 + i * span / n >= c.at;
       ctx.globalAlpha = after ? 0.45 : 0.85;
       const up = bars.up[i]!, down = bars.down[i]!;
       if (up > 0) { ctx.fillStyle = p.bid; ctx.fillRect(a, zero - 0.5 - up, bw, up); }
       if (down > 0) { ctx.fillStyle = p.ask; ctx.fillRect(a, zero + 0.5, bw, down); }
     }
-    ctx.globalAlpha = 1;
-    ctx.strokeStyle = p.line; ctx.beginPath(); ctx.moveTo(x0, zero); ctx.lineTo(x1, zero); ctx.stroke();
-    const px = Math.round(at) + 0.5;
-    ctx.strokeStyle = p.text; ctx.globalAlpha = 0.9; ctx.beginPath(); ctx.moveTo(px, y); ctx.lineTo(px, y + SPARK_H); ctx.stroke(); ctx.globalAlpha = 1;
+    ctx.globalAlpha = surface.ruleAlpha;
+    ctx.strokeStyle = surface.ruleColor; ctx.lineWidth = 1;
+    if (typeof ctx.setLineDash === 'function') ctx.setLineDash(surface.ruleDash ? [...surface.ruleDash] : []);
+    ctx.beginPath(); ctx.moveTo(sx0, zero); ctx.lineTo(sx1, zero); ctx.stroke();
+    if (surface.ruleDash && typeof ctx.setLineDash === 'function') ctx.setLineDash([]);
+    const px = Math.round(at) + 0.5, py0 = look.design === 'baseline' ? y : y + 1, py1 = look.design === 'baseline' ? y + SPARK_H : y + SPARK_H - 1;
+    ctx.strokeStyle = look.design === 'neows' ? chrome.caution : p.text; ctx.globalAlpha = 0.9;
+    ctx.beginPath(); ctx.moveTo(px, py0); ctx.lineTo(px, py1); ctx.stroke(); ctx.globalAlpha = 1;
     y += SPARK_H;
     if (w.ticks) {
       ctx.font = SMALL; const tw = { start: ctx.measureText(w.ticks.start).width, pointer: ctx.measureText(w.ticks.pointer).width, end: ctx.measureText(w.ticks.end).width };
       const place = tickLabels(x0, x1, at, tw), mid = y + TICKS_H / 2;
-      ctx.fillStyle = p.muted;
+      ctx.fillStyle = mutedInk;
       if (place.start) { ctx.textAlign = 'left'; ctx.fillText(w.ticks.start, x0, mid); }
       if (place.end) { ctx.textAlign = 'right'; ctx.fillText(w.ticks.end, x1, mid); }
       ctx.fillStyle = p.text; ctx.textAlign = 'center'; ctx.fillText(w.ticks.pointer, place.pointerX, mid);
@@ -241,36 +615,47 @@ export function paintRestCard(ctx: CanvasRenderingContext2D, c: RestCard, box: {
     if (w.caption) {
       const peak = peakOf(r), mid = y + CAP / 2;
       let cx = x0;
-      ctx.textAlign = 'left'; ctx.font = FONT; ctx.fillStyle = p.muted; ctx.fillText(w.caption.before, cx, mid); cx += ctx.measureText(w.caption.before).width;
+      ctx.textAlign = 'left'; ctx.font = FONT; ctx.fillStyle = mutedInk; ctx.fillText(w.caption.before, cx, mid); cx += ctx.measureText(w.caption.before).width;
       ctx.font = BOLD; ctx.fillStyle = peak?.side === 'ask' ? p.ask : peak?.side === 'bid' ? p.bid : p.text; ctx.fillText(w.caption.amount, cx, mid); cx += ctx.measureText(w.caption.amount).width;
-      ctx.font = FONT; ctx.fillStyle = p.muted; ctx.fillText(w.caption.after, cx, mid);
+      ctx.font = FONT; ctx.fillStyle = mutedInk; ctx.fillText(w.caption.after, cx, mid);
     }
     y += CAP;
   }
   if (c.venues?.length) {
-    if (c.history) { y += GAP; ctx.strokeStyle = p.line; ctx.beginPath(); ctx.moveTo(x0, Math.round(y - GAP / 2) + 0.5); ctx.lineTo(x1, Math.round(y - GAP / 2) + 0.5); ctx.stroke(); }
-    ctx.font = FONT; ctx.textAlign = 'left'; ctx.fillStyle = p.muted; ctx.fillText(w.shares, x0, y + CAP / 2);
+    if (c.history) {
+      y += GAP;
+      const ry = Math.round(y - GAP / 2) + 0.5;
+      ctx.globalAlpha = surface.ruleAlpha; ctx.strokeStyle = surface.ruleColor; ctx.lineWidth = 1;
+      if (surface.ruleDash && typeof ctx.setLineDash === 'function') ctx.setLineDash([...surface.ruleDash]);
+      ctx.beginPath(); ctx.moveTo(x0, ry); ctx.lineTo(x1, ry); ctx.stroke();
+      if (surface.ruleDash && typeof ctx.setLineDash === 'function') ctx.setLineDash([]);
+      if (surface.etchedRule) {
+        ctx.globalAlpha = 1; ctx.strokeStyle = surface.etchedRule;
+        ctx.beginPath(); ctx.moveTo(x0, ry + 1); ctx.lineTo(x1, ry + 1); ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+    }
+    ctx.font = FONT; ctx.textAlign = 'left'; ctx.fillStyle = mutedInk; ctx.fillText(w.shares, x0, y + CAP / 2);
     y += CAP;
     const ink = c.side === 'ask' ? p.ask : p.bid, nameW = nameColumn(ctx, c, w);
     ctx.font = BOLD; const pctW = ctx.measureText('100%').width + 8, barX = x0 + nameW, barW = Math.max(TRACK_MIN, wide - nameW - pctW);
     c.venues.forEach((v, i) => {
       const mid = y + ROW / 2;
-      ctx.font = FONT; ctx.textAlign = 'left'; ctx.fillStyle = v.id ? p.text : p.muted;
+      ctx.font = FONT; ctx.textAlign = 'left'; ctx.fillStyle = v.id ? p.text : mutedInk;
       if (v.id) drawVenueMark(ctx, v.id, x0 + 6, mid, 12);
       const name = w.names[i]!, nameX = v.id ? x0 + 16 : x0;
       ctx.fillText(name, nameX, mid);
       const kind = v.id ? kindWord(c.kinds.get(v.id)) : '';
-      if (kind) { const kx = nameX + ctx.measureText(name).width + 5; ctx.font = SMALL; ctx.fillStyle = p.muted; ctx.fillText(kind, kx, mid); }
+      if (kind) { const kx = nameX + ctx.measureText(name).width + 5; ctx.font = SMALL; ctx.fillStyle = mutedInk; ctx.fillText(kind, kx, mid); }
       // The track is the whole side (100 %), so a share reads against it, not against the largest venue.
-      ctx.fillStyle = p.line; ctx.globalAlpha = 0.5; ctx.fillRect(barX, mid - 3.5, barW, 7);
-      ctx.fillStyle = ink; ctx.globalAlpha = v.id ? 0.85 : 0.45; ctx.fillRect(barX, mid - 3.5, Math.max(1, barW * Math.min(1, v.share)), 7); ctx.globalAlpha = 1;
+      paintShareBar(ctx, barX, mid - 3.5, barW, 7, v.share, v.id !== null, ink, p, chrome, look, surface);
       ctx.textAlign = 'right'; ctx.fillStyle = p.text; ctx.font = BOLD; ctx.fillText(shareText(v.share), x1, mid);
       y += ROW;
     });
   }
   if (w.reach) {
     if (c.history || c.venues?.length) y += 2;
-    ctx.font = FONT; ctx.textAlign = 'left'; ctx.fillStyle = p.muted; ctx.fillText(w.reach, x0, y + CAP / 2);
+    ctx.font = FONT; ctx.textAlign = 'left'; ctx.fillStyle = mutedInk; ctx.fillText(w.reach, x0, y + CAP / 2);
   }
   ctx.restore();
 }
@@ -278,11 +663,132 @@ export function paintRestCard(ctx: CanvasRenderingContext2D, c: RestCard, box: {
 /** The pinned card's close key: a small tab standing on the card's top right corner, out of the way of its figures. */
 export const CLOSE_TAB = 16;
 export function paintCloseTab(ctx: CanvasRenderingContext2D, x: number, y: number, p: Palette): void {
-  const chrome = chromeOf(p), s = CLOSE_TAB;
+  const chrome = chromeOf(p), s = CLOSE_TAB, { design, philosophy, frame } = activeInfoLook();
   ctx.save();
-  ctx.fillStyle = chrome.shadow; ctx.fillRect(x + 2, y + 2, s, s - 2);
-  ctx.fillStyle = p.panel; ctx.fillRect(x, y, s, s);
-  ctx.strokeStyle = chrome.edge; ctx.lineWidth = 1; ctx.strokeRect(x + 0.5, y + 0.5, s - 1, s);
+  if (design === 'baseline') {
+    ctx.fillStyle = chrome.shadow; ctx.fillRect(x + 2, y + 2, s, s - 2);
+    ctx.fillStyle = p.panel; ctx.fillRect(x, y, s, s);
+    ctx.strokeStyle = chrome.edge; ctx.lineWidth = 1; ctx.strokeRect(x + 0.5, y + 0.5, s - 1, s);
+  } else if (design === 'retro95' || frame === 'bevel') {
+    const outerTL = p.dark ? mixHex(chrome.face, p.text, 0.34) : '#ffffff';
+    const innerTL = p.dark ? mixHex(chrome.face, p.text, 0.18) : mixHex(chrome.face, '#ffffff', 0.45);
+    const outerBR = p.dark ? '#060709' : chrome.edge;
+    const innerBR = p.dark ? mixHex(chrome.face, '#000000', 0.52) : chrome.lo;
+    if (design === 'retro95') { ctx.fillStyle = 'rgba(0,0,0,0.42)'; ctx.fillRect(x + 2, y + 2, s, s - 2); }
+    ctx.fillStyle = chrome.face; ctx.fillRect(x, y, s, s);
+    ctx.fillStyle = outerTL; ctx.fillRect(x, y, s - 1, 1); ctx.fillRect(x, y + 1, 1, s - 2);
+    ctx.fillStyle = outerBR; ctx.fillRect(x + s - 1, y, 1, s); ctx.fillRect(x, y + s - 1, s, 1);
+    ctx.fillStyle = innerTL; ctx.fillRect(x + 1, y + 1, s - 3, 1); ctx.fillRect(x + 1, y + 2, 1, s - 4);
+    ctx.fillStyle = innerBR; ctx.fillRect(x + s - 2, y + 1, 1, s - 2); ctx.fillRect(x + 1, y + s - 2, s - 2, 1);
+  } else if (design === 'mixer') {
+    // Analog Mixer: enamel rocker-cap tab with gasket outline and top shoulder highlight
+    traceRoundedRect(ctx, x, y, s, s, 2);
+    ctx.fillStyle = vLinear(ctx, x, y, x, y + s, [[0, mixHex(chrome.face, chrome.hi, p.dark ? 0.16 : 0.38)], [1, mixHex(chrome.face, chrome.lo, p.dark ? 0.24 : 0.16)]], chrome.face);
+    ctx.fill();
+    ctx.fillStyle = rgbaHex(chrome.hi, p.dark ? 0.28 : 0.65);
+    ctx.fillRect(x + 2, y + 1, s - 4, 1);
+    ctx.fillStyle = rgbaHex(chrome.lo, p.dark ? 0.58 : 0.42);
+    ctx.fillRect(x + 2, y + s - 2, s - 4, 1);
+    traceRoundedRect(ctx, x + 0.5, y + 0.5, s - 1, s - 1, 2);
+    ctx.strokeStyle = chrome.edge;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  } else if (design === 'machined' || design === 'neows' || philosophy === 'skeuomorphism') {
+    const r = design === 'machined' ? 3 : 2;
+    ctx.shadowColor = p.dark ? 'rgba(0,0,0,0.50)' : 'rgba(0,0,0,0.18)';
+    ctx.shadowBlur = 6; ctx.shadowOffsetY = 2;
+    traceRoundedRect(ctx, x, y, s, s, r);
+    ctx.fillStyle = design === 'neows'
+      ? mixHex(chrome.well, p.panel, 0.78)
+      : vLinear(ctx, x, y, x, y + s, [[0, mixHex(chrome.face, chrome.hi, p.dark ? 0.14 : 0.45)], [1, p.panel]], chrome.face);
+    ctx.fill();
+    ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
+    ctx.save();
+    traceRoundedRect(ctx, x + 0.5, y + 0.5, s - 1, s - 1, r);
+    ctx.clip();
+    ctx.fillStyle = design === 'neows' ? chrome.caution : rgbaHex(chrome.hi, p.dark ? 0.35 : 0.78);
+    ctx.fillRect(x + 1, y + 1, s - 2, design === 'neows' ? 2 : 1);
+    if (design === 'machined') {
+      ctx.fillStyle = rgbaHex(chrome.lo, p.dark ? 0.55 : 0.42);
+      ctx.fillRect(x + 1, y + s - 2, s - 2, 1);
+    }
+    ctx.restore();
+    traceRoundedRect(ctx, x + 0.5, y + 0.5, s - 1, s - 1, r);
+    ctx.strokeStyle = chrome.edge; ctx.lineWidth = 1; ctx.stroke();
+  } else if (design === 'precision' || design === 'avionics' || design === 'vellum' || philosophy === 'flat') {
+    const r = design === 'precision' ? 2 : design === 'avionics' ? 1 : 0;
+    if (design === 'vellum') { ctx.fillStyle = rgbaHex(p.text, 0.14); ctx.fillRect(x + 2, y + 2, s, s - 2); }
+    traceRoundedRect(ctx, x, y, s, s, r);
+    ctx.fillStyle = p.panel; ctx.fill();
+    traceRoundedRect(ctx, x + 0.5, y + 0.5, s - 1, s - 1, r);
+    ctx.strokeStyle = chrome.edge; ctx.lineWidth = 1; ctx.stroke();
+    if (design === 'avionics') { ctx.fillStyle = p.ui; ctx.fillRect(x + 0.5, y + 0.5, s - 1, 2); }
+  } else if (design === 'material' || design === 'matcard' || philosophy === 'material') {
+    const isCard = design === 'matcard', r = isCard ? 4 : 6;
+    ctx.shadowColor = p.dark ? 'rgba(0,0,0,0.45)' : 'rgba(0,0,0,0.18)';
+    ctx.shadowBlur = 6; ctx.shadowOffsetY = 2;
+    traceRoundedRect(ctx, x, y, s, s, r);
+    ctx.fillStyle = p.panel; ctx.fill();
+    ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
+    if (isCard) {
+      ctx.save();
+      traceRoundedRect(ctx, x, y, s, s, r);
+      ctx.clip();
+      ctx.fillStyle = p.ui;
+      ctx.fillRect(x, y, s, 2);
+      ctx.restore();
+    }
+    traceRoundedRect(ctx, x + 0.5, y + 0.5, s - 1, s - 1, r);
+    ctx.strokeStyle = mixHex(p.line, chrome.edge, 0.4); ctx.lineWidth = 1; ctx.stroke();
+  } else if (design === 'neumorph' || design === 'neupress' || philosophy === 'neumorphism') {
+    const ceramic = design === 'neupress', r = ceramic ? 3 : 6, bg = neuSurfaceColor(p, chrome), halo = 10;
+    const hiShadow = p.dark ? rgbaHex(mixHex(chrome.hi, p.text, 0.16), 0.36) : 'rgba(255,255,255,0.78)';
+    const loShadow = p.dark ? 'rgba(0,0,0,0.65)' : rgbaHex(p.text, 0.22);
+    ctx.save();
+    ctx.beginPath(); ctx.moveTo(x - halo, y - halo); ctx.lineTo(x + s + halo, y - halo); ctx.lineTo(x - halo, y + s + halo); ctx.closePath(); ctx.clip();
+    ctx.shadowColor = hiShadow; ctx.shadowBlur = ceramic ? 3 : 4; ctx.shadowOffsetX = -1.5; ctx.shadowOffsetY = -1.5;
+    traceRoundedRect(ctx, x, y, s, s, r); ctx.fillStyle = bg; ctx.fill();
+    ctx.restore();
+    ctx.save();
+    ctx.beginPath(); ctx.moveTo(x + s + halo, y - halo); ctx.lineTo(x + s + halo, y + s + halo); ctx.lineTo(x - halo, y + s + halo); ctx.closePath(); ctx.clip();
+    ctx.shadowColor = loShadow; ctx.shadowBlur = ceramic ? 4 : 5; ctx.shadowOffsetX = 2; ctx.shadowOffsetY = 2;
+    traceRoundedRect(ctx, x, y, s, s, r); ctx.fillStyle = bg; ctx.fill();
+    ctx.restore();
+    ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0; ctx.shadowOffsetX = 0; ctx.shadowOffsetY = 0;
+    traceRoundedRect(ctx, x, y, s, s, r); ctx.fillStyle = bg; ctx.fill();
+    if (ceramic) {
+      ctx.save();
+      traceRoundedRect(ctx, x + 1, y + 1, s - 2, s - 2, Math.max(1, r - 1));
+      ctx.clip();
+      ctx.fillStyle = p.dark ? rgbaHex(chrome.hi, 0.26) : 'rgba(255,255,255,0.72)';
+      ctx.fillRect(x + 1, y + 1, s - 2, 1); ctx.fillRect(x + 1, y + 1, 1, s - 2);
+      ctx.restore();
+    }
+    traceRoundedRect(ctx, x + 0.5, y + 0.5, s - 1, s - 1, r);
+    ctx.strokeStyle = rgbaHex(chrome.edge, 0.42); ctx.lineWidth = 1; ctx.stroke();
+  } else {
+    const acrylic = design === 'acrylic', r = acrylic ? 3 : 6;
+    const rim = p.dark ? (acrylic ? 'rgba(255,255,255,0.18)' : 'rgba(255,255,255,0.24)') : (acrylic ? 'rgba(255,255,255,0.56)' : 'rgba(255,255,255,0.68)');
+    ctx.shadowColor = p.dark ? 'rgba(0,0,0,0.52)' : 'rgba(15,23,42,0.20)';
+    ctx.shadowBlur = 8; ctx.shadowOffsetY = 2;
+    traceRoundedRect(ctx, x, y, s, s, r);
+    ctx.fillStyle = rgbaHex(p.panel, p.dark ? (acrylic ? 0.90 : 0.86) : (acrylic ? 0.92 : 0.89)); ctx.fill();
+    ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
+    ctx.save();
+    traceRoundedRect(ctx, x + 0.5, y + 0.5, s - 1, s - 1, r);
+    ctx.clip();
+    ctx.fillStyle = rim;
+    ctx.fillRect(x + 1, y + 1, s - 2, 1);
+    if (acrylic) {
+      ctx.fillRect(x + s - 2, y + 2, 1, s - 3);
+      ctx.fillStyle = p.ui;
+      ctx.fillRect(x + 1, y + 1, 2, s - 2);
+    }
+    ctx.restore();
+    traceRoundedRect(ctx, x + 0.5, y + 0.5, s - 1, s - 1, r);
+    ctx.strokeStyle = p.dark ? rgbaHex(mixHex(chrome.edge, '#ffffff', acrylic ? 0.18 : 0.24), 0.78) : rgbaHex(mixHex(chrome.edge, '#ffffff', acrylic ? 0.45 : 0.58), 0.90);
+    ctx.lineWidth = 1; ctx.stroke();
+  }
   ctx.strokeStyle = p.text; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(x + 5, y + 5); ctx.lineTo(x + s - 5, y + s - 5); ctx.moveTo(x + s - 5, y + 5); ctx.lineTo(x + 5, y + s - 5); ctx.stroke();
   ctx.restore();
 }

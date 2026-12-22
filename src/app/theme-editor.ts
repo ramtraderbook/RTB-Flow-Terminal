@@ -3,6 +3,7 @@ import { t, tn } from './i18n.ts';
 import { button, heading, note, selectRow } from './ui.ts';
 import { toast } from './toast.ts';
 import { DEFAULT_THEME, PHONE_DARK_THEME, slotsFor, themeChange, type Store } from './store.ts';
+import { readLook } from './look.ts';
 import { paletteOf, type Frame } from './theme.ts';
 import { MAX_FILE_CHARS, MAX_THEMES, cleanThemeName, customPalette, exportThemes, importThemes, loadCustomThemes, mergeThemes, newTheme, putTheme, registerCustomThemes, storeCustomThemes, themeWarnings, type ColorKey, type CustomTheme } from './custom-themes.ts';
 
@@ -70,14 +71,24 @@ export function buildThemeEditor(store: Store, body: HTMLElement, redraw: () => 
       const merged = mergeThemes(loadCustomThemes(), read.themes), n = merged.added + merged.replaced;
       if (!n) { say(t('{n} did not fit: at most {max}.', { n: merged.skipped, max: MAX_THEMES }), true); return; }
       if (!storeCustomThemes(merged.list)) { say(t('This browser did not let the page keep it.'), true); return; }
-      // The first theme read is shown: a person reading one file wants to see it.
+      // The first theme read is shown: a person reading one file wants to see it (including any bundled Design Studio look & Waves mode).
       const first = merged.list.find(x => x.name.toLocaleLowerCase() === read.themes[0]!.name.toLocaleLowerCase());
-      if (first) store.set(themeChange(store.state, first.id, true)); else repaint(store);
+      if (first) {
+        store.set({
+          ...themeChange(store.state, first.id, true),
+          ...(first.look ? { look: readLook(first.look) } : {}),
+          ...(first.material ? { material: first.material } : {}),
+        });
+      } else {
+        repaint(store);
+      }
       say(tn(n, 'Read {n} theme.', 'Read {n} themes.') + (merged.skipped ? ` ${t('{n} did not fit: at most {max}.', { n: merged.skipped, max: MAX_THEMES })}` : ''));
     }, () => say(t('This is not a themes file.'), true));
   };
+  const livePresentation = (): { look: ReturnType<typeof readLook>; material: 'solid' | 'glass' } => ({ look: readLook(store.state.look), material: store.state.material });
+  const withLivePresentation = (tItem: CustomTheme): CustomTheme => tItem.id === store.state.theme ? { ...tItem, ...livePresentation() } : tItem;
   const importButton = button(t('Import'), () => fileInput.click(), t('Read themes from a file written by Export (a name already here is replaced)'));
-  const exportAll = button(t('Export all'), () => saveFile('liquiditymapperfast-themes.json', exportThemes(loadCustomThemes())), t('Write all your themes to one file'));
+  const exportAll = button(t('Export all'), () => saveFile('liquiditymapperfast-themes.json', exportThemes(loadCustomThemes().map(withLivePresentation))), t('Write all your themes to one file'));
   exportAll.disabled = !list.length;
   const message = (): HTMLElement[] => ui.message ? [el('p', { class: ui.message.error ? 'panel-note layout-message error' : 'panel-note layout-message', textContent: ui.message.text })] : [];
 
@@ -86,7 +97,7 @@ export function buildThemeEditor(store: Store, body: HTMLElement, redraw: () => 
     const shown = paletteOf(store.state.theme);
     body.append(note(t('Make a theme of your own: start from the one on the screen, then change any of its colours. Every change shows at once and is kept in this browser.')), ...message());
     const start = button(t('Copy “{name}” and edit it', { name: shown.label }), () => {
-      const made = newTheme(store.state.theme, loadCustomThemes(), shown => t('{name} copy', { name: shown }), Date.now());
+      const made = newTheme(store.state.theme, loadCustomThemes(), shown => t('{name} copy', { name: shown }), Date.now(), Math.random, livePresentation());
       if (!made) { say(t('At most {n} themes: delete one first.', { n: MAX_THEMES }), true); return; }
       const next = putTheme(loadCustomThemes(), made);
       if (!next || !storeCustomThemes(next)) { say(t('This browser did not let the page keep it.'), true); return; }
@@ -96,7 +107,7 @@ export function buildThemeEditor(store: Store, body: HTMLElement, redraw: () => 
     }, t('A copy of this theme under a name of your own, ready to change'));
     body.append(el('div', { class: 'session-add' }, start));
     if (list.length) body.append(note(tn(list.length, 'You have {n} theme of your own: choose it in the theme menu to edit it.', 'You have {n} themes of your own: choose one in the theme menu to edit it.')));
-    body.append(heading(t('Files')), note(t('A theme file holds colours only, so a theme from anyone is safe to read.')), el('div', { class: 'layout-tools' }, importButton, exportAll, fileInput));
+    body.append(heading(t('Files')), note(t('A theme file holds colours and Design Studio settings only, so a theme from anyone is safe to read.')), el('div', { class: 'layout-tools' }, importButton, exportAll, fileInput));
     return;
   }
 
@@ -168,7 +179,7 @@ export function buildThemeEditor(store: Store, body: HTMLElement, redraw: () => 
   body.append(notes);
 
   const duplicate = button(t('Duplicate'), () => {
-    const made = newTheme(theme.id, loadCustomThemes(), shown => t('{name} copy', { name: shown }), Date.now());
+    const made = newTheme(theme.id, loadCustomThemes(), shown => t('{name} copy', { name: shown }), Date.now(), Math.random, livePresentation());
     const next = made ? putTheme(loadCustomThemes(), made) : null;
     if (!made || !next) { say(t('At most {n} themes: delete one first.', { n: MAX_THEMES }), true); return; }
     if (!storeCustomThemes(next)) { say(t('This browser did not let the page keep it.'), true); return; }
@@ -190,6 +201,6 @@ export function buildThemeEditor(store: Store, body: HTMLElement, redraw: () => 
       redraw();
     } } });
   }, t('Delete this theme (the message that follows can bring it back)'));
-  const exportOne = button(t('Export'), () => saveFile(fileName(theme.name), exportThemes([theme])), t('Write this theme to a file, to keep it, share it or use it in another browser'));
+  const exportOne = button(t('Export'), () => saveFile(fileName(theme.name), exportThemes([withLivePresentation(theme)])), t('Write this theme to a file, to keep it, share it or use it in another browser'));
   body.append(heading(t('More')), el('div', { class: 'layout-tools' }, duplicate, remove, exportOne, exportAll, importButton, fileInput));
 }

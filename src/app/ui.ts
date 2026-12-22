@@ -1,7 +1,7 @@
 import { el } from './dom.ts';
 import { compactBar, layoutMode, onLayoutMode } from './device.ts';
 import { scrimFor } from './sheet.ts';
-import { EDGE, anchorBox, besideBox, chooseSide, placeOn, type Box, type Side } from './placement.ts';
+import { EDGE, anchorBox, besideBox, chooseSide, floatingView, placeOn, type Box, type Side, type View } from './placement.ts';
 import { makeDraggable } from './drag.ts';
 import { t } from './i18n.ts';
 import { sizeText, takeSize, type SizeRule, type SizeWhy } from './sizes.ts';
@@ -75,6 +75,8 @@ function writeSize(name: string, size: PanelSize | null): void {
  */
 function placedBy(anchor: HTMLElement): HTMLElement {
   if (anchor.getClientRects().length) return anchor;
+  const deckBtn = anchor.closest('fieldset.deck')?.querySelector<HTMLElement>(':scope > .deck-collapse-btn');
+  if (deckBtn && deckBtn.getClientRects().length) return deckBtn;
   const key = anchor.closest('.pane-head')?.querySelector<HTMLElement>(':scope > .tune-btn');
   if (key && key.getClientRects().length) return key;
   for (const sel of ['.statusbar .offbar-btn:not([hidden])', '.statusbar .bar-customize-btn', '.toolbar .bar-expand', '.toolbar']) {
@@ -85,6 +87,7 @@ function placedBy(anchor: HTMLElement): HTMLElement {
 }
 
 export function openPanel(anchor: HTMLElement, options: PanelOptions, build: (tools: HTMLElement, body: HTMLElement) => void): Panel {
+  const prevHadFocus = current !== null && current.root.contains(document.activeElement);
   current?.close();
   const closeButton = el('button', { class: 'panel-x', tip: t('Close (Esc)'), ariaLabel: t('Close'), type: 'button' });
   const head = el('div', { class: 'panel-head' }, el('h3', { textContent: options.title }), closeButton);
@@ -108,10 +111,18 @@ export function openPanel(anchor: HTMLElement, options: PanelOptions, build: (to
   let near: Box | null = null;
   /** A panel moved by hand keeps its place, but one about a new selection is raised until all of it shows, until it is next taken hold of. */
   let whole = false;
+  /** Effective viewport above a visible desktop `.statusbar` so tall floating panels and their elevated shadows never touch it. */
+  const panelView = (): View => {
+    const win: View = { width: window.innerWidth, height: window.innerHeight };
+    const bar = document.querySelector<HTMLElement>('.statusbar:not(.status-measure)');
+    const r = bar ? bar.getBoundingClientRect() : null;
+    return floatingView(win, r && r.height > 0 ? r.top : null);
+  };
   const drag = makeDraggable(root, {
     grabs: target => head.contains(target) && !target.closest('button, a, input, select, textarea'),
     enabled: () => !compactBar(),
     size: () => ({ width: root.offsetWidth, need: natural() }),
+    view: panelView,
   });
 
   head.addEventListener('pointerdown', () => { whole = false; });
@@ -134,19 +145,20 @@ export function openPanel(anchor: HTMLElement, options: PanelOptions, build: (to
     syncReading();
     // On a phone the stylesheet makes every panel a bottom sheet, so no inline position or size may be left behind to fight it.
     if (compactBar()) { drag.reset(); side = null; root.style.top = ''; root.style.left = ''; root.style.width = ''; root.style.height = ''; root.style.maxHeight = ''; root.classList.remove('sized'); return; }
+    const view = panelView();
     root.classList.toggle('sized', sized !== null);
-    root.style.width = `${Math.min(sized?.width ?? width, window.innerWidth - 2 * EDGE)}px`;
-    root.style.height = sized ? `${Math.min(sized.height, window.innerHeight - 2 * EDGE)}px` : '';
+    root.style.width = `${Math.min(sized?.width ?? width, view.width - 2 * EDGE)}px`;
+    root.style.height = sized ? `${Math.min(sized.height, view.height - 2 * EDGE)}px` : '';
     if (drag.moved()) { drag.clamp(whole); return; }
     if (near) {
-      const at = besideBox(near, natural(), root.offsetWidth, { width: window.innerWidth, height: window.innerHeight });
+      const at = besideBox(near, natural(), root.offsetWidth, view);
       root.style.maxHeight = `${at.maxHeight}px`; root.style.top = `${at.top}px`; root.style.left = `${at.left}px`;
       return;
     }
     // A button of a top-bar deck places its panel by the whole deck: under the button alone the panel hid the deck's other row of buttons.
     const target = placedBy(anchor), a = target.getBoundingClientRect(), deck = target.closest('fieldset.deck')?.getBoundingClientRect();
     const box = anchorBox({ left: a.left, top: a.top, right: a.right, bottom: a.bottom }, deck ? { left: deck.left, top: deck.top, right: deck.right, bottom: deck.bottom } : null);
-    const need = natural(), view = { width: window.innerWidth, height: window.innerHeight };
+    const need = natural();
     if (side === null || rechoose) side = chooseSide(box, need, view);
     const at = placeOn(side, box, need, root.offsetWidth, options.align ?? 'left', view);
     root.style.maxHeight = `${at.maxHeight}px`; root.style.top = `${at.top}px`; root.style.left = `${at.left}px`;
@@ -193,9 +205,22 @@ export function openPanel(anchor: HTMLElement, options: PanelOptions, build: (to
     },
     close() {
       if (current !== panel) return;
+      const hadFocus = root.contains(document.activeElement);
       current = null; root.remove(); scrim.remove(); anchor.classList.remove('open');
       document.removeEventListener('pointerdown', onPointer, true); document.removeEventListener('keydown', onKey, true); window.removeEventListener('resize', onResize); stopMode();
       options.onClose?.();
+      if (hadFocus && !current) {
+        if (anchor.isConnected && anchor.getClientRects().length) {
+          anchor.focus({ preventScroll: true });
+        } else {
+          const deck = anchor.closest('fieldset.deck');
+          const deckBtn = deck?.querySelector<HTMLElement>(':scope > .deck-collapse-btn');
+          const target = deckBtn && deckBtn.getClientRects().length
+            ? deckBtn
+            : deck?.querySelector<HTMLElement>('button:not(:disabled), select:not(:disabled)');
+          if (target && target.getClientRects().length) target.focus({ preventScroll: true });
+        }
+      }
     },
   };
   closeButton.onclick = () => panel.close();
@@ -210,7 +235,7 @@ export function openPanel(anchor: HTMLElement, options: PanelOptions, build: (to
       const apply = (): void => {
         frame = 0;
         if (!held) { held = true; drag.hold(); }
-        const vw = window.innerWidth, vh = window.innerHeight, dx = at.x - start.x;
+        const view = panelView(), vw = view.width, vh = view.height, dx = at.x - start.x;
         const most = fromLeft ? start.left + start.width - EDGE : vw - EDGE - start.left, tallest = vh - start.top - EDGE;
         const w = Math.max(Math.min(PANEL_MIN.width, most), Math.min(most, start.width + (fromLeft ? -dx : dx)));
         const h = Math.max(Math.min(PANEL_MIN.height, tallest), Math.min(tallest, start.height + at.y - start.y));
@@ -241,6 +266,10 @@ export function openPanel(anchor: HTMLElement, options: PanelOptions, build: (to
   current = panel; anchor.classList.add('open'); scrim.sync();
   panel.render(build);
   document.addEventListener('pointerdown', onPointer, true); document.addEventListener('keydown', onKey, true); window.addEventListener('resize', onResize);
+  if (prevHadFocus && !root.contains(document.activeElement)) {
+    const first = body.querySelector<HTMLElement>('button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href]') ?? closeButton;
+    first.focus({ preventScroll: true });
+  }
   return panel;
 }
 

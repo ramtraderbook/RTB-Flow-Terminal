@@ -56,15 +56,17 @@ export type FeedsIn =
   | { type: 'flush' }
   /** Whether the page is shown (the worker has no document): a hidden page's far books are not read (shared/far-book.ts). */
   | { type: 'visible'; shown: boolean }
-  /** Read older flow minutes up to `hours` back on demand (a phone that opened on fewer hours, when a longer Flow span is chosen). */
+  /** Read older flow minutes up to `hours` back on demand (a phone that opened on fewer than a day, when a longer Flow span is chosen). */
   | { type: 'extendFlow'; hours: number }
+  /** Initial visible archive tiles have landed on cold start: release older `m1` hour downloads to use full bandwidth. */
+  | { type: 'tilesReady' }
   | ({ type: 'rpc'; id: number } & RpcCall);
 
 export type FeedsOut =
   /** The engine runs on the venues' sockets: the market list, the venues' candles, the open interest and the flow are answered from now on. */
   | { type: 'ready' }
-  /** The recordings were opened (or cannot be: nothing is kept this session); the history is still being read. */
-  | { type: 'recordings'; persisted: boolean }
+  /** The recordings were opened (or cannot be: nothing is kept this session); the history is still being read. `hasPreview`: newest IDB minutes already populated `Engine.preview`. */
+  | { type: 'recordings'; persisted: boolean; hasPreview?: boolean }
   /**
    * The engine has its recordings and the recorded history (or will have none): the questions about what was recorded, held until now, are
    * answered, and the flow, answered meanwhile from the seconds since the page opened, is to be asked for again. `hourBooks`: the service's
@@ -83,8 +85,8 @@ export type FeedsOut =
    * whether every missing hour was read, and `hours` the window (capped at a day) this completion covers.
    */
   | { type: 'flowExtended'; from: number; ok: boolean; hours: number }
-  /** Where the long history's depth begins (its tiles' first window), as soon as the service's `latest.json` says: well before its hours are read. */
-  | { type: 'depthFrom'; first: number }
+  /** Where the long history's depth begins (its tiles' first window), as soon as the service's `latest.json` says (`first: null` when absent/failed). */
+  | { type: 'depthFrom'; first: number | null; tiles?: TilesInfo; hourBooks?: boolean }
   /** The engine could not be started: nothing will be answered, so the page should say so instead of waiting. */
   | { type: 'failed'; error: string }
   | { type: 'levels'; frame: LevelsFrame }

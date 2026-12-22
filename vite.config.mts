@@ -26,7 +26,7 @@ function preloadChain(): Plugin {
           // The kernels are fetched by their glue (`fetch`, so as a fetch, with the page's credentials); the workers are not something a
           // preload can stand in for, but a prefetch leaves them in the cache (the site's files may be kept ten minutes).
           if (/\.wasm$/.test(f.fileName)) tags.push({ tag: 'link', attrs: { rel: 'preload', as: 'fetch', type: 'application/wasm', crossorigin: true, href: `./${f.fileName}` }, injectTo: 'head' });
-          else if (/(^|\/)(feeds|raster)\.worker-[\w-]+\.js$/.test(f.fileName)) tags.push({ tag: 'link', attrs: { rel: 'prefetch', href: `./${f.fileName}` }, injectTo: 'head' });
+          else if (/(^|\/)(feeds|raster|archive)\.worker-[\w-]+\.js$/.test(f.fileName)) tags.push({ tag: 'link', attrs: { rel: 'prefetch', href: `./${f.fileName}` }, injectTo: 'head' });
           else if (f.type === 'chunk') {
             for (const id of f.moduleIds) {
               const m = /\/src\/app\/i18n\/([a-z]{2})\.json$/.exec(id.replace(/\\/g, '/'));

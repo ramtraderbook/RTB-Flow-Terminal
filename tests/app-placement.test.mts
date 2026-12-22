@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { EDGE, FLOOR, GAP, anchorBox, besideBox, chooseSide, dragTo, placeOn, raised } from '../src/app/placement.ts';
+import { EDGE, FLOOR, GAP, STATUSBAR_CLEARANCE, anchorBox, besideBox, chooseSide, dragTo, floatingView, placeOn, raised } from '../src/app/placement.ts';
 
 // Where a panel opens and where it may be dragged, as numbers. The first case is measured: Karl's screen (3840 x 1970 at 150%, so 2560 x 1313
 // CSS pixels), the bar stats' settings button (then reading Stats) at 915-934, and the panel's contents about 1,990 px tall (the body alone was 1,922).
@@ -110,4 +110,30 @@ test('a window moved by hand is raised for a new selection just until all of it 
   assert.equal(raised(700, 600, view), 900 - EDGE - 600);
   assert.equal(raised(100, 600, view), 100);
   assert.equal(raised(700, 5_000, view), EDGE, 'taller than the page: from the top');
+});
+
+test('floatingView keeps tall floating panels cleanly above a visible desktop .statusbar without collapsing on hidden or tiny viewports', () => {
+  const win = { width: 1440, height: 900 };
+  const barTop = 876;
+  const view = floatingView(win, barTop);
+  assert.deepEqual(view, { width: 1440, height: barTop - STATUSBAR_CLEARANCE });
+
+  // Tall VWAP panel anchored under the top toolbar stays cleanly above the status bar with EDGE + STATUSBAR_CLEARANCE breathing room.
+  const vwapBtn = { left: 420, top: 8, right: 480, bottom: 72 };
+  const placed = placeOn(chooseSide(vwapBtn, 1_100, view), vwapBtn, 1_100, 400, 'left', view);
+  assert.equal(placed.side, 'below');
+  assert.equal(placed.top + placed.maxHeight, barTop - STATUSBAR_CLEARANCE - EDGE);
+  assert.ok(placed.top + placed.maxHeight <= barTop - EDGE, 'panel bottom clears .statusbar and elevated drop shadows');
+
+  // A panel anchored to a control inside .statusbar itself opens cleanly above it.
+  const statusBtn = { left: 1200, top: barTop, right: 1260, bottom: 900 };
+  const above = placeOn(chooseSide(statusBtn, 420, view), statusBtn, 420, 380, 'right', view);
+  assert.equal(above.side, 'above');
+  assert.ok(above.top + Math.min(420, above.maxHeight) <= barTop - STATUSBAR_CLEARANCE - EDGE);
+
+  // Hidden, absent, out-of-range, or tiny-viewport statusbar falls back to the full window untouched.
+  assert.deepEqual(floatingView(win, null), win);
+  assert.deepEqual(floatingView(win, 0), win);
+  assert.deepEqual(floatingView(win, 900), win);
+  assert.deepEqual(floatingView({ width: 800, height: 220 }, 190), { width: 800, height: 220 });
 });

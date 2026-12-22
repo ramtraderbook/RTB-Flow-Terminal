@@ -64,6 +64,28 @@ test('readBarSpec is idempotent, drops unknown ids, protects pinned items, keeps
   assert.ok(chart.items.includes('trades'), 'item from rejected custom-3 returns to home deck');
   // Idempotent on second pass.
   assert.deepEqual(readBarSpec(JSON.parse(JSON.stringify(parsed))), parsed);
+
+  // Legacy saved bar without `plus` deck migrates `positions` out of `chart` into `plus`, while explicit moves once `plus` exists are preserved.
+  const legacy = readBarSpec({
+    version: 1,
+    decks: [
+      { id: 'market', items: ['market-pair', 'scope', 'venues'] },
+      { id: 'time', items: ['tf-1m', 'tf-5m', 'tf-15m', 'tf-30m', 'tf-1h', 'tf-4h', 'tf-1d', 'chart-type'] },
+      { id: 'heat', items: ['heatmap'] },
+      { id: 'panels', items: ['pane-cvd', 'pane-book'] },
+      { id: 'chart', items: ['footprint', 'positions', 'vwap'] },
+      { id: 'alerts', items: ['highlights', 'notify', 'sound', 'waves'] },
+      { id: 'tools', items: ['plus', 'guide', 'author', 'install', 'shot'] },
+    ],
+    hidden: ['tpo'],
+  });
+  assert.ok(legacy.decks.find(d => d.id === 'plus')!.items.includes('positions'), 'legacy spec migrates positions to plus deck');
+  assert.ok(!legacy.decks.find(d => d.id === 'chart')!.items.includes('positions'), 'positions removed from old chart home');
+  const explicit = readBarSpec({
+    ...legacy,
+    decks: legacy.decks.map(d => d.id === 'plus' ? { ...d, items: [] } : d.id === 'chart' ? { ...d, items: [...d.items, 'positions'] } : d),
+  });
+  assert.ok(explicit.decks.find(d => d.id === 'chart')!.items.includes('positions'), 'explicit user move back to chart is respected once plus deck exists');
 });
 
 test('editing operations: moveDeck, hide/show, cross-deck move, custom decks cap and delete-return-home', () => {

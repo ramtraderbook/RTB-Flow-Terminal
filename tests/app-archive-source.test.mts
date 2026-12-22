@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { LT_LENGTH } from '../src/shared/lt-sample.ts';
 import type { ColumnSet, ColumnsFrame } from '../src/shared/columns.ts';
-import { ArchiveColumns, FETCH_DEADLINE_MS, HEAD_FRESH_MS, MAX_FILE_BYTES, MAX_REBIN_BINS, MISSING_FRESH_MS, RETRY_MS, depthSinceOf, rebin, type ArchiveChange, type Schedule, type TileFetch, type TileResponse } from '../src/app/archive/archive-source.ts';
+import { ARCHIVE_PARALLEL, ArchiveColumns, FETCH_DEADLINE_MS, HEAD_FRESH_MS, MAX_FILE_BYTES, MAX_REBIN_BINS, MISSING_FRESH_MS, RETRY_MS, depthSinceOf, rebin, type ArchiveChange, type Schedule, type TileFetch, type TileResponse } from '../src/app/archive/archive-source.ts';
 import { headUrl, packMs, packStartOf, packUrl, type TilesInfo } from '../src/app/archive/tiles.ts';
 import { columnStepFor } from '../src/app/column-holds.ts';
 import { encodeTile, type EncColumn } from './archive-encoder.mts';
@@ -293,21 +293,57 @@ test('a missing pack and a head are asked again when they go stale, if the view 
 
 test('a request that never answers is given up at the deadline, its slot freed and the file tried again', async () => {
   const L = 16, step = L * MIN, P = packStartOf(T0, L, SPAN), len = packMs(L, SPAN);
+  const count = ARCHIVE_PARALLEL + 1;
   const files = new Map<string, Served>();
-  for (let k = 0; k < 5; k++) files.set(packUrl(BASE, L, P + k * len), 'hang');
+  for (let k = 0; k < count; k++) files.set(packUrl(BASE, L, P + k * len), 'hang');
   const { fetch, asked } = server(files), c = clock();
   const archive = new ArchiveColumns(BASE, fetch, c.now, undefined, c.schedule);
-  archive.setInfo(info(P + 6 * len));
+  archive.setInfo(info(P + (count + 1) * len));
   await changed(archive);
-  archive.view(step, [{ from: P, to: P + 5 * len }]);
-  const engine = frame(step, P, P + 5 * len, [engineSet('a', 20, [])], { a: Infinity });
-  archive.extend(engine, P, P + 5 * len, step); await settle();
-  assert.equal(asked.length, 4, 'four at once; the fifth waits for a slot');
+  archive.view(step, [{ from: P, to: P + count * len }]);
+  const engine = frame(step, P, P + count * len, [engineSet('a', 20, [])], { a: Infinity });
+  archive.extend(engine, P, P + count * len, step); await settle();
+  assert.equal(asked.length, ARCHIVE_PARALLEL, 'ARCHIVE_PARALLEL at once; the next waits for a slot');
   c.advance(FETCH_DEADLINE_MS + 1); await settle();
-  assert.equal(asked.length, 5, 'the stalled four given up: the fifth goes');
-  files.set(packUrl(BASE, L, P), encodeTile({ level: L, packStart: P, windows: 128, through: P + len, books: [['a', [col(1)]]] }));
+  assert.equal(asked.length, count, 'the stalled batch given up: the queued one goes');
+  const stalled = asked[0]!;
+  const stalledStart = P + (count - 1) * len;
+  files.set(stalled, encodeTile({ level: L, packStart: stalledStart, windows: 128, through: P + (count + 1) * len, books: [['a', [col(1)]]] }));
   c.advance(RETRY_MS[0]! + 100); await settle();
-  assert.ok(asked.filter(u => u === packUrl(BASE, L, P)).length >= 2, 'tried again after the failure');
+  assert.ok(asked.filter(u => u === stalled).length >= 2, 'tried again after the failure');
+});
+
+test('visible viewport packs fetch ahead of off-screen reach margins, newest first, holding margins until visible packs land', async () => {
+  const L = 16, step = L * MIN, P = packStartOf(T0, L, SPAN), len = packMs(L, SPAN);
+  // 12 packs: packs 0..3 are left off-screen margin, 4..9 are visible viewport, 10..11 are right margin.
+  const releases = new Map<string, () => void>();
+  const asked: string[] = [];
+  const fetch: TileFetch = async url => {
+    asked.push(url);
+    const start = Number(url.slice(url.lastIndexOf('/') + 1, -4));
+    const buf = encodeTile({ level: L, packStart: start, windows: 128, through: P + 13 * len, books: [['a', [col(0)]]] });
+    await new Promise<void>(resolve => { releases.set(url, resolve); });
+    return { ok: true, status: 200, arrayBuffer: async () => buf.slice(0) };
+  };
+  const archive = new ArchiveColumns(BASE, fetch);
+  archive.setInfo(info(P + 13 * len));
+  await changed(archive);
+  archive.view(step, [{ from: P, to: P + 12 * len }], { from: P + 4 * len, to: P + 10 * len });
+  const engine = frame(step, P, P + 12 * len, [engineSet('a', 20, [])], { a: Infinity });
+  const events: ArchiveChange[] = [];
+  archive.onChange = c => events.push(c);
+  archive.extend(engine, P, P + 12 * len, step);
+  await settle(10);
+  // Wave 1 must ONLY fetch the 6 visible packs (newest first) — zero off-screen margins started while visible packs are in flight!
+  const expectedVisible = [9, 8, 7, 6, 5, 4].map(k => packUrl(BASE, L, P + k * len));
+  assert.deepEqual(asked, expectedVisible, 'only visible viewport packs launch in Wave 1, newest first');
+  // Release all 6 visible packs: `visibleDone: true` flushes immediately and margin packs start right after.
+  for (const url of expectedVisible) releases.get(url)!();
+  await settle(20);
+  assert.ok(events.some(e => e?.visibleDone === true), 'visibleDone emitted immediately when visible packs complete');
+  assert.equal(asked.length, 12, 'off-screen margin packs start immediately once visible packs finish');
+  for (const [, release] of releases) release();
+  await settle(20);
 });
 
 test('a file too large is refused before it is kept; the files a view needs stay over the budget and do not ask for themselves again', async () => {
@@ -429,4 +465,21 @@ test('the step rule looks at every book: one with only a phone\'s hours makes a 
   const view = { t0: now - 13 * HOUR, t1: now - 11 * HOUR };
   assert.equal(columnStepFor(view, 1_500, now - 30 * 86_400_000, depthSinceOf(held, ['a', 'b'])!, now), 2 * MIN);
   assert.equal(columnStepFor(view, 1_500, now - 30 * 86_400_000, depthSinceOf(held, ['a'])!, now), MIN, 'with the 24-hour book alone, a minute');
+});
+
+test('setInfo never rolls back a watermark already advanced by head.bin', async () => {
+  const L = 16, step = L * MIN, P = packStartOf(T0, L, SPAN), len = packMs(L, SPAN);
+  const oldThrough = P + 3 * step, newThrough = P + 10 * step;
+  const head = encodeTile({ level: L, packStart: P, windows: 128, head: true, through: newThrough, books: [['a', [col(0), col(5)]]] });
+  const { fetch } = server(new Map([[headUrl(BASE, L), head]]));
+  const archive = new ArchiveColumns(BASE, fetch);
+  archive.setInfo(info(oldThrough));
+  await changed(archive);
+  archive.view(step, [{ from: P, to: P + len }]);
+  const came = changed(archive);
+  archive.extend(frame(step, P, P + len, [engineSet('a', 20, [])], { a: Infinity }), P, P + len, step);
+  await came;
+  assert.equal(archive.info?.through, newThrough, 'head.bin advances info.through');
+  archive.setInfo(info(oldThrough), true);
+  assert.equal(archive.info?.through, newThrough, 'later manifest with older through never rolls watermark backward');
 });

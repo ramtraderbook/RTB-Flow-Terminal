@@ -45,8 +45,8 @@ export function openSheet(title: string, build: (body: HTMLElement) => void, onC
 
   const onKey = (event: KeyboardEvent): void => {
     if (event.key !== 'Escape') return;
-    // A panel or menu opened from inside the sheet handles its own Escape first.
-    if (document.querySelector('.panel, .menu, dialog[open]')) return;
+    // A panel, menu, or Design Studio modal opened from inside the sheet handles its own Escape first.
+    if (document.querySelector('.panel, .menu, dialog[open], .look-studio-host')) return;
     // Used here: what listens later (the drawing tools' Esc) leaves it alone.
     event.preventDefault();
     sheet.close();

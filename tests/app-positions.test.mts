@@ -172,7 +172,7 @@ test('without the tiers the page builds nothing of it: no button, no pane, no ho
   assert.match(main, /const positionFiles = plusTiers\(\) \? new PositionsSource\([\s\S]*const positions = positionFiles && followed \? new Positions\(/);
   assert.match(main, /if \(positions && positionsToggle\) \{\n\s+toolbar\.placePositions\(positionsToggle\.root\);\n\s+toolbar\.positionsOffered = \(\) => positions\.offered;[^\n]*\n\s+heat\.positionsLayer = /, 'the button and the dots only under the tiers');
   assert.match(main, /if \(positions\) \{\n\s+const pane = positionsPane = new PositionsPane\(/, 'the pane only under the tiers');
-  assert.match(toolbar, /\.\.\.\(liqLevelsUrl\(\) \? \[sp\.liqLevels\] : \[\]\), \.\.\.\(this\.#positions \? \[this\.#positions\] : \[\]\), sp\.absorption\]/);
+  assert.match(toolbar, /\.\.\.\(this\.#positionsDeckShown \? \[deck\('plus', PLUS_NAME, \[this\.#positions!\]\)\] : \[\]\)/, 'Plus deck only appears for Plus subscribers when the page hands a button over');
   assert.match(toolbar, /#positions: HTMLElement \| null = null;/, 'empty until the page hands a button over');
   // A setting saved as on draws nothing without the tiers, and the reader asks nothing without a pass of Plus's level.
   let asked = 0;
@@ -231,19 +231,20 @@ test('the setting: off and the +PnL traders by default, anything malformed read 
   for (const bad of ['-5', '"big"', 'null', '1e999']) assert.equal(readPositionsSettings(`{"v":1,"on":true,"minUsd":${bad}}`).minUsd, 0, bad);
 });
 
-test('the Chart deck\'s button: the Plus mark and no lamp below level 10; a member\'s press switches the layer and lights the lamp', () => {
+test('the Plus deck\'s button: the Plus mark and no lamp below level 10; a member\'s press switches the layer and lights the lamp (no New badge)', () => {
   const page = new FakePage(), done = page.install();
   try {
     let ent = 0;
     const positions = new Positions({ ...env(), ent: () => ent }, new PositionsPrefs(memory()), new PositionsSource({ pass: () => null, urls: () => null }));
     const toggle = createPositionsToggle(positions, () => null), root = toggle.root as unknown as FakeElement;
-    const main = root.querySelector('.pos-btn')!, lock = root.querySelector('.pos-lock')!, fresh = root.querySelector('.pos-new')!;
+    const main = root.querySelector('.pos-btn')!, lock = root.querySelector('.pos-lock')!;
+    assert.equal(root.querySelector('.pos-new'), null, 'no New mark');
     assert.equal(positions.switchState, 'locked');
-    assert.equal(lock.hidden, false, 'the Plus mark'); assert.equal(lock.textContent, 'Plus'); assert.equal(fresh.hidden, true);
+    assert.equal(lock.hidden, false, 'the Plus mark'); assert.equal(lock.textContent, 'Plus');
     assert.equal(main.dataset.state, 'off');
     assert.equal(root.querySelector('.split-cfg')?.getAttribute('aria-label'), 'Settings: PnL positions');
     ent = 10; toggle.sync();
-    assert.equal(positions.switchState, 'off'); assert.equal(lock.hidden, true); assert.equal(fresh.hidden, false, 'the New mark');
+    assert.equal(positions.switchState, 'off'); assert.equal(lock.hidden, true);
     main.click();
     assert.equal(positions.prefs.value.on, true); assert.equal(main.dataset.state, 'on'); assert.equal(main.getAttribute('aria-pressed'), 'true');
     main.click();

@@ -62,12 +62,14 @@ export interface TileColumn {
 }
 export interface TileFile { level: number; packStart: number; windows: number; head: boolean; through: number; books: Map<string, TileColumn[]> }
 
+const UTF8_DECODER = new TextDecoder('utf-8', { fatal: true });
 let levelTable: Float64Array | null = null;
-/** USD for a level (`LEVEL_RATIO`), from a table made once. */
-export function usdOfLevel(q: number): number {
+function getLevelTable(): Float64Array {
   if (!levelTable) { levelTable = new Float64Array(65536); for (let i = 1; i < 65536; i++) levelTable[i] = LEVEL_RATIO ** (i - 1); }
-  return levelTable[q]!;
+  return levelTable;
 }
+/** USD for a level (`LEVEL_RATIO`), from a table made once. */
+export function usdOfLevel(q: number): number { return getLevelTable()[q]!; }
 /** The service's level for `usd` (what a test encoder writes): 0 below a dollar, else 1 + the nearest power of 1.01, at most 65535. */
 export function levelOfUsd(usd: number): number {
   if (!(usd >= 1)) return 0;
@@ -99,7 +101,7 @@ export function decodeTile(buffer: ArrayBuffer, packSpan?: number): TileFile | n
   if (!TILE_LEVELS.includes(level) || !(windows >= 1 && windows <= MAX_PACK_WINDOWS)) return null;
   if (packSpan !== undefined && windows !== packWindows(level, packSpan)) return null;
   if (!Number.isSafeInteger(packStart) || packStart % (windows * level * MINUTE) !== 0 || !Number.isSafeInteger(through)) return null;
-  const books = new Map<string, TileColumn[]>(), decoder = new TextDecoder('utf-8', { fatal: true }), samples = maxSamples(level);
+  const books = new Map<string, TileColumn[]>(), table = getLevelTable(), samples = maxSamples(level);
   let at = TILE_HEADER_BYTES;
   const need = (n: number): boolean => at + n <= bytes.length;
   try {
@@ -107,7 +109,7 @@ export function decodeTile(buffer: ArrayBuffer, packSpan?: number): TileFile | n
       if (!need(1)) return null;
       const idLen = bytes[at]!; at += 1;
       if (idLen === 0 || !need(idLen + 2)) return null;
-      const id = decoder.decode(bytes.subarray(at, at + idLen)); at += idLen;
+      const id = UTF8_DECODER.decode(bytes.subarray(at, at + idLen)); at += idLen;
       if (books.has(id)) return null;
       const count = view.getUint16(at, true); at += 2;
       if (count > windows) return null;
@@ -125,15 +127,18 @@ export function decodeTile(buffer: ArrayBuffer, packSpan?: number): TileFile | n
         // k bins of 4 + 2 + 2 bytes and the tracker's count: a count past what is left of the file is refused before anything is allocated.
         if (k > (bytes.length - at) / 8 || !need(k * 8 + 4)) return null;
         const bins = new Int32Array(k), bid = new Float32Array(k), ask = new Float32Array(k);
+        const maxPriceBin = MAX_PRICE / step;
+        const hiBin = Math.min(2_147_483_647, Math.floor(maxPriceBin));
+        const loBin = Math.max(-2_147_483_648, -Math.floor(maxPriceBin));
         let bin = 0;
         for (let i = 0; i < k; i++) {
           const next = i ? bin + view.getInt32(at, true) : view.getInt32(at, true);
           // Ascending, within an i32 (a delta that would wrap is refused, not wrapped), and a price a bin can stand for.
-          if ((i && next <= bin) || next > 2_147_483_647 || next < -2_147_483_648 || !(Math.abs(next * step) <= MAX_PRICE)) return null;
+          if ((i && next <= bin) || next > hiBin || next < loBin) return null;
           bins[i] = bin = next; at += 4;
         }
-        for (let i = 0; i < k; i++) { const q = view.getUint16(at, true); if (q > MAX_LEVEL) return null; bid[i] = usdOfLevel(q); at += 2; }
-        for (let i = 0; i < k; i++) { const q = view.getUint16(at, true); if (q > MAX_LEVEL) return null; ask[i] = usdOfLevel(q); at += 2; }
+        for (let i = 0; i < k; i++) { const q = view.getUint16(at, true); if (q > MAX_LEVEL) return null; bid[i] = table[q]!; at += 2; }
+        for (let i = 0; i < k; i++) { const q = view.getUint16(at, true); if (q > MAX_LEVEL) return null; ask[i] = table[q]!; at += 2; }
         const ltN = view.getUint32(at, true); at += 4;
         if (ltN > n) return null;
         let lt: Float32Array | undefined;

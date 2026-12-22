@@ -76,6 +76,52 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 .toolbar .deck.deck-flush .seg:not(.toggles) > button { flex: 1 1 0; }
 .toolbar.cockpit.fitting { zoom: var(--fit-zoom, 1); flex-wrap: nowrap; }
 .toolbar.cockpit.fitting > .deck { flex: none; }
+/* Priority responsive deck collapse: hide the deck's rows and show its compact trigger button while preserving deck framing and height. */
+.toolbar.cockpit:not(.fitting) .deck.deck-collapsed,
+.toolbar.cockpit.fitting.fitting-collapsed .deck[data-collapsible="1"] {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  grid-template-columns: none;
+}
+.toolbar.cockpit:not(.fitting) .deck.deck-collapsed > .deck-row,
+.toolbar.cockpit.fitting.fitting-collapsed .deck[data-collapsible="1"] > .deck-row {
+  display: none;
+}
+.toolbar.cockpit .deck > .deck-collapse-btn {
+  display: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.toolbar.cockpit .deck > .deck-collapse-btn .deck-collapse-stack {
+  display: inline-grid;
+  align-items: center;
+}
+.toolbar.cockpit .deck > .deck-collapse-btn .deck-collapse-stack > span {
+  grid-area: 1 / 1;
+}
+.toolbar.cockpit .deck > .deck-collapse-btn .deck-collapse-sizer {
+  visibility: hidden;
+  pointer-events: none;
+}
+.toolbar.cockpit:not(.fitting) .deck.deck-collapsed > .deck-collapse-btn,
+.toolbar.cockpit.fitting.fitting-collapsed .deck[data-collapsible="1"] > .deck-collapse-btn {
+  display: inline-flex;
+}
+.toolbar.cockpit .deck > .deck-collapse-btn .deck-collapse-caret {
+  display: inline-block;
+  flex: none;
+  width: 9px;
+  height: 9px;
+  opacity: .72;
+  background: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+.toolbar.cockpit .deck > .deck-collapse-btn.open .deck-collapse-caret { transform: rotate(180deg); opacity: 1; }
 .toolbar.cockpit > .deck-break { flex: 0 0 100%; height: 0; margin-top: -4px; }
 .toolbar.cockpit.fitting > .deck-break { display: none; }
 .toolbar.cockpit.wrapped .deck-tools { margin-left: 0; }
@@ -96,8 +142,8 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
    over the colour scale and its key, and the grid's rule gives every control the width of what it holds: with the scale spanning the menus,
    nothing else in Source's column holds it, so the held width is kept there too (review, 2026-11-12). In a deck grown with its row Source
    fills its column (`min-width: 100%`, which the grid's sizing of its columns does not count), while the column is still sized from 96 px. */
-.toolbar .deck-heat select.heat-source, .toolbar .deck.deck-grid.deck-heat > .deck-row > select.heat-source { width: 96px; }
-.toolbar.cockpit.wrapped:not(.fitting) .deck.deck-grid.deck-heat > .deck-row > select.heat-source { min-width: 100%; }
+.toolbar .deck-heat select.heat-source, .toolbar .deck.deck-grid.deck-heat > .deck-row > .heat-slot > select.heat-source { width: 96px; }
+.toolbar.cockpit.wrapped:not(.fitting) .deck.deck-grid.deck-heat > .deck-row > .heat-slot > select.heat-source { min-width: 100%; }
 .toolbar.cockpit select.market { width: 172px; }
 /* A notice lies over the top of the chart, not in the bar's flow: the bar keeps its height when one comes or goes. */
 .toolbar.cockpit { position: relative; z-index: 30; }
@@ -114,8 +160,17 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
    RTB FLOW reversed out of a small plate of the theme's text colour (navy and white in Classic 95, its title bar: chrome.css; the title-bar pair
    elsewhere is a dim grey on the dark themes),
    a ring of the bar's own colour cutting the deck's frame line. The full name is the mark's tip (toolbar.ts). */
-.toolbar .deck.deck-tools > legend { padding: 0 3px; margin-left: 0; font-size: 10px; line-height: 13px; font-weight: 800; letter-spacing: .16em; text-indent: .16em;
-  text-transform: none; color: var(--panel); background: var(--text); border-radius: 2px; box-shadow: 0 0 0 3px var(--panel); }
+/* The last deck's header sits in normal flow inside `<legend class="tools-legend">`: the LMF plate at inline-start, a matching deck hairline
+   rule across the gap, and the fold-bar button at inline-end. Keeping both in flex flow guarantees zero overlap between LMF, the fold key,
+   and the Guide/Plus row below across every browser, design preset, frame, and zoom level. */
+.toolbar .deck.deck-tools > legend { padding: 0; margin: 0; width: 100%; display: flex; align-items: center; gap: 4px; text-transform: none; }
+.toolbar .deck.deck-tools > legend.tools-legend .lmf-plate {
+  display: inline-block; flex: none; padding: 0 3px; font-size: 10px; line-height: 13px; font-weight: 800; letter-spacing: .16em; text-indent: .16em;
+  color: var(--panel); background: var(--text); border-radius: 2px;
+}
+.toolbar .deck.deck-tools > legend.tools-legend .tools-legend-rule {
+  flex: 1; min-width: 6px; height: 1px; background: color-mix(in srgb, var(--edge) 55%, var(--line));
+}
 /* The page's own deck: the Guide and the Author side by side on its first row, the screenshot and installing as marks on its second (Karl, 2026-11-30:
    with the Plus button hidden the Guide stood alone on its row, a gap beside it). Offered, Install and the screenshot halve the second row; not offered,
    the screenshot takes the whole row, so neither row has a hole and the deck is as wide either way. The names' sides are 3 px, not 5, as the Panels
@@ -164,13 +219,18 @@ html[data-frame="textmode"] .toolbar.cockpit .led-btn::before { left: 5px; }
 .toolbar .bar-collapse::before, .toolbar .bar-expand::before { content: ""; width: 14px; height: 14px; background: currentColor; -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 15l6-6 6 6'/%3E%3C/svg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 15l6-6 6 6'/%3E%3C/svg%3E") center / contain no-repeat; }
 .toolbar .bar-expand::before { transform: rotate(180deg); }
 .toolbar .bar-collapse:hover, .toolbar .bar-expand:hover, .toolbar .bar-expand:focus-visible, .toolbar .bar-collapse:active, .toolbar .bar-expand:active { color: var(--text); }
-/* `flex: none`: the compact bar is a column, where a basis of 100% of its undetermined height fell back to the arrow's own 16 px. */
-.toolbar.collapsed > .bar-expand { display: grid; flex: none; box-sizing: border-box; width: 100%; height: 12px; min-height: 0; margin: 0; border: 0; border-radius: 0; background: var(--panel); }
+/* Folded: full-width clickable strip with its restore chevron aligned to the right-end gutter matching the fold key's resting spot. */
+.toolbar.collapsed > .bar-expand { display: grid; flex: none; box-sizing: border-box; width: 100%; height: 14px; min-height: 0; margin: 0; padding: 0 10px; justify-items: end; align-items: center; border: 0; border-radius: 0; background: var(--panel); }
 .toolbar.collapsed > .bar-expand::before { width: 12px; height: 12px; }
 .toolbar.cockpit .deck-tools { position: relative; }
-/* On the fieldset's bottom border (its padding box ends above the border line, so the arrow is lowered onto it). */
-.toolbar.cockpit .deck-tools > .bar-collapse { position: absolute; bottom: -8px; right: 3px; box-sizing: border-box; width: 20px; height: 14px; padding: 0; border: 0; border-radius: 0; background: var(--panel); }
-.toolbar.cockpit .deck-tools > .bar-collapse::before { width: 12px; height: 12px; }
+/* In normal flex flow at the inline-end of `.tools-legend`: never collides with the LMF plate or the Guide/Plus row below. */
+.toolbar.cockpit .deck-tools .tools-legend > .bar-collapse {
+  position: static; flex: none; box-sizing: border-box; width: 16px; height: 14px; min-height: 0; padding: 0;
+  border: 1px solid color-mix(in srgb, var(--edge) 65%, var(--line)); border-radius: var(--radius); background: var(--face);
+}
+.toolbar.cockpit .deck-tools .tools-legend > .bar-collapse:hover { border-color: var(--text); }
+.toolbar.cockpit .deck-tools .tools-legend > .bar-collapse:focus-visible { outline-offset: -2px; }
+.toolbar.cockpit .deck-tools .tools-legend > .bar-collapse::before { width: 10px; height: 10px; }
 /* A finger needs a taller strip. */
 @media (pointer: coarse) { .toolbar.collapsed > .bar-expand { height: 22px; } .toolbar.collapsed > .bar-expand::before { width: 16px; height: 16px; } }
 .toolbar .deck-panels .seg.toggles > button:nth-child(-n + 6):not(.seg-marked),
@@ -184,6 +244,12 @@ html[data-frame="textmode"] .toolbar.cockpit .led-btn::before { left: 5px; }
 .venues-btn[data-state="warn"] .count { color: var(--warn); }
 :is(.toolbar, .sheet) .heatctl { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 11px; }
 :is(.toolbar, .sheet) .scale { display: inline-flex; flex-direction: column; gap: 1px; width: 120px; }
+/* The Heatmap deck's slots (toolbar.ts `#sourceSlot`, `#colourSlot`): the order book's menus or the Liquidations layer's own, laid out as
+   if they stood in the row themselves. */
+.heat-slot { display: contents; }
+.heat-slot[hidden] { display: none; }
+/* The Liquidations layer's Traders in the Source slot (toolbar.ts `#liqTraders`): three buttons as wide as their names. */
+.liq-traders button { white-space: nowrap; }
 :is(.toolbar, .sheet) .legend { display: flex; justify-content: space-between; align-items: center; height: 14px; border: 1px solid var(--line); border-radius: var(--radius); padding: 0 4px; }
 :is(.toolbar, .sheet) .legend i { font-style: normal; font-size: 9px; line-height: 1; color: #fff; }
 /* The words sit on the colour ramp, which starts near white on a light theme: a dark chip under each keeps white readable (a blurred shadow
@@ -325,7 +391,7 @@ html[data-hlm-updating="1"] main { opacity: .82; transition: opacity 80ms ease; 
 }
 .venue-list .blocked { color: var(--ask); }
 .seg.scope.inert { opacity: .6; }
-:where(.sheet) .seg:is(.scope, .zone-seg) button.on { background: var(--ui); border-color: var(--ui); color: var(--on-ui, #fff); }
+:where(.sheet) .seg:is(.scope, .zone-seg, .liq-traders) button.on { background: var(--ui); border-color: var(--ui); color: var(--on-ui, #fff); }
 /* In the top bar, Both / Spot / Perp lights as every chosen button of the bar does, in the theme's own way (Karl, 2026-11-13: it stayed the same blue in every
    theme beside the timeframes and the panels' buttons, which follow it); the phone's Settings keeps its segments filled, as a panel's are. */
 
@@ -697,8 +763,8 @@ html[data-layout="desktop"]:not([data-frame="bevel"]) .pane.ladder > .pane-head 
    them to another line). A text longer than the room ends in "…"; the pane's hover card has every figure. */
 .pane-head .readout { color: var(--muted); flex: 1 1 0; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pane-head .readout b { color: var(--text); }
-.pane-head .readout b.bid { color: var(--bid); }
-.pane-head .readout b.ask { color: var(--ask); }
+.pane-head .readout b.bid { color: var(--bid-ink, var(--bid)); }
+.pane-head .readout b.ask { color: var(--ask-ink, var(--ask)); }
 /* A figure that is not current (a venue whose last update failed, in the Long/Short pane) is muted, not the text colour. */
 .pane-head .readout b.muted { color: var(--muted); }
 /* A line's key before its name in a readout (the Funding pane): a short stroke in the colour set on it. */
@@ -1253,6 +1319,39 @@ ol.steps { margin: 6px 0 10px; padding-left: 20px; display: grid; gap: 8px; line
 .panel-body { overflow-y: auto; padding: 2px 14px 14px; scrollbar-width: thin; scrollbar-color: var(--line) transparent; min-height: 0; }
 .panel h4 { margin: 16px 0 6px; padding-bottom: 4px; border-bottom: 1px solid var(--line); font-size: 10px; font-weight: 650; letter-spacing: .09em; text-transform: uppercase; color: var(--muted); }
 .panel-note { margin: 8px 0 0; color: var(--muted); font-size: 11px; line-height: 1.4; }
+/* The Liquidations panel's sections (toolbar.ts `#buildLiqHeat`): a heading that folds, with a line of what is chosen in it. */
+.panel .liq-sec { margin-top: 14px; }
+.panel .liq-sec:first-child { margin-top: 4px; }
+.panel .liq-sec > summary { display: flex; align-items: baseline; gap: 8px; cursor: pointer; list-style: none; padding: 2px 0 4px; border-bottom: 1px solid var(--line); }
+.panel .liq-sec > summary::-webkit-details-marker { display: none; }
+.panel .liq-sec > summary::before { content: ""; flex: none; align-self: center; width: 0; height: 0; border: 4px solid transparent; border-left: 5px solid var(--muted); border-right-width: 0; transition: transform .15s; }
+.panel .liq-sec[open] > summary::before { transform: rotate(90deg); }
+.panel .liq-sec-name { flex: none; font-size: 10px; font-weight: 650; letter-spacing: .09em; text-transform: uppercase; color: var(--muted); }
+.panel .liq-sec-sum { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; font-size: 11px; color: var(--text); }
+.panel .liq-sec[open] > summary > .liq-sec-sum { color: var(--muted); }
+.panel .liq-sec > summary:hover .liq-sec-name { color: var(--text); }
+.panel .field.dim { opacity: .5; }
+.panel .liq-foot { margin-top: 14px; display: flex; justify-content: flex-end; }
+/* The Liquidations panel's teaching sample (toolbar.ts `#liqSample`): made-up levels drawn with the settings now, between Show and Strength. */
+.panel .liq-sample-block { margin: 10px 0 4px; }
+.panel .liq-sample { display: block; width: 100%; height: auto; aspect-ratio: 10 / 3; border: 1px solid var(--line); border-radius: var(--radius); }
+/* The Liquidations panel's Looks (toolbar.ts `#liqLooks`): chips, the chosen one lit, a saved one with its remove button; Save look below. */
+.panel .liq-looks-block { margin-top: 4px; }
+.panel .liq-looks-block > .liq-sec-name { display: block; margin-bottom: 6px; }
+.panel .liq-looks { display: flex; flex-wrap: wrap; gap: 6px; }
+.panel .liq-look { padding: 4px 10px; border: 1px solid var(--line); border-radius: var(--radius); background: none; color: var(--text); font: inherit; font-size: 12px; cursor: pointer; }
+.panel .liq-look:hover { border-color: var(--muted); }
+.panel .liq-look.on { background: var(--ui); border-color: var(--ui); color: var(--on-ui, #fff); }
+.panel .liq-look.dim { opacity: .5; }
+.panel .liq-saved { display: inline-flex; align-items: center; }
+.panel .liq-saved > .liq-look { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.panel .liq-look-x { padding: 4px 7px; border: 1px solid var(--line); border-left: 0; border-radius: 0 var(--radius) var(--radius) 0; background: none; color: var(--muted); font: inherit; font-size: 12px; cursor: pointer; }
+.panel .liq-look-x:hover { color: var(--text); }
+.panel .liq-save { display: flex; gap: 6px; margin-top: 8px; }
+.panel .liq-save > input { flex: 1 1 auto; min-width: 0; }
+/* The Liquidations key under Side scale: Each side: two amounts at each end, each underlined in its side's colour (toolbar.ts `#showLiqKey`). */
+:is(.toolbar, .sheet) .legend i .side-amt { font-weight: inherit; border-bottom: 2px solid transparent; }
+:is(.toolbar, .sheet) .legend i .side-amt + .side-amt { margin-left: 4px; }
 /* The Run locally panel (run-local/panel.ts): what a copy at home adds, the prompt for an AI assistant shown in a box that scrolls, its Copy,
    then By hand and the layouts folded under their titles, and the guide and the code at the foot. */
 .panel .rl-lead { margin: 10px 0 10px; font-size: 12.5px; line-height: 1.45; }
@@ -1371,6 +1470,9 @@ ol.steps { margin: 6px 0 10px; padding-left: 20px; display: grid; gap: 8px; line
 .range-lines { display: flex; flex-direction: column; gap: 2px; }
 .range-title { font-weight: 650; font-size: 13px; margin-top: 2px; font-variant-numeric: tabular-nums; }
 .range-note { margin: 2px 0 4px; }
+/* A box under the Liquidations layer: the side that leads, in its candle colour (stats.ts `liqBoxLines`). */
+.range-note.buy { color: var(--candle-up, var(--bid)); }
+.range-note.sell { color: var(--candle-down, var(--ask)); }
 /* The label gives way (wrapping, a long script plot name too) before the value does, so a figure is never broken across lines. */
 .range-stat { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 0 12px; font-size: 12px; line-height: 1.5; }
 .range-stat .label { color: var(--muted); flex: 0 1 auto; max-width: 100%; overflow-wrap: anywhere; }
@@ -1579,8 +1681,8 @@ ol.steps { margin: 6px 0 10px; padding-left: 20px; display: grid; gap: 8px; line
 .size-ctl .size-sign { flex: none; width: 14px; text-align: center; color: var(--muted); font-variant-numeric: tabular-nums; }
 .size-ctl .size-value { flex: 1; min-width: 0; font-variant-numeric: tabular-nums; }
 .size-ctl .size-menu { flex: none; width: 34px; padding-left: 4px; padding-right: 0; }
-/* A typed value was 19 px tall beside a 26 px menu in the same row. */
-:root:not([data-frame="bevel"]) .panel :is(select, input[type="text"], input[type="number"], .size-value) { height: 26px; min-height: 26px; }
+/* A typed value was 19 px tall beside a 26 px menu in the same row (desktop only; compact mobile keeps 40 px touch targets). */
+:root:not([data-frame="bevel"]):not([data-bar="compact"]) .panel :is(select, input[type="text"], input[type="number"], .size-value) { height: 26px; min-height: 26px; }
 .size-hint { color: var(--warn, var(--muted)); }
 /* The same box in a pane's header (the Liquidity Tracker's Min and Max), as small as the header's selects. */
 .ctl .size-ctl { width: auto; gap: 2px; }
@@ -1590,7 +1692,8 @@ ol.steps { margin: 6px 0 10px; padding-left: 20px; display: grid; gap: 8px; line
 .ctl .size-ctl :is(.size-value, .size-menu) { box-sizing: border-box; height: 20px; min-height: 0; }
 /* Its menu's arrow is drawn, in the middle of its box: the browser's own sat against one side and made the menu taller than the value (Karl, 2026-12-08). */
 :root:not([data-frame="bevel"]) .size-ctl { position: relative; }
-:root:not([data-frame="bevel"]) .size-ctl .size-menu { -webkit-appearance: none; appearance: none; padding: 0; }
+:root:not([data-frame="bevel"]) .size-ctl .size-menu { -webkit-appearance: none; -moz-appearance: none; appearance: none; background-image: none; padding: 0; }
+:root:not([data-frame="bevel"]) .size-ctl .size-menu::picker-icon { display: none; }
 :root:not([data-frame="bevel"]) .size-ctl::after {
   content: ""; position: absolute; right: 11px; top: 50%; width: 12px; height: 12px; margin-top: -6px; pointer-events: none;
   background: var(--text); -webkit-mask: var(--mark-chevron) center / contain no-repeat; mask: var(--mark-chevron) center / contain no-repeat;
@@ -1666,26 +1769,56 @@ html[data-frame="textmode"] .toolbar.cockpit .split > .split-cfg { width: 14px; 
 .toolbar .heat-split { align-items: center; gap: 4px; }
 .toolbar .heat-split > .scale { flex: 1 1 auto; width: auto; min-width: 120px; }
 .toolbar .heat-split > .split-cfg { margin-left: 0; border-top-left-radius: var(--radius); border-bottom-left-radius: var(--radius); }
+/* The Liquidations key's lock (toolbar.ts `#liqLock`): beside the key, open while the colours follow the view, shut and lit while held. */
+.toolbar .heat-split > .liq-lock { flex: none; width: 22px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
+.toolbar .heat-split > .liq-lock[hidden] { display: none; }
+.toolbar .heat-split > .liq-lock[aria-pressed="true"] { background: var(--ui); border-color: var(--ui); color: var(--on-ui, #fff); }
+.toolbar.cockpit .heat-split > .liq-lock { width: 16px; }
+.toolbar.cockpit .heat-split > .liq-lock svg { width: 11px; height: 11px; }
 .led-btn { position: relative; padding-left: 22px; }
 .led-btn::before { content: ""; position: absolute; left: 8px; top: 50%; width: 8px; height: 8px; margin-top: -4px; border-radius: 50%; background: var(--edge); opacity: 1; transition: background .2s, box-shadow .2s; }
 .led-btn[data-state="on"]::before { background: var(--bid); opacity: 1; }
-/* The Scripts lamp (toolbar.ts setScriptsStatus): amber while a script waits for its first answer, red when one stopped with an error. */
-.led-btn[data-state="on"][data-note="running"]::before { background: var(--warn); }
+/* The Scripts lamp (toolbar.ts setScriptsStatus) and collapsed-deck caution state: amber caution, never the sell colour. */
+.led-btn[data-state="on"][data-note="running"]::before { background: var(--caution, var(--warn)); }
 .led-btn[data-state="on"][data-note="error"]::before { background: var(--ask); }
 /* Held sound is a caution, not a failure: amber, never the sell colour (theme.ts CAUTION). */
 .sound-btn[data-state="locked"]::before { background: #e6a700; opacity: 1; }
-.sound-btn.flash::before { box-shadow: 0 0 0 4px color-mix(in srgb, var(--bid) 35%, transparent); }
+/* Tactile brightness flicker on active Sounds & Waves LEDs when an alert or large wave fires (never mutates geometry or swaps indicator shape). */
+@keyframes led-flicker {
+  0%   { filter: brightness(1.04); }
+  20%  { filter: brightness(calc(1 + var(--flash-bright, 0.62) * var(--flash-boost, 1))) saturate(calc(1 + var(--flash-sat, 0.22) * var(--flash-boost, 1))); }
+  45%  { filter: brightness(calc(1 + 0.38 * var(--flash-bright, 0.62) * var(--flash-boost, 1))) saturate(calc(1 + 0.36 * var(--flash-sat, 0.22) * var(--flash-boost, 1))); }
+  70%  { filter: brightness(calc(1 + 0.84 * var(--flash-bright, 0.62) * var(--flash-boost, 1))) saturate(calc(1 + 0.82 * var(--flash-sat, 0.22) * var(--flash-boost, 1))); }
+  100% { filter: brightness(calc(1 + 0.16 * var(--flash-bright, 0.62) * var(--flash-boost, 1))); }
+}
+/* Companion keyframe so toggling [data-flash="b"] restarts the pulse on back-to-back alerts/waves with zero forced layout reflow. */
+@keyframes led-flicker-alt {
+  0%   { filter: brightness(1.04); }
+  20%  { filter: brightness(calc(1 + var(--flash-bright, 0.62) * var(--flash-boost, 1))) saturate(calc(1 + var(--flash-sat, 0.22) * var(--flash-boost, 1))); }
+  45%  { filter: brightness(calc(1 + 0.38 * var(--flash-bright, 0.62) * var(--flash-boost, 1))) saturate(calc(1 + 0.36 * var(--flash-sat, 0.22) * var(--flash-boost, 1))); }
+  70%  { filter: brightness(calc(1 + 0.84 * var(--flash-bright, 0.62) * var(--flash-boost, 1))) saturate(calc(1 + 0.82 * var(--flash-sat, 0.22) * var(--flash-boost, 1))); }
+  100% { filter: brightness(calc(1 + 0.16 * var(--flash-bright, 0.62) * var(--flash-boost, 1))); }
+}
+:root[data-theme="light"] { --flash-bright: 0.28; --flash-sat: 0.34; }
+.sound-btn.flash::before,
+.glass-btn.flash::before {
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--bid) 38%, transparent);
+  filter: brightness(calc(1 + 0.58 * var(--flash-bright, 0.62) * var(--flash-boost, 1))) saturate(calc(1 + 0.72 * var(--flash-sat, 0.22) * var(--flash-boost, 1)));
+  animation: led-flicker 340ms ease-out forwards;
+}
+.sound-btn.flash[data-flash="b"]::before,
+.glass-btn.flash[data-flash="b"]::before { animation-name: led-flicker-alt; }
 /* Notify on with nowhere to send, or with another tab of the coin sending: a caution, as held sound is. */
 .notify-btn[data-state="locked"]::before { background: #e6a700; opacity: 1; }
 /* The top bar's Notify (toolbar.ts #notifyBell): one bell the size of a settings key, so the bar keeps its width in every language; lit as
-   a lamp is while this tab sends, amber as the lamp's caution. */
-.toolbar .notify-key { position: relative; flex: none; width: 22px; padding: 0; }
+   a lamp is while this tab sends, amber as the lamp's caution. Shared with collapsed Alerts deck popovers so the bell stays visible there too. */
+:is(.toolbar, .panel .deck-popover-body) .notify-key { position: relative; flex: none; width: 22px; padding: 0; }
 .toolbar.cockpit .notify-key { width: 16px; }
 html[data-frame="textmode"] .toolbar.cockpit .notify-key { width: 14px; }
-.toolbar .notify-key::before { content: ""; position: absolute; left: 50%; top: 50%; width: 14px; height: 14px; transform: translate(-50%, -50%); background: currentColor; -webkit-mask: var(--mark-bell) center / contain no-repeat; mask: var(--mark-bell) center / contain no-repeat; }
+:is(.toolbar, .panel .deck-popover-body) .notify-key::before { content: ""; position: absolute; left: 50%; top: 50%; width: 14px; height: 14px; transform: translate(-50%, -50%); background: currentColor; -webkit-mask: var(--mark-bell) center / contain no-repeat; mask: var(--mark-bell) center / contain no-repeat; }
 .toolbar.cockpit .notify-key::before { width: 13px; height: 13px; }
-.toolbar .notify-key[data-state="on"]::before { background: var(--bid); }
-.toolbar .notify-key[data-state="locked"]::before { background: #e6a700; }
+:is(.toolbar, .panel .deck-popover-body) .notify-key[data-state="on"]::before { background: var(--bid); }
+:is(.toolbar, .panel .deck-popover-body) .notify-key[data-state="locked"]::before { background: var(--caution, #e6a700); }
 /* The Notify panel (notify/panel.ts): a box and its button on one line, the topic to copy, each bell's line, and how a test went. */
 .panel .notify-channel { margin: 14px 0 2px; font-size: 12px; font-weight: 600; }
 .panel .notify-entry { display: flex; gap: 6px; align-items: center; margin-top: 6px; }
@@ -2104,3 +2237,12 @@ html[data-bar="compact"] :is(.bar-customize-btn, .offbar-btn) { display: none; }
 .offbar-warn { font-size: 10.5px; font-weight: 600; color: var(--caution, var(--warn)); }
 .offbar-actions { display: inline-flex; gap: 4px; }
 .offbar-actions button { height: 22px; padding: 0 7px; font-size: 11px; }
+
+/* Collapsed desktop top-bar deck popover: hosts the deck's real live rows while open. */
+.panel .deck-popover-body { display: flex; flex-direction: column; gap: 6px; }
+.panel .deck-popover-body .deck-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.panel .deck-popover-body .seg.toggles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; width: 100%; }
+.panel .deck-popover-body .seg > button { margin: 0; border-radius: var(--radius); justify-content: center; text-align: center; height: 26px; padding: 0 6px; }
+.panel .deck-popover-body .split > button:first-child { height: 26px; padding-right: 8px; }
+.panel .deck-popover-body .split > .split-cfg { height: 26px; width: 22px; }
+.panel .deck-popover-body .notify-key { height: 26px; width: 28px; }

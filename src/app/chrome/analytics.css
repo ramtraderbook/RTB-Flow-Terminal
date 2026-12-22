@@ -1,0 +1,2550 @@
+/* Deep-surface philosophy styling: Analytics domain
+ * (Range / Trader positions `.pos-range`, Range stats `.range-*` & `.mo-range`, Trader groups `.gf-*` & Trader card `.trader-*` / `.pos-fav-*`,
+ * Pinned block inspector `.pos-inspector`, Liq-band popup `.lb*`, Positions pane `.pos-detail`/`.mo-lane`/`.pos-sw`, Flow/Trades `.trades-*`/`.tls-*`,
+ * and Mobile Liq `.liq-sums`/`.liq-balance`).
+ * Loaded after chrome.css, positions.css, and liq-band.css. Owned exclusively by the analytics specialist.
+ */
+
+/* ===================================================================================================================================
+ * PHILOSOPHY 1A: SKEUOMORPHISM — MACHINED COCKPIT (`data-design="machined"` + `data-frame="editor"`)
+ * CNC-milled anodized sub-cards, recessed instrument troughs, vertical specular bar sheen, etched dividers, riveted Plus badges.
+ * =================================================================================================================================== */
+
+/* --- Range / Trader positions card (.pos-range) --- */
+:where([data-design="machined"][data-frame="editor"]) .pos-range {
+  border: 1px solid color-mix(in srgb, var(--plus) 48%, var(--edge));
+  border-top: 3px solid var(--plus);
+  border-radius: var(--radius);
+  background: linear-gradient(180deg,
+    color-mix(in srgb, var(--plus) 9%, var(--face)) 0%,
+    color-mix(in srgb, var(--plus) 3%, var(--panel)) 44px,
+    color-mix(in srgb, var(--plus) 2%, var(--panel)) 100%);
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--hi) 38%, transparent),
+    inset 0 -1px 0 color-mix(in srgb, var(--lo) 42%, transparent),
+    0 1px 3px color-mix(in srgb, var(--shadow) 65%, transparent);
+}
+:where([data-design="machined"][data-frame="editor"]) .pos-range header {
+  padding-bottom: 5px;
+  border-bottom: 1px solid color-mix(in srgb, var(--edge) 42%, var(--line));
+  box-shadow: 0 1px 0 color-mix(in srgb, var(--hi) 18%, transparent);
+}
+:where([data-design="machined"][data-frame="editor"]) .pos-range .plus-tag {
+  border-radius: 2px;
+  border-color: color-mix(in srgb, var(--plus) 62%, var(--edge));
+  background: linear-gradient(180deg,
+    color-mix(in srgb, var(--plus) 12%, var(--face)),
+    color-mix(in srgb, var(--plus) 8%, var(--panel)));
+  color: color-mix(in srgb, var(--plus) 36%, var(--text));
+  opacity: 1;
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--hi) 38%, transparent), inset 0 -1px 0 color-mix(in srgb, var(--lo) 38%, transparent);
+}
+:where([data-design="machined"][data-frame="editor"]) .pos-range .pr-wc-tag {
+  border-radius: 2px;
+  border-color: color-mix(in srgb, var(--edge) 68%, var(--line));
+  background: linear-gradient(180deg, color-mix(in srgb, var(--hi) 14%, var(--face)), var(--face));
+  color: var(--text);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--hi) 34%, transparent), inset 0 -1px 0 color-mix(in srgb, var(--lo) 34%, transparent);
+}
+:root[data-design="machined"][data-frame="editor"] .panel .pos-range h4 {
+  border-bottom-color: color-mix(in srgb, var(--edge) 45%, var(--line));
+  box-shadow: 0 1px 0 color-mix(in srgb, var(--hi) 18%, transparent);
+}
+:where([data-design="machined"][data-frame="editor"]) .pos-range .pr-verdict { letter-spacing: -0.01em; }
+:where([data-design="machined"][data-frame="editor"]) .pos-range .pr-avg {
+  padding: 3px 6px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--well) 45%, transparent);
+  border: 1px solid color-mix(in srgb, var(--edge) 32%, var(--line));
+}
+:where([data-design="machined"][data-frame="editor"]) .pos-range .pr-wc {
+  border-top-color: color-mix(in srgb, var(--edge) 46%, var(--line));
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--hi) 18%, transparent);
+}
+
+/* Milled recessed gauge troughs & specular bar crowns */
+:where([data-design="machined"][data-frame="editor"]) :is(.pos-range .pr-bar, .pos-range .pr-wc-bar, .range-split-bar, .range-prof-row .bars, .range-stack .bars, .range-signed .bars, .mo-bar, .tls-bar-wrap, .liq-balance) {
+  box-sizing: border-box;
+  background: var(--well);
+  border: 1px solid color-mix(in srgb, var(--edge) 62%, var(--line));
+  border-radius: 2px;
+  box-shadow: inset 0 1px 2px color-mix(in srgb, var(--lo) 70%, transparent), 0 1px 0 color-mix(in srgb, var(--hi) 22%, transparent);
+}
+:where([data-design="machined"][data-frame="editor"]) .pos-range .pr-held {
+  background: var(--well);
+  border-color: color-mix(in srgb, var(--side) 78%, var(--edge));
+  border-radius: 2px;
+  box-shadow: inset 0 1px 2px color-mix(in srgb, var(--lo) 68%, transparent), 0 1px 0 color-mix(in srgb, var(--hi) 22%, transparent);
+  overflow: hidden;
+}
+:where([data-design="machined"][data-frame="editor"]) .pos-range .pr-rail {
+  box-sizing: border-box;
+  background: var(--well);
+  border: 1px solid color-mix(in srgb, var(--edge) 68%, var(--line));
+  border-radius: 2px;
+  box-shadow: inset 0 1px 3px color-mix(in srgb, var(--lo) 78%, transparent), 0 1px 0 color-mix(in srgb, var(--hi) 24%, transparent);
+  overflow: hidden;
+}
+:where([data-design="machined"][data-frame="editor"]) :is(.pos-range .pr-bar i, .pos-range .pr-held i, .pos-range .pr-wc-fill, .pos-range .pr-entry i, .range-split-bar .buy, .range-split-bar .sell, .range-prof-row .bars .buy, .range-prof-row .bars .sell, .range-stack .bars i:not(.closed, .gap, .none), .range-signed .bars i, .mo-bar i, .mo-stack i, .tls-bar, .gf-bar) {
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, .28) 0%, transparent 48%, rgba(0, 0, 0, .20) 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .22);
+}
+:where([data-design="machined"][data-frame="editor"]) .pos-range .pr-rail i:not(.more) {
+  border-right-color: var(--well);
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, .30) 0%, transparent 48%, rgba(0, 0, 0, .22) 100%);
+  background-clip: padding-box;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .24);
+}
+:where([data-design="machined"][data-frame="editor"]) .pos-range .pr-bar::after,
+:where([data-design="machined"][data-frame="editor"]) .pos-range .pr-railbox::after {
+  width: 2px;
+  margin-left: -0.5px;
+  background: var(--text);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--panel) 65%, transparent);
+}
+:where([data-design="machined"][data-frame="editor"]) .pos-range .pr-wc-bar { overflow: hidden; }
+:where([data-design="machined"][data-frame="editor"]) .mo-stack {
+  border-radius: 2px;
+  overflow: hidden;
+  box-shadow: 0 1px 0 color-mix(in srgb, var(--hi) 18%, transparent);
+}
+:where([data-design="machined"][data-frame="editor"]) .mo-part-name::before {
+  border-radius: 1px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .25);
+}
+
+/* Recessed milled data bays */
+:where([data-design="machined"][data-frame="editor"]) :is(.pos-range .pr-how, .pos-range .pr-entries, .range-profile, .mo-detail, .gf-say, .gf-list, .lb-steps, .trades-inspector) {
+  background: color-mix(in srgb, var(--well) 62%, var(--panel));
+  border: 1px solid color-mix(in srgb, var(--edge) 54%, var(--line));
+  border-radius: var(--radius);
+  box-shadow: inset 0 1px 2px color-mix(in srgb, var(--lo) 56%, transparent), 0 1px 0 color-mix(in srgb, var(--hi) 18%, transparent);
+}
+:where([data-design="machined"][data-frame="editor"]) .pos-range .pr-how { padding: 6px 8px; }
+:where([data-design="machined"][data-frame="editor"]) .pos-range .pr-entry .price { padding-left: 5px; }
+:where([data-design="machined"][data-frame="editor"]) .pos-range .pr-entry .half:nth-child(3) { padding-right: 4px; }
+:where([data-design="machined"][data-frame="editor"]) .pos-range .pr-close span {
+  background: var(--face);
+  border: 1px solid color-mix(in srgb, var(--edge) 62%, var(--line));
+  border-radius: 2px;
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--hi) 32%, transparent);
+}
+:where([data-design="machined"][data-frame="editor"]) .range-row.muted {
+  padding-bottom: 2px;
+  border-bottom: 1px solid color-mix(in srgb, var(--edge) 42%, var(--line));
+}
+:where([data-design="machined"][data-frame="editor"]) .range-row.muted > span:nth-child(2),
+:where([data-design="machined"][data-frame="editor"]) .range-row.muted > span:nth-child(3) { padding-right: 3px; }
+:where([data-design="machined"][data-frame="editor"]) .range-row .bar { border-radius: 2px; padding: 0 3px; }
+:where([data-design="machined"][data-frame="editor"]) .range-profile { padding: 4px 6px; }
+:where([data-design="machined"][data-frame="editor"]) .range-prof-row.top {
+  background: color-mix(in srgb, var(--ui) 10%, transparent);
+  border-radius: 2px;
+}
+:where([data-design="machined"][data-frame="editor"]) .mo-detail { padding: 6px 4px; }
+:where([data-design="machined"][data-frame="editor"]) .gf-say { padding: 7px 9px; }
+:where([data-design="machined"][data-frame="editor"]) .gf-list { overflow: hidden; }
+:where([data-design="machined"][data-frame="editor"]) .gf-zone {
+  background: color-mix(in srgb, var(--text) 7%, transparent);
+  border-left: 1px dashed color-mix(in srgb, var(--edge) 48%, transparent);
+  border-right: 1px dashed color-mix(in srgb, var(--edge) 48%, transparent);
+}
+:where([data-design="machined"][data-frame="editor"]) .trades-inspector { border-radius: 0; border-top: 0; border-right: 0; border-bottom: 0; }
+:where([data-design="machined"][data-frame="editor"]) :is(.lb-pic, canvas.trader-curve, canvas.trader-why-plot, .pos-inspector .pi-hist) {
+  box-sizing: border-box;
+  background: var(--well);
+  border: 1px solid color-mix(in srgb, var(--edge) 58%, var(--line));
+  border-radius: var(--radius);
+  box-shadow: inset 0 1px 3px color-mix(in srgb, var(--lo) 64%, transparent), 0 1px 0 color-mix(in srgb, var(--hi) 20%, transparent);
+}
+
+/* Anodized stat sub-cards (.range-tile, .trader-figure, .lb-met) */
+:where([data-design="machined"][data-frame="editor"]) .range-tile {
+  padding: 5px 8px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--hi) 9%, var(--face)), var(--face));
+  border: 1px solid color-mix(in srgb, var(--edge) 52%, var(--line));
+  border-left: 2px solid color-mix(in srgb, var(--ui) 55%, var(--edge));
+  border-radius: var(--radius);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--hi) 30%, transparent), inset 0 -1px 0 color-mix(in srgb, var(--lo) 34%, transparent);
+}
+:where([data-design="machined"][data-frame="editor"]) .range-tile.buy { border-left-color: var(--bid); }
+:where([data-design="machined"][data-frame="editor"]) .range-tile.sell { border-left-color: var(--ask); }
+:where([data-design="machined"][data-frame="editor"]) :is(.trader-figure, .lb-met) {
+  padding: 6px 8px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--hi) 9%, var(--face)), var(--face));
+  border: 1px solid color-mix(in srgb, var(--edge) 55%, var(--line));
+  border-radius: var(--radius);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--hi) 32%, transparent), inset 0 -1px 0 color-mix(in srgb, var(--lo) 36%, transparent);
+}
+
+/* Milled table headers, Market orders, Groups ladder & Trader card */
+:where([data-design="machined"][data-frame="editor"]) .mo-head {
+  padding: 3px 4px 3px 6px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--hi) 10%, var(--title)), var(--title));
+  border: 1px solid color-mix(in srgb, var(--edge) 45%, var(--line));
+  border-radius: 2px;
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--hi) 26%, transparent);
+}
+:where([data-design="machined"][data-frame="editor"]) .mo-lane.pinned {
+  background: color-mix(in srgb, var(--ui) 10%, var(--face));
+  box-shadow: inset 2px 0 0 var(--ui);
+}
+:where([data-design="machined"][data-frame="editor"]) .gf-ruler {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--hi) 10%, var(--title)), var(--title));
+  border-bottom: 1px solid color-mix(in srgb, var(--edge) 48%, var(--line));
+}
+:root[data-design="machined"][data-frame="editor"] .panel button.gf-row.on {
+  background: color-mix(in srgb, var(--plus) 14%, var(--face));
+  box-shadow: inset 3px 0 0 var(--plus), inset 0 1px 0 color-mix(in srgb, var(--hi) 22%, transparent);
+}
+:where([data-design="machined"][data-frame="editor"]) .gf-names {
+  border-top-color: color-mix(in srgb, var(--edge) 45%, var(--line));
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--hi) 18%, transparent);
+}
+:where([data-design="machined"][data-frame="editor"]) .trader-rows {
+  border: 1px solid color-mix(in srgb, var(--edge) 46%, var(--line));
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+:where([data-design="machined"][data-frame="editor"]) .trader-row { padding: 6px 8px; }
+:where([data-design="machined"][data-frame="editor"]) .trader-row.on {
+  background: color-mix(in srgb, var(--ui) 11%, var(--face));
+  box-shadow: inset 2px 0 0 var(--ui);
+}
+:where([data-design="machined"][data-frame="editor"]) .trader-facts {
+  padding: 5px 7px;
+  background: color-mix(in srgb, var(--well) 58%, var(--panel));
+  border: 1px solid color-mix(in srgb, var(--edge) 42%, var(--line));
+  border-radius: 2px;
+}
+:where([data-design="machined"][data-frame="editor"]) table.trader-open th {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--hi) 10%, var(--title)), var(--title));
+  border-bottom: 1px solid color-mix(in srgb, var(--edge) 48%, var(--line));
+  padding: 4px 6px;
+}
+:where([data-design="machined"][data-frame="editor"]) table.trader-open td { padding: 4px 6px; }
+:where([data-design="machined"][data-frame="editor"]) .pos-fav-rows {
+  padding: 4px;
+  background: color-mix(in srgb, var(--well) 55%, var(--panel));
+  border: 1px solid color-mix(in srgb, var(--edge) 48%, var(--line));
+  border-radius: var(--radius);
+  box-shadow: inset 0 1px 2px color-mix(in srgb, var(--lo) 48%, transparent);
+}
+:where([data-design="machined"][data-frame="editor"]) .pos-fav-paste {
+  background: var(--well);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius);
+  box-shadow: inset 0 1px 2px color-mix(in srgb, var(--lo) 58%, transparent);
+}
+
+/* Pinned block inspector (.pos-inspector) inner craft */
+:where([data-design="machined"][data-frame="editor"]) .pos-inspector .pi-time {
+  margin: -8px -10px 6px;
+  padding: 5px 10px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--hi) 12%, var(--title)), var(--title));
+  border-bottom: 1px solid color-mix(in srgb, var(--edge) 50%, var(--line));
+  border-radius: calc(var(--radius) - 1px) calc(var(--radius) - 1px) 0 0;
+  box-shadow: inset 2px 0 0 var(--ui), inset 0 1px 0 color-mix(in srgb, var(--hi) 32%, transparent);
+}
+:where([data-design="machined"][data-frame="editor"]) .pos-inspector .pi-table {
+  border-top: 1px solid color-mix(in srgb, var(--edge) 42%, var(--line));
+  border-bottom: 1px solid color-mix(in srgb, var(--edge) 42%, var(--line));
+}
+:where([data-design="machined"][data-frame="editor"]) .pos-inspector .pi-sub {
+  padding-top: 6px;
+  border-top: 1px solid color-mix(in srgb, var(--edge) 40%, var(--line));
+}
+:where([data-design="machined"][data-frame="editor"]) .pos-inspector .pi-foot {
+  padding-top: 5px;
+  border-top: 1px solid color-mix(in srgb, var(--edge) 44%, var(--line));
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--hi) 18%, transparent);
+}
+
+/* Liq-band popup (.lb*) */
+:where([data-design="machined"][data-frame="editor"]) .lb-kinds th {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--hi) 10%, var(--title)), var(--title));
+  border-bottom-color: color-mix(in srgb, var(--edge) 52%, var(--line));
+}
+:where([data-design="machined"][data-frame="editor"]) .lb-steps th.lb-st { background: color-mix(in srgb, var(--well) 62%, var(--panel)); }
+:where([data-design="machined"][data-frame="editor"]) .lb-kinds th.lb-st {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--hi) 10%, var(--title)), var(--title));
+}
+:where([data-design="machined"][data-frame="editor"]) .lb-steps tbody tr[data-step]:hover th.lb-st {
+  background: color-mix(in srgb, var(--text) 5%, color-mix(in srgb, var(--well) 62%, var(--panel)));
+}
+:where([data-design="machined"][data-frame="editor"]) .lb-steps tbody tr.lit th.lb-st {
+  background: color-mix(in srgb, var(--text) 10%, color-mix(in srgb, var(--well) 62%, var(--panel)));
+}
+:where([data-design="machined"][data-frame="editor"]) .lb-steps tbody tr.lit:hover th.lb-st {
+  background: color-mix(in srgb, var(--text) 13%, color-mix(in srgb, var(--well) 62%, var(--panel)));
+}
+:where([data-design="machined"][data-frame="editor"]) .lb-grp { border-radius: 2px; }
+:where([data-design="machined"][data-frame="editor"]) .lb-rule::before,
+:where([data-design="machined"][data-frame="editor"]) .lb-rule::after {
+  background: color-mix(in srgb, var(--edge) 52%, var(--line));
+  box-shadow: 0 1px 0 color-mix(in srgb, var(--hi) 18%, transparent);
+}
+
+/* Positions pane, Flow/Trades interiors & Mobile Liq */
+:where([data-design="machined"][data-frame="editor"]) .pane .pos-detail-time {
+  padding: 0 5px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--face) 82%, transparent);
+  border: 1px solid color-mix(in srgb, var(--edge) 40%, var(--line));
+}
+:where([data-design="machined"][data-frame="editor"]) .pane .mo-lane {
+  border: 1px solid color-mix(in srgb, var(--edge) 55%, var(--line));
+  background: color-mix(in srgb, var(--face) 90%, transparent);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--hi) 32%, transparent);
+}
+:where([data-design="machined"][data-frame="editor"]) .pane .mo-lane .mo-unusual {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--hi) 12%, var(--face)), var(--face));
+}
+:where([data-design="machined"][data-frame="editor"]) .pane.positions .pos-sw { border-radius: 2px; }
+:where([data-design="machined"][data-frame="editor"]) .trades-bar {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--hi) 10%, var(--title)), var(--title));
+  border-bottom-color: color-mix(in srgb, var(--edge) 50%, var(--line));
+}
+:where([data-design="machined"][data-frame="editor"]) :is(.trades-pin, .tls-btn) {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--hi) 12%, var(--face)), var(--face));
+  border-color: color-mix(in srgb, var(--edge) 68%, var(--line));
+  color: var(--text);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--hi) 34%, transparent), inset 0 -1px 0 color-mix(in srgb, var(--lo) 34%, transparent);
+}
+:where([data-design="machined"][data-frame="editor"]) :is(.trades-pin.active, .tls-sound.active) {
+  background: color-mix(in srgb, var(--ui) 16%, var(--face));
+  border-color: var(--ui);
+  color: var(--text);
+  box-shadow: inset 0 1px 2px color-mix(in srgb, var(--lo) 55%, transparent);
+}
+:where([data-design="machined"][data-frame="editor"]) .trades-liq-strip {
+  background: color-mix(in srgb, var(--well) 50%, var(--panel));
+  border-bottom-color: color-mix(in srgb, var(--edge) 50%, var(--line));
+}
+:where([data-design="machined"][data-frame="editor"]) .tls-head {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--hi) 10%, var(--title)), var(--title));
+  border-bottom-color: color-mix(in srgb, var(--edge) 48%, var(--line));
+}
+:where([data-design="machined"][data-frame="editor"]) .liq-sums {
+  background: color-mix(in srgb, var(--well) 44%, var(--panel));
+  border-top: 1px solid color-mix(in srgb, var(--edge) 42%, var(--line));
+  border-bottom: 1px solid color-mix(in srgb, var(--edge) 42%, var(--line));
+}
+:where([data-design="machined"][data-frame="editor"]) :is(.liq-balance i, .liq-sum-tp .liq-balance i) {
+  border-radius: 1px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .28);
+}
+
+
+/* ===================================================================================================================================
+ * PHILOSOPHY 1B: SKEUOMORPHISM — BEVEL (`data-frame="bevel"` — Retro-Futurist '95 `retro95`)
+ * 0px square geometry, 9-slice --bv-sunken/--bv-field/--bv-etched/--bv-raised wells, Win95/Retro95 chunked LED progress blocks.
+ * =================================================================================================================================== */
+
+/* --- Range / Trader positions card (.pos-range) --- */
+:root[data-frame="bevel"] .pos-range {
+  border: 2px solid;
+  border-color: var(--bv-c-sunken);
+  border-image: var(--bv-etched) 2 / 2px;
+  border-radius: 0;
+  background: var(--face);
+  box-shadow: none;
+}
+:root[data-frame="bevel"] .pos-range header {
+  margin: -6px -8px 6px;
+  padding: 2px 5px;
+  background: var(--bv-bar-bg);
+  color: var(--bar-text);
+  font-size: 11px;
+}
+:root[data-frame="bevel"] .pos-range header strong { color: var(--bar-text); font-weight: 700; }
+:root[data-frame="bevel"] .pos-range .plus-tag {
+  border-radius: 0;
+  border: 1px solid;
+  border-color: var(--bv-c-raised);
+  border-image: var(--bv-raised) 2 / 2px;
+  background: var(--face);
+  color: var(--text);
+  opacity: 1;
+  padding: 1px 4px;
+}
+:root[data-frame="bevel"] .pos-range .pr-wc-tag {
+  border-radius: 0;
+  border: 1px solid;
+  border-color: var(--bv-c-sunken);
+  border-image: var(--bv-field) 1 / 1px;
+  background: var(--well);
+  color: var(--text);
+  padding: 0 5px;
+}
+:root[data-frame="bevel"] .panel .pos-range h4 {
+  color: var(--text);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0;
+  text-transform: none;
+  border-bottom: 1px solid var(--edge-lit);
+  box-shadow: inset 0 -1px 0 var(--lo);
+}
+:root[data-frame="bevel"] .pos-range .pr-verdict { font-size: 13px; }
+:root[data-frame="bevel"] .pos-range .pr-avg {
+  padding: 2px 5px;
+  background: var(--well);
+  border: 1px solid;
+  border-color: var(--bv-c-sunken);
+  border-image: var(--bv-field) 1 / 1px;
+}
+:root[data-frame="bevel"] .pos-range .pr-wc {
+  border-top: 1px solid var(--edge-lit);
+  box-shadow: inset 0 1px 0 var(--lo);
+}
+
+/* Sunken --bv-field tracks & --bv-sunken whale rail */
+:root[data-frame="bevel"] :is(.pos-range .pr-bar, .pos-range .pr-held, .pos-range .pr-wc-bar, .range-split-bar, .range-prof-row .bars, .range-stack .bars, .range-signed .bars, .mo-bar, .mo-stack, .tls-bar-wrap, .liq-balance) {
+  box-sizing: border-box;
+  border-radius: 0;
+  background: var(--well);
+  border: 1px solid;
+  border-color: var(--bv-c-sunken);
+  border-image: var(--bv-field) 1 / 1px;
+  box-shadow: none;
+}
+:root[data-frame="bevel"] .pos-range .pr-rail {
+  box-sizing: border-box;
+  border-radius: 0;
+  background: var(--well);
+  border: 2px solid;
+  border-color: var(--bv-c-sunken);
+  border-image: var(--bv-sunken) 2 / 2px;
+  box-shadow: none;
+  overflow: hidden;
+}
+:root[data-frame="bevel"] .pos-range .pr-bar::after,
+:root[data-frame="bevel"] .pos-range .pr-railbox::after { width: 1px; background: var(--text); }
+
+/* Win95 chunked progress blocks (shared Bevel / Classic '95) */
+:root[data-frame="bevel"] :is(.pos-range .pr-bar i, .pos-range .pr-held i, .pos-range .pr-wc-fill, .range-split-bar .buy, .range-split-bar .sell, .range-stack .bars i:not(.closed, .gap, .none), .tls-bar) {
+  border-radius: 0;
+  background-image: repeating-linear-gradient(90deg, transparent 0 7px, color-mix(in srgb, var(--well) 76%, transparent) 7px 9px);
+}
+:root[data-frame="bevel"] .pos-range .pr-rail i:not(.more) {
+  border-radius: 0;
+  border-right-color: var(--well);
+  background-image: repeating-linear-gradient(90deg, transparent 0 7px, color-mix(in srgb, var(--well) 72%, transparent) 7px 9px);
+  background-clip: padding-box;
+}
+:root[data-frame="bevel"] .liq-balance i,
+:root[data-frame="bevel"] .liq-sum-tp .liq-balance i { border-radius: 0; box-shadow: none; }
+:root[data-frame="bevel"] .liq-sum:not(.liq-sum-tp) .liq-balance .long {
+  background: repeating-linear-gradient(90deg, transparent 0 7px, var(--well) 7px 9px), var(--candle-down);
+}
+:root[data-frame="bevel"] .liq-sum:not(.liq-sum-tp) .liq-balance .short {
+  background: repeating-linear-gradient(90deg, transparent 0 7px, var(--well) 7px 9px), var(--candle-up);
+}
+
+/* Retro-Futurist '95 segmented LED/CRT progress bar blocks + phosphor top gleam */
+:root[data-design="retro95"][data-frame="bevel"] :is(.pos-range .pr-bar i, .pos-range .pr-held i, .pos-range .pr-wc-fill, .range-split-bar .buy, .range-split-bar .sell, .range-stack .bars i:not(.closed, .gap, .none), .tls-bar) {
+  background-image:
+    linear-gradient(180deg, rgba(255, 255, 255, .28) 0 1px, transparent 1px),
+    repeating-linear-gradient(90deg, transparent 0 5px, color-mix(in srgb, var(--well) 65%, transparent) 5px 7px);
+}
+:root[data-design="retro95"][data-frame="bevel"] .pos-range .pr-rail i:not(.more) {
+  background-image:
+    linear-gradient(180deg, rgba(255, 255, 255, .28) 0 1px, transparent 1px),
+    repeating-linear-gradient(90deg, transparent 0 5px, color-mix(in srgb, var(--well) 65%, transparent) 5px 7px);
+  background-clip: padding-box;
+}
+:root[data-design="retro95"][data-frame="bevel"] .liq-sum:not(.liq-sum-tp) .liq-balance .long {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, .26) 0 1px, transparent 1px),
+    repeating-linear-gradient(90deg, transparent 0 5px, color-mix(in srgb, var(--well) 65%, transparent) 5px 7px),
+    var(--candle-down);
+}
+:root[data-design="retro95"][data-frame="bevel"] .liq-sum:not(.liq-sum-tp) .liq-balance .short {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, .26) 0 1px, transparent 1px),
+    repeating-linear-gradient(90deg, transparent 0 5px, color-mix(in srgb, var(--well) 65%, transparent) 5px 7px),
+    var(--candle-up);
+}
+/* Analog Mixer (`data-design="mixer"`): enamel channel-strip analytics, graduated VU-scale meters & recessed bays */
+:where([data-design="mixer"]:not([data-frame="bevel"])) .pos-range {
+  border-radius: 4px;
+  border: 1.5px solid color-mix(in srgb, var(--edge) 72%, var(--line));
+  background: linear-gradient(180deg, color-mix(in srgb, var(--hi) 10%, var(--face)), var(--panel));
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--hi) 34%, transparent), inset 0 -1px 0 color-mix(in srgb, var(--lo) 36%, transparent);
+}
+:where([data-design="mixer"]:not([data-frame="bevel"])) :is(.pos-range .pr-bar, .pos-range .pr-held, .pos-range .pr-wc-bar, .pos-range .pr-rail, .range-split-bar, .range-prof-row .bars, .range-stack .bars, .range-signed .bars, .mo-bar, .mo-stack, .tls-bar-wrap, .liq-balance) {
+  border-radius: 2px;
+  background:
+    repeating-linear-gradient(90deg, transparent 0 7px, color-mix(in srgb, var(--edge) 38%, transparent) 7px 8px) 0 0 / 100% 3px no-repeat,
+    var(--well);
+  border: 1px solid color-mix(in srgb, var(--edge) 66%, var(--line));
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, .28);
+}
+:where([data-design="mixer"]:not([data-frame="bevel"])) :is(.pos-range .pr-bar i, .pos-range .pr-held i, .pos-range .pr-wc-fill, .range-split-bar .buy, .range-split-bar .sell, .tls-bar) {
+  border-radius: 1px;
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, .22) 0 38%, transparent 40%, rgba(0, 0, 0, .14) 100%);
+  box-shadow: inset -1px 0 0 color-mix(in srgb, var(--text) 42%, transparent);
+}
+:where([data-design="mixer"]:not([data-frame="bevel"])) :is(.pos-range .pr-how, .pos-range .pr-entries, .range-profile, .mo-detail, .gf-list, .trader-rows, .pos-fav-rows, .lb-pic, .lb-steps, .trades-inspector, .pos-inspector .pi-hist) {
+  border-radius: 3px;
+  background: var(--well);
+  border: 1px solid color-mix(in srgb, var(--edge) 62%, var(--line));
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, .24);
+}
+:where([data-design="mixer"]:not([data-frame="bevel"])) .pos-range .plus-tag {
+  border-radius: 2px;
+  border: 1px solid color-mix(in srgb, var(--edge) 68%, var(--line));
+  background: linear-gradient(180deg, color-mix(in srgb, var(--hi) 18%, var(--face)), var(--face));
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  letter-spacing: .06em;
+}
+:root[data-frame="bevel"] .mo-part-name::before { border-radius: 0; border: 1px solid var(--edge); box-sizing: border-box; }
+
+/* Sunken CRT / data wells in Bevel */
+:root[data-frame="bevel"] :is(.pos-range .pr-how, .pos-range .pr-entries, .range-profile, .mo-detail, .gf-list, .trader-rows, .pos-fav-rows, .lb-pic, .lb-steps, .trades-inspector, .pos-fav-paste, canvas.trader-curve, canvas.trader-why-plot, .pos-inspector .pi-hist) {
+  background: var(--well);
+  border: 2px solid;
+  border-color: var(--bv-c-sunken);
+  border-image: var(--bv-sunken) 2 / 2px;
+  border-radius: 0;
+  box-shadow: none;
+}
+:root[data-frame="bevel"] .pos-range .pr-how { padding: 5px 7px; }
+:root[data-frame="bevel"] .pos-range .pr-entry .price { padding-left: 5px; }
+:root[data-frame="bevel"] .pos-range .pr-entry .half:nth-child(3) { padding-right: 4px; }
+:root[data-frame="bevel"] .pos-range .pr-close span {
+  background: var(--well);
+  border: 1px solid var(--edge);
+  border-radius: 0;
+  color: var(--text);
+}
+:root[data-frame="bevel"] .range-stack .bars i.gap > span { background: var(--well); }
+:root[data-frame="bevel"] .range-profile { padding: 4px 5px; }
+:root[data-frame="bevel"] .mo-detail { padding: 5px 4px; }
+:root[data-frame="bevel"] .pos-fav-rows { padding: 4px; }
+:root[data-frame="bevel"] :is(.gf-say, .range-tile, .lb-met) {
+  padding: 4px 7px;
+  background: var(--well);
+  border: 1px solid;
+  border-color: var(--bv-c-sunken);
+  border-image: var(--bv-field) 1 / 1px;
+  border-radius: 0;
+}
+:root[data-frame="bevel"] .trader-figure {
+  padding: 5px 7px;
+  background: var(--well);
+  border: 2px solid;
+  border-color: var(--bv-c-sunken);
+  border-image: var(--bv-sunken) 2 / 2px;
+  border-radius: 0;
+}
+:root[data-frame="bevel"] :is(.lb-pic, canvas.trader-curve, canvas.trader-why-plot, .pos-inspector .pi-hist) { box-sizing: border-box; }
+
+/* Raised Win95 column headers & classic navy selection */
+:root[data-frame="bevel"] :is(.range-row.muted, .mo-head, .gf-ruler, .lb-kinds th, .lb-groups th, table.trader-open th) {
+  background: var(--face);
+  color: var(--text);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0;
+  text-transform: none;
+  border: 1px solid;
+  border-color: var(--bv-c-raised);
+  border-image: var(--bv-raised) 2 / 2px;
+}
+:root[data-frame="bevel"] .range-row { padding: 0 5px; }
+:root[data-frame="bevel"] .range-row.muted { padding: 1px 4px; margin-bottom: 2px; }
+:root[data-frame="bevel"] .range-row.muted > span:nth-child(2),
+:root[data-frame="bevel"] .range-row.muted > span:nth-child(3) { padding-right: 3px; }
+:root[data-frame="bevel"] .range-row .bar { padding: 0 3px; border-radius: 0; }
+:root[data-frame="bevel"] .mo-head { padding: 2px 4px 2px 6px; margin-bottom: 2px; }
+:root[data-frame="bevel"] .gf-zone {
+  background: color-mix(in srgb, var(--face) 42%, var(--well));
+  border-left: 1px dotted var(--edge);
+  border-right: 1px dotted var(--edge);
+}
+:root[data-frame="bevel"] .gf-ruler .gf-zone { border-radius: 0; border: 0; background: transparent; color: var(--text); }
+:root[data-frame="bevel"] .panel button.gf-row { background: var(--well); border-radius: 0; box-shadow: none; }
+:root[data-frame="bevel"] .panel button.gf-row:hover { background: color-mix(in srgb, var(--ui) 12%, var(--well)); }
+:root[data-frame="bevel"] .panel button.gf-row.on { background: var(--bar); color: var(--bar-text); box-shadow: none; }
+:root[data-frame="bevel"] .panel button.gf-row.on :is(.gf-name, .gf-times, .gf-times.gf-bold) { color: var(--bar-text); }
+:root[data-frame="bevel"] .panel button.gf-row.on .gf-mark svg { fill: var(--bar-text); }
+:root[data-frame="bevel"] .gf-names { border-top: 1px solid var(--edge-lit); box-shadow: inset 0 1px 0 var(--lo); }
+
+:root[data-frame="bevel"] .mo-lane.pinned { background: color-mix(in srgb, var(--ui) 14%, var(--well)); box-shadow: inset 3px 0 0 var(--bar); }
+:root[data-frame="bevel"] .trader-row { padding: 5px 7px; border-bottom-color: var(--line); }
+:root[data-frame="bevel"] .trader-row.on { background: color-mix(in srgb, var(--ui) 14%, var(--well)); box-shadow: inset 3px 0 0 var(--bar); }
+:root[data-frame="bevel"] .trader-facts {
+  padding: 4px 6px;
+  background: var(--face);
+  border: 1px solid;
+  border-color: var(--bv-c-sunken);
+  border-image: var(--bv-field) 1 / 1px;
+}
+:root[data-frame="bevel"] table.trader-open th { padding: 3px 6px; }
+:root[data-frame="bevel"] table.trader-open td { padding: 3px 6px; background: var(--well); }
+
+/* Pinned block inspector (.pos-inspector) inner Win95 window */
+:root[data-frame="bevel"] .pos-inspector .pi-time {
+  margin: -6px -8px 6px;
+  padding: 2px 5px;
+  background: var(--bv-bar-bg);
+  color: var(--bar-text);
+  font-size: 11px;
+  font-weight: 700;
+}
+:root[data-frame="bevel"] .pos-inspector .pi-time .pi-muted { color: color-mix(in srgb, var(--bar-text) 82%, transparent); }
+:root[data-frame="bevel"] .pos-inspector .pi-table {
+  background: var(--well);
+  border: 1px solid;
+  border-color: var(--bv-c-sunken);
+  border-image: var(--bv-field) 1 / 1px;
+}
+:root[data-frame="bevel"] .pos-inspector .pi-table thead th {
+  background: var(--face);
+  color: var(--text);
+  padding: 2px 4px;
+  border-bottom: 1px solid var(--lo);
+}
+:root[data-frame="bevel"] .pos-inspector .pi-table tbody :is(th, td) { padding: 2px 4px; }
+:root[data-frame="bevel"] .pos-inspector .pi-sub {
+  padding-top: 5px;
+  border-top: 1px solid var(--edge-lit);
+  box-shadow: inset 0 1px 0 var(--lo);
+}
+:root[data-frame="bevel"] .pos-inspector .pi-foot {
+  padding-top: 5px;
+  border-top: 1px solid var(--edge-lit);
+  box-shadow: inset 0 1px 0 var(--lo);
+}
+
+/* Liq-band popup (.lb*) in Bevel */
+:root[data-frame="bevel"] .lb-steps th.lb-st { background: var(--well); }
+:root[data-frame="bevel"] .lb-kinds th.lb-st { background: var(--face); }
+:root[data-frame="bevel"] .lb-steps tbody tr[data-step]:hover th.lb-st { background: color-mix(in srgb, var(--text) 6%, var(--well)); }
+:root[data-frame="bevel"] .lb-steps tbody tr.lit { background: color-mix(in srgb, var(--ui) 14%, var(--well)); }
+:root[data-frame="bevel"] .lb-steps tbody tr.lit th.lb-st { background: color-mix(in srgb, var(--ui) 14%, var(--well)); }
+:root[data-frame="bevel"] .lb-steps tbody tr.lit:hover { background: color-mix(in srgb, var(--ui) 18%, var(--well)); }
+:root[data-frame="bevel"] .lb-steps tbody tr.lit:hover th.lb-st { background: color-mix(in srgb, var(--ui) 18%, var(--well)); }
+:root[data-frame="bevel"] .lb-grp { border-radius: 0; }
+:root[data-frame="bevel"] .lb-rule::before,
+:root[data-frame="bevel"] .lb-rule::after { height: 2px; background: linear-gradient(var(--lo) 0 1px, var(--edge-lit) 1px 2px); }
+
+/* Positions pane, Flow/Trades interiors & Mobile Liq in Bevel */
+:root[data-frame="bevel"] .pane .pos-detail-time {
+  padding: 0 4px;
+  background: var(--well);
+  border: 1px solid;
+  border-color: var(--bv-c-sunken);
+  border-image: var(--bv-field) 1 / 1px;
+}
+:root[data-frame="bevel"] .pane .mo-lane {
+  border-radius: 0;
+  background: var(--face);
+  border: 1px solid;
+  border-color: var(--bv-c-raised);
+  border-image: var(--bv-raised) 2 / 2px;
+}
+:root[data-frame="bevel"] .pane .mo-lane.solo {
+  border-color: var(--bv-c-pressed);
+  border-image: var(--bv-pressed) 2 / 2px;
+  box-shadow: none;
+}
+:root[data-frame="bevel"] .pane .mo-lane .mo-unusual { border-radius: 0; background: var(--well); }
+:root[data-frame="bevel"] .pane.positions .pos-sw { border-radius: 0; }
+:root[data-frame="bevel"] .trades-bar {
+  background: var(--face);
+  border-bottom: 1px solid var(--edge-lit);
+  box-shadow: inset 0 -1px 0 var(--lo);
+}
+:root[data-frame="bevel"] :is(.trades-pin, .tls-btn) {
+  border-radius: 0;
+  background: var(--face);
+  color: var(--text);
+  border: 1px solid;
+  border-color: var(--bv-c-raised);
+  border-image: var(--bv-raised) 2 / 2px;
+}
+:root[data-frame="bevel"] :is(.trades-pin.active, .tls-sound.active) {
+  border-color: var(--bv-c-pressed);
+  border-image: var(--bv-pressed) 2 / 2px;
+  background: var(--bv-dither-pressed, var(--bv-dither)) 0 0 / 2px 2px fixed, var(--bv-pressed-well, var(--face));
+  color: var(--text);
+}
+:root[data-frame="bevel"] .trades-liq-strip { background: var(--well); border-bottom: 1px solid var(--lo); }
+:root[data-frame="bevel"] .tls-head {
+  background: var(--face);
+  color: var(--text);
+  border-bottom: 1px solid var(--edge-lit);
+  box-shadow: inset 0 -1px 0 var(--lo);
+}
+:root[data-frame="bevel"] .tls-row.tls-buy { background: color-mix(in srgb, var(--well) 86%, var(--candle-up)); }
+:root[data-frame="bevel"] .tls-row.tls-sell { background: color-mix(in srgb, var(--well) 86%, var(--candle-down)); }
+:root[data-frame="bevel"] .trades-inspector { border-top: 0; border-right: 0; border-bottom: 0; }
+:root[data-frame="bevel"] .liq-sums {
+  background: var(--well);
+  border-top: 1px solid var(--lo);
+  border-bottom: 1px solid var(--edge-lit);
+}
+
+
+/* ===================================================================================================================================
+ * PHILOSOPHY 1C: SKEUOMORPHISM — NEO-WORKSTATION (`data-design="neows":not([data-frame="bevel"])`)
+ * Braun / NeXTSTEP / Tactical Tungsten: recessed LCD wells, monospace uppercase sub-headers, --caution rails & active ticks.
+ * =================================================================================================================================== */
+
+:where([data-design="neows"]:not([data-frame="bevel"])) .pos-range {
+  border: 1px solid color-mix(in srgb, var(--edge) 66%, var(--line));
+  border-top: 2px solid var(--caution);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--well) 36%, var(--panel));
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--hi) 16%, transparent);
+}
+:where([data-design="neows"]:not([data-frame="bevel"])) .pos-range header {
+  padding-bottom: 5px;
+  border-bottom: 1px solid color-mix(in srgb, var(--edge) 45%, var(--line));
+}
+:where([data-design="neows"]:not([data-frame="bevel"])) .pos-range header strong {
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-size: 11.5px;
+  letter-spacing: .07em;
+  text-transform: uppercase;
+}
+:where([data-design="neows"]:not([data-frame="bevel"])) .pos-range .plus-tag {
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  border-radius: 1px;
+  border-color: color-mix(in srgb, var(--caution) 75%, var(--edge));
+  background: color-mix(in srgb, var(--caution) 14%, var(--well));
+  color: var(--text);
+  opacity: 1;
+}
+:where([data-design="neows"]:not([data-frame="bevel"])) .pos-range .pr-wc-tag {
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+  border-radius: 1px;
+  border-color: color-mix(in srgb, var(--edge) 65%, var(--line));
+  background: var(--well);
+  color: var(--text);
+}
+:root[data-design="neows"]:not([data-frame="bevel"]) .panel .pos-range h4 {
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-size: 10.5px;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  padding-left: 6px;
+  border-left: 2px solid var(--caution);
+  border-bottom-color: color-mix(in srgb, var(--edge) 45%, var(--line));
+}
+:where([data-design="neows"]:not([data-frame="bevel"])) :is(.range-row.muted, .mo-head, .mo-detail-head, .gf-ruler, .lb-kinds th, .trader-label, .range-tile .label, .pos-inspector .pi-table thead th, .tls-head) {
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+}
+:where([data-design="neows"]:not([data-frame="bevel"])) :is(.pos-range .pr-when, .pos-range .pr-how-side, .lb-n, .pane .pos-detail-time) {
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+}
+:where([data-design="neows"]:not([data-frame="bevel"])) .pos-range .pr-avg {
+  padding: 3px 6px;
+  border-radius: 1px;
+  background: var(--well);
+  border: 1px solid color-mix(in srgb, var(--edge) 48%, var(--line));
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+}
+:where([data-design="neows"]:not([data-frame="bevel"])) .pos-range .pr-wc {
+  border-top-color: color-mix(in srgb, var(--edge) 50%, var(--line));
+}
+
+/* Recessed matte LCD tracks + --caution index ticks */
+:where([data-design="neows"]:not([data-frame="bevel"])) :is(.pos-range .pr-bar, .pos-range .pr-held, .pos-range .pr-rail, .pos-range .pr-wc-bar, .range-split-bar, .range-prof-row .bars, .range-stack .bars, .range-signed .bars, .mo-bar, .mo-stack, .tls-bar-wrap, .liq-balance) {
+  box-sizing: border-box;
+  background: var(--well);
+  border: 1px solid color-mix(in srgb, var(--edge) 60%, var(--line));
+  border-radius: 1px;
+  box-shadow: inset 0 1px 2px color-mix(in srgb, var(--lo) 65%, transparent);
+}
+:where([data-design="neows"]:not([data-frame="bevel"])) .mo-stack { overflow: hidden; }
+:where([data-design="neows"]:not([data-frame="bevel"])) .mo-part-name::before { border-radius: 1px; }
+:where([data-design="neows"]:not([data-frame="bevel"])) .pos-range .pr-held { border-color: color-mix(in srgb, var(--side) 75%, var(--edge)); }
+:where([data-design="neows"]:not([data-frame="bevel"])) .pos-range .pr-rail i { border-right-color: var(--well); }
+:where([data-design="neows"]:not([data-frame="bevel"])) .pos-range .pr-entry .half:nth-child(2) { border-right-color: color-mix(in srgb, var(--caution) 65%, var(--muted)); }
+:where([data-design="neows"]:not([data-frame="bevel"])) .pos-range .pr-bar::after,
+:where([data-design="neows"]:not([data-frame="bevel"])) .pos-range .pr-railbox::after,
+:where([data-design="neows"]:not([data-frame="bevel"])) .range-signed .bars::before,
+:where([data-design="neows"]:not([data-frame="bevel"])) .mo-bar::before,
+:where([data-design="neows"]:not([data-frame="bevel"])) .gf-row > .gf-track::after,
+:where([data-design="neows"]:not([data-frame="bevel"])) .liq-balance::after {
+  background: var(--caution);
+  opacity: 1;
+}
+:where([data-design="neows"]:not([data-frame="bevel"])) :is(.liq-balance i, .liq-sum-tp .liq-balance i) { border-radius: 1px; box-shadow: none; }
+:where([data-design="neows"]:not([data-frame="bevel"])) .range-row.muted { padding-bottom: 2px; border-bottom: 1px solid color-mix(in srgb, var(--edge) 50%, var(--line)); }
+:where([data-design="neows"]:not([data-frame="bevel"])) .range-row.muted > span:nth-child(2),
+:where([data-design="neows"]:not([data-frame="bevel"])) .range-row.muted > span:nth-child(3) { padding-right: 4px; }
+:where([data-design="neows"]:not([data-frame="bevel"])) .range-row .bar.buy { box-shadow: inset -2px 0 0 var(--bid); padding: 0 4px 0 2px; }
+:where([data-design="neows"]:not([data-frame="bevel"])) .range-row .bar.sell { box-shadow: inset -2px 0 0 var(--ask); padding: 0 4px 0 2px; }
+
+/* Recessed LCD bays */
+:where([data-design="neows"]:not([data-frame="bevel"])) :is(.pos-range .pr-how, .pos-range .pr-entries, .range-profile, .mo-detail, .gf-say, .gf-list, .trader-figure, .trader-rows, .trader-facts, .pos-fav-rows, .lb-met, .lb-pic, .lb-steps, .trades-inspector, .pos-fav-paste, canvas.trader-curve, canvas.trader-why-plot, .pos-inspector .pi-hist) {
+  background: var(--well);
+  border: 1px solid color-mix(in srgb, var(--edge) 55%, var(--line));
+  border-radius: 2px;
+  box-shadow: inset 0 1px 2px color-mix(in srgb, var(--lo) 58%, transparent);
+}
+:where([data-design="neows"]:not([data-frame="bevel"])) .pos-range .pr-how { padding: 6px 8px; }
+:where([data-design="neows"]:not([data-frame="bevel"])) .pos-range .pr-entry .price { padding-left: 5px; font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; }
+:where([data-design="neows"]:not([data-frame="bevel"])) .pos-range .pr-entry .half:nth-child(3) { padding-right: 4px; }
+:where([data-design="neows"]:not([data-frame="bevel"])) .pos-range .pr-close { border-top-color: var(--caution); }
+:where([data-design="neows"]:not([data-frame="bevel"])) .pos-range .pr-close span {
+  background: var(--well);
+  border: 1px solid color-mix(in srgb, var(--caution) 65%, var(--edge));
+  border-radius: 1px;
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+}
+:where([data-design="neows"]:not([data-frame="bevel"])) .range-tile {
+  padding: 5px 8px;
+  background: var(--well);
+  border: 1px solid color-mix(in srgb, var(--edge) 55%, var(--line));
+  border-left: 2px solid var(--caution);
+  border-radius: 2px;
+  box-shadow: inset 0 1px 2px color-mix(in srgb, var(--lo) 54%, transparent);
+}
+:where([data-design="neows"]:not([data-frame="bevel"])) .range-tile.buy { border-left-color: var(--bid); }
+:where([data-design="neows"]:not([data-frame="bevel"])) .range-tile.sell { border-left-color: var(--ask); }
+:where([data-design="neows"]:not([data-frame="bevel"])) .range-profile { padding: 4px 6px; }
+:where([data-design="neows"]:not([data-frame="bevel"])) .mo-head {
+  padding: 3px 4px 3px 6px;
+  background: var(--title);
+  border: 1px solid color-mix(in srgb, var(--edge) 50%, var(--line));
+  border-radius: 1px;
+}
+:where([data-design="neows"]:not([data-frame="bevel"])) .mo-detail { padding: 6px 4px; }
+:where([data-design="neows"]:not([data-frame="bevel"])) .gf-say { padding: 7px 9px; border-left: 2px solid var(--caution); }
+:where([data-design="neows"]:not([data-frame="bevel"])) .gf-list { overflow: hidden; }
+:where([data-design="neows"]:not([data-frame="bevel"])) .gf-ruler { background: var(--title); border-bottom: 1px solid color-mix(in srgb, var(--edge) 52%, var(--line)); }
+:where([data-design="neows"]:not([data-frame="bevel"])) .gf-zone {
+  border-left: 1px dashed color-mix(in srgb, var(--edge) 50%, transparent);
+  border-right: 1px dashed color-mix(in srgb, var(--edge) 50%, transparent);
+}
+:where([data-design="neows"]:not([data-frame="bevel"])) .gf-names { border-top-color: color-mix(in srgb, var(--edge) 50%, var(--line)); }
+:where([data-design="neows"]:not([data-frame="bevel"])) :is(.trader-figure, .lb-met) { padding: 6px 8px; border-top: 2px solid color-mix(in srgb, var(--caution) 72%, var(--edge)); }
+:where([data-design="neows"]:not([data-frame="bevel"])) .trader-rows { overflow: hidden; }
+:where([data-design="neows"]:not([data-frame="bevel"])) .trader-row { padding: 6px 8px; border-bottom-color: color-mix(in srgb, var(--edge) 42%, var(--line)); }
+:where([data-design="neows"]:not([data-frame="bevel"])) .trader-facts { padding: 5px 7px; }
+:where([data-design="neows"]:not([data-frame="bevel"])) table.trader-open th {
+  background: var(--title);
+  border-bottom: 1px solid color-mix(in srgb, var(--edge) 52%, var(--line));
+  padding: 4px 6px;
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+}
+:where([data-design="neows"]:not([data-frame="bevel"])) table.trader-open td { padding: 4px 6px; }
+:where([data-design="neows"]:not([data-frame="bevel"])) .pos-fav-rows { padding: 4px; }
+:where([data-design="neows"]:not([data-frame="bevel"])) :is(.lb-pic, canvas.trader-curve, canvas.trader-why-plot, .pos-inspector .pi-hist) { box-sizing: border-box; }
+:where([data-design="neows"]:not([data-frame="bevel"])) .trades-inspector { border-radius: 0; border-top: 0; border-right: 0; border-bottom: 0; }
+
+/* Tactical --caution active states & inspector / lb / trades polish */
+:root[data-design="neows"]:not([data-frame="bevel"]) .panel button.gf-row.on {
+  background: color-mix(in srgb, var(--caution) 14%, var(--well));
+  box-shadow: inset 3px 0 0 var(--caution);
+}
+:where([data-design="neows"]:not([data-frame="bevel"])) .mo-lane.pinned,
+:where([data-design="neows"]:not([data-frame="bevel"])) .trader-row.on {
+  background: color-mix(in srgb, var(--caution) 14%, var(--well));
+  box-shadow: inset 2px 0 0 var(--caution);
+}
+:where([data-design="neows"]:not([data-frame="bevel"])) .pos-inspector .pi-time {
+  margin: -8px -10px 6px;
+  padding: 5px 10px;
+  background: var(--title);
+  border-bottom: 1px solid color-mix(in srgb, var(--edge) 50%, var(--line));
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-size: 11px;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+}
+:where([data-design="neows"]:not([data-frame="bevel"])) .pos-inspector .pi-table {
+  border-top: 1px solid color-mix(in srgb, var(--edge) 48%, var(--line));
+  border-bottom: 1px solid color-mix(in srgb, var(--edge) 48%, var(--line));
+}
+:where([data-design="neows"]:not([data-frame="bevel"])) .pos-inspector .pi-sub {
+  padding-top: 6px;
+  border-top: 1px solid color-mix(in srgb, var(--edge) 45%, var(--line));
+}
+:where([data-design="neows"]:not([data-frame="bevel"])) .pos-inspector .pi-foot {
+  padding-top: 5px;
+  border-top: 1px solid color-mix(in srgb, var(--edge) 45%, var(--line));
+}
+:where([data-design="neows"]:not([data-frame="bevel"])) .lb-kinds th { background: var(--title); border-bottom-color: color-mix(in srgb, var(--edge) 50%, var(--line)); }
+:where([data-design="neows"]:not([data-frame="bevel"])) .lb-steps th.lb-st { background: var(--well); }
+:where([data-design="neows"]:not([data-frame="bevel"])) .lb-kinds th.lb-st { background: var(--title); }
+:where([data-design="neows"]:not([data-frame="bevel"])) .lb-steps tbody tr[data-step]:hover th.lb-st { background: color-mix(in srgb, var(--text) 5%, var(--well)); }
+:where([data-design="neows"]:not([data-frame="bevel"])) .lb-steps tbody tr.lit th.lb-st { background: color-mix(in srgb, var(--caution) 12%, var(--well)); }
+:where([data-design="neows"]:not([data-frame="bevel"])) .lb-steps tbody tr.lit:hover th.lb-st { background: color-mix(in srgb, var(--caution) 16%, var(--well)); }
+:where([data-design="neows"]:not([data-frame="bevel"])) .lb-steps tbody tr.pinned th.lb-st { box-shadow: inset 2px 0 0 var(--caution); }
+:where([data-design="neows"]:not([data-frame="bevel"])) .lb-grp { border-radius: 1px; }
+:where([data-design="neows"]:not([data-frame="bevel"])) .lb-rule::before,
+:where([data-design="neows"]:not([data-frame="bevel"])) .lb-rule::after { background: color-mix(in srgb, var(--edge) 52%, var(--line)); }
+:where([data-design="neows"]:not([data-frame="bevel"])) .pane .mo-lane {
+  background: color-mix(in srgb, var(--well) 88%, transparent);
+  border: 1px solid color-mix(in srgb, var(--edge) 52%, var(--line));
+}
+:where([data-design="neows"]:not([data-frame="bevel"])) .pane .mo-lane.solo { box-shadow: inset 0 0 0 1px var(--caution); }
+:where([data-design="neows"]:not([data-frame="bevel"])) .pane .mo-lane .mo-unusual {
+  border-radius: 1px;
+  background: var(--well);
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+}
+:where([data-design="neows"]:not([data-frame="bevel"])) .pane.positions .pos-sw { border-radius: 1px; }
+:where([data-design="neows"]:not([data-frame="bevel"])) .trades-bar { background: var(--title); border-bottom-color: color-mix(in srgb, var(--edge) 52%, var(--line)); }
+:where([data-design="neows"]:not([data-frame="bevel"])) :is(.trades-pin, .tls-btn) {
+  border-radius: 1px;
+  border-color: color-mix(in srgb, var(--edge) 62%, var(--line));
+  background: var(--well);
+  color: var(--text);
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+}
+:where([data-design="neows"]:not([data-frame="bevel"])) :is(.trades-pin.active, .tls-sound.active) {
+  background: color-mix(in srgb, var(--caution) 16%, var(--well));
+  border-color: var(--caution);
+  color: var(--text);
+  box-shadow: inset 0 -2px 0 var(--caution);
+}
+:where([data-design="neows"]:not([data-frame="bevel"])) .trades-liq-strip {
+  background: var(--well);
+  border-bottom-color: color-mix(in srgb, var(--edge) 52%, var(--line));
+}
+:where([data-design="neows"]:not([data-frame="bevel"])) .tls-head {
+  background: var(--title);
+  border-bottom-color: color-mix(in srgb, var(--edge) 50%, var(--line));
+}
+:where([data-design="neows"]:not([data-frame="bevel"])) .tls-row.tls-buy { background: color-mix(in srgb, var(--well) 88%, var(--candle-up)); }
+:where([data-design="neows"]:not([data-frame="bevel"])) .tls-row.tls-sell { background: color-mix(in srgb, var(--well) 88%, var(--candle-down)); }
+:where([data-design="neows"]:not([data-frame="bevel"])) .liq-sums {
+  background: var(--well);
+  border-top: 1px solid color-mix(in srgb, var(--edge) 50%, var(--line));
+  border-bottom: 1px solid color-mix(in srgb, var(--edge) 50%, var(--line));
+}
+
+
+/* ===================================================================================================================================
+ * PHILOSOPHY 2A: FLAT DESIGN — PRECISION WORKSTATION (`data-design="precision":not([data-frame="bevel"])`)
+ * Pure 2D clarity: crisp 2px corners, solid tonal step (--title / --well), 1px --edge borders, flat solid bars, ZERO shadows/gradients.
+ * =================================================================================================================================== */
+
+:where([data-design="precision"]:not([data-frame="bevel"])) .pos-range {
+  border: 1px solid var(--edge);
+  border-top: 2px solid var(--plus);
+  border-radius: 2px;
+  background: var(--title);
+  box-shadow: none;
+}
+:where([data-design="precision"]:not([data-frame="bevel"])) .pos-range header {
+  padding-bottom: 5px;
+  border-bottom: 1px solid var(--line);
+}
+:where([data-design="precision"]:not([data-frame="bevel"])) .pos-range .plus-tag {
+  border-radius: 2px;
+  border: 1px solid var(--plus);
+  background: var(--well);
+  color: color-mix(in srgb, var(--plus) 72%, var(--text));
+  opacity: 1;
+}
+:where([data-design="precision"]:not([data-frame="bevel"])) .pos-range .pr-wc-tag {
+  border-radius: 2px;
+  border: 1px solid var(--edge);
+  background: var(--well);
+  color: var(--text);
+}
+:root[data-design="precision"]:not([data-frame="bevel"]) .panel .pos-range h4 { border-bottom-color: var(--edge); }
+:where([data-design="precision"]:not([data-frame="bevel"])) .pos-range .pr-avg {
+  padding: 3px 6px;
+  background: var(--well);
+  border: 1px solid var(--line);
+  border-radius: 2px;
+}
+:where([data-design="precision"]:not([data-frame="bevel"])) .pos-range .pr-wc { border-top-color: var(--edge); }
+:where([data-design="precision"]:not([data-frame="bevel"])) :is(.pos-range .pr-bar, .pos-range .pr-held, .pos-range .pr-rail, .pos-range .pr-wc-bar, .range-split-bar, .range-prof-row .bars, .range-stack .bars, .range-signed .bars, .mo-bar, .mo-stack, .tls-bar-wrap, .liq-balance) {
+  box-sizing: border-box;
+  border-radius: 2px;
+  border: 1px solid var(--edge);
+  background: var(--well);
+  box-shadow: none;
+}
+:where([data-design="precision"]:not([data-frame="bevel"])) .mo-part-name::before { border-radius: 1px; }
+:where([data-design="precision"]:not([data-frame="bevel"])) .pos-range .pr-held { border-color: var(--side); }
+:where([data-design="precision"]:not([data-frame="bevel"])) .pos-range .pr-rail i { border-right-color: var(--well); }
+:where([data-design="precision"]:not([data-frame="bevel"])) :is(.pos-range .pr-bar i, .pos-range .pr-held i, .pos-range .pr-rail i:not(.more), .pos-range .pr-wc-fill, .pos-range .pr-entry i, .range-split-bar .buy, .range-split-bar .sell, .tls-bar) {
+  background-image: none;
+  box-shadow: none;
+  border-radius: 0;
+}
+:where([data-design="precision"]:not([data-frame="bevel"])) :is(.liq-balance i, .liq-sum-tp .liq-balance i) { border-radius: 0; box-shadow: none; }
+:where([data-design="precision"]:not([data-frame="bevel"])) .liq-sum:not(.liq-sum-tp) .liq-balance .long { background: var(--candle-down); }
+:where([data-design="precision"]:not([data-frame="bevel"])) .liq-sum:not(.liq-sum-tp) .liq-balance .short { background: var(--candle-up); }
+
+:where([data-design="precision"]:not([data-frame="bevel"])) :is(.pos-range .pr-how, .pos-range .pr-entries, .range-profile, .mo-detail, .gf-say, .gf-list, .trader-figure, .trader-rows, .trader-facts, .pos-fav-rows, .pos-fav-paste, .lb-met, .lb-pic, .lb-steps, .trades-inspector, canvas.trader-curve, canvas.trader-why-plot, .pos-inspector .pi-hist) {
+  background: var(--well);
+  border: 1px solid var(--edge);
+  border-radius: 2px;
+  box-shadow: none;
+}
+:where([data-design="precision"]:not([data-frame="bevel"])) .pos-range .pr-how { padding: 6px 8px; }
+:where([data-design="precision"]:not([data-frame="bevel"])) .pos-range .pr-entry .price { padding-left: 5px; }
+:where([data-design="precision"]:not([data-frame="bevel"])) .pos-range .pr-entry .half:nth-child(3) { padding-right: 4px; }
+:where([data-design="precision"]:not([data-frame="bevel"])) .pos-range .pr-close span { background: var(--well); border: 1px solid var(--edge); border-radius: 2px; }
+:where([data-design="precision"]:not([data-frame="bevel"])) .range-row.muted { padding-bottom: 2px; border-bottom: 1px solid var(--edge); }
+:where([data-design="precision"]:not([data-frame="bevel"])) .range-row.muted > span:nth-child(2),
+:where([data-design="precision"]:not([data-frame="bevel"])) .range-row.muted > span:nth-child(3) { padding-right: 3px; }
+:where([data-design="precision"]:not([data-frame="bevel"])) .range-row .bar { padding: 0 3px; border-radius: 1px; }
+:where([data-design="precision"]:not([data-frame="bevel"])) .range-tile {
+  padding: 5px 8px;
+  background: var(--title);
+  border: 1px solid var(--edge);
+  border-left: 2px solid var(--ui);
+  border-radius: 2px;
+  box-shadow: none;
+}
+:where([data-design="precision"]:not([data-frame="bevel"])) .range-tile.buy { border-left-color: var(--bid); }
+:where([data-design="precision"]:not([data-frame="bevel"])) .range-tile.sell { border-left-color: var(--ask); }
+:where([data-design="precision"]:not([data-frame="bevel"])) .range-profile { padding: 4px 6px; }
+:where([data-design="precision"]:not([data-frame="bevel"])) .mo-head {
+  padding: 3px 4px 3px 6px;
+  background: var(--title);
+  border: 1px solid var(--edge);
+  border-radius: 2px;
+}
+:where([data-design="precision"]:not([data-frame="bevel"])) .mo-detail { padding: 6px 4px; }
+:where([data-design="precision"]:not([data-frame="bevel"])) .gf-say { padding: 6px 8px; }
+:where([data-design="precision"]:not([data-frame="bevel"])) .gf-ruler { background: var(--title); border-bottom: 1px solid var(--edge); }
+:where([data-design="precision"]:not([data-frame="bevel"])) .gf-zone {
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+  border-left: 1px solid var(--line);
+  border-right: 1px solid var(--line);
+}
+:root[data-design="precision"]:not([data-frame="bevel"]) .panel button.gf-row.on {
+  background: color-mix(in srgb, var(--plus) 13%, var(--well));
+  box-shadow: inset 3px 0 0 var(--plus);
+}
+:where([data-design="precision"]:not([data-frame="bevel"])) .gf-names { border-top-color: var(--edge); }
+:where([data-design="precision"]:not([data-frame="bevel"])) :is(.trader-figure, .lb-met) { padding: 6px 8px; background: var(--title); }
+:where([data-design="precision"]:not([data-frame="bevel"])) .trader-rows { overflow: hidden; }
+:where([data-design="precision"]:not([data-frame="bevel"])) .trader-row { padding: 6px 8px; border-bottom-color: var(--line); }
+:where([data-design="precision"]:not([data-frame="bevel"])) .trader-facts { padding: 5px 7px; }
+:where([data-design="precision"]:not([data-frame="bevel"])) .pos-fav-rows { padding: 4px; }
+:where([data-design="precision"]:not([data-frame="bevel"])) .trader-row.on { background: color-mix(in srgb, var(--ui) 12%, var(--well)); box-shadow: inset 2px 0 0 var(--ui); }
+:where([data-design="precision"]:not([data-frame="bevel"])) table.trader-open th { background: var(--title); border-bottom: 1px solid var(--edge); padding: 4px 6px; }
+:where([data-design="precision"]:not([data-frame="bevel"])) table.trader-open td { padding: 4px 6px; }
+:where([data-design="precision"]:not([data-frame="bevel"])) .pos-inspector .pi-time {
+  margin: -8px -10px 6px;
+  padding: 5px 10px;
+  background: var(--title);
+  border-bottom: 1px solid var(--edge);
+}
+:where([data-design="precision"]:not([data-frame="bevel"])) .pos-inspector .pi-table {
+  border-top: 1px solid var(--edge);
+  border-bottom: 1px solid var(--edge);
+}
+:where([data-design="precision"]:not([data-frame="bevel"])) .pos-inspector .pi-sub { padding-top: 5px; border-top: 1px solid var(--line); }
+:where([data-design="precision"]:not([data-frame="bevel"])) .pos-inspector .pi-foot { padding-top: 5px; border-top: 1px solid var(--line); }
+:where([data-design="precision"]:not([data-frame="bevel"])) :is(.lb-pic, canvas.trader-curve, canvas.trader-why-plot, .pos-inspector .pi-hist) { box-sizing: border-box; }
+:where([data-design="precision"]:not([data-frame="bevel"])) .lb-kinds th { background: var(--title); border-bottom-color: var(--edge); }
+:where([data-design="precision"]:not([data-frame="bevel"])) .lb-steps th.lb-st { background: var(--well); }
+:where([data-design="precision"]:not([data-frame="bevel"])) .lb-kinds th.lb-st { background: var(--title); }
+:where([data-design="precision"]:not([data-frame="bevel"])) .lb-steps tbody tr[data-step]:hover th.lb-st { background: color-mix(in srgb, var(--text) 5%, var(--well)); }
+:where([data-design="precision"]:not([data-frame="bevel"])) .lb-steps tbody tr.lit th.lb-st { background: color-mix(in srgb, var(--text) 10%, var(--well)); }
+:where([data-design="precision"]:not([data-frame="bevel"])) .lb-steps tbody tr.lit:hover th.lb-st { background: color-mix(in srgb, var(--text) 13%, var(--well)); }
+:where([data-design="precision"]:not([data-frame="bevel"])) .lb-grp { border-radius: 2px; }
+:where([data-design="precision"]:not([data-frame="bevel"])) .lb-rule::before,
+:where([data-design="precision"]:not([data-frame="bevel"])) .lb-rule::after { background: var(--edge); }
+:where([data-design="precision"]:not([data-frame="bevel"])) .pane .pos-detail-time {
+  padding: 0 5px;
+  border-radius: 2px;
+  background: var(--well);
+  border: 1px solid var(--edge);
+}
+:where([data-design="precision"]:not([data-frame="bevel"])) .pane .mo-lane {
+  border: 1px solid var(--edge);
+  border-radius: 2px;
+  background: var(--title);
+  box-shadow: none;
+}
+:where([data-design="precision"]:not([data-frame="bevel"])) .pane .mo-lane .mo-unusual { border-radius: 2px; background: var(--well); }
+:where([data-design="precision"]:not([data-frame="bevel"])) .pane.positions .pos-sw { border-radius: 1px; }
+:where([data-design="precision"]:not([data-frame="bevel"])) .trades-bar { background: var(--title); border-bottom-color: var(--edge); }
+:where([data-design="precision"]:not([data-frame="bevel"])) .trades-liq-strip { background: var(--well); border-bottom-color: var(--edge); }
+:where([data-design="precision"]:not([data-frame="bevel"])) .tls-head { background: var(--title); border-bottom-color: var(--edge); }
+:where([data-design="precision"]:not([data-frame="bevel"])) .tls-row { border-bottom: 1px solid var(--line); }
+:where([data-design="precision"]:not([data-frame="bevel"])) .trades-inspector { border-radius: 0; border-top: 0; border-right: 0; border-bottom: 0; }
+:where([data-design="precision"]:not([data-frame="bevel"])) :is(.trades-pin, .tls-btn) { border-radius: 2px; border-color: var(--edge); background: var(--title); color: var(--text); box-shadow: none; }
+:where([data-design="precision"]:not([data-frame="bevel"])) :is(.trades-pin.active, .tls-sound.active) { background: color-mix(in srgb, var(--ui) 16%, var(--well)); border-color: var(--ui); color: var(--text); box-shadow: none; }
+:where([data-design="precision"]:not([data-frame="bevel"])) .liq-sums {
+  background: var(--title);
+  border-top: 1px solid var(--edge);
+  border-bottom: 1px solid var(--edge);
+}
+
+
+/* ===================================================================================================================================
+ * PHILOSOPHY 2B: FLAT DESIGN — AVIONICS MFD (`data-design="avionics":not([data-frame="bevel"])`)
+ * Pure 2D matte MFD bays, 1px corners, 2px top annunciator bar, 5px L-shaped corner fiducial ticks, monospace headers, ZERO shadows.
+ * =================================================================================================================================== */
+
+:where([data-design="avionics"]:not([data-frame="bevel"])) .pos-range {
+  border: 1px solid var(--edge);
+  border-top: 2px solid var(--plus);
+  border-radius: 1px;
+  background:
+    linear-gradient(var(--plus), var(--plus)) 0 0 / 5px 1px, linear-gradient(var(--plus), var(--plus)) 0 0 / 1px 5px,
+    linear-gradient(var(--plus), var(--plus)) 100% 0 / 5px 1px, linear-gradient(var(--plus), var(--plus)) 100% 0 / 1px 5px,
+    linear-gradient(var(--plus), var(--plus)) 0 100% / 5px 1px, linear-gradient(var(--plus), var(--plus)) 0 100% / 1px 5px,
+    linear-gradient(var(--plus), var(--plus)) 100% 100% / 5px 1px, linear-gradient(var(--plus), var(--plus)) 100% 100% / 1px 5px,
+    color-mix(in srgb, var(--well) 45%, var(--panel));
+  background-repeat: no-repeat;
+  box-shadow: none;
+}
+:where([data-design="avionics"]:not([data-frame="bevel"])) .pos-range header {
+  padding-bottom: 5px;
+  border-bottom: 1px solid color-mix(in srgb, var(--edge) 60%, var(--line));
+}
+:where([data-design="avionics"]:not([data-frame="bevel"])) :is(.pos-range header strong, .range-row.muted, .mo-head, .mo-detail-head, .gf-ruler, .lb-kinds th, .trader-label, .range-tile .label, .pos-inspector .pi-time, .pos-inspector .pi-table thead th, .tls-head, .tls-title) {
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  letter-spacing: .07em;
+  text-transform: uppercase;
+}
+:where([data-design="avionics"]:not([data-frame="bevel"])) :is(.pos-range .pr-when, .pos-range .pr-how-side, .lb-n, .pane .pos-detail-time) {
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+}
+:where([data-design="avionics"]:not([data-frame="bevel"])) .pos-range header strong { font-size: 11.5px; }
+:root[data-design="avionics"]:not([data-frame="bevel"]) .panel .pos-range h4 {
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-size: 10.5px;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  border-bottom-color: color-mix(in srgb, var(--ui) 45%, var(--edge));
+}
+:where([data-design="avionics"]:not([data-frame="bevel"])) .pos-range .plus-tag {
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  border-radius: 1px;
+  border: 1px solid var(--plus);
+  border-top: 2px solid var(--plus);
+  background: var(--well);
+  color: var(--text);
+  opacity: 1;
+}
+:where([data-design="avionics"]:not([data-frame="bevel"])) .pos-range .pr-wc-tag {
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+  border-radius: 1px;
+  border: 1px solid var(--ui);
+  border-top: 2px solid var(--ui);
+  background: var(--well);
+  color: var(--text);
+}
+:where([data-design="avionics"]:not([data-frame="bevel"])) .pos-range .pr-avg {
+  padding: 3px 6px;
+  background: var(--well);
+  border: 1px solid color-mix(in srgb, var(--edge) 62%, var(--line));
+  border-radius: 1px;
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+}
+:where([data-design="avionics"]:not([data-frame="bevel"])) .pos-range .pr-wc { border-top-color: color-mix(in srgb, var(--ui) 40%, var(--edge)); }
+
+/* Sharp MFD tracks & reticle center ticks */
+:where([data-design="avionics"]:not([data-frame="bevel"])) :is(.pos-range .pr-bar, .pos-range .pr-held, .pos-range .pr-rail, .pos-range .pr-wc-bar, .range-split-bar, .range-prof-row .bars, .range-stack .bars, .range-signed .bars, .mo-bar, .mo-stack, .tls-bar-wrap, .liq-balance) {
+  box-sizing: border-box;
+  border-radius: 1px;
+  border: 1px solid color-mix(in srgb, var(--edge) 75%, var(--line));
+  background: var(--well);
+  box-shadow: none;
+}
+:where([data-design="avionics"]:not([data-frame="bevel"])) .mo-part-name::before { border-radius: 0; }
+:where([data-design="avionics"]:not([data-frame="bevel"])) .pos-range .pr-held { border-color: var(--side); }
+:where([data-design="avionics"]:not([data-frame="bevel"])) .pos-range .pr-rail i { border-right-color: var(--well); }
+:where([data-design="avionics"]:not([data-frame="bevel"])) .pos-range .pr-entry .half:nth-child(2) { border-right-color: color-mix(in srgb, var(--ui) 65%, var(--muted)); }
+:where([data-design="avionics"]:not([data-frame="bevel"])) :is(.pos-range .pr-bar i, .pos-range .pr-held i, .pos-range .pr-rail i:not(.more), .pos-range .pr-wc-fill, .pos-range .pr-entry i, .tls-bar) {
+  background-image: none;
+  box-shadow: none;
+  border-radius: 0;
+}
+:where([data-design="avionics"]:not([data-frame="bevel"])) :is(.liq-balance i, .liq-sum-tp .liq-balance i) { border-radius: 0; box-shadow: none; }
+:where([data-design="avionics"]:not([data-frame="bevel"])) .liq-sum:not(.liq-sum-tp) .liq-balance .long { background: var(--candle-down); }
+:where([data-design="avionics"]:not([data-frame="bevel"])) .liq-sum:not(.liq-sum-tp) .liq-balance .short { background: var(--candle-up); }
+:where([data-design="avionics"]:not([data-frame="bevel"])) .pos-range .pr-bar::after,
+:where([data-design="avionics"]:not([data-frame="bevel"])) .pos-range .pr-railbox::after,
+:where([data-design="avionics"]:not([data-frame="bevel"])) .range-signed .bars::before,
+:where([data-design="avionics"]:not([data-frame="bevel"])) .mo-bar::before,
+:where([data-design="avionics"]:not([data-frame="bevel"])) .gf-row > .gf-track::after,
+:where([data-design="avionics"]:not([data-frame="bevel"])) .liq-balance::after {
+  background: var(--ui);
+  opacity: 1;
+}
+:where([data-design="avionics"]:not([data-frame="bevel"])) .range-row.muted { padding-bottom: 2px; border-bottom: 1px solid color-mix(in srgb, var(--ui) 45%, var(--edge)); }
+:where([data-design="avionics"]:not([data-frame="bevel"])) .range-row.muted > span:nth-child(2),
+:where([data-design="avionics"]:not([data-frame="bevel"])) .range-row.muted > span:nth-child(3) { padding-right: 4px; }
+:where([data-design="avionics"]:not([data-frame="bevel"])) .range-row .bar.buy { box-shadow: inset -2px 0 0 var(--bid); padding: 0 4px 0 2px; }
+:where([data-design="avionics"]:not([data-frame="bevel"])) .range-row .bar.sell { box-shadow: inset -2px 0 0 var(--ask); padding: 0 4px 0 2px; }
+
+/* Corner-fiducial MFD telemetry cards */
+:where([data-design="avionics"]:not([data-frame="bevel"])) :is(.pos-range .pr-how, .range-tile, .trader-figure, .lb-met, .gf-say, .mo-detail) {
+  border: 1px solid color-mix(in srgb, var(--edge) 68%, var(--line));
+  border-top: 2px solid color-mix(in srgb, var(--ui) 75%, var(--edge));
+  border-radius: 1px;
+  background:
+    linear-gradient(var(--ui), var(--ui)) 0 100% / 4px 1px, linear-gradient(var(--ui), var(--ui)) 0 100% / 1px 4px,
+    linear-gradient(var(--ui), var(--ui)) 100% 100% / 4px 1px, linear-gradient(var(--ui), var(--ui)) 100% 100% / 1px 4px,
+    var(--well);
+  background-repeat: no-repeat;
+  box-shadow: none;
+}
+:where([data-design="avionics"]:not([data-frame="bevel"])) .pos-range .pr-how { padding: 6px 8px; }
+:where([data-design="avionics"]:not([data-frame="bevel"])) .range-tile { padding: 5px 8px; }
+:where([data-design="avionics"]:not([data-frame="bevel"])) .range-tile.buy { border-top-color: var(--bid); }
+:where([data-design="avionics"]:not([data-frame="bevel"])) .range-tile.sell { border-top-color: var(--ask); }
+:where([data-design="avionics"]:not([data-frame="bevel"])) :is(.trader-figure, .lb-met) { padding: 6px 8px; }
+:where([data-design="avionics"]:not([data-frame="bevel"])) .gf-say { padding: 6px 8px; }
+:where([data-design="avionics"]:not([data-frame="bevel"])) .mo-detail { padding: 6px 4px; }
+
+:where([data-design="avionics"]:not([data-frame="bevel"])) :is(.pos-range .pr-entries, .range-profile, .gf-list, .pos-fav-rows, .lb-pic, .lb-steps, .trades-inspector, canvas.trader-curve, canvas.trader-why-plot, .pos-inspector .pi-hist) {
+  background:
+    linear-gradient(var(--ui), var(--ui)) 0 0 / 4px 1px, linear-gradient(var(--ui), var(--ui)) 0 0 / 1px 4px,
+    linear-gradient(var(--ui), var(--ui)) 100% 0 / 4px 1px, linear-gradient(var(--ui), var(--ui)) 100% 0 / 1px 4px,
+    linear-gradient(var(--ui), var(--ui)) 0 100% / 4px 1px, linear-gradient(var(--ui), var(--ui)) 0 100% / 1px 4px,
+    linear-gradient(var(--ui), var(--ui)) 100% 100% / 4px 1px, linear-gradient(var(--ui), var(--ui)) 100% 100% / 1px 4px,
+    var(--well);
+  background-repeat: no-repeat;
+  border: 1px solid color-mix(in srgb, var(--edge) 68%, var(--line));
+  border-radius: 1px;
+  box-shadow: none;
+}
+:where([data-design="avionics"]:not([data-frame="bevel"])) .pos-range .pr-entry .price { padding-left: 5px; font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; }
+:where([data-design="avionics"]:not([data-frame="bevel"])) .pos-range .pr-entry .half:nth-child(3) { padding-right: 4px; }
+:where([data-design="avionics"]:not([data-frame="bevel"])) .pos-range .pr-close { border-top-color: var(--ui); }
+:where([data-design="avionics"]:not([data-frame="bevel"])) .pos-range .pr-close span {
+  background: var(--well);
+  border: 1px solid var(--ui);
+  border-radius: 1px;
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+}
+:where([data-design="avionics"]:not([data-frame="bevel"])) .range-profile { padding: 4px 6px; }
+:where([data-design="avionics"]:not([data-frame="bevel"])) .pos-fav-rows { padding: 4px; }
+:where([data-design="avionics"]:not([data-frame="bevel"])) :is(.lb-pic, canvas.trader-curve, canvas.trader-why-plot, .pos-inspector .pi-hist) { box-sizing: border-box; }
+:where([data-design="avionics"]:not([data-frame="bevel"])) .trades-inspector { border-radius: 0; border-top: 0; border-right: 0; border-bottom: 0; background: var(--well); }
+
+/* MFD headers, pinned states & inspector */
+:where([data-design="avionics"]:not([data-frame="bevel"])) :is(.mo-head, .gf-ruler, .lb-kinds th, table.trader-open th) {
+  background: var(--title);
+  border-bottom: 1px solid color-mix(in srgb, var(--ui) 50%, var(--edge));
+}
+:where([data-design="avionics"]:not([data-frame="bevel"])) .mo-head { padding: 3px 4px 3px 6px; border-top: 1px solid var(--edge); }
+:where([data-design="avionics"]:not([data-frame="bevel"])) .gf-zone {
+  border-left: 1px dashed color-mix(in srgb, var(--ui) 40%, transparent);
+  border-right: 1px dashed color-mix(in srgb, var(--ui) 40%, transparent);
+}
+:root[data-design="avionics"]:not([data-frame="bevel"]) .panel button.gf-row.on {
+  background: color-mix(in srgb, var(--plus) 13%, var(--well));
+  box-shadow: inset 2px 0 0 var(--plus);
+}
+:where([data-design="avionics"]:not([data-frame="bevel"])) .gf-names { border-top-color: color-mix(in srgb, var(--edge) 60%, var(--line)); }
+:where([data-design="avionics"]:not([data-frame="bevel"])) :is(.trader-rows, .trader-facts, .pos-fav-paste) {
+  background: var(--well);
+  border: 1px solid color-mix(in srgb, var(--edge) 68%, var(--line));
+  border-radius: 1px;
+  box-shadow: none;
+}
+:where([data-design="avionics"]:not([data-frame="bevel"])) .trader-rows { overflow: hidden; }
+:where([data-design="avionics"]:not([data-frame="bevel"])) .trader-row { padding: 6px 8px; border-bottom-color: color-mix(in srgb, var(--edge) 45%, var(--line)); }
+:where([data-design="avionics"]:not([data-frame="bevel"])) .trader-facts { padding: 5px 7px; }
+:where([data-design="avionics"]:not([data-frame="bevel"])) table.trader-open th { padding: 4px 6px; }
+:where([data-design="avionics"]:not([data-frame="bevel"])) table.trader-open td { padding: 4px 6px; }
+:where([data-design="avionics"]:not([data-frame="bevel"])) .mo-lane.pinned,
+:where([data-design="avionics"]:not([data-frame="bevel"])) .trader-row.on {
+  background: color-mix(in srgb, var(--ui) 13%, var(--well));
+  box-shadow: inset 2px 0 0 var(--ui);
+}
+:root[data-design="avionics"]:not([data-frame="bevel"]) .pos-inspector {
+  background:
+    linear-gradient(var(--ui), var(--ui)) 0 100% / 5px 1px, linear-gradient(var(--ui), var(--ui)) 0 100% / 1px 5px,
+    linear-gradient(var(--ui), var(--ui)) 100% 100% / 5px 1px, linear-gradient(var(--ui), var(--ui)) 100% 100% / 1px 5px,
+    var(--panel);
+  background-repeat: no-repeat;
+}
+:where([data-design="avionics"]:not([data-frame="bevel"])) .pos-inspector .pi-time {
+  margin: -8px -10px 6px;
+  padding: 5px 10px;
+  background: var(--title);
+  border-bottom: 1px solid color-mix(in srgb, var(--ui) 45%, var(--edge));
+  font-size: 11px;
+}
+:where([data-design="avionics"]:not([data-frame="bevel"])) .pos-inspector .pi-table {
+  border-top: 1px solid color-mix(in srgb, var(--ui) 40%, var(--edge));
+  border-bottom: 1px solid color-mix(in srgb, var(--edge) 60%, var(--line));
+}
+:where([data-design="avionics"]:not([data-frame="bevel"])) .pos-inspector .pi-sub {
+  padding-top: 5px;
+  border-top: 1px solid color-mix(in srgb, var(--edge) 55%, var(--line));
+}
+:where([data-design="avionics"]:not([data-frame="bevel"])) .pos-inspector .pi-foot { padding-top: 5px; border-top: 1px solid var(--line); }
+:where([data-design="avionics"]:not([data-frame="bevel"])) .lb-steps th.lb-st { background: var(--well); }
+:where([data-design="avionics"]:not([data-frame="bevel"])) .lb-kinds th.lb-st { background: var(--title); }
+:where([data-design="avionics"]:not([data-frame="bevel"])) .lb-steps tbody tr[data-step]:hover th.lb-st { background: color-mix(in srgb, var(--text) 5%, var(--well)); }
+:where([data-design="avionics"]:not([data-frame="bevel"])) .lb-steps tbody tr.lit th.lb-st { background: color-mix(in srgb, var(--ui) 12%, var(--well)); }
+:where([data-design="avionics"]:not([data-frame="bevel"])) .lb-steps tbody tr.lit:hover th.lb-st { background: color-mix(in srgb, var(--ui) 16%, var(--well)); }
+:where([data-design="avionics"]:not([data-frame="bevel"])) .lb-grp { border-radius: 1px; }
+:where([data-design="avionics"]:not([data-frame="bevel"])) .lb-rule::before,
+:where([data-design="avionics"]:not([data-frame="bevel"])) .lb-rule::after { background: color-mix(in srgb, var(--ui) 45%, var(--edge)); }
+:where([data-design="avionics"]:not([data-frame="bevel"])) .pane .mo-lane {
+  border-radius: 1px;
+  border: 1px solid var(--edge);
+  border-top: 2px solid color-mix(in srgb, var(--ui) 70%, var(--edge));
+  background: var(--well);
+}
+:where([data-design="avionics"]:not([data-frame="bevel"])) .pane .mo-lane .mo-unusual {
+  border-radius: 1px;
+  background: var(--title);
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+}
+:where([data-design="avionics"]:not([data-frame="bevel"])) .pane.positions .pos-sw { border-radius: 1px; }
+:where([data-design="avionics"]:not([data-frame="bevel"])) .trades-bar {
+  background: var(--title);
+  border-bottom-color: color-mix(in srgb, var(--ui) 45%, var(--edge));
+}
+:where([data-design="avionics"]:not([data-frame="bevel"])) :is(.trades-pin, .tls-btn) { border-radius: 1px; border-color: var(--edge); background: var(--well); color: var(--text); box-shadow: none; }
+:where([data-design="avionics"]:not([data-frame="bevel"])) :is(.trades-pin.active, .tls-sound.active) {
+  background: var(--face);
+  border-color: var(--ui);
+  color: var(--text);
+  box-shadow: inset 0 2px 0 var(--ui);
+}
+:where([data-design="avionics"]:not([data-frame="bevel"])) .trades-liq-strip {
+  background: var(--well);
+  border-bottom-color: color-mix(in srgb, var(--edge) 65%, var(--line));
+}
+:where([data-design="avionics"]:not([data-frame="bevel"])) .tls-head {
+  background: var(--title);
+  border-bottom-color: color-mix(in srgb, var(--ui) 45%, var(--edge));
+}
+:where([data-design="avionics"]:not([data-frame="bevel"])) .tls-row.tls-buy { background: color-mix(in srgb, var(--well) 88%, var(--candle-up)); }
+:where([data-design="avionics"]:not([data-frame="bevel"])) .tls-row.tls-sell { background: color-mix(in srgb, var(--well) 88%, var(--candle-down)); }
+:where([data-design="avionics"]:not([data-frame="bevel"])) .liq-sums {
+  background: var(--well);
+  border-top: 1px solid color-mix(in srgb, var(--ui) 45%, var(--edge));
+  border-bottom: 1px solid color-mix(in srgb, var(--edge) 60%, var(--line));
+}
+
+
+/* ===================================================================================================================================
+ * PHILOSOPHY 2C: FLAT DESIGN — VELLUM DRAFTING (`data-design="vellum":not([data-frame="bevel"])`)
+ * 0px razor square hairlines, corner dimension ticks, 45deg drafting hatch on headers/badges/rows/gaps, ruler-tick tracks, 3px hard 2D shadow.
+ * =================================================================================================================================== */
+
+:where([data-design="vellum"]:not([data-frame="bevel"])) .pos-range {
+  border-radius: 0;
+  border: 1px solid var(--edge);
+  border-top: 2px solid var(--plus);
+  background:
+    linear-gradient(var(--edge), var(--edge)) 0 100% / 4px 1px, linear-gradient(var(--edge), var(--edge)) 0 100% / 1px 4px,
+    linear-gradient(var(--edge), var(--edge)) 100% 100% / 4px 1px, linear-gradient(var(--edge), var(--edge)) 100% 100% / 1px 4px,
+    var(--panel);
+  background-repeat: no-repeat;
+  box-shadow: 3px 3px 0 color-mix(in srgb, var(--text) 14%, transparent);
+}
+:where([data-design="vellum"]:not([data-frame="bevel"])) .pos-range header {
+  margin: -8px -10px 6px;
+  padding: 6px 10px 5px;
+  border-bottom: 1px solid var(--edge);
+  background:
+    repeating-linear-gradient(135deg, color-mix(in srgb, var(--plus) 10%, transparent) 0 1px, transparent 1px 5px),
+    var(--title);
+}
+:where([data-design="vellum"]:not([data-frame="bevel"])) .pos-range .plus-tag {
+  border-radius: 0;
+  border: 1px solid var(--plus);
+  background:
+    repeating-linear-gradient(135deg, color-mix(in srgb, var(--plus) 14%, transparent) 0 1px, transparent 1px 4px),
+    var(--panel);
+  color: var(--text);
+  opacity: 1;
+}
+:where([data-design="vellum"]:not([data-frame="bevel"])) .pos-range .pr-wc-tag {
+  border-radius: 0;
+  border: 1px solid var(--edge);
+  background:
+    repeating-linear-gradient(135deg, color-mix(in srgb, var(--text) 10%, transparent) 0 1px, transparent 1px 4px),
+    var(--panel);
+  color: var(--text);
+}
+:root[data-design="vellum"]:not([data-frame="bevel"]) .panel .pos-range h4 { border-bottom-color: var(--edge); }
+:where([data-design="vellum"]:not([data-frame="bevel"])) .pos-range .pr-avg {
+  padding: 2px 4px;
+  border-bottom: 1px solid var(--line);
+}
+:where([data-design="vellum"]:not([data-frame="bevel"])) .pos-range .pr-wc { border-top-color: var(--edge); }
+
+/* Engineering ruler-tick gauge tracks & 0px flat bars */
+:where([data-design="vellum"]:not([data-frame="bevel"])) :is(.pos-range .pr-bar, .pos-range .pr-rail, .pos-range .pr-wc-bar, .range-split-bar, .range-prof-row .bars, .range-stack .bars, .range-signed .bars, .mo-bar, .mo-stack, .tls-bar-wrap, .liq-balance) {
+  box-sizing: border-box;
+  border-radius: 0;
+  border: 1px solid var(--edge);
+  background:
+    repeating-linear-gradient(90deg, color-mix(in srgb, var(--edge) 42%, transparent) 0 1px, transparent 1px 12px),
+    var(--well);
+  box-shadow: none;
+}
+:where([data-design="vellum"]:not([data-frame="bevel"])) .pos-range .pr-held {
+  border-radius: 0;
+  border-color: var(--side);
+  background: repeating-linear-gradient(90deg, color-mix(in srgb, var(--edge) 38%, transparent) 0 1px, transparent 1px 12px), var(--well);
+}
+:where([data-design="vellum"]:not([data-frame="bevel"])) .pos-range .pr-entry .half:nth-child(2) { border-right-color: var(--edge); }
+:where([data-design="vellum"]:not([data-frame="bevel"])) :is(.pos-range .pr-bar i, .pos-range .pr-held i, .pos-range .pr-rail i:not(.more), .pos-range .pr-wc-fill, .pos-range .pr-entry i, .tls-bar, .pane.positions .pos-sw) {
+  border-radius: 0;
+  background-image: none;
+  box-shadow: none;
+}
+:where([data-design="vellum"]:not([data-frame="bevel"])) .pos-range .pr-rail i.more {
+  border-radius: 0;
+  background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--text) 48%, transparent) 0 1.5px, transparent 1.5px 4.5px) padding-box;
+}
+:where([data-design="vellum"]:not([data-frame="bevel"])) :is(.liq-balance i, .liq-sum-tp .liq-balance i) { border-radius: 0; box-shadow: none; }
+:where([data-design="vellum"]:not([data-frame="bevel"])) .liq-sum:not(.liq-sum-tp) .liq-balance .long { background: var(--candle-down); }
+:where([data-design="vellum"]:not([data-frame="bevel"])) .liq-sum:not(.liq-sum-tp) .liq-balance .short { background: var(--candle-up); }
+:where([data-design="vellum"]:not([data-frame="bevel"])) .mo-part-name::before { border-radius: 0; border: 1px solid var(--edge); box-sizing: border-box; }
+:where([data-design="vellum"]:not([data-frame="bevel"])) .range-row { border-bottom: 1px solid color-mix(in srgb, var(--line) 75%, transparent); }
+:where([data-design="vellum"]:not([data-frame="bevel"])) .range-row.muted { border-bottom: 1px solid var(--edge); }
+:where([data-design="vellum"]:not([data-frame="bevel"])) .range-row.muted > span:nth-child(2),
+:where([data-design="vellum"]:not([data-frame="bevel"])) .range-row.muted > span:nth-child(3) { padding-right: 4px; }
+:where([data-design="vellum"]:not([data-frame="bevel"])) .range-row .bar.buy { box-shadow: inset -2px 0 0 var(--bid); padding: 0 4px 0 2px; }
+:where([data-design="vellum"]:not([data-frame="bevel"])) .range-row .bar.sell { box-shadow: inset -2px 0 0 var(--ask); padding: 0 4px 0 2px; }
+
+/* Drafting ledger bays with corner ticks & ruler grid */
+:where([data-design="vellum"]:not([data-frame="bevel"])) .pos-range .pr-entries {
+  border: 1px solid var(--edge);
+  border-radius: 0;
+  background:
+    repeating-linear-gradient(90deg, color-mix(in srgb, var(--line) 55%, transparent) 0 1px, transparent 1px 25%),
+    var(--panel);
+}
+:where([data-design="vellum"]:not([data-frame="bevel"])) .pos-range .pr-entry .price { padding-left: 5px; }
+:where([data-design="vellum"]:not([data-frame="bevel"])) .pos-range .pr-entry .half:nth-child(3) { padding-right: 4px; }
+:where([data-design="vellum"]:not([data-frame="bevel"])) .pos-range .pr-entry:hover {
+  background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--ui) 11%, transparent) 0 1px, transparent 1px 5px);
+}
+:where([data-design="vellum"]:not([data-frame="bevel"])) .pos-range .pr-close span {
+  border-radius: 0;
+  border: 1px solid var(--edge);
+  background: var(--panel);
+}
+:where([data-design="vellum"]:not([data-frame="bevel"])) :is(.pos-range .pr-how, .range-tile, .trader-figure, .lb-met, .gf-say, .mo-detail) {
+  border-radius: 0;
+  border: 1px solid var(--edge);
+  background:
+    linear-gradient(var(--edge), var(--edge)) 0 0 / 3px 1px, linear-gradient(var(--edge), var(--edge)) 0 0 / 1px 3px,
+    linear-gradient(var(--edge), var(--edge)) 100% 0 / 3px 1px, linear-gradient(var(--edge), var(--edge)) 100% 0 / 1px 3px,
+    linear-gradient(var(--edge), var(--edge)) 0 100% / 3px 1px, linear-gradient(var(--edge), var(--edge)) 0 100% / 1px 3px,
+    linear-gradient(var(--edge), var(--edge)) 100% 100% / 3px 1px, linear-gradient(var(--edge), var(--edge)) 100% 100% / 1px 3px,
+    var(--panel);
+  background-repeat: no-repeat;
+}
+:where([data-design="vellum"]:not([data-frame="bevel"])) .pos-range .pr-how { padding: 6px 8px; }
+:where([data-design="vellum"]:not([data-frame="bevel"])) .range-tile {
+  padding: 5px 8px;
+  border-left: 2px solid var(--edge);
+  box-shadow: 2px 2px 0 color-mix(in srgb, var(--text) 11%, transparent);
+}
+:where([data-design="vellum"]:not([data-frame="bevel"])) .range-tile.buy { border-left-color: var(--bid); }
+:where([data-design="vellum"]:not([data-frame="bevel"])) .range-tile.sell { border-left-color: var(--ask); }
+:where([data-design="vellum"]:not([data-frame="bevel"])) :is(.trader-figure, .lb-met) {
+  padding: 6px 8px;
+  box-shadow: 2px 2px 0 color-mix(in srgb, var(--text) 11%, transparent);
+}
+:where([data-design="vellum"]:not([data-frame="bevel"])) .gf-say { padding: 6px 8px; }
+:where([data-design="vellum"]:not([data-frame="bevel"])) .mo-head {
+  padding: 3px 4px 3px 6px;
+  background: var(--title);
+  border-top: 1px solid var(--edge);
+  border-bottom: 1px solid var(--edge);
+}
+:where([data-design="vellum"]:not([data-frame="bevel"])) .mo-detail { padding: 6px 4px; }
+:where([data-design="vellum"]:not([data-frame="bevel"])) :is(.range-profile, .gf-list, .trader-rows, .trader-facts, .pos-fav-rows, .pos-fav-paste, .lb-pic, .lb-steps, canvas.trader-curve, canvas.trader-why-plot, .pos-inspector .pi-hist) {
+  border-radius: 0;
+  border: 1px solid var(--edge);
+  background: var(--panel);
+}
+:where([data-design="vellum"]:not([data-frame="bevel"])) .range-profile { padding: 4px 6px; }
+:where([data-design="vellum"]:not([data-frame="bevel"])) .trader-rows { overflow: hidden; }
+:where([data-design="vellum"]:not([data-frame="bevel"])) .trader-row { padding: 6px 8px; border-bottom-color: var(--line); }
+:where([data-design="vellum"]:not([data-frame="bevel"])) .trader-facts { padding: 5px 7px; }
+:where([data-design="vellum"]:not([data-frame="bevel"])) table.trader-open th { background: var(--title); border-bottom: 1px solid var(--edge); padding: 4px 6px; }
+:where([data-design="vellum"]:not([data-frame="bevel"])) table.trader-open td { padding: 4px 6px; border-top-color: var(--line); }
+:where([data-design="vellum"]:not([data-frame="bevel"])) .pos-fav-rows { padding: 4px; }
+:where([data-design="vellum"]:not([data-frame="bevel"])) :is(.lb-pic, canvas.trader-curve, canvas.trader-why-plot, .pos-inspector .pi-hist) { box-sizing: border-box; }
+
+/* 45deg drafting hatch on zones, hovered/selected rows, gap zones & inspector header */
+:where([data-design="vellum"]:not([data-frame="bevel"])) .gf-zone {
+  background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--text) 9%, transparent) 0 1px, transparent 1px 5px);
+  border-left: 1px solid var(--line);
+  border-right: 1px solid var(--line);
+}
+:where([data-design="vellum"]:not([data-frame="bevel"])) .gf-ruler { border-bottom: 1px solid var(--edge); background: var(--title); }
+:where([data-design="vellum"]:not([data-frame="bevel"])) .gf-ruler .gf-zone { border-radius: 0; }
+:root[data-design="vellum"]:not([data-frame="bevel"]) .panel button.gf-row:hover {
+  background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--ui) 8%, transparent) 0 1px, transparent 1px 5px);
+}
+:root[data-design="vellum"]:not([data-frame="bevel"]) .panel button.gf-row.on {
+  background:
+    repeating-linear-gradient(135deg, color-mix(in srgb, var(--plus) 13%, transparent) 0 1px, transparent 1px 5px),
+    color-mix(in srgb, var(--plus) 9%, var(--panel));
+  box-shadow: inset 3px 0 0 var(--plus);
+}
+:where([data-design="vellum"]:not([data-frame="bevel"])) .gf-names { border-top-color: var(--edge); }
+:where([data-design="vellum"]:not([data-frame="bevel"])) :is(.mo-lane:hover, .mo-lane.shown, .trader-row:hover) {
+  background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--ui) 9%, transparent) 0 1px, transparent 1px 5px);
+}
+:where([data-design="vellum"]:not([data-frame="bevel"])) :is(.mo-lane.pinned, .trader-row.on) {
+  background:
+    repeating-linear-gradient(135deg, color-mix(in srgb, var(--ui) 12%, transparent) 0 1px, transparent 1px 5px),
+    color-mix(in srgb, var(--ui) 8%, var(--panel));
+  box-shadow: inset 2px 0 0 var(--ui);
+}
+:where([data-design="vellum"]:not([data-frame="bevel"])) .range-stack .bars i.closed.up {
+  background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--candle-up) 48%, transparent) 0 1.5px, transparent 1.5px 4px);
+}
+:where([data-design="vellum"]:not([data-frame="bevel"])) .range-stack .bars i.closed.down {
+  background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--candle-down) 48%, transparent) 0 1.5px, transparent 1.5px 4px);
+}
+:where([data-design="vellum"]:not([data-frame="bevel"])) .range-stack .bars i.gap {
+  outline: 1px solid var(--edge);
+  background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--text) 24%, transparent) 0 1px, transparent 1px 4px);
+}
+:where([data-design="vellum"]:not([data-frame="bevel"])) .lb-steps tbody tr.lit,
+:where([data-design="vellum"]:not([data-frame="bevel"])) .lb-steps tbody tr.lit th.lb-st {
+  background:
+    repeating-linear-gradient(135deg, color-mix(in srgb, var(--ui) 10%, transparent) 0 1px, transparent 1px 5px),
+    color-mix(in srgb, var(--ui) 7%, var(--panel));
+}
+:where([data-design="vellum"]:not([data-frame="bevel"])) .lb-steps tbody tr.lit:hover th.lb-st {
+  background:
+    repeating-linear-gradient(135deg, color-mix(in srgb, var(--ui) 13%, transparent) 0 1px, transparent 1px 5px),
+    color-mix(in srgb, var(--ui) 10%, var(--panel));
+}
+:where([data-design="vellum"]:not([data-frame="bevel"])) .lb-kinds th { background: var(--title); border-bottom-color: var(--edge); }
+:where([data-design="vellum"]:not([data-frame="bevel"])) .lb-kinds th.lb-st { background: var(--title); }
+:where([data-design="vellum"]:not([data-frame="bevel"])) .lb-grp { border-radius: 0; }
+:where([data-design="vellum"]:not([data-frame="bevel"])) .lb-rule::before,
+:where([data-design="vellum"]:not([data-frame="bevel"])) .lb-rule::after { background: var(--edge); }
+:root[data-design="vellum"]:not([data-frame="bevel"]) .pos-inspector {
+  background:
+    linear-gradient(var(--edge), var(--edge)) 0 100% / 4px 1px, linear-gradient(var(--edge), var(--edge)) 0 100% / 1px 4px,
+    linear-gradient(var(--edge), var(--edge)) 100% 100% / 4px 1px, linear-gradient(var(--edge), var(--edge)) 100% 100% / 1px 4px,
+    var(--panel);
+  background-repeat: no-repeat;
+}
+:where([data-design="vellum"]:not([data-frame="bevel"])) .pos-inspector .pi-time {
+  margin: -8px -10px 6px;
+  padding: 5px 10px;
+  border-bottom: 1px solid var(--edge);
+  background:
+    repeating-linear-gradient(135deg, color-mix(in srgb, var(--ui) 9%, transparent) 0 1px, transparent 1px 5px),
+    var(--title);
+}
+:where([data-design="vellum"]:not([data-frame="bevel"])) .pos-inspector .pi-table {
+  border-top: 1px solid var(--edge);
+  border-bottom: 1px solid var(--edge);
+}
+:where([data-design="vellum"]:not([data-frame="bevel"])) .pos-inspector .pi-sub { padding-top: 5px; border-top: 1px solid var(--edge); }
+:where([data-design="vellum"]:not([data-frame="bevel"])) .pos-inspector .pi-foot { padding-top: 5px; border-top: 1px solid var(--edge); }
+:where([data-design="vellum"]:not([data-frame="bevel"])) .pane .pos-detail-time {
+  padding: 0 4px;
+  border-radius: 0;
+  border: 1px solid var(--edge);
+  background: var(--panel);
+}
+:where([data-design="vellum"]:not([data-frame="bevel"])) .pane .mo-lane {
+  border-radius: 0;
+  border: 1px solid var(--edge);
+  background: var(--panel);
+  box-shadow: 2px 2px 0 color-mix(in srgb, var(--text) 12%, transparent);
+}
+:where([data-design="vellum"]:not([data-frame="bevel"])) .pane .mo-lane .mo-unusual { border-radius: 0; }
+:where([data-design="vellum"]:not([data-frame="bevel"])) .trades-bar { background: var(--title); border-bottom-color: var(--edge); }
+:where([data-design="vellum"]:not([data-frame="bevel"])) :is(.trades-pin, .tls-btn) { border-radius: 0; border-color: var(--edge); color: var(--text); }
+:where([data-design="vellum"]:not([data-frame="bevel"])) :is(.trades-pin.active, .tls-sound.active) {
+  border-color: var(--ui);
+  color: var(--text);
+  background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--ui) 13%, transparent) 0 1px, transparent 1px 5px), var(--panel);
+}
+:where([data-design="vellum"]:not([data-frame="bevel"])) .trades-liq-strip { background: var(--panel); border-bottom-color: var(--edge); }
+:where([data-design="vellum"]:not([data-frame="bevel"])) .tls-head { background: var(--title); border-bottom-color: var(--edge); }
+:where([data-design="vellum"]:not([data-frame="bevel"])) .tls-row { border-bottom: 1px solid var(--line); }
+:where([data-design="vellum"]:not([data-frame="bevel"])) .trades-inspector { background: var(--panel); border-left-color: var(--edge); }
+:where([data-design="vellum"]:not([data-frame="bevel"])) .liq-sums {
+  background: var(--panel);
+  border-top: 1px solid var(--edge);
+  border-bottom: 1px solid var(--edge);
+}
+
+
+/* ===================================================================================================================================
+ * PHILOSOPHY 3: MATERIAL DESIGN (`data-philosophy="material":not([data-frame="bevel"])` — Paper `material` & Surface `matcard`)
+ * Elevated tonal --md-tint sub-cards (--md-dp1), full-pill (999px) tracks/bars/badges; `matcard` 3px-4px enterprise cards & accent rails.
+ * =================================================================================================================================== */
+
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .pos-range {
+  border: 1px solid color-mix(in srgb, var(--plus) 28%, color-mix(in srgb, var(--edge) 28%, var(--line)));
+  border-top: 3px solid var(--plus);
+  border-radius: calc(var(--radius) + 2px);
+  background: color-mix(in srgb, var(--plus) 4%, var(--md-tint));
+  box-shadow: var(--md-dp1);
+}
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .pos-range header {
+  padding-bottom: 6px;
+  border-bottom: 1px solid color-mix(in srgb, var(--edge) 24%, var(--line));
+}
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .pos-range .plus-tag {
+  border-radius: 999px;
+  padding: 0 7px;
+  border: 1px solid color-mix(in srgb, var(--plus) 34%, transparent);
+  background: color-mix(in srgb, var(--plus) 14%, var(--panel));
+  color: color-mix(in srgb, var(--plus) 70%, var(--text));
+  opacity: 1;
+}
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .pos-range .pr-wc-tag {
+  border-radius: 999px;
+  padding: 0 7px;
+  border-color: color-mix(in srgb, var(--edge) 28%, var(--line));
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: var(--md-dp1);
+}
+:root[data-philosophy="material"]:not([data-frame="bevel"]) .panel .pos-range h4 {
+  border-bottom-color: color-mix(in srgb, var(--edge) 24%, var(--line));
+}
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .pos-range .pr-avg {
+  padding: 4px 8px;
+  border-radius: var(--radius);
+  background: var(--panel);
+  border: 1px solid color-mix(in srgb, var(--edge) 22%, var(--line));
+}
+
+/* Full-pill (999px) tonal tracks & smooth rounded bars */
+:where([data-philosophy="material"]:not([data-frame="bevel"])) :is(.pos-range .pr-bar, .pos-range .pr-rail, .pos-range .pr-wc-bar, .range-split-bar, .range-prof-row .bars, .range-stack .bars, .range-signed .bars, .mo-bar, .mo-stack, .tls-bar-wrap, .liq-balance) {
+  box-sizing: border-box;
+  border-radius: 999px;
+  border: 0;
+  background: color-mix(in srgb, var(--text) 10%, var(--md-tint));
+}
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .pos-range .pr-held {
+  border-radius: 999px;
+  border-color: color-mix(in srgb, var(--side) 55%, transparent);
+  background: color-mix(in srgb, var(--side) 12%, var(--panel));
+  overflow: hidden;
+}
+:where([data-philosophy="material"]:not([data-frame="bevel"])) :is(.pos-range .pr-rail, .pos-range .pr-wc-bar, .range-split-bar, .range-prof-row .bars, .range-stack .bars, .mo-stack) {
+  overflow: hidden;
+}
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .pos-range .pr-bar .buy,
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .pos-range .pr-entry i.buy,
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .range-signed .bars i.down,
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .mo-bar.down i { border-radius: 999px 0 0 999px; }
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .pos-range .pr-bar .sell,
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .pos-range .pr-entry i.sell,
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .range-prof-row .bars .sell,
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .range-prof-row .bars .buy:last-child,
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .range-stack .bars i:last-child,
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .range-signed .bars i.up,
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .mo-bar.up i { border-radius: 0 999px 999px 0; }
+:where([data-philosophy="material"]:not([data-frame="bevel"])) :is(.pos-range .pr-held i, .pos-range .pr-wc-fill, .tls-bar, .liq-balance i, .liq-sum-tp .liq-balance i, .pane.positions .pos-sw) { border-radius: 999px; }
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .mo-part-name::before { border-radius: 999px; }
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .gf-bar:not(.gf-out).gf-buy { border-radius: 0 999px 999px 0; }
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .gf-bar:not(.gf-out).gf-sell { border-radius: 999px 0 0 999px; }
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .pos-range .pr-bar::after,
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .pos-range .pr-railbox::after {
+  width: 2px;
+  border-radius: 999px;
+  background: var(--text);
+  box-shadow: 0 0 0 1px var(--panel);
+}
+
+/* Elevated tonal --md-tint sub-cards (--md-dp1) */
+:where([data-philosophy="material"]:not([data-frame="bevel"])) :is(.pos-range .pr-how, .pos-range .pr-entries, .range-profile, .mo-detail, .gf-say, .gf-list, .trader-figure, .trader-facts, .pos-fav-rows, .lb-met, .lb-pic, .lb-steps, canvas.trader-curve, canvas.trader-why-plot, .pos-inspector .pi-hist) {
+  background: var(--panel);
+  border: 1px solid color-mix(in srgb, var(--edge) 26%, var(--line));
+  border-radius: var(--radius);
+  box-shadow: var(--md-dp1);
+}
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .pos-range .pr-how { padding: 7px 9px; }
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .pos-range .pr-entry .price { padding-left: 6px; }
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .pos-range .pr-entry .half:nth-child(3) { padding-right: 5px; }
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .pos-range .pr-close span {
+  border-radius: 999px;
+  padding: 0 6px;
+  background: var(--panel);
+  border: 1px solid color-mix(in srgb, var(--edge) 28%, var(--line));
+  box-shadow: var(--md-dp1);
+}
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .range-row { padding: 0 5px; }
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .range-row.muted {
+  padding: 2px 5px;
+  background: var(--md-tint);
+  border-radius: var(--radius) var(--radius) 0 0;
+}
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .range-row.muted > span:nth-child(2),
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .range-row.muted > span:nth-child(3) { padding-right: 4px; }
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .range-row .bar { border-radius: 3px; padding: 0 4px 0 2px; }
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .range-row .bar.buy { box-shadow: inset -2px 0 0 color-mix(in srgb, var(--bid) 65%, transparent); }
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .range-row .bar.sell { box-shadow: inset -2px 0 0 color-mix(in srgb, var(--ask) 65%, transparent); }
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .range-tile {
+  padding: 6px 9px;
+  background: var(--md-tint);
+  border: 1px solid color-mix(in srgb, var(--edge) 28%, var(--line));
+  border-left: 3px solid color-mix(in srgb, var(--ui) 60%, var(--line));
+  border-radius: var(--radius);
+  box-shadow: var(--md-dp1);
+}
+:where([data-philosophy="material"]:not([data-frame="bevel"])) :is(.range-tile .label, .range-tile small, .range-tile.muted .value, .trader-label) {
+  color: color-mix(in srgb, var(--text) 14%, var(--muted));
+}
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .range-tile.buy { border-left-color: var(--bid); }
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .range-tile.sell { border-left-color: var(--ask); }
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .range-profile { padding: 5px 7px; background: var(--md-tint); }
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .range-prof-row.top {
+  background: color-mix(in srgb, var(--ui) 9%, var(--panel));
+  border-radius: 999px;
+}
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .mo-head {
+  padding: 4px 6px;
+  background: var(--md-tint);
+  border-bottom: 1px solid color-mix(in srgb, var(--edge) 24%, var(--line));
+  border-radius: var(--radius) var(--radius) 0 0;
+}
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .mo-detail { padding: 7px 6px; background: var(--md-tint); }
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .gf-say { padding: 8px 10px; background: var(--md-tint); }
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .gf-list { overflow: hidden; }
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .gf-ruler { background: var(--md-tint); border-bottom: 1px solid color-mix(in srgb, var(--edge) 24%, var(--line)); }
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .gf-zone { background: color-mix(in srgb, var(--ui) 7%, transparent); }
+:root[data-philosophy="material"]:not([data-frame="bevel"]) .panel button.gf-row:hover { background: color-mix(in srgb, var(--ui) 8%, transparent); }
+:root[data-philosophy="material"]:not([data-frame="bevel"]) .panel button.gf-row.on {
+  background: color-mix(in srgb, var(--plus) 13%, var(--md-tint));
+  box-shadow: inset 3px 0 0 var(--plus);
+}
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .gf-names { border-top-color: color-mix(in srgb, var(--edge) 24%, var(--line)); }
+:where([data-philosophy="material"]:not([data-frame="bevel"])) :is(.trader-figure, .lb-met) { padding: 7px 10px; background: var(--md-tint); }
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .trader-rows {
+  border: 1px solid color-mix(in srgb, var(--edge) 26%, var(--line));
+  border-radius: var(--radius);
+  overflow: hidden;
+  box-shadow: var(--md-dp1);
+}
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .trader-row { padding: 6px 9px; border-bottom-color: color-mix(in srgb, var(--edge) 22%, var(--line)); }
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .trader-row.on { background: color-mix(in srgb, var(--ui) 11%, var(--md-tint)); }
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .trader-facts { padding: 6px 8px; background: var(--md-tint); box-shadow: none; }
+:where([data-philosophy="material"]:not([data-frame="bevel"])) table.trader-open th { background: var(--md-tint); padding: 5px 6px; border-bottom: 1px solid color-mix(in srgb, var(--edge) 24%, var(--line)); }
+:where([data-philosophy="material"]:not([data-frame="bevel"])) table.trader-open td { padding: 4px 6px; border-top-color: color-mix(in srgb, var(--edge) 20%, var(--line)); }
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .pos-fav-rows { padding: 5px; background: var(--md-tint); }
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .pos-fav-paste {
+  background: var(--well);
+  border: 1px solid color-mix(in srgb, var(--edge) 45%, var(--line));
+  border-radius: var(--radius);
+}
+
+/* Pinned block inspector (.pos-inspector), Liq-band (.lb*), Flow/Trades & Mobile Liq */
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .pos-inspector .pi-time {
+  margin: -8px -10px 6px;
+  padding: 6px 10px;
+  background: var(--md-tint);
+  border-bottom: 1px solid color-mix(in srgb, var(--edge) 24%, var(--line));
+  border-radius: calc(var(--radius) + 3px) calc(var(--radius) + 3px) 0 0;
+}
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .pos-inspector .pi-table {
+  border-top: 1px solid color-mix(in srgb, var(--edge) 22%, var(--line));
+  border-bottom: 1px solid color-mix(in srgb, var(--edge) 22%, var(--line));
+}
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .pos-inspector .pi-sub {
+  padding-top: 6px;
+  border-top: 1px solid color-mix(in srgb, var(--edge) 22%, var(--line));
+}
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .pos-inspector .pi-foot { padding-top: 6px; border-top: 1px solid color-mix(in srgb, var(--edge) 24%, var(--line)); }
+:where([data-philosophy="material"]:not([data-frame="bevel"])) :is(.lb-pic, canvas.trader-curve, canvas.trader-why-plot, .pos-inspector .pi-hist) { box-sizing: border-box; background: var(--md-tint); }
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .lb-kinds th { background: var(--md-tint); border-bottom-color: color-mix(in srgb, var(--edge) 24%, var(--line)); }
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .lb-steps th.lb-st { background: var(--panel); }
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .lb-kinds th.lb-st { background: var(--md-tint); }
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .lb-steps tbody tr[data-step]:hover th.lb-st { background: color-mix(in srgb, var(--ui) 6%, var(--panel)); }
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .lb-steps tbody tr.lit { background: color-mix(in srgb, var(--ui) 11%, transparent); }
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .lb-steps tbody tr.lit th.lb-st { background: color-mix(in srgb, var(--ui) 11%, var(--panel)); }
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .lb-steps tbody tr.lit:hover th.lb-st { background: color-mix(in srgb, var(--ui) 15%, var(--panel)); }
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .lb-grp { border-radius: 999px; }
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .lb-rule::before,
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .lb-rule::after { background: color-mix(in srgb, var(--edge) 26%, var(--line)); }
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .pane .pos-detail-time {
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--md-tint);
+}
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .pane .mo-lane {
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--edge) 30%, var(--line));
+  background: var(--panel);
+  box-shadow: var(--md-dp1);
+}
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .pane .mo-lane .mo-unusual { border-radius: 999px; }
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .trades-bar { background: var(--md-tint); border-bottom-color: color-mix(in srgb, var(--edge) 24%, var(--line)); }
+:where([data-philosophy="material"]:not([data-frame="bevel"])) :is(.trades-pin, .tls-btn) {
+  border-radius: 999px;
+  border-color: color-mix(in srgb, var(--edge) 38%, var(--line));
+  background: var(--face);
+  color: var(--text);
+  box-shadow: var(--md-dp1);
+}
+:where([data-philosophy="material"]:not([data-frame="bevel"])) :is(.trades-pin.active, .tls-sound.active) {
+  background: color-mix(in srgb, var(--ui) 16%, var(--panel));
+  border-color: color-mix(in srgb, var(--ui) 68%, var(--edge));
+  color: var(--text);
+}
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .trades-liq-strip { background: var(--md-tint); border-bottom-color: color-mix(in srgb, var(--edge) 26%, var(--line)); }
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .tls-head { border-bottom-color: color-mix(in srgb, var(--edge) 22%, var(--line)); }
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .tls-row { border-bottom: 1px solid color-mix(in srgb, var(--edge) 16%, var(--line)); }
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .trades-inspector { background: var(--md-tint); border-left-color: color-mix(in srgb, var(--edge) 24%, var(--line)); }
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .liq-sums {
+  background: var(--md-tint);
+  border-bottom: 1px solid color-mix(in srgb, var(--edge) 22%, var(--line));
+}
+
+/* --- Material Surface (`matcard`): crisp 3px-4px radii, 2px top accent rails on cards, 3px left accent rails on rows --- */
+:where([data-design="matcard"]:not([data-frame="bevel"])) :is(.pos-range, .range-tile, .trader-figure, .lb-met, .gf-say, .lb-steps) {
+  border-radius: 4px;
+  border-top: 2px solid var(--ui);
+}
+:where([data-design="matcard"]:not([data-frame="bevel"])) .pos-range { border-top: 2px solid var(--plus); }
+:where([data-design="matcard"]:not([data-frame="bevel"])) .range-tile,
+:where([data-design="matcard"]:not([data-frame="bevel"])) .range-tile.buy,
+:where([data-design="matcard"]:not([data-frame="bevel"])) .range-tile.sell {
+  border-left: 1px solid color-mix(in srgb, var(--edge) 32%, var(--line));
+}
+:where([data-design="matcard"]:not([data-frame="bevel"])) .range-tile.buy { border-top-color: var(--bid); }
+:where([data-design="matcard"]:not([data-frame="bevel"])) .range-tile.sell { border-top-color: var(--ask); }
+:root[data-design="matcard"]:not([data-frame="bevel"]) .pos-inspector { border-radius: 6px; border-top: 2px solid var(--ui); }
+:where([data-design="matcard"]:not([data-frame="bevel"])) .pos-inspector .pi-time { border-radius: 4px 4px 0 0; }
+:where([data-design="matcard"]:not([data-frame="bevel"])) :is(.pos-range .plus-tag, .pos-range .pr-wc-tag, .pos-range .pr-close span, .pos-range .pr-bar, .pos-range .pr-held, .pos-range .pr-rail, .pos-range .pr-wc-bar, .range-split-bar, .range-prof-row .bars, .range-prof-row.top, .range-stack .bars, .range-signed .bars, .mo-bar, .mo-stack, .tls-bar-wrap, .tls-bar, .liq-balance, .liq-balance i, .liq-sum-tp .liq-balance i, .pane .pos-detail-time, .pane .mo-lane, .pane .mo-lane .mo-unusual, .trades-pin, .tls-btn, .lb-grp, .pane.positions .pos-sw) {
+  border-radius: 3px;
+}
+:where([data-design="matcard"]:not([data-frame="bevel"])) :is(.pos-range .pr-bar .buy, .pos-range .pr-bar .sell, .pos-range .pr-held i, .pos-range .pr-wc-fill, .pos-range .pr-entry i.buy, .pos-range .pr-entry i.sell, .range-row .bar, .range-signed .bars i.up, .range-signed .bars i.down, .mo-bar.up i, .mo-bar.down i, .gf-bar:not(.gf-out).gf-buy, .gf-bar:not(.gf-out).gf-sell) {
+  border-radius: 2px;
+}
+:where([data-design="matcard"]:not([data-frame="bevel"])) :is(.range-prof-row .bars .sell, .range-prof-row .bars .buy:last-child, .range-stack .bars i:last-child) {
+  border-radius: 0 2px 2px 0;
+}
+:where([data-design="matcard"]:not([data-frame="bevel"])) .mo-part-name::before { border-radius: 2px; }
+:root[data-design="matcard"]:not([data-frame="bevel"]) .panel button.gf-row:hover { box-shadow: inset 3px 0 0 color-mix(in srgb, var(--ui) 65%, transparent); }
+:where([data-design="matcard"]:not([data-frame="bevel"])) :is(.mo-lane:hover, .mo-lane.shown, .mo-lane.pinned, .trader-row:hover, .trader-row.on) {
+  box-shadow: inset 3px 0 0 var(--ui);
+}
+:where([data-design="matcard"]:not([data-frame="bevel"])) .lb-steps tbody tr[data-step]:hover th.lb-st,
+:where([data-design="matcard"]:not([data-frame="bevel"])) .lb-steps tbody tr.lit th.lb-st {
+  box-shadow: inset 3px 0 0 var(--ui);
+}
+
+
+/* ===================================================================================================================================
+ * PHILOSOPHY 4: NEUMORPHISM (`data-philosophy="neumorphism":not([data-frame="bevel"])` — Soft Extruded `neumorph` & Ceramic `neupress`)
+ * Monolithic --neu-bg substrate: extruded convex (--neu-out) cards/tiles/badges, deeply carved concave (--neu-in) tracks/histograms/wells.
+ * =================================================================================================================================== */
+
+/* Extruded convex (--neu-out) cards, KPI tiles & badges */
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .pos-range {
+  margin-top: 6px;
+  background: var(--neu-bg);
+  border: 1px solid var(--neu-edge);
+  border-top: 3px solid var(--plus);
+  border-radius: calc(var(--radius) + 2px);
+  box-shadow: var(--neu-out);
+}
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) :is(.pos-range .pr-when, .pos-range .pr-how-label, .pos-range .pr-say, .pos-range .pr-wc-usual, .pos-range .pr-wc-note, .pos-range .pr-wc-span, .pos-range .pr-wc-by, .range-tile .label, .range-tile small, .range-tile.muted .value, .trader-label, .pos-inspector .pi-muted, .pos-inspector .pi-note, .pos-inspector .pi-foot) {
+  color: color-mix(in srgb, var(--text) 18%, var(--muted));
+}
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .pos-range header {
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--neu-edge);
+  box-shadow: 0 1px 0 color-mix(in srgb, var(--neu-hi) 46%, transparent);
+}
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .pos-range .plus-tag {
+  border-radius: 999px;
+  padding: 0 7px;
+  background: var(--neu-bg);
+  border: 1px solid var(--neu-edge);
+  color: color-mix(in srgb, var(--plus) 70%, var(--text));
+  opacity: 1;
+  box-shadow: var(--neu-out);
+}
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .pos-range .pr-wc-tag {
+  border-radius: 999px;
+  padding: 0 7px;
+  background: var(--neu-bg);
+  border: 1px solid var(--neu-edge);
+  color: var(--text);
+  box-shadow: var(--neu-out);
+}
+:root[data-philosophy="neumorphism"]:not([data-frame="bevel"]) .panel .pos-range h4 {
+  border-bottom-color: var(--neu-edge);
+  box-shadow: 0 1px 0 color-mix(in srgb, var(--neu-hi) 46%, transparent);
+}
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .pos-range .pr-avg {
+  padding: 4px 8px;
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--well) 30%, var(--neu-bg));
+  border: 1px solid var(--neu-edge);
+  box-shadow: var(--neu-in);
+}
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .pos-range .pr-wc {
+  border-top-color: var(--neu-edge);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--neu-hi) 44%, transparent);
+}
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .range-tile {
+  padding: 6px 9px;
+  background: var(--neu-bg);
+  border: 1px solid var(--neu-edge);
+  border-left: 3px solid color-mix(in srgb, var(--ui) 55%, var(--neu-edge));
+  border-radius: var(--radius);
+  box-shadow: var(--neu-out);
+}
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .range-tile.buy { border-left-color: var(--bid); }
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .range-tile.sell { border-left-color: var(--ask); }
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) :is(.trader-figure, .lb-met) {
+  padding: 7px 10px;
+  background: var(--neu-bg);
+  border: 1px solid var(--neu-edge);
+  border-radius: var(--radius);
+  box-shadow: var(--neu-out);
+}
+
+/* Deeply carved concave (--neu-in) tracks & channels with extruded/luminous inner fill bars */
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) :is(.pos-range .pr-bar, .pos-range .pr-rail, .pos-range .pr-wc-bar, .range-split-bar, .range-prof-row .bars, .range-stack .bars, .range-signed .bars, .mo-bar, .mo-stack, .tls-bar-wrap, .liq-balance) {
+  box-sizing: border-box;
+  background: color-mix(in srgb, var(--well) 36%, var(--neu-bg));
+  border: 1px solid var(--neu-edge);
+  border-radius: 999px;
+  box-shadow: var(--neu-in);
+}
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .liq-balance {
+  box-shadow: inset 1px 1px 2px var(--neu-lo), inset -1px -1px 2px var(--neu-hi);
+}
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .pos-range .pr-held {
+  background: color-mix(in srgb, var(--well) 36%, var(--neu-bg));
+  border-color: color-mix(in srgb, var(--side) 52%, var(--neu-edge));
+  border-radius: 999px;
+  box-shadow: var(--neu-in);
+  overflow: hidden;
+}
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .pos-range .pr-rail i { border-right-color: var(--neu-bg); }
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .pos-range .pr-entry .half:nth-child(2) { border-right-color: var(--neu-edge); }
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) :is(.pos-range .pr-rail, .pos-range .pr-wc-bar, .range-split-bar, .range-prof-row .bars, .range-stack .bars, .mo-stack) {
+  overflow: hidden;
+}
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .pos-range .pr-bar .buy,
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .pos-range .pr-entry i.buy,
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .range-signed .bars i.down,
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .mo-bar.down i { border-radius: 999px 0 0 999px; }
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .pos-range .pr-bar .sell,
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .pos-range .pr-entry i.sell,
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .range-prof-row .bars .sell,
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .range-prof-row .bars .buy:last-child,
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .range-stack .bars i:last-child,
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .range-signed .bars i.up,
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .mo-bar.up i { border-radius: 0 999px 999px 0; }
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) :is(.pos-range .pr-held i, .pos-range .pr-wc-fill, .tls-bar, .liq-balance i, .liq-sum-tp .liq-balance i, .pane.positions .pos-sw) { border-radius: 999px; }
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) :is(.pos-range .pr-bar i, .pos-range .pr-held i, .pos-range .pr-rail i:not(.more), .pos-range .pr-wc-fill, .pos-range .pr-entry i, .range-split-bar .buy, .range-split-bar .sell, .mo-bar i, .mo-stack i, .tls-bar, .liq-balance i) {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .28), 0 1px 2px rgba(0, 0, 0, .22);
+}
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .mo-part-name::before { border-radius: 999px; }
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .gf-bar:not(.gf-out).gf-buy { border-radius: 0 999px 999px 0; }
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .gf-bar:not(.gf-out).gf-sell { border-radius: 999px 0 0 999px; }
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .range-row.muted { padding-bottom: 2px; border-bottom: 1px solid var(--neu-edge); }
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .range-row.muted > span:nth-child(2),
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .range-row.muted > span:nth-child(3) { padding-right: 4px; }
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .range-row .bar { border-radius: 3px; padding: 0 4px 0 2px; }
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .range-row .bar.buy { box-shadow: inset -2px 0 0 color-mix(in srgb, var(--bid) 65%, transparent); }
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .range-row .bar.sell { box-shadow: inset -2px 0 0 color-mix(in srgb, var(--ask) 65%, transparent); }
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .range-stack .bars i.gap > span { background: color-mix(in srgb, var(--neu-bg) 84%, transparent); border-radius: 999px; }
+
+/* Carved concave (--neu-in) data wells & histograms */
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) :is(.pos-range .pr-how, .pos-range .pr-entries, .range-profile, .mo-detail, .gf-say, .gf-list, .trader-rows, .trader-facts, .pos-fav-rows, .pos-fav-paste, .lb-pic, .lb-steps, .trades-liq-strip, .trades-inspector, canvas.trader-curve, canvas.trader-why-plot, .pos-inspector .pi-hist) {
+  background: color-mix(in srgb, var(--well) 38%, var(--neu-bg));
+  border: 1px solid var(--neu-edge);
+  border-radius: var(--radius);
+  box-shadow: var(--neu-in);
+}
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .pos-range .pr-how { padding: 7px 9px; }
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .pos-range .pr-entry .price { padding-left: 6px; }
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .pos-range .pr-entry .half:nth-child(3) { padding-right: 5px; }
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .pos-range .pr-close span {
+  border-radius: 999px;
+  padding: 0 6px;
+  background: var(--neu-bg);
+  border: 1px solid var(--neu-edge);
+  box-shadow: var(--neu-out);
+}
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .range-profile { padding: 5px 7px; }
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .mo-head {
+  padding: 3px 6px;
+  border-bottom-color: var(--neu-edge);
+  box-shadow: 0 1px 0 color-mix(in srgb, var(--neu-hi) 46%, transparent);
+}
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .mo-detail { padding: 7px 6px; }
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .gf-say { padding: 8px 10px; }
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .gf-list { overflow: hidden; }
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .gf-ruler {
+  background: var(--neu-bg);
+  border-bottom: 1px solid var(--neu-edge);
+  box-shadow: 0 1px 0 color-mix(in srgb, var(--neu-hi) 42%, transparent);
+}
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .gf-zone {
+  background: color-mix(in srgb, var(--neu-lo) 12%, transparent);
+  border-left: 1px dashed var(--neu-edge);
+  border-right: 1px dashed var(--neu-edge);
+}
+:root[data-philosophy="neumorphism"]:not([data-frame="bevel"]) .panel button.gf-row:hover { background: color-mix(in srgb, var(--ui) 8%, var(--neu-bg)); }
+:root[data-philosophy="neumorphism"]:not([data-frame="bevel"]) .panel button.gf-row.on {
+  background: color-mix(in srgb, var(--plus) 13%, var(--neu-bg));
+  box-shadow: var(--neu-in), inset 3px 0 0 var(--plus);
+}
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .gf-names {
+  border-top-color: var(--neu-edge);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--neu-hi) 46%, transparent);
+}
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .mo-lane.pinned,
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .trader-row.on {
+  background: color-mix(in srgb, var(--ui) 11%, var(--neu-bg));
+  box-shadow: var(--neu-in);
+}
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .trader-rows { overflow: hidden; }
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .trader-row { padding: 6px 9px; border-bottom-color: var(--neu-edge); }
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .trader-facts { padding: 6px 8px; }
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) table.trader-open th { border-bottom: 1px solid var(--neu-edge); padding: 4px 6px; }
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) table.trader-open td { border-top-color: var(--neu-edge); padding: 4px 6px; }
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .pos-fav-rows { padding: 5px; }
+
+/* Pinned block inspector (.pos-inspector), Liq-band (.lb*), Flow/Trades & Mobile Liq */
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .pos-inspector .pi-time {
+  margin: -8px -10px 6px;
+  padding: 6px 10px;
+  background: var(--neu-bg);
+  border-bottom: 1px solid var(--neu-edge);
+  border-radius: calc(var(--radius) + 2px) calc(var(--radius) + 2px) 0 0;
+  box-shadow: 0 1px 0 color-mix(in srgb, var(--neu-hi) 48%, transparent);
+}
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .pos-inspector .pi-table {
+  background: color-mix(in srgb, var(--well) 36%, var(--neu-bg));
+  border: 1px solid var(--neu-edge);
+  border-radius: calc(var(--radius) - 2px);
+  box-shadow: var(--neu-in);
+}
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .pos-inspector .pi-table :is(th, td) { padding: 2px 5px; }
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .pos-inspector .pi-sub {
+  padding-top: 6px;
+  border-top: 1px solid var(--neu-edge);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--neu-hi) 46%, transparent);
+}
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .pos-inspector .pi-foot {
+  padding-top: 6px;
+  border-top: 1px solid var(--neu-edge);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--neu-hi) 46%, transparent);
+}
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) :is(.lb-pic, canvas.trader-curve, canvas.trader-why-plot, .pos-inspector .pi-hist) { box-sizing: border-box; }
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .lb-kinds th { background: var(--neu-bg); border-bottom-color: var(--neu-edge); }
+:root[data-philosophy="neumorphism"]:not([data-frame="bevel"]) .lb-steps th.lb-st { background: color-mix(in srgb, var(--well) 38%, var(--neu-bg)); }
+:root[data-philosophy="neumorphism"]:not([data-frame="bevel"]) .lb-kinds th.lb-st { background: var(--neu-bg); }
+:root[data-philosophy="neumorphism"]:not([data-frame="bevel"]) .lb-steps tbody tr[data-step]:hover th.lb-st {
+  background: color-mix(in srgb, var(--text) 5%, color-mix(in srgb, var(--well) 38%, var(--neu-bg)));
+}
+:root[data-philosophy="neumorphism"]:not([data-frame="bevel"]) .lb-steps tbody tr.lit { background: color-mix(in srgb, var(--ui) 12%, var(--neu-bg)); }
+:root[data-philosophy="neumorphism"]:not([data-frame="bevel"]) .lb-steps tbody tr.lit th.lb-st { background: color-mix(in srgb, var(--ui) 12%, var(--neu-bg)); }
+:root[data-philosophy="neumorphism"]:not([data-frame="bevel"]) .lb-steps tbody tr.lit:hover th.lb-st { background: color-mix(in srgb, var(--ui) 16%, var(--neu-bg)); }
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .lb-grp { border-radius: var(--radius); }
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .lb-rule::before,
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .lb-rule::after {
+  background: var(--neu-edge);
+  box-shadow: 0 1px 0 color-mix(in srgb, var(--neu-hi) 42%, transparent);
+}
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .pane .pos-detail-time {
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--neu-bg);
+  box-shadow: var(--neu-in);
+}
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .pane .mo-lane {
+  background: var(--neu-bg);
+  border: 1px solid var(--neu-edge);
+  border-radius: 999px;
+  box-shadow: var(--neu-out);
+}
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .pane .mo-lane.solo { box-shadow: var(--neu-in); }
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .pane .mo-lane .mo-unusual {
+  border-radius: 999px;
+  background: var(--neu-bg);
+  box-shadow: var(--neu-out);
+}
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .trades-bar {
+  background: var(--neu-bg);
+  border-bottom-color: var(--neu-edge);
+  box-shadow: 0 1px 0 color-mix(in srgb, var(--neu-hi) 46%, transparent);
+}
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) :is(.trades-pin, .tls-btn) {
+  border-radius: 999px;
+  background: var(--neu-bg);
+  border-color: var(--neu-edge);
+  color: var(--text);
+  box-shadow: var(--neu-out);
+}
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) :is(.trades-pin.active, .tls-sound.active) {
+  background: color-mix(in srgb, var(--ui) 14%, var(--neu-bg));
+  border-color: color-mix(in srgb, var(--ui) 58%, var(--neu-edge));
+  color: var(--text);
+  box-shadow: var(--neu-in);
+}
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .trades-liq-strip { border-radius: 0; border-left: 0; border-right: 0; }
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .tls-head { background: var(--neu-bg); border-bottom-color: var(--neu-edge); }
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .tls-row.tls-buy { background: color-mix(in srgb, var(--neu-bg) 86%, var(--candle-up)); }
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .tls-row.tls-sell { background: color-mix(in srgb, var(--neu-bg) 86%, var(--candle-down)); }
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .trades-inspector { border-radius: 0; border-top: 0; border-right: 0; border-bottom: 0; }
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .liq-sums {
+  background: var(--neu-bg);
+  box-shadow: var(--neu-in);
+}
+
+/* --- Tactile Ceramic (`neupress`): tighter 3px-4px chamfered ceramic radii & recessed ceramic detents --- */
+:where([data-design="neupress"]:not([data-frame="bevel"])) :is(.pos-range, .range-tile, .trader-figure, .lb-met, .gf-say, .gf-list, .lb-pic, .lb-steps, .pos-range .pr-how, .pos-range .pr-entries, .pos-range .pr-avg, .range-profile, .mo-detail, .trader-rows, .pos-fav-rows) {
+  border-radius: 4px;
+}
+:root[data-design="neupress"]:not([data-frame="bevel"]) .pos-inspector { border-radius: 5px; }
+:where([data-design="neupress"]:not([data-frame="bevel"])) .pos-inspector .pi-time { border-radius: 4px 4px 0 0; }
+:where([data-design="neupress"]:not([data-frame="bevel"])) :is(.pos-range .plus-tag, .pos-range .pr-wc-tag, .pos-range .pr-close span, .pos-range .pr-bar, .pos-range .pr-held, .pos-range .pr-rail, .pos-range .pr-wc-bar, .range-split-bar, .range-prof-row .bars, .range-stack .bars, .range-signed .bars, .mo-bar, .mo-stack, .tls-bar-wrap, .tls-bar, .liq-balance, .liq-balance i, .liq-sum-tp .liq-balance i, .pane .pos-detail-time, .pane .mo-lane, .pane .mo-lane .mo-unusual, .trades-pin, .tls-btn, .pane.positions .pos-sw) {
+  border-radius: 3px;
+}
+:where([data-design="neupress"]:not([data-frame="bevel"])) :is(.pos-range .pr-bar .buy, .pos-range .pr-bar .sell, .pos-range .pr-held i, .pos-range .pr-wc-fill, .pos-range .pr-entry i.buy, .pos-range .pr-entry i.sell, .range-row .bar, .range-signed .bars i.up, .range-signed .bars i.down, .mo-bar.up i, .mo-bar.down i, .gf-bar:not(.gf-out).gf-buy, .gf-bar:not(.gf-out).gf-sell) {
+  border-radius: 2px;
+}
+:where([data-design="neupress"]:not([data-frame="bevel"])) :is(.range-prof-row .bars .sell, .range-prof-row .bars .buy:last-child, .range-stack .bars i:last-child) {
+  border-radius: 0 2px 2px 0;
+}
+:where([data-design="neupress"]:not([data-frame="bevel"])) .mo-part-name::before { border-radius: 2px; }
+:where([data-design="neupress"]:not([data-frame="bevel"])) :is(.mo-lane.pinned, .trader-row.on) {
+  box-shadow: var(--neu-in), inset 2px 0 0 var(--ui);
+}
+
+
+/* ===================================================================================================================================
+ * PHILOSOPHY 5: GLASSMORPHISM (`data-philosophy="glassmorphism":not([data-frame="bevel"])` — Frosted `frosted` & Smoked `acrylic`)
+ * Translucent frosted sub-cards (--gl-surface-hi, --gl-border, --gl-rim), glossy sheen bars, luminous glass pills; Waves-safe (no nested blur).
+ * =================================================================================================================================== */
+
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .pos-range {
+  background: linear-gradient(155deg,
+    color-mix(in srgb, var(--gl-rim) 16%, color-mix(in srgb, var(--plus) 9%, var(--gl-surface-hi))) 0%,
+    color-mix(in srgb, var(--plus) 4%, var(--gl-surface)) 62%);
+  border: 1px solid color-mix(in srgb, var(--plus) 40%, var(--gl-border));
+  border-top: 3px solid var(--plus);
+  border-radius: calc(var(--radius) + 1px);
+  box-shadow:
+    inset 0 1px 0 var(--gl-rim),
+    inset 1px 0 0 color-mix(in srgb, var(--gl-rim) 46%, transparent),
+    0 4px 14px rgba(0, 0, 0, .12);
+}
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .pos-range header {
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--gl-border);
+}
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .pos-range .plus-tag {
+  border-radius: 999px;
+  padding: 0 7px;
+  border: 1px solid color-mix(in srgb, var(--plus) 52%, var(--gl-border));
+  background: linear-gradient(180deg,
+    color-mix(in srgb, var(--gl-rim) 24%, color-mix(in srgb, var(--plus) 16%, transparent)),
+    color-mix(in srgb, var(--plus) 10%, var(--gl-surface-hi)));
+  color: var(--text);
+  opacity: 1;
+  box-shadow: inset 0 1px 0 var(--gl-rim);
+}
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .pos-range .pr-wc-tag {
+  border-radius: 999px;
+  padding: 0 7px;
+  border: 1px solid var(--gl-border);
+  background: var(--gl-surface-hi);
+  color: var(--text);
+  box-shadow: inset 0 1px 0 var(--gl-rim);
+}
+:root[data-philosophy="glassmorphism"]:not([data-frame="bevel"]) .panel .pos-range h4 { border-bottom-color: var(--gl-border); }
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .pos-range .pr-avg {
+  padding: 4px 8px;
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--gl-surface-hi) 52%, transparent);
+  border: 1px solid var(--gl-border);
+  box-shadow: inset 0 1px 0 var(--gl-rim);
+}
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .pos-range .pr-wc { border-top-color: var(--gl-border); }
+
+/* Frosted translucent tracks & glossy luminous filled bars */
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) :is(.pos-range .pr-bar, .pos-range .pr-rail, .pos-range .pr-wc-bar, .range-split-bar, .range-prof-row .bars, .range-stack .bars, .range-signed .bars, .mo-bar, .mo-stack, .tls-bar-wrap, .liq-balance) {
+  box-sizing: border-box;
+  background: color-mix(in srgb, var(--well) 54%, transparent);
+  border: 1px solid var(--gl-border);
+  border-radius: 999px;
+  box-shadow: inset 0 1px 0 var(--gl-rim), inset 0 1px 2px rgba(0, 0, 0, .14);
+}
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .liq-balance {
+  border-color: color-mix(in srgb, var(--gl-border) 72%, transparent);
+  box-shadow: inset 0 1px 1px rgba(0, 0, 0, .18);
+}
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .pos-range .pr-held {
+  background: color-mix(in srgb, var(--well) 52%, transparent);
+  border-color: color-mix(in srgb, var(--side) 58%, var(--gl-border));
+  border-radius: 999px;
+  box-shadow: inset 0 1px 0 var(--gl-rim);
+  overflow: hidden;
+}
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .pos-range .pr-rail i { border-right-color: color-mix(in srgb, var(--panel) 72%, transparent); }
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .pos-range .pr-entry .half:nth-child(2) { border-right-color: var(--gl-border); }
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) :is(.pos-range .pr-rail, .pos-range .pr-wc-bar, .range-split-bar, .range-prof-row .bars, .range-stack .bars, .mo-stack) {
+  overflow: hidden;
+}
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .pos-range .pr-bar .buy,
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .pos-range .pr-entry i.buy,
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .range-signed .bars i.down,
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .mo-bar.down i { border-radius: 999px 0 0 999px; }
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .pos-range .pr-bar .sell,
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .pos-range .pr-entry i.sell,
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .range-prof-row .bars .sell,
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .range-prof-row .bars .buy:last-child,
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .range-stack .bars i:last-child,
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .range-signed .bars i.up,
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .mo-bar.up i { border-radius: 0 999px 999px 0; }
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) :is(.pos-range .pr-held i, .pos-range .pr-wc-fill, .tls-bar, .liq-balance i, .liq-sum-tp .liq-balance i, .pane.positions .pos-sw) { border-radius: 999px; }
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) :is(.pos-range .pr-bar i, .pos-range .pr-held i, .pos-range .pr-wc-fill, .pos-range .pr-entry i, .range-split-bar .buy, .range-split-bar .sell, .range-prof-row .bars .buy, .range-prof-row .bars .sell, .range-stack .bars i:not(.closed, .gap, .none), .range-signed .bars i, .mo-bar i, .mo-stack i, .tls-bar, .gf-bar) {
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, .40) 0%, rgba(255, 255, 255, .08) 48%, rgba(0, 0, 0, .12) 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .44);
+}
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .pos-range .pr-rail i:not(.more) {
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, .40) 0%, rgba(255, 255, 255, .08) 48%, rgba(0, 0, 0, .12) 100%);
+  background-clip: padding-box;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .44);
+}
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .liq-balance i {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .46);
+}
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .liq-sum-tp .liq-balance i {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .42);
+}
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .mo-part-name::before { border-radius: 999px; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .36); }
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .gf-bar:not(.gf-out).gf-buy { border-radius: 0 999px 999px 0; }
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .gf-bar:not(.gf-out).gf-sell { border-radius: 999px 0 0 999px; }
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .pos-range .pr-bar::after,
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .pos-range .pr-railbox::after {
+  width: 1.5px;
+  background: var(--text);
+  box-shadow: 0 0 3px var(--gl-rim);
+}
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .range-row.muted { border-bottom: 1px solid var(--gl-border); padding-bottom: 2px; }
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .range-row.muted > span:nth-child(2),
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .range-row.muted > span:nth-child(3) { padding-right: 4px; }
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .range-row .bar { border-radius: 3px; padding: 0 4px 0 2px; }
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .range-row .bar.buy { box-shadow: inset -2px 0 0 color-mix(in srgb, var(--bid) 70%, transparent); }
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .range-row .bar.sell { box-shadow: inset -2px 0 0 color-mix(in srgb, var(--ask) 70%, transparent); }
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .range-stack .bars i.gap > span {
+  background: color-mix(in srgb, var(--panel) 84%, transparent);
+  border-radius: 999px;
+}
+
+/* Translucent frosted inner sub-cards & stat wells */
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) :is(.pos-range .pr-how, .pos-range .pr-entries, .range-tile, .range-profile, .mo-detail, .gf-say, .gf-list, .trader-figure, .trader-rows, .trader-facts, .pos-fav-rows, .pos-fav-paste, .lb-met, .lb-pic, .lb-steps, canvas.trader-curve, canvas.trader-why-plot, .pos-inspector .pi-hist) {
+  background: linear-gradient(155deg,
+    color-mix(in srgb, var(--gl-rim) 14%, var(--gl-surface-hi)) 0%,
+    color-mix(in srgb, var(--gl-surface-hi) 56%, transparent) 100%);
+  border: 1px solid var(--gl-border);
+  border-radius: var(--radius);
+  box-shadow: inset 0 1px 0 var(--gl-rim);
+}
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .pos-range .pr-how { padding: 7px 9px; }
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .pos-range .pr-entry .price { padding-left: 6px; }
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .pos-range .pr-entry .half:nth-child(3) { padding-right: 5px; }
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .pos-range .pr-close span {
+  border-radius: 999px;
+  padding: 0 6px;
+  background: color-mix(in srgb, var(--panel) 88%, transparent);
+  border: 1px solid var(--gl-border);
+  box-shadow: inset 0 1px 0 var(--gl-rim);
+}
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .range-tile {
+  padding: 6px 9px;
+  border-left: 2px solid color-mix(in srgb, var(--ui) 65%, var(--gl-border));
+}
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .range-tile.buy { border-left-color: var(--bid); }
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .range-tile.sell { border-left-color: var(--ask); }
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .range-profile { padding: 5px 7px; }
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .mo-head {
+  padding: 4px 6px;
+  background: color-mix(in srgb, var(--gl-rim) 12%, transparent);
+  border-bottom: 1px solid var(--gl-border);
+  border-radius: var(--radius) var(--radius) 0 0;
+}
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .mo-detail { padding: 7px 6px; }
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .gf-say { padding: 8px 10px; }
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .gf-list { overflow: hidden; }
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .gf-ruler {
+  background: color-mix(in srgb, var(--gl-rim) 12%, transparent);
+  border-bottom: 1px solid var(--gl-border);
+}
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .gf-zone {
+  background: color-mix(in srgb, var(--gl-rim) 12%, transparent);
+  border-left: 1px solid color-mix(in srgb, var(--gl-border) 55%, transparent);
+  border-right: 1px solid color-mix(in srgb, var(--gl-border) 55%, transparent);
+}
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .gf-row > .gf-track::after { background: var(--gl-border); }
+:root[data-philosophy="glassmorphism"]:not([data-frame="bevel"]) .panel button.gf-row:hover { background: color-mix(in srgb, var(--ui) 12%, transparent); }
+:root[data-philosophy="glassmorphism"]:not([data-frame="bevel"]) .panel button.gf-row.on {
+  background: color-mix(in srgb, var(--plus) 18%, transparent);
+  box-shadow: inset 3px 0 0 var(--plus), inset 0 1px 0 var(--gl-rim);
+}
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .gf-names { border-top-color: var(--gl-border); }
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .mo-lane.pinned,
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .trader-row.on {
+  background: color-mix(in srgb, var(--ui) 16%, transparent);
+  box-shadow: inset 0 1px 0 var(--gl-rim);
+}
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) :is(.trader-figure, .lb-met) { padding: 7px 10px; }
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .trader-rows { overflow: hidden; }
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .trader-row { padding: 6px 9px; border-bottom-color: var(--gl-border); }
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .trader-facts { padding: 6px 8px; }
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) table.trader-open th { border-bottom: 1px solid var(--gl-border); padding: 4px 6px; }
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) table.trader-open td { border-top-color: color-mix(in srgb, var(--gl-border) 60%, transparent); padding: 4px 6px; }
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .pos-fav-rows { padding: 5px; }
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .pos-fav-paste { background: color-mix(in srgb, var(--well) 74%, transparent); }
+
+/* Pinned block inspector (.pos-inspector), Liq-band (.lb*), Flow/Trades & Mobile Liq */
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .pos-inspector .pi-time {
+  margin: -8px -10px 6px;
+  padding: 6px 10px;
+  background: color-mix(in srgb, var(--gl-rim) 14%, transparent);
+  border-bottom: 1px solid var(--gl-border);
+  border-radius: calc(var(--radius) + 2px) calc(var(--radius) + 2px) 0 0;
+  box-shadow: inset 0 1px 0 var(--gl-rim);
+}
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .pos-inspector .pi-table {
+  border-top: 1px solid color-mix(in srgb, var(--gl-border) 70%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--gl-border) 70%, transparent);
+}
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .pos-inspector .pi-sub {
+  padding-top: 6px;
+  border-top: 1px solid color-mix(in srgb, var(--gl-border) 70%, transparent);
+}
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .pos-inspector .pi-foot { padding-top: 6px; border-top: 1px solid var(--gl-border); }
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) :is(.lb-pic, canvas.trader-curve, canvas.trader-why-plot, .pos-inspector .pi-hist) { box-sizing: border-box; }
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .lb-kinds th { background: color-mix(in srgb, var(--gl-rim) 12%, transparent); border-bottom-color: var(--gl-border); }
+:root[data-philosophy="glassmorphism"]:not([data-frame="bevel"]) .lb-steps th.lb-st { background: color-mix(in srgb, var(--panel) 88%, transparent); }
+:root[data-philosophy="glassmorphism"]:not([data-frame="bevel"]) .lb-kinds th.lb-st { background: color-mix(in srgb, var(--panel) 90%, transparent); }
+:root[data-philosophy="glassmorphism"]:not([data-frame="bevel"]) .lb-steps tbody tr[data-step]:hover th.lb-st { background: color-mix(in srgb, var(--ui) 8%, color-mix(in srgb, var(--panel) 88%, transparent)); }
+:root[data-philosophy="glassmorphism"]:not([data-frame="bevel"]) .lb-steps tbody tr.lit { background: color-mix(in srgb, var(--ui) 16%, transparent); }
+:root[data-philosophy="glassmorphism"]:not([data-frame="bevel"]) .lb-steps tbody tr.lit th.lb-st { background: color-mix(in srgb, var(--ui) 16%, color-mix(in srgb, var(--panel) 88%, transparent)); }
+:root[data-philosophy="glassmorphism"]:not([data-frame="bevel"]) .lb-steps tbody tr.lit:hover th.lb-st { background: color-mix(in srgb, var(--ui) 20%, color-mix(in srgb, var(--panel) 88%, transparent)); }
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .lb-grp { border-radius: 999px; }
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .lb-rule::before,
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .lb-rule::after { background: var(--gl-border); }
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .pane .pos-detail-time {
+  padding: 0 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--panel) 80%, transparent);
+  border: 1px solid var(--gl-border);
+  box-shadow: inset 0 1px 0 var(--gl-rim);
+}
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .pane .mo-lane {
+  border-radius: 999px;
+  border: 1px solid var(--gl-border);
+  background: color-mix(in srgb, var(--panel) 80%, transparent);
+  box-shadow: inset 0 1px 0 var(--gl-rim), 0 2px 8px rgba(0, 0, 0, .14);
+}
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .pane .mo-lane .mo-unusual {
+  border-radius: 999px;
+  box-shadow: inset 0 1px 0 var(--gl-rim), inset 0 0 0 1px color-mix(in srgb, currentColor 42%, var(--gl-border));
+}
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .trades-bar {
+  background: color-mix(in srgb, var(--gl-rim) 10%, var(--gl-surface));
+  border-bottom-color: var(--gl-border);
+  box-shadow: inset 0 1px 0 var(--gl-rim);
+}
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) :is(.trades-pin, .tls-btn) {
+  border-radius: 999px;
+  border-color: var(--gl-border);
+  background: var(--gl-surface-hi);
+  color: var(--text);
+  box-shadow: inset 0 1px 0 var(--gl-rim);
+}
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) :is(.trades-pin.active, .tls-sound.active) {
+  background: color-mix(in srgb, var(--ui) 22%, var(--gl-surface-hi));
+  border-color: color-mix(in srgb, var(--ui) 72%, var(--gl-border));
+  color: var(--text);
+  box-shadow: inset 0 1px 0 var(--gl-rim), 0 0 0 1px color-mix(in srgb, var(--ui) 20%, transparent);
+}
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .trades-liq-strip {
+  background: color-mix(in srgb, var(--gl-surface-hi) 62%, transparent);
+  border-bottom-color: var(--gl-border);
+}
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .tls-head {
+  background: color-mix(in srgb, var(--gl-rim) 12%, transparent);
+  border-bottom-color: var(--gl-border);
+}
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .tls-row { border-bottom: 1px solid color-mix(in srgb, var(--gl-border) 55%, transparent); }
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .tls-row.tls-buy { background: color-mix(in srgb, var(--gl-surface-hi) 80%, var(--candle-up)); }
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .tls-row.tls-sell { background: color-mix(in srgb, var(--gl-surface-hi) 80%, var(--candle-down)); }
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .trades-inspector {
+  background: color-mix(in srgb, var(--gl-surface-hi) 56%, transparent);
+  border-left-color: var(--gl-border);
+}
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .liq-sums {
+  background: color-mix(in srgb, var(--gl-surface-hi) 52%, transparent);
+  border-top: 1px solid var(--gl-border);
+  border-bottom: 1px solid var(--gl-border);
+}
+
+/* --- Smoked Acrylic (`acrylic`): 4px smoked glass, edge-lit top/left/right specular light-plates, 2px left accent rails --- */
+:where([data-design="acrylic"]:not([data-frame="bevel"])) :is(.pos-range, .range-tile, .trader-figure, .lb-met, .gf-say, .lb-steps) {
+  border-radius: 4px;
+  box-shadow:
+    inset 0 1px 0 var(--gl-rim),
+    inset 1px 0 0 color-mix(in srgb, var(--gl-rim) 52%, transparent),
+    inset -1px 0 0 color-mix(in srgb, var(--gl-rim) 52%, transparent);
+}
+:root[data-design="acrylic"]:not([data-frame="bevel"]) .pos-inspector {
+  border-radius: 5px;
+  box-shadow:
+    inset 0 1px 0 var(--gl-rim),
+    inset 1px 0 0 color-mix(in srgb, var(--gl-rim) 52%, transparent),
+    inset -1px 0 0 color-mix(in srgb, var(--gl-rim) 52%, transparent),
+    var(--gl-shadow);
+}
+:where([data-design="acrylic"]:not([data-frame="bevel"])) .pos-inspector .pi-time { border-radius: 4px 4px 0 0; }
+:where([data-design="acrylic"]:not([data-frame="bevel"])) :is(.pos-range .plus-tag, .pos-range .pr-wc-tag, .pos-range .pr-close span, .pos-range .pr-bar, .pos-range .pr-held, .pos-range .pr-rail, .pos-range .pr-wc-bar, .range-split-bar, .range-prof-row .bars, .range-stack .bars, .range-signed .bars, .mo-bar, .mo-stack, .tls-bar-wrap, .tls-bar, .liq-balance, .liq-balance i, .liq-sum-tp .liq-balance i, .pane .pos-detail-time, .pane .mo-lane, .pane .mo-lane .mo-unusual, .trades-pin, .tls-btn, .lb-grp, .pane.positions .pos-sw) {
+  border-radius: 3px;
+}
+:where([data-design="acrylic"]:not([data-frame="bevel"])) :is(.pos-range .pr-bar .buy, .pos-range .pr-bar .sell, .pos-range .pr-held i, .pos-range .pr-wc-fill, .pos-range .pr-entry i.buy, .pos-range .pr-entry i.sell, .range-row .bar, .range-signed .bars i.up, .range-signed .bars i.down, .mo-bar.up i, .mo-bar.down i, .gf-bar:not(.gf-out).gf-buy, .gf-bar:not(.gf-out).gf-sell) {
+  border-radius: 2px;
+}
+:where([data-design="acrylic"]:not([data-frame="bevel"])) :is(.range-prof-row .bars .sell, .range-prof-row .bars .buy:last-child, .range-stack .bars i:last-child) {
+  border-radius: 0 2px 2px 0;
+}
+:where([data-design="acrylic"]:not([data-frame="bevel"])) .mo-part-name::before { border-radius: 2px; }
+:root[data-design="acrylic"]:not([data-frame="bevel"]) .panel button.gf-row:hover {
+  box-shadow: inset 2px 0 0 var(--ui), inset 0 1px 0 var(--gl-rim);
+}
+:where([data-design="acrylic"]:not([data-frame="bevel"])) :is(.mo-lane:hover, .mo-lane.shown, .mo-lane.pinned, .trader-row:hover, .trader-row.on) {
+  box-shadow: inset 2px 0 0 var(--ui), inset 0 1px 0 var(--gl-rim);
+}
+:where([data-design="acrylic"]:not([data-frame="bevel"])) .lb-steps tbody tr[data-step]:hover th.lb-st,
+:where([data-design="acrylic"]:not([data-frame="bevel"])) .lb-steps tbody tr.lit th.lb-st {
+  box-shadow: inset 2px 0 0 var(--ui);
+}
+
+/* ===================================================================================================================================
+ * PHILOSOPHY 6: MODERN MINIMAL (`data-philosophy="minimal":not([data-frame="bevel"])`)
+ * Soft Matte (`softmatte`), Linear Slate (`linear`), Swiss Hairline (`swiss`)
+ * Velvety matte stat cards · Whisper-thin hairlines · Clean matte pill gauges · Monochrome restraint with single quiet accent
+ * =================================================================================================================================== */
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) .pos-range {
+  border: 1px solid var(--mm-hairline);
+  border-radius: calc(var(--radius) + 2px);
+  background: var(--deck-bg);
+  box-shadow: inset 0 1px 0 var(--mm-rim);
+}
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) .pos-range header {
+  padding-bottom: 5px;
+  border-bottom: 1px solid var(--mm-hairline);
+}
+:root[data-philosophy="minimal"]:not([data-frame="bevel"]) .panel .pos-range h4 {
+  border-bottom-color: var(--mm-hairline);
+  color: var(--muted);
+  font-weight: 600;
+}
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) :is(.pos-range .plus-tag, .pos-range .pr-wc-tag) {
+  border-radius: 999px;
+  border: 1px solid var(--mm-hairline-hi);
+  background: var(--face);
+  color: var(--text);
+  box-shadow: inset 0 1px 0 var(--mm-rim);
+  opacity: 1;
+}
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) .pos-range .plus-tag {
+  border-color: color-mix(in srgb, var(--plus) 52%, var(--mm-hairline-hi));
+}
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) .pos-range .pr-avg {
+  padding: 3px 8px;
+  border: 1px solid var(--mm-hairline);
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) :is(.pos-range .pr-bar, .pos-range .pr-held, .pos-range .pr-rail, .pos-range .pr-wc-bar, .range-split-bar, .range-prof-row .bars, .range-stack .bars, .range-signed .bars, .mo-bar, .mo-stack, .tls-bar-wrap, .liq-balance) {
+  box-sizing: border-box;
+  border-radius: 999px;
+  border: 1px solid var(--mm-hairline);
+  background: var(--well);
+  box-shadow: none;
+}
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) :is(.pos-range .pr-bar i, .pos-range .pr-held i, .pos-range .pr-rail i:not(.more), .pos-range .pr-wc-fill, .pos-range .pr-entry i, .tls-bar, .liq-balance i, .liq-sum-tp .liq-balance i) {
+  background-image: none;
+  box-shadow: none;
+}
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) :is(.pos-range .pr-how, .range-tile, .trader-figure, .lb-met, .gf-say, .mo-detail) {
+  border: 1px solid var(--mm-hairline);
+  border-radius: calc(var(--radius) + 1px);
+  background: var(--panel);
+  box-shadow: inset 0 1px 0 var(--mm-rim);
+}
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) .pos-range .pr-how { padding: 7px 9px; }
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) .range-tile { padding: 6px 8px; }
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) :is(.trader-figure, .lb-met, .gf-say) { padding: 6px 8px; }
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) :is(.pos-range .pr-entries, .range-profile, .gf-list, .pos-fav-rows, .lb-pic, .lb-steps, .trades-inspector, canvas.trader-curve, canvas.trader-why-plot, .pos-inspector .pi-hist) {
+  border: 1px solid var(--mm-hairline);
+  border-radius: calc(var(--radius) + 1px);
+  background: var(--panel);
+  box-shadow: none;
+}
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) :is(.mo-lane, .trader-row, .lb-grp) {
+  border-radius: var(--radius);
+  border-color: var(--mm-hairline);
+  background: var(--panel);
+}
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) :is(.mo-lane:hover, .mo-lane.shown, .mo-lane.pinned, .trader-row:hover, .trader-row.on) {
+  background: var(--hover);
+  border-color: var(--mm-hairline-hi);
+}
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) :is(.trades-bar, .trades-liq-strip, .tls-head, .liq-sums) {
+  background: var(--panel);
+  border-color: var(--mm-hairline);
+}
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) :is(.trades-pin, .tls-btn) {
+  border-radius: 999px;
+  border-color: var(--mm-hairline);
+  background: var(--face);
+  color: var(--text);
+  box-shadow: inset 0 1px 0 var(--mm-rim);
+}
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) :is(.trades-pin.active, .tls-sound.active) {
+  background: color-mix(in srgb, var(--ui) 16%, var(--face));
+  border-color: color-mix(in srgb, var(--ui) 48%, var(--mm-hairline-hi));
+  color: var(--text);
+}
+:where([data-design="linear"]:not([data-frame="bevel"])) :is(.pos-range .pr-bar, .pos-range .pr-held, .pos-range .pr-rail, .pos-range .pr-wc-bar, .range-split-bar, .range-prof-row .bars, .range-stack .bars, .range-signed .bars, .mo-bar, .mo-stack, .tls-bar-wrap, .liq-balance, .pos-range .plus-tag, .pos-range .pr-wc-tag, .trades-pin, .tls-btn) {
+  border-radius: 4px;
+}
+:where([data-design="swiss"]:not([data-frame="bevel"])) :is(.pos-range, .pos-range .pr-how, .range-tile, .trader-figure, .lb-met, .gf-say, .mo-detail, .pos-range .pr-entries, .range-profile, .gf-list, .pos-fav-rows, .lb-pic, .lb-steps, .trades-inspector, .pos-range .pr-bar, .pos-range .pr-held, .pos-range .pr-rail, .pos-range .pr-wc-bar, .range-split-bar, .range-prof-row .bars, .range-stack .bars, .range-signed .bars, .mo-bar, .mo-stack, .tls-bar-wrap, .liq-balance, .pos-range .plus-tag, .pos-range .pr-wc-tag, .trades-pin, .tls-btn) {
+  border-radius: 2px;
+  box-shadow: none;
+}
+:where([data-design="swiss"]:not([data-frame="bevel"])) :is(.mo-lane.shown, .mo-lane.pinned, .trader-row.on, .trades-pin.active, .tls-sound.active) {
+  background: var(--face);
+  border-color: var(--edge);
+  box-shadow: inset 2px 0 0 var(--ui);
+}

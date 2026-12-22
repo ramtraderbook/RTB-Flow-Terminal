@@ -26,7 +26,7 @@ export class TourInvite {
    */
   offer(): boolean {
     if (!shouldInvite(loadRecord())) return true;
-    if (document.querySelector('dialog[open], .sheet, .panel, .menu')) return false;
+    if (document.querySelector('dialog[open], .sheet, .panel, .menu, .look-studio-host')) return false;
     record('seen');
     this.root.hidden = false;
     return true;

@@ -315,6 +315,8 @@ export class WaveField {
   /** Orders taken, market waves started, orders passed over (a full queue, or too old to start), and how late the last waves started (ms). */
   #orders = 0; #started = 0; #passed = 0;
   #delays: number[] = [];
+  /** Peak effective amplitude of market waves launched during the most recent `step(now)` call (0 when idle or touch-only). */
+  #lastStepPeak = 0;
 
   /** A field in `gl`, or null where the card cannot draw into half floats (the caller keeps its older light). */
   static create(gl: WebGL2RenderingContext): WaveField | null {
@@ -400,7 +402,7 @@ export class WaveField {
    * glass switched off), so nothing queued before fires at old places when it steps again.
    */
   reset(): void {
-    this.#pending.length = 0; this.#paths.length = 0; this.#lastSource = -Infinity;
+    this.#pending.length = 0; this.#paths.length = 0; this.#lastSource = -Infinity; this.#lastStepPeak = 0;
     this.#clear();
   }
 
@@ -443,6 +445,8 @@ export class WaveField {
   get slowEnergy(): number { return this.#slow; }
   /** How many waves are waiting to start. */
   get waiting(): number { return this.#waiting[0].length + this.#waiting[1].length; }
+  /** Peak effective amplitude of market waves launched during the last `step(now)` (0 when idle, touch-only, or preview-only). */
+  get lastStepPeak(): number { return this.#lastStepPeak; }
 
   /**
    * A market order (or a large change of flow) of `usd` against the size that starts a wave (`min`), at (x, y) CSS px, a buy's or a sell's:
@@ -504,7 +508,9 @@ export class WaveField {
       this.#tokens -= 1; this.#energy += g * g * e; this.#started++;
       this.#streak = this.#streakSide === from ? this.#streak + 1 : 1; this.#streakSide = from;
       this.#delays.push(now - pick.born); if (this.#delays.length > 64) this.#delays.shift();
-      this.#pending.push({ x: pick.x, y: pick.y, amp: p.amp * g, width: p.width, side: from });
+      const amp = p.amp * g;
+      if (amp > this.#lastStepPeak) this.#lastStepPeak = amp;
+      this.#pending.push({ x: pick.x, y: pick.y, amp, width: p.width, side: from });
     }
   }
 
@@ -524,6 +530,7 @@ export class WaveField {
 
   /** Step the field to `now` (ms). Leaves the default framebuffer bound and blending off; the caller sets its own viewport after. */
   step(now: number): void {
+    this.#lastStepPeak = 0;
     if (!this.#usable()) return;
     const gl = this.gl, l = this.#loc.get(this.#step)!;
     // A still field keeps no time: the first frame of the next pulse steps one frame's time, not the whole idle spell (MAX_FRAME_MS).

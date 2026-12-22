@@ -2,6 +2,7 @@ import { el } from '../dom.ts';
 import { t } from '../i18n.ts';
 import { compactBar, isCoarse, isPhone, onLayoutMode } from '../device.ts';
 import { showGuide } from '../help.ts';
+import { closeLookStudio } from '../look-studio.ts';
 import { closeMenus } from '../menu.ts';
 import { closeSheet } from '../sheet.ts';
 import { closePanel } from '../ui.ts';
@@ -33,7 +34,7 @@ let state: 'idle' | 'starting' | 'running' = 'idle';
  */
 function clearTheWay(): void {
   document.querySelector<HTMLElement>('dialog.guide .guide-x')?.click();
-  closeSheet(); closePanel(); closeMenus();
+  closeSheet(); closePanel(); closeMenus(); closeLookStudio();
 }
 
 export function startTour(options: TourOptions = {}): void {

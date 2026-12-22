@@ -7,8 +7,9 @@
  * per row across all four frames (editor, bevel, text mode, paper).
  */
 import { t } from '../i18n.ts';
+import { PLUS_NAME } from '../plus/name.ts';
 
-export const BUILTIN_DECK_IDS = ['market', 'time', 'heat', 'panels', 'chart', 'alerts', 'tools'] as const;
+export const BUILTIN_DECK_IDS = ['market', 'time', 'heat', 'panels', 'chart', 'alerts', 'plus', 'tools'] as const;
 export type BuiltinDeckId = typeof BUILTIN_DECK_IDS[number];
 
 export const CUSTOM_DECK_IDS = ['custom-1', 'custom-2'] as const;
@@ -29,10 +30,12 @@ export const BAR_CONTROL_IDS = [
   'pane-cvd', 'pane-book', 'pane-profile', 'pane-depth', 'pane-oi', 'pane-sizes',
   'pane-ls', 'pane-stats', 'pane-volume', 'pane-delta', 'pane-lt', 'pane-funding',
   // Chart deck (split buttons: lamp + settings key)
-  'footprint', 'trades', 'liquidations', 'liqLevels', 'positions', 'absorption',
+  'footprint', 'trades', 'liquidations', 'liqLevels', 'absorption',
   'traded', 'tpo', 'keyLevels', 'vwap', 'scripts',
   // Alerts deck (split buttons + notify bell)
   'highlights', 'notify', 'sound', 'waves',
+  // Plus deck (dedicated space for Plus chart layers & future Plus features)
+  'positions',
   // Tools deck (page actions; fold arrow stays pinned to the trailing Tools deck edge)
   'plus', 'guide', 'author', 'install', 'shot',
 ] as const;
@@ -91,7 +94,6 @@ export const BAR_CONTROLS: readonly BarControlDef[] = [
   { id: 'trades', homeDeck: 'chart', kind: 'split', label: () => t('Trades'), crossDeck: true, suggestHide: true, hasSettings: true, toggleable: true },
   { id: 'liquidations', homeDeck: 'chart', kind: 'split', label: () => t('Liquidations'), crossDeck: true, suggestHide: true, hasSettings: true, toggleable: true },
   { id: 'liqLevels', homeDeck: 'chart', kind: 'split', label: () => t('Liq levels'), crossDeck: true, suggestHide: true, hasSettings: true, toggleable: true },
-  { id: 'positions', homeDeck: 'chart', kind: 'split', label: () => t('PnL positions'), crossDeck: true, suggestHide: true, hasSettings: true, toggleable: true },
   { id: 'absorption', homeDeck: 'chart', kind: 'split', label: () => t('Absorption'), crossDeck: true, suggestHide: true, hasSettings: true, toggleable: true },
   { id: 'traded', homeDeck: 'chart', kind: 'split', label: () => t('Volume profile'), crossDeck: true, suggestHide: true, hasSettings: true, toggleable: true },
   { id: 'tpo', homeDeck: 'chart', kind: 'split', label: () => t('TPO'), crossDeck: true, suggestHide: true, hasSettings: true, toggleable: true },
@@ -103,6 +105,8 @@ export const BAR_CONTROLS: readonly BarControlDef[] = [
   { id: 'notify', homeDeck: 'alerts', kind: 'split', label: () => t('Notify'), crossDeck: true, hasSettings: true },
   { id: 'sound', homeDeck: 'alerts', kind: 'split', label: () => t('Sounds'), crossDeck: true, suggestHide: true, hasSettings: true, toggleable: true },
   { id: 'waves', homeDeck: 'alerts', kind: 'split', label: () => t('Waves'), crossDeck: true, suggestHide: true, hasSettings: true, toggleable: true },
+  // Plus
+  { id: 'positions', homeDeck: 'plus', kind: 'split', label: () => t('PnL positions'), crossDeck: true, suggestHide: true, hasSettings: true, toggleable: true },
   // Tools
   { id: 'plus', homeDeck: 'tools', kind: 'tool', label: () => 'Plus' },
   { id: 'guide', homeDeck: 'tools', kind: 'tool', label: () => t('Guide') },
@@ -138,6 +142,7 @@ export function builtinDeckTitle(id: BuiltinDeckId): string {
     case 'panels': return t('Panels');
     case 'chart': return t('Chart');
     case 'alerts': return t('Alerts');
+    case 'plus': return PLUS_NAME;
     case 'tools': return 'RTB FLOW';
   }
 }
@@ -148,7 +153,7 @@ export function canPlaceInDeck(controlId: BarControlId, deckId: BarDeckId): bool
   if (!def) return false;
   if (def.homeDeck === deckId) return true;
   if (!def.crossDeck) return false;
-  return deckId === 'panels' || deckId === 'chart' || deckId === 'alerts' || isCustomDeckId(deckId);
+  return deckId === 'panels' || deckId === 'chart' || deckId === 'alerts' || deckId === 'plus' || isCustomDeckId(deckId);
 }
 
 /** Map a timeframe string ('1m'..'1d') to its catalog control id. */

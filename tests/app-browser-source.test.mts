@@ -183,3 +183,90 @@ test('where the long history begins is known ahead of it (a first view is framed
   say(worker, { type: 'history' });
   assert.equal(source.archiveAhead(), null);
 });
+
+test('cold-start depthFrom with tiles serves early archive-step columns and archiveRange without waiting on feeds.worker, then refreshes once on history', async () => {
+  const MIN = 60_000, HOUR = 60 * MIN, T = Date.UTC(2026, 11, 20, 12, 0);
+  const tiles = { v: 1 as const, levels: [2, 4, 8, 16], packSpan: 32_768, through: T, first: T - 30 * 24 * HOUR };
+  const worker = new FakeWorker();
+  // `persist: true` (real cold incognito visit); no Worker global so ArchiveClient runs inline with no network needed for this routing check.
+  const source = new BrowserSource(worker as unknown as Worker, { persist: true });
+  const historyEarly: boolean[] = [];
+  source.connect({ onOpen() {}, onClose() {}, onLevels() {}, onTick() {}, onLayers() {}, onPrints() {}, onHistory: early => { historyEarly.push(early === true); } });
+  say(worker, { type: 'ready' });
+  say(worker, { type: 'recordings', persisted: true });
+  say(worker, { type: 'depthFrom', first: tiles.first, tiles, hourBooks: true });
+  assert.equal(source.archiveFirst(), tiles.first, 'archive activates immediately when depthFrom includes tiles');
+  assert.equal(source.archiveMinStep(), 2 * MIN);
+  const rpcsBefore = worker.posted.filter(m => m.type === 'rpc').length;
+  // Early map load at 8m bypasses feeds.worker completely instead of stalling 5 s on m1 history import.
+  const colFrame = await source.columns(['a:BTC'], T - 4 * HOUR, T, 8 * MIN, false, true);
+  assert.equal(worker.posted.filter(m => m.type === 'rpc').length, rpcsBefore, 'no feeds.worker RPC while cold-starting from archive tiles');
+  assert.equal(source.previewing(), true);
+  assert.equal(colFrame.stepMs, 8 * MIN);
+  // archiveRange before history lands also bypasses feeds.worker.
+  await source.archiveRange(['a:BTC'], T - 4 * HOUR, T, 8 * MIN);
+  assert.equal(worker.posted.filter(m => m.type === 'rpc').length, rpcsBefore, 'archiveRange bypasses feeds.worker during cold start');
+  // When history lands with the same tiles, onHistory(true) fires once to splice the open hour.
+  say(worker, { type: 'history', tiles, hourBooks: true });
+  assert.deepEqual(historyEarly, [true], 'triggers single refresh once history lands');
+});
+
+test('returning tab with IDB preview keeps feeds.worker routing for columns/archiveRange, and late hours clear heldSince', async () => {
+  const MIN = 60_000, HOUR = 60 * MIN, T = Date.UTC(2026, 11, 20, 12, 0);
+  const tiles = { v: 1 as const, levels: [2, 4, 8, 16], packSpan: 32_768, through: T, first: T - 30 * 24 * HOUR };
+  const worker = new FakeWorker();
+  const source = new BrowserSource(worker as unknown as Worker, { persist: true });
+  say(worker, { type: 'ready' });
+  say(worker, { type: 'recordings', persisted: true, hasPreview: true });
+  say(worker, { type: 'depthFrom', first: tiles.first, tiles, hourBooks: true });
+  const rpcs = () => worker.posted.filter(m => m.type === 'rpc');
+  const colP = source.columns(['a:BTC'], T - 4 * HOUR, T, 8 * MIN, false, true);
+  await turn();
+  assert.equal(rpcs().length, 1, 'returning tab with IDB preview still queries feeds.worker');
+  say(worker, { type: 'rpc', id: rpcs().at(-1)!.id, result: { from: T - 4 * HOUR, to: T, stepMs: 8 * MIN, instruments: [], since: { 'a:BTC': T - 2 * HOUR }, preview: true } });
+  await colP;
+  assert.equal(source.depthSince(['a:BTC']), T - 2 * HOUR);
+  const rangeP = source.archiveRange(['a:BTC'], T - 4 * HOUR, T, 8 * MIN);
+  await turn();
+  assert.equal(rpcs().length, 2, 'archiveRange preserves IDB preview minutes via feeds.worker');
+  say(worker, { type: 'rpc', id: rpcs().at(-1)!.id, result: { from: T - 4 * HOUR, to: T, stepMs: 8 * MIN, instruments: [], since: { 'a:BTC': T - 2 * HOUR } } });
+  await rangeP;
+  say(worker, { type: 'late', from: T - 6 * HOUR, to: T - 4 * HOUR, tiles });
+  assert.equal(source.depthSince(['a:BTC']), null, 'late hours clear stale heldSince');
+});
+
+test('cold-start columns called before recordings/depthFrom waits briefly and still hits the archive fast path without feeds.worker RPC', async () => {
+  const MIN = 60_000, HOUR = 60 * MIN, T = Date.UTC(2026, 11, 20, 12, 0);
+  const tiles = { v: 1 as const, levels: [2, 4, 8, 16], packSpan: 32_768, through: T, first: T - 30 * 24 * HOUR };
+  const worker = new FakeWorker();
+  const source = new BrowserSource(worker as unknown as Worker, { persist: true });
+  say(worker, { type: 'ready' });
+  // Map asks for 8m columns BEFORE either `recordings` or `depthFrom` arrives (real cold browser boot sequence).
+  const colP = source.columns(['a:BTC'], T - 4 * HOUR, T, 8 * MIN, false, true);
+  await turn();
+  assert.equal(worker.posted.filter(m => m.type === 'rpc').length, 0, 'does not prematurely commit to feeds.worker RPC');
+  say(worker, { type: 'recordings', persisted: true });
+  await turn();
+  assert.equal(worker.posted.filter(m => m.type === 'rpc').length, 0, 'waits for depthFrom tiles check on empty cold start');
+  say(worker, { type: 'depthFrom', first: tiles.first, tiles, hourBooks: true });
+  const frame = await colP;
+  assert.equal(worker.posted.filter(m => m.type === 'rpc').length, 0, 'takes archive fast path once recordings + depthFrom arrive');
+  assert.equal(frame.stepMs, 8 * MIN);
+  assert.equal(source.previewing(), true);
+});
+
+test('returning tab columns called before recordings wakes immediately on hasPreview without waiting for depthFrom', async () => {
+  const MIN = 60_000, HOUR = 60 * MIN, T = Date.UTC(2026, 11, 20, 12, 0);
+  const worker = new FakeWorker();
+  const source = new BrowserSource(worker as unknown as Worker, { persist: true });
+  say(worker, { type: 'ready' });
+  const colP = source.columns(['a:BTC'], T - 4 * HOUR, T, 8 * MIN, false, true);
+  await turn();
+  assert.equal(worker.posted.filter(m => m.type === 'rpc').length, 0);
+  say(worker, { type: 'recordings', persisted: true, hasPreview: true });
+  await turn();
+  const rpcs = worker.posted.filter(m => m.type === 'rpc');
+  assert.equal(rpcs.length, 1, 'returning tab wakes immediately on recordings { hasPreview: true } without waiting for depthFrom');
+  say(worker, { type: 'rpc', id: rpcs[0]!.id, result: { from: T - 4 * HOUR, to: T, stepMs: 8 * MIN, instruments: [], since: { 'a:BTC': T - 2 * HOUR }, preview: true } });
+  await colP;
+});

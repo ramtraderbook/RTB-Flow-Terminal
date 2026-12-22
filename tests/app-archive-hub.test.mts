@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Hub } from '../src/app/hub.ts';
+import { RecordedColumns } from '../src/app/worker/column-store.ts';
 import { Store, initialState } from '../src/app/store.ts';
 import type { BootstrapState, DataSource } from '../src/app/source.ts';
 import type { ColumnsFrame } from '../src/app/wire.ts';
@@ -23,6 +24,7 @@ class ArchiveSource {
   ranges: { ids: string[]; from: number; to: number; stepMs: number; grids?: Readonly<Record<string, number>> }[] = [];
   views: { stepMs: number; windows: { from: number; to: number }[] }[] = [];
   listener: ((change: { level: number; from: number; to: number } | null) => void) | null = null;
+  handlers: { onHistory?: (columnsEarly?: boolean) => void } | null = null;
   /** The grid whole answers come on, and the one an arrival's question comes on. */
   grid = 10;
   rangeGrid = 10;
@@ -34,7 +36,7 @@ class ArchiveSource {
   async bootstrap(): Promise<BootstrapState> {
     return { asOf: 0, now: 0, dataMode: 'server', markPrice: 100, markInstrumentId: 'a:BTC', markets: [{ instrumentId: 'a:BTC' }], layers: {}, steps: {}, recorded: {}, columnMs: MIN, timeframes: [], oiReferences: [] };
   }
-  connect(): { close(): void; tape(on: boolean): void } { return { close() {}, tape() {} }; }
+  connect(handlers?: { onHistory?: (columnsEarly?: boolean) => void }): { close(): void; tape(on: boolean): void } { this.handlers = handlers ?? null; return { close() {}, tape() {} }; }
   async candles() { return []; }
   async oi() { return []; }
   async prints() { return []; }
@@ -266,5 +268,155 @@ test('an arrival whose answer comes after a pan is not spliced into the new wind
     assert.equal(source.asked.filter(q => q.stepMs === whole.stepMs).length, 2, 'the panned view asked for its own window');
     release(); await settle();
     assert.equal(worker.posted.filter(m => m.type === 'columnsRange').length, 0, 'the old range is not taken into the new window');
+  } finally { Date.now = realNow; }
+});
+
+test('lateHours on an archive-backed step splices only the late range instead of expiring the full multi-day hold, and same-step loads do not trigger overview', async () => {
+  const realNow = Date.now;
+  Date.now = () => T0;
+  try {
+    const store = new Store(initialState()), source = new ArchiveSource();
+    (source as unknown as { archiveMinStep(): number }).archiveMinStep = () => 2 * MIN;
+    const hub = new Hub(store, source as unknown as DataSource), worker = hub.worker as unknown as FakeWorker;
+    worker.onmessage!({ data: { type: 'ready' } });
+    await hub.start();
+    store.set({ levels: { asOf: T0, books: [{ id: 'a:BTC' }, { id: 'b:BTC' }] } as never });
+    const view = { t0: T0 - 4 * DAY, t1: T0, p0: 0, p1: 1 };
+    await hub.loadColumns(view, 1_500);
+    const askedAfterInit = source.asked.length;
+    // Adding 3 new venues at the same drawn step lowers share < 0.6 but must NOT trigger a 50-day overview load.
+    store.set({ levels: { asOf: T0, books: ['a:BTC', 'b:BTC', 'c:BTC', 'd:BTC', 'e:BTC'].map(id => ({ id })) } as never });
+    await hub.loadColumns(view, 1_500); await settle();
+    assert.equal(source.asked.filter(q => q.stepMs >= 512 * MIN).length, 0, 'no spurious overview when already at target step');
+    const askedBeforeLate = source.asked.length;
+    const rangesBefore = source.ranges.length;
+    // Late m1 hours arrive inside the last day: archive-backed step splices only [from, to) via archiveRange, zero whole re-fetch!
+    hub.lateHours(T0 - 6 * HOUR, T0 - 4 * HOUR);
+    await settle();
+    assert.ok(source.ranges.length > rangesBefore, 'lateHours splices narrow range via archiveRange');
+    assert.deepEqual([source.ranges.at(-1)!.from, source.ranges.at(-1)!.to], [T0 - 6 * HOUR, T0 - 4 * HOUR]);
+    assert.equal(worker.posted.filter(m => m.type === 'columnsRange').length, 1);
+    await hub.loadColumns(view, 1_500);
+    assert.equal(source.asked.length, askedBeforeLate, 'no full multi-day reload triggered by lateHours');
+    assert.ok(askedAfterInit >= 1);
+  } finally { Date.now = realNow; }
+});
+
+test('lateHours aligns archive splice outward to stepMs boundaries (e.g. 16m straddling hours)', async () => {
+  const realNow = Date.now;
+  Date.now = () => T0;
+  try {
+    const store = new Store(initialState()), source = new ArchiveSource();
+    (source as unknown as { archiveMinStep(): number }).archiveMinStep = () => 2 * MIN;
+    const hub = new Hub(store, source as unknown as DataSource), worker = hub.worker as unknown as FakeWorker;
+    worker.onmessage!({ data: { type: 'ready' } });
+    await hub.start();
+    store.set({ levels: { asOf: T0, books: [{ id: 'a:BTC' }] } as never });
+    // 10 days on 1,500 px -> 16m step (60m hours do NOT divide evenly by 16m!).
+    const view = { t0: T0 - 10 * DAY, t1: T0, p0: 0, p1: 1 };
+    await hub.loadColumns(view, 1_500);
+    const step = source.asked[0]!.stepMs;
+    assert.equal(step, 16 * MIN);
+    // 01:00..02:00 UTC straddles 16m bucket boundaries (00:48..01:04 and 01:52..02:08).
+    const from = T0 - 5 * HOUR, to = T0 - 4 * HOUR;
+    assert.notEqual(from % step, 0);
+    assert.notEqual(to % step, 0);
+    hub.lateHours(from, to);
+    await settle();
+    const splice = source.ranges.at(-1)!;
+    assert.equal(splice.from, Math.floor(from / step) * step, 'splice start snaps down to stepMs boundary');
+    assert.equal(splice.to, Math.ceil(to / step) * step, 'splice end snaps up to stepMs boundary');
+  } finally { Date.now = realNow; }
+});
+
+test('onHistory(true) fences an in-flight cold load so stale holds are not pinned after history lands', async () => {
+  const realNow = Date.now;
+  Date.now = () => T0;
+  try {
+    const store = new Store(initialState()), source = new ArchiveSource();
+    const hub = new Hub(store, source as unknown as DataSource), worker = hub.worker as unknown as FakeWorker;
+    worker.onmessage!({ data: { type: 'ready' } });
+    await hub.start();
+    store.set({ levels: { asOf: T0, books: [{ id: 'a:BTC' }] } as never });
+    let release!: () => void;
+    const gate = new Promise<void>(resolve => { release = resolve; });
+    const origColumns = source.columns.bind(source);
+    let gated = true;
+    source.columns = async (...args) => { if (gated) { gated = false; await gate; } return origColumns(...args); };
+    const view = { t0: T0 - 4 * DAY, t1: T0, p0: 0, p1: 1 };
+    const inflight = hub.loadColumns(view, 1_500);
+    await settle();
+    // History finishes while the cold tile columns call is still in flight.
+    source.handlers!.onHistory!(true);
+    release();
+    await inflight;
+    assert.equal(source.asked.length, 1);
+    // Because #healGen advanced before the stale reply returned, no hold was pinned and the next load re-fetches fresh history.
+    await hub.loadColumns(view, 1_500);
+    assert.equal(source.asked.length, 2, 're-fetches after onHistory(true) instead of trusting fenced cold reply');
+  } finally { Date.now = realNow; }
+});
+
+test('same-step pan to an uncovered past range still triggers overview stand-in', async () => {
+  const realNow = Date.now;
+  Date.now = () => T0;
+  try {
+    const store = new Store(initialState()), source = new ArchiveSource();
+    const hub = new Hub(store, source as unknown as DataSource), worker = hub.worker as unknown as FakeWorker;
+    worker.onmessage!({ data: { type: 'ready' } });
+    await hub.start();
+    store.set({ levels: { asOf: T0, books: [{ id: 'a:BTC' }, { id: 'b:BTC' }] } as never });
+    const live2d = { t0: T0 - 2 * DAY, t1: T0, p0: 0, p1: 1 };
+    await hub.loadColumns(live2d, 1_500);
+    // Same 2-day span (same 4m step), jumped 10 days into the past where held window has 0% coverage.
+    source.partial = true;
+    await hub.loadColumns({ t0: T0 - 12 * DAY, t1: T0 - 10 * DAY, p0: 0, p1: 1 }, 1_500);
+    await settle();
+    assert.equal(source.asked.filter(q => q.stepMs === 512 * MIN).length, 1, 'large same-step pan still loads overview stand-in');
+  } finally { Date.now = realNow; }
+});
+
+test('messages posted before raster worker WASM ready are queued and delivered in order once ready arrives', async () => {
+  const realNow = Date.now;
+  Date.now = () => T0;
+  try {
+    const store = new Store(initialState()), source = new ArchiveSource();
+    const hub = new Hub(store, source as unknown as DataSource), worker = hub.worker as unknown as FakeWorker;
+    const started = hub.start();
+    await new Promise(resolve => setImmediate(resolve));
+    store.set({ levels: { asOf: T0, books: [{ id: 'a:BTC' }] } as never });
+    const view = { t0: T0 - 4 * DAY, t1: T0, p0: 0, p1: 1 };
+    await hub.loadColumns(view, 1_500);
+    assert.equal(worker.posted.length, 0, 'nothing posted to worker before ready');
+    worker.onmessage!({ data: { type: 'ready' } });
+    await started;
+    assert.deepEqual(worker.posted.map(m => m.type), ['columns', 'columnsUse'], 'columns and columnsUse delivered in order on ready');
+  } finally { Date.now = realNow; }
+});
+
+test('lateHours partial splice posts overlay: true so evicted archive tiles never erase valid held columns', async () => {
+  const realNow = Date.now;
+  Date.now = () => T0;
+  try {
+    const store = new Store(initialState()), source = new ArchiveSource();
+    (source as unknown as { archiveMinStep(): number }).archiveMinStep = () => 2 * MIN;
+    const hub = new Hub(store, source as unknown as DataSource), worker = hub.worker as unknown as FakeWorker;
+    worker.onmessage!({ data: { type: 'ready' } });
+    await hub.start();
+    store.set({ levels: { asOf: T0, books: [{ id: 'a:BTC' }] } as never });
+    const view = { t0: T0 - 4 * DAY, t1: T0, p0: 0, p1: 1 };
+    await hub.loadColumns(view, 1_500);
+    source.rangePartial = true;
+    hub.lateHours(T0 - 6 * HOUR, T0 - 4 * HOUR);
+    await settle();
+    const msg = worker.posted.find(m => m.type === 'columnsRange') as unknown as { overlay?: boolean } | undefined;
+    assert.equal(msg?.overlay, true, 'partial lateHours splice sets overlay: true');
+    // Verify RecordedColumns with overlay=true preserves existing columns when incoming set is empty and updates matching timestamps.
+    const rec = new RecordedColumns(8 * MIN);
+    rec.set(8 * MIN, [{ id: 'a:BTC', step: 10, times: [T0 - 6 * HOUR, T0 - 5 * HOUR], counts: [1, 1], samples: [12, 12], bins: Int32Array.of(100, 101), bid: Float32Array.of(50, 60), ask: Float32Array.of(10, 20) }]);
+    rec.range(8 * MIN, T0 - 6 * HOUR, T0 - 4 * HOUR, [{ id: 'a:BTC', step: 10, times: [], counts: [], samples: [], bins: new Int32Array(0), bid: new Float32Array(0), ask: new Float32Array(0) }], false, true);
+    assert.deepEqual([...rec.current.get('a:BTC')!.times], [T0 - 6 * HOUR, T0 - 5 * HOUR], 'empty partial overlay erases nothing');
+    rec.range(8 * MIN, T0 - 6 * HOUR, T0 - 4 * HOUR, [{ id: 'a:BTC', step: 10, times: [T0 - 5 * HOUR], counts: [1], samples: [12], bins: Int32Array.of(101), bid: Float32Array.of(999), ask: Float32Array.of(888) }], false, true);
+    assert.deepEqual([...rec.current.get('a:BTC')!.bid], [50, 999], 'matching timestamp updated while untouched timestamp kept intact');
   } finally { Date.now = realNow; }
 });

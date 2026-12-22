@@ -22,7 +22,7 @@ import { flowHistoryRows } from '../size-history/switch.ts';
 import { CARD_GAP, HoverCard } from '../hovercard.ts';
 import type { InfoLine } from '../infobox.ts';
 import { barAt, columnAt, depthCardLines, depthColumns, depthKey, depthRankBrief, liqCardLines, liqColumnRows, liqReading, liqTakesLine, ltCardLines, oiCardLines, oiTail, readAt, readsBooksNow, slotAt } from './pane-cards.ts';
-import { LiqHistory, bandIndex, bandOnEdge, type LiqRow } from '../liq-history.ts';
+import { bandIndex, bandOnEdge, type LiqRow } from '../liq-history.ts';
 import { TAKE_DASH, type LevelsKind } from '../liq-levels.ts';
 import { liqLevelsUrl } from '../liq-url.ts';
 import { bidAskKey, depthBuyLessSell, depthOrderSides, levelsOrderSide, type DepthSides } from '../order-side.ts';
@@ -33,7 +33,7 @@ import { depthName, isDepthPane } from '../depth-copies.ts';
 import { depthUnderSplit, ordersAbsent, readFailed } from '../liq-words.ts';
 import { wrapText } from '../text-fit.ts';
 import { DAY_MS, FREE_DAYS, plusTiers } from '../plus/config.ts';
-import { DEPTH_HISTORY_ACCESS } from '../plus/tiers.ts';
+import { liqHistoryChanged, onLiqHistory, sharedLiqHistory } from '../liq-history-shared.ts';
 import { plus } from '../plus/pass.ts';
 import { togglePlus } from '../plus/panel.ts';
 import type { StatOptions } from '../stat-options.ts';
@@ -563,12 +563,9 @@ function lensIcon(): SVGSVGElement {
  * click on a row brings that band forward (drawn with the ones inside it, at its own scale, and judged by Highlights), and the header reads it.
  */
 /** The liquidation levels' history every Depth pane reads (made at the first one's start), and the panes told when an answer lands. */
-let sharedDepthHistory: LiqHistory | null = null;
-const depthHistoryListeners = new Set<() => void>();
-// Who reads which days (plus/tiers.ts): while Plus is free without tiers every day with no pass; under the tiers the days before the free ones
-// with a pass of Plus's level only, closed otherwise as before 11-24 (Addendum A, 2026-12-02).
-const depthHistory = (): LiqHistory => sharedDepthHistory ??= new LiqHistory(undefined, DEPTH_HISTORY_ACCESS);
-const depthHistoryChanged = (): void => { for (const listener of depthHistoryListeners) listener(); };
+// The history is shared with the main pane's Liquidations layer (liq-history-shared.ts).
+const depthHistory = sharedLiqHistory;
+const depthHistoryChanged = liqHistoryChanged;
 
 export class DepthPane extends TimePane {
   #series: { t0: number; t1: number; w: number; radii: readonly number[]; answer: DepthAnswer; ids?: readonly string[]; answeredAt?: number } | null = null;
@@ -663,6 +660,7 @@ export class DepthPane extends TimePane {
   // One history for every Depth pane (depth-copies.ts): they share the map's time axis and read the same files, so a second pane asks for
   // nothing the first holds; an answer that lands redraws them all (`depthHistoryChanged`).
   readonly #history = depthHistory();
+  #offHistory: () => void = () => {};
   /** The Liquidation levels series last built, with the row in force in each pixel column, kept until the history, the view or the bands change. */
   #liq: LiqSeries | null = null;
   /**
@@ -683,7 +681,7 @@ export class DepthPane extends TimePane {
   constructor(host: HTMLElement, store: Store, view: View, private hub: Hub, setup: DepthSetup = firstDepthSetup(store)) {
     super(host, store, view, 'depth', setup.id);
     this.setup = setup;
-    depthHistoryListeners.add(this.#onHistory);
+    this.#offHistory = onLiqHistory(this.#onHistory);
     this.#bars = new DepthBars((ids, from, to, stepMs) => hub.source.columns(ids, from, to, stepMs));
     // A copy is named by its number ("Depth 2"), so the panes, the Range tool's list and a closed pane's undo tell them apart.
     const name = depthName(setup.n);
@@ -770,7 +768,7 @@ export class DepthPane extends TimePane {
   destroy(): void {
     if (levelsOpen(this.#levelsButton)) closeLevels(false);
     this.#panel?.close();
-    this.#offPlus(); depthHistoryListeners.delete(this.#onHistory); window.clearTimeout(this.#dayTimer); this.#dayTimer = 0;
+    this.#offPlus(); this.#offHistory(); window.clearTimeout(this.#dayTimer); this.#dayTimer = 0;
     this.#tune?.dispose(); this.#card.remove(); this.#venues.close();
     this.dispose();
   }

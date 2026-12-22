@@ -1,0 +1,54 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { initialState } from '../src/app/store.ts';
+import { PALETTES, THEME_ORDER } from '../src/app/theme.ts';
+import { resolveLook } from '../src/app/look.ts';
+
+const RTB_LEGACY_LOOK = { design: 'baseline', led: 'auto', ledGlow: 'auto', focus: 'auto', cap: 'auto', finish: 'auto', fps: 'segment', backlight: 'off' } as const;
+
+test('RTB profiles without a saved look keep their pre-Design-Studio appearance; explicit look choices still apply', () => {
+  const real = (globalThis as { window?: unknown }).window;
+  const load = (saved: Record<string, unknown> | null) => {
+    (globalThis as { window?: unknown }).window = { innerWidth: 1600, localStorage: { getItem: () => saved ? JSON.stringify(saved) : null, setItem: () => {} } };
+    return initialState(false, false);
+  };
+  try {
+    for (const saved of [
+      null,
+      { theme: 'daylight', themePicked: true, defaultsRev: 11, material: 'solid' },
+      { theme: 'classic', themePicked: true, defaultsRev: 11, material: 'solid' },
+    ]) {
+      const state = load(saved);
+      assert.deepEqual(state.look, RTB_LEGACY_LOOK, 'absent look key preserves the legacy look');
+      for (const id of THEME_ORDER) assert.equal(resolveLook(PALETTES[id]!, state.look).frame, PALETTES[id]!.frame, `${id}: frame unchanged`);
+    }
+    const classic = load({ theme: 'classic', themePicked: true, defaultsRev: 11 });
+    assert.equal(resolveLook(PALETTES.classic!, classic.look).frame, 'bevel', 'Classic 95 stays bevelled');
+    const chosen = load({
+      theme: 'daylight', themePicked: true, defaultsRev: 11,
+      look: { design: 'machined', led: 'badge', ledGlow: 'on', focus: 'brackets', cap: 'gear', finish: 'bevel', fps: 'scope', backlight: 'amber' },
+    });
+    assert.deepEqual(chosen.look, { design: 'machined', led: 'badge', ledGlow: 'on', focus: 'brackets', cap: 'gear', finish: 'bevel', fps: 'scope', backlight: 'amber' });
+    assert.equal(resolveLook(PALETTES.daylight!, chosen.look).frame, 'bevel', 'a saved Design Studio look still takes effect');
+  } finally {
+    if (real === undefined) delete (globalThis as { window?: unknown }).window; else (globalThis as { window?: unknown }).window = real;
+  }
+});
+
+test('RTB PWA identity, top-bar mark, and local archive routes survive the integration', () => {
+  const html = fs.readFileSync('src/app/index.html', 'utf8');
+  assert.match(html, /<title>RTB Flow Terminal<\/title>/);
+  assert.match(html, /href="\/icons\/rtb-favicon-32\.png"/);
+  assert.match(html, /href="\/manifest\.webmanifest\?v=rtb2"/);
+  assert.match(html, /apple-touch-icon" href="\/icons\/rtb-apple-touch-180\.png"/);
+  assert.match(html, /name="application-name" content="RTB Flow Terminal"/);
+  const manifest = JSON.parse(fs.readFileSync('src/app/public/manifest.webmanifest', 'utf8')) as { name?: string; icons?: { src?: string }[] };
+  assert.equal(manifest.name, 'RTB Flow Terminal');
+  assert.ok(manifest.icons?.some(icon => icon.src === './icons/rtb-icon-192.png'));
+  const toolbar = fs.readFileSync('src/app/toolbar.ts', 'utf8');
+  assert.match(toolbar, /tip: 'RTB Flow Terminal', ariaLabel: 'RTB Flow Terminal'/);
+  assert.ok(!toolbar.includes("tip: 'LiquidityMapperFast'"), 'the top-bar mark keeps the RTB name');
+  const preview = fs.readFileSync('src/app/look-preview.ts', 'utf8');
+  assert.ok(preview.includes("textContent: 'RTB FLOW'"), 'the Studio preview keeps the RTB FLOW mark');
+});

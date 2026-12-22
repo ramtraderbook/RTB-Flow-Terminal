@@ -1,0 +1,2144 @@
+<!doctype html>
+<html lang="en" data-design="retro95" data-theme-id="classicdark" data-theme="dark" data-frame="bevel">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LiquidityMapperFast — Design Overhaul &amp; Retro-Futurism Studio</title>
+<style>
+/* ============================================================================
+   1. DESIGN TOKENS & PALETTES
+   ============================================================================ */
+:root {
+  --bg: #101216; --panel: #161920; --text: #e6ebf5; --muted: #9ca6ba; --line: #323846;
+  --accent: #58a6ff; --ui: #4f96ff; --on-ui: #0b0f16;
+  --bid: #22e39e; --bid-soft: #104938; --ask: #ff5c6c; --ask-soft: #591c25;
+  --candle-up: #22e39e; --candle-down: #ff5c6c; --poc: #c48aff; --vwap: #f2d95c;
+  --warn: #ff6b78; --caution: #f0b429; --plus: #c48aff;
+  --edge: #778295; --edge-lit: #687182; --hi: #424856; --lo: #0b0d10;
+  --face: #262a33; --title: #262a33; --well: #0b1017;
+  --bar: #153a7a; --bar-text: #f4f7ff; --shadow: rgba(0,0,0,0.58);
+  --radius: 3px;
+  --font-ui: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, "Cascadia Mono", Consolas, "DejaVu Sans Mono", monospace;
+  --mark-settings: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round'%3E%3Cpath d='M3.5 6.5h17M3.5 12h17M3.5 17.5h17'/%3E%3Ccircle cx='9' cy='6.5' r='2.7' fill='black' stroke='none'/%3E%3Ccircle cx='15.5' cy='12' r='2.7' fill='black' stroke='none'/%3E%3Ccircle cx='7.5' cy='17.5' r='2.7' fill='black' stroke='none'/%3E%3C/svg%3E");
+  --mark-bell: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z'/%3E%3Cpath d='M10 20a2 2 0 0 0 4 0'/%3E%3C/svg%3E");
+  --mark-check: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 12.5l5 5L20 6.5'/%3E%3C/svg%3E");
+  --mark-lock: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='5' y='11' width='14' height='9' rx='1.5'/%3E%3Cpath d='M8 11V8a4 4 0 0 1 8 0v3'/%3E%3C/svg%3E");
+  --mark-camera: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 7h3l2-2h6l2 2h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1z'/%3E%3Ccircle cx='12' cy='13' r='3.5'/%3E%3C/svg%3E");
+  --mark-candles: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M8 4v3m0 9v4M16 5v4m0 7v4'/%3E%3Crect x='6' y='7' width='4' height='9' fill='black'/%3E%3Crect x='14' y='9' width='4' height='7'/%3E%3C/svg%3E");
+  --mark-globe: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M3 12h18M12 3c3.2 3 3.2 15 0 18M12 3c-3.2 3-3.2 15 0 18'/%3E%3C/svg%3E");
+  --mark-help: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8.2 8.6a3.9 3.9 0 1 1 5.9 3.3c-1.3.8-2.1 1.5-2.1 3'/%3E%3Cpath d='M12 19.6h.01'/%3E%3C/svg%3E");
+  --mark-recenter: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='6.5'/%3E%3Cpath d='M12 2v4M12 18v4M2 12h4M18 12h4'/%3E%3C/svg%3E");
+  --mark-layout: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='4' width='18' height='16' rx='1.5'/%3E%3Cpath d='M9 4v16M9 12h12'/%3E%3C/svg%3E");
+  --mark-goto: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Crect x='3' y='5' width='18' height='16'/%3E%3Cpath d='M3 10h18M8 3v4M16 3v4'/%3E%3C/svg%3E");
+  --mark-select: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-dasharray='4 3'%3E%3Crect x='3' y='5' width='18' height='14'/%3E%3C/svg%3E");
+  --mark-draw: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 20l4-1 11-11-3-3L5 16l-1 4zM14 6l3 3'/%3E%3C/svg%3E");
+  --mark-chev-up: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 15l6-6 6 6'/%3E%3C/svg%3E");
+  font-variant-numeric: tabular-nums;
+}
+
+/* Light 95 9-slice SVGs */
+:root {
+  --bv-raised: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='5'%20height='5'%20shape-rendering='crispEdges'%3E%3Cpath%20fill='%23ffffff'%20d='M0%200h4v1h-4zM0%201h1v3h-1z'/%3E%3Cpath%20fill='%230a0a0a'%20d='M4%200h1v4h-1zM0%204h5v1h-5z'/%3E%3Cpath%20fill='%23dfdfdf'%20d='M1%201h2v1h-2zM1%202h1v1h-1z'/%3E%3Cpath%20fill='%23808080'%20d='M3%201h1v2h-1zM1%203h3v1h-3z'/%3E%3C/svg%3E");
+  --bv-pressed: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='5'%20height='5'%20shape-rendering='crispEdges'%3E%3Cpath%20fill='%230a0a0a'%20d='M0%200h4v1h-4zM0%201h1v3h-1z'/%3E%3Cpath%20fill='%23ffffff'%20d='M4%200h1v4h-1zM0%204h5v1h-5z'/%3E%3Cpath%20fill='%23808080'%20d='M1%201h2v1h-2zM1%202h1v1h-1z'/%3E%3Cpath%20fill='%23dfdfdf'%20d='M3%201h1v2h-1zM1%203h3v1h-3z'/%3E%3C/svg%3E");
+  --bv-sunken: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='5'%20height='5'%20shape-rendering='crispEdges'%3E%3Cpath%20fill='%23808080'%20d='M0%200h4v1h-4zM0%201h1v3h-1z'/%3E%3Cpath%20fill='%23ffffff'%20d='M4%200h1v4h-1zM0%204h5v1h-5z'/%3E%3Cpath%20fill='%230a0a0a'%20d='M1%201h2v1h-2zM1%202h1v1h-1z'/%3E%3Cpath%20fill='%23dfdfdf'%20d='M3%201h1v2h-1zM1%203h3v1h-3z'/%3E%3C/svg%3E");
+  --bv-window: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='5'%20height='5'%20shape-rendering='crispEdges'%3E%3Cpath%20fill='%23dfdfdf'%20d='M0%200h4v1h-4zM0%201h1v3h-1z'/%3E%3Cpath%20fill='%230a0a0a'%20d='M4%200h1v4h-1zM0%204h5v1h-5z'/%3E%3Cpath%20fill='%23ffffff'%20d='M1%201h2v1h-2zM1%202h1v1h-1z'/%3E%3Cpath%20fill='%23808080'%20d='M3%201h1v2h-1zM1%203h3v1h-3z'/%3E%3C/svg%3E");
+  --bv-etched: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='5'%20height='5'%20shape-rendering='crispEdges'%3E%3Cpath%20fill='%23808080'%20d='M0%200h4v1h-4zM0%201h1v2h-1zM3%201h1v2h-1zM0%203h4v1h-4z'/%3E%3Cpath%20fill='%23ffffff'%20d='M4%200h1v4h-1zM1%201h2v1h-2zM1%202h1v1h-1zM0%204h5v1h-5z'/%3E%3C/svg%3E");
+  --bv-field: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='3'%20height='3'%20shape-rendering='crispEdges'%3E%3Cpath%20fill='%23808080'%20d='M0%200h2v1h-2zM0%201h1v1h-1z'/%3E%3Cpath%20fill='%23ffffff'%20d='M2%200h1v2h-1zM0%202h3v1h-3z'/%3E%3C/svg%3E");
+  --bv-dither: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='2'%20height='2'%20shape-rendering='crispEdges'%3E%3Cpath%20fill='%23ffffff'%20d='M0%200h1v1h-1zM1%201h1v1h-1z'/%3E%3C/svg%3E");
+  --bv-check: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='7'%20height='7'%20shape-rendering='crispEdges'%3E%3Cpath%20fill='%230a0a0a'%20d='M6%200h1v1h-1zM5%201h2v1h-2zM0%202h1v1h-1zM4%202h3v1h-3zM0%203h2v1h-2zM3%203h3v1h-3zM0%204h5v1h-5zM1%205h3v1h-3zM2%206h1v1h-1z'/%3E%3C/svg%3E");
+  --bv-tip: #ffffe1; --bv-tip-text: #000000; --bv-tip-muted: #404040; --bv-tip-border: #000000;
+}
+:root[data-theme="dark"] {
+  --bv-raised: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='5'%20height='5'%20shape-rendering='crispEdges'%3E%3Cpath%20fill='%23687182'%20d='M0%200h4v1h-4zM0%201h1v3h-1z'/%3E%3Cpath%20fill='%23060709'%20d='M4%200h1v4h-1zM0%204h5v1h-5z'/%3E%3Cpath%20fill='%23424856'%20d='M1%201h2v1h-2zM1%202h1v1h-1z'/%3E%3Cpath%20fill='%2314171d'%20d='M3%201h1v2h-1zM1%203h3v1h-3z'/%3E%3C/svg%3E");
+  --bv-pressed: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='5'%20height='5'%20shape-rendering='crispEdges'%3E%3Cpath%20fill='%23060709'%20d='M0%200h4v1h-4zM0%201h1v3h-1z'/%3E%3Cpath%20fill='%23687182'%20d='M4%200h1v4h-1zM0%204h5v1h-5z'/%3E%3Cpath%20fill='%2314171d'%20d='M1%201h2v1h-2zM1%202h1v1h-1z'/%3E%3Cpath%20fill='%23424856'%20d='M3%201h1v2h-1zM1%203h3v1h-3z'/%3E%3C/svg%3E");
+  --bv-sunken: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='5'%20height='5'%20shape-rendering='crispEdges'%3E%3Cpath%20fill='%2314171d'%20d='M0%200h4v1h-4zM0%201h1v3h-1z'/%3E%3Cpath%20fill='%23687182'%20d='M4%200h1v4h-1zM0%204h5v1h-5z'/%3E%3Cpath%20fill='%23060709'%20d='M1%201h2v1h-2zM1%202h1v1h-1z'/%3E%3Cpath%20fill='%23424856'%20d='M3%201h1v2h-1zM1%203h3v1h-3z'/%3E%3C/svg%3E");
+  --bv-window: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='5'%20height='5'%20shape-rendering='crispEdges'%3E%3Cpath%20fill='%23424856'%20d='M0%200h4v1h-4zM0%201h1v3h-1z'/%3E%3Cpath%20fill='%23060709'%20d='M4%200h1v4h-1zM0%204h5v1h-5z'/%3E%3Cpath%20fill='%23687182'%20d='M1%201h2v1h-2zM1%202h1v1h-1z'/%3E%3Cpath%20fill='%2314171d'%20d='M3%201h1v2h-1zM1%203h3v1h-3z'/%3E%3C/svg%3E");
+  --bv-etched: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='5'%20height='5'%20shape-rendering='crispEdges'%3E%3Cpath%20fill='%23111419'%20d='M0%200h4v1h-4zM0%201h1v2h-1zM3%201h1v2h-1zM0%203h4v1h-4z'/%3E%3Cpath%20fill='%23485060'%20d='M4%200h1v4h-1zM1%201h2v1h-2zM1%202h1v1h-1zM0%204h5v1h-5z'/%3E%3C/svg%3E");
+  --bv-field: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='3'%20height='3'%20shape-rendering='crispEdges'%3E%3Cpath%20fill='%23111419'%20d='M0%200h2v1h-2zM0%201h1v1h-1z'/%3E%3Cpath%20fill='%234f5768'%20d='M2%200h1v2h-1zM0%202h3v1h-3z'/%3E%3C/svg%3E");
+  --bv-dither: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='2'%20height='2'%20shape-rendering='crispEdges'%3E%3Cpath%20fill='%23353b48'%20d='M0%200h1v1h-1zM1%201h1v1h-1z'/%3E%3C/svg%3E");
+  --bv-dither-pressed: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='2'%20height='2'%20shape-rendering='crispEdges'%3E%3Cpath%20fill='%231c2330'%20d='M0%200h1v1h-1zM1%201h1v1h-1z'/%3E%3C/svg%3E");
+  --bv-latch: #52c8ff;
+  --bv-check: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='7'%20height='7'%20shape-rendering='crispEdges'%3E%3Cpath%20fill='%2322e39e'%20d='M6%200h1v1h-1zM5%201h2v1h-2zM0%202h1v1h-1zM4%202h3v1h-3zM0%203h2v1h-2zM3%203h3v1h-3zM0%204h5v1h-5zM1%205h3v1h-3zM2%206h1v1h-1z'/%3E%3C/svg%3E");
+  --bv-tip: #221e13; --bv-tip-text: #f6e7be; --bv-tip-muted: #c2ae7a; --bv-tip-border: #8a7338;
+  --bv-hc-bg: #101820; --bv-hc-text: #e6ebf5; --bv-hc-muted: #a5bac9; --bv-hc-border: #3b7ea1; --bv-hc-rule: #243444;
+  --bv-bar-bg: linear-gradient(90deg, #102d63, #204d98);
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--text); font: 12px/1.35 var(--font-ui); }
+
+/* ============================================================================
+   2. STUDIO SWITCHER RIBBON (Always crisp, isolated from cockpit CSS)
+   ============================================================================ */
+#studio-shell { display: grid; grid-template-rows: 36px minmax(0, 1fr); height: 100vh; }
+.studio-bar {
+  display: flex; align-items: center; gap: 10px; padding: 0 12px; z-index: 500;
+  background: #0b0d12; color: #e2e8f0; border-bottom: 1px solid #262c3a;
+  font: 11.5px/1 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  user-select: none; overflow-x: auto; white-space: nowrap;
+}
+.studio-badge {
+  display: inline-flex; align-items: center; gap: 6px; font-weight: 800; letter-spacing: .08em;
+  color: #fff; font-size: 10.5px; padding: 3px 7px; border-radius: 3px;
+  background: linear-gradient(135deg, #1b438a, #0e6f72); border: 1px solid rgba(255,255,255,.18);
+}
+.studio-group { display: inline-flex; align-items: center; gap: 4px; }
+.studio-label { color: #7e8aa0; font-size: 10px; text-transform: uppercase; letter-spacing: .07em; margin-right: 2px; }
+.st-btn {
+  height: 24px; padding: 0 8px; border: 1px solid #2b3242; border-radius: 3px;
+  background: #151923; color: #c7d0e0; font: 600 11px/1 ui-sans-serif, system-ui, sans-serif;
+  cursor: pointer; display: inline-flex; align-items: center; gap: 5px;
+}
+.st-btn:hover { border-color: #607090; color: #fff; background: #1c2230; }
+.st-btn.on { background: #1e3a6e; border-color: #5b9bff; color: #fff; box-shadow: inset 0 -2px 0 #58a6ff; }
+.st-btn kbd { font: 600 9.5px/1 var(--font-mono); padding: 1px 4px; border-radius: 2px; background: rgba(255,255,255,.1); color: #9db4d8; }
+.st-sep { width: 1px; height: 18px; background: #262c3a; flex: none; }
+.studio-spacer { flex: 1; min-width: 8px; }
+.st-select {
+  height: 24px; padding: 0 8px; border: 1px solid #2b3242; border-radius: 3px;
+  background: #151923; color: #e2e8f0; font: 600 11px/1 ui-sans-serif, system-ui, sans-serif; cursor: pointer;
+}
+
+/* ============================================================================
+   3. BASE COCKPIT APP LAYOUT
+   ============================================================================ */
+.view-pane { display: none; min-height: 0; height: 100%; }
+.view-pane.active { display: grid; }
+#cockpit-view { grid-template-rows: auto minmax(0, 1fr) auto; background: var(--bg); }
+
+.toolbar {
+  display: flex; flex-wrap: wrap; align-items: stretch; gap: 4px 5px;
+  padding: 3px 6px 5px; background: var(--face); border-bottom: 1px solid var(--edge);
+  position: relative; z-index: 30;
+}
+.toolbar.collapsed { min-height: 0; padding: 0; }
+.toolbar.collapsed > :not(.bar-expand) { display: none; }
+.toolbar:not(.collapsed) > .bar-expand { display: none; }
+.bar-expand {
+  width: 100%; height: 14px; border: 0; border-radius: 0; padding: 0 10px; background: var(--face); color: var(--muted);
+  display: grid; justify-items: end; align-items: center; cursor: pointer;
+}
+.bar-expand::before {
+  content: ""; width: 12px; height: 12px; background: currentColor; transform: rotate(180deg);
+  -webkit-mask: var(--mark-chev-up) center/contain no-repeat; mask: var(--mark-chev-up) center/contain no-repeat;
+}
+
+.deck {
+  display: flex; flex-direction: column; justify-content: center; gap: 4px;
+  min-inline-size: 0; margin: 0; padding: 2px 5px 5px;
+  border: 1px solid color-mix(in srgb, var(--edge) 60%, var(--line));
+  border-radius: var(--radius);
+}
+.deck > legend {
+  padding: 0 4px; margin-left: -1px; font-size: 9.5px; font-weight: 700; line-height: 12px;
+  letter-spacing: .07em; text-transform: uppercase; color: var(--muted); white-space: nowrap;
+}
+.deck-row { display: flex; align-items: center; gap: 4px; }
+.deck-tools { margin-left: auto; position: relative; }
+.deck-tools > legend.tools-legend {
+  width: 100%; display: flex; align-items: center; gap: 4px; padding: 0; margin: 0;
+  background: transparent; text-transform: none; letter-spacing: 0;
+}
+.deck-tools > legend.tools-legend .lmf-plate {
+  display: inline-block; flex: none; padding: 0 4px; font-size: 9.5px; font-weight: 800; line-height: 13px;
+  letter-spacing: .16em; text-indent: .16em; color: var(--panel); background: var(--text); border-radius: 2px;
+}
+.deck-tools > legend.tools-legend .tools-legend-rule {
+  flex: 1; min-width: 6px; height: 1px; background: color-mix(in srgb, var(--edge) 60%, var(--line));
+}
+.cockpit-root .deck-tools > legend.tools-legend > .bar-collapse {
+  position: static; flex: none; width: 16px; height: 14px; min-height: 0; padding: 0;
+  border: 1px solid var(--edge); border-radius: var(--radius); background: var(--face); color: var(--muted);
+  display: inline-grid; place-items: center; cursor: pointer;
+}
+.cockpit-root .deck-tools > legend.tools-legend > .bar-collapse::before {
+  content: ""; width: 10px; height: 10px; background: currentColor;
+  -webkit-mask: var(--mark-chev-up) center/contain no-repeat; mask: var(--mark-chev-up) center/contain no-repeat;
+}
+
+/* Base Controls */
+.cockpit-root button, .cockpit-root select {
+  font: inherit; font-size: 11px; color: var(--text); background: var(--face);
+  border: 1px solid var(--edge); border-radius: var(--radius);
+  height: 22px; padding: 0 6px; cursor: pointer; white-space: nowrap;
+  display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+}
+.cockpit-root button:hover:not(:disabled), .cockpit-root select:hover:not(:disabled) { border-color: var(--text); }
+.cockpit-root button:focus-visible, .cockpit-root select:focus-visible { outline: 2px solid var(--ui); outline-offset: 1px; z-index: 2; }
+.cockpit-root button:disabled, .cockpit-root select:disabled { opacity: .45; cursor: default; }
+.cockpit-root button.on { background: color-mix(in srgb, var(--ui) 24%, var(--face)); color: var(--text); border-color: var(--ui); }
+.cockpit-root button.open:not(.on) { background: color-mix(in srgb, var(--text) 10%, var(--face)); border-color: var(--text); }
+:where([data-theme="light"][data-design="current"]) .cockpit-root button.on { background: var(--text); color: var(--bg); border-color: var(--text); }
+
+/* Segmented & Matrix Controls */
+.seg { display: inline-flex; }
+.seg button { border-radius: 0; margin-left: -1px; }
+.seg button:first-child { border-radius: var(--radius) 0 0 var(--radius); margin-left: 0; }
+.seg button:last-child { border-radius: 0 var(--radius) var(--radius) 0; }
+.tf-grid { display: grid; grid-template-columns: repeat(4, auto); }
+.tf-grid button { border-radius: 0; margin-left: -1px; margin-top: -1px; min-width: 30px; padding: 0 5px; }
+.tf-grid button:nth-child(4n+1) { margin-left: 0; }
+.tf-grid button:nth-child(-n+4) { margin-top: 0; }
+.panels-grid { display: grid; grid-template-columns: repeat(6, auto); }
+.panels-grid button { border-radius: 0; margin-left: -1px; margin-top: -1px; padding: 0 5px; }
+.panels-grid button:nth-child(6n+1) { margin-left: 0; }
+.panels-grid button:nth-child(-n+6) { margin-top: 0; }
+
+/* Split LED Instrument Buttons */
+.split { display: inline-flex; align-items: stretch; }
+.split > button:first-child { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.split > .split-cfg {
+  position: relative; width: 17px; padding: 0; margin-left: -1px;
+  border-top-left-radius: 0; border-bottom-left-radius: 0;
+}
+.split > .split-cfg::before {
+  content: ""; width: 10px; height: 10px; background: currentColor;
+  -webkit-mask: var(--mark-settings) center/contain no-repeat; mask: var(--mark-settings) center/contain no-repeat;
+}
+.split > :is(:hover, :focus-visible, .open) { position: relative; z-index: 1; }
+
+.led-btn { position: relative; padding-left: 18px !important; padding-right: 5px !important; }
+.led-btn::before {
+  content: ""; position: absolute; left: 6px; top: 50%; width: 7px; height: 7px; margin-top: -3.5px;
+  border-radius: 50%; background: var(--edge); transition: background .15s, box-shadow .15s;
+}
+.led-btn[data-state="on"]::before { background: var(--bid); }
+.led-btn[data-state="on"][data-note="running"]::before { background: var(--caution); }
+.led-btn[data-state="on"][data-note="error"]::before { background: var(--ask); }
+.led-btn[data-state="locked"]::before { background: var(--caution); }
+.led-btn.flash::before { box-shadow: 0 0 0 4px color-mix(in srgb, var(--bid) 42%, transparent); }
+
+.notify-key { position: relative; width: 22px; padding: 0 !important; }
+.notify-key::before {
+  content: ""; width: 12px; height: 12px; background: currentColor;
+  -webkit-mask: var(--mark-bell) center/contain no-repeat; mask: var(--mark-bell) center/contain no-repeat;
+}
+.notify-key[data-state="on"]::before { background: var(--bid); }
+.notify-key[data-state="locked"]::before { background: #e6a700; }
+
+.icon-mask::before {
+  content: ""; width: 12px; height: 12px; background: currentColor; flex: none;
+  -webkit-mask: var(--icon) center/contain no-repeat; mask: var(--icon) center/contain no-repeat;
+}
+.coin-btn { font-weight: 700; }
+.coin-btn::after, .theme-btn::after, .lang-btn::after {
+  content: ""; width: 0; height: 0; border: 3.5px solid transparent; border-top-color: currentColor; border-bottom-width: 0; margin-left: 2px; opacity: .8;
+}
+.venues-btn .count { color: var(--muted); font-size: 10.5px; margin-left: 3px; }
+.venues-btn[data-state="warn"] { border-color: var(--warn); }
+.venues-btn[data-state="warn"] .count { color: var(--warn); }
+
+/* Heatmap Scale */
+.heat-scale-wrap { display: inline-flex; align-items: center; gap: 4px; width: 100%; }
+.scale-box { display: flex; flex-direction: column; gap: 1px; width: 146px; }
+.scale-ramp {
+  height: 12px; border: 1px solid var(--edge); border-radius: var(--radius);
+  background: linear-gradient(90deg, #06142e 0%, #10468f 28%, #54b8e8 50%, #f8d849 74%, #f26419 88%, #d91c24 100%);
+  display: flex; justify-content: space-between; align-items: center; padding: 0 3px;
+}
+.scale-ramp i { font-style: normal; font-size: 8.5px; color: #fff; background: rgba(0,0,0,.62); padding: 0 2px; line-height: 10px; }
+.scale-box input[type="range"] { width: 100%; height: 9px; margin: 0; accent-color: var(--ui); cursor: pointer; }
+
+/* Main Workspace Columns */
+.workspace { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; min-height: 0; overflow: hidden; }
+.side-pane {
+  width: 248px; display: flex; flex-direction: column; background: var(--panel);
+  border-right: 1px solid var(--line); min-height: 0;
+}
+.side-pane.right { width: 256px; border-right: 0; border-left: 1px solid var(--line); }
+.side-pane.hidden { display: none; }
+.pane-head {
+  display: flex; align-items: center; gap: 5px; padding: 4px 6px; min-height: 28px;
+  background: var(--title); border-bottom: 1px solid var(--line);
+}
+.pane-head strong { font-size: 11.5px; font-weight: 700; margin-right: auto; }
+.pane-head .mini-btn { width: 19px; height: 19px; padding: 0; font-size: 11px; color: var(--muted); }
+.pane-head .mini-btn:hover { color: var(--text); }
+.pane-body { flex: 1; overflow-y: auto; padding: 6px; font-size: 11px; min-height: 0; }
+
+/* Flow & Book Dummy Rows */
+.flow-row { display: grid; grid-template-columns: 76px 1fr 54px; align-items: center; gap: 6px; padding: 3px 4px; border-bottom: 1px solid color-mix(in srgb, var(--line) 55%, transparent); }
+.flow-row:hover { background: color-mix(in srgb, var(--ui) 10%, transparent); }
+.flow-bar-track { height: 7px; background: var(--well); border-radius: 1px; overflow: hidden; display: flex; }
+.flow-bar-fill.b { background: var(--bid); }
+.flow-bar-fill.a { background: var(--ask); }
+.book-row { display: grid; grid-template-columns: 64px 1fr 52px; align-items: center; gap: 4px; padding: 2px 4px; font-family: var(--font-mono); font-size: 10.5px; position: relative; }
+.book-row .depth-bg { position: absolute; top: 1px; bottom: 1px; right: 0; opacity: .22; pointer-events: none; }
+.book-row.ask .p { color: var(--ask); }
+.book-row.bid .p { color: var(--bid); }
+.book-spread { padding: 4px; margin: 3px 0; text-align: center; font-weight: 700; font-family: var(--font-mono); background: var(--well); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+
+/* Center Map Area */
+.map-col { display: flex; flex-direction: column; min-width: 0; min-height: 0; position: relative; }
+.map-wrap { flex: 1; position: relative; min-height: 0; background: var(--bg); overflow: hidden; }
+#heat-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: crosshair; }
+.map-title-hud {
+  position: absolute; left: 10px; top: 8px; z-index: 4; pointer-events: none;
+  background: color-mix(in srgb, var(--bg) 74%, transparent); padding: 4px 8px; border-radius: var(--radius);
+  border: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
+}
+.map-title-hud .m-sym { font-weight: 700; font-size: 12px; }
+.map-title-hud .m-ohlc { font-family: var(--font-mono); font-size: 10.5px; color: var(--muted); }
+.map-title-hud .m-ohlc b { color: var(--bid); font-weight: 600; }
+
+.map-tools { position: absolute; top: 8px; right: 174px; z-index: 5; display: flex; gap: 5px; }
+.map-tools button { height: 25px; padding: 0 9px; font-size: 11px; }
+
+/* Lower Depth Pane */
+.lower-pane { height: 122px; background: var(--panel); border-top: 2px solid var(--line); display: flex; flex-direction: column; }
+.lower-pane.hidden { display: none; }
+.depth-strip { flex: 1; display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; padding: 8px 10px; align-items: center; }
+.depth-card { padding: 6px 8px; background: var(--well); border: 1px solid var(--line); border-radius: var(--radius); }
+.depth-card .dc-k { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+.depth-card .dc-v { font-family: var(--font-mono); font-size: 13px; font-weight: 700; margin-top: 2px; }
+
+/* Status Bar */
+.statusbar {
+  display: flex; align-items: center; gap: 10px; min-height: 26px; padding: 2px 10px;
+  background: var(--title); border-top: 1px solid var(--edge); font-size: 11px; color: var(--muted);
+  z-index: 25;
+}
+.fps-meter { width: 106px; height: 18px; border-radius: 2px; overflow: hidden; border: 1px solid var(--edge); background: #07090d; flex: none; }
+.status-item { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.status-conn::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--bid); box-shadow: 0 0 5px var(--bid); }
+.status-warn { color: var(--warn); font-weight: 600; }
+.status-spacer { flex: 1; min-width: 4px; }
+.status-controls { display: inline-flex; align-items: center; gap: 5px; }
+.swatch { display: inline-flex; border: 1px solid var(--edge); border-radius: 2px; overflow: hidden; }
+.swatch i { display: block; width: 7px; height: 11px; }
+
+/* ============================================================================
+   4. FLOATING PANELS, MENUS, HOVERCARDS, TOOLTIPS, DIALOGS, TOASTS
+   ============================================================================ */
+.panel {
+  position: fixed; z-index: 80; width: 350px; display: flex; flex-direction: column;
+  background: var(--panel); color: var(--text); border: 1px solid var(--edge);
+  border-radius: var(--radius); box-shadow: 3px 3px 0 var(--shadow); overflow: hidden;
+}
+.panel-head {
+  display: flex; align-items: center; gap: 8px; padding: 5px 6px 5px 10px; min-height: 28px;
+  background: var(--title); border-bottom: 1px solid var(--line); cursor: grab; user-select: none;
+}
+.panel-head:active { cursor: grabbing; }
+.panel-head h3 { margin: 0; flex: 1; font-size: 12px; font-weight: 700; letter-spacing: .02em; }
+.panel-x { width: 20px; height: 20px; padding: 0 !important; font-size: 13px !important; line-height: 1; }
+.panel-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 10px; background: var(--face); border-bottom: 1px solid var(--line); }
+.panel-body { padding: 8px 12px 12px; max-height: 62vh; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+.panel h4 { margin: 4px 0 2px; padding-bottom: 3px; border-bottom: 1px solid var(--line); font-size: 10px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+.field-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 11.5px; }
+.field-row .desc { font-size: 10.5px; color: var(--muted); display: block; }
+.field-row input[type="number"], .field-row input[type="text"] {
+  width: 96px; height: 24px; padding: 0 6px; font: 11.5px var(--font-mono);
+  background: var(--well); color: var(--text); border: 1px solid var(--edge); border-radius: var(--radius);
+}
+.field-row input[type="range"] { width: 136px; accent-color: var(--ui); }
+
+/* Toggle Switch */
+.switch { position: relative; width: 32px; height: 18px; display: inline-block; flex: none; }
+.switch input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; z-index: 1; }
+.switch i { position: absolute; inset: 0; border-radius: var(--radius); background: var(--well); border: 1px solid var(--edge); transition: background .14s; }
+.switch i::after { content: ""; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: var(--radius); background: var(--face); border: 1px solid var(--edge); transition: transform .14s; }
+.switch input:checked + i { background: var(--ui); border-color: var(--ui); }
+.switch input:checked + i::after { transform: translateX(14px); background: var(--on-ui); border-color: transparent; }
+
+/* Dropdown Menu */
+.menu {
+  position: fixed; z-index: 120; min-width: 224px; max-height: 70vh; overflow-y: auto;
+  display: flex; flex-direction: column; padding: 3px;
+  background: var(--panel); color: var(--text); border: 1px solid var(--edge);
+  border-radius: var(--radius); box-shadow: 3px 3px 0 var(--shadow);
+}
+.menu-heading { padding: 5px 8px 2px; font-size: 9.5px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); }
+.menu-item {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto 16px; align-items: center; gap: 8px;
+  width: 100%; height: auto !important; padding: 5px 8px !important; border: 0 !important;
+  border-radius: 2px !important; background: transparent !important; text-align: left;
+  font-size: 11.5px !important; box-shadow: none !important; color: var(--text); cursor: pointer;
+}
+.menu-item:hover, .menu-item:focus-visible { background: color-mix(in srgb, var(--ui) 18%, var(--panel)) !important; outline: none; }
+.menu-item.current .m-lbl { font-weight: 700; }
+.menu-item .m-kbd { font: 600 10px/1 var(--font-mono); color: var(--muted); padding: 1px 4px; border: 1px solid var(--line); border-radius: 2px; }
+.menu-item .m-tag {
+  display: inline-flex; align-items: center; gap: 3px; margin-left: 5px; padding: 0 4px;
+  border: 1px solid color-mix(in srgb, var(--plus) 55%, transparent); color: var(--plus);
+  border-radius: 2px; font-size: 9px; font-weight: 700;
+}
+.menu-item .m-tick { width: 14px; height: 14px; color: var(--ui); }
+.menu-item.current .m-tick::before {
+  content: ""; display: block; width: 12px; height: 12px; margin: 1px auto; background: currentColor;
+  -webkit-mask: var(--mark-check) center/contain no-repeat; mask: var(--mark-check) center/contain no-repeat;
+}
+.menu-sep { height: 1px; background: var(--line); margin: 3px 4px; }
+
+/* Hovercard & Tooltip & Toast */
+.hovercard {
+  position: fixed; z-index: 95; pointer-events: none; min-width: 186px; padding: 6px 8px;
+  background: var(--panel); color: var(--text); border: 1px solid var(--edge);
+  border-radius: var(--radius); box-shadow: 2px 2px 0 var(--shadow); font-size: 11px;
+}
+.hovercard.hidden { display: none; }
+.hc-row { display: flex; justify-content: space-between; gap: 14px; line-height: 1.45; }
+.hc-k { color: var(--muted); }
+.hc-v { font-family: var(--font-mono); font-weight: 600; }
+.hc-rule { border-top: 1px solid var(--line); margin: 4px 0; }
+
+.tip {
+  position: fixed; z-index: 300; pointer-events: none; max-width: 280px; padding: 5px 8px;
+  background: var(--text); color: var(--bg); border: 1px solid var(--text);
+  border-radius: var(--radius); box-shadow: 2px 2px 0 var(--shadow); font-size: 11px; line-height: 1.38;
+}
+.tip.hidden { display: none; }
+.tip kbd { display: inline-block; margin-left: 4px; padding: 0 4px; border: 1px solid currentColor; border-radius: 2px; font: 600 10px var(--font-mono); }
+
+.toast {
+  position: fixed; left: 50%; bottom: 38px; transform: translateX(-50%); z-index: 260;
+  padding: 7px 14px; background: var(--text); color: var(--bg); border: 1px solid var(--edge);
+  border-radius: var(--radius); box-shadow: 3px 3px 0 var(--shadow); font-size: 12px; font-weight: 600;
+  display: flex; align-items: center; gap: 10px;
+}
+.toast.hidden { display: none; }
+
+/* Modal Dialog */
+.modal-backdrop {
+  position: fixed; inset: 0; z-index: 180; background: rgba(0,0,0,.48);
+  display: grid; place-items: center;
+}
+.modal-backdrop.hidden { display: none; }
+.modal-box {
+  width: min(440px, 92vw); background: var(--panel); color: var(--text);
+  border: 1px solid var(--edge); border-radius: var(--radius); box-shadow: 4px 4px 0 var(--shadow);
+  overflow: hidden;
+}
+.modal-head { display: flex; align-items: center; justify-content: space-between; padding: 6px 8px 6px 12px; background: var(--title); border-bottom: 1px solid var(--line); }
+.modal-head h3 { margin: 0; font-size: 12.5px; font-weight: 700; }
+.modal-body { padding: 10px 12px; }
+.venue-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 14px; margin: 8px 0 12px; }
+.venue-grid label { display: flex; align-items: center; gap: 6px; font-size: 11.5px; cursor: pointer; }
+.modal-foot { display: flex; justify-content: flex-end; gap: 6px; padding: 8px 12px; border-top: 1px solid var(--line); background: var(--face); }
+
+/* ============================================================================
+   5. DESIGN SYSTEM DIRECTIONS (1: CURRENT, 2: MACHINED, 3: RETRO-95, 4: PURE-95, 5: NEO-WORKSTATION)
+   ============================================================================ */
+
+/* --- 1. CURRENT (Baseline LMF Editor) --- */
+html[data-design="current"] .deck { border: 3px double color-mix(in srgb, var(--edge) 55%, var(--line)); background: transparent; box-shadow: none; }
+html[data-design="current"] .deck-tools > legend.tools-legend .tools-legend-rule { height: 3px; background: transparent; border-top: 1px solid color-mix(in srgb, var(--edge) 55%, var(--line)); border-bottom: 1px solid color-mix(in srgb, var(--edge) 55%, var(--line)); }
+html[data-design="current"] .cockpit-root button, html[data-design="current"] .cockpit-root select { box-shadow: none; }
+
+/* --- 2. MACHINED COCKPIT (Next-Level Modern Precision) --- */
+html[data-design="machined"] { --radius: 3px; }
+html[data-design="machined"] .toolbar {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--hi) 12%, var(--face)), var(--face));
+  border-bottom: 1px solid var(--edge);
+}
+html[data-design="machined"] .deck {
+  border: 1px solid color-mix(in srgb, var(--edge) 72%, var(--line));
+  background: color-mix(in srgb, var(--bg) 34%, var(--face));
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--hi) 38%, transparent), 0 1px 0 color-mix(in srgb, var(--hi) 16%, transparent);
+  position: relative;
+}
+html[data-design="machined"] .deck > legend { color: color-mix(in srgb, var(--text) 72%, var(--muted)); font-size: 10px; letter-spacing: .07em; }
+html[data-design="machined"] .cockpit-root :is(button:not(.menu-item, .bar-expand), select) {
+  background: var(--face);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--text) 7%, transparent), inset 0 -1px 0 color-mix(in srgb, var(--lo) 45%, transparent);
+}
+html[data-design="machined"] .cockpit-root :is(button:not(.menu-item, .bar-expand), select):hover:not(:disabled, .on) {
+  background: color-mix(in srgb, var(--text) 6%, var(--face));
+  border-color: color-mix(in srgb, var(--text) 78%, var(--edge));
+}
+html[data-design="machined"] .cockpit-root button:active:not(:disabled, .menu-item) {
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--lo) 75%, transparent), inset 0 -1px 0 color-mix(in srgb, var(--hi) 30%, transparent);
+}
+html[data-design="machined"] .cockpit-root button.on {
+  background: color-mix(in srgb, var(--ui) 16%, var(--face));
+  border-color: var(--ui); color: var(--text);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--ui) 32%, transparent);
+}
+:root[data-theme="light"][data-design="machined"] .cockpit-root button.on {
+  background: color-mix(in srgb, var(--ui) 18%, var(--face));
+  border-color: var(--ui);
+  color: var(--text);
+}
+html[data-design="machined"] .split > .split-cfg:not(:hover, .open) {
+  background: color-mix(in srgb, var(--bg) 12%, var(--face));
+}
+html[data-design="machined"] .led-btn::before {
+  box-shadow: inset 0 1px 1.5px rgba(0,0,0,.55), 0 0 0 1px color-mix(in srgb, var(--edge) 65%, transparent);
+}
+html[data-design="machined"] .led-btn[data-state="on"]::before {
+  background: var(--bid);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--bid) 48%, transparent), 0 0 3px color-mix(in srgb, var(--bid) 25%, transparent);
+}
+html[data-design="machined"] .led-btn[data-state="on"][data-note="running"]::before,
+html[data-design="machined"] .led-btn[data-state="locked"]::before {
+  background: var(--caution);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--caution) 55%, transparent), 0 0 3px color-mix(in srgb, var(--caution) 28%, transparent);
+}
+html[data-design="machined"] .led-btn[data-state="on"][data-note="error"]::before {
+  background: var(--ask);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--ask) 60%, transparent), 0 0 3px color-mix(in srgb, var(--ask) 30%, transparent);
+}
+html[data-design="machined"] :is(.panel, .menu, .modal-box) {
+  border: 1px solid var(--edge);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--hi) 42%, transparent), 0 6px 16px var(--shadow), 0 1px 3px var(--shadow);
+}
+html[data-design="machined"] .hovercard {
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--hi) 32%, transparent), 0 2px 6px var(--shadow);
+}
+html[data-design="machined"] .panel-head, html[data-design="machined"] .modal-head {
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--hi) 38%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--edge) 60%, var(--line));
+}
+html[data-design="machined"] .menu-item:is(:hover, :focus-visible) {
+  background: color-mix(in srgb, var(--ui) 16%, var(--panel)) !important;
+  box-shadow: inset 2px 0 0 var(--ui) !important;
+}
+html[data-design="machined"] .statusbar { gap: 8px; }
+html[data-design="machined"] .statusbar .status-item ~ .status-item {
+  padding-left: 7px; border-left: 1px solid color-mix(in srgb, var(--edge) 45%, var(--line));
+}
+
+/* --- 3. RETRO-FUTURIST '95 (Classic 95 2px Bevels × Modern Phosphor Precision) --- */
+html[data-design="retro95"] { --radius: 0px; }
+html[data-design="retro95"] .toolbar {
+  background: var(--face);
+  border-bottom: 1px solid var(--edge-lit);
+  box-shadow: inset 0 1px 0 var(--edge-lit), inset 0 -1px 0 var(--lo);
+  gap: 5px 6px; padding: 3px 6px 6px;
+}
+html[data-design="retro95"] .deck {
+  border: 2px solid; border-image: var(--bv-etched) 2 / 2px; border-radius: 0;
+  padding: 1px 5px 5px; background: color-mix(in srgb, var(--bg) 16%, var(--face));
+}
+html[data-design="retro95"] .deck > legend {
+  font-size: 10px; font-weight: 700; letter-spacing: .06em; color: var(--text);
+  padding: 0 4px; background: var(--face);
+}
+html[data-design="retro95"] .deck-tools > legend.tools-legend .lmf-plate {
+  background: var(--bv-bar-bg, var(--bar));
+  color: var(--bar-text); border-radius: 0; padding: 0 5px;
+}
+html[data-design="retro95"] .deck-tools > legend.tools-legend .tools-legend-rule,
+html[data-design="pure95"] .deck-tools > legend.tools-legend .tools-legend-rule {
+  height: 2px; background: linear-gradient(var(--lo) 0 1px, var(--hi) 1px 2px);
+}
+html[data-design="retro95"] .cockpit-root :is(button:not(.menu-item, .bar-expand), select) {
+  border: 1px solid; border-image: var(--bv-raised) 2 / 2px; border-radius: 0;
+  background: var(--face); color: var(--text); box-shadow: none;
+}
+html[data-design="retro95"] .cockpit-root select {
+  background: var(--well); border-image: var(--bv-sunken) 2 / 2px;
+}
+html[data-design="retro95"] .cockpit-root button:hover:not(:disabled, .menu-item, .on) {
+  background: color-mix(in srgb, var(--hi) 24%, var(--face));
+}
+html[data-design="retro95"] .cockpit-root :is(button:active:not(:disabled, .menu-item), button.open:not(.on)) {
+  border-width: 2px 0 0 2px; border-image: var(--bv-pressed) 2 / 2px;
+}
+html[data-design="retro95"] .cockpit-root button.on {
+  border-width: 2px 0 0 2px; border-image: var(--bv-pressed) 2 / 2px;
+  background: linear-gradient(var(--bv-latch, #52c8ff), var(--bv-latch, #52c8ff)) calc(50% - 1px) 0 / min(calc(100% - 8px), 22px) 2px no-repeat, var(--bv-dither-pressed, var(--bv-dither)) 0 0 / 2px 2px fixed, #0f141d;
+  color: var(--text);
+  box-shadow: none;
+}
+:root[data-theme="light"][data-design="retro95"] .cockpit-root button.on {
+  background: linear-gradient(var(--bar), var(--bar)) calc(50% - 1px) 0 / min(calc(100% - 8px), 22px) 2px no-repeat,
+    var(--bv-dither) 0 0 / 2px 2px fixed, var(--face);
+  color: var(--text);
+}
+html[data-design="retro95"] .cockpit-root :is(button, select, input[type="checkbox"], input[type="range"]):focus-visible,
+html[data-design="pure95"] .cockpit-root :is(button, select, input[type="checkbox"], input[type="range"]):focus-visible,
+html[data-design="retro95"] .lab-focus-sample,
+html[data-design="pure95"] .lab-focus-sample { outline: 1px dotted var(--text) !important; outline-offset: -4px !important; }
+html[data-design="retro95"] .cockpit-root :is(input[type="checkbox"], input[type="range"]):focus-visible,
+html[data-design="pure95"] .cockpit-root :is(input[type="checkbox"], input[type="range"]):focus-visible,
+html[data-design="retro95"] .cockpit-root .switch input:focus-visible + i,
+html[data-design="pure95"] .cockpit-root .switch input:focus-visible + i { outline: 1px dotted var(--text) !important; outline-offset: 2px !important; }
+:root[data-theme="dark"][data-design="retro95"] .cockpit-root :is(button, select, input[type="checkbox"], input[type="range"]):focus-visible,
+:root[data-theme="dark"][data-design="pure95"] .cockpit-root :is(button, select, input[type="checkbox"], input[type="range"]):focus-visible,
+:root[data-theme="dark"][data-design="retro95"] .lab-focus-sample,
+:root[data-theme="dark"][data-design="pure95"] .lab-focus-sample { outline: 1px dotted #92dfff !important; }
+:root[data-theme="dark"][data-design="retro95"] .cockpit-root .switch input:focus-visible + i,
+:root[data-theme="dark"][data-design="pure95"] .cockpit-root .switch input:focus-visible + i { outline: 1px dotted #92dfff !important; outline-offset: 2px !important; }
+html[data-design="retro95"] .cockpit-root button:disabled,
+html[data-design="pure95"] .cockpit-root button:disabled { opacity: 1; color: var(--lo); text-shadow: 1px 1px 0 var(--edge-lit); }
+:root[data-theme="dark"][data-design="retro95"] .cockpit-root button:disabled,
+:root[data-theme="dark"][data-design="pure95"] .cockpit-root button:disabled { color: #8993a6; text-shadow: 1px 1px 0 #0a0c10; }
+html[data-design="retro95"] .cockpit-root .deck-tools > legend.tools-legend > .bar-collapse,
+html[data-design="pure95"] .cockpit-root .deck-tools > legend.tools-legend > .bar-collapse {
+  position: static; width: 16px; height: 14px; padding: 0; border-radius: 0; color: var(--text);
+}
+html[data-design="retro95"] .cockpit-root .deck-tools > legend.tools-legend > .bar-collapse::before,
+html[data-design="pure95"] .cockpit-root .deck-tools > legend.tools-legend > .bar-collapse::before {
+  width: 7px; height: 2px; margin-top: 6px; -webkit-mask: none; mask: none; background: currentColor;
+}
+html[data-design="pure95"] .switch { width: 14px; height: 14px; }
+html[data-design="pure95"] .switch i { border: 1px solid; border-image: var(--bv-sunken) 2 / 2px; border-radius: 0; background: var(--well); }
+html[data-design="pure95"] .switch i::after { inset: 0; width: 100%; height: 100%; border: 0; background: transparent; transform: none !important; }
+html[data-design="pure95"] .switch input:checked + i { background: var(--well); }
+html[data-design="pure95"] .switch input:checked + i::after { background: var(--bv-check) center / 7px 7px no-repeat; }
+html[data-design="retro95"] .seg button, html[data-design="retro95"] .tf-grid button, html[data-design="retro95"] .panels-grid button, html[data-design="retro95"] .split > .split-cfg {
+  margin-left: 0; margin-top: 0;
+}
+/* Retro-Futurist Signature: Modern glowing LED jewel set inside a sunken '95 pixel square bezel! */
+html[data-design="retro95"] .led-btn { padding-left: 21px !important; }
+html[data-design="retro95"] .led-btn::before {
+  left: 5px; width: 10px; height: 10px; margin-top: -5px; border-radius: 0;
+  border: 1px solid; border-image: var(--bv-sunken) 2 / 2px;
+  background: var(--well);
+}
+html[data-design="retro95"] .led-btn[data-state="on"]::before {
+  background: radial-gradient(circle at 35% 30%, #ccfff0, var(--bid) 62%);
+  box-shadow: inset 0 0 3px color-mix(in srgb, var(--bid) 35%, transparent);
+}
+html[data-design="retro95"] .led-btn[data-state="on"][data-note="running"]::before,
+html[data-design="retro95"] .led-btn[data-state="locked"]::before {
+  background: radial-gradient(circle at 35% 30%, #fff2c2, var(--caution) 62%);
+  box-shadow: inset 0 0 3px color-mix(in srgb, var(--caution) 35%, transparent);
+}
+html[data-design="retro95"] .led-btn[data-state="on"][data-note="error"]::before {
+  background: radial-gradient(circle at 35% 30%, #ffd4d9, var(--ask) 62%);
+  box-shadow: inset 0 0 3px color-mix(in srgb, var(--ask) 35%, transparent);
+}
+html[data-design="retro95"] :is(.panel, .menu, .modal-box, .toast) {
+  background: var(--face); border: 2px solid; border-image: var(--bv-window) 2 / 2px;
+  border-radius: 0; padding: 2px; box-shadow: 4px 4px 0 rgba(0,0,0,.45);
+}
+html[data-design="retro95"] :is(.panel-head, .modal-head) {
+  background: var(--bv-bar-bg, var(--bar));
+  color: var(--bar-text); border-bottom: 0; min-height: 22px; padding: 2px 3px 2px 6px;
+}
+html[data-design="retro95"] .panel-x { width: 18px; height: 16px; background: var(--face); color: var(--text); }
+html[data-design="retro95"] .menu-item { border-radius: 0 !important; padding: 3px 8px !important; }
+html[data-design="retro95"] .menu-item:is(:hover, :focus-visible) { background: var(--bar) !important; color: var(--bar-text) !important; }
+html[data-design="retro95"] .menu-item:is(:hover, :focus-visible) :is(.m-kbd, .m-tick, .m-tag) { color: var(--bar-text); border-color: rgba(255,255,255,.4); }
+html[data-design="retro95"] .field-row input[type="number"], html[data-design="retro95"] .field-row input[type="text"] {
+  border: 1px solid; border-image: var(--bv-sunken) 2 / 2px; border-radius: 0;
+}
+html[data-design="retro95"] .statusbar {
+  background: var(--face); border-top: 1px solid var(--lo); box-shadow: inset 0 1px 0 var(--edge-lit); gap: 4px;
+}
+html[data-design="retro95"] .statusbar .status-item {
+  padding: 1px 7px; border: 1px solid; border-image: var(--bv-field) 1 / 1px; background: color-mix(in srgb, var(--well) 45%, var(--face));
+}
+html[data-design="retro95"] .map-wrap, html[data-design="retro95"] .pane-body {
+  box-shadow: inset 0 0 0 2px var(--lo);
+}
+html[data-design="retro95"] .tip {
+  background: var(--bv-tip); color: var(--bv-tip-text); border: 1px solid var(--bv-tip-border);
+  border-radius: 0; box-shadow: 2px 2px 0 rgba(0,0,0,.45);
+}
+html[data-design="retro95"] .hovercard {
+  background: var(--bv-hc-bg, var(--bv-tip)); color: var(--bv-hc-text, var(--bv-tip-text)); border: 1px solid var(--bv-hc-border, var(--bv-tip-border));
+  border-radius: 0; box-shadow: 2px 2px 0 rgba(0,0,0,.45);
+}
+html[data-design="retro95"] .hovercard .hc-k { color: var(--bv-hc-muted, var(--bv-tip-muted)); }
+html[data-design="retro95"] .hovercard .hc-rule { border-top-color: var(--bv-hc-rule, var(--lo)); }
+
+/* --- 4. CLASSIC '95 PURE (Faithful Win95 Light & Dark Pixel Bevels) --- */
+html[data-design="pure95"] {
+  --radius: 0px; --font-ui: Tahoma, "MS Sans Serif", Arial, sans-serif;
+}
+html[data-design="pure95"] .toolbar {
+  background: var(--face); border-bottom: 1px solid var(--edge-lit);
+  box-shadow: inset 0 1px 0 var(--edge-lit), inset 0 -1px 0 var(--lo);
+  gap: 4px 6px; padding: 3px 6px 6px;
+}
+html[data-design="pure95"] .deck { border: 2px solid; border-image: var(--bv-etched) 2 / 2px; border-radius: 0; padding: 0 4px 4px; background: transparent; }
+html[data-design="pure95"] .deck > legend { font-size: 11px; text-transform: none; letter-spacing: 0; color: var(--text); font-weight: 400; }
+html[data-design="pure95"] .deck-tools > legend.tools-legend .lmf-plate { background: var(--bar); color: var(--bar-text); border-radius: 0; font-weight: 700; }
+html[data-design="pure95"] .cockpit-root :is(button:not(.menu-item, .bar-expand), select) {
+  border: 1px solid; border-image: var(--bv-raised) 2 / 2px; border-radius: 0;
+  background: var(--face); color: var(--text); height: 21px;
+}
+html[data-design="pure95"] .cockpit-root select { background: var(--well); border-image: var(--bv-sunken) 2 / 2px; }
+html[data-design="pure95"] .cockpit-root :is(button:active:not(:disabled, .menu-item), button.open:not(.on)) {
+  border-width: 2px 0 0 2px; border-image: var(--bv-pressed) 2 / 2px;
+}
+html[data-design="pure95"] .cockpit-root button.on {
+  border-width: 2px 0 0 2px; border-image: var(--bv-pressed) 2 / 2px;
+  background: var(--bv-dither) 0 0 / 2px 2px fixed, var(--face); color: var(--text);
+}
+:root[data-theme="light"][data-design="pure95"] .cockpit-root button.on { color: var(--text); }
+:root[data-theme="dark"][data-design="pure95"] .cockpit-root button.on {
+  background: var(--bv-dither-pressed, var(--bv-dither)) 0 0 / 2px 2px fixed, #0f141d;
+}
+html[data-design="pure95"] .seg button, html[data-design="pure95"] .tf-grid button, html[data-design="pure95"] .panels-grid button, html[data-design="pure95"] .split > .split-cfg {
+  margin-left: 0; margin-top: 0;
+}
+html[data-design="pure95"] .led-btn { padding-left: 22px !important; }
+html[data-design="pure95"] .led-btn::before {
+  left: 5px; width: 12px; height: 12px; margin-top: -6px; border-radius: 0;
+  border: 1px solid; border-image: var(--bv-sunken) 2 / 2px; background: var(--well);
+}
+html[data-design="pure95"] .led-btn[data-state="on"]::before {
+  background: var(--bv-check) center/7px 7px no-repeat, var(--well);
+}
+html[data-design="pure95"] .led-btn[data-state="on"][data-note="running"]::before {
+  background: linear-gradient(var(--caution), var(--caution)) center/7px 7px no-repeat, var(--well);
+}
+html[data-design="pure95"] .led-btn[data-state="on"][data-note="error"]::before {
+  background: linear-gradient(var(--ask), var(--ask)) center/7px 7px no-repeat, var(--well);
+}
+html[data-design="pure95"] .led-btn[data-state="locked"]::before {
+  background: var(--bv-dither) 0 0 / 2px 2px fixed, var(--face);
+}
+html[data-design="pure95"] :is(.panel, .menu, .modal-box, .toast) {
+  background: var(--face); border: 2px solid; border-image: var(--bv-window) 2 / 2px;
+  border-radius: 0; padding: 2px; box-shadow: none;
+}
+html[data-design="pure95"] :is(.panel-head, .modal-head) {
+  background: var(--bar); color: var(--bar-text); border-bottom: 0; min-height: 18px; padding: 1px 2px 1px 5px;
+}
+html[data-design="pure95"] .panel-x { width: 16px; height: 14px; background: var(--face); color: var(--text); font-size: 11px !important; }
+html[data-design="pure95"] .menu-item { border-radius: 0 !important; padding: 2px 8px !important; }
+html[data-design="pure95"] .menu-item:is(:hover, :focus-visible) { background: var(--bar) !important; color: var(--bar-text) !important; }
+html[data-design="pure95"] .menu-item:is(:hover, :focus-visible) .m-tick { color: var(--bar-text); }
+html[data-design="pure95"] .statusbar { background: var(--face); border-top: 1px solid var(--lo); box-shadow: inset 0 1px 0 var(--edge-lit); gap: 3px; }
+html[data-design="pure95"] .statusbar .status-item { padding: 1px 6px; border: 1px solid; border-image: var(--bv-field) 1 / 1px; }
+html[data-design="pure95"] :is(.tip, .hovercard) {
+  background: var(--bv-tip); color: var(--bv-tip-text); border: 1px solid var(--bv-tip-border);
+  border-radius: 0; box-shadow: none;
+}
+html[data-design="pure95"] .hovercard .hc-k { color: var(--bv-tip-muted); }
+
+/* --- 5. NEO-WORKSTATION (Braun / NeXTSTEP / Tactical Tungsten Hybrid) --- */
+html[data-design="neows"] { --radius: 2px; }
+html[data-design="neows"] .toolbar {
+  background: color-mix(in srgb, var(--bg) 55%, var(--face));
+  border-bottom: 1px solid var(--edge); gap: 6px; padding: 4px 8px 6px;
+}
+html[data-design="neows"] .deck {
+  border: 1px solid color-mix(in srgb, var(--edge) 65%, transparent);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--face) 92%, var(--hi)), var(--panel));
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--hi) 38%, transparent);
+  padding: 2px 6px 6px;
+}
+html[data-design="neows"] .deck > legend {
+  font-family: var(--font-mono); font-size: 9px; letter-spacing: .12em; color: var(--caution);
+}
+html[data-design="neows"] .deck-tools > legend.tools-legend .lmf-plate { background: var(--caution); color: #111317; font-family: var(--font-mono); }
+:root[data-theme="light"][data-design="neows"] .deck-tools > legend.tools-legend .lmf-plate { background: var(--text); color: var(--bg); }
+html[data-design="neows"] .cockpit-root :is(button:not(.menu-item, .bar-expand), select) {
+  background: color-mix(in srgb, var(--face) 90%, var(--panel));
+  border: 1px solid color-mix(in srgb, var(--edge) 75%, var(--line));
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--hi) 42%, transparent), 0 1px 0 rgba(0,0,0,.35);
+}
+html[data-design="neows"] .cockpit-root button.on {
+  background: color-mix(in srgb, var(--caution) 20%, var(--well));
+  border-color: var(--caution); color: var(--text);
+  box-shadow: inset 0 1px 2px rgba(0,0,0,.55), inset 0 -2px 0 var(--caution);
+}
+html[data-design="neows"] .led-btn::before {
+  width: 6px; height: 10px; margin-top: -5px; border-radius: 1px;
+  background: var(--line); border: 1px solid var(--edge);
+}
+html[data-design="neows"] .led-btn[data-state="on"]::before {
+  background: var(--bid); border-color: var(--bid); box-shadow: 0 0 6px var(--bid);
+}
+html[data-design="neows"] .led-btn[data-state="on"][data-note="running"]::before,
+html[data-design="neows"] .led-btn[data-state="locked"]::before {
+  background: var(--caution); border-color: var(--caution); box-shadow: 0 0 6px var(--caution);
+}
+html[data-design="neows"] .led-btn[data-state="on"][data-note="error"]::before {
+  background: var(--ask); border-color: var(--ask); box-shadow: 0 0 6px var(--ask);
+}
+html[data-design="neows"] :is(.panel, .menu, .modal-box) {
+  border: 1px solid var(--edge);
+  border-top: 2px solid var(--caution);
+  box-shadow: 0 16px 40px rgba(0,0,0,.55);
+}
+html[data-design="neows"] .menu-item:is(:hover, :focus-visible) {
+  background: color-mix(in srgb, var(--caution) 18%, var(--panel)) !important;
+  box-shadow: inset 2px 0 0 var(--caution) !important;
+}
+html[data-design="neows"] .statusbar .status-item {
+  font-family: var(--font-mono); font-size: 10.5px; padding: 1px 6px;
+  background: var(--well); border: 1px solid var(--line); border-radius: 2px;
+}
+
+/* --- 6. PRECISION WORKSTATION (Astra 6.3 Counter-Design: 1px machining, 2px corners, square lamps, zero resting glow) --- */
+html[data-design="precision"] { --radius: 2px; }
+html[data-design="precision"] .toolbar {
+  background: var(--face); border-bottom: 1px solid var(--edge); gap: 5px; padding: 3px 7px 5px;
+}
+html[data-design="precision"] .deck {
+  border: 1px solid color-mix(in srgb, var(--edge) 68%, var(--line));
+  background: color-mix(in srgb, var(--well) 36%, var(--face));
+  border-radius: 2px; padding: 1px 6px 5px;
+}
+html[data-design="precision"] .deck > legend {
+  font-size: 10px; font-weight: 700; letter-spacing: .07em; color: var(--muted);
+}
+html[data-design="precision"] .deck-tools > legend.tools-legend .lmf-plate { background: var(--text); color: var(--bg); border-radius: 1px; }
+html[data-design="precision"] .cockpit-root :is(button:not(.menu-item, .bar-expand), select) {
+  background: var(--title); border: 1px solid var(--edge); border-radius: 2px;
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--text) 7%, transparent), inset 0 -1px 0 color-mix(in srgb, var(--lo) 55%, transparent);
+}
+html[data-design="precision"] .cockpit-root :is(button:not(.menu-item, .bar-expand), select):hover:not(:disabled, .on) {
+  background: color-mix(in srgb, var(--text) 6%, var(--title)); border-color: var(--text);
+}
+html[data-design="precision"] .cockpit-root button.on {
+  background: color-mix(in srgb, var(--ui) 16%, var(--well)); border-color: var(--ui); color: var(--text);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--ui) 30%, transparent);
+}
+html[data-design="precision"] .split > .split-cfg:not(:hover, .open) { background: color-mix(in srgb, var(--well) 40%, var(--title)); }
+html[data-design="precision"] .led-btn::before {
+  width: 7px; height: 7px; margin-top: -3.5px; border-radius: 1px;
+  background: var(--well); border: 1px solid var(--edge); box-shadow: none;
+}
+html[data-design="precision"] .led-btn[data-state="on"]::before { background: var(--ui); border-color: var(--ui); box-shadow: none; }
+html[data-design="precision"] .led-btn[data-state="on"][data-note="running"]::before,
+html[data-design="precision"] .led-btn[data-state="locked"]::before { background: var(--caution); border-color: var(--caution); box-shadow: none; }
+html[data-design="precision"] .led-btn[data-state="on"][data-note="error"]::before { background: var(--ask); border-color: var(--ask); box-shadow: none; }
+html[data-design="precision"] :is(.panel, .menu, .modal-box) {
+  border: 1px solid var(--edge); border-radius: 2px;
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--text) 8%, transparent), 0 6px 16px rgba(0,0,0,.42);
+}
+html[data-design="precision"] .menu-item:is(:hover, :focus-visible) {
+  background: color-mix(in srgb, var(--ui) 14%, var(--panel)) !important;
+  box-shadow: inset 2px 0 0 var(--ui) !important;
+}
+html[data-design="precision"] .statusbar { gap: 8px; }
+html[data-design="precision"] .statusbar .status-item ~ .status-item {
+  padding-left: 7px; border-left: 1px solid color-mix(in srgb, var(--edge) 50%, var(--line));
+}
+
+/* --- 7. AVIONICS MFD "Annunciator" (Opus Design) --- */
+html[data-design="avionics"] { --radius: 1px; }
+html[data-design="avionics"] .deck { border: 1px solid color-mix(in srgb, var(--edge) 55%, var(--line)); background: transparent; box-shadow: none; padding: 1px 6px 5px; }
+html[data-design="avionics"] .deck > legend { font: 600 10px/12px var(--font-mono); letter-spacing: .08em; color: var(--muted); }
+html[data-design="avionics"] .cockpit-root :is(button:not(.menu-item, .bar-expand), select) {
+  background: var(--face); border: 1px solid var(--edge); border-radius: 1px;
+  box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--lo) 45%, transparent);
+}
+html[data-design="avionics"] .cockpit-root button.on {
+  background: var(--face); border-color: var(--ui); color: var(--text);
+  box-shadow: inset 0 2px 0 var(--ui);
+}
+html[data-design="avionics"] .led-btn[data-state="on"]::before { box-shadow: none; }
+
+/* --- 8. VELLUM DRAFTING "Ledger" (Opus Design) --- */
+html[data-design="vellum"] { --radius: 0px; }
+html[data-design="vellum"] .deck {
+  border: 1px solid var(--line); border-radius: 0; padding: 1px 6px 5px; box-shadow: none;
+  background:
+    linear-gradient(var(--edge), var(--edge)) 0 0 / 3px 1px, linear-gradient(var(--edge), var(--edge)) 0 0 / 1px 3px,
+    linear-gradient(var(--edge), var(--edge)) 100% 0 / 3px 1px, linear-gradient(var(--edge), var(--edge)) 100% 0 / 1px 3px,
+    linear-gradient(var(--edge), var(--edge)) 0 100% / 3px 1px, linear-gradient(var(--edge), var(--edge)) 0 100% / 1px 3px,
+    linear-gradient(var(--edge), var(--edge)) 100% 100% / 3px 1px, linear-gradient(var(--edge), var(--edge)) 100% 100% / 1px 3px;
+  background-repeat: no-repeat;
+}
+html[data-design="vellum"] .deck-tools > legend.tools-legend .tools-legend-rule { background: var(--line); }
+html[data-design="vellum"] .cockpit-root button.on {
+  border-color: var(--ui); color: var(--text);
+  background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--ui) 10%, transparent) 0 1px, transparent 1px 5px), var(--face);
+}
+html[data-design="vellum"] :is(.panel, .menu, .modal-box) {
+  box-shadow: 3px 3px 0 color-mix(in srgb, var(--text) 14%, transparent);
+}
+
+/* Studio Viewport & Glass Simulation Modes */
+html[data-sim="1366"] #cockpit-view { width: 1366px; max-width: 100%; margin: 0 auto; border-left: 1px solid #2b3242; border-right: 1px solid #2b3242; }
+html[data-sim="1366"] .toolbar.cockpit { zoom: 0.85; }
+html[data-glass="on"] .toolbar,
+html[data-glass="on"] .statusbar { background: color-mix(in srgb, var(--face) 72%, transparent); backdrop-filter: blur(8px); }
+html[data-glass="on"] .toolbar .deck { background: transparent !important; box-shadow: none !important; }
+html[data-glass="on"] .toolbar .deck-tools > legend { box-shadow: none !important; }
+html[data-glass="on"] :is(.panel, .menu) { background: color-mix(in srgb, var(--panel) 84%, transparent); backdrop-filter: blur(10px); }
+
+/* ============================================================================
+   6. COMPONENT & MICRO-DETAIL LAB VIEW
+   ============================================================================ */
+#lab-view { overflow-y: auto; padding: 18px 22px 48px; background: var(--bg); display: none; }
+#lab-view.active { display: block; }
+.lab-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+.lab-header h2 { margin: 0; font-size: 17px; }
+.lab-header p { margin: 3px 0 0; color: var(--muted); font-size: 12px; }
+.lab-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 14px; }
+.lab-card {
+  background: var(--panel); border: 1px solid var(--edge); border-radius: var(--radius);
+  padding: 12px 14px; display: flex; flex-direction: column; gap: 10px;
+}
+.lab-card h3 { margin: 0; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); display: flex; justify-content: space-between; }
+.lab-stage { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px; background: var(--face); border: 1px solid var(--line); border-radius: var(--radius); }
+.lab-zoom-15 .lab-stage { zoom: 1.5; }
+.lab-zoom-20 .lab-stage { zoom: 2; }
+.state-col { display: flex; flex-direction: column; align-items: center; gap: 5px; }
+.state-col span.cap { font: 600 9.5px var(--font-mono); color: var(--muted); text-transform: uppercase; }
+.wcag-table { width: 100%; border-collapse: collapse; font: 11px var(--font-mono); }
+.wcag-table th, .wcag-table td { text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--line); }
+.wcag-pass { color: var(--bid); font-weight: 700; }
+
+/* ============================================================================
+   7. CONCEPT GALLERY VIEW
+   ============================================================================ */
+#gallery-view { overflow-y: auto; padding: 18px 22px 48px; background: #0e1015; color: #e6ebf5; display: none; }
+#gallery-view.active { display: block; }
+.gallery-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(520px, 1fr)); gap: 18px; margin-top: 14px; }
+.concept-card { background: #161922; border: 1px solid #2b3244; border-radius: 4px; overflow: hidden; display: flex; flex-direction: column; }
+.concept-card img { width: 100%; height: auto; display: block; cursor: zoom-in; border-bottom: 1px solid #2b3244; }
+.concept-meta { padding: 12px 14px; }
+.concept-meta h3 { margin: 0 0 4px; font-size: 14px; color: #fff; }
+.concept-meta p { margin: 0; font-size: 12px; color: #9ca6ba; line-height: 1.48; }
+.lightbox { position: fixed; inset: 0; z-index: 600; background: rgba(4,6,10,.92); display: grid; place-items: center; padding: 20px; cursor: zoom-out; }
+.lightbox.hidden { display: none; }
+.lightbox img { max-width: 96vw; max-height: 92vh; border: 1px solid #44506a; box-shadow: 0 24px 64px rgba(0,0,0,.8); }
+</style>
+</head>
+<body>
+<div id="studio-shell">
+  <!-- ============ STUDIO SWITCHER BAR ============ -->
+  <div class="studio-bar" role="toolbar" aria-label="Design Overhaul Studio Controls">
+    <span class="studio-badge">LMF DESIGN STUDIO</span>
+    <div class="studio-group" id="design-switcher">
+      <span class="studio-label">Design</span>
+      <button class="st-btn" data-set-design="current"><kbd>1</kbd> Current</button>
+      <button class="st-btn" data-set-design="machined"><kbd>2</kbd> Machined Cockpit</button>
+      <button class="st-btn on" data-set-design="retro95"><kbd>3</kbd> Retro-Futurist '95</button>
+      <button class="st-btn" data-set-design="pure95"><kbd>4</kbd> Classic '95 Pure</button>
+      <button class="st-btn" data-set-design="neows"><kbd>5</kbd> Neo-Workstation</button>
+      <button class="st-btn" data-set-design="precision"><kbd>6</kbd> Precision WS (Astra)</button>
+      <button class="st-btn" data-set-design="avionics"><kbd>7</kbd> Avionics MFD (Opus)</button>
+      <button class="st-btn" data-set-design="vellum"><kbd>8</kbd> Vellum Drafting (Opus)</button>
+    </div>
+    <span class="st-sep"></span>
+    <div class="studio-group">
+      <button class="st-btn" id="btn-ab-toggle" title="Freeze state and flip between Current Baseline and active Candidate (Space)"><kbd>Space</kbd> A/B Baseline</button>
+      <button class="st-btn" id="btn-sim-1366" title="Simulate 1366px desktop cockpit at 0.85 zoom">1366×0.85</button>
+      <button class="st-btn" id="btn-sim-glass" title="Preview translucent Glass material interaction">Glass</button>
+    </div>
+    <span class="st-sep"></span>
+    <div class="studio-group">
+      <span class="studio-label">Theme</span>
+      <select class="st-select" id="studio-theme-select" aria-label="Theme Palette">
+        <option value="classicdark" selected>Classic 95 Dark (New)</option>
+        <option value="classic">Classic 95 Light</option>
+        <option value="dark">Dark</option>
+        <option value="midnight">Midnight</option>
+        <option value="daylight">Colour-blind safe, light</option>
+        <option value="slate">Slate</option>
+        <option value="amber">Amber Phosphor</option>
+        <option value="nightfall">Nightfall (Opus)</option>
+        <option value="vellum">Vellum (Opus)</option>
+        <option value="precisionws">Precision Workstation (Astra)</option>
+      </select>
+    </div>
+    <span class="st-sep"></span>
+    <div class="studio-group" id="view-switcher">
+      <button class="st-btn on" data-view="cockpit-view">Live Cockpit</button>
+      <button class="st-btn" data-view="lab-view">Component Lab</button>
+      <button class="st-btn" data-view="gallery-view">Concept Renders (4)</button>
+    </div>
+    <span class="studio-spacer"></span>
+    <button class="st-btn" id="btn-demo-popup">Open Pop-up</button>
+    <button class="st-btn" id="btn-demo-toast">Test Toast</button>
+  </div>
+
+  <!-- ============ VIEW 1: LIVE INTERACTIVE COCKPIT ============ -->
+  <div id="cockpit-view" class="view-pane active cockpit-root">
+    <header class="toolbar cockpit" id="cockpit-toolbar">
+      <button class="bar-expand" id="bar-expand" title="Show top bar"></button>
+
+      <!-- MARKET DECK -->
+      <fieldset class="deck deck-market">
+        <legend>Market</legend>
+        <div class="deck-row">
+          <button type="button" class="coin-btn" id="btn-coin" data-tip="Coin: switch active asset across all panes" data-kbd="C">BTC</button>
+          <select id="sel-market" aria-label="Market" data-tip="Primary candle &amp; footprint market">
+            <option>Binance BTCUSDT perp</option>
+            <option>Hyperliquid BTC perp</option>
+            <option>Coinbase BTC-USD spot</option>
+            <option>Bybit BTCUSDT perp</option>
+          </select>
+        </div>
+        <div class="deck-row">
+          <div class="seg" id="seg-scope">
+            <button type="button" class="on" data-scope="all">Both</button>
+            <button type="button" data-scope="spot">Spot</button>
+            <button type="button" data-scope="perp">Perp</button>
+          </div>
+          <button type="button" class="venues-btn" id="btn-venues" data-tip="Enable or disable individual exchange feeds" data-kbd="V">
+            Venues <span class="count" id="venue-count">25/28</span>
+          </button>
+        </div>
+      </fieldset>
+
+      <!-- TIME DECK -->
+      <fieldset class="deck deck-time">
+        <legend>Time</legend>
+        <div class="tf-grid" id="tf-grid">
+          <button type="button" data-tf="1m">1m</button>
+          <button type="button" data-tf="5m">5m</button>
+          <button type="button" data-tf="15m">15m</button>
+          <button type="button" class="on" data-tf="30m">30m</button>
+          <button type="button" data-tf="1h">1h</button>
+          <button type="button" data-tf="4h">4h</button>
+          <button type="button" data-tf="1d">1d</button>
+          <button type="button" class="on icon-mask" id="btn-chart-type" style="--icon:var(--mark-candles)" data-tip="Chart type &amp; candle colour settings" aria-label="Chart type"></button>
+        </div>
+      </fieldset>
+
+      <!-- HEATMAP DECK -->
+      <fieldset class="deck deck-heat">
+        <legend>Heatmap</legend>
+        <div class="deck-row">
+          <select aria-label="Source" style="width:92px" data-tip="Order book aggregation source">
+            <option>Aggregated</option>
+            <option>Binance</option>
+            <option>Coinbase</option>
+          </select>
+          <select aria-label="Layer" style="width:82px" data-tip="Active heatmap data layer">
+            <option>Order book</option>
+            <option>Liquidations</option>
+          </select>
+          <select aria-label="Colour style" style="width:62px" id="sel-heat-style" data-tip="Heatmap colour palette">
+            <option value="size">Size</option>
+            <option value="sides">Sides</option>
+          </select>
+        </div>
+        <div class="deck-row">
+          <div class="heat-scale-wrap">
+            <div class="scale-box">
+              <div class="scale-ramp" id="heat-ramp"><i>126.8K</i><i>10.2M</i></div>
+              <input type="range" id="heat-contrast" min="0" max="100" value="58" aria-label="Heatmap contrast" data-tip="Drag to adjust heatmap contrast live">
+            </div>
+            <button type="button" class="split-cfg" style="width:20px;margin-left:0;border-radius:var(--radius)" data-panel="heatmap" data-tip="Heatmap scale, auto-range &amp; smoothing"></button>
+          </div>
+        </div>
+      </fieldset>
+
+      <!-- PANELS DECK -->
+      <fieldset class="deck deck-panels">
+        <legend>Panels</legend>
+        <div class="panels-grid" id="panels-grid">
+          <button type="button" class="on" data-pane="flow">Flow</button>
+          <button type="button" class="on" data-pane="book">Book</button>
+          <button type="button" class="on" data-pane="profile">Profile</button>
+          <button type="button" class="on" data-pane="depth">Depth</button>
+          <button type="button" data-pane="oi">OI</button>
+          <button type="button" data-pane="sizes">Flow hist</button>
+          <button type="button" data-pane="ls">L/S</button>
+          <button type="button" data-pane="stats">Stats</button>
+          <button type="button" class="on" data-pane="volume">Volume</button>
+          <button type="button" data-pane="delta">Delta</button>
+          <button type="button" data-pane="lt">LT</button>
+          <button type="button" data-pane="funding">Funding</button>
+        </div>
+      </fieldset>
+
+      <!-- CHART OVERLAYS DECK -->
+      <fieldset class="deck deck-chart">
+        <legend>Chart</legend>
+        <div class="deck-row">
+          <span class="split"><button type="button" class="led-btn" data-state="off" data-overlay="footprint">Footprint</button><button type="button" class="split-cfg" data-panel="footprint" data-tip="Settings: Footprint"></button></span>
+          <span class="split"><button type="button" class="led-btn" data-state="on" data-overlay="trades">Trades</button><button type="button" class="split-cfg" data-panel="trades" data-tip="Settings: Trades"></button></span>
+          <span class="split"><button type="button" class="led-btn" data-state="off" data-overlay="liqs">Liquidations</button><button type="button" class="split-cfg" data-panel="liqs" data-tip="Settings: Liquidations"></button></span>
+          <span class="split"><button type="button" class="led-btn" data-state="on" data-overlay="liqLevels">Liq levels</button><button type="button" class="split-cfg" data-panel="liqLevels" data-tip="Settings: Liq levels"></button></span>
+          <span class="split"><button type="button" class="led-btn" data-state="off" data-overlay="absorption">Absorption</button><button type="button" class="split-cfg" data-panel="absorption" data-tip="Settings: Absorption"></button></span>
+        </div>
+        <div class="deck-row">
+          <span class="split"><button type="button" class="led-btn" data-state="on" data-overlay="profile">Volume profile</button><button type="button" class="split-cfg" data-panel="vprofile" data-tip="Settings: Volume profile"></button></span>
+          <span class="split"><button type="button" class="led-btn" data-state="off" data-overlay="tpo">TPO</button><button type="button" class="split-cfg" data-panel="tpo" data-tip="Settings: TPO"></button></span>
+          <span class="split"><button type="button" class="led-btn" data-state="on" data-overlay="keyLevels">Key levels</button><button type="button" class="split-cfg" data-panel="keyLevels" data-tip="Settings: Key levels"></button></span>
+          <span class="split"><button type="button" class="led-btn" data-state="on" data-overlay="vwap">VWAP</button><button type="button" class="split-cfg" data-panel="vwap" data-tip="Settings: VWAP"></button></span>
+          <span class="split"><button type="button" class="led-btn" data-state="on" data-note="running" data-overlay="scripts" data-tip="Click to cycle: off / running / on / error">Scripts</button><button type="button" class="split-cfg" data-panel="scripts" data-tip="Settings: Scripts"></button></span>
+        </div>
+      </fieldset>
+
+      <!-- ALERTS DECK -->
+      <fieldset class="deck deck-alerts">
+        <legend>Alerts</legend>
+        <div class="deck-row">
+          <span class="split"><button type="button" class="led-btn" data-state="on" data-overlay="highlights">Highlights</button><button type="button" class="split-cfg" data-panel="alerts" data-tip="Settings: Highlights"></button></span>
+          <button type="button" class="notify-key" id="btn-notify" data-state="on" data-tip="Notify bell (click to cycle off / on / caution)"></button>
+        </div>
+        <div class="deck-row">
+          <span class="split"><button type="button" class="led-btn" id="btn-sound" data-state="locked" data-tip="Audio alerts (click to cycle off / on / browser-locked)">Sounds</button><button type="button" class="split-cfg" data-panel="alerts" data-tip="Settings: Sounds"></button></span>
+          <span class="split"><button type="button" class="led-btn" data-state="off" data-overlay="waves">Waves</button><button type="button" class="split-cfg" data-panel="alerts" data-tip="Settings: Glass Waves"></button></span>
+        </div>
+      </fieldset>
+
+      <!-- TOOLS / LMF DECK -->
+      <fieldset class="deck deck-tools">
+        <legend class="tools-legend">
+          <span class="lmf-plate" data-tip="LiquidityMapperFast">LMF</span>
+          <span class="tools-legend-rule" aria-hidden="true"></span>
+          <button type="button" class="bar-collapse" id="bar-collapse" data-tip="Fold top bar" aria-label="Fold top bar"></button>
+        </legend>
+        <div class="deck-row">
+          <button type="button" style="border-color:var(--plus);color:var(--plus);font-weight:700" data-panel="plus" data-tip="LiquidityMapper Plus">Plus</button>
+          <button type="button" style="font-weight:700" id="btn-guide" data-tip="Open interactive Guide &amp; Tour" data-kbd="?">Guide</button>
+        </div>
+        <div class="deck-row">
+          <button type="button" data-panel="author" data-tip="About the author &amp; MIT open-source repository">Author</button>
+          <button type="button" class="icon-mask" style="--icon:var(--mark-camera);width:26px;padding:0" id="btn-shot" data-tip="Capture annotated screenshot" data-kbd="P" aria-label="Screenshot"></button>
+        </div>
+      </fieldset>
+    </header>
+
+    <!-- MAIN WORKSPACE -->
+    <div class="workspace">
+      <!-- LEFT FLOW PANE -->
+      <aside class="side-pane" id="pane-flow">
+        <div class="pane-head">
+          <div class="seg" id="flow-tabs">
+            <button type="button" class="on">By venue</button>
+            <button type="button">By size</button>
+            <button type="button">Tape</button>
+          </div>
+          <span style="flex:1"></span>
+          <button type="button" class="mini-btn" data-panel="alerts" data-tip="Flow settings">≡</button>
+          <button type="button" class="mini-btn" data-close-pane="flow" data-tip="Close Flow">×</button>
+        </div>
+        <div class="pane-body" id="flow-rows"></div>
+      </aside>
+
+      <!-- CENTER HEATMAP + LOWER DEPTH -->
+      <section class="map-col">
+        <div class="map-wrap" id="map-wrap">
+          <canvas id="heat-canvas"></canvas>
+          <div class="map-title-hud">
+            <div class="m-sym">binance · BTCUSDT <span id="hud-tf">30m</span></div>
+            <div class="m-ohlc">O 78,313.0  H 78,488.8  L 78,313.0  <b>C 78,422.7</b>  Vol 1.24K · Right-click map for context menu</div>
+          </div>
+          <div class="map-tools">
+            <button type="button" class="icon-mask" style="--icon:var(--mark-layout)" data-panel="vprofile" data-tip="Saved workspace layouts">Layouts</button>
+            <button type="button" class="icon-mask" style="--icon:var(--mark-goto)" data-panel="heatmap" data-tip="Jump to date &amp; time" data-kbd="G">Go to</button>
+            <button type="button" class="icon-mask" style="--icon:var(--mark-select)" id="btn-map-select" data-tip="Drag a range on the map for summary stats" data-kbd="R">Select</button>
+            <button type="button" class="icon-mask" style="--icon:var(--mark-draw)" id="btn-map-draw" data-tip="Toggle chart drawing tools" data-kbd="D">Draw</button>
+            <button type="button" class="icon-mask" style="--icon:var(--mark-recenter)" id="btn-recenter" data-tip="Recenter price &amp; live edge" data-kbd="Space">Recenter</button>
+          </div>
+        </div>
+        <div class="lower-pane" id="pane-depth">
+          <div class="pane-head">
+            <strong>Depth · Order Book Bands</strong>
+            <button type="button" class="mini-btn icon-mask" style="--icon:var(--mark-help)" data-tip="Aggregated resting liquidity by distance from mid-price"></button>
+            <span style="flex:1"></span>
+            <button type="button" class="mini-btn" data-close-pane="depth" data-tip="Close Depth">×</button>
+          </div>
+          <div class="depth-strip">
+            <div class="depth-card"><div class="dc-k">0–1% Band Imbalance</div><div class="dc-v" style="color:var(--bid)">+28.4% Bids</div></div>
+            <div class="depth-card"><div class="dc-k">1–2.5% Resting</div><div class="dc-v">$142.8M / $118.4M</div></div>
+            <div class="depth-card"><div class="dc-k">2.5–5% Walls</div><div class="dc-v" style="color:var(--ask)">$284.1M Ask Wall</div></div>
+            <div class="depth-card"><div class="dc-k">Hyperliquid Liqs</div><div class="dc-v" style="color:var(--caution)">$108.2M Cum Max</div></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- RIGHT ORDER BOOK PANE -->
+      <aside class="side-pane right" id="pane-book">
+        <div class="pane-head">
+          <strong>Order Book</strong>
+          <select style="height:19px;font-size:10.5px;padding:0 4px" aria-label="Book step">
+            <option>Step $10</option>
+            <option>Step $25</option>
+            <option>Step $50</option>
+          </select>
+          <button type="button" class="mini-btn" data-close-pane="book" data-tip="Close Order Book">×</button>
+        </div>
+        <div class="pane-body" id="book-rows"></div>
+      </aside>
+    </div>
+
+    <!-- STATUS BAR -->
+    <footer class="statusbar">
+      <canvas class="fps-meter" id="fps-canvas" width="106" height="18" title="Live frame-rate hardware meter"></canvas>
+      <span class="status-item status-conn">live</span>
+      <span class="status-item status-warn" id="status-venues">25 of 28 venues live</span>
+      <span class="status-item" style="font-family:var(--font-mono);color:var(--text);font-weight:700" id="status-price">78,422.7</span>
+      <span class="status-item">Recording since Oct 25 20:57</span>
+      <span class="status-item">Data: Server (8787)</span>
+      <span class="status-spacer"></span>
+      <div class="status-controls">
+        <button type="button" data-panel="author">Run locally</button>
+        <button type="button" data-panel="scripts">Keys</button>
+        <button type="button" class="lang-btn icon-mask" style="--icon:var(--mark-globe)" id="btn-lang">EN</button>
+        <button type="button" class="theme-btn" id="btn-theme-menu">
+          <span class="swatch" id="theme-btn-swatch"><i></i><i></i><i></i><i></i></span>
+          <span id="theme-btn-name">Classic 95 Dark</span>
+        </button>
+      </div>
+    </footer>
+  </div>
+
+  <!-- ============ VIEW 2: COMPONENT & MICRO-DETAIL LAB ============ -->
+  <div id="lab-view" class="view-pane cockpit-root">
+    <div class="lab-header">
+      <div>
+        <h2>Component &amp; Micro-Detail Inspection Lab</h2>
+        <p>Inspect buttons, split LED switches, menus, pop-ups, inputs, and WCAG contrast across all 5 design directions &amp; themes.</p>
+      </div>
+      <div class="studio-group">
+        <span class="studio-label">Zoom</span>
+        <button type="button" class="on" data-zoom="10">1×</button>
+        <button type="button" data-zoom="15">1.5×</button>
+        <button type="button" data-zoom="20">2×</button>
+      </div>
+    </div>
+
+    <div class="lab-grid" id="lab-grid">
+      <div class="lab-card">
+        <h3><span>01 · Button States</span><span>Interactive — hover &amp; click</span></h3>
+        <div class="lab-stage">
+          <div class="state-col"><button type="button">Default</button><span class="cap">Idle</span></div>
+          <div class="state-col"><button type="button" class="open">Open / Active</button><span class="cap">Open</span></div>
+          <div class="state-col"><button type="button" class="on">Latched</button><span class="cap">Latched</span></div>
+          <div class="state-col"><button type="button" class="lab-focus-sample" style="outline:2px solid var(--ui);outline-offset:1px">Focused</button><span class="cap">Focus</span></div>
+          <div class="state-col"><button type="button" disabled>Disabled</button><span class="cap">Disabled</span></div>
+          <div class="state-col"><select aria-label="Sample select"><option>Aggregated</option><option>Binance</option></select><span class="cap">Select</span></div>
+        </div>
+      </div>
+
+      <div class="lab-card">
+        <h3><span>02 · Split LED Instrument Switches</span><span>Click LED to cycle</span></h3>
+        <div class="lab-stage">
+          <span class="split"><button type="button" class="led-btn lab-cycle" data-state="off">Footprint</button><button type="button" class="split-cfg" data-panel="vprofile"></button></span>
+          <span class="split"><button type="button" class="led-btn lab-cycle" data-state="on">Liq levels</button><button type="button" class="split-cfg" data-panel="liqLevels"></button></span>
+          <span class="split"><button type="button" class="led-btn lab-cycle" data-state="on" data-note="running">Scripts</button><button type="button" class="split-cfg" data-panel="scripts"></button></span>
+          <span class="split"><button type="button" class="led-btn lab-cycle" data-state="locked">Sounds</button><button type="button" class="split-cfg" data-panel="alerts"></button></span>
+          <span class="split"><button type="button" class="led-btn lab-cycle" data-state="on" data-note="error">Error</button><button type="button" class="split-cfg" data-panel="scripts"></button></span>
+          <button type="button" class="notify-key lab-cycle" data-state="on"></button>
+        </div>
+      </div>
+
+      <div class="lab-card">
+        <h3><span>03 · Segmented Matrix &amp; Toggles</span><span>Cockpit dense arrays</span></h3>
+        <div class="lab-stage" style="gap:14px">
+          <div class="seg"><button type="button" class="on">Both</button><button type="button">Spot</button><button type="button">Perp</button></div>
+          <div class="tf-grid">
+            <button type="button">1m</button><button type="button">5m</button><button type="button">15m</button><button type="button" class="on">30m</button>
+            <button type="button">1h</button><button type="button">4h</button><button type="button">1d</button><button type="button" class="on icon-mask" style="--icon:var(--mark-candles)"></button>
+          </div>
+        </div>
+      </div>
+
+      <div class="lab-card">
+        <h3><span>04 · Menu &amp; Hovercard Anatomy</span><span>Swatches, shortcuts, tags</span></h3>
+        <div class="lab-stage" style="align-items:flex-start;gap:14px">
+          <div class="menu" style="position:static;min-width:210px">
+            <div class="menu-heading">Themes</div>
+            <button type="button" class="menu-item current"><span class="swatch"><i style="background:#101216"></i><i style="background:#262a33"></i><i style="background:#153a7a"></i><i style="background:#22e39e"></i></span><span class="m-lbl">Classic 95 Dark</span><span class="m-kbd">95D</span><span class="m-tick"></span></button>
+            <button type="button" class="menu-item"><span class="swatch"><i style="background:#ffffff"></i><i style="background:#c0c0c0"></i><i style="background:#000080"></i><i style="background:#008000"></i></span><span class="m-lbl">Classic 95 <span class="m-tag">CLASSIC</span></span><span class="m-kbd">95L</span><span class="m-tick"></span></button>
+            <div class="menu-sep"></div>
+            <button type="button" class="menu-item"><span></span><span class="m-lbl">Edit themes…</span><span class="m-kbd">T</span><span class="m-tick"></span></button>
+          </div>
+          <div class="hovercard" style="position:static;pointer-events:auto">
+            <div class="hc-row"><span class="hc-k">Price</span><span class="hc-v">78,422.7</span></div>
+            <div class="hc-row"><span class="hc-k">Resting Bids</span><span class="hc-v" style="color:var(--bid)">$14.8M</span></div>
+            <div class="hc-row"><span class="hc-k">Resting Asks</span><span class="hc-v" style="color:var(--ask)">$9.2M</span></div>
+            <div class="hc-rule"></div>
+            <div class="hc-row"><span class="hc-k">Dominant</span><span class="hc-v" style="color:var(--bid)">Binance 41%</span></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="lab-card">
+        <h3><span>05 · Floating Pop-up Drawer Anatomy</span><span>Inputs, switches, sliders</span></h3>
+        <div class="lab-stage">
+          <div class="panel" style="position:static;width:100%">
+            <div class="panel-head"><h3>Volume Profile</h3><button type="button" class="panel-x">×</button></div>
+            <div class="panel-body">
+              <div class="field-row"><span>Show Point of Control</span><label class="switch"><input type="checkbox" checked><i></i></label></div>
+              <div class="field-row"><span>Value Area %</span><input type="range" min="50" max="90" value="70"></div>
+              <div class="field-row"><span>Row Height (ticks)</span><input type="number" value="24"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="lab-card">
+        <h3><span>06 · Live WCAG Contrast Audit</span><span id="wcag-theme-tag">Classic 95 Dark</span></h3>
+        <table class="wcag-table" id="wcag-table"></table>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ VIEW 3: CONCEPT RENDERS GALLERY ============ -->
+  <div id="gallery-view" class="view-pane">
+    <div style="display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:10px;border-bottom:1px solid #262c3a;padding-bottom:10px">
+      <div>
+        <h2 style="margin:0;font-size:18px;color:#fff">Visual Exploration Concepts (Click any image to zoom)</h2>
+        <p style="margin:4px 0 0;color:#9ca6ba;font-size:12.5px">High-resolution layout explorations preserving the 7-deck cockpit while pushing buttons, menus, pop-ups, and Classic '95 Dark retro-futurism to the next level.</p>
+      </div>
+    </div>
+    <div class="gallery-grid">
+      <figure class="concept-card" style="margin:0">
+        <img src="./concepts/01-retrofuturist-95-dark.jpg" alt="Concept 1: Retro-Futurist 95 Dark">
+        <figcaption class="concept-meta">
+          <h3>01 · Avionics '95 — Dark Classic '95 Retro-Futurism</h3>
+          <p>Gunmetal-obsidian 2px 3D bevels, etched cockpit deck bays, unmistakable deep cobalt-navy title bars, glowing phosphor-mint recessed LED switches, sunken chart wells, and dark bevel dropdown menus.</p>
+        </figcaption>
+      </figure>
+      <figure class="concept-card" style="margin:0">
+        <img src="./concepts/02-machined-cockpit.jpg" alt="Concept 2: Machined Instrument Cockpit">
+        <figcaption class="concept-meta">
+          <h3>02 · Machined Instrument Cockpit — Modern Precision Overhaul</h3>
+          <p>Anodized graphite keycaps with 1px top specular bevel lighting, glowing cyan latched detents, dual-chamber split buttons, sleek rim-lit floating settings drawer, and shortcut-badged context menu.</p>
+        </figcaption>
+      </figure>
+      <figure class="concept-card" style="margin:0">
+        <img src="./concepts/03-neoworkstation-hybrid.jpg" alt="Concept 3: Neo-Workstation Hybrid">
+        <figcaption class="concept-meta">
+          <h3>03 · Neo-Workstation — Braun / NeXTSTEP / SGI Hybrid</h3>
+          <p>Warm smoked-titanium surfaces, architectural 1px bevels, tungsten-amber &amp; ice-cyan instrument indicators, sunken telemetry status bays, and crisp floating liquidation &amp; hovercard inspectors.</p>
+        </figcaption>
+      </figure>
+      <figure class="concept-card" style="margin:0">
+        <img src="./concepts/04-component-anatomy.jpg" alt="Concept 4: Component Micro-Detail Spec">
+        <figcaption class="concept-meta">
+          <h3>04 · Button, Menu &amp; Pop-up Micro-Detail Anatomy Spec</h3>
+          <p>Side-by-side close-up study comparing Classic '95 Dark Bevel vs. Machined Cockpit across all button states, split LED jewel states, dropdown menus, and floating inspector pop-up controls.</p>
+        </figcaption>
+      </figure>
+    </div>
+  </div>
+</div>
+
+<!-- FLOATING OVERLAYS -->
+<div id="hovercard" class="hovercard hidden"></div>
+<div id="tooltip" class="tip hidden"></div>
+<div id="toast" class="toast hidden"></div>
+<div id="modal-backdrop" class="modal-backdrop hidden"></div>
+<div id="lightbox" class="lightbox hidden"><img id="lightbox-img" alt="Zoomed concept"></div>
+
+<script>
+(() => {
+  /* ---------------- PALETTES (matching src/app/theme.ts) ---------------- */
+  const PALETTES = {
+    classicdark: {
+      label: 'Classic 95 Dark', dark: true, frame: 'bevel',
+      bg: '#101216', panel: '#161920', text: '#e6ebf5', muted: '#9ca6ba', line: '#323846',
+      accent: '#58a6ff', ui: '#4f96ff', onUi: '#121418', bid: '#22e39e', ask: '#ff5c6c', poc: '#c48aff', vwap: '#f2d95c',
+      edge: '#778295', edgeLit: '#687182', hi: '#424856', lo: '#0b0d10', face: '#262a33', title: '#262a33', well: '#0b1017',
+      bar: '#153a7a', barText: '#f4f7ff', warn: '#ff5c6c', caution: '#e6a700', plus: '#c48aff',
+    },
+    classic: {
+      label: 'Classic 95', dark: false, frame: 'bevel',
+      bg: '#ffffff', panel: '#ffffff', text: '#000000', muted: '#444444', line: '#dfdfdf',
+      accent: '#000080', ui: '#000080', onUi: '#ffffff', bid: '#008000', ask: '#800000', poc: '#800080', vwap: '#008080',
+      edge: '#0a0a0a', edgeLit: '#ffffff', hi: '#dfdfdf', lo: '#808080', face: '#c0c0c0', title: '#c0c0c0', well: '#ffffff',
+      bar: '#000080', barText: '#ffffff', warn: '#800000', caution: '#7a5200', plus: '#800080',
+    },
+    dark: {
+      label: 'Dark', dark: true, frame: 'editor',
+      bg: '#121215', panel: '#17171b', text: '#fffcf0', muted: '#8b8d93', line: '#2a2c30',
+      accent: '#00ffda', ui: '#5b9bff', onUi: '#121418', bid: '#00ffda', ask: '#ff4d57', poc: '#c4a7ff', vwap: '#f4e04d',
+      edge: '#5e6068', edgeLit: '#5e6068', hi: '#2b2c32', lo: '#09090b', face: '#1c1d22', title: '#202127', well: '#0c0c0f',
+      bar: '#353740', barText: '#fffcf0', warn: '#ff6e76', caution: '#e6a700', plus: '#a67cff',
+    },
+    midnight: {
+      label: 'Midnight', dark: true, frame: 'editor',
+      bg: '#1a1b26', panel: '#16161e', text: '#c0caf5', muted: '#8089b3', line: '#292e42',
+      accent: '#7aa2f7', ui: '#7aa2f7', onUi: '#121418', bid: '#73daca', ask: '#f7768e', poc: '#bb9af7', vwap: '#e6d36a',
+      edge: '#565f89', edgeLit: '#565f89', hi: '#2e334a', lo: '#0b0c12', face: '#1e202c', title: '#242736', well: '#12131c',
+      bar: '#363c57', barText: '#c0caf5', warn: '#f7768e', caution: '#e6a700', plus: '#bb9af7',
+    },
+    daylight: {
+      label: 'Colour-blind safe, light', dark: false, frame: 'editor',
+      bg: '#ffffff', panel: '#f6f8fa', text: '#1f2328', muted: '#59636e', line: '#d1d9e0',
+      accent: '#0969da', ui: '#9a6700', onUi: '#ffffff', bid: '#0969da', ask: '#bc4c00', poc: '#8250df', vwap: '#1b7c83',
+      edge: '#828b96', edgeLit: '#828b96', hi: '#ffffff', lo: '#cfd6dd', face: '#eef1f5', title: '#eaeef2', well: '#ffffff',
+      bar: '#1f2328', barText: '#ffffff', warn: '#bc4c00', caution: '#7c5300', plus: '#8b1a9b',
+    },
+    slate: {
+      label: 'Slate', dark: true, frame: 'editor',
+      bg: '#282c34', panel: '#21252b', text: '#b2b8c4', muted: '#8c93a1', line: '#3e4451',
+      accent: '#61afef', ui: '#61afef', onUi: '#121418', bid: '#56b6c2', ask: '#e06c75', poc: '#c678dd', vwap: '#e5c07b',
+      edge: '#646d7e', edgeLit: '#646d7e', hi: '#3a404c', lo: '#111318', face: '#262b32', title: '#2b3038', well: '#1c1f24',
+      bar: '#3e4554', barText: '#b2b8c4', warn: '#e06c75', caution: '#e6a700', plus: '#c678dd',
+    },
+    amber: {
+      label: 'Amber', dark: true, frame: 'textmode',
+      bg: '#050300', panel: '#0d0902', text: '#ffa800', muted: '#bd7e00', line: '#5c3c00',
+      accent: '#ffa800', ui: '#ffd080', onUi: '#0d0902', bid: '#ffd080', ask: '#c25e00', poc: '#ffffff', vwap: '#ffe9b8',
+      edge: '#9a6a12', edgeLit: '#9a6a12', hi: '#3d2c10', lo: '#000000', face: '#22180a', title: '#181106', well: '#020100',
+      bar: '#5a3800', barText: '#ffe9b0', warn: '#d6781f', caution: '#ffa800', plus: '#ffffff',
+    },
+    nightfall: {
+      label: 'Nightfall (Opus)', dark: true, frame: 'editor',
+      bg: '#0b0e12', panel: '#11151b', text: '#e8eef6', muted: '#9eabbb', line: '#262d38',
+      accent: '#7aa7ff', ui: '#7aa7ff', onUi: '#0b0e12', bid: '#3ddc97', ask: '#ff6b6b', poc: '#c48aff', vwap: '#f2d95c',
+      edge: '#66758a', edgeLit: '#66758a', hi: '#303949', lo: '#06080b', face: '#1c222b', title: '#161b23', well: '#070a0d',
+      bar: '#273652', barText: '#e8eef6', warn: '#ff6b6b', caution: '#e6a700', plus: '#c48aff',
+    },
+    vellum: {
+      label: 'Vellum (Opus)', dark: false, frame: 'paper',
+      bg: '#f7f6f1', panel: '#fbfaf6', text: '#1a1d22', muted: '#55595f', line: '#d9d6cc',
+      accent: '#1f5fbf', ui: '#1f5fbf', onUi: '#ffffff', bid: '#0084bb', ask: '#b8460a', poc: '#7a3fb0', vwap: '#1b7c83',
+      edge: '#7c8087', edgeLit: '#ffffff', hi: '#ffffff', lo: '#c7c3b7', face: '#eeece4', title: '#f3f1ea', well: '#ffffff',
+      bar: '#1a1d22', barText: '#fbfaf6', warn: '#b8460a', caution: '#7c5300', plus: '#8b1a9b',
+    },
+    precisionws: {
+      label: 'Precision Workstation (Astra)', dark: true, frame: 'editor',
+      bg: '#101317', panel: '#181c22', text: '#e5ebf2', muted: '#a2afbe', line: '#303742',
+      accent: '#79baff', ui: '#79baff', onUi: '#101317', bid: '#22e39e', ask: '#ff5c6c', poc: '#c48aff', vwap: '#f2d95c',
+      edge: '#6c7788', edgeLit: '#6c7788', hi: '#3c4452', lo: '#090b0e', face: '#22272e', title: '#2b313a', well: '#11161c',
+      bar: '#2b3c54', barText: '#e5ebf2', warn: '#ff5c6c', caution: '#f2bd61', plus: '#c48aff',
+    },
+  };
+
+  let activeDesign = 'retro95';
+  let lastCandidateDesign = 'retro95';
+  let lastCandidateTheme = 'classicdark';
+  let activeThemeId = 'classicdark';
+  let previewThemeId = 'classicdark';
+  let heatContrast = 58;
+  let heatStyle = 'size';
+  let activeMenu = null;
+  let activePanel = null;
+  let toastTimer = 0;
+
+  const overlays = { footprint: false, trades: true, liqs: false, liqLevels: true, absorption: false, profile: true, tpo: false, keyLevels: true, vwap: true, scripts: true };
+
+  /* ---------------- WCAG CONTRAST HELPERS ---------------- */
+  const hexRgb = h => { const n = parseInt(h.slice(1), 16); return [(n>>16&255)/255, (n>>8&255)/255, (n&255)/255]; };
+  const lum = h => { const [r,g,b] = hexRgb(h).map(c => c <= 0.03928 ? c/12.92 : ((c+0.055)/1.055)**2.4); return 0.2126*r + 0.7152*g + 0.0722*b; };
+  const cr = (a, b) => { const [hi, lo] = [lum(a), lum(b)].sort((x,y) => y - x); return (hi + 0.05) / (lo + 0.05); };
+
+  function applyPalette(id, commit = true) {
+    const p = PALETTES[id] || PALETTES.classicdark;
+    previewThemeId = id;
+    if (commit) {
+      activeThemeId = id;
+      if (activeDesign !== 'current') lastCandidateTheme = id;
+    }
+    const r = document.documentElement;
+    r.dataset.themeId = id;
+    r.dataset.theme = p.dark ? 'dark' : 'light';
+    r.dataset.frame = p.frame;
+    const map = {
+      bg: p.bg, panel: p.panel, text: p.text, muted: p.muted, line: p.line, accent: p.accent, ui: p.ui, 'on-ui': p.onUi,
+      bid: p.bid, ask: p.ask, 'candle-up': p.bid, 'candle-down': p.ask, poc: p.poc, vwap: p.vwap,
+      edge: p.edge, 'edge-lit': p.edgeLit, hi: p.hi, lo: p.lo, face: p.face, title: p.title, well: p.well,
+      bar: p.bar, 'bar-text': p.barText, warn: p.warn, caution: p.caution, plus: p.plus,
+    };
+    for (const [k, v] of Object.entries(map)) r.style.setProperty(`--${k}`, v);
+    const sw = document.querySelectorAll('#theme-btn-swatch i');
+    [p.bg, p.face, p.bar, p.bid].forEach((c, i) => { if (sw[i]) sw[i].style.background = c; });
+    document.getElementById('theme-btn-name').textContent = p.label;
+    document.getElementById('studio-theme-select').value = id;
+    renderWcagTable(p);
+    drawHeatmap();
+  }
+
+  function setDesign(design, targetTheme = null) {
+    closeMenu(false);
+    activeDesign = design;
+    if (design !== 'current') lastCandidateDesign = design;
+    document.documentElement.dataset.design = design;
+    document.querySelectorAll('[data-set-design]').forEach(b => b.classList.toggle('on', b.dataset.setDesign === design));
+    document.getElementById('btn-ab-toggle')?.classList.toggle('on', design === 'current');
+    let nextTheme = targetTheme;
+    if (!nextTheme) {
+      if (design === 'retro95' || design === 'pure95') {
+        if (activeThemeId !== 'classicdark' && activeThemeId !== 'classic') nextTheme = 'classicdark';
+      } else if (design === 'precision') {
+        nextTheme = 'precisionws';
+      } else if (design === 'avionics') {
+        if (activeThemeId !== 'nightfall' && activeThemeId !== 'dark' && activeThemeId !== 'amber') nextTheme = 'nightfall';
+      } else if (design === 'vellum') {
+        if (activeThemeId !== 'vellum' && activeThemeId !== 'daylight') nextTheme = 'vellum';
+      } else if (design === 'machined' || design === 'current') {
+        if (activeThemeId === 'classic') nextTheme = 'daylight';
+        else if (activeThemeId === 'classicdark' || activeThemeId === 'precisionws') nextTheme = 'dark';
+      }
+    }
+    if (nextTheme) applyPalette(nextTheme);
+    else {
+      if (previewThemeId !== activeThemeId) applyPalette(activeThemeId);
+      else drawHeatmap();
+    }
+    if (design !== 'current') lastCandidateTheme = activeThemeId;
+  }
+
+  function renderWcagTable(p) {
+    document.getElementById('wcag-theme-tag').textContent = p.label;
+    const rows = [
+      ['Text on Bg', p.text, p.bg, 7],
+      ['Text on Face', p.text, p.face, 7],
+      ['Muted on Face', p.muted, p.face, 4.5],
+      ['Title Text on Bar', p.barText, p.bar, 7],
+      ['Edge on Panel', p.edge, p.panel, 3],
+      ['Bid on Bg', p.bid, p.bg, 3],
+      ['Ask on Bg', p.ask, p.bg, 3],
+      ['On-UI on UI', p.onUi, p.ui, 4.5],
+    ];
+    const tb = document.getElementById('wcag-table');
+    tb.innerHTML = '<tr><th>Pair</th><th>Ratio</th><th>Target</th><th>Status</th></tr>' + rows.map(([name, a, b, min]) => {
+      const ratio = cr(a, b);
+      return `<tr><td>${name}</td><td>${ratio.toFixed(2)}:1</td><td>≥ ${min}:1</td><td class="${ratio >= min ? 'wcag-pass' : 'status-warn'}">${ratio >= min ? 'PASS' : 'LOW'}</td></tr>`;
+    }).join('');
+  }
+
+  /* ---------------- STUDIO SWITCHERS ---------------- */
+  document.querySelectorAll('[data-set-design]').forEach(btn => btn.addEventListener('click', () => setDesign(btn.dataset.setDesign)));
+  document.getElementById('studio-theme-select').addEventListener('change', e => { closeMenu(false); applyPalette(e.target.value); });
+  document.getElementById('btn-ab-toggle').addEventListener('click', () => {
+    if (activeDesign === 'current') {
+      setDesign(lastCandidateDesign, lastCandidateTheme);
+      const designLabel = document.querySelector(`[data-set-design="${lastCandidateDesign}"]`)?.textContent.slice(2).trim() || lastCandidateDesign;
+      const themeLabel = PALETTES[activeThemeId]?.label || activeThemeId;
+      showToast(`Candidate: ${designLabel} (${themeLabel})`);
+    } else {
+      setDesign('current');
+      const themeLabel = PALETTES[activeThemeId]?.label || activeThemeId;
+      showToast(`A/B Baseline: Current Editor (${themeLabel})`);
+    }
+  });
+  document.getElementById('btn-sim-1366').addEventListener('click', e => {
+    const on = document.documentElement.dataset.sim !== '1366';
+    document.documentElement.dataset.sim = on ? '1366' : '';
+    e.currentTarget.classList.toggle('on', on);
+    requestAnimationFrame(drawHeatmap);
+  });
+  document.getElementById('btn-sim-glass').addEventListener('click', e => {
+    const on = document.documentElement.dataset.glass !== 'on';
+    document.documentElement.dataset.glass = on ? 'on' : '';
+    e.currentTarget.classList.toggle('on', on);
+  });
+  document.querySelectorAll('[data-view]').forEach(btn => btn.addEventListener('click', () => {
+    document.querySelectorAll('[data-view]').forEach(b => b.classList.toggle('on', b === btn));
+    document.querySelectorAll('.view-pane').forEach(v => v.classList.toggle('active', v.id === btn.dataset.view));
+    if (btn.dataset.view === 'cockpit-view') requestAnimationFrame(drawHeatmap);
+  }));
+  window.addEventListener('keydown', e => {
+    if (e.target.matches('input, select, textarea')) return;
+    const map = { '1': 'current', '2': 'machined', '3': 'retro95', '4': 'pure95', '5': 'neows', '6': 'precision', '7': 'avionics', '8': 'vellum' };
+    if (map[e.key]) { setDesign(map[e.key]); showToast(`Switched design → ${document.querySelector(`[data-set-design="${map[e.key]}"]`).textContent.slice(2).trim()}`); }
+    if (e.code === 'Space') { e.preventDefault(); document.getElementById('btn-ab-toggle').click(); }
+    if (e.key === 'Escape') { closeMenu(); closePanel(); closeModal(); document.getElementById('lightbox').classList.add('hidden'); }
+  });
+
+  /* ---------------- POPULATE FLOW & ORDER BOOK ---------------- */
+  const flowData = [
+    ['Binance P', 0.78, '+$42.8M', true], ['Coinbase S', 0.61, '+$21.4M', true], ['Bybit P', 0.44, '-$12.6M', false],
+    ['OKX P', 0.52, '+$15.1M', true], ['Hyperliquid', 0.67, '+$28.9M', true], ['Bitfinex S', 0.35, '+$8.2M', true],
+    ['Kraken S', 0.28, '-$4.9M', false], ['Bitget P', 0.39, '-$9.3M', false], ['Gate P', 0.22, '+$3.1M', true],
+    ['Deribit P', 0.31, '+$6.8M', true], ['MEXC P', 0.19, '-$2.4M', false],
+  ];
+  document.getElementById('flow-rows').innerHTML = flowData.map(([n, w, v, b]) =>
+    `<div class="flow-row"><span>${n}</span><div class="flow-bar-track"><div class="flow-bar-fill ${b?'b':'a'}" style="width:${Math.round(w*100)}%"></div></div><span style="text-align:right;font-family:var(--font-mono);color:${b?'var(--bid)':'var(--ask)'}">${v}</span></div>`
+  ).join('');
+
+  const bookEl = document.getElementById('book-rows');
+  let bookHtml = '';
+  for (let i = 10; i >= 1; i--) {
+    const p = (78420 + i * 10).toLocaleString(), sz = (1.2 + ((i * 7) % 9) * 1.4).toFixed(1), pct = Math.min(95, 14 + ((i * 23) % 78));
+    bookHtml += `<div class="book-row ask"><div class="depth-bg" style="width:${pct}%;background:var(--ask)"></div><span class="p">${p}</span><span></span><span style="text-align:right">$${sz}M</span></div>`;
+  }
+  bookHtml += `<div class="book-spread">78,422.7 · Spread $0.1</div>`;
+  for (let i = 1; i <= 10; i++) {
+    const p = (78420 - i * 10).toLocaleString(), sz = (1.6 + ((i * 11) % 8) * 1.7).toFixed(1), pct = Math.min(95, 18 + ((i * 19) % 80));
+    bookHtml += `<div class="book-row bid"><div class="depth-bg" style="width:${pct}%;background:var(--bid)"></div><span class="p">${p}</span><span></span><span style="text-align:right">$${sz}M</span></div>`;
+  }
+  bookEl.innerHTML = bookHtml;
+
+  /* ---------------- INTERACTIVE CONTROLS ---------------- */
+  document.getElementById('bar-collapse').onclick = () => document.getElementById('cockpit-toolbar').classList.add('collapsed');
+  document.getElementById('bar-expand').onclick = () => document.getElementById('cockpit-toolbar').classList.remove('collapsed');
+
+  document.querySelectorAll('#seg-scope button').forEach(b => b.onclick = () => {
+    document.querySelectorAll('#seg-scope button').forEach(x => x.classList.toggle('on', x === b));
+    showToast(`Liquidity scope: ${b.textContent}`);
+  });
+  document.querySelectorAll('#tf-grid button[data-tf]').forEach(b => b.onclick = () => {
+    document.querySelectorAll('#tf-grid button[data-tf]').forEach(x => x.classList.toggle('on', x === b));
+    document.getElementById('hud-tf').textContent = b.dataset.tf;
+    drawHeatmap();
+  });
+  document.querySelectorAll('#flow-tabs button').forEach(b => b.onclick = () => {
+    document.querySelectorAll('#flow-tabs button').forEach(x => x.classList.toggle('on', x === b));
+  });
+  document.querySelectorAll('#panels-grid button').forEach(b => b.onclick = () => {
+    b.classList.toggle('on');
+    const target = document.getElementById(`pane-${b.dataset.pane}`);
+    if (target) { target.classList.toggle('hidden', !b.classList.contains('on')); requestAnimationFrame(drawHeatmap); }
+  });
+  document.querySelectorAll('[data-close-pane]').forEach(b => b.onclick = () => {
+    const id = b.dataset.closePane;
+    document.getElementById(`pane-${id}`)?.classList.add('hidden');
+    document.querySelector(`#panels-grid button[data-pane="${id}"]`)?.classList.remove('on');
+    requestAnimationFrame(drawHeatmap);
+  });
+
+  /* Split LED Buttons & Cycles (matching production data-state + data-note semantics) */
+  document.querySelectorAll('.led-btn[data-overlay]').forEach(b => b.onclick = () => {
+    if (b.dataset.overlay === 'scripts') {
+      const seq = [['off', ''], ['on', 'running'], ['on', ''], ['on', 'error']];
+      const cur = seq.findIndex(([s, n]) => b.dataset.state === s && (b.dataset.note || '') === n);
+      const [ns, nn] = seq[(cur + 1) % seq.length];
+      b.dataset.state = ns;
+      if (nn) b.dataset.note = nn; else delete b.dataset.note;
+    } else {
+      b.dataset.state = b.dataset.state === 'on' ? 'off' : 'on';
+    }
+    overlays[b.dataset.overlay] = b.dataset.state !== 'off';
+    drawHeatmap();
+  });
+  document.querySelectorAll('.lab-cycle').forEach(b => b.onclick = () => {
+    const seq = [['off', ''], ['on', ''], ['on', 'running'], ['locked', ''], ['on', 'error']];
+    const cur = seq.findIndex(([s, n]) => b.dataset.state === s && (b.dataset.note || '') === n);
+    const [ns, nn] = seq[(cur + 1) % seq.length];
+    b.dataset.state = ns;
+    if (nn) b.dataset.note = nn; else delete b.dataset.note;
+  });
+  document.getElementById('btn-sound').onclick = e => {
+    const b = e.currentTarget, seq = ['off', 'on', 'locked'];
+    b.dataset.state = seq[(seq.indexOf(b.dataset.state) + 1) % seq.length];
+    if (b.dataset.state === 'on') { b.classList.add('flash'); setTimeout(() => b.classList.remove('flash'), 350); }
+  };
+  document.getElementById('btn-notify').onclick = e => {
+    const b = e.currentTarget, seq = ['off', 'on', 'locked'];
+    b.dataset.state = seq[(seq.indexOf(b.dataset.state) + 1) % seq.length];
+  };
+  document.getElementById('heat-contrast').oninput = e => { heatContrast = +e.target.value; drawHeatmap(); };
+  document.getElementById('sel-heat-style').onchange = e => {
+    heatStyle = e.target.value;
+    document.getElementById('heat-ramp').style.background = heatStyle === 'sides'
+      ? 'linear-gradient(90deg, #ff4d57 0%, #2a1820 50%, #22e39e 100%)'
+      : 'linear-gradient(90deg, #06142e 0%, #10468f 28%, #54b8e8 50%, #f8d849 74%, #f26419 88%, #d91c24 100%)';
+    drawHeatmap();
+  };
+  document.getElementById('btn-map-select').onclick = e => e.currentTarget.classList.toggle('on');
+  document.getElementById('btn-map-draw').onclick = e => e.currentTarget.classList.toggle('on');
+  document.getElementById('btn-recenter').onclick = () => { drawHeatmap(); showToast('Map recentered on live mark $78,422.7'); };
+  document.getElementById('btn-shot').onclick = () => showToast('Screenshot editor ready (mock)');
+  document.getElementById('btn-guide').onclick = e => { e.stopPropagation(); openFloatingPanel('guide', e.currentTarget); };
+  document.getElementById('btn-demo-popup').onclick = e => { e.stopPropagation(); openFloatingPanel('vprofile', document.querySelector('[data-panel="vprofile"]')); };
+  document.getElementById('btn-demo-toast').onclick = () => showToast('Layout saved — Classic 95 Dark active');
+
+  /* ---------------- DROPDOWN MENUS ---------------- */
+  function closeMenu(cancel = true) { if (activeMenu) { const m = activeMenu; activeMenu = null; m.el.remove(); m.anchor?.classList.remove('open'); if (cancel) m.onCancel?.(); } }
+  function openDropdown(anchor, items, opts = {}) {
+    closeMenu();
+    const m = document.createElement('div');
+    m.className = 'menu';
+    for (const it of items) {
+      if (it.sep) { const s = document.createElement('div'); s.className = 'menu-sep'; m.append(s); continue; }
+      if (it.heading) { const h = document.createElement('div'); h.className = 'menu-heading'; h.textContent = it.heading; m.append(h); continue; }
+      const row = document.createElement('button');
+      row.type = 'button';
+      row.className = 'menu-item' + (it.current ? ' current' : '');
+      const sw = it.swatch ? `<span class="swatch">${it.swatch.map(c => `<i style="background:${c}"></i>`).join('')}</span>` : '<span></span>';
+      const tag = it.tag ? `<span class="m-tag">${it.tag}</span>` : '';
+      const kbd = it.kbd ? `<span class="m-kbd">${it.kbd}</span>` : '<span></span>';
+      row.innerHTML = `${sw}<span class="m-lbl">${it.label}${tag}</span>${kbd}<span class="m-tick"></span>`;
+      if (it.onPreview) row.onpointerenter = () => it.onPreview(it.id);
+      row.onclick = () => { opts.committed = true; it.onSelect?.(); closeMenu(); };
+      m.append(row);
+    }
+    document.body.append(m);
+    const rect = anchor ? anchor.getBoundingClientRect() : { left: opts.x || 200, right: opts.x || 200, top: opts.y || 200, bottom: opts.y || 200 };
+    const mw = m.offsetWidth, mh = m.offsetHeight;
+    const up = window.innerHeight - rect.bottom < mh + 12 && rect.top > mh;
+    m.style.top = `${Math.max(40, up ? rect.top - mh - 2 : rect.bottom + 2)}px`;
+    m.style.left = `${Math.min(Math.max(6, opts.align === 'right' ? rect.right - mw : rect.left), window.innerWidth - mw - 6)}px`;
+    anchor?.classList.add('open');
+    activeMenu = { el: m, anchor, onCancel: () => { if (!opts.committed) opts.onCancel?.(); } };
+  }
+
+  document.getElementById('btn-theme-menu').onclick = e => {
+    e.stopPropagation();
+    const saved = activeThemeId;
+    const items = [
+      { heading: 'Classic 95 (Bevel)' },
+      ...['classicdark', 'classic'].map(id => {
+        const p = PALETTES[id];
+        return { id, label: p.label, tag: id === 'classicdark' ? 'NEW' : '', swatch: [p.bg, p.face, p.bar, p.bid], current: id === saved, onPreview: () => applyPalette(id, false), onSelect: () => applyPalette(id, true) };
+      }),
+      { heading: 'Modern & Terminal' },
+      ...['dark', 'midnight', 'daylight', 'slate', 'amber', 'nightfall', 'vellum', 'precisionws'].map(id => {
+        const p = PALETTES[id];
+        return { id, label: p.label, swatch: [p.bg, p.face, p.ui, p.bid], current: id === saved, onPreview: () => applyPalette(id, false), onSelect: () => applyPalette(id, true) };
+      }),
+      { sep: true },
+      { label: 'Edit custom themes…', kbd: 'T', onSelect: () => { applyPalette(saved, true); showToast('Theme Editor — 16 editable palette slots + WCAG auto-guard'); } },
+    ];
+    openDropdown(e.currentTarget, items, { align: 'right', onCancel: () => applyPalette(saved, true) });
+  };
+
+  document.getElementById('btn-chart-type').onclick = e => {
+    e.stopPropagation();
+    openDropdown(e.currentTarget, [
+      { heading: 'Chart Type' },
+      { label: 'Candles', current: true, kbd: '1', onSelect: () => showToast('Chart: Candles') },
+      { label: 'Hollow candles', kbd: '2', onSelect: () => showToast('Chart: Hollow candles') },
+      { label: 'Bars (OHLC)', kbd: '3', onSelect: () => showToast('Chart: OHLC Bars') },
+      { label: 'Line', kbd: '4', onSelect: () => showToast('Chart: Line') },
+      { label: 'Hidden', kbd: '0', onSelect: () => showToast('Candles hidden') },
+      { sep: true },
+      { label: 'High & low price tags', current: true, onSelect: () => showToast('Toggled extreme tags') },
+      { label: 'Candle colours…', onSelect: () => openFloatingPanel('vprofile', e.currentTarget) },
+    ]);
+  };
+
+  document.getElementById('btn-lang').onclick = e => {
+    e.stopPropagation();
+    openDropdown(e.currentTarget, [
+      { label: 'English (EN)', current: true, onSelect: () => {} },
+      { label: 'Deutsch (DE)', onSelect: () => showToast('Language preview: DE') },
+      { label: '日本語 (JA)', onSelect: () => showToast('Language preview: JA') },
+      { label: '한국어 (KO)', onSelect: () => showToast('Language preview: KO') },
+    ], { align: 'right' });
+  };
+
+  /* ---------------- FLOATING DRAGGABLE POP-UP PANELS ---------------- */
+  const PANEL_DEFS = {
+    vprofile: {
+      title: 'Volume Profile · Settings',
+      tools: '<button type="button" class="on">Visible range</button><button type="button">Session</button><button type="button">Anchored</button>',
+      body: `
+        <h4>Display</h4>
+        <div class="field-row"><span>Show Point of Control (POC)<span class="desc">Highest traded price level in violet</span></span><label class="switch"><input type="checkbox" checked><i></i></label></div>
+        <div class="field-row"><span>Value Area (VAH / VAL)</span><label class="switch"><input type="checkbox" checked><i></i></label></div>
+        <div class="field-row"><span>Value Area %</span><input type="range" min="50" max="90" value="70"></div>
+        <h4>Granularity</h4>
+        <div class="field-row"><span>Row ticks</span><input type="number" value="24" min="1" max="200"></div>
+        <div class="field-row"><span>Side emphasis</span><select><option>Delta split</option><option>Total volume</option><option>Bid / Ask mirrored</option></select></div>`,
+    },
+    liqLevels: {
+      title: 'Liquidation Levels · HyperTracker',
+      tools: '<button type="button" class="on">All traders</button><button type="button">+PnL Only</button><button type="button">-PnL</button>',
+      body: `
+        <h4>Overlays</h4>
+        <div class="field-row"><span>Liquidation lane column</span><label class="switch"><input type="checkbox" checked><i></i></label></div>
+        <div class="field-row"><span>Take-profit dashed curve</span><label class="switch"><input type="checkbox" checked><i></i></label></div>
+        <div class="field-row"><span>Intensity threshold</span><input type="range" min="10" max="100" value="65"></div>
+        <div class="field-row"><span>History lookback (days)</span><input type="number" value="7" min="1" max="90"></div>`,
+    },
+    heatmap: {
+      title: 'Heatmap Scale &amp; Smoothing',
+      tools: '<button type="button" class="on">Walls</button><button type="button">Spot &amp; Perps Apart</button><button type="button">Classic</button>',
+      body: `
+        <h4>Colour Window</h4>
+        <div class="field-row"><span>Auto colour range<span class="desc">Recomputes on zoom &amp; every 10 s</span></span><label class="switch"><input type="checkbox" checked><i></i></label></div>
+        <div class="field-row"><span>Vertical Gaussian smoothing</span><label class="switch"><input type="checkbox" checked><i></i></label></div>
+        <div class="field-row"><span>Wall highlight ceiling (%)</span><input type="range" min="1" max="10" value="3"></div>`,
+    },
+    alerts: {
+      title: 'Alerts, Sounds &amp; Glass Waves',
+      tools: '<button type="button" class="on">Desktop</button><button type="button">Telegram</button><button type="button">Discord</button>',
+      body: `
+        <h4>Audio Tiers</h4>
+        <div class="field-row"><span>Whale trade threshold ($K)</span><input type="number" value="500"></div>
+        <div class="field-row"><span>Master volume</span><input type="range" min="0" max="100" value="72"></div>
+        <div class="field-row"><span>WebGL Glass wave strength</span><input type="range" min="0" max="100" value="60"></div>`,
+    },
+    footprint: {
+      title: 'Footprint · Cluster Settings',
+      tools: '<button type="button" class="on">Bid × Ask</button><button type="button">Delta</button><button type="button">Volume</button>',
+      body: `
+        <h4>Imbalance Detection</h4>
+        <div class="field-row"><span>Highlight diagonal imbalances<span class="desc">Marks 3:1 aggressive buyer/seller sweeps</span></span><label class="switch"><input type="checkbox" checked><i></i></label></div>
+        <div class="field-row"><span>Imbalance ratio (%)</span><input type="number" value="300" min="150" max="900"></div>
+        <div class="field-row"><span>Row tick grouping</span><select><option>Auto</option><option>$10</option><option>$25</option><option>$50</option></select></div>`,
+    },
+    trades: {
+      title: 'Large Trades · Bubble Filters',
+      tools: '<button type="button" class="on">All venues</button><button type="button">Perp only</button><button type="button">Spot only</button>',
+      body: `
+        <h4>Bubble Sizing</h4>
+        <div class="field-row"><span>Minimum print ($K)</span><input type="number" value="250" min="10" max="5000"></div>
+        <div class="field-row"><span>Bubble opacity</span><input type="range" min="20" max="100" value="68"></div>
+        <div class="field-row"><span>Group burst trades (300 ms)</span><label class="switch"><input type="checkbox" checked><i></i></label></div>`,
+    },
+    liqs: {
+      title: 'Liquidations · Tape Overlays',
+      tools: '<button type="button" class="on">Both sides</button><button type="button">Long liqs</button><button type="button">Short liqs</button>',
+      body: `
+        <h4>Markers</h4>
+        <div class="field-row"><span>Minimum cascade ($K)</span><input type="number" value="100"></div>
+        <div class="field-row"><span>Show cluster callout tags</span><label class="switch"><input type="checkbox" checked><i></i></label></div>`,
+    },
+    absorption: {
+      title: 'Absorption · Wall Defense',
+      tools: '<button type="button" class="on">Passive</button><button type="button">Swept</button>',
+      body: `
+        <h4>Sensitivity</h4>
+        <div class="field-row"><span>Minimum absorbed notional ($M)</span><input type="number" value="2.5" step="0.5"></div>
+        <div class="field-row"><span>Marker persistence (bars)</span><input type="range" min="1" max="40" value="12"></div>`,
+    },
+    tpo: {
+      title: 'TPO · Market Profile',
+      tools: '<button type="button" class="on">Daily</button><button type="button">4H Session</button><button type="button">Weekly</button>',
+      body: `
+        <h4>Profile Geometry</h4>
+        <div class="field-row"><span>Show Initial Balance (IB)</span><label class="switch"><input type="checkbox" checked><i></i></label></div>
+        <div class="field-row"><span>Highlight single prints</span><label class="switch"><input type="checkbox" checked><i></i></label></div>
+        <div class="field-row"><span>Block length</span><select><option>30m</option><option>15m</option><option>1h</option></select></div>`,
+    },
+    keyLevels: {
+      title: 'Key Levels · Session Reference',
+      tools: '<button type="button" class="on">UTC</button><button type="button">NY Open</button>',
+      body: `
+        <h4>Visible Lines</h4>
+        <div class="field-row"><span>Previous Day High / Low</span><label class="switch"><input type="checkbox" checked><i></i></label></div>
+        <div class="field-row"><span>Weekly Open &amp; Monthly Open</span><label class="switch"><input type="checkbox" checked><i></i></label></div>
+        <div class="field-row"><span>Show naked POC lines</span><label class="switch"><input type="checkbox"><i></i></label></div>`,
+    },
+    vwap: {
+      title: 'VWAP · Anchored &amp; Session',
+      tools: '<button type="button" class="on">Daily</button><button type="button">Weekly</button><button type="button">Anchored</button>',
+      body: `
+        <h4>Standard Deviation Bands</h4>
+        <div class="field-row"><span>±1σ / ±2σ bands</span><label class="switch"><input type="checkbox" checked><i></i></label></div>
+        <div class="field-row"><span>Line thickness</span><input type="range" min="1" max="4" value="2"></div>`,
+    },
+    scripts: {
+      title: 'Scripts · Custom Indicators',
+      tools: '<button type="button" class="on">Active (2)</button><button type="button">Examples</button>',
+      body: `
+        <h4>Running Scripts</h4>
+        <div class="field-row"><span>CVD Divergence Detector<span class="desc">Running · 0.4 ms/frame</span></span><label class="switch"><input type="checkbox" checked><i></i></label></div>
+        <div class="field-row"><span>Spot-Perp Basis Spread<span class="desc">Idle · click to enable</span></span><label class="switch"><input type="checkbox"><i></i></label></div>`,
+    },
+    plus: {
+      title: 'LiquidityMapper Plus',
+      tools: '<button type="button" class="on">Overview</button><button type="button">Live Streams</button>',
+      body: `
+        <h4>Cockpit Pro Modules</h4>
+        <div class="field-row"><span>HyperTracker Live Positions<span class="desc">Real-time liquidation &amp; TP curves</span></span><label class="switch"><input type="checkbox" checked><i></i></label></div>
+        <div class="field-row"><span>Multi-day Archive Tiles</span><label class="switch"><input type="checkbox" checked><i></i></label></div>`,
+    },
+    author: {
+      title: 'LiquidityMapperFast · Local &amp; Open Source',
+      tools: '<button type="button" class="on">Run locally</button><button type="button">Connect AI</button>',
+      body: `
+        <h4>Local Recorder</h4>
+        <div class="field-row"><span>Server endpoint</span><input type="text" value="127.0.0.1:8787" readonly></div>
+        <div class="field-row"><span>MIT License · Zero telemetry</span><span class="desc" style="color:var(--bid)">Verified local</span></div>`,
+    },
+    guide: {
+      title: 'Quick Guide &amp; Keyboard Shortcuts',
+      tools: '<button type="button" class="on">Shortcuts</button><button type="button">Cockpit Tour</button>',
+      body: `
+        <h4>Studio Hotkeys</h4>
+        <div class="field-row"><span>Switch Design Systems (1–8)</span><span class="hc-v">1 · 2 · 3 · 4 · 5 · 6 · 7 · 8</span></div>
+        <div class="field-row"><span>A/B Baseline Compare</span><span class="hc-v">Space</span></div>
+        <div class="field-row"><span>Right-click Heatmap</span><span class="hc-v">Cell Context Menu</span></div>
+        <div class="field-row"><span>Close Active Menu / Pop-up</span><span class="hc-v">Esc</span></div>`,
+    },
+  };
+
+  function closePanel() { if (activePanel) { activePanel.el.remove(); activePanel.anchor?.classList.remove('open'); activePanel = null; } }
+  function openFloatingPanel(key, anchor) {
+    if (activePanel && activePanel.anchor === anchor) { closePanel(); return; }
+    closeMenu(); closePanel();
+    const def = PANEL_DEFS[key] || PANEL_DEFS.vprofile;
+    const p = document.createElement('div');
+    p.className = 'panel cockpit-root';
+    p.innerHTML = `<div class="panel-head"><h3>${def.title}</h3><button type="button" class="panel-x" aria-label="Close">×</button></div>`
+      + (def.tools ? `<div class="panel-tools">${def.tools}</div>` : '')
+      + `<div class="panel-body">${def.body}</div>`;
+    document.body.append(p);
+    const a = anchor ? anchor.getBoundingClientRect() : { left: 160, bottom: 110 };
+    p.style.left = `${Math.min(Math.max(12, a.left), window.innerWidth - p.offsetWidth - 12)}px`;
+    p.style.top = `${Math.min(a.bottom + 8, window.innerHeight - p.offsetHeight - 40)}px`;
+    p.querySelector('.panel-x').onclick = closePanel;
+    p.querySelectorAll('.panel-tools button').forEach(b => b.onclick = () => {
+      p.querySelectorAll('.panel-tools button').forEach(x => x.classList.toggle('on', x === b));
+    });
+    // Draggable title bar
+    const head = p.querySelector('.panel-head');
+    head.onpointerdown = ev => {
+      if (ev.target.closest('button')) return;
+      const sx = ev.clientX, sy = ev.clientY, r = p.getBoundingClientRect();
+      const move = e => { p.style.left = `${Math.max(4, Math.min(window.innerWidth - r.width - 4, r.left + e.clientX - sx))}px`; p.style.top = `${Math.max(40, Math.min(window.innerHeight - 40, r.top + e.clientY - sy))}px`; };
+      const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); };
+      window.addEventListener('pointermove', move); window.addEventListener('pointerup', up);
+    };
+    anchor?.classList.add('open');
+    activePanel = { el: p, anchor };
+  }
+  document.querySelectorAll('[data-panel]').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); openFloatingPanel(b.dataset.panel, b); }));
+
+  /* ---------------- MODAL DIALOG (VENUES / COIN) ---------------- */
+  const modalBackdrop = document.getElementById('modal-backdrop');
+  function closeModal() { modalBackdrop.classList.add('hidden'); modalBackdrop.innerHTML = ''; }
+  modalBackdrop.onclick = e => { if (e.target === modalBackdrop) closeModal(); };
+  document.getElementById('btn-venues').onclick = () => {
+    closeMenu(); closePanel();
+    const venues = ['Binance Perp', 'Binance Spot', 'Coinbase Spot', 'Bybit Perp', 'OKX Perp', 'Hyperliquid', 'Bitfinex Spot', 'Kraken Spot', 'Bitget Perp', 'Deribit Perp', 'Gate.io Perp', 'KuCoin Perp'];
+    modalBackdrop.innerHTML = `<div class="modal-box cockpit-root"><div class="modal-head"><h3>Venues · Aggregated Order Book (25/28)</h3><button type="button" class="panel-x" id="m-x">×</button></div><div class="modal-body"><div class="venue-grid">${venues.map((v, i) => `<label><input type="checkbox" ${i < 10 ? 'checked' : ''}> ${v}</label>`).join('')}</div></div><div class="modal-foot"><button type="button" id="m-cancel">Cancel</button><button type="button" class="on" id="m-ok">Apply Venues</button></div></div>`;
+    modalBackdrop.classList.remove('hidden');
+    document.getElementById('m-x').onclick = closeModal;
+    document.getElementById('m-cancel').onclick = closeModal;
+    document.getElementById('m-ok').onclick = () => {
+      const n = modalBackdrop.querySelectorAll('input:checked').length;
+      document.getElementById('venue-count').textContent = `${n}/12`;
+      document.getElementById('status-venues').textContent = `${n} of 12 venues live`;
+      document.getElementById('btn-venues').dataset.state = n < 12 ? 'warn' : 'ok';
+      closeModal(); showToast(`Updated active venues (${n}/12)`);
+    };
+  };
+  document.getElementById('btn-coin').onclick = () => {
+    closeMenu(); closePanel();
+    const coins = [['BTC', '28 markets', '$42.1B'], ['ETH', '26 markets', '$19.4B'], ['SOL', '22 markets', '$8.7B'], ['HYPE', '9 markets', '$1.9B'], ['SUI', '18 markets', '$1.4B']];
+    modalBackdrop.innerHTML = `<div class="modal-box cockpit-root"><div class="modal-head"><h3>Select Coin</h3><button type="button" class="panel-x" id="m-x">×</button></div><div class="modal-body">${coins.map(([c,m,v]) => `<div class="flow-row" style="cursor:pointer;padding:6px 4px" data-pick-coin="${c}"><b>${c}</b><span style="color:var(--muted)">${m}</span><span style="text-align:right;font-family:var(--font-mono)">${v}</span></div>`).join('')}</div></div>`;
+    modalBackdrop.classList.remove('hidden');
+    document.getElementById('m-x').onclick = closeModal;
+    modalBackdrop.querySelectorAll('[data-pick-coin]').forEach(r => r.onclick = () => {
+      document.getElementById('btn-coin').textContent = r.dataset.pickCoin;
+      closeModal(); showToast(`Switched cockpit to ${r.dataset.pickCoin}`);
+    });
+  };
+
+  /* ---------------- TOOLTIPS & TOASTS ---------------- */
+  const tipEl = document.getElementById('tooltip');
+  let tipSuppressedFor = null;
+  const hideTip = () => tipEl.classList.add('hidden');
+  document.addEventListener('pointerover', e => {
+    const t = e.target instanceof Element ? e.target.closest('[data-tip]') : null;
+    if (!t) { tipSuppressedFor = null; hideTip(); return; }
+    if (t === tipSuppressedFor) return;
+    tipSuppressedFor = null;
+    tipEl.innerHTML = t.dataset.tip + (t.dataset.kbd ? `<kbd>${t.dataset.kbd}</kbd>` : '');
+    tipEl.classList.remove('hidden');
+    const r = t.getBoundingClientRect();
+    tipEl.style.left = `${Math.min(Math.max(6, r.left), window.innerWidth - tipEl.offsetWidth - 8)}px`;
+    tipEl.style.top = `${r.bottom + 6 + tipEl.offsetHeight > window.innerHeight ? r.top - tipEl.offsetHeight - 6 : r.bottom + 6}px`;
+  });
+  document.addEventListener('pointerout', e => {
+    const t = e.target instanceof Element ? e.target.closest('[data-tip]') : null;
+    if (t) { hideTip(); if (t === tipSuppressedFor && (!e.relatedTarget || !t.contains(e.relatedTarget))) tipSuppressedFor = null; }
+  });
+  // Capture-phase dismissal on pointerdown and click ensures tooltips ALWAYS disappear when clicking any button (even if its click handler stops bubbling).
+  document.addEventListener('pointerdown', e => {
+    hideTip();
+    const hit = e.target instanceof Element ? e.target.closest('[data-tip]') : null;
+    if (hit) tipSuppressedFor = hit;
+  }, true);
+  document.addEventListener('click', e => {
+    hideTip();
+    const hit = e.target instanceof Element ? e.target.closest('[data-tip]') : null;
+    if (hit) tipSuppressedFor = hit;
+  }, true);
+  document.addEventListener('pointerdown', e => {
+    if (activeMenu && !activeMenu.el.contains(e.target) && !activeMenu.anchor?.contains(e.target)) closeMenu();
+    if (activePanel && !activePanel.el.contains(e.target) && !activePanel.anchor?.contains(e.target) && !e.target.closest('.menu, #btn-demo-popup')) closePanel();
+  });
+
+  function showToast(msg) {
+    const t = document.getElementById('toast');
+    t.textContent = msg; t.classList.remove('hidden');
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.add('hidden'), 2400);
+  }
+
+  /* ---------------- COMPONENT LAB ZOOM & GALLERY LIGHTBOX ---------------- */
+  document.querySelectorAll('[data-zoom]').forEach(b => b.onclick = () => {
+    document.querySelectorAll('[data-zoom]').forEach(x => x.classList.toggle('on', x === b));
+    const g = document.getElementById('lab-grid');
+    g.classList.remove('lab-zoom-15', 'lab-zoom-20');
+    if (b.dataset.zoom === '15') g.classList.add('lab-zoom-15');
+    if (b.dataset.zoom === '20') g.classList.add('lab-zoom-20');
+  });
+  const lb = document.getElementById('lightbox'), lbImg = document.getElementById('lightbox-img');
+  document.querySelectorAll('.concept-card img').forEach(im => im.onclick = () => { lbImg.src = im.src; lb.classList.remove('hidden'); });
+  lb.onclick = () => lb.classList.add('hidden');
+
+  /* ---------------- LIVE HEATMAP + CANDLES + LIQ LEVELS + PROFILE CANVAS ---------------- */
+  const canvas = document.getElementById('heat-canvas');
+  const ctx = canvas.getContext('2d');
+  const hoverEl = document.getElementById('hovercard');
+  let mousePt = null;
+
+  // Deterministic realistic price walk
+  const candles = [];
+  let px = 77420;
+  for (let i = 0; i < 64; i++) {
+    const o = px;
+    const d = Math.sin(i * 0.24) * 145 + Math.cos(i * 0.67) * 95 + (i > 54 ? 95 : 14);
+    const c = o + d;
+    const h = Math.max(o, c) + 45 + (i * 37 % 110);
+    const l = Math.min(o, c) - 45 - (i * 53 % 110);
+    candles.push({ o, h, l, c, v: 220 + (i * 89 % 980) });
+    px = c;
+  }
+
+  function heatColor(v) {
+    if (heatStyle === 'sides') {
+      return v > 0.5 ? `rgba(34, 227, 158, ${(v - 0.5) * 1.4})` : `rgba(255, 92, 108, ${(0.5 - v) * 1.4})`;
+    }
+    const g = Math.min(1, Math.max(0, v * (0.55 + heatContrast / 95)));
+    if (g < 0.28) return `rgba(12, 46, 118, ${g * 2.1})`;
+    if (g < 0.52) return `rgba(62, 168, 224, ${0.42 + (g - 0.28) * 1.8})`;
+    if (g < 0.78) return `rgba(248, 208, 66, ${0.72 + (g - 0.52) * 0.9})`;
+    return `rgba(235, 72, 34, ${0.88 + (g - 0.78) * 0.5})`;
+  }
+
+  function drawHeatmap() {
+    const wrap = document.getElementById('map-wrap');
+    if (!wrap || wrap.clientWidth < 10) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const W = wrap.clientWidth, H = wrap.clientHeight;
+    if (canvas.width !== Math.round(W * dpr) || canvas.height !== Math.round(H * dpr)) {
+      canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
+    }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const p = PALETTES[previewThemeId] || PALETTES.classicdark;
+    ctx.fillStyle = p.bg; ctx.fillRect(0, 0, W, H);
+
+    const gutter = 166, plotW = Math.max(120, W - gutter), plotH = H - 24;
+    const minP = 75400, maxP = 81400;
+    const yOf = price => (1 - (price - minP) / (maxP - minP)) * plotH;
+
+    // Heatmap horizontal resting walls
+    const bands = [79850, 79200, 78720, 78150, 77620, 76900, 76150];
+    const cols = 72, cw = plotW / cols, rows = 56, rh = plotH / rows;
+    for (let x = 0; x < cols; x++) {
+      for (let y = 0; y < rows; y++) {
+        const pr = maxP - (y / rows) * (maxP - minP);
+        let energy = 0.08 + 0.06 * Math.sin(x * 0.2 + y * 0.3);
+        for (const b of bands) {
+          const dist = Math.abs(pr - b) / 360;
+          if (dist < 1.6) energy += Math.exp(-dist * dist * 1.9) * (0.48 + 0.25 * Math.sin(x * 0.14 + b * 0.01));
+        }
+        if (energy > 0.14) {
+          ctx.fillStyle = heatColor(Math.min(1, energy));
+          ctx.fillRect(x * cw, y * rh, cw + 0.5, rh + 0.5);
+        }
+      }
+    }
+
+    // Grid
+    ctx.strokeStyle = p.dark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.08)';
+    ctx.lineWidth = 1;
+    for (let pr = 76000; pr <= 81000; pr += 500) {
+      const y = Math.round(yOf(pr)) + 0.5;
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W - 56, y); ctx.stroke();
+      ctx.fillStyle = p.muted; ctx.font = '10px ui-monospace, monospace';
+      ctx.fillText(pr.toLocaleString(), W - 52, y + 3);
+    }
+
+    // VWAP & Key levels
+    if (overlays.keyLevels) {
+      ctx.setLineDash([4, 4]); ctx.strokeStyle = p.muted;
+      const yPDH = yOf(79450); ctx.beginPath(); ctx.moveTo(0, yPDH); ctx.lineTo(plotW, yPDH); ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    if (overlays.vwap) {
+      ctx.strokeStyle = p.vwap; ctx.lineWidth = 1.6; ctx.beginPath();
+      candles.forEach((c, i) => {
+        const x = (i + 0.5) * (plotW / candles.length), y = yOf((c.o + c.c) / 2 - 140 + Math.sin(i * 0.15) * 90);
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      });
+      ctx.stroke(); ctx.lineWidth = 1;
+    }
+
+    // Candles + Trade Bubbles
+    const stepX = plotW / candles.length;
+    candles.forEach((c, i) => {
+      const x = (i + 0.5) * stepX, up = c.c >= c.o;
+      ctx.strokeStyle = up ? p.bid : p.ask;
+      ctx.beginPath(); ctx.moveTo(x, yOf(c.h)); ctx.lineTo(x, yOf(c.l)); ctx.stroke();
+      const top = yOf(Math.max(c.o, c.c)), bot = yOf(Math.min(c.o, c.c));
+      ctx.fillStyle = up ? p.bid : p.ask;
+      ctx.fillRect(x - stepX * 0.3, top, Math.max(3, stepX * 0.6), Math.max(2, bot - top));
+      if (overlays.trades && i % 7 === 3) {
+        ctx.beginPath(); ctx.arc(x, yOf(c.c), 6 + (i % 5), 0, Math.PI * 2);
+        ctx.fillStyle = up ? 'rgba(34,227,158,0.28)' : 'rgba(255,92,108,0.28)';
+        ctx.fill(); ctx.strokeStyle = up ? p.bid : p.ask; ctx.stroke();
+      }
+    });
+
+    // Liquidation Levels Column & Book Profile on right gutter
+    if (overlays.liqLevels) {
+      ctx.fillStyle = p.dark ? 'rgba(10,12,16,0.72)' : 'rgba(245,247,250,0.85)';
+      ctx.fillRect(plotW, 0, 96, plotH);
+      for (let i = 0; i < 28; i++) {
+        const pr = 75800 + i * 190, y = yOf(pr), len = 14 + ((i * 37) % 72);
+        ctx.fillStyle = pr > 78422 ? p.bid : p.ask;
+        ctx.globalAlpha = 0.65; ctx.fillRect(plotW + 2, y, len, 2.5); ctx.globalAlpha = 1;
+      }
+    }
+    if (overlays.profile) {
+      const bx = W - 56;
+      for (let i = 0; i < 40; i++) {
+        const pr = 75600 + i * 145, y = yOf(pr), len = 8 + ((i * 29) % 44);
+        ctx.fillStyle = pr > 78422 ? p.ask : p.bid;
+        ctx.globalAlpha = 0.55; ctx.fillRect(bx - len, y, len, 4); ctx.globalAlpha = 1;
+      }
+    }
+
+    // Mark Price Tag
+    const my = yOf(78422.7);
+    ctx.setLineDash([3, 3]); ctx.strokeStyle = p.bid;
+    ctx.beginPath(); ctx.moveTo(0, my); ctx.lineTo(W - 56, my); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = p.bid; ctx.fillRect(W - 56, my - 8, 54, 16);
+    ctx.fillStyle = p.dark ? '#091116' : '#ffffff'; ctx.font = 'bold 10px ui-monospace, monospace';
+    ctx.fillText('78,422', W - 52, my + 3);
+
+    // Crosshair
+    if (mousePt) {
+      ctx.strokeStyle = p.dark ? 'rgba(230,235,245,0.35)' : 'rgba(0,0,0,0.3)';
+      ctx.setLineDash([2, 2]);
+      ctx.beginPath(); ctx.moveTo(mousePt.x, 0); ctx.lineTo(mousePt.x, plotH); ctx.moveTo(0, mousePt.y); ctx.lineTo(plotW, mousePt.y); ctx.stroke();
+      ctx.setLineDash([]);
+    }
+  }
+
+  canvas.addEventListener('pointermove', e => {
+    const r = canvas.getBoundingClientRect();
+    mousePt = { x: e.clientX - r.left, y: e.clientY - r.top };
+    drawHeatmap();
+    const pr = Math.round(81400 - (mousePt.y / (r.height - 24)) * 6000);
+    hoverEl.innerHTML = `<div class="hc-row"><span class="hc-k">Level</span><span class="hc-v">$${pr.toLocaleString()}</span></div>`
+      + `<div class="hc-row"><span class="hc-k">Agg Book</span><span class="hc-v" style="color:${pr<78422?'var(--bid)':'var(--ask)'}">$${(4.2 + Math.abs(Math.sin(pr*0.01))*18).toFixed(1)}M</span></div>`
+      + `<div class="hc-rule"></div><div class="hc-row"><span class="hc-k">Binance</span><span class="hc-v">44%</span></div><div class="hc-row"><span class="hc-k">Coinbase</span><span class="hc-v">21%</span></div>`;
+    hoverEl.classList.remove('hidden');
+    hoverEl.style.left = `${Math.min(e.clientX + 14, window.innerWidth - 205)}px`;
+    hoverEl.style.top = `${Math.min(e.clientY + 14, window.innerHeight - 120)}px`;
+  });
+  canvas.addEventListener('pointerleave', () => { mousePt = null; hoverEl.classList.add('hidden'); drawHeatmap(); });
+  canvas.addEventListener('contextmenu', e => {
+    e.preventDefault();
+    const r = canvas.getBoundingClientRect(), pr = Math.round(81400 - ((e.clientY - r.top) / (r.height - 24)) * 6000);
+    openDropdown(null, [
+      { heading: `$${pr.toLocaleString()} · Map Cell` },
+      { label: 'Pin cell details card', kbd: 'I', onSelect: () => showToast(`Pinned cell details at $${pr.toLocaleString()}`) },
+      { label: `Set price alert at $${pr.toLocaleString()}`, kbd: 'A', onSelect: () => showToast(`Alert armed at $${pr.toLocaleString()}`) },
+      { label: 'Anchor VWAP here', onSelect: () => showToast(`VWAP anchored at $${pr.toLocaleString()}`) },
+      { sep: true },
+      { label: 'Recenter chart', kbd: 'Space', onSelect: () => drawHeatmap() },
+    ], { x: e.clientX, y: e.clientY });
+  });
+
+  /* ---------------- HIGH-RATE LIVE STREAM FPS OSCILLOSCOPE ---------------- */
+  const fpsC = document.getElementById('fps-canvas'), fctx = fpsC.getContext('2d');
+  const fpsRing = new Float32Array(26);
+  let fpsHead = 0, fpsCount = 0, fpsEma = 0, fpsLastT = performance.now(), fpsCeiling = 60;
+  function tickLiveFps(now) {
+    const dt = now - fpsLastT; fpsLastT = now;
+    if (dt > 0.5 && dt < 250) {
+      const rate = Math.min(999, 1000 / dt);
+      fpsRing[fpsHead] = rate; fpsHead = (fpsHead + 1) % fpsRing.length;
+      if (fpsCount < fpsRing.length) fpsCount++;
+      fpsEma = fpsEma > 0 ? fpsEma * 0.65 + rate * 0.35 : rate;
+      if (rate > fpsCeiling * 1.1) fpsCeiling = Math.min(480, Math.round(rate / 12) * 12 || 60);
+    }
+    fctx.fillStyle = '#06080c'; fctx.fillRect(0, 0, 106, 18);
+    for (let i = 0; i < fpsRing.length; i++) {
+      const off = fpsRing.length - fpsCount;
+      const v = i < off ? 0 : fpsRing[(fpsHead - fpsCount + (i - off) + fpsRing.length) % fpsRing.length];
+      const h = v > 0 ? Math.max(2, Math.min(12, Math.round((v / fpsCeiling) * 12))) : 2;
+      fctx.fillStyle = v <= 0 ? 'rgba(130,180,160,.1)' : v >= fpsCeiling * 0.85 ? '#22e39e' : v >= fpsCeiling * 0.55 ? '#f0b429' : '#ff5c6c';
+      fctx.fillRect(3 + i * 2, 15.5 - h, 1.4, h);
+    }
+    fctx.fillStyle = '#22e39e'; fctx.beginPath(); fctx.arc(58, 5, 1.8, 0, Math.PI * 2); fctx.fill();
+    fctx.font = 'bold 9.5px ui-monospace, monospace'; fctx.textAlign = 'right';
+    fctx.fillText(`${fpsCount ? Math.round(fpsEma) : '--'} FPS`, 103, 12.5);
+    fctx.textAlign = 'start';
+    requestAnimationFrame(tickLiveFps);
+  }
+  requestAnimationFrame(tickLiveFps);
+  window.addEventListener('resize', drawHeatmap);
+
+  // Boot!
+  applyPalette('classicdark', true);
+  setDesign('retro95');
+})();
+</script>
+</body>
+</html>

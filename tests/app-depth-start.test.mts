@@ -100,8 +100,11 @@ test('the map prints the words as the legend\'s last row, never beside the line,
   assert.doesNotMatch(body('#paintHistoryStart'), /fillText|measureText/, 'the dashed line alone');
   const legend = body('#paintLegend'), row = body('#depthRow');
   // Worked out only while the row shows (the corner buttons are read then alone), once the view is framed, and kept by what changes it.
-  assert.match(legend, /const depth = depthStartShown\(since, this\.view\.t0, this\.view\.t1\) \? this\.#depthRow\(wide, since, room, dy\) : null;/);
-  assert.match(row, /key = `\$\{since\}\|\$\{dayNumber\(since\) === dayNumber\(now\)\}\|\$\{depthRoom\}\|\$\{language\(\)\}\|\$\{timeZone\(\)\}`/);
+  assert.match(legend, /const depth = depthStartShown\(since, this\.view\.t0, this\.view\.t1\) \? this\.#depthRow\(wide, since, room, dy, levels\) : null;/);
+  // Under the Liquidations layer the row and the line name where the levels' history begins, not the book's depth.
+  assert.match(legend, /since = this\.#mapRecordedFrom\(state\), levels = state\.layer === 'liquidation'/);
+  assert.match(body('#mapRecordedFrom'), /state\.layer !== 'liquidation'\) return this\.hub\.depthSince\(\)/);
+  assert.match(row, /key = `\$\{since\}\|\$\{dayNumber\(since\) === dayNumber\(now\)\}\|\$\{depthRoom\}\|\$\{language\(\)\}\|\$\{timeZone\(\)\}\|\$\{levels\}`/);
   // The plate is one rectangle from the title down: beside the corner buttons the row keeps to the legend's room, short of the buttons (a
   // phone's Draw key included), so a row wider than the others never carries the plate behind them; under the buttons, the legend's room.
   assert.match(row, /depthRoom = Math\.round\(Math\.max\(40, \(cornerBox && !dy \? Math\.min\(room, cornerBox\.x0 - 20\) : room\) - 12\)\)/);
@@ -119,6 +122,8 @@ test('the map prints the words as the legend\'s last row, never beside the line,
   // that line stands under the legend and under the note while the levels are on (their box is kept from an earlier frame when they are off),
   // and is left out where it would reach the volume strip's names (a phone held sideways: a 138 px map).
   assert.match(hover, /const y = Math\.max\(50, this\.#legendBox\.bottom \+ 8, state\.liqLevels\.on && this\.#liqNoteBox \? this\.#liqNoteBox\.bottom \+ 8 : 0\);/);
+  // The book's hint alone: under the Liquidations layer the map says in its own words that its history is loading.
+  assert.match(hover, /if \(!this\.#wasLoaded && state\.levels && state\.layer === 'liquidity'\) \{/);
   assert.match(hover, /const foot = state\.show\.volume && this\.candlesDrawn\(state\)\.length \? stripNamesTop\(ph, volumeBand\(ph\)\) : ph;\s+if \(y \+ 6 <= foot\) \{[^}]*fillText\(t\('Collecting depth history…'\), 12, y\)/);
   // The overlay is drawn by the legend's last foot: where this one differs, the map is drawn again, in a whole frame too (a whole frame used to
   // check only a band, so without one the levels' note stood a frame under the new row).

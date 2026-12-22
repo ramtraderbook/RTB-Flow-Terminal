@@ -196,6 +196,27 @@ test('a themes file: refused when it is something else or newer; read by name, a
   assert.match(merged.list[1]!.id, /^custom-[a-z0-9]{10}$/);
   const full = Array.from({ length: MAX_THEMES }, (_, i) => ({ ...mine, id: `custom-full${i}x`, name: `F${i}` }));
   assert.equal(mergeThemes(full, read.themes).skipped, 2);
+
+  // Theme files also round-trip optional Design Studio look + Waves material safely and ignore invalid values.
+  const styled = newTheme('nightfall', [], copyWord, 123, rng(9), {
+    look: { design: 'linear', led: 'square', ledGlow: 'off', focus: 'brackets', cap: 'gear', finish: 'flat', fps: 'scope', backlight: 'cyan' },
+    material: 'glass',
+  })!;
+  assert.deepEqual(styled.look, { design: 'linear', led: 'square', ledGlow: 'off', focus: 'brackets', cap: 'gear', finish: 'flat', fps: 'scope', backlight: 'cyan' });
+  assert.equal(styled.material, 'glass');
+  const styledRead = importThemes(exportThemes([styled]));
+  assert.ok('themes' in styledRead);
+  assert.deepEqual(styledRead.themes[0]!.look, styled.look);
+  assert.equal(styledRead.themes[0]!.material, 'glass');
+  // Malformed look / material in an untrusted theme file falls back cleanly to validated defaults; empty look object is ignored.
+  const untrusted = readCustomTheme({ id: 'custom-safe1234', name: 'Untrusted', colors: styled.colors, look: { design: 'evil', led: 'bogus', ledGlow: 'off', backlight: 'amber' }, material: 'liquid' })!;
+  assert.equal(untrusted.look?.design, 'machined');
+  assert.equal(untrusted.look?.led, 'auto');
+  assert.equal(untrusted.look?.ledGlow, 'off');
+  assert.equal(untrusted.look?.backlight, 'amber');
+  assert.equal(untrusted.material, undefined);
+  const emptyLook = readCustomTheme({ id: 'custom-empty123', name: 'EmptyLook', colors: styled.colors, look: {} })!;
+  assert.equal(emptyLook.look, undefined, 'empty look object does not fabricate default look');
 });
 
 test('themes are kept in storage and made the page\'s; a refusing browser changes nothing', () => {

@@ -45,6 +45,10 @@ const MAX_SPARKS = 32, MAX_RECTS = 24, LIFE_MS = 2600, FRAME_MS = 33, WAVE_FRAME
 const MAX_RIM = 14, STILL_MS = 1_200;
 /** The least time between two rings the Strength slider sends while it is moved (ms). */
 const PREVIEW_MS = 1_000;
+/** Minimum interval between Waves LED flicker pulses (ms), slightly exceeding the CSS pulse duration so flashes never overlap or force reflow. */
+export const WAVE_FLASH_COOLDOWN_MS = 400;
+/** Normalize a launched market wave's peak amplitude (`WaveField.lastStepPeak`) to `[0, 1]` for the Waves LED brightness flare. */
+export function waveFlashStrength(peakAmp: number): number { return peakAmp > 0 ? Math.min(1, peakAmp / 1.4) : 0; }
 /**
  * The chrome that is glass, how each kind is tinted (the bars and splitters in the face tone, the panels in the panel tone), and what it
  * is to a wave: the bars and panels glass that slows it, the splitters walls that throw most of it back.
@@ -191,13 +195,17 @@ export class UiGlass {
   #rim: (RimLight & { at: number })[] = []; #greet = false;
   /** Where the ladder and its border are (window CSS px), or null while the Liq tab does not show one. */
   rimBox: () => Box | null = () => null;
+  /** Called when an active market wave (large order or large flow change) fires, with its normalized strength in `(0, 1]`. */
+  onWave: ((strength: number) => void) | null = null;
+  #lastWaveNotify = -Infinity;
   #surfaces: Surface[] = [];
   #seen = 0;
   #palette: Palette | null = null;
+  #faceTint: string | null = null;
   #reduced = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
   #observer = new MutationObserver(records => {
     let opened = false;
-    for (const r of records) for (const node of r.addedNodes) if (node instanceof HTMLElement && node.matches('.panel, .menu')) { this.#moves.observe(node, { attributes: true, attributeFilter: ['style'] }); opened = true; }
+    for (const r of records) for (const node of r.addedNodes) if (node instanceof HTMLElement && node.matches('.panel, .menu') && !node.closest('.look-studio')) { this.#moves.observe(node, { attributes: true, attributeFilter: ['style'] }); opened = true; }
     // Before it is first painted: the glass's own next frame may be one too late.
     if (opened) this.#solid(this.#measure());
     this.schedule();
@@ -330,7 +338,7 @@ export class UiGlass {
       this.#size();
       this.#seen = this.ring()?.written ?? 0;
       this.#observer.observe(document.body, { childList: true });
-      for (const node of document.querySelectorAll('.panel, .menu')) this.#moves.observe(node, { attributes: true, attributeFilter: ['style'] });
+      for (const node of document.querySelectorAll('.panel, .menu')) if (!node.closest('.look-studio')) this.#moves.observe(node, { attributes: true, attributeFilter: ['style'] });
       window.addEventListener('resize', this.#resize);
       document.addEventListener('visibilitychange', this.#visible);
       document.addEventListener('pointermove', this.#onMove, { capture: true, passive: true });
@@ -349,13 +357,21 @@ export class UiGlass {
       this.#letGo();
       window.clearInterval(this.#poll);
       if (this.#frame) cancelAnimationFrame(this.#frame); this.#frame = 0;
-      this.#sparks = []; this.#rim = []; this.#greet = false;
+      this.#sparks = []; this.#rim = []; this.#greet = false; this.#lastWaveNotify = -Infinity;
       // What waited to start must not fire at old places when the glass comes back, nor what the field reckoned it held hold back new waves.
       this.#field?.reset();
     }
   }
 
-  setPalette(p: Palette): void { this.#palette = p; this.schedule(); }
+  /** Rate-limited notification to the toolbar Waves LED when an active market wave fires (never while off, hidden, or under reduced motion). */
+  #notifyWave(strength: number, now: number): void {
+    if (!this.#on || !this.onWave || !(strength > 0) || this.#reduced?.matches || document.hidden) return;
+    if (now - this.#lastWaveNotify < WAVE_FLASH_COOLDOWN_MS) return;
+    this.#lastWaveNotify = now;
+    this.onWave(Math.min(1, strength));
+  }
+
+  setPalette(p: Palette, resolvedFace?: string): void { this.#palette = p; this.#faceTint = resolvedFace ?? null; this.schedule(); }
 
   /** Orders arrived: the large ones send light into the glass nearest the place they traded. */
   tapeArrived(): void {
@@ -364,7 +380,7 @@ export class UiGlass {
     const p = this.#palette; if (!p) return;
     const min = scaledUsd(25_000), from = Math.max(this.#seen, ring.first, ring.written - 4000), now = performance.now();
     const buy = rgb(p.bid), sell = rgb(p.ask), before = this.#sparks.length;
-    let added = false;
+    let added = false, peakSpark = 0;
     const cx = window.innerWidth / 2, cy = window.innerHeight / 2;
     if (!this.#surfaces.length) this.#surfaces = this.#measure();
     for (let k = from; k < ring.written; k++) {
@@ -373,6 +389,7 @@ export class UiGlass {
       const spot = this.spotOf(ring.p0 + d[at + 1]!, ring.t0 + d[at]!); if (!spot) continue;
       if (this.#field) { this.#field.order(spot.x, spot.y, usd, min, usd > 0 ? 0 : 1, now); added = true; }
       const strength = Math.min(1, 0.35 + 0.3 * Math.log10(Math.abs(usd) / min)), c = usd > 0 ? buy : sell;
+      if (strength > peakSpark) peakSpark = strength;
       // The glass nearest the order, three pieces at most, each lit by how near it is.
       const near = this.#surfaces.map(r => { const x = Math.max(r.x, Math.min(r.x + r.w, spot.x)), y = Math.max(r.y, Math.min(r.y + r.h, spot.y)); return { x, y, d: Math.hypot(x - spot.x, y - spot.y) }; })
         .filter(q => q.d < REACH).sort((a, b) => a.d - b.d).slice(0, 3);
@@ -385,6 +402,8 @@ export class UiGlass {
       }
     }
     this.#seen = ring.written;
+    // Fallback for cards without half-float WaveField: still brighten the Waves LED when a large-order glass spark lands.
+    if (!this.#field && peakSpark > 0 && (this.#sparks.length !== before || this.#sparks.some(s => s.at === now))) this.#notifyWave(peakSpark, now);
     // Only a new light needs a frame: the ones already in the glass keep their own, and layout changes have theirs.
     if (added || this.#sparks.length !== before || this.#sparks.some(s => s.at === now)) this.schedule();
   }
@@ -496,6 +515,7 @@ export class UiGlass {
     // The bars are laid out under a ladder that fills the screen, out of sight.
     const full = ladderFull();
     for (const [selector, kind, medium] of SURFACES) if (!full || kind === 'panel') for (const node of document.querySelectorAll<HTMLElement>(selector)) {
+      if (node.closest('.look-studio')) continue;
       if (out.length >= MAX_RECTS) break;
       const r = node.getBoundingClientRect();
       if (r.width >= 1 && r.height >= 1) out.push({ x: r.left, y: r.top, w: r.width, h: r.height, kind, medium, node });
@@ -556,6 +576,7 @@ export class UiGlass {
     if (field) {
       if (pieces !== this.#mediumKey) { field.setMedium(this.#surfaces.map((r): WaveRegion => ({ x: r.x, y: r.y, w: r.w, h: r.h, kind: r.medium }))); this.#mediumKey = pieces; }
       field.step(now);
+      if (field.lastStepPeak > 0) this.#notifyWave(waveFlashStrength(field.lastStepPeak), now);
     }
     const W = this.canvas.width, H = this.canvas.height, dpr = this.#dpr(), u = (n: string): WebGLUniformLocation | null => this.#loc.get(n) ?? null;
     const buyC = rgb(p.bid), sellC = rgb(p.ask), touchC = rgb(p.ui);
@@ -590,7 +611,7 @@ export class UiGlass {
     const sp = new Float32Array(MAX_SPARKS * 4), sc = new Float32Array(MAX_SPARKS * 4);
     this.#sparks.forEach((s, i) => { sp.set([s.x, s.y, s.at - this.#base, s.s], i * 4); sc.set([s.c[0], s.c[1], s.c[2], s.ghost ? 1 : 0], i * 4); });
     gl.uniform1i(u('n'), this.#sparks.length); gl.uniform4fv(u('spark'), sp); gl.uniform4fv(u('sparkC'), sc);
-    const face = rgb(chromeFor(p).face), panel = rgb(p.panel);
+    const face = rgb(this.#faceTint ?? chromeFor(p).face), panel = rgb(p.panel);
     gl.enable(gl.SCISSOR_TEST);
     // Over a ladder that fills the screen a panel is solid: its glass would only show beside it while it slides in or grows shorter.
     for (const r of ladderFull() ? [] : this.#surfaces) {

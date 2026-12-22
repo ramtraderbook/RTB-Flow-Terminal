@@ -1,4 +1,5 @@
 import type { Store } from '../store.ts';
+import type { LiqBoxSum } from '../liq-map.ts';
 import { venueLabel } from '../venues.ts';
 import type { Hub } from '../hub.ts';
 import { el } from '../dom.ts';
@@ -179,6 +180,8 @@ export class RangeTool {
   #near: Box | null = null;
   /** The map's time window (set by the page): the absorption marks and the large orders are loaded for it, and for no other. */
   mapWindow: () => { t0: number; t1: number } | null = () => null;
+  /** The Liquidations layer's levels inside a box, from the picture the map drew (set by the page; null: not drawn over the box). */
+  liqBox: (sel: RangeSelection) => LiqBoxSum | 'none' | null = () => null;
 
   constructor(private store: Store, private hub: Hub) {
     window.addEventListener('keydown', e => {
@@ -194,6 +197,8 @@ export class RangeTool {
     document.addEventListener('pointerdown', e => { this.#down = { x: e.clientX, y: e.clientY }; }, true);
     document.addEventListener('pointerup', e => { this.#up = { x: e.clientX, y: e.clientY, at: performance.now() }; }, true);
     store.subscribe((state, changed) => {
+      // Another layer: a box says what the map now draws in it.
+      if (changed.has('layer')) this.refreshHeld();
       if (!changed.has('rangeTool') && !changed.has('range')) return;
       if (!state.rangeTool) this.#armedPane = null;
       this.#lamps();
@@ -402,7 +407,7 @@ export class RangeTool {
    * and the large orders are loaded for the map's window: a selection reaching outside it (across the flow column on a longer span) has them
    * only for its part on the map.
    */
-  #held(sel: RangeSelection): Pick<RangeInput, 'marks' | 'marksCut' | 'prints' | 'liquidations' | 'liquidationMin' | 'kind' | 'partial' | 'books'> {
+  #held(sel: RangeSelection): Pick<RangeInput, 'marks' | 'marksCut' | 'prints' | 'liquidations' | 'liquidationMin' | 'kind' | 'partial' | 'books' | 'layer' | 'liqBox'> {
     const state = this.store.state, ids = flowIds(state, this.hub.flow.ids), idSet = new Set(ids);
     const band = sel.p0 !== null && sel.p1 !== null ? { p0: sel.p0, p1: sel.p1 } : null;
     const inside = (time: number, price: number): boolean => time >= sel.t0 && time < sel.t1 && (!band || (price >= band.p0 && price < band.p1));
@@ -416,7 +421,8 @@ export class RangeTool {
     const map = this.mapWindow(), partial = map !== null && (sel.t0 < map.t0 || (!sel.live && sel.t1 > map.t1));
     // The order books on the map, and which are counted: what the coverage lines name.
     const on = new Set(activeIds(state)), books = state.levels ? state.levels.books.map(b => ({ id: b.id, on: on.has(b.id) })) : undefined;
-    return { marks, marksCut, prints, liquidations, liquidationMin: scaledUsd(state.liquidations.minUsd), kind, partial, ...(books ? { books } : {}) };
+    const layer = state.layer === 'liquidation' ? 'liquidation' as const : 'liquidity' as const, liqBox = layer === 'liquidation' && band ? this.liqBox(sel) : null;
+    return { marks, marksCut, prints, liquidations, liquidationMin: scaledUsd(state.liquidations.minUsd), kind, partial, ...(books ? { books } : {}), layer, liqBox };
   }
 
   /**

@@ -201,7 +201,7 @@ const OVERVIEW_EVERY_MS = 15_000;
  * only from the first live frame, so the columns were asked for after some twenty other reads and waited behind them on the page's six
  * connections and the server's one thread, 26-36 s on a busy PC (Research_Findings.md). The browser's own worker answers at once: no wait.
  */
-const MAP_FIRST_MS = 10_000;
+const MAP_FIRST_MS = 10_000, MAP_FIRST_BROWSER_MS = 2_500;
 
 
 /** The other timeframes in the order they are read ahead: the nearest to the one on screen first, the shorter before the longer. */
@@ -276,7 +276,8 @@ export class Hub {
   #mapWaited = false;
   /** Resolves once history reads no longer wait for the map's first columns (`mapFirst`). */
   #afterMap(): Promise<void> {
-    return this.#afterMapRead ??= Promise.race([this.columnsArrived, new Promise<void>(resolve => setTimeout(resolve, Math.max(0, MAP_FIRST_MS - (performance.now() - this.#bornAt))))]).then(() => { this.#mapWaited = true; });
+    const cap = this.source.kind === 'browser' ? MAP_FIRST_BROWSER_MS : MAP_FIRST_MS;
+    return this.#afterMapRead ??= Promise.race([this.columnsArrived, new Promise<void>(resolve => setTimeout(resolve, Math.max(0, cap - (performance.now() - this.#bornAt))))]).then(() => { this.#mapWaited = true; });
   }
   #series = '';
   /** What the candles on screen are of (the context asked for, and the instrument that answered), or null when they are of nothing that can be told. */
@@ -344,8 +345,11 @@ export class Hub {
   #opening(): boolean { return this.#paced && this.#live !== null && this.#connection === 0; }
   /** The map is covered by a view of its own (a phone's Tape or Flow tab, set by the page): it asks for no columns, so nothing waits for them. */
   mapCovered = false;
-  /** Whether history reads still wait for the map's first columns (`MAP_FIRST_MS`): the server's page only, its first seconds only. */
-  mapFirst(): boolean { return this.#paced && this.source.kind === 'server' && !this.mapCovered && !this.#mapWaited && this.columnsVersion === 0 && performance.now() - this.#bornAt < MAP_FIRST_MS; }
+  /** Whether history reads still wait for the map's first columns (`MAP_FIRST_MS` on server, `MAP_FIRST_BROWSER_MS` on browser). */
+  mapFirst(): boolean {
+    const cap = this.source.kind === 'browser' ? MAP_FIRST_BROWSER_MS : MAP_FIRST_MS;
+    return this.#paced && !this.mapCovered && !this.#mapWaited && this.columnsVersion === 0 && performance.now() - this.#bornAt < cap;
+  }
   /**
    * Whether the map's first columns are not drawn yet (for `MAP_FIRST_MS` at most), whatever the source: reads only scripts want (their
    * candles from the exchange, `scriptHistory`) wait for it, on a page reading the exchanges itself too. Not while the map is covered (a
@@ -696,7 +700,7 @@ export class Hub {
     this.#changedWithin(from, to, ids);
   }
   /** The source holds more of [from, to) for `ids` (all where none is named) than it answered: what was asked of it is asked for again, and drawn as held until then. */
-  #changedWithin(from: number, to: number, ids: string[]): void {
+  #changedWithin(from: number, to: number, ids: string[], spliceArchive = false): void {
     this.ltLane.invalidateRange(from, to, ids);
     this.#flowGen++; this.#flowMinutesGen++;
     this.flow.invalidate(); this.flow.forgetMinutes();
@@ -704,8 +708,24 @@ export class Hub {
     this.#forgetPrints(); this.#liquidationsWindow = null;
     if (this.whale) this.whale.at = 0;
     this.#tradedAsked = '';
-    this.#columns.expireRange(from, to, ids);
-    this.#columnsStale = true;
+    const minArchive = spliceArchive && this.source.archiveRange ? this.source.archiveMinStep?.() ?? null : null;
+    if (minArchive !== null) {
+      // Steps already backed by archive tiles splice ONLY `[from, to)` aligned outward to `stepMs` boundaries instead of expiring multi-day holds.
+      this.#columns.expireRange(from, to, ids, minArchive - 1);
+      let needStale = false;
+      for (const stepMs of this.#columns.steps()) {
+        if (stepMs >= minArchive) {
+          const alignedFrom = Math.floor(from / stepMs) * stepMs, alignedTo = Math.ceil(to / stepMs) * stepMs;
+          void this.#archiveArrived(stepMs, alignedFrom, alignedTo, true).catch(error => console.warn('late history:', error));
+        } else {
+          needStale = true;
+        }
+      }
+      if (needStale || to >= settledBefore(this.sourceNow(), minArchive)) this.#columnsStale = true;
+    } else {
+      this.#columns.expireRange(from, to, ids);
+      this.#columnsStale = true;
+    }
     this.onFlowChanged();
     this.onPrintsChanged();
     this.onLiquidationsChanged();
@@ -726,7 +746,7 @@ export class Hub {
     this.#tradedWindow = null;
     // The absorption groups and minutes answered so far claim the whole window: that claim goes, the groups stay on the map until the answer.
     this.#absorptionCover = null;
-    this.#changedWithin(from, to, []);
+    this.#changedWithin(from, to, [], true);
     this.#readOiAgain(); void this.refreshMarkets();
   }
   /** Read the open interest whole again: the source has more readings than it answered. */
@@ -760,6 +780,9 @@ export class Hub {
   #oiReferences: string[] = [];
   /** Authoritative per-book price grid steps reported by bootstrap (used when archive tiles fill an empty server window). */
   #bootSteps: Record<string, number> = {};
+  /** Whether the raster worker has finished WASM init (`ready`); messages posted earlier queue here so `columnsUse` is never dropped. */
+  #workerReady = false;
+  readonly #pendingPosts: { message: WorkerIn; transfer: Transferable[] }[] = [];
 
   constructor(readonly store: Store, readonly source: DataSource, options: { paced?: boolean } = {}) {
     this.#paced = options.paced === true;
@@ -778,7 +801,11 @@ export class Hub {
     this.#ready = new Promise(resolve => {
       this.worker.onmessage = (event: MessageEvent<WorkerOut>) => {
         const message = event.data;
-        if (message.type === 'ready') resolve();
+        if (message.type === 'ready') {
+          this.#workerReady = true;
+          for (const queued of this.#pendingPosts.splice(0)) this.worker.postMessage(queued.message, queued.transfer);
+          resolve();
+        }
         else if (message.type === 'error') console.error('raster worker:', message.message);
         else if (message.type === 'lt') { this.#ltWaiters.get(message.id)?.({ times: message.times, bid: message.bid, ask: message.ask, estimated: message.estimated, stepMs: message.stepMs, ...(message.parts ? { parts: message.parts } : {}), ...(message.approx ? { approx: message.approx } : {}) }); this.#ltWaiters.delete(message.id); }
         else if (message.type === 'cell') { this.#cellWaiters.get(message.id)?.({ items: message.items, reach: message.reach }); this.#cellWaiters.delete(message.id); }
@@ -799,7 +826,10 @@ export class Hub {
     });
   }
 
-  #post(message: WorkerIn, transfer: Transferable[] = []): void { this.worker.postMessage(message, transfer); }
+  #post(message: WorkerIn, transfer: Transferable[] = []): void {
+    if (!this.#workerReady) { this.#pendingPosts.push({ message, transfer }); return; }
+    this.worker.postMessage(message, transfer);
+  }
 
   /**
    * `likely`: the market the page will most likely open on, known before the source has said anything (the coin's Binance perpetual, which
@@ -853,7 +883,7 @@ export class Hub {
       // recordings alone (`columnsEarly`) are asked for whole again, as when the long history's tiles come (drawn meanwhile).
       onHistory: columnsEarly => {
         this.flow.invalidate(); this.onFlowChanged(); this.#readOiAgain(); void this.refreshMarkets();
-        if (columnsEarly) { this.#columns.expireWhole(); this.#columnsStale = true; this.onColumns(); }
+        if (columnsEarly) { this.#healGen++; this.#columns.expireWhole(); this.#columnsStale = true; this.onColumns(); }
       },
       onLate: (from, to) => this.lateHours(from, to),
       onDepthFrom: () => this.onDepthFrom(),
@@ -2005,17 +2035,29 @@ export class Hub {
    */
   async loadColumns(view: Bounds, widthPx: number): Promise<void> {
     const books = this.store.state.levels?.books.map(book => book.id) ?? [];
-    if (!books.length) return;
-    // With them the books the order-book panes still count while they are away from the feed for a moment (their Venues: book-markets.ts), so a
-    // pan or a zoom during a reconnect loads those too, and the sweep keeps what is held for them.
-    const ids = [...new Set([...books, ...bookIds(this.store.state)])];
+    const archiveMin = this.source.archiveMinStep?.() ?? undefined;
+    // Compute step using live feed books (never letting an offline/disabled listed market poison `depthSinceOf` to Infinity on 1m/ETH/SOL).
+    const baseIds = [...new Set([...books, ...bookIds(this.store.state)])];
+    const listedEnabled = this.source.kind === 'browser' && (!books.length || (this.columnsVersion === 0 && this.source.archiveFirst?.() != null))
+      ? this.store.state.markets
+          .filter(m => !this.store.state.disabledVenues.includes(m.venue ?? (m.instrumentId ?? m.id ?? '').split(':')[0]!))
+          .map(m => m.instrumentId ?? m.id)
+          .filter((id): id is string => Boolean(id))
+      : [];
+    if (!baseIds.length && !listedEnabled.length) return;
+    const stepIds = baseIds.length ? baseIds : listedEnabled;
     // About two pixels a column, in minutes that double from one level to the next: zooming moves between a few steps the server has merged
     // before; at least the long history's finest level (two minutes for BTC, eight for ETH and SOL) where the view reaches before the page's
     // own day (`columnStepFor`).
-    const stepMs = columnStepFor(view, widthPx, this.source.archiveFirst?.() ?? null, this.source.depthSince?.(ids) ?? this.recordedSince, this.sourceNow(), this.source.archiveMinStep?.() ?? undefined, this.source.archiveLive?.() ?? false);
+    const stepMs = columnStepFor(view, widthPx, this.source.archiveFirst?.() ?? null, this.source.depthSince?.(stepIds) ?? this.recordedSince, this.sourceNow(), archiveMin, this.source.archiveLive?.() ?? false);
+    // Only preload unconnected enabled venues on the initial cold archive load (archive-backed steps >= archiveMin) so all venues load in one wave.
+    const preloadListed = listedEnabled.length > 0 && archiveMin !== undefined && stepMs >= archiveMin;
+    const ids = preloadListed ? [...new Set([...baseIds, ...listedEnabled])] : baseIds;
+    if (!ids.length) return;
     const holds = this.#columns;
     // The view is one object the pane moves on: what an answer is judged against below is the view it was asked for.
     const seen: Bounds = { t0: view.t0, t1: view.t1, p0: view.p0, p1: view.p1 };
+    this.#archiveFocus = { from: seen.t0, to: seen.t1 };
     // A zoom changes the span before it changes the step: its first wheel steps ask for a wider window at the step held (tens of MB at days).
     const span = view.t1 - view.t0;
     if (stepMs !== this.#columnsWanted || Math.abs(span - this.#wantedSpan) > span * 0.01) { this.#wantedSince = performance.now(); this.#wantedSpan = span; }
@@ -2096,7 +2138,7 @@ export class Hub {
    * pan asks for a new window): a book is asked and spliced only while its hold still contains the range (a new window's whole answer already
    * drew on the files that came).
    */
-  async #archiveArrived(stepMs: number, from: number, to: number): Promise<void> {
+  async #archiveArrived(stepMs: number, from: number, to: number, preserveOnPartial = false): Promise<void> {
     const source = this.source;
     if (!source.archiveRange) return;
     const groups = new Map<string, { from: number; to: number; ids: string[] }>();
@@ -2124,9 +2166,10 @@ export class Hub {
       const same = sets.filter(set => !other.has(set.id));
       if (!same.length) continue;
       if (frame.fillOnly) this.#columns.noteGrid(stepMs, same);
+      const overlay = preserveOnPartial && !frame.fillOnly;
       const buffers = new Set<ArrayBuffer>();
       for (const set of same) for (const array of [set.bins, set.bid, set.ask, set.lt]) if (array?.buffer instanceof ArrayBuffer) buffers.add(array.buffer);
-      this.#post({ type: 'columnsRange', stepMs, from: group.from, to: group.to, instruments: same, ...(frame.fillOnly ? { fillOnly: true } : {}) }, [...buffers]);
+      this.#post({ type: 'columnsRange', stepMs, from: group.from, to: group.to, instruments: same, ...(frame.fillOnly ? { fillOnly: true } : overlay ? { overlay: true } : {}) }, [...buffers]);
       if (stepMs === this.#columnsDrawn) this.#columnsChanged();
     }
     // The last of the files is in: the step that waited for them can be read.
@@ -2141,7 +2184,11 @@ export class Hub {
   #coarserColumns(ids: readonly string[], view: Bounds, stepMs: number): void {
     const holds = this.#columns, now = this.sourceNow(), archive = this.source.archiveFirst?.() ?? null, first = archive ?? this.recordedSince;
     const t0 = Math.max(view.t0, first), t1 = Math.min(view.t1, now);
-    if (this.columnsVersion === 0 || !(t1 > t0) || holds.share(ids, t0, t1, this.#columnsDrawn) >= STAND_IN_SHARE) return;
+    // At the same step, judge time coverage by the books already held there so newly connecting venues never trigger a spurious 50-day overview,
+    // while large pans/jumps outside the held time range still get the overview stand-in.
+    const drawnHeld = holds.at(this.#columnsDrawn);
+    const shareIds = stepMs === this.#columnsDrawn && drawnHeld.size ? ids.filter(id => drawnHeld.has(id)) : ids;
+    if (this.columnsVersion === 0 || !(t1 > t0) || !shareIds.length || holds.share(shareIds, t0, t1, this.#columnsDrawn) >= STAND_IN_SHARE) return;
     const whole = holds.steps().filter(step => step !== this.#columnsDrawn && !this.#columnsComing.has(step) && holds.share(ids, t0, t1, step) > 0.98);
     if (whole.length) { this.#readColumns(Math.min(...whole)); return; }
     if (archive === null || this.#overviewLoading || performance.now() < this.#overviewRetryAt) return;
@@ -2189,18 +2236,27 @@ export class Hub {
   /** The steps the page holds recorded columns for, and the books at each (what it has told the worker to keep). */
   heldColumns(): { stepMs: number; ids: string[] }[] { return this.#columns.steps().map(stepMs => ({ stepMs, ids: [...this.#columns.at(stepMs).keys()] })); }
 
+  /** Visible time window of the map (`loadColumns`), forwarded to the archive worker so visible packs fetch ahead of off-screen margins. */
+  #archiveFocus: { from: number; to: number } | null = null;
   /** Tells the long history the step the map reads and the windows held there (`DataSource.archiveView`). */
   #archiveView(stepMs: number): void {
     if (!this.source.archiveView) return;
     const windows = new Map<string, { from: number; to: number }>();
     for (const hold of this.#columns.at(stepMs).values()) windows.set(`${hold.from}|${hold.to}`, { from: hold.from, to: hold.to });
-    this.source.archiveView(stepMs, [...windows.values()]);
+    if (this.#archiveFocus) {
+      // Quantize focus to coarse chunks so 60fps pans do not post redundant `view` messages on every frame.
+      const q = Math.max(stepMs * 32, 3_600_000);
+      const focus = { from: Math.floor(this.#archiveFocus.from / q) * q, to: Math.ceil(this.#archiveFocus.to / q) * q };
+      this.source.archiveView(stepMs, [...windows.values()], focus);
+    } else {
+      this.source.archiveView(stepMs, [...windows.values()]);
+    }
   }
 
   /** Hand columns to the worker. The instruments are views onto a few fetch buffers that nothing on this thread reads again: hand the buffers over instead of copying tens of MB. */
   #postColumns(message: Extract<WorkerIn, { type: 'columns' | 'columnsTail' }>, stepMs: number): void {
     const buffers = new Set<ArrayBuffer>();
-    for (const set of message.instruments) for (const array of [set.bins, set.bid, set.ask]) if (array.buffer instanceof ArrayBuffer) buffers.add(array.buffer);
+    for (const set of message.instruments) for (const array of [set.bins, set.bid, set.ask, set.lt]) if (array?.buffer instanceof ArrayBuffer) buffers.add(array.buffer);
     this.#post(message, [...buffers]);
     // What the worker reads has changed only if it is at this step; a step it is not reading waits for `#readColumns`.
     if (stepMs === this.#columnsDrawn) this.#columnsChanged();

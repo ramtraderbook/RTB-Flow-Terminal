@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-21-design-studio-overhaul",
+ "date": "2026-12-21",
+ "kind": "new",
+ "text": {
+  "en": "Appearance now opens the Design Studio: 6 philosophies (17 designs including Modern Minimal), top-3 themes per design, live miniature Waves and Glass preview, Hold to compare, LED glow, and theme export/import with full studio settings. On tighter screens, lower-priority bar decks collapse into count popovers.",
+  "de": "Erscheinungsbild öffnet das Design Studio: 6 Philosophien (17 Designs inkl. Modern Minimal), Top-3-Themen, Live-Miniatur für Wellen/Glas, Halten zum Vergleichen, LED-Leuchten und Themen-Export inkl. Studio-Einstellungen. Auf schmaleren Bildschirmen klappen nachrangige Leisten-Decks in Popovers ein.",
+  "es": "Apariencia abre el Estudio de diseño: 6 filosofías (17 diseños con Modern Minimal), 3 mejores temas por diseño, vista previa en vivo de Olas/Cristal, Mantener para comparar, brillo LED y exportación de temas con ajustes completos. En pantallas compactas, bloques secundarios se pliegan en menús con contador.",
+  "fr": "Apparence ouvre le Studio de design : 6 philosophies (17 styles dont Modern Minimal), 3 thèmes conseillés, aperçu en direct Vagues/Verre, Maintenir pour comparer, éclat LED et export de thèmes avec réglages complets. Sur écrans réduits, les groupes secondaires de la barre se replient en volets dédiés.",
+  "it": "Aspetto apre lo Studio design: 6 filosofie (17 stili incluso Modern Minimal), 3 temi consigliati, anteprima live Onde/Vetro, Tieni per confrontare, bagliore LED ed export temi con impostazioni complete. Su schermi compatti i gruppi secondari della barra si comprimono in popover con contatore attivo.",
+  "ja": "外観にデザインスタジオを追加：6哲学（Modern Minimal含む17種）、おすすめ3テーマ、ライブのミニWaves・ガラス表示、長押し比較、LEDグロー、設定込みのテーマ書き出しに対応。狭い画面では優先度の低いバー群が件数付きポップオーバーに折りたたまれます。",
+  "ko": "외관에 디자인 스튜디오가 추가되었습니다: 6가지 철학(Modern Minimal 포함 17종), 디자인별 추천 테마 3종, 실시간 미니 Waves·유리 미리보기, 길게 눌러 비교, LED 글로우, 설정 포함 테마 내보내기 지원. 좁은 화면에서는 보조 바 묶음이 개수 팝오버로 접힙니다.",
+  "pt": "Aparência abre o Estúdio de design: 6 filosofias (17 designs com Modern Minimal), top 3 temas por design, prévia ao vivo de Ondas/Vidro, Segurar para comparar, brilho LED e exportação de temas com ajustes completos. Em telas menores, grupos secundários da barra se recolhem em popovers com contador.",
+  "ru": "«Оформление» открывает Студию дизайна: 6 философий (17 стилей с Modern Minimal), топ-3 тем, живой мини-просмотр Волн/стекла, удержание для сравнения, свечение LED и экспорт тем с настройками студии. На узких экранах второстепенные блоки панели сворачиваются в меню со счётчиком.",
+  "tr": "Görünüm artık Tasarım Stüdyosu'nu açar: 6 felsefe (Modern Minimal dahil 17 tasarım), en iyi 3 tema, canlı mini Dalgalar/Cam önizlemesi, basılı tutarak karşılaştırma, LED parıltısı ve tam ayarlarla tema aktarımı. Dar ekranlarda ikincil çubuk grupları sayaçlı açılır pencerelere daralır.",
+  "uk": "«Вигляд» відкриває Студію дизайну: 6 філософій (17 стилів із Modern Minimal), топ-3 тем, живий міні-перегляд Хвиль/скла, утримання для порівняння, світіння LED та експорт тем із налаштуваннями студії. На вужчих екранах другорядні блоки панелі згортаються у меню з лічильником.",
+  "zh": "外观现已升级为设计工作室：6 大哲学（含 Modern Minimal 共 17 套设计）、精选前 3 配色、实时迷你波浪与玻璃预览、按住对比、LED 发光开关，以及含完整工作室设置的主题导入导出。较窄桌面屏上低优先级顶栏分组会自动折叠为带计数弹窗。"
+ }
+}

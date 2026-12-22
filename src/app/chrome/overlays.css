@@ -1,0 +1,1871 @@
+/* Deep-surface philosophy styling: Overlays domain (.hovercard, .tip, .toast, .shot-toast, .map-said, .replay-bar,
+ * .pane.heat floating map controls, .pane .plus-lock, .draw-*, .depth-lens, .pane .popover, .cvd-notice, .notice, .update-notice).
+ * Loaded after chrome.css, positions.css, and liq-band.css. Owned exclusively by the overlays specialist.
+ *
+ * Guardrails:
+ * - Zero `backdrop-filter` on `.pane.heat` corner map controls over the 60fps WebGL canvas.
+ * - Never touch `baseline` (`:not([data-design="baseline"])` on all Flat rules) or `.look-studio`.
+ * - Zero `:has()` selectors; zero `::before`/`::after` inside `:where()`.
+ * - Keep button specificity <= (0,3,1)/(0,4,0) so `:root[data-finish]`, `:root[data-focus="brackets"]`, and `:root[data-led]` remain authoritative.
+ * - Preserve fixed/steady heights and WCAG AA >= 4.5:1 contrast across all 26 dark & light themes.
+ */
+
+/* ===================================================================================================================================
+ * 1. SKEUOMORPHISM — Machined Cockpit (`machined`), Retro-Futurist '95 (`retro95`), Analog Mixer (`mixer`), Neo-Workstation (`neows`)
+ * =================================================================================================================================== */
+
+/* --- 1A. Machined Cockpit (`data-design="machined"`, Editor frame) --- */
+html[data-design="machined"][data-frame="editor"] .hovercard {
+  padding: 5px 9px 5px 10px;
+  border: 1px solid var(--edge);
+  border-radius: 3px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--hi) 12%, var(--panel)) 0%, var(--panel) 48%);
+  color: var(--text);
+  box-shadow:
+    inset 2px 0 0 var(--ui),
+    inset 0 1px 0 color-mix(in srgb, var(--hi) 42%, transparent),
+    inset 0 -1px 0 color-mix(in srgb, var(--lo) 42%, transparent),
+    0 6px 18px var(--shadow),
+    0 1px 3px var(--shadow);
+}
+:where([data-design="machined"][data-frame="editor"]) .hovercard .rule {
+  border-top: 1px solid color-mix(in srgb, var(--edge) 45%, var(--line));
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--hi) 16%, transparent);
+}
+html[data-design="machined"][data-frame="editor"] .tip {
+  padding: 5px 9px 5px 10px;
+  border: 1px solid var(--edge);
+  border-radius: 3px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--hi) 14%, var(--panel)) 0%, var(--panel) 55%);
+  color: var(--text);
+  box-shadow:
+    inset 2px 0 0 var(--ui),
+    inset 0 1px 0 color-mix(in srgb, var(--hi) 42%, transparent),
+    0 6px 16px var(--shadow);
+}
+:where([data-design="machined"][data-frame="editor"]) .tip kbd {
+  background: var(--face);
+  color: var(--text);
+  border-color: var(--edge);
+  border-radius: 2px;
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--hi) 48%, transparent), 0 1px 0 var(--lo);
+}
+html[data-design="machined"][data-frame="editor"] :is(.toast, .shot-toast, .map-said) {
+  border: 1px solid var(--edge);
+  border-radius: 3px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--hi) 12%, var(--panel)) 0%, var(--panel) 55%);
+  color: var(--text);
+  box-shadow:
+    inset 3px 0 0 var(--ui),
+    inset 0 1px 0 color-mix(in srgb, var(--hi) 40%, transparent),
+    inset 0 -1px 0 color-mix(in srgb, var(--lo) 40%, transparent),
+    0 8px 22px var(--shadow);
+}
+:where([data-design="machined"][data-frame="editor"]) .toast-action {
+  border: 1px solid var(--edge);
+  border-radius: 2px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--hi) 14%, var(--face)), var(--face));
+  color: var(--text);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--hi) 46%, transparent), inset 0 -1px 0 var(--lo);
+}
+:where([data-design="machined"][data-frame="editor"]) .toast-action:hover {
+  background: color-mix(in srgb, var(--ui) 16%, var(--face));
+  border-color: var(--ui);
+  color: var(--text);
+}
+html[data-design="machined"][data-frame="editor"] .pane.heat .replay-bar {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--hi) 12%, var(--face)), var(--panel));
+  border: 1px solid var(--edge);
+  border-radius: 3px;
+  box-shadow:
+    inset 2px 0 0 var(--ui),
+    inset 0 1px 0 color-mix(in srgb, var(--hi) 40%, transparent),
+    inset 0 -1px 0 color-mix(in srgb, var(--lo) 45%, transparent),
+    0 6px 16px var(--shadow);
+}
+:where([data-design="machined"][data-frame="editor"]) .replay-bar strong {
+  font-size: 10px;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+:where([data-design="machined"][data-frame="editor"]) .replay-bar .replay-time {
+  padding: 2px 6px;
+  border-radius: 2px;
+  background: var(--well);
+  border: 1px solid color-mix(in srgb, var(--edge) 62%, var(--line));
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  box-shadow: inset 0 1px 2px color-mix(in srgb, var(--lo) 65%, transparent), inset 0 -1px 0 color-mix(in srgb, var(--hi) 20%, transparent);
+}
+/* Floating map controls — zero backdrop-filter */
+:where([data-design="machined"][data-frame="editor"]) .pane.heat :is(.map-recenter, .map-select, .map-goto, .map-draw, .map-layout, .map-max, .map-live, .liq-kind, .liq-history) {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--hi) 12%, var(--face)), var(--face));
+  border-color: var(--edge);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--hi) 42%, transparent), inset 0 -1px 0 color-mix(in srgb, var(--lo) 48%, transparent), 0 3px 8px var(--shadow);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+:where([data-design="machined"][data-frame="editor"]) .pane.heat :is(.map-recenter, .map-select, .map-goto, .map-draw, .map-layout, .map-max, .map-live, .liq-kind, .liq-history):hover {
+  background: color-mix(in srgb, var(--text) 6%, var(--face));
+  border-color: var(--text);
+}
+:where([data-design="machined"][data-frame="editor"]) .pane.heat :is(.map-select, .map-draw, .map-max)[data-state="on"],
+:where([data-design="machined"][data-frame="editor"]) .pane.heat :is(.map-goto, .map-layout, .liq-kind).open {
+  background: color-mix(in srgb, var(--ui) 16%, var(--face));
+  border-color: var(--ui);
+  color: var(--text);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--ui) 34%, transparent), 0 2px 6px var(--shadow);
+}
+html:is([data-layout^="phone"], [data-bar="compact"]):where([data-design="machined"][data-frame="editor"]) .pane.heat .map-draw-phone {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--hi) 12%, var(--face)), var(--face));
+  border-color: var(--edge);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--hi) 42%, transparent), inset 0 -1px 0 color-mix(in srgb, var(--lo) 48%, transparent), 0 3px 8px var(--shadow);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+html:is([data-layout^="phone"], [data-bar="compact"]):where([data-design="machined"][data-frame="editor"]) .pane.heat .map-draw-phone[data-state="on"] {
+  background: color-mix(in srgb, var(--ui) 16%, var(--face));
+  border-color: var(--ui);
+}
+:where([data-design="machined"][data-frame="editor"]) .pane .plus-lock {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--hi) 12%, var(--face)), var(--face));
+  border-color: color-mix(in srgb, var(--plus) 58%, var(--edge));
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--hi) 40%, transparent), 0 2px 6px var(--shadow);
+}
+/* Drawing HUD, Depth Lens & Popover */
+html[data-design="machined"][data-frame="editor"] :is(.draw-rail, .draw-editor, .draw-say, .pane .popover, .pane .depth-lens) {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--hi) 10%, var(--panel)), var(--panel));
+  border: 1px solid var(--edge);
+  border-radius: 3px;
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--hi) 38%, transparent),
+    inset 0 -1px 0 color-mix(in srgb, var(--lo) 40%, transparent),
+    0 6px 16px var(--shadow);
+}
+html[data-design="machined"][data-frame="editor"] .draw-say.warn {
+  border-color: var(--caution);
+  box-shadow: inset 3px 0 0 var(--caution), inset 0 1px 0 color-mix(in srgb, var(--hi) 34%, transparent), 0 6px 16px var(--shadow);
+}
+:where([data-design="machined"][data-frame="editor"]) :is(.draw-rail, .draw-editor) .draw-icon:hover {
+  background: color-mix(in srgb, var(--text) 6%, var(--face));
+  border-color: var(--edge);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--hi) 38%, transparent);
+}
+:where([data-design="machined"][data-frame="editor"]) :is(.draw-rail, .draw-editor) button.draw-icon.on:not(.draw-magnet) {
+  background: color-mix(in srgb, var(--ui) 18%, var(--face));
+  border-color: var(--ui);
+  color: var(--text);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--ui) 34%, transparent), inset 0 -1px 0 color-mix(in srgb, var(--lo) 40%, transparent);
+}
+:where([data-design="machined"][data-frame="editor"]) .draw-sep {
+  background: color-mix(in srgb, var(--edge) 50%, var(--line));
+  box-shadow: 0 1px 0 color-mix(in srgb, var(--hi) 18%, transparent);
+}
+:where([data-design="machined"][data-frame="editor"]) .pane .depth-lens .lens-btn[data-state="on"] {
+  background: color-mix(in srgb, var(--bid) 12%, var(--well));
+  box-shadow: inset 0 1px 1px color-mix(in srgb, var(--lo) 45%, transparent);
+}
+:where([data-design="machined"][data-frame="editor"]) .pane .popover label {
+  padding: 2px 4px;
+  border-radius: 2px;
+}
+:where([data-design="machined"][data-frame="editor"]) .pane .popover label:hover {
+  background: color-mix(in srgb, var(--ui) 12%, transparent);
+  box-shadow: inset 2px 0 0 var(--ui);
+}
+/* Notices */
+:where([data-design="machined"][data-frame="editor"]) .cvd-notice {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--well) 36%, var(--panel)), var(--panel));
+  border-bottom-color: color-mix(in srgb, var(--edge) 55%, var(--line));
+  box-shadow: inset 0 1px 2px color-mix(in srgb, var(--lo) 40%, transparent);
+}
+:where([data-design="machined"][data-frame="editor"]) .toolbar .notice {
+  border-color: color-mix(in srgb, var(--ask) 55%, var(--edge));
+  box-shadow: inset 2px 0 0 var(--ask), inset 0 1px 0 color-mix(in srgb, var(--hi) 30%, transparent);
+}
+:where([data-design="machined"][data-frame="editor"]) :is(.toolbar .notice.info, .statusbar .update-notice) {
+  border-color: color-mix(in srgb, var(--ui) 55%, var(--edge));
+  box-shadow: inset 2px 0 0 var(--ui), inset 0 1px 0 color-mix(in srgb, var(--hi) 30%, transparent);
+}
+
+/* --- 1B. Bevel Hardware: Retro-Futurist '95 (`retro95`) --- */
+/* Shared Bevel interior polish */
+:where([data-frame="bevel"]) .tip kbd {
+  border-radius: 0;
+  border-color: var(--bv-tip-border);
+  background: color-mix(in srgb, var(--bv-tip-text) 8%, var(--bv-tip));
+  color: var(--bv-tip-text);
+}
+:where([data-frame="bevel"]) .shot-toast {
+  background: var(--face);
+  color: var(--text);
+  border: 2px solid;
+  border-color: var(--bv-c-window);
+  border-image: var(--bv-window) 2 / 2px;
+  border-radius: 0;
+  box-shadow: var(--bv-shadow);
+  font-size: 11px;
+}
+:where([data-frame="bevel"]) .toast-action {
+  background: var(--face);
+  color: var(--text);
+  border: 1px solid;
+  border-color: var(--bv-c-raised);
+  border-image: var(--bv-raised) 2 / 2px;
+  border-radius: 0;
+  font-weight: 700;
+}
+:where([data-frame="bevel"]) .toast-action:hover {
+  background: color-mix(in srgb, var(--hi) 18%, var(--face));
+  color: var(--text);
+}
+:where([data-frame="bevel"]) .toast-action:active {
+  border-width: 2px 0 0 2px;
+  border-color: var(--bv-c-pressed);
+  border-image: var(--bv-pressed) 2 / 2px;
+}
+:where([data-frame="bevel"]) .replay-bar .replay-time {
+  padding: 1px 5px;
+  background: var(--well);
+  border: 1px solid;
+  border-color: var(--bv-c-sunken);
+  border-image: var(--bv-sunken) 2 / 2px;
+  border-radius: 0;
+}
+:root[data-frame="bevel"] .pane.heat :is(.map-live, .map-draw-phone) {
+  border-radius: 0;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+:root[data-frame="bevel"] .pane.heat .map-live { height: 23px; }
+:root[data-frame="bevel"] .pane.heat :is(.map-select, .map-draw, .map-draw-phone, .map-max)[data-state="on"],
+:root[data-frame="bevel"] .pane.heat :is(.map-goto, .map-layout, .liq-kind).open {
+  border-width: 2px 0 0 2px;
+  border-color: var(--bv-c-pressed);
+  border-image: var(--bv-pressed) 2 / 2px;
+  background: var(--bv-dither-pressed, var(--bv-dither)) 0 0 / 2px 2px fixed, var(--bv-pressed-well, var(--face));
+  color: var(--text);
+  box-shadow: none;
+}
+:where([data-frame="bevel"]) .pane .plus-lock {
+  border-radius: 0;
+  box-shadow: none;
+}
+:where([data-frame="bevel"]) :is(.draw-rail, .draw-editor) .draw-icon {
+  border: 1px solid transparent;
+  border-image: none;
+  border-radius: 0;
+  background: transparent;
+}
+:where([data-frame="bevel"]) :is(.draw-rail, .draw-editor) .draw-icon:hover {
+  border-color: var(--bv-c-raised);
+  border-image: var(--bv-raised) 2 / 2px;
+  background: var(--face);
+}
+:where([data-frame="bevel"]) :is(.draw-rail, .draw-editor) button.draw-icon.on:not(.draw-magnet) {
+  border-width: 2px 0 0 2px;
+  border-color: var(--bv-c-pressed);
+  border-image: var(--bv-pressed) 2 / 2px;
+  background: var(--bv-dither-pressed, var(--bv-dither)) 0 0 / 2px 2px fixed, var(--bv-pressed-well, var(--face));
+  color: var(--text);
+}
+:where([data-frame="bevel"]) .draw-sep {
+  flex: 0 0 2px;
+  background: transparent;
+  border-top: 1px solid var(--lo);
+  border-bottom: 1px solid var(--edge-lit);
+}
+:where([data-frame="bevel"]) .draw-editor .draw-swatch {
+  border-radius: 0;
+  border: 1px solid;
+  border-color: var(--bv-c-sunken);
+  border-image: var(--bv-field) 1 / 1px;
+  box-shadow: none;
+}
+:where([data-frame="bevel"]) .draw-editor .draw-swatch.on {
+  outline: 1px solid var(--text);
+  outline-offset: 1px;
+}
+:where([data-frame="bevel"]) .draw-text {
+  background: var(--well);
+  border: 1px solid;
+  border-color: var(--bv-c-sunken);
+  border-image: var(--bv-sunken) 2 / 2px;
+  border-radius: 0;
+}
+:where([data-frame="bevel"]) .draw-say.warn {
+  box-shadow: inset 3px 0 0 var(--caution);
+}
+:where([data-frame="bevel"]) .pane .depth-lens {
+  padding: 2px 6px 2px 2px;
+}
+:where([data-frame="bevel"]) .pane .depth-lens.off { padding-right: 2px; }
+:where([data-frame="bevel"]) .pane .depth-lens .lens-btn {
+  border-radius: 0;
+  border: 1px solid transparent;
+  border-image: none;
+  background: transparent;
+}
+:where([data-frame="bevel"]) .pane .depth-lens .lens-btn:hover {
+  border-color: var(--bv-c-raised);
+  border-image: var(--bv-raised) 2 / 2px;
+  background: var(--face);
+}
+:where([data-frame="bevel"]) .pane .depth-lens .lens-btn[data-state="on"] {
+  border-width: 2px 0 0 2px;
+  border-color: var(--bv-c-pressed);
+  border-image: var(--bv-pressed) 2 / 2px;
+  background: var(--bv-dither-pressed, var(--bv-dither)) 0 0 / 2px 2px fixed, var(--bv-pressed-well, var(--face));
+}
+:where([data-frame="bevel"]) .pane .popover label {
+  padding: 1px 4px;
+}
+:where([data-frame="bevel"]) .pane .popover label:hover {
+  background: var(--bar);
+  color: var(--bar-text);
+}
+:where([data-frame="bevel"]) .cvd-notice {
+  background: var(--bv-tip);
+  color: var(--bv-tip-text);
+  border-bottom: 1px solid var(--bv-tip-border);
+}
+:where([data-frame="bevel"]) .cvd-notice-btn {
+  background: var(--face);
+  color: var(--text);
+  border-radius: 0;
+}
+
+/* Retro-Futurist '95 (`retro95`) signature pixel bevel hovercard, cobalt top stripe, hard 3px shadow & phosphor latch */
+html[data-design="retro95"][data-frame="bevel"] .hovercard {
+  padding: 6px 7px 4px;
+  border: 2px solid;
+  border-color: var(--bv-c-window);
+  border-image: var(--bv-window) 2 / 2px;
+  border-radius: 0;
+  background: var(--bv-bar-bg) 0 0 / 100% 2px no-repeat, var(--bv-hc-bg);
+  color: var(--bv-hc-text);
+  box-shadow: 3px 3px 0 rgba(0, 0, 0, .42);
+}
+html[data-design="retro95"][data-frame="bevel"] .tip {
+  box-shadow: 3px 3px 0 rgba(0, 0, 0, .42);
+}
+:where([data-design="retro95"][data-frame="bevel"]) .tip kbd {
+  background: var(--face);
+  color: var(--text);
+  border: 1px solid;
+  border-color: var(--bv-c-raised);
+  border-image: var(--bv-raised) 2 / 2px;
+}
+html[data-design="retro95"][data-frame="bevel"] :is(.toast, .shot-toast, .map-said) {
+  padding-top: 9px;
+  background: var(--bv-bar-bg) 0 0 / 100% 3px no-repeat, var(--face);
+  box-shadow: 3px 3px 0 rgba(0, 0, 0, .42);
+}
+html[data-design="retro95"][data-frame="bevel"] :is(.pane .depth-lens, .draw-say.warn) {
+  box-shadow: 3px 3px 0 rgba(0, 0, 0, .42);
+}
+html[data-design="retro95"][data-frame="bevel"] .draw-say.warn {
+  box-shadow: inset 3px 0 0 var(--caution), 3px 3px 0 rgba(0, 0, 0, .42);
+}
+:root[data-frame="bevel"][data-design="retro95"] .pane.heat :is(.map-recenter, .map-select, .map-goto, .map-draw, .map-layout, .map-max, .map-live, .liq-kind, .liq-history, .map-draw-phone) {
+  box-shadow: 2px 2px 0 rgba(0, 0, 0, .38);
+}
+:root[data-frame="bevel"][data-design="retro95"] .pane.heat :is(.map-select, .map-draw, .map-draw-phone, .map-max)[data-state="on"],
+:root[data-frame="bevel"][data-design="retro95"] .pane.heat :is(.map-goto, .map-layout, .liq-kind).open {
+  background: linear-gradient(var(--bv-latch, var(--ui)), var(--bv-latch, var(--ui))) 0 0 / calc(100% - 2px) 2px no-repeat,
+    var(--bv-dither-pressed, var(--bv-dither)) 0 0 / 2px 2px fixed, var(--bv-pressed-well, var(--face));
+  box-shadow: none;
+}
+:root[data-frame="bevel"][data-design="retro95"] .toolbar .notice,
+:root[data-frame="bevel"][data-design="retro95"] .toolbar.cockpit .notice {
+  box-shadow: inset 3px 0 0 var(--ask);
+}
+:root[data-frame="bevel"][data-design="retro95"] .toolbar .notice.info,
+:root[data-frame="bevel"][data-design="retro95"] .toolbar.cockpit .notice.info,
+:root[data-frame="bevel"][data-design="retro95"] .statusbar .update-notice {
+  box-shadow: inset 3px 0 0 var(--bar);
+}
+
+/* --- 1B2. Analog Mixer (`data-design="mixer"`): gasketed enamel meter-plate overlays & console controls --- */
+html[data-design="mixer"]:not([data-frame="bevel"]) .hovercard {
+  padding: 6px 10px;
+  border: 1.5px solid color-mix(in srgb, var(--edge) 78%, var(--line));
+  border-top: 2.5px solid var(--ui);
+  border-radius: 4px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--hi) 14%, var(--face)), var(--panel) 55%, color-mix(in srgb, var(--lo) 12%, var(--panel)));
+  color: var(--text);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--hi) 38%, transparent), 0 8px 22px var(--shadow);
+}
+html[data-design="mixer"]:not([data-frame="bevel"]) :is(.tip, .toast, .shot-toast, .map-said, .pane .depth-lens) {
+  border-radius: 4px;
+  border: 1.5px solid color-mix(in srgb, var(--edge) 74%, var(--line));
+  background: linear-gradient(180deg, color-mix(in srgb, var(--hi) 12%, var(--face)), var(--panel));
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--hi) 34%, transparent), 0 6px 16px var(--shadow);
+}
+html[data-design="mixer"]:not([data-frame="bevel"]) .pane.heat .replay-bar {
+  border-radius: 4px;
+  border: 1.5px solid color-mix(in srgb, var(--edge) 74%, var(--line));
+  background: linear-gradient(180deg, color-mix(in srgb, var(--hi) 12%, var(--face)), var(--face));
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--hi) 34%, transparent), 0 6px 18px var(--shadow);
+}
+
+/* --- 1C. Neo-Workstation (`data-design="neows"`, Braun / NeXTSTEP / Tactical Tungsten) --- */
+html[data-design="neows"]:not([data-frame="bevel"]) .hovercard {
+  padding: 5px 9px;
+  border: 1px solid var(--edge);
+  border-top: 2px solid var(--caution);
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--well) 26%, var(--panel));
+  color: var(--text);
+  box-shadow: inset 0 1px 0 rgba(0, 0, 0, .18), 0 4px 14px var(--shadow);
+}
+:where([data-design="neows"]:not([data-frame="bevel"])) .hovercard .hc-line.bold:first-child {
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  letter-spacing: .04em;
+}
+:where([data-design="neows"]:not([data-frame="bevel"])) .hovercard .rule {
+  border-top-color: color-mix(in srgb, var(--edge) 45%, var(--line));
+}
+html[data-design="neows"]:not([data-frame="bevel"]) .tip {
+  padding: 5px 9px;
+  border: 1px solid var(--edge);
+  border-top: 2px solid var(--caution);
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--well) 28%, var(--panel));
+  color: var(--text);
+  box-shadow: 0 4px 12px var(--shadow);
+}
+:where([data-design="neows"]:not([data-frame="bevel"])) .tip kbd {
+  background: var(--well);
+  color: var(--caution);
+  border-color: color-mix(in srgb, var(--caution) 55%, var(--edge));
+  border-radius: 2px;
+}
+html[data-design="neows"]:not([data-frame="bevel"]) :is(.toast, .shot-toast, .map-said) {
+  border: 1px solid var(--edge);
+  border-top: 2px solid var(--caution);
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--well) 26%, var(--panel));
+  color: var(--text);
+  box-shadow: 0 6px 18px var(--shadow);
+}
+:where([data-design="neows"]:not([data-frame="bevel"])) .toast-action {
+  border: 1px solid var(--caution);
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--caution) 14%, var(--face));
+  color: var(--text);
+}
+:where([data-design="neows"]:not([data-frame="bevel"])) .toast-action:hover {
+  background: color-mix(in srgb, var(--caution) 28%, var(--face));
+  border-color: var(--caution);
+  color: var(--text);
+}
+html[data-design="neows"]:not([data-frame="bevel"]) .pane.heat .replay-bar {
+  background: color-mix(in srgb, var(--well) 24%, var(--panel));
+  border: 1px solid var(--edge);
+  border-top: 2px solid var(--caution);
+  border-radius: 2px;
+  box-shadow: 0 4px 14px var(--shadow);
+}
+:where([data-design="neows"]:not([data-frame="bevel"])) .replay-bar strong {
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-size: 10px;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--caution);
+}
+:where([data-design="neows"]:not([data-frame="bevel"])) .replay-bar .replay-time {
+  padding: 2px 6px;
+  border-radius: 2px;
+  background: var(--well);
+  border: 1px solid color-mix(in srgb, var(--edge) 60%, var(--line));
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  box-shadow: inset 0 1px 2px color-mix(in srgb, var(--lo) 60%, transparent);
+}
+:where([data-design="neows"]:not([data-frame="bevel"])) .pane.heat :is(.map-recenter, .map-select, .map-goto, .map-draw, .map-layout, .map-max, .map-live, .liq-kind, .liq-history) {
+  background: color-mix(in srgb, var(--face) 92%, var(--well));
+  border-color: var(--edge);
+  border-radius: 2px;
+  box-shadow: 0 2px 6px var(--shadow);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+:where([data-design="neows"]:not([data-frame="bevel"])) .pane.heat :is(.map-recenter, .map-select, .map-goto, .map-draw, .map-layout, .map-max, .map-live, .liq-kind, .liq-history):hover {
+  border-color: var(--caution);
+}
+:where([data-design="neows"]:not([data-frame="bevel"])) .pane.heat :is(.map-select, .map-draw, .map-max)[data-state="on"],
+:where([data-design="neows"]:not([data-frame="bevel"])) .pane.heat :is(.map-goto, .map-layout, .liq-kind).open {
+  background: color-mix(in srgb, var(--caution) 16%, var(--face));
+  border-color: var(--caution);
+  color: var(--text);
+  box-shadow: inset 0 -2px 0 var(--caution);
+}
+html:is([data-layout^="phone"], [data-bar="compact"]):where([data-design="neows"]:not([data-frame="bevel"])) .pane.heat .map-draw-phone {
+  background: color-mix(in srgb, var(--face) 92%, var(--well));
+  border-color: var(--edge);
+  border-radius: 2px;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+html:is([data-layout^="phone"], [data-bar="compact"]):where([data-design="neows"]:not([data-frame="bevel"])) .pane.heat .map-draw-phone[data-state="on"] {
+  background: color-mix(in srgb, var(--caution) 16%, var(--face));
+  border-color: var(--caution);
+  box-shadow: inset 0 -2px 0 var(--caution);
+}
+:where([data-design="neows"]:not([data-frame="bevel"])) .pane .plus-lock {
+  border-radius: 2px;
+  border-color: var(--edge);
+  box-shadow: inset 2px 0 0 var(--caution);
+}
+html[data-design="neows"]:not([data-frame="bevel"]) :is(.draw-rail, .draw-editor, .draw-say, .pane .popover, .pane .depth-lens) {
+  background: color-mix(in srgb, var(--well) 24%, var(--panel));
+  border: 1px solid var(--edge);
+  border-top: 2px solid var(--caution);
+  border-radius: 2px;
+  box-shadow: 0 4px 14px var(--shadow);
+}
+html[data-design="neows"]:not([data-frame="bevel"]) .draw-say.warn {
+  border-color: var(--caution);
+  box-shadow: inset 3px 0 0 var(--caution), 0 4px 14px var(--shadow);
+}
+:where([data-design="neows"]:not([data-frame="bevel"])) :is(.draw-rail, .draw-editor) .draw-icon:hover {
+  background: color-mix(in srgb, var(--caution) 10%, var(--face));
+  border-color: var(--caution);
+}
+:where([data-design="neows"]:not([data-frame="bevel"])) .draw-rail button.draw-magnet.on {
+  background: color-mix(in srgb, var(--well) 45%, transparent);
+  color: var(--text);
+  border-color: color-mix(in srgb, var(--caution) 52%, var(--edge));
+  box-shadow: none;
+}
+:where([data-design="neows"]:not([data-frame="bevel"])) .draw-editor .draw-swatch {
+  border-radius: 2px;
+}
+:where([data-design="neows"]:not([data-frame="bevel"])) .draw-text {
+  background: var(--well);
+  border-color: var(--edge);
+  border-radius: 2px;
+  box-shadow: inset 0 1px 2px color-mix(in srgb, var(--lo) 58%, transparent);
+}
+:where([data-design="neows"]:not([data-frame="bevel"])) .pane .depth-lens .lens-value {
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+}
+:where([data-design="neows"]:not([data-frame="bevel"])) .pane .popover label {
+  padding: 2px 4px;
+  border-radius: 1px;
+}
+:where([data-design="neows"]:not([data-frame="bevel"])) .pane .popover label:hover {
+  background: color-mix(in srgb, var(--caution) 14%, transparent);
+  box-shadow: inset 2px 0 0 var(--caution);
+}
+:where([data-design="neows"]:not([data-frame="bevel"])) .cvd-notice {
+  background: color-mix(in srgb, var(--well) 52%, var(--panel));
+  border-left: 2px solid var(--caution);
+  border-bottom-color: var(--edge);
+}
+:where([data-design="neows"]:not([data-frame="bevel"])) .toolbar .notice {
+  border-radius: 2px;
+  box-shadow: inset 2px 0 0 var(--ask);
+}
+:where([data-design="neows"]:not([data-frame="bevel"])) :is(.toolbar .notice.info, .statusbar .update-notice) {
+  border-radius: 2px;
+  border-color: color-mix(in srgb, var(--caution) 55%, var(--edge));
+  background: color-mix(in srgb, var(--caution) 10%, var(--panel));
+  box-shadow: inset 2px 0 0 var(--caution);
+}
+
+
+/* ===================================================================================================================================
+ * 2. FLAT DESIGN — Precision Workstation (`precision`), Avionics MFD (`avionics`), Vellum Drafting (`vellum`)
+ *    Always excludes `baseline` and Bevel frame. Pure 2D clarity — ZERO soft drop shadows, ZERO glow, ZERO gradient depth.
+ * =================================================================================================================================== */
+
+/* --- 2A. Precision Workstation (`precision`) --- */
+html[data-design="precision"]:not([data-frame="bevel"]) .hovercard {
+  padding: 5px 9px;
+  border: 1px solid var(--edge);
+  border-radius: 2px;
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: none;
+}
+:where([data-design="precision"]:not([data-frame="bevel"])) .hovercard .rule {
+  border-top-color: var(--line);
+}
+html[data-design="precision"]:not([data-frame="bevel"]) .tip {
+  padding: 5px 9px;
+  border: 1px solid var(--text);
+  border-radius: 2px;
+  background: var(--text);
+  color: var(--bg);
+  box-shadow: none;
+}
+:where([data-design="precision"]:not([data-frame="bevel"])) .tip kbd {
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--bg) 16%, transparent);
+  border-color: color-mix(in srgb, var(--bg) 55%, transparent);
+}
+html[data-design="precision"]:not([data-frame="bevel"]) :is(.toast, .shot-toast, .map-said) {
+  border: 1px solid var(--text);
+  border-radius: 2px;
+  background: var(--text);
+  color: var(--bg);
+  box-shadow: none;
+}
+:where([data-design="precision"]:not([data-frame="bevel"])) .toast-action {
+  border-radius: 2px;
+  border-color: currentColor;
+  background: transparent;
+  color: inherit;
+  box-shadow: none;
+}
+:where([data-design="precision"]:not([data-frame="bevel"])) .toast-action:hover {
+  background: var(--bg);
+  color: var(--text);
+  border-color: var(--bg);
+}
+html[data-design="precision"]:not([data-frame="bevel"]) .pane.heat .replay-bar {
+  background: var(--panel);
+  border: 1px solid var(--edge);
+  border-radius: 2px;
+  box-shadow: none;
+}
+:where([data-design="precision"]:not([data-frame="bevel"])) .replay-bar .replay-time {
+  padding: 1px 6px;
+  border-radius: 2px;
+  background: var(--well);
+  border: 1px solid var(--line);
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+}
+:where([data-design="precision"]:not([data-frame="bevel"])) .pane.heat :is(.map-recenter, .map-select, .map-goto, .map-draw, .map-layout, .map-max, .map-live, .liq-kind, .liq-history) {
+  background: var(--title);
+  border-color: var(--edge);
+  border-radius: 2px;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+:where([data-design="precision"]:not([data-frame="bevel"])) .pane.heat :is(.map-recenter, .map-select, .map-goto, .map-draw, .map-layout, .map-max, .map-live, .liq-kind, .liq-history):hover {
+  background: color-mix(in srgb, var(--text) 6%, var(--title));
+  border-color: var(--text);
+}
+:where([data-design="precision"]:not([data-frame="bevel"])) .pane.heat :is(.map-select, .map-draw, .map-max)[data-state="on"],
+:where([data-design="precision"]:not([data-frame="bevel"])) .pane.heat :is(.map-goto, .map-layout, .liq-kind).open {
+  background: color-mix(in srgb, var(--ui) 16%, var(--well));
+  border-color: var(--ui);
+  color: var(--text);
+  box-shadow: none;
+}
+html:is([data-layout^="phone"], [data-bar="compact"]):where([data-design="precision"]:not([data-frame="bevel"])) .pane.heat .map-draw-phone {
+  background: var(--title);
+  border-color: var(--edge);
+  border-radius: 2px;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+html:is([data-layout^="phone"], [data-bar="compact"]):where([data-design="precision"]:not([data-frame="bevel"])) .pane.heat .map-draw-phone[data-state="on"] {
+  background: color-mix(in srgb, var(--ui) 16%, var(--well));
+  border-color: var(--ui);
+  color: var(--text);
+  box-shadow: none;
+}
+:where([data-design="precision"]:not([data-frame="bevel"])) .pane .plus-lock {
+  background: var(--title);
+  border-color: var(--edge);
+  border-radius: 2px;
+  box-shadow: none;
+}
+html[data-design="precision"]:not([data-frame="bevel"]) :is(.draw-rail, .draw-editor, .draw-say, .pane .popover, .pane .depth-lens) {
+  background: var(--panel);
+  border: 1px solid var(--edge);
+  border-radius: 2px;
+  box-shadow: none;
+}
+html[data-design="precision"]:not([data-frame="bevel"]) .draw-say.warn {
+  border-color: var(--caution);
+  box-shadow: inset 3px 0 0 var(--caution);
+}
+:where([data-design="precision"]:not([data-frame="bevel"])) :is(.draw-rail, .draw-editor) .draw-icon:hover {
+  background: var(--title);
+  border-color: var(--edge);
+}
+:where([data-design="precision"]:not([data-frame="bevel"])) .draw-rail button.draw-magnet.on {
+  background: transparent;
+  color: var(--text);
+  border-color: var(--edge);
+  box-shadow: none;
+}
+:where([data-design="precision"]:not([data-frame="bevel"])) .draw-editor .draw-swatch {
+  border-radius: 2px;
+  box-shadow: 0 0 0 1px var(--edge);
+}
+:where([data-design="precision"]:not([data-frame="bevel"])) .pane .depth-lens .lens-btn[data-state="on"] {
+  background: color-mix(in srgb, var(--bid) 14%, var(--well));
+}
+:where([data-design="precision"]:not([data-frame="bevel"])) .pane .popover label {
+  padding: 2px 4px;
+  border-radius: 2px;
+}
+:where([data-design="precision"]:not([data-frame="bevel"])) .pane .popover label:hover {
+  background: color-mix(in srgb, var(--ui) 12%, var(--title));
+}
+:where([data-design="precision"]:not([data-frame="bevel"])) .cvd-notice {
+  background: var(--title);
+  border-bottom-color: var(--edge);
+}
+:where([data-design="precision"]:not([data-frame="bevel"])) :is(.cvd-notice-btn, .toolbar .notice, .statusbar .update-notice) {
+  border-radius: 2px;
+  box-shadow: none;
+}
+
+/* --- 2B. Avionics MFD (`avionics`) --- */
+html[data-design="avionics"]:not([data-frame="bevel"]) .hovercard {
+  padding: 5px 9px;
+  border: 1px solid var(--edge);
+  border-top: 2px solid var(--ui);
+  border-radius: 1px;
+  background:
+    linear-gradient(var(--ui), var(--ui)) 0 0 / 5px 1px, linear-gradient(var(--ui), var(--ui)) 0 0 / 1px 5px,
+    linear-gradient(var(--ui), var(--ui)) 100% 0 / 5px 1px, linear-gradient(var(--ui), var(--ui)) 100% 0 / 1px 5px,
+    linear-gradient(var(--ui), var(--ui)) 0 100% / 5px 1px, linear-gradient(var(--ui), var(--ui)) 0 100% / 1px 5px,
+    linear-gradient(var(--ui), var(--ui)) 100% 100% / 5px 1px, linear-gradient(var(--ui), var(--ui)) 100% 100% / 1px 5px,
+    var(--panel);
+  background-repeat: no-repeat;
+  color: var(--text);
+  box-shadow: none;
+}
+:where([data-design="avionics"]:not([data-frame="bevel"])) .hovercard .hc-line.bold:first-child {
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  letter-spacing: .04em;
+}
+:where([data-design="avionics"]:not([data-frame="bevel"])) .hovercard .rule {
+  border-top-color: color-mix(in srgb, var(--edge) 48%, var(--line));
+}
+html[data-design="avionics"]:not([data-frame="bevel"]) .tip {
+  padding: 5px 9px;
+  border: 1px solid var(--edge);
+  border-top: 2px solid var(--ui);
+  border-radius: 1px;
+  background:
+    linear-gradient(var(--ui), var(--ui)) 0 100% / 5px 1px, linear-gradient(var(--ui), var(--ui)) 0 100% / 1px 5px,
+    linear-gradient(var(--ui), var(--ui)) 100% 100% / 5px 1px, linear-gradient(var(--ui), var(--ui)) 100% 100% / 1px 5px,
+    var(--panel);
+  background-repeat: no-repeat;
+  color: var(--text);
+  box-shadow: none;
+}
+:where([data-design="avionics"]:not([data-frame="bevel"])) .tip kbd {
+  border-radius: 1px;
+  background: var(--well);
+  color: var(--ui);
+  border-color: var(--ui);
+}
+html[data-design="avionics"]:not([data-frame="bevel"]) :is(.toast, .shot-toast, .map-said) {
+  border: 1px solid var(--edge);
+  border-top: 2px solid var(--ui);
+  border-radius: 1px;
+  background:
+    linear-gradient(var(--ui), var(--ui)) 0 100% / 5px 1px, linear-gradient(var(--ui), var(--ui)) 0 100% / 1px 5px,
+    linear-gradient(var(--ui), var(--ui)) 100% 100% / 5px 1px, linear-gradient(var(--ui), var(--ui)) 100% 100% / 1px 5px,
+    var(--panel);
+  background-repeat: no-repeat;
+  color: var(--text);
+  box-shadow: none;
+}
+:where([data-design="avionics"]:not([data-frame="bevel"])) .toast-action {
+  border-radius: 1px;
+  border: 1px solid var(--ui);
+  background: var(--face);
+  color: var(--text);
+  box-shadow: inset 0 2px 0 var(--ui);
+}
+:where([data-design="avionics"]:not([data-frame="bevel"])) .toast-action:hover {
+  background: var(--ui);
+  color: var(--on-ui, #fff);
+  border-color: var(--ui);
+}
+html[data-design="avionics"]:not([data-frame="bevel"]) .pane.heat .replay-bar {
+  background:
+    linear-gradient(var(--ui), var(--ui)) 0 100% / 5px 1px, linear-gradient(var(--ui), var(--ui)) 0 100% / 1px 5px,
+    linear-gradient(var(--ui), var(--ui)) 100% 100% / 5px 1px, linear-gradient(var(--ui), var(--ui)) 100% 100% / 1px 5px,
+    var(--panel);
+  background-repeat: no-repeat;
+  border: 1px solid var(--edge);
+  border-top: 2px solid var(--ui);
+  border-radius: 1px;
+  box-shadow: none;
+}
+:where([data-design="avionics"]:not([data-frame="bevel"])) .replay-bar strong {
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-size: 10px;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--ui);
+}
+:where([data-design="avionics"]:not([data-frame="bevel"])) .replay-bar .replay-time {
+  padding: 1px 6px;
+  border-radius: 1px;
+  background: var(--well);
+  border: 1px solid var(--edge);
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+}
+:where([data-design="avionics"]:not([data-frame="bevel"])) .pane.heat :is(.map-recenter, .map-select, .map-goto, .map-draw, .map-layout, .map-max, .map-live, .liq-kind, .liq-history) {
+  background: var(--face);
+  border-color: var(--edge);
+  border-radius: 1px;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+:where([data-design="avionics"]:not([data-frame="bevel"])) .pane.heat :is(.map-recenter, .map-select, .map-goto, .map-draw, .map-layout, .map-max, .map-live, .liq-kind, .liq-history):hover {
+  border-color: var(--ui);
+}
+:where([data-design="avionics"]:not([data-frame="bevel"])) .pane.heat :is(.map-select, .map-draw, .map-max)[data-state="on"],
+:where([data-design="avionics"]:not([data-frame="bevel"])) .pane.heat :is(.map-goto, .map-layout, .liq-kind).open {
+  background: var(--face);
+  border-color: var(--ui);
+  color: var(--text);
+  box-shadow: inset 0 2px 0 var(--ui);
+}
+html:is([data-layout^="phone"], [data-bar="compact"]):where([data-design="avionics"]:not([data-frame="bevel"])) .pane.heat .map-draw-phone {
+  background: var(--face);
+  border-color: var(--edge);
+  border-radius: 1px;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+html:is([data-layout^="phone"], [data-bar="compact"]):where([data-design="avionics"]:not([data-frame="bevel"])) .pane.heat .map-draw-phone[data-state="on"] {
+  border-color: var(--ui);
+  box-shadow: inset 0 2px 0 var(--ui);
+}
+:where([data-design="avionics"]:not([data-frame="bevel"])) .pane .plus-lock {
+  border-radius: 1px;
+  border-color: var(--edge);
+  box-shadow: inset 0 2px 0 var(--plus);
+}
+html[data-design="avionics"]:not([data-frame="bevel"]) :is(.draw-rail, .draw-editor, .draw-say, .pane .popover, .pane .depth-lens) {
+  background:
+    linear-gradient(var(--ui), var(--ui)) 0 100% / 5px 1px, linear-gradient(var(--ui), var(--ui)) 0 100% / 1px 5px,
+    linear-gradient(var(--ui), var(--ui)) 100% 100% / 5px 1px, linear-gradient(var(--ui), var(--ui)) 100% 100% / 1px 5px,
+    var(--panel);
+  background-repeat: no-repeat;
+  border: 1px solid var(--edge);
+  border-top: 2px solid var(--ui);
+  border-radius: 1px;
+  box-shadow: none;
+}
+html[data-design="avionics"]:not([data-frame="bevel"]) .draw-say.warn {
+  border-top-color: var(--caution);
+  border-color: var(--caution);
+  box-shadow: inset 3px 0 0 var(--caution);
+}
+:where([data-design="avionics"]:not([data-frame="bevel"])) :is(.draw-rail, .draw-editor) .draw-icon:hover {
+  background: color-mix(in srgb, var(--ui) 10%, var(--face));
+  border-color: var(--ui);
+}
+:where([data-design="avionics"]:not([data-frame="bevel"])) .draw-rail button.draw-magnet.on {
+  background: transparent;
+  color: var(--text);
+  border-color: color-mix(in srgb, var(--ui) 55%, var(--edge));
+  box-shadow: none;
+}
+:where([data-design="avionics"]:not([data-frame="bevel"])) .draw-editor .draw-swatch {
+  border-radius: 1px;
+}
+:where([data-design="avionics"]:not([data-frame="bevel"])) .pane .depth-lens .lens-value {
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+}
+:where([data-design="avionics"]:not([data-frame="bevel"])) .pane .depth-lens .lens-btn[data-state="on"] {
+  box-shadow: inset 0 2px 0 var(--bid);
+  border-radius: 1px;
+}
+:where([data-design="avionics"]:not([data-frame="bevel"])) .pane .popover label {
+  padding: 2px 4px;
+  border-radius: 1px;
+}
+:where([data-design="avionics"]:not([data-frame="bevel"])) .pane .popover label:hover {
+  background: color-mix(in srgb, var(--ui) 12%, transparent);
+  box-shadow: inset 2px 0 0 var(--ui);
+}
+:where([data-design="avionics"]:not([data-frame="bevel"])) .cvd-notice {
+  background: color-mix(in srgb, var(--ui) 5%, var(--panel));
+  border-left: 2px solid var(--ui);
+  border-bottom-color: var(--edge);
+}
+:where([data-design="avionics"]:not([data-frame="bevel"])) .toolbar .notice {
+  border-radius: 1px;
+  box-shadow: inset 2px 0 0 var(--ask);
+}
+:where([data-design="avionics"]:not([data-frame="bevel"])) :is(.toolbar .notice.info, .statusbar .update-notice) {
+  border-radius: 1px;
+  box-shadow: inset 2px 0 0 var(--ui);
+}
+
+/* --- 2C. Vellum Drafting (`vellum`) --- */
+html[data-design="vellum"]:not([data-frame="bevel"]) .hovercard {
+  padding: 5px 9px;
+  border: 1px solid var(--edge);
+  border-radius: 0;
+  background:
+    linear-gradient(var(--edge), var(--edge)) 2px 2px / 4px 1px, linear-gradient(var(--edge), var(--edge)) 2px 2px / 1px 4px,
+    linear-gradient(var(--edge), var(--edge)) calc(100% - 2px) 2px / 4px 1px, linear-gradient(var(--edge), var(--edge)) calc(100% - 2px) 2px / 1px 4px,
+    linear-gradient(var(--edge), var(--edge)) 2px calc(100% - 2px) / 4px 1px, linear-gradient(var(--edge), var(--edge)) 2px calc(100% - 2px) / 1px 4px,
+    linear-gradient(var(--edge), var(--edge)) calc(100% - 2px) calc(100% - 2px) / 4px 1px, linear-gradient(var(--edge), var(--edge)) calc(100% - 2px) calc(100% - 2px) / 1px 4px,
+    var(--panel);
+  background-repeat: no-repeat;
+  color: var(--text);
+  box-shadow: 3px 3px 0 color-mix(in srgb, var(--text) 14%, transparent);
+}
+:where([data-design="vellum"]:not([data-frame="bevel"])) .hovercard .rule {
+  border-top: 1px dashed color-mix(in srgb, var(--edge) 55%, var(--line));
+}
+html[data-design="vellum"]:not([data-frame="bevel"]) .tip {
+  padding: 5px 9px;
+  border: 1px solid var(--edge);
+  border-radius: 0;
+  background:
+    linear-gradient(var(--edge), var(--edge)) 2px 2px / 3px 1px, linear-gradient(var(--edge), var(--edge)) 2px 2px / 1px 3px,
+    linear-gradient(var(--edge), var(--edge)) calc(100% - 2px) calc(100% - 2px) / 3px 1px, linear-gradient(var(--edge), var(--edge)) calc(100% - 2px) calc(100% - 2px) / 1px 3px,
+    var(--panel);
+  background-repeat: no-repeat;
+  color: var(--text);
+  box-shadow: 3px 3px 0 color-mix(in srgb, var(--text) 14%, transparent);
+}
+:where([data-design="vellum"]:not([data-frame="bevel"])) .tip kbd {
+  border-radius: 0;
+  border-color: var(--edge);
+  background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--ui) 12%, transparent) 0 1px, transparent 1px 4px), var(--face);
+  color: var(--text);
+}
+html[data-design="vellum"]:not([data-frame="bevel"]) :is(.toast, .shot-toast, .map-said) {
+  border: 1px solid var(--edge);
+  border-radius: 0;
+  background:
+    linear-gradient(var(--edge), var(--edge)) 2px 2px / 4px 1px, linear-gradient(var(--edge), var(--edge)) 2px 2px / 1px 4px,
+    linear-gradient(var(--edge), var(--edge)) calc(100% - 2px) calc(100% - 2px) / 4px 1px, linear-gradient(var(--edge), var(--edge)) calc(100% - 2px) calc(100% - 2px) / 1px 4px,
+    var(--panel);
+  background-repeat: no-repeat;
+  color: var(--text);
+  box-shadow: 3px 3px 0 color-mix(in srgb, var(--text) 14%, transparent);
+}
+:where([data-design="vellum"]:not([data-frame="bevel"])) .toast-action {
+  border-radius: 0;
+  border: 1px solid var(--edge);
+  background: var(--face);
+  color: var(--text);
+}
+:where([data-design="vellum"]:not([data-frame="bevel"])) .toast-action:hover {
+  border-color: var(--ui);
+  background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--ui) 14%, transparent) 0 1px, transparent 1px 5px), var(--face);
+  color: var(--text);
+}
+html[data-design="vellum"]:not([data-frame="bevel"]) .pane.heat .replay-bar {
+  border: 1px solid var(--edge);
+  border-radius: 0;
+  background:
+    linear-gradient(var(--edge), var(--edge)) 2px 2px / 4px 1px, linear-gradient(var(--edge), var(--edge)) 2px 2px / 1px 4px,
+    linear-gradient(var(--edge), var(--edge)) calc(100% - 2px) calc(100% - 2px) / 4px 1px, linear-gradient(var(--edge), var(--edge)) calc(100% - 2px) calc(100% - 2px) / 1px 4px,
+    var(--panel);
+  background-repeat: no-repeat;
+  box-shadow: 3px 3px 0 color-mix(in srgb, var(--text) 14%, transparent);
+}
+:where([data-design="vellum"]:not([data-frame="bevel"])) .replay-bar .replay-time {
+  padding: 1px 6px;
+  border-radius: 0;
+  background: var(--well);
+  border: 1px solid var(--edge);
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+}
+:where([data-design="vellum"]:not([data-frame="bevel"])) .pane.heat :is(.map-recenter, .map-select, .map-goto, .map-draw, .map-layout, .map-max, .map-live, .liq-kind, .liq-history) {
+  background: var(--face);
+  border-color: var(--edge);
+  border-radius: 0;
+  box-shadow: 2px 2px 0 color-mix(in srgb, var(--text) 14%, transparent);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+:where([data-design="vellum"]:not([data-frame="bevel"])) .pane.heat :is(.map-recenter, .map-select, .map-goto, .map-draw, .map-layout, .map-max, .map-live, .liq-kind, .liq-history):hover {
+  border-color: var(--text);
+  background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--text) 7%, transparent) 0 1px, transparent 1px 5px), var(--face);
+}
+:where([data-design="vellum"]:not([data-frame="bevel"])) .pane.heat :is(.map-select, .map-draw, .map-max)[data-state="on"],
+:where([data-design="vellum"]:not([data-frame="bevel"])) .pane.heat :is(.map-goto, .map-layout, .liq-kind).open {
+  border-color: var(--ui);
+  color: var(--text);
+  background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--ui) 13%, transparent) 0 1px, transparent 1px 5px), var(--face);
+  box-shadow: 2px 2px 0 color-mix(in srgb, var(--text) 14%, transparent);
+}
+html:is([data-layout^="phone"], [data-bar="compact"]):where([data-design="vellum"]:not([data-frame="bevel"])) .pane.heat .map-draw-phone {
+  background: var(--face);
+  border-color: var(--edge);
+  border-radius: 0;
+  box-shadow: 2px 2px 0 color-mix(in srgb, var(--text) 14%, transparent);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+html:is([data-layout^="phone"], [data-bar="compact"]):where([data-design="vellum"]:not([data-frame="bevel"])) .pane.heat .map-draw-phone[data-state="on"] {
+  border-color: var(--ui);
+  background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--ui) 13%, transparent) 0 1px, transparent 1px 5px), var(--face);
+}
+:where([data-design="vellum"]:not([data-frame="bevel"])) .pane .plus-lock {
+  border-radius: 0;
+  border-color: var(--edge);
+  background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--plus) 12%, transparent) 0 1px, transparent 1px 5px), var(--face);
+  box-shadow: 2px 2px 0 color-mix(in srgb, var(--text) 14%, transparent);
+}
+html[data-design="vellum"]:not([data-frame="bevel"]) :is(.draw-rail, .draw-editor, .draw-say, .pane .popover, .pane .depth-lens) {
+  border: 1px solid var(--edge);
+  border-radius: 0;
+  background:
+    linear-gradient(var(--edge), var(--edge)) 2px 2px / 4px 1px, linear-gradient(var(--edge), var(--edge)) 2px 2px / 1px 4px,
+    linear-gradient(var(--edge), var(--edge)) calc(100% - 2px) calc(100% - 2px) / 4px 1px, linear-gradient(var(--edge), var(--edge)) calc(100% - 2px) calc(100% - 2px) / 1px 4px,
+    var(--panel);
+  background-repeat: no-repeat;
+  box-shadow: 3px 3px 0 color-mix(in srgb, var(--text) 14%, transparent);
+}
+html[data-design="vellum"]:not([data-frame="bevel"]) .draw-say.warn {
+  border-color: var(--caution);
+  box-shadow: inset 3px 0 0 var(--caution), 3px 3px 0 color-mix(in srgb, var(--text) 14%, transparent);
+}
+:where([data-design="vellum"]:not([data-frame="bevel"])) :is(.draw-rail, .draw-editor) .draw-icon:hover {
+  background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--text) 7%, transparent) 0 1px, transparent 1px 5px), var(--face);
+  border-color: var(--edge);
+}
+:where([data-design="vellum"]:not([data-frame="bevel"])) .draw-rail button.draw-magnet.on {
+  background: transparent;
+  color: var(--text);
+  border-color: var(--edge);
+  box-shadow: none;
+}
+:where([data-design="vellum"]:not([data-frame="bevel"])) .draw-sep {
+  background: repeating-linear-gradient(90deg, var(--edge) 0 2px, transparent 2px 4px);
+}
+:where([data-design="vellum"]:not([data-frame="bevel"])) .draw-editor .draw-swatch {
+  border-radius: 0;
+}
+:where([data-design="vellum"]:not([data-frame="bevel"])) .pane .depth-lens .lens-btn[data-state="on"] {
+  border-radius: 0;
+  background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--bid) 13%, transparent) 0 1px, transparent 1px 5px);
+}
+:where([data-design="vellum"]:not([data-frame="bevel"])) .pane .popover label {
+  padding: 2px 4px;
+}
+:where([data-design="vellum"]:not([data-frame="bevel"])) .pane .popover label:hover {
+  background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--ui) 11%, transparent) 0 1px, transparent 1px 5px);
+  box-shadow: inset 2px 0 0 var(--ui);
+}
+:where([data-design="vellum"]:not([data-frame="bevel"])) .cvd-notice {
+  background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--edge) 9%, transparent) 0 1px, transparent 1px 6px), var(--panel);
+  border-bottom-color: var(--edge);
+}
+:where([data-design="vellum"]:not([data-frame="bevel"])) .cvd-notice-btn {
+  border-radius: 0;
+}
+:where([data-design="vellum"]:not([data-frame="bevel"])) .toolbar .notice {
+  border-radius: 0;
+  background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--ask) 9%, transparent) 0 1px, transparent 1px 6px), var(--panel);
+}
+:where([data-design="vellum"]:not([data-frame="bevel"])) :is(.toolbar .notice.info, .statusbar .update-notice) {
+  border-radius: 0;
+  background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--ui) 9%, transparent) 0 1px, transparent 1px 6px), var(--panel);
+}
+
+
+/* ===================================================================================================================================
+ * 3. MATERIAL DESIGN — Material Paper (`material`) & Material Surface (`matcard`)
+ *    Layered digital paper sheets · Calibrated dp1/dp2/dp4 elevation · Tonal containers & accent rails
+ * =================================================================================================================================== */
+
+html[data-philosophy="material"]:not([data-frame="bevel"]) .hovercard {
+  padding: 6px 10px;
+  border: 1px solid color-mix(in srgb, var(--edge) 32%, var(--line));
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: var(--md-dp4);
+}
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .hovercard .rule {
+  border-top-color: color-mix(in srgb, var(--edge) 24%, var(--line));
+}
+html[data-design="matcard"]:not([data-frame="bevel"]) .hovercard {
+  padding: 5px 9px;
+  border-radius: 6px;
+  border-top: 2px solid var(--ui);
+}
+html[data-philosophy="material"]:not([data-frame="bevel"]) .tip {
+  padding: 6px 10px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: var(--text);
+  color: var(--bg);
+  box-shadow: var(--md-dp4);
+}
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .tip kbd {
+  border-radius: 999px;
+  padding: 0 6px;
+  background: color-mix(in srgb, var(--bg) 18%, transparent);
+  border-color: color-mix(in srgb, var(--bg) 45%, transparent);
+}
+html[data-design="matcard"]:not([data-frame="bevel"]) .tip {
+  padding: 5px 9px;
+  border-radius: 4px;
+  border: 1px solid color-mix(in srgb, var(--edge) 40%, var(--line));
+  border-top: 2px solid var(--ui);
+  background: var(--panel);
+  color: var(--text);
+}
+:where([data-design="matcard"]:not([data-frame="bevel"])) .tip kbd {
+  border-radius: 3px;
+  padding: 0 5px;
+  background: var(--md-tint);
+  color: var(--text);
+  border-color: color-mix(in srgb, var(--edge) 48%, var(--line));
+}
+html[data-philosophy="material"]:not([data-frame="bevel"]) :is(.toast, .shot-toast, .map-said) {
+  border: 1px solid color-mix(in srgb, var(--edge) 34%, var(--line));
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: var(--md-dp4);
+}
+html[data-design="matcard"]:not([data-frame="bevel"]) :is(.toast, .shot-toast, .map-said) {
+  border-radius: 5px;
+  border-top: 2px solid var(--ui);
+}
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .toast-action {
+  border-radius: 999px;
+  padding: 2px 12px;
+  border: 1px solid color-mix(in srgb, var(--ui) 55%, var(--edge));
+  background: color-mix(in srgb, var(--ui) 14%, var(--panel));
+  color: var(--text);
+  box-shadow: var(--md-dp1);
+}
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .toast-action:hover {
+  background: var(--ui);
+  border-color: var(--ui);
+  color: var(--on-ui, #fff);
+  box-shadow: var(--md-dp2);
+}
+:where([data-design="matcard"]:not([data-frame="bevel"])) .toast-action {
+  border-radius: 3px;
+  padding: 2px 10px;
+}
+html[data-philosophy="material"]:not([data-frame="bevel"]) .pane.heat .replay-bar {
+  background: var(--panel);
+  border: 1px solid color-mix(in srgb, var(--edge) 34%, var(--line));
+  border-radius: 10px;
+  box-shadow: var(--md-dp4);
+}
+html[data-design="matcard"]:not([data-frame="bevel"]) .pane.heat .replay-bar {
+  border-radius: 6px;
+  border-top: 2px solid var(--ui);
+}
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .replay-bar .replay-time {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--md-tint);
+  border: 1px solid color-mix(in srgb, var(--edge) 28%, var(--line));
+}
+:where([data-design="matcard"]:not([data-frame="bevel"])) .replay-bar .replay-time {
+  border-radius: 3px;
+  padding: 2px 6px;
+}
+:where([data-design="material"]:not([data-frame="bevel"])) .replay-bar :is(.replay-play, .replay-live) {
+  border-radius: 999px;
+}
+/* Map controls — zero backdrop-filter */
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .pane.heat :is(.map-recenter, .map-select, .map-goto, .map-draw, .map-layout, .map-max, .map-live, .liq-kind, .liq-history) {
+  background: var(--panel);
+  border-color: color-mix(in srgb, var(--edge) 40%, var(--line));
+  border-radius: calc(var(--radius) + 2px);
+  box-shadow: var(--md-dp2);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+:where([data-design="material"]:not([data-frame="bevel"])) .pane.heat .map-live {
+  border-radius: 999px;
+}
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .pane.heat :is(.map-recenter, .map-select, .map-goto, .map-draw, .map-layout, .map-max, .map-live, .liq-kind, .liq-history):hover {
+  background: color-mix(in srgb, var(--ui) 8%, var(--panel));
+  border-color: color-mix(in srgb, var(--ui) 55%, var(--edge));
+  box-shadow: var(--md-dp4);
+}
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .pane.heat :is(.map-select, .map-draw, .map-max)[data-state="on"],
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .pane.heat :is(.map-goto, .map-layout, .liq-kind).open {
+  background: color-mix(in srgb, var(--ui) 18%, var(--panel));
+  border-color: var(--ui);
+  color: var(--text);
+  box-shadow: var(--md-dp1);
+}
+:where([data-design="matcard"]:not([data-frame="bevel"])) .pane.heat :is(.map-select, .map-draw, .map-max)[data-state="on"],
+:where([data-design="matcard"]:not([data-frame="bevel"])) .pane.heat :is(.map-goto, .map-layout, .liq-kind).open {
+  box-shadow: inset 0 2px 0 var(--ui), var(--md-dp2);
+}
+html:is([data-layout^="phone"], [data-bar="compact"]):where([data-philosophy="material"]:not([data-frame="bevel"])) .pane.heat .map-draw-phone {
+  background: var(--panel);
+  border-color: color-mix(in srgb, var(--edge) 40%, var(--line));
+  border-radius: calc(var(--radius) + 2px);
+  box-shadow: var(--md-dp2);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+html:is([data-layout^="phone"], [data-bar="compact"]):where([data-philosophy="material"]:not([data-frame="bevel"])) .pane.heat .map-draw-phone[data-state="on"] {
+  background: color-mix(in srgb, var(--ui) 18%, var(--panel));
+  border-color: var(--ui);
+  color: var(--text);
+  box-shadow: var(--md-dp1);
+}
+html:is([data-layout^="phone"], [data-bar="compact"]):where([data-design="matcard"]:not([data-frame="bevel"])) .pane.heat .map-draw-phone[data-state="on"] {
+  box-shadow: inset 0 2px 0 var(--ui), var(--md-dp2);
+}
+:where([data-design="material"]:not([data-frame="bevel"])) .pane .plus-lock {
+  border-radius: 999px;
+  background: var(--md-tint);
+  border-color: color-mix(in srgb, var(--plus) 48%, var(--line));
+  box-shadow: var(--md-dp2);
+}
+:where([data-design="matcard"]:not([data-frame="bevel"])) .pane .plus-lock {
+  border-radius: 4px;
+  background: var(--panel);
+  box-shadow: inset 2px 0 0 var(--plus), var(--md-dp2);
+}
+/* Drawing HUD, Depth Lens & Popover */
+html[data-design="matcard"]:not([data-frame="bevel"]) :is(.draw-rail, .draw-editor, .draw-say, .pane .popover, .pane .depth-lens) {
+  border-radius: 6px;
+  border-top: 2px solid var(--ui);
+}
+html[data-philosophy="material"]:not([data-frame="bevel"]) .draw-say.warn {
+  border-color: var(--caution);
+  box-shadow: inset 3px 0 0 var(--caution), var(--md-dp4);
+}
+:where([data-philosophy="material"]:not([data-frame="bevel"])) :is(.draw-rail, .draw-editor) .draw-icon {
+  border-radius: 7px;
+}
+:where([data-design="matcard"]:not([data-frame="bevel"])) :is(.draw-rail, .draw-editor) .draw-icon {
+  border-radius: 3px;
+}
+:where([data-philosophy="material"]:not([data-frame="bevel"])) :is(.draw-rail, .draw-editor) .draw-icon:hover {
+  background: color-mix(in srgb, var(--ui) 10%, transparent);
+  border-color: color-mix(in srgb, var(--ui) 35%, var(--line));
+}
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .draw-rail button.draw-magnet.on {
+  background: var(--md-tint);
+  color: var(--text);
+  border-color: color-mix(in srgb, var(--edge) 45%, var(--line));
+  box-shadow: none;
+}
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .draw-editor .draw-swatch {
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--edge) 45%, transparent), var(--md-dp1);
+}
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .draw-editor .draw-swatch.on {
+  box-shadow: 0 0 0 2px var(--ui), var(--md-dp2);
+}
+html[data-design="material"]:not([data-frame="bevel"]) .pane .depth-lens {
+  border-radius: 999px;
+}
+html[data-design="material"]:not([data-frame="bevel"]) .pane .depth-lens:not(.off) {
+  padding-right: 10px;
+}
+:where([data-design="material"]:not([data-frame="bevel"])) .pane .depth-lens .lens-btn {
+  border-radius: 999px;
+}
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .pane .depth-lens .lens-btn[data-state="on"] {
+  background: color-mix(in srgb, var(--bid) 14%, var(--md-tint));
+}
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .pane .popover label {
+  padding: 3px 6px;
+  border-radius: var(--radius);
+}
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .pane .popover label:hover {
+  background: color-mix(in srgb, var(--ui) 11%, var(--md-tint));
+}
+:where([data-design="matcard"]:not([data-frame="bevel"])) .pane .popover label:hover {
+  box-shadow: inset 3px 0 0 var(--ui);
+}
+/* Notices */
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .cvd-notice {
+  background: var(--md-tint);
+  border-bottom-color: color-mix(in srgb, var(--edge) 28%, var(--line));
+}
+:where([data-design="matcard"]:not([data-frame="bevel"])) .cvd-notice {
+  box-shadow: inset 3px 0 0 var(--ui);
+}
+:where([data-design="material"]:not([data-frame="bevel"])) .cvd-notice-btn {
+  border-radius: 999px;
+}
+:where([data-philosophy="material"]:not([data-frame="bevel"])) :is(.toolbar .notice, .statusbar .update-notice) {
+  border-radius: var(--radius);
+  box-shadow: var(--md-dp1);
+}
+:where([data-design="matcard"]:not([data-frame="bevel"])) .toolbar .notice {
+  box-shadow: inset 3px 0 0 var(--ask), var(--md-dp1);
+}
+:where([data-design="matcard"]:not([data-frame="bevel"])) :is(.toolbar .notice.info, .statusbar .update-notice) {
+  box-shadow: inset 3px 0 0 var(--ui), var(--md-dp1);
+}
+:where([data-design="material"]:not([data-frame="bevel"])) .update-notice button.update-reload {
+  border-radius: 999px;
+}
+
+
+/* ===================================================================================================================================
+ * 4. NEUMORPHISM — Soft Extruded (`neumorph`) & Tactile Ceramic (`neupress`)
+ *    Monolithic `--neu-bg` matte pillows · Dual opposing `--neu-float`/`--neu-out`/`--neu-in` shadows · `--neu-edge` guard
+ * =================================================================================================================================== */
+
+html[data-philosophy="neumorphism"]:not([data-frame="bevel"]) .hovercard {
+  padding: 6px 10px;
+  border: 1px solid var(--neu-edge);
+  border-radius: 10px;
+  background: var(--neu-bg);
+  color: var(--text);
+  box-shadow: var(--neu-float);
+}
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .hovercard .rule {
+  border-top: 1px solid var(--neu-edge);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--neu-hi) 42%, transparent);
+}
+html[data-design="neupress"]:not([data-frame="bevel"]) .hovercard {
+  padding: 5px 9px;
+  border-radius: 5px;
+  box-shadow: inset 1px 1px 0 color-mix(in srgb, var(--neu-hi) 46%, transparent), var(--neu-float);
+}
+html[data-philosophy="neumorphism"]:not([data-frame="bevel"]) .tip {
+  padding: 6px 10px;
+  border: 1px solid var(--neu-edge);
+  border-radius: 8px;
+  background: var(--neu-bg);
+  color: var(--text);
+  box-shadow: var(--neu-float);
+}
+html[data-design="neupress"]:not([data-frame="bevel"]) .tip {
+  padding: 5px 9px;
+  border-radius: 4px;
+}
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .tip kbd {
+  background: var(--neu-bg);
+  color: var(--text);
+  border: 1px solid var(--neu-edge);
+  border-radius: 4px;
+  box-shadow: var(--neu-out);
+}
+:where([data-design="neupress"]:not([data-frame="bevel"])) .tip kbd {
+  border-radius: 2px;
+}
+html[data-philosophy="neumorphism"]:not([data-frame="bevel"]) :is(.toast, .shot-toast, .map-said) {
+  border: 1px solid var(--neu-edge);
+  border-radius: 10px;
+  background: var(--neu-bg);
+  color: var(--text);
+  box-shadow: var(--neu-float);
+}
+html[data-design="neupress"]:not([data-frame="bevel"]) :is(.toast, .shot-toast, .map-said) {
+  border-radius: 5px;
+}
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .toast-action {
+  border: 1px solid var(--neu-edge);
+  border-radius: var(--radius);
+  background: var(--neu-bg);
+  color: var(--text);
+  box-shadow: var(--neu-out);
+}
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .toast-action:hover {
+  background: color-mix(in srgb, var(--ui) 12%, var(--neu-bg));
+  border-color: color-mix(in srgb, var(--ui) 55%, var(--neu-edge));
+  color: var(--text);
+}
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .toast-action:active {
+  background: var(--neu-bg);
+  box-shadow: var(--neu-in);
+}
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .replay-bar .replay-time {
+  padding: 2px 8px;
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--well) 46%, var(--neu-bg));
+  border: 1px solid var(--neu-edge);
+  box-shadow: var(--neu-in);
+}
+/* Map controls — extruded pillows, zero backdrop-filter */
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .pane.heat :is(.map-recenter, .map-select, .map-goto, .map-draw, .map-layout, .map-max, .map-live, .liq-kind, .liq-history) {
+  background: var(--neu-bg);
+  border-color: var(--neu-edge);
+  border-radius: var(--radius);
+  box-shadow: var(--neu-out);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .pane.heat :is(.map-recenter, .map-select, .map-goto, .map-draw, .map-layout, .map-max, .map-live, .liq-kind, .liq-history):hover {
+  background: color-mix(in srgb, var(--hi) 10%, var(--neu-bg));
+  border-color: color-mix(in srgb, var(--ui) 45%, var(--neu-edge));
+  box-shadow: var(--neu-out);
+}
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .pane.heat :is(.map-select, .map-draw, .map-max)[data-state="on"],
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .pane.heat :is(.map-goto, .map-layout, .liq-kind).open {
+  background: color-mix(in srgb, var(--ui) 14%, var(--neu-bg));
+  border-color: color-mix(in srgb, var(--ui) 60%, var(--neu-edge));
+  color: var(--text);
+  box-shadow: var(--neu-in);
+}
+html:is([data-layout^="phone"], [data-bar="compact"]):where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .pane.heat .map-draw-phone {
+  background: var(--neu-bg);
+  border-color: var(--neu-edge);
+  border-radius: var(--radius);
+  box-shadow: var(--neu-out);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+html:is([data-layout^="phone"], [data-bar="compact"]):where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .pane.heat .map-draw-phone[data-state="on"] {
+  background: color-mix(in srgb, var(--ui) 14%, var(--neu-bg));
+  box-shadow: var(--neu-in);
+}
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .pane .plus-lock {
+  background: var(--neu-bg);
+  border-color: var(--neu-edge);
+  border-radius: var(--radius);
+  box-shadow: var(--neu-out);
+}
+/* Drawing HUD, Depth Lens & Popover */
+html[data-design="neupress"]:not([data-frame="bevel"]) :is(.pane.heat .replay-bar, .draw-rail, .draw-editor, .draw-say, .pane .popover, .pane .depth-lens) {
+  border-radius: 5px;
+  box-shadow: inset 1px 1px 0 color-mix(in srgb, var(--neu-hi) 46%, transparent), var(--neu-float);
+}
+html[data-philosophy="neumorphism"]:not([data-frame="bevel"]) .draw-say.warn {
+  border-color: var(--caution);
+  box-shadow: inset 3px 0 0 var(--caution), var(--neu-float);
+}
+html[data-design="neupress"]:not([data-frame="bevel"]) .draw-say.warn {
+  border-color: var(--caution);
+  box-shadow: inset 3px 0 0 var(--caution), inset 1px 1px 0 color-mix(in srgb, var(--neu-hi) 40%, transparent), var(--neu-float);
+}
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) :is(.draw-rail, .draw-editor) .draw-icon {
+  border-radius: var(--radius);
+}
+:where([data-design="neupress"]:not([data-frame="bevel"])) :is(.draw-rail, .draw-editor) .draw-icon {
+  border-radius: 2px;
+}
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) :is(.draw-rail, .draw-editor) .draw-icon:hover {
+  background: var(--neu-bg);
+  border-color: var(--neu-edge);
+  box-shadow: var(--neu-out);
+}
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .draw-rail button.draw-magnet.on {
+  background: var(--neu-bg);
+  color: var(--text);
+  border-color: var(--neu-edge);
+  box-shadow: var(--neu-in);
+}
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .draw-sep {
+  background: var(--neu-edge);
+  box-shadow: 0 1px 0 color-mix(in srgb, var(--neu-hi) 45%, transparent);
+}
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .draw-editor .draw-swatch {
+  border-color: var(--neu-bg);
+  box-shadow: var(--neu-out);
+}
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .draw-editor .draw-swatch.on {
+  box-shadow: 0 0 0 2px var(--ui), var(--neu-in);
+}
+:where([data-design="neupress"]:not([data-frame="bevel"])) .draw-editor .draw-swatch {
+  border-radius: 3px;
+}
+html[data-design="neumorph"]:not([data-frame="bevel"]) .pane .depth-lens {
+  border-radius: 999px;
+}
+html[data-design="neumorph"]:not([data-frame="bevel"]) .pane .depth-lens:not(.off) {
+  padding-right: 10px;
+}
+:where([data-design="neumorph"]:not([data-frame="bevel"])) .pane .depth-lens .lens-btn {
+  border-radius: 999px;
+}
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .pane .depth-lens .lens-btn[data-state="on"] {
+  background: color-mix(in srgb, var(--bid) 12%, var(--neu-bg));
+  box-shadow: var(--neu-in);
+}
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .pane .popover label {
+  padding: 3px 6px;
+  border-radius: calc(var(--radius) - 1px);
+}
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .pane .popover label:hover {
+  background: color-mix(in srgb, var(--ui) 10%, var(--neu-bg));
+  box-shadow: var(--neu-in);
+}
+/* Notices */
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .cvd-notice {
+  background: color-mix(in srgb, var(--well) 40%, var(--neu-bg));
+  border-bottom-color: var(--neu-edge);
+  box-shadow: var(--neu-in);
+}
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .cvd-notice-btn {
+  background: var(--neu-bg);
+  border-color: var(--neu-edge);
+  border-radius: var(--radius);
+  box-shadow: var(--neu-out);
+}
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .toolbar .notice {
+  background: color-mix(in srgb, var(--ask) 10%, var(--neu-bg));
+  border-color: color-mix(in srgb, var(--ask) 45%, var(--neu-edge));
+  border-radius: var(--radius);
+  box-shadow: var(--neu-in);
+}
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) :is(.toolbar .notice.info, .statusbar .update-notice) {
+  background: color-mix(in srgb, var(--ui) 10%, var(--neu-bg));
+  border-color: color-mix(in srgb, var(--ui) 45%, var(--neu-edge));
+  border-radius: var(--radius);
+  box-shadow: var(--neu-in);
+}
+
+
+/* ===================================================================================================================================
+ * 5. GLASSMORPHISM — Frosted Glass (`frosted`) & Smoked Acrylic (`acrylic`)
+ *    Translucent frosted HUD slabs · Specular `--gl-rim` catchlights · Luminous borders · Zero backdrop-filter on map corner buttons
+ * =================================================================================================================================== */
+
+html[data-philosophy="glassmorphism"]:not([data-frame="bevel"]) .hovercard {
+  padding: 6px 10px;
+  border: 1px solid var(--gl-border);
+  border-radius: 10px;
+  background: var(--gl-surface);
+  color: var(--text);
+  box-shadow:
+    inset 0 1px 0 var(--gl-rim),
+    inset 1px 0 0 color-mix(in srgb, var(--gl-rim) 55%, transparent),
+    var(--gl-shadow);
+  -webkit-backdrop-filter: var(--gl-blur);
+  backdrop-filter: var(--gl-blur);
+}
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .hovercard .rule {
+  border-top-color: color-mix(in srgb, var(--gl-border) 68%, transparent);
+}
+html[data-design="acrylic"]:not([data-frame="bevel"]) .hovercard {
+  padding: 5px 9px 5px 10px;
+  border-radius: 5px;
+  background: var(--gl-surface);
+  box-shadow:
+    inset 2px 0 0 var(--ui),
+    inset 0 1px 0 var(--gl-rim),
+    inset -1px 0 0 color-mix(in srgb, var(--gl-rim) 48%, transparent),
+    var(--gl-shadow);
+}
+/* Tooltips: preserve chrome.css's light-theme 89% opacity floor via explicit color & padding while polishing kbd & acrylic rim */
+html[data-philosophy="glassmorphism"]:not([data-frame="bevel"]) .tip {
+  padding: 6px 10px;
+  border-radius: 9px;
+  color: var(--text);
+}
+html[data-design="acrylic"]:not([data-frame="bevel"]) .tip {
+  padding: 5px 9px 5px 10px;
+  border-radius: 4px;
+  box-shadow:
+    inset 2px 0 0 var(--ui),
+    inset 0 1px 0 var(--gl-rim),
+    inset -1px 0 0 color-mix(in srgb, var(--gl-rim) 48%, transparent),
+    var(--gl-shadow);
+}
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .tip kbd {
+  background: var(--gl-surface-hi);
+  color: var(--text);
+  border: 1px solid var(--gl-border);
+  border-radius: 999px;
+  padding: 0 6px;
+  box-shadow: inset 0 1px 0 var(--gl-rim);
+}
+:where([data-design="acrylic"]:not([data-frame="bevel"])) .tip kbd {
+  border-radius: 3px;
+  padding: 0 5px;
+}
+html[data-philosophy="glassmorphism"]:not([data-frame="bevel"]) :is(.toast, .shot-toast, .map-said) {
+  background: linear-gradient(155deg,
+    color-mix(in srgb, var(--gl-rim) 22%, color-mix(in srgb, var(--panel) 85%, transparent)) 0%,
+    color-mix(in srgb, var(--panel) 84%, transparent) 60%);
+  color: var(--text);
+}
+html[data-design="acrylic"]:not([data-frame="bevel"]) :is(.toast, .shot-toast, .map-said) {
+  border-radius: 5px;
+  box-shadow:
+    inset 2px 0 0 var(--ui),
+    inset 0 1px 0 var(--gl-rim),
+    inset -1px 0 0 color-mix(in srgb, var(--gl-rim) 48%, transparent),
+    var(--gl-shadow);
+}
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .toast-action {
+  border-radius: 999px;
+  padding: 2px 11px;
+  border: 1px solid var(--gl-border);
+  background: var(--gl-surface-hi);
+  color: var(--text);
+  box-shadow: inset 0 1px 0 var(--gl-rim);
+}
+:where([data-design="acrylic"]:not([data-frame="bevel"])) .toast-action {
+  border-radius: 3px;
+}
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .replay-bar .replay-time {
+  padding: 2px 8px;
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--well) 58%, transparent);
+  border: 1px solid var(--gl-border);
+  box-shadow: inset 0 1px 0 var(--gl-rim);
+}
+:where([data-design="frosted"]:not([data-frame="bevel"])) .replay-bar :is(.replay-play, .replay-live) {
+  border-radius: 999px;
+}
+html[data-design="acrylic"]:not([data-frame="bevel"]) .pane.heat .replay-bar {
+  border-radius: 5px;
+  box-shadow:
+    inset 2px 0 0 var(--ui),
+    inset 0 1px 0 var(--gl-rim),
+    inset -1px 0 0 color-mix(in srgb, var(--gl-rim) 48%, transparent),
+    var(--gl-shadow);
+}
+/* Map controls — luminous glass tint + catchlight rim, strictly ZERO backdrop-filter over 60fps WebGL canvas */
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .pane.heat :is(.map-recenter, .map-select, .map-goto, .map-draw, .map-layout, .map-max, .map-live, .liq-kind, .liq-history) {
+  background: linear-gradient(155deg,
+    color-mix(in srgb, var(--gl-rim) 18%, color-mix(in srgb, var(--panel) 84%, transparent)) 0%,
+    color-mix(in srgb, var(--panel) 82%, transparent) 65%);
+  border-color: var(--gl-border);
+  border-radius: var(--radius);
+  box-shadow: inset 0 1px 0 var(--gl-rim), 0 3px 10px rgba(0, 0, 0, .20);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .pane.heat :is(.map-recenter, .map-select, .map-goto, .map-draw, .map-layout, .map-max, .map-live, .liq-kind, .liq-history):hover {
+  background: color-mix(in srgb, var(--ui) 16%, color-mix(in srgb, var(--panel) 86%, transparent));
+  border-color: color-mix(in srgb, var(--ui) 62%, var(--gl-border));
+  box-shadow: inset 0 1px 0 var(--gl-rim), 0 4px 12px color-mix(in srgb, var(--ui) 20%, transparent);
+}
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .pane.heat :is(.map-select, .map-draw, .map-max)[data-state="on"],
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .pane.heat :is(.map-goto, .map-layout, .liq-kind).open {
+  background: color-mix(in srgb, var(--ui) 24%, color-mix(in srgb, var(--panel) 86%, transparent));
+  border-color: color-mix(in srgb, var(--ui) 76%, var(--gl-border));
+  color: var(--text);
+  box-shadow: inset 0 1px 0 var(--gl-rim), 0 0 0 1px color-mix(in srgb, var(--ui) 26%, transparent);
+}
+:where([data-design="acrylic"]:not([data-frame="bevel"])) .pane.heat :is(.map-select, .map-draw, .map-max)[data-state="on"],
+:where([data-design="acrylic"]:not([data-frame="bevel"])) .pane.heat :is(.map-goto, .map-layout, .liq-kind).open {
+  box-shadow: inset 2px 0 0 var(--ui), inset 0 1px 0 var(--gl-rim);
+}
+html:is([data-layout^="phone"], [data-bar="compact"]):where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .pane.heat .map-draw-phone {
+  background: color-mix(in srgb, var(--panel) 84%, transparent);
+  border-color: var(--gl-border);
+  border-radius: var(--radius);
+  box-shadow: inset 0 1px 0 var(--gl-rim), 0 3px 10px rgba(0, 0, 0, .20);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+html:is([data-layout^="phone"], [data-bar="compact"]):where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .pane.heat .map-draw-phone[data-state="on"] {
+  background: color-mix(in srgb, var(--ui) 24%, color-mix(in srgb, var(--panel) 86%, transparent));
+  border-color: color-mix(in srgb, var(--ui) 76%, var(--gl-border));
+}
+html:is([data-layout^="phone"], [data-bar="compact"]):where([data-design="acrylic"]:not([data-frame="bevel"])) .pane.heat .map-draw-phone[data-state="on"] {
+  box-shadow: inset 2px 0 0 var(--ui), inset 0 1px 0 var(--gl-rim);
+}
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .pane .plus-lock {
+  background: color-mix(in srgb, var(--panel) 82%, transparent);
+  border-color: color-mix(in srgb, var(--plus) 52%, var(--gl-border));
+  border-radius: 999px;
+  box-shadow: inset 0 1px 0 var(--gl-rim), 0 2px 8px rgba(0, 0, 0, .18);
+}
+:where([data-design="acrylic"]:not([data-frame="bevel"])) .pane .plus-lock {
+  border-radius: 4px;
+}
+/* Drawing HUD, Depth Lens & Popover */
+html[data-design="acrylic"]:not([data-frame="bevel"]) :is(.draw-rail, .draw-editor, .draw-say, .pane .popover) {
+  border-radius: 5px;
+  box-shadow:
+    inset 2px 0 0 var(--ui),
+    inset 0 1px 0 var(--gl-rim),
+    inset -1px 0 0 color-mix(in srgb, var(--gl-rim) 48%, transparent),
+    var(--gl-shadow);
+}
+html[data-design="acrylic"]:not([data-frame="bevel"]) .pane .depth-lens {
+  border-radius: 5px;
+  box-shadow:
+    inset 0 2px 0 var(--ui),
+    inset 1px 0 0 color-mix(in srgb, var(--gl-rim) 48%, transparent),
+    inset -1px 0 0 color-mix(in srgb, var(--gl-rim) 48%, transparent),
+    var(--gl-shadow);
+}
+html[data-philosophy="glassmorphism"]:not([data-frame="bevel"]) .draw-say.warn {
+  border-color: color-mix(in srgb, var(--caution) 78%, var(--gl-border));
+  box-shadow: inset 3px 0 0 var(--caution), inset 0 1px 0 var(--gl-rim), var(--gl-shadow);
+}
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) :is(.draw-rail, .draw-editor) .draw-icon {
+  border-radius: var(--radius);
+}
+:where([data-design="acrylic"]:not([data-frame="bevel"])) :is(.draw-rail, .draw-editor) .draw-icon {
+  border-radius: 2px;
+}
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) :is(.draw-rail, .draw-editor) .draw-icon:hover {
+  background: color-mix(in srgb, var(--gl-rim) 18%, transparent);
+  border-color: var(--gl-border);
+  box-shadow: inset 0 1px 0 var(--gl-rim);
+}
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .draw-rail button.draw-magnet.on {
+  background: color-mix(in srgb, var(--gl-rim) 10%, transparent);
+  color: var(--text);
+  border-color: var(--gl-border);
+  box-shadow: inset 0 1px 0 var(--gl-rim);
+}
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .draw-sep {
+  background: color-mix(in srgb, var(--gl-border) 72%, transparent);
+}
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .draw-editor .draw-swatch {
+  border-color: transparent;
+  box-shadow: inset 0 1px 2px rgba(255, 255, 255, .45), 0 0 0 1px var(--gl-border);
+}
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .draw-editor .draw-swatch.on {
+  box-shadow: inset 0 1px 2px rgba(255, 255, 255, .55), 0 0 0 2px var(--ui);
+}
+html[data-design="frosted"]:not([data-frame="bevel"]) .pane .depth-lens {
+  border-radius: 999px;
+}
+html[data-design="frosted"]:not([data-frame="bevel"]) .pane .depth-lens:not(.off) {
+  padding-right: 10px;
+}
+:where([data-design="frosted"]:not([data-frame="bevel"])) .pane .depth-lens .lens-btn {
+  border-radius: 999px;
+}
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .pane .depth-lens .lens-btn[data-state="on"] {
+  background: color-mix(in srgb, var(--bid) 20%, transparent);
+  box-shadow: inset 0 1px 0 var(--gl-rim);
+}
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .pane .popover label {
+  padding: 3px 6px;
+  border-radius: calc(var(--radius) - 1px);
+}
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .pane .popover label:hover {
+  background: color-mix(in srgb, var(--ui) 18%, transparent);
+  box-shadow: inset 0 1px 0 var(--gl-rim);
+}
+:where([data-design="acrylic"]:not([data-frame="bevel"])) .pane .popover label:hover {
+  box-shadow: inset 2px 0 0 var(--ui), inset 0 1px 0 var(--gl-rim);
+}
+/* Notices */
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .cvd-notice {
+  background: color-mix(in srgb, var(--gl-surface-hi) 68%, transparent);
+  border-bottom-color: var(--gl-border);
+  box-shadow: inset 0 1px 0 var(--gl-rim);
+}
+:where([data-design="frosted"]:not([data-frame="bevel"])) .cvd-notice-btn {
+  border-radius: 999px;
+}
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .toolbar .notice {
+  background: color-mix(in srgb, var(--ask) 16%, var(--gl-surface));
+  border-color: color-mix(in srgb, var(--ask) 55%, var(--gl-border));
+  border-radius: var(--radius);
+  box-shadow: inset 0 1px 0 var(--gl-rim);
+}
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) :is(.toolbar .notice.info, .statusbar .update-notice) {
+  background: color-mix(in srgb, var(--ui) 16%, var(--gl-surface));
+  border-color: color-mix(in srgb, var(--ui) 55%, var(--gl-border));
+  border-radius: var(--radius);
+  box-shadow: inset 0 1px 0 var(--gl-rim);
+}
+:where([data-design="acrylic"]:not([data-frame="bevel"])) .toolbar .notice {
+  box-shadow: inset 2px 0 0 var(--ask), inset 0 1px 0 var(--gl-rim);
+}
+:where([data-design="acrylic"]:not([data-frame="bevel"])) :is(.toolbar .notice.info, .statusbar .update-notice) {
+  box-shadow: inset 2px 0 0 var(--ui), inset 0 1px 0 var(--gl-rim);
+}
+:where([data-design="frosted"]:not([data-frame="bevel"])) .update-notice button.update-reload,
+:where([data-design="frosted"]:not([data-frame="bevel"])) .toolbar .notice-close,
+:where([data-design="frosted"]:not([data-frame="bevel"])) .statusbar .update-notice button.notice-close {
+  border-radius: 999px;
+}
+
+/* ===================================================================================================================================
+ * 6. MODERN MINIMAL — Soft Matte (`softmatte`), Linear Slate (`linear`), Swiss Hairline (`swiss`)
+ *    Opaque velvet-matte hovercards & HUD overlays · Soft squircle radii · Whisper-thin 1px hairlines · Deep diffused shadows
+ * =================================================================================================================================== */
+html[data-philosophy="minimal"]:not([data-frame="bevel"]) .hovercard {
+  padding: 7px 11px;
+  border: 1px solid var(--mm-hairline);
+  border-radius: var(--mm-panel-r);
+  background: var(--mm-elev);
+  color: var(--text);
+  box-shadow: inset 0 1px 0 var(--mm-rim), var(--mm-shadow);
+}
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) .hovercard .rule {
+  border-top-color: var(--mm-hairline);
+}
+html[data-philosophy="minimal"]:not([data-frame="bevel"]) .tip {
+  padding: 6px 10px;
+  border: 1px solid var(--mm-hairline);
+  border-radius: calc(var(--radius) + 1px);
+  background: var(--mm-elev);
+  color: var(--text);
+  box-shadow: inset 0 1px 0 var(--mm-rim), var(--mm-shadow-sm);
+}
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) .tip kbd {
+  background: var(--panel);
+  color: var(--text);
+  border: 1px solid var(--mm-hairline-hi);
+  border-radius: calc(var(--radius) - 3px);
+  padding: 0 5px;
+  box-shadow: none;
+}
+html[data-philosophy="minimal"]:not([data-frame="bevel"]) :is(.toast, .shot-toast, .map-said) {
+  border: 1px solid var(--mm-hairline);
+  border-radius: var(--mm-panel-r);
+  background: var(--mm-elev);
+  color: var(--text);
+  box-shadow: inset 0 1px 0 var(--mm-rim), var(--mm-shadow);
+}
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) .toast-action {
+  border-radius: var(--radius);
+  border-color: var(--mm-hairline-hi);
+  background: var(--face);
+  color: var(--text);
+}
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) .toast-action:hover {
+  background: var(--hover);
+  border-color: var(--mm-hairline-hi);
+}
+html[data-philosophy="minimal"]:not([data-frame="bevel"]) :is(.pane.heat .replay-bar, .draw-rail, .draw-editor, .draw-say, .pane .depth-lens, .pane .popover) {
+  border: 1px solid var(--mm-hairline);
+  border-radius: var(--mm-panel-r);
+  background: var(--mm-elev);
+  color: var(--text);
+  box-shadow: inset 0 1px 0 var(--mm-rim), var(--mm-shadow);
+}
+html[data-philosophy="minimal"]:not([data-frame="bevel"]) .draw-say.warn {
+  border-color: color-mix(in srgb, var(--caution) 55%, var(--mm-hairline-hi));
+}
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) :is(.draw-rail, .draw-editor) .draw-icon {
+  border-radius: calc(var(--radius) - 1px);
+}
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) :is(.draw-rail, .draw-editor) .draw-icon:hover {
+  background: var(--hover);
+  border-color: var(--mm-hairline-hi);
+}
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) .draw-sep {
+  background: var(--mm-hairline);
+}
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) .pane .popover label {
+  padding: 4px 8px;
+  border-radius: calc(var(--radius) - 1px);
+}
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) .pane .popover label:hover {
+  background: var(--hover);
+}
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) .cvd-notice {
+  background: var(--deck-bg);
+  border-bottom-color: var(--mm-hairline);
+}
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) .toolbar .notice {
+  background: color-mix(in srgb, var(--ask) 11%, var(--mm-elev));
+  border-color: color-mix(in srgb, var(--ask) 36%, var(--mm-hairline));
+  border-radius: var(--radius);
+}
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) :is(.toolbar .notice.info, .statusbar .update-notice) {
+  background: var(--mm-elev);
+  border-color: var(--mm-hairline-hi);
+  border-radius: var(--radius);
+}
+:where([data-design="swiss"]:not([data-frame="bevel"])) :is(.hovercard, .tip, .toast, .shot-toast, .map-said, .pane.heat .replay-bar, .draw-rail, .draw-editor, .draw-say, .pane .depth-lens, .pane .popover) {
+  background: var(--panel);
+  border-color: var(--edge);
+  box-shadow: none;
+}

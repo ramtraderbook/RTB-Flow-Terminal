@@ -1,7 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { INFO, layoutInfo, paintInfoBox, type InfoLine } from '../src/app/infobox.ts';
+import { INFO, layoutInfo, paintInfoBox, paintInfoSurface, type InfoLine } from '../src/app/infobox.ts';
 import { PALETTES } from '../src/app/theme.ts';
+import { resolveChrome } from '../src/app/chrome-profile.ts';
+import { DEFAULT_LOOK, resolveLook } from '../src/app/look.ts';
+import { FakePage } from './fake-dom.mts';
 import { placeCard } from '../src/app/hovercard.ts';
 import { statCellLines, type StatCell } from '../src/app/panes/bar-stats.ts';
 import { rowCellAt, rowCellLines, type Bar } from '../src/app/panes/footprint.ts';
@@ -153,4 +156,60 @@ test('a box drawn says where it stands (a tap on the TPO block\'s box is checked
   assert.ok(rect.x >= bounds.x0 && rect.x + rect.w <= bounds.x1 && rect.y >= bounds.y0 && rect.y + rect.h <= bounds.y1, 'kept inside the map');
   assert.ok(fills.some(f => f[0] === rect.x && f[1] === rect.y && f[2] === rect.w && f[3] === rect.h), 'the rectangle returned is the one filled');
   assert.equal(paintInfoBox(ctx, [], 10, 10, bounds, PALETTES.dark!), null);
+});
+
+test('Glassmorphism canvas hovercards consume ResolvedChrome.glSurface with edge-only specular catchlights', () => {
+  const pg = new FakePage();
+  const teardown = pg.install();
+  try {
+    const fills: string[] = [];
+    const strokes: string[] = [];
+    let currentFill = '';
+    let currentStroke = '';
+    const ctx = {
+      fillStyle: '',
+      strokeStyle: '',
+      shadowColor: '',
+      shadowBlur: 0,
+      shadowOffsetX: 0,
+      shadowOffsetY: 0,
+      globalAlpha: 1,
+      lineWidth: 1,
+      save() {},
+      restore() {},
+      beginPath() {},
+      rect() {},
+      roundRect() {},
+      clip() {},
+      fill() { fills.push(currentFill); },
+      stroke() { strokes.push(currentStroke); },
+      fillRect() {},
+      createLinearGradient() { throw new Error('Glassmorphism card must not paint an unguarded interior gradient veil'); },
+    };
+    Object.defineProperty(ctx, 'fillStyle', {
+      get: () => currentFill,
+      set: (v: string) => { currentFill = v; },
+    });
+    Object.defineProperty(ctx, 'strokeStyle', {
+      get: () => currentStroke,
+      set: (v: string) => { currentStroke = v; },
+    });
+
+    const slate = PALETTES.slate!;
+    for (const design of ['frosted', 'acrylic'] as const) {
+      fills.length = 0;
+      strokes.length = 0;
+      pg.html.dataset.design = design;
+      pg.html.dataset.philosophy = 'glassmorphism';
+      pg.html.dataset.frame = 'editor';
+      pg.html.dataset.finish = 'flat';
+      pg.html.dataset.finishCustom = '0';
+      const expected = resolveChrome(slate, resolveLook(slate, { ...DEFAULT_LOOK, design }), 'solid');
+      paintInfoSurface(ctx as unknown as CanvasRenderingContext2D, 10, 10, 180, 90, slate);
+      assert.ok(fills.includes(expected.glSurface), `${design} paints adaptive glSurface (${expected.glSurface})`);
+      assert.ok(strokes.includes(expected.glBorder), `${design} strokes resolved glBorder (${expected.glBorder})`);
+    }
+  } finally {
+    teardown();
+  }
 });

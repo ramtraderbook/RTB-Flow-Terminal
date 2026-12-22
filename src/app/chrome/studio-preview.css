@@ -1,0 +1,887 @@
+/* Scoped miniature LiquidityMapperFast layout & structural zero-jitter CSS (owned by `miniature` worker).
+ * Loaded last after all production chrome partials so `.ls-mini-scope` inherits 100% of production design/philosophy styling
+ * while neutralizing outer modal `.look-studio` positioning and keeping every mode overlay zero-shift inside its local box. */
+
+/* ---- Miniature Root Shell (neutralizes outer `.look-studio` modal positioning & backdrop) ---- */
+:root.ls-mini-scope .look-studio.ls-mini-shell {
+  position: relative;
+  inset: auto;
+  z-index: auto;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-image: none;
+  border-radius: 0;
+  box-shadow: none;
+  background: var(--bg);
+  color: var(--text);
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+  container-type: inline-size;
+}
+:root.ls-mini-scope .look-studio.ls-mini-shell::before {
+  content: none;
+  display: none;
+}
+
+/* ---- 1. Mini Cockpit Toolbar (fixed single-band height, zero wrapping across all LED styles) ---- */
+.ls-mini-scope .toolbar.cockpit.ls-mini-bar {
+  position: relative;
+  z-index: 4;
+  flex: none;
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: stretch;
+  gap: 4px;
+  min-height: 0;
+  height: 48px;
+  max-height: 64px;
+  padding: 2px 5px 4px;
+  overflow: hidden;
+  zoom: 1;
+}
+.ls-mini-scope .ls-mini-bar .deck {
+  flex: 0 1 auto;
+  min-width: 0;
+  padding: 1px 4px 4px;
+  gap: 2px;
+}
+.ls-mini-scope .ls-mini-bar .deck > legend {
+  font-size: 9px;
+  line-height: 11px;
+  padding: 0 3px;
+}
+.ls-mini-scope .ls-mini-bar .deck-row {
+  gap: 3px;
+  flex-wrap: nowrap;
+  min-width: 0;
+}
+.ls-mini-scope .ls-mini-bar :is(button, select) {
+  height: 21px;
+  min-height: 21px;
+  font-size: 10.5px;
+  white-space: nowrap;
+}
+.ls-mini-scope .ls-mini-bar .split {
+  min-width: 0;
+  flex: 0 1 auto;
+}
+.ls-mini-scope .ls-mini-bar .split > .led-btn {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ls-mini-scope .ls-mini-bar .deck-tools {
+  margin-left: auto;
+  flex: 0 0 auto;
+  min-width: 82px;
+}
+.ls-mini-scope .ls-mini-bar .deck-tools .deck-row {
+  grid-template-columns: auto auto;
+  gap: 3px;
+}
+.ls-mini-scope .ls-mini-scale {
+  width: 66px;
+}
+.ls-mini-scope .ls-mini-ramp {
+  height: 16px;
+  padding: 0 3px;
+}
+.ls-mini-scope .toolbar.cockpit.ls-mini-bar .ls-mini-ramp i {
+  font-size: 8px;
+  font-weight: 700;
+  color: #ffffff;
+  padding: 0 2px;
+  border-radius: 1px;
+  background: rgba(0, 0, 0, .62);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, .85), 0 0 2px rgba(0, 0, 0, .75);
+}
+:root[data-led="badge"] .ls-mini-shell .ls-mini-bar {
+  gap: 3px;
+  padding: 2px 4px 4px;
+}
+:root[data-led="badge"] .ls-mini-shell .ls-mini-bar .ls-mini-deck-heat {
+  display: none;
+}
+:root[data-frame="textmode"] .ls-mini-shell .ls-mini-bar .deck {
+  padding: 0 3px 3px;
+}
+
+/* ---- 2. 3-Column Desktop Workspace (154px Flow | flex Map | 134px Order Book) ---- */
+.ls-mini-scope .ls-mini-workspace {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 154px minmax(0, 1fr) 134px;
+  gap: 1px;
+  background: var(--line);
+  overflow: hidden;
+}
+.ls-mini-scope .ls-mini-workspace > .pane {
+  position: relative;
+  z-index: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+.ls-mini-scope .pane.heat.ls-mini-map {
+  position: relative;
+  min-height: 0;
+  background: var(--bg);
+}
+.ls-mini-scope .ls-mini-map-canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.ls-mini-scope .ls-mini-hud {
+  position: absolute;
+  left: 7px;
+  top: 6px;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+  border-radius: var(--radius);
+  border: 1px solid color-mix(in srgb, var(--line) 80%, transparent);
+  background: color-mix(in srgb, var(--panel) 84%, transparent);
+  color: var(--text);
+  font: 700 10px/1.2 ui-monospace, "Cascadia Mono", Consolas, monospace;
+  letter-spacing: .03em;
+}
+.ls-mini-scope .ls-mini-hud-dot,
+.ls-mini-scope .ls-mini-hud-tf {
+  color: var(--muted);
+  font-weight: 600;
+}
+.ls-mini-scope .pane.heat .map-tools.ls-mini-map-tools {
+  top: 6px;
+  right: 128px;
+  gap: 4px;
+}
+.ls-mini-scope .pane.heat .map-tools.ls-mini-map-tools :is(.map-select, .map-draw, .map-recenter) {
+  height: 22px;
+  padding: 0 5px;
+}
+.ls-mini-scope .pane.heat .map-tools.ls-mini-map-tools :is(.map-select, .map-draw) {
+  padding-left: 19px;
+}
+:root[data-led="badge"] .ls-mini-shell .pane.heat .map-tools.ls-mini-map-tools :is(.map-select, .map-draw) {
+  padding-left: 32px;
+}
+
+/* ---- Pane Headers (Flow & Order Book) ---- */
+.ls-mini-scope .ls-mini-pane-head {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  min-height: 22px;
+  padding: 0 6px;
+  border-bottom: 1px solid var(--line);
+  background: var(--title);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.ls-mini-scope .ls-mini-pane-head > .grip {
+  width: 8px;
+  height: 12px;
+  margin-right: 0;
+  background-size: 4px 4px;
+}
+.ls-mini-scope .ls-mini-pane-title {
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ls-mini-scope .ls-mini-readout {
+  margin-left: auto;
+  font: 600 10px/1 ui-monospace, "Cascadia Mono", Consolas, monospace;
+  color: var(--bid);
+}
+
+/* ---- Left Pane: Flow & Range (reusing production `.range-split-bar` & `.range-signed`) ---- */
+.ls-mini-scope .ls-mini-flow-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px 5px;
+  overflow: hidden;
+}
+.ls-mini-scope .ls-mini-flow-split {
+  margin: 0;
+}
+.ls-mini-scope .ls-mini-flow-split .range-split-bar {
+  height: 7px;
+}
+.ls-mini-scope .ls-mini-flow-split .range-split-labels {
+  margin-top: 2px;
+  font-size: 10px;
+}
+.ls-mini-scope .ls-mini-flow-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.ls-mini-scope .range-signed.ls-mini-signed {
+  grid-template-columns: minmax(58px, 1.35fr) minmax(24px, .75fr) auto;
+  gap: 3px;
+  font-size: 10px;
+  line-height: 1.45;
+}
+.ls-mini-scope .range-signed.ls-mini-signed .label {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ls-mini-scope .range-signed.ls-mini-signed .bars {
+  height: 7px;
+}
+.ls-mini-scope .range-signed.ls-mini-signed .total {
+  font-size: 9.5px;
+  font-weight: 600;
+  color: var(--bid-ink, var(--bid));
+  white-space: nowrap;
+}
+.ls-mini-scope .range-signed.ls-mini-signed.less .total {
+  color: var(--ask-ink, var(--ask));
+}
+.ls-mini-scope .ls-mini-range-box {
+  margin-top: auto;
+  padding-top: 5px;
+  border-top: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.ls-mini-scope .ls-mini-sec-k {
+  font-size: 9px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .06em;
+  color: var(--muted);
+  margin-bottom: 1px;
+}
+.ls-mini-scope .range-stat.ls-mini-stat {
+  font-size: 10px;
+  line-height: 1.35;
+  gap: 0 6px;
+}
+
+/* ---- Right Pane: Order Book Ladder ---- */
+.ls-mini-scope .ls-mini-book-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 4px 5px;
+  gap: 2px;
+  font: 500 10px/1.35 ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+}
+.ls-mini-scope .ls-mini-book-side {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5px;
+}
+.ls-mini-scope .ls-mini-book-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 1px 3px;
+  overflow: hidden;
+  border-radius: 1px;
+}
+.ls-mini-scope .ls-mini-book-bar {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 0;
+  width: var(--w, 40%);
+  pointer-events: none;
+}
+.ls-mini-scope .ls-mini-book-bar.ask {
+  background: color-mix(in srgb, var(--ask) 22%, transparent);
+}
+.ls-mini-scope .ls-mini-book-bar.bid {
+  background: color-mix(in srgb, var(--bid) 22%, transparent);
+}
+.ls-mini-scope .ls-mini-book-px,
+.ls-mini-scope .ls-mini-book-sz {
+  position: relative;
+  z-index: 1;
+}
+.ls-mini-scope .ls-mini-book-row.ask .ls-mini-book-px {
+  color: var(--ask-ink, var(--ask));
+}
+.ls-mini-scope .ls-mini-book-row.bid .ls-mini-book-px {
+  color: var(--bid-ink, var(--bid));
+}
+.ls-mini-scope .ls-mini-book-sz {
+  color: var(--text);
+  opacity: .88;
+}
+.ls-mini-scope .ls-mini-book-spread {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 4px;
+  margin: 1px 0;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  background: color-mix(in srgb, var(--title) 75%, var(--panel));
+}
+.ls-mini-scope .ls-mini-spread-px {
+  font-weight: 700;
+  color: var(--bid-ink, var(--bid));
+}
+.ls-mini-scope .ls-mini-spread-bp {
+  font-size: 9px;
+  color: var(--muted);
+}
+
+/* ---- 3. Mode Overlays (zero layout shift: absolutely positioned inside `.ls-mini-workspace`) ---- */
+.ls-mini-scope .ls-mini-overlays {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  pointer-events: none;
+  overflow: hidden;
+}
+.ls-mini-scope .ls-mini-overlays [hidden] {
+  display: none !important;
+}
+
+/* Mode 1: App (default) — 3-line production `.hovercard.on` over quiet bottom-left map corner */
+.ls-mini-scope .hovercard.on.ls-mini-hovercard {
+  position: absolute;
+  inset: auto auto 10px 164px;
+  min-width: 138px;
+  max-width: 184px;
+  padding: 5px 8px;
+  font-size: 10.5px;
+  line-height: 15px;
+  z-index: 2;
+}
+
+/* Mode 2: Panel — 240x184px floating Liq levels settings `.panel` (centered inside map plot clear of right price axis) */
+.ls-mini-scope .panel.ls-mini-panel {
+  position: absolute;
+  top: 8px;
+  left: calc(50% - 16px);
+  right: auto;
+  bottom: auto;
+  transform: translateX(-50%);
+  width: 240px;
+  min-height: 184px;
+  max-width: calc(100% - 16px);
+  max-height: calc(100% - 16px);
+  z-index: 3;
+}
+.ls-mini-scope .panel.ls-mini-panel > .panel-head {
+  cursor: default;
+}
+.ls-mini-scope .panel.ls-mini-panel > .panel-head h3 {
+  flex: 0 1 auto;
+  font-size: 11.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ls-mini-scope .ls-mini-panel-tag {
+  font-size: 9.5px;
+  color: var(--muted);
+  margin-right: auto;
+  white-space: nowrap;
+}
+:where([data-frame="bevel"]) .ls-mini-shell .ls-mini-panel-tag {
+  color: color-mix(in srgb, var(--bar-text) 85%, transparent);
+}
+:where([data-frame="textmode"]) .ls-mini-shell .ls-mini-panel-tag {
+  color: var(--bg);
+  opacity: .85;
+}
+.ls-mini-scope .ls-mini-panel-body {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 8px 10px;
+  font-size: 11px;
+}
+.ls-mini-scope .ls-mini-insp-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 22px;
+}
+.ls-mini-scope .ls-mini-insp-row > span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ls-mini-scope .ls-mini-insp-row input[type="number"] {
+  width: 72px;
+  height: 22px;
+  min-height: 22px;
+  padding: 0 5px;
+  font-size: 11px;
+}
+.ls-mini-scope .ls-mini-insp-row input[type="range"] {
+  width: 96px;
+  margin: 0;
+}
+.ls-mini-scope .ls-mini-panel-seg {
+  display: inline-flex;
+  flex: none;
+}
+.ls-mini-scope .ls-mini-panel-seg > button {
+  height: 21px;
+  padding: 0 6px;
+  font-size: 10.5px;
+}
+
+/* Mode 3: States & menu — open Overlays `.menu` + 3x2 Button States & LED States Card (centered clear of right price axis) */
+.ls-mini-scope .ls-mini-states {
+  position: absolute;
+  inset: 8px 188px 8px 158px;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.ls-mini-scope .menu.ls-mini-menu {
+  position: relative;
+  inset: auto;
+  z-index: auto;
+  display: flex;
+  flex-direction: column;
+  width: 162px;
+  min-width: 0;
+  max-height: 100%;
+  flex: 0 1 162px;
+}
+.ls-mini-scope .menu.ls-mini-menu .menu-item {
+  flex: 0 0 auto;
+  padding: 4px 8px;
+  gap: 6px;
+  font-size: 11px;
+}
+.ls-mini-scope .menu.ls-mini-menu .menu-item .label {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ls-mini-scope .menu.ls-mini-menu .swatch i {
+  width: 7px;
+  height: 10px;
+}
+.ls-mini-scope .ls-mini-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 230px;
+  flex: 0 1 230px;
+  min-width: 0;
+  padding: 7px 8px;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius);
+  background: var(--panel);
+  box-shadow: 2px 2px 0 var(--shadow);
+}
+.ls-mini-scope .ls-mini-card-k {
+  font-size: 9.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .07em;
+  color: var(--muted);
+}
+.ls-mini-scope .ls-states-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+  align-items: center;
+}
+.ls-mini-scope .ls-states-row > button {
+  width: 100%;
+  min-width: 0;
+  height: 22px;
+  padding: 0 4px;
+  font-size: 10.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  justify-content: center;
+  text-align: center;
+}
+.ls-mini-scope .ls-mini-led-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  padding-top: 5px;
+  border-top: 1px solid var(--line);
+}
+.ls-mini-scope .ls-mini-led-row > .led-btn {
+  width: 100%;
+  min-width: 0;
+  height: 22px;
+  padding-right: 4px;
+  font-size: 10px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  justify-content: flex-start;
+}
+
+/* ---- Simulated Hover / Active / Menu-Highlight States (self-contained in studio-preview.css) ---- */
+.ls-mini-scope .ls-sim-hover { border-color: var(--text) !important; background: color-mix(in srgb, var(--text) 7%, var(--face)) !important; }
+.ls-mini-scope .ls-sim-active { background: color-mix(in srgb, var(--text) 13%, var(--face)) !important; box-shadow: inset 0 1px 0 color-mix(in srgb, var(--lo) 75%, transparent) !important; }
+:where([data-design="precision"]:not([data-frame="bevel"])) .ls-mini-shell .ls-sim-hover { border-color: var(--text) !important; background: color-mix(in srgb, var(--text) 8%, var(--title)) !important; box-shadow: none !important; }
+:where([data-design="precision"]:not([data-frame="bevel"])) .ls-mini-shell .ls-sim-active { border-color: var(--text) !important; background: color-mix(in srgb, var(--text) 14%, var(--title)) !important; box-shadow: none !important; }
+:where([data-design="avionics"]:not([data-frame="bevel"])) .ls-mini-shell .ls-sim-hover { border-color: var(--text) !important; background: color-mix(in srgb, var(--text) 6%, var(--face)) !important; box-shadow: none !important; }
+:where([data-design="avionics"]:not([data-frame="bevel"])) .ls-mini-shell .ls-sim-active { border-color: var(--ui) !important; background: color-mix(in srgb, var(--ui) 12%, var(--face)) !important; box-shadow: none !important; }
+:where([data-design="vellum"]:not([data-frame="bevel"])) .ls-mini-shell .ls-sim-hover { border-color: var(--text) !important; background: color-mix(in srgb, var(--ui) 6%, var(--panel)) !important; box-shadow: none !important; }
+:where([data-design="vellum"]:not([data-frame="bevel"])) .ls-mini-shell .ls-sim-active { border-color: var(--ui) !important; background: color-mix(in srgb, var(--ui) 12%, var(--panel)) !important; box-shadow: none !important; }
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .ls-mini-shell .ls-sim-hover { border-color: color-mix(in srgb, var(--ui) 55%, var(--edge)) !important; background: color-mix(in srgb, var(--ui) 8%, var(--face)) !important; box-shadow: var(--md-dp2) !important; }
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .ls-mini-shell .ls-sim-active { background: color-mix(in srgb, var(--ui) 14%, var(--face)) !important; box-shadow: none !important; }
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .ls-mini-shell .ls-sim-hover { border-color: color-mix(in srgb, var(--ui) 45%, var(--neu-edge)) !important; background: color-mix(in srgb, var(--hi) 10%, var(--neu-bg)) !important; box-shadow: var(--neu-out) !important; }
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .ls-mini-shell .ls-sim-active { background: var(--neu-bg) !important; box-shadow: var(--neu-in) !important; }
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .ls-mini-shell .ls-sim-hover { border-color: color-mix(in srgb, var(--ui) 58%, var(--gl-border)) !important; background: color-mix(in srgb, var(--ui) 12%, var(--gl-surface-hi)) !important; box-shadow: inset 0 1px 0 var(--gl-rim), 0 2px 8px color-mix(in srgb, var(--ui) 16%, transparent) !important; }
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .ls-mini-shell .ls-sim-active { background: color-mix(in srgb, var(--ui) 20%, var(--gl-surface-hi)) !important; box-shadow: inset 0 1px 2px rgba(0, 0, 0, .24) !important; }
+:root[data-finish="flat"][data-finish-custom="1"]:not([data-frame="bevel"]) .ls-mini-shell :is(.ls-sim-hover, .ls-sim-active) { background-image: none !important; box-shadow: none !important; }
+:root[data-frame="bevel"] .ls-mini-shell .ls-sim-hover { border-color: var(--bv-c-raised) !important; background: var(--face) !important; box-shadow: none !important; }
+:root[data-design="retro95"][data-frame="bevel"] .ls-mini-shell .ls-sim-hover { background: color-mix(in srgb, var(--hi) 22%, var(--face)) !important; }
+:root[data-frame="bevel"] .ls-mini-shell .ls-sim-active { border-width: 2px 0 0 2px !important; border-color: var(--bv-c-pressed) !important; border-image: var(--bv-pressed) 2 / 2px !important; background: var(--face) !important; box-shadow: none !important; }
+:root[data-frame="textmode"] .ls-mini-shell .ls-sim-active { background: var(--text) !important; color: var(--bg); text-shadow: none; box-shadow: none !important; }
+
+.ls-mini-scope .ls-sim-menu-hi { background: color-mix(in srgb, var(--ui) 16%, var(--panel)) !important; box-shadow: inset 2px 0 0 var(--ui); }
+:where([data-design="neows"]:not([data-frame="bevel"])) .ls-mini-shell .ls-sim-menu-hi { background: color-mix(in srgb, var(--caution) 16%, var(--panel)) !important; box-shadow: inset 2px 0 0 var(--caution); }
+:where([data-design="vellum"]:not([data-frame="bevel"])) .ls-mini-shell .ls-sim-menu-hi { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--ui) 11%, transparent) 0 1px, transparent 1px 5px), color-mix(in srgb, var(--ui) 10%, var(--panel)) !important; box-shadow: inset 2px 0 0 var(--ui); }
+:where([data-design="material"]:not([data-frame="bevel"])) .ls-mini-shell .ls-sim-menu-hi { background: color-mix(in srgb, var(--ui) 14%, var(--panel)) !important; box-shadow: none; }
+:where([data-design="matcard"]:not([data-frame="bevel"])) .ls-mini-shell .ls-sim-menu-hi { background: color-mix(in srgb, var(--ui) 14%, var(--panel)) !important; box-shadow: inset 3px 0 0 var(--ui); }
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .ls-mini-shell .ls-sim-menu-hi { background: color-mix(in srgb, var(--ui) 12%, var(--neu-bg)) !important; box-shadow: var(--neu-in); }
+:where([data-design="neupress"]:not([data-frame="bevel"])) .ls-mini-shell .ls-sim-menu-hi { box-shadow: var(--neu-in), inset 2px 0 0 var(--ui); }
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .ls-mini-shell .ls-sim-menu-hi { background: color-mix(in srgb, var(--ui) 20%, transparent) !important; box-shadow: inset 0 1px 0 var(--gl-rim); }
+:where([data-design="acrylic"]:not([data-frame="bevel"])) .ls-mini-shell .ls-sim-menu-hi { box-shadow: inset 2px 0 0 var(--ui), inset 0 1px 0 var(--gl-rim); }
+:where([data-frame="bevel"]) .ls-mini-shell .ls-sim-menu-hi { background: var(--bar) !important; color: var(--bar-text) !important; box-shadow: none; }
+:where([data-frame="textmode"]) .ls-mini-shell .ls-sim-menu-hi { background: var(--text) !important; color: var(--bg) !important; box-shadow: none; }
+
+/* ---- Philosophy Surface Harmony for Miniature States Card & Side Panes ---- */
+:where([data-frame="bevel"]) .ls-mini-shell :is(.ls-mini-card, .ls-mini-panel, .ls-mini-menu) {
+  background: var(--face);
+}
+:where([data-frame="bevel"]) .ls-mini-shell .ls-mini-card {
+  border: 2px solid;
+  border-color: var(--bv-c-window);
+  border-image: var(--bv-window) 2 / 2px;
+  border-radius: 0;
+  box-shadow: var(--bv-shadow);
+}
+:where([data-design="retro95"][data-frame="bevel"]) .ls-mini-shell .ls-mini-card {
+  box-shadow: 3px 3px 0 rgba(0, 0, 0, .42);
+}
+:where([data-frame="textmode"]) .ls-mini-shell .ls-mini-card {
+  border: 3px double var(--edge);
+  border-radius: 0;
+  box-shadow: 2px 2px 0 rgba(0, 0, 0, .6);
+}
+:where([data-design="neows"]:not([data-frame="bevel"])) .ls-mini-shell .ls-mini-card {
+  border-top: 2px solid var(--caution);
+}
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .ls-mini-shell .ls-mini-card {
+  background: var(--panel);
+  border-color: color-mix(in srgb, var(--edge) 34%, var(--line));
+  border-radius: calc(var(--radius) + 2px);
+  box-shadow: var(--md-dp4);
+}
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .ls-mini-shell :is(.ls-mini-card, .ls-mini-flow, .ls-mini-book) {
+  background: var(--neu-bg);
+}
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .ls-mini-shell .ls-mini-card {
+  border-color: var(--neu-edge);
+  border-radius: calc(var(--radius) + 2px);
+  box-shadow: var(--neu-float);
+}
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .ls-mini-shell .ls-mini-card {
+  background: linear-gradient(155deg, color-mix(in srgb, var(--gl-rim) 22%, var(--gl-surface)) 0%, var(--gl-surface) 60%);
+  border-color: var(--gl-border);
+  border-radius: calc(var(--radius) + 3px);
+  box-shadow: inset 0 1px 0 var(--gl-rim), var(--gl-shadow);
+  -webkit-backdrop-filter: var(--gl-blur);
+  backdrop-filter: var(--gl-blur);
+}
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .ls-mini-shell :is(.ls-mini-bar, .ls-mini-flow, .ls-mini-book, .ls-mini-status) {
+  background: linear-gradient(155deg, color-mix(in srgb, var(--gl-rim) 18%, var(--gl-surface)) 0%, var(--gl-surface) 62%);
+  -webkit-backdrop-filter: var(--gl-blur);
+  backdrop-filter: var(--gl-blur);
+}
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) .ls-mini-shell .ls-mini-card {
+  background: var(--mm-elev);
+  border-color: var(--mm-hairline);
+  border-radius: var(--mm-panel-r);
+  box-shadow: inset 0 1px 0 var(--mm-rim), var(--mm-shadow);
+}
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) .ls-mini-shell .ls-mini-bar {
+  background: var(--panel);
+  border-bottom-color: var(--mm-hairline);
+}
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) .ls-mini-shell .ls-mini-pane-head {
+  background: var(--panel);
+  border-bottom-color: var(--mm-hairline);
+}
+
+/* ---- Live Waves & Glass Refraction Overlay Canvas (mounted only when Waves = Glass) ---- */
+.ls-mini-scope .ls-mini-waves {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.ls-mini-scope .ls-mini-waves[hidden] {
+  display: none;
+}
+
+/* ---- Waves (Glass) Transparency & Refraction Hooks strictly inside `.ls-mini-scope[data-ls-glass="1"]` ---- */
+/* Mirrors production `chrome.css:892-910` & `ui-glass.ts:56`: bars, panels, menus turn transparent above `.ls-mini-waves`
+   (z-index 3) so live refracted glass plates, chromatic ripples & edge-lit rim caustics shine through, while Flow,
+   Order Book, compact strip, and hovercards remain opaque with open-screen wave crests rippling over them. */
+:root.ls-mini-scope[data-ls-glass="1"] .ls-mini-shell :is(.ls-mini-bar, .ls-mini-status) {
+  background: transparent;
+  box-shadow: none;
+}
+:root.ls-mini-scope[data-ls-glass="1"] .ls-mini-shell .ls-mini-bar .deck {
+  background: transparent;
+  box-shadow: none;
+}
+:root.ls-mini-scope[data-ls-glass="1"] .ls-mini-shell :is(.ls-mini-panel, .ls-mini-menu, .ls-mini-card) {
+  background: transparent;
+  -webkit-backdrop-filter: blur(6px) saturate(1.2);
+  backdrop-filter: blur(6px) saturate(1.2);
+}
+:root.ls-mini-scope[data-ls-glass="1"]:not([data-frame="bevel"]):not([data-frame="textmode"]) .ls-mini-shell .ls-mini-panel > .panel-head {
+  background: color-mix(in srgb, var(--title) 76%, transparent);
+}
+:root.ls-mini-scope[data-ls-glass="1"] .ls-mini-shell :is(.ls-mini-bar, .ls-mini-status, .ls-mini-panel, .ls-mini-menu) :is(button:not(.on):not(.menu-item), select) {
+  background-color: color-mix(in srgb, var(--face) 82%, transparent);
+}
+
+/* ---- 4. Compact Horizontal Flow/Book Summary Strip (hidden on desktop) ---- */
+.ls-mini-scope .ls-mini-compact-strip {
+  display: none;
+  flex: none;
+  height: 22px;
+  padding: 0 7px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border-top: 1px solid var(--line);
+  background: var(--panel);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+.ls-mini-scope .ls-mini-compact-flow,
+.ls-mini-scope .ls-mini-compact-book {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+.ls-mini-scope .ls-mini-compact-k {
+  font-size: 9px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .05em;
+  color: var(--muted);
+}
+.ls-mini-scope .ls-mini-compact-bar {
+  width: 48px;
+  height: 6px;
+}
+.ls-mini-scope .ls-mini-compact-val {
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.ls-mini-scope .ls-mini-compact-val.buy { color: var(--bid-ink, var(--bid)); }
+.ls-mini-scope .ls-mini-compact-val.sell { color: var(--ask-ink, var(--ask)); }
+.ls-mini-scope .ls-mini-compact-sep { color: var(--muted); }
+
+/* ---- 5. Mini Statusbar (28px desktop) ---- */
+.ls-mini-scope .statusbar.ls-mini-status {
+  position: relative;
+  z-index: 4;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 28px;
+  min-height: 28px;
+  max-height: 28px;
+  padding: 0 8px;
+  overflow: hidden;
+  font-size: 10.5px;
+}
+.ls-mini-scope .statusbar.ls-mini-status .fps-meter.ls-mini-fps {
+  margin-left: 0;
+  cursor: default;
+}
+.ls-mini-scope .ls-mini-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-weight: 600;
+  color: var(--text);
+}
+.ls-mini-scope .statusbar.ls-mini-status .ls-mini-sample {
+  flex: none;
+  color: var(--muted);
+  font-size: 9.5px;
+  white-space: nowrap;
+}
+
+/* ---- 6. Compact / Phone Recomposition (zero transform:scale! clean structural reflow) ---- */
+.ls-mini-scope[data-mini-compact="1"] .toolbar.cockpit.ls-mini-bar {
+  height: 30px;
+  padding: 3px 5px;
+  gap: 4px;
+  align-items: center;
+}
+.ls-mini-scope[data-mini-compact="1"] .ls-mini-bar .deck {
+  border: 0;
+  border-image: none;
+  background: transparent;
+  box-shadow: none;
+  padding: 0;
+}
+.ls-mini-scope[data-mini-compact="1"] .ls-mini-bar .deck > legend,
+.ls-mini-scope[data-mini-compact="1"] .ls-mini-bar .ls-mini-deck-heat,
+.ls-mini-scope[data-mini-compact="1"] .ls-mini-bar .ls-mini-deck-tools,
+.ls-mini-scope[data-mini-compact="1"] .ls-mini-bar .ls-mini-tf-extra,
+.ls-mini-scope[data-mini-compact="1"] .ls-mini-bar .ls-mini-key-extra,
+.ls-mini-scope[data-mini-compact="1"] .ls-mini-bar .split > .split-cfg {
+  display: none;
+}
+.ls-mini-scope[data-mini-compact="1"] .ls-mini-bar .ls-mini-deck-chart {
+  margin-left: auto;
+}
+.ls-mini-scope[data-mini-compact="1"] .ls-mini-workspace {
+  grid-template-columns: minmax(0, 1fr);
+}
+.ls-mini-scope[data-mini-compact="1"] .ls-mini-flow,
+.ls-mini-scope[data-mini-compact="1"] .ls-mini-book,
+.ls-mini-scope[data-mini-compact="1"] .ls-mini-map-tools {
+  display: none;
+}
+.ls-mini-scope[data-mini-compact="1"] .ls-mini-compact-strip {
+  display: flex;
+}
+.ls-mini-scope[data-mini-compact="1"] .statusbar.ls-mini-status {
+  height: 24px;
+  min-height: 24px;
+  max-height: 24px;
+  padding: 0 6px;
+  gap: 6px;
+  font-size: 10px;
+}
+.ls-mini-scope[data-mini-compact="1"] .ls-mini-venues {
+  display: none;
+}
+.ls-mini-scope[data-mini-compact="1"] .hovercard.on.ls-mini-hovercard {
+  left: 6px;
+  bottom: 6px;
+  padding: 3px 6px;
+  min-width: 112px;
+  font-size: 9.5px;
+  line-height: 13px;
+}
+.ls-mini-scope[data-mini-compact="1"] .ls-mini-hc-venue {
+  display: none;
+}
+.ls-mini-scope[data-mini-compact="1"] .panel.ls-mini-panel {
+  top: 4px;
+  left: 50%;
+  width: min(224px, calc(100% - 12px));
+  min-height: 0;
+}
+.ls-mini-scope[data-mini-compact="1"] .ls-mini-panel-body {
+  padding: 5px 8px;
+  gap: 4px;
+  font-size: 10px;
+}
+.ls-mini-scope[data-mini-compact="1"] .ls-mini-insp-row {
+  min-height: 18px;
+}
+.ls-mini-scope[data-mini-compact="1"] .ls-mini-states {
+  inset: 4px;
+  gap: 6px;
+}
+.ls-mini-scope[data-mini-compact="1"] .menu.ls-mini-menu {
+  width: 132px;
+  flex: 0 1 132px;
+}
+.ls-mini-scope[data-mini-compact="1"] .ls-mini-menu-extra {
+  display: none;
+}
+.ls-mini-scope[data-mini-compact="1"] .ls-mini-card {
+  width: 196px;
+  flex: 1 1 176px;
+  padding: 5px 6px;
+  gap: 4px;
+}
+.ls-mini-scope[data-mini-compact="1"] .ls-mini-led-row {
+  display: none;
+}
+
+/* Container-width fallback so narrow desktop splits also recompose gracefully without shrinking text */
+@container (max-width: 540px) {
+  .ls-mini-bar .ls-mini-deck-heat,
+  .ls-mini-bar .ls-mini-deck-tools,
+  .ls-mini-bar .ls-mini-key-extra {
+    display: none;
+  }
+  .ls-mini-workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ls-mini-flow,
+  .ls-mini-book {
+    display: none;
+  }
+  .ls-mini-compact-strip {
+    display: flex;
+  }
+  .hovercard.on.ls-mini-hovercard {
+    left: 8px;
+  }
+  .ls-mini-states {
+    inset: 6px;
+  }
+}

@@ -94,6 +94,11 @@ export interface ImportOptions {
    * sealed (`ImportTotals.read` stays empty so a later full read still takes them). Absent: full import, unchanged.
    */
   only?: 'flow';
+  /**
+   * Optional cold-start yield gate: after `latest.json` arrives (with archive tiles), holds `m1` hour downloads briefly until the initial
+   * visible heatmap tiles finish downloading (or a short safety cap / `1m` columns request cancels it), keeping the shared CDN pipe clear.
+   */
+  deferStart?: Promise<void>;
 }
 
 /** The next task: what runs on this thread between (the engine's passes) gets its turn. */
@@ -143,7 +148,7 @@ export interface ImportDone extends ImportTotals, Partial<ImportFound> {
  * that is left is to ask again for what failed, with what it did by then; what is left is read on behind the page (`ImportDone.rest`). Never
  * rejects.
  */
-export function importHistory({ url, held, add, addRows, since, now, budgetMs = 5_000, latestMs = 2_000, work = Infinity, fetcher = (u, init) => fetch(u, init), latest: asked, landed, foundLate, retryMs = RETRY_MS, only }: ImportOptions): Promise<ImportDone> {
+export function importHistory({ url, held, add, addRows, since, now, budgetMs = 5_000, latestMs = 2_000, work = Infinity, fetcher = (u, init) => fetch(u, init), latest: asked, landed, foundLate, retryMs = RETRY_MS, only, deferStart }: ImportOptions): Promise<ImportDone> {
   const done = { hours: 0, columns: 0, rows: 0, read: [] as number[], over: 0 };
   const flowOnly = only === 'flow', bounded = Number.isFinite(work), before = Math.floor(now / COLUMN_MS) * COLUMN_MS;
   let spent = 0, light = false;
@@ -186,6 +191,7 @@ export function importHistory({ url, held, add, addRows, since, now, budgetMs = 
     found = { steps, tiles: parseTilesInfo(latest.tiles) };
     if (late) foundLate?.(found);
     queue = hoursToRead(latest, held, since, now).reverse();
+    if (deferStart && found.tiles && queue.length) await deferStart;
     const address = (n: number): string => `${url}/m1/${String(n).padStart(13, '0')}.bin`;
     /** The open hour from its pieces and tail, read at once (`openHourParts`); null when any of them fails, and the whole hour is read. */
     const openFromParts = async (hour: number, signal: AbortSignal): Promise<ArrayBuffer | null> => {

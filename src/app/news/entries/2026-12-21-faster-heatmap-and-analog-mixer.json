@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-21-faster-heatmap-and-analog-mixer",
+ "date": "2026-12-21",
+ "kind": "better",
+ "text": {
+  "en": "Cold-start heatmap loading is now much faster: visible viewport tiles stream in first directly from the archive without waiting for full history import, eliminating staggered redraws. In Design Studio (Skeuomorphism), Analog Mixer replaces Classic ’95 Pure with a tactile studio console look.",
+  "de": "Der Heatmap-Kaltstart lädt deutlich schneller: Sichtbare Kacheln streamen direkt aus dem Archiv zuerst, ohne auf den vollen Verlaufsimport zu warten, und gestaffelte Neuzeichnungen entfallen. Im Design Studio (Skeuomorphismus) ersetzt Analog Mixer Classic ’95 Pure im Studio-Konsolenstil.",
+  "es": "El mapa de calor carga mucho más rápido al iniciar: las teselas visibles llegan primero directo del archivo sin esperar la importación completa del historial, evitando redibujos escalonados. En Estudio de diseño (Skeuomorfismo), Analog Mixer reemplaza Classic ’95 Pure con estilo consola.",
+  "fr": "Le démarrage à froid de la heatmap est bien plus rapide : les tuiles visibles se chargent d’abord directement depuis l’archive sans attendre l’import complet de l’historique, sans redessins décalés. Dans le Studio de design (Skeuomorphisme), Analog Mixer remplace Classic ’95 Pure.",
+  "it": "L’avvio a freddo della heatmap è molto più veloce: i riquadri visibili arrivano per primi direttamente dall’archivio senza attendere l’importazione completa, eliminando i ridisegni a scatti. Nello Studio design (Scheumorfismo), Analog Mixer sostituisce Classic ’95 Pure in stile console.",
+  "ja": "初回起動時のヒートマップ読み込みを大幅に高速化しました。履歴全体の読み込みを待たず表示範囲のタイルをアーカイブから優先取得し、段階的な再描画を解消。デザインスタジオ（スキューオモーフィズム）では Classic ’95 Pure に代わり Analog Mixer を追加しました。",
+  "ko": "초기 실행 시 히트맵 로딩 속도가 크게 빨라졌습니다. 전체 기록 가져오기를 기다리지 않고 보이는 구간의 아카이브 타일을 먼저 불러와 단계적 재그리기를 없앴습니다. 디자인 스튜디오(스큐어모피즘)에서는 Classic ’95 Pure 대신 Analog Mixer가 추가되었습니다.",
+  "pt": "O carregamento inicial do mapa de calor está muito mais rápido: os blocos visíveis chegam primeiro direto do arquivo sem esperar a importação completa do histórico, evitando redesenhos em etapas. No Estúdio de design (Skeuomorfismo), Analog Mixer substitui Classic ’95 Pure em estilo console.",
+  "ru": "Холодный старт тепловой карты стал намного быстрее: видимые тайлы загружаются из архива первыми, не дожидаясь полного импорта истории, без ступенчатых перерисовок. В Студии дизайна (Скевоморфизм) стиль Analog Mixer заменил Classic ’95 Pure на облик студийной консоли.",
+  "tr": "Soğuk başlangıçta ısı haritası artık çok daha hızlı yükleniyor: görünür alan kutucukları tam geçmiş içe aktarımını beklemeden arşivden önce akıyor ve kademeli yeniden çizimler kalkıyor. Tasarım Stüdyosu'nda (Skeuomorfizm) Analog Mixer, Classic ’95 Pure yerine stüdyo konsolu görünümü sunar.",
+  "uk": "Холодний старт теплової карти став значно швидшим: видимі тайли завантажуються з архіву першими, не чекаючи повного імпорту історії, без ступінчастих перемалювань. У Студії дизайну (Скевоморфізм) стиль Analog Mixer замінив Classic ’95 Pure на вигляд студійної консолі.",
+  "zh": "冷启动热力图加载大幅提速：系统会优先直接从归档流式加载当前视口瓦片，无需等待完整历史导入，消除分段重绘。在设计工作室（拟物风）中，全新 Analog Mixer 取代 Classic ’95 Pure，带来模拟调音台质感。"
+ }
+}

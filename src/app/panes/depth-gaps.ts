@@ -14,6 +14,7 @@
  * liquidations through the gap"), and the marker says that only the liquidations are drawn there (`drawn`).
  */
 import { t } from '../i18n.ts';
+import type { LiqView } from '../liq-view.ts';
 import { wrapText } from '../text-fit.ts';
 import { downLength, paintDown, textRunsDown } from '../vertical-text.ts';
 
@@ -108,6 +109,40 @@ export function gapLabel(measure: (text: string) => number, text: string, room: 
  * Draw the gaps: a dashed line at each end and the words in the middle of what shows of it (`takes`: the take profits are drawn beside). `text`:
  * another pane's words for a gap (the Long/Short pane's Net exposure by PnL), drawn the same way.
  */
+/** A snapshot as the Liquidations layer places it: at its own time (`asOf`), as the levels made it (`createdAt`). */
+type MapSnap = { asOf: number; createdAt: number };
+/** What the map's gaps read of the levels' history (heat-pane.ts: the shared `LiqHistory`). */
+export interface LiqGapSource {
+  rows(t0: number, t1: number, view: LiqView): readonly MapSnap[];
+  holds(view: LiqView, from: number, to: number): boolean;
+  /** Asks for a view's days over [t0, t1] (its answer redraws the map). */
+  ensure(t0: number, t1: number, view: LiqView): void;
+}
+
+/**
+ * The Liquidations layer's gaps (`liqGaps`): where nothing could be recorded, between two snapshots further apart than one stands (Karl,
+ * 2026-12-08), placed at the snapshots' own times as the map draws them, and read as the Depth pane reads them (lower-panes.ts): rows past
+ * the view where its own stop short of its end, to see what ends a gap; the liquidations' own rows say whether the provider sent nothing
+ * there, and a view without them (stops or take profits alone) asks for them once it has a gap, a recording's gap until they are in over it.
+ * `shown`: the view's rows the map draws; `capMs`: how long one stands.
+ */
+export function liqMapGaps(view: LiqView, shown: readonly MapSnap[], src: LiqGapSource, o: { t0: number; t1: number; now: number; capMs: number; closedTo: number }): LiqGap[] {
+  const { t0, t1, now, capMs } = o;
+  const byTime = (rows: readonly MapSnap[]): OwnRow[] => rows.map(r => ({ fetchedAt: r.asOf, asOf: r.asOf, createdAt: r.createdAt })).sort((a, b) => a.fetchedAt - b.fetchedAt);
+  const last = shown.reduce((m, r) => Math.max(m, r.asOf), -Infinity), beyond = last > -Infinity && Math.min(t1, now) - last > capMs;
+  const rowsOf = (of: LiqView): readonly MapSnap[] => src.rows(t0, beyond ? t1 + 2 * 86_400_000 : t1, of);
+  const liqView: LiqView = { ...view, liq: true, stops: false, takes: false }, alone = view.liq && !view.stops && !view.takes;
+  let own: OwnRow[] | undefined;
+  const ownRows = (from: number, to: number): OwnRow[] | null => {
+    if (!view.liq) {
+      if (own === undefined) src.ensure(t0, t1, liqView);
+      if (!src.holds(liqView, from, to)) { own ??= []; return null; }
+    }
+    return own?.length ? own : (own = byTime(alone ? (beyond ? rowsOf(view) : shown) : rowsOf(liqView)));
+  };
+  return liqGaps(byTime(beyond ? rowsOf(view) : shown), { t0, t1, until: now, holdMs: capMs, closedTo: o.closedTo, held: (from, to) => src.holds(view, from, to), liq: ownRows });
+}
+
 export function paintGaps(ctx: CanvasRenderingContext2D, gaps: readonly LiqGap[], o: { xOf: (time: number) => number; pw: number; ph: number; mid: number; muted: string; bg: string; takes?: boolean; text?: (gap: LiqGap) => string }): void {
   const { pw, ph, mid } = o;
   for (const gap of gaps) {

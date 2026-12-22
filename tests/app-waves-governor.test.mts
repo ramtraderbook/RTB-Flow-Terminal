@@ -5,6 +5,8 @@ import {
   BUSY_DAMP, CALM_DAMP, CELL, ENERGY_KNEE, ENERGY_MAX, MAX_FRAME_MS, MAX_WAITING, MAX_WAIT_MS, SLOW_KNEE, SLOW_MAX, SPAWN_BURST, SPAWN_RATE, STRENGTH_MID_GAIN,
   WAVE_STRENGTH_DEFAULT, WHALE_GAIN, WHALE_R, WaveField, admitted, busyness, pulseFor, readWaveStrength, roomGain, roomOf, strengthGain, type WaveRegion,
 } from '../src/app/glass/waves.ts';
+import { WAVE_FLASH_COOLDOWN_MS, UiGlass, waveFlashStrength } from '../src/app/glass/ui-glass.ts';
+import { PALETTES } from '../src/app/theme.ts';
 import { initialState } from '../src/app/store.ts';
 
 /**
@@ -465,4 +467,127 @@ test('only a touch screen in a phone\'s arrangement has less room, less the smal
   // The glass alone says who has it, and asks the arrangement and the finger, never the size (a desktop's small window is a desktop's).
   const glass = readFileSync('src/app/glass/ui-glass.ts', 'utf8');
   assert.ok(glass.includes('this.#room = isPhone() && isCoarse() ? roomOf(window.innerWidth, window.innerHeight) : 1;'));
+});
+
+test('WaveField.lastStepPeak reports only launched market waves and ignores idle steps, touches, and previews', () => {
+  const { gl } = fakeGl(), field = WaveField.create(gl)!;
+  field.resize(W, H);
+  // Idle step reports 0.
+  field.step(1_000);
+  assert.equal(field.lastStepPeak, 0, 'idle step has zero peak');
+
+  // Pointer click / preview ring (`add`) and moving touch (`addPath`) do not register as market waves.
+  field.add({ x: 300, y: 300, amp: 0.9, width: 10, side: 2 }, 1_016);
+  field.addPath({ x0: 100, y0: 100, x1: 200, y1: 120, amp: 0.4, width: 8 }, 1_016);
+  field.step(1_016);
+  assert.equal(field.lastStepPeak, 0, 'touch and preview pulses do not trigger market wave peak');
+
+  // A small market order vs a larger market order both report proportional peaks, then reset on quiet frames.
+  field.order(400, 400, 30_000, 25_000, 0, 1_100);
+  field.step(1_100);
+  const smallPeak = field.lastStepPeak;
+  assert.ok(smallPeak > 0, `small order launches wave (${smallPeak})`);
+  field.step(1_117);
+  assert.equal(field.lastStepPeak, 0, 'subsequent quiet step clears lastStepPeak');
+
+  field.order(800, 500, 500_000, 25_000, 1, 2_000);
+  field.step(2_000);
+  const bigPeak = field.lastStepPeak;
+  assert.ok(bigPeak > smallPeak, `larger wave (${bigPeak}) exceeds smaller wave (${smallPeak})`);
+  assert.ok(waveFlashStrength(bigPeak) > waveFlashStrength(smallPeak), 'normalized flash strength scales with wave size');
+  assert.equal(waveFlashStrength(0), 0);
+  assert.equal(waveFlashStrength(-1), 0);
+  assert.equal(waveFlashStrength(10), 1);
+
+  field.reset();
+  assert.equal(field.lastStepPeak, 0, 'reset clears lastStepPeak');
+});
+
+test('UiGlass.onWave fires only when active market waves launch, rate-limits bursts, and stays silent while off or idle', () => {
+  const { gl } = fakeGl();
+  const origDoc = globalThis.document, origWin = globalThis.window, origRaf = globalThis.requestAnimationFrame, origCancel = globalThis.cancelAnimationFrame, origPerf = globalThis.performance, origMO = globalThis.MutationObserver;
+  let nowMs = 1_000, nextRaf = 0;
+  const rafs = new Map<number, FrameRequestCallback>();
+  const makeNode = () => ({
+    className: '', style: {}, dataset: {},
+    classList: { contains: () => false, toggle: () => false, remove: () => {}, add: () => {} },
+    append: () => {}, setAttribute: () => {}, addEventListener: () => {}, removeEventListener: () => {}, remove: () => {},
+    getContext: (kind: string) => (kind === 'webgl2' ? gl : null),
+    width: 0, height: 0,
+    getBoundingClientRect: () => ({ left: 0, top: 0, width: 1200, height: 40, right: 1200, bottom: 40 }),
+    closest: () => null,
+  });
+  try {
+    Object.assign(globalThis, {
+      document: {
+        hidden: false,
+        documentElement: { dataset: {} as Record<string, string> },
+        body: { append: () => {} },
+        createElement: () => makeNode(),
+        querySelector: () => null,
+        querySelectorAll: () => [],
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      },
+      window: {
+        innerWidth: 1200, innerHeight: 800, devicePixelRatio: 1,
+        addEventListener: () => {}, removeEventListener: () => {},
+        setInterval: () => 1, clearInterval: () => {},
+      },
+      requestAnimationFrame: (cb: FrameRequestCallback) => { const id = ++nextRaf; rafs.set(id, cb); return id; },
+      cancelAnimationFrame: (id: number) => { rafs.delete(id); },
+      performance: { now: () => nowMs },
+      MutationObserver: class { observe() {} disconnect() {} },
+    });
+
+    const flushFrame = (at: number): void => {
+      nowMs = at;
+      const pending = [...rafs.entries()];
+      rafs.clear();
+      for (const [, cb] of pending) cb(at);
+    };
+
+    const events: number[] = [];
+    const glass = new UiGlass(() => ({ x: 400, y: 400 }), () => null);
+    glass.setPalette(PALETTES.classicdark!);
+    glass.onWave = s => events.push(s);
+
+    // Off: pulse never fires onWave.
+    glass.pulse(400, 400, 250_000, 25_000, 0);
+    flushFrame(1_050);
+    assert.deepEqual(events, [], 'never fires while Waves is off');
+
+    // On, idle: initial draw never fires onWave.
+    glass.setOn(true);
+    flushFrame(1_100);
+    assert.deepEqual(events, [], 'never fires on idle startup frame');
+
+    // First active market wave fires onWave.
+    nowMs = 1_200;
+    glass.pulse(400, 400, 250_000, 25_000, 0);
+    flushFrame(1_220);
+    assert.equal(events.length, 1, 'fires when an active market wave launches');
+    assert.ok(events[0]! > 0 && events[0]! <= 1, `normalized strength in (0, 1] (${events[0]})`);
+
+    // Burst within WAVE_FLASH_COOLDOWN_MS is rate-limited.
+    nowMs = 1_220 + Math.floor(WAVE_FLASH_COOLDOWN_MS / 2);
+    glass.pulse(600, 420, 500_000, 25_000, 1);
+    flushFrame(nowMs + 20);
+    assert.equal(events.length, 1, 'rate-limited inside cooldown window');
+
+    // After WAVE_FLASH_COOLDOWN_MS, the next real wave fires cleanly.
+    nowMs = 1_220 + WAVE_FLASH_COOLDOWN_MS + 40;
+    glass.pulse(650, 420, 500_000, 25_000, 1);
+    flushFrame(nowMs + 20);
+    assert.equal(events.length, 2, 'fires again once cooldown elapses');
+
+    // Turning Waves off stays silent.
+    glass.setOn(false);
+    nowMs += WAVE_FLASH_COOLDOWN_MS + 100;
+    glass.pulse(500, 400, 500_000, 25_000, 0);
+    flushFrame(nowMs + 20);
+    assert.equal(events.length, 2, 'stays silent after switching Waves off');
+  } finally {
+    Object.assign(globalThis, { document: origDoc, window: origWin, requestAnimationFrame: origRaf, cancelAnimationFrame: origCancel, performance: origPerf, MutationObserver: origMO });
+  }
 });

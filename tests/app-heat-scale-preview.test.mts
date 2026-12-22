@@ -356,7 +356,7 @@ test('openSelectMenu calls registered preview with option values and null, and i
     // Focusing row 0 again, then closing without choosing sends null.
     rows1[0]!.onpointerenter?.();
     m1.close();
-    assert.deepEqual(seen, ['apart', 'classic', 'classic', 'walls', 'walls', null, 'classic', 'classic', null]);
+    assert.deepEqual(seen, ['apart', 'classic', 'walls', null, 'classic', null]);
     assert.equal(select.selectedIndex, 1);
     assert.deepEqual(events, []);
 

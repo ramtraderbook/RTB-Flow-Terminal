@@ -48,10 +48,17 @@ export const LANE_FLOOR = 1e4;
 export function laneHeat(values: readonly number[], top: number): (usd: number) => number {
   const sorted = values.filter(v => v > 0).sort((a, b) => a - b);
   if (!sorted.length) return () => 0;
-  const med = sorted[sorted.length >> 1]!, max = Math.max(top, sorted[sorted.length - 1]!), den = Math.log1p(max / med);
+  return heatOver(sorted[sorted.length >> 1]!, Math.max(top, sorted[sorted.length - 1]!));
+}
+/**
+ * `laneHeat`'s rule once its median `med` and its largest `max` are known (the liquidation heat map finds them without sorting: liq-heat.ts).
+ * `floor`: the least amount coloured, `LANE_FLOOR` in dollars (the heat map in coins passes its worth in coins).
+ */
+export function heatOver(med: number, max: number, floor = LANE_FLOOR): (usd: number) => number {
+  const den = Math.log1p(max / med);
   // One row, or rows all alike: each is the largest.
-  if (!(den > 0)) return usd => usd < LANE_FLOOR ? 0 : 0.88;
-  return usd => usd < LANE_FLOOR ? 0 : 0.04 + 0.84 * Math.min(1, Math.log1p(usd / med) / den) ** 1.4;
+  if (!(den > 0)) return usd => usd < floor ? 0 : 0.88;
+  return usd => usd < floor ? 0 : 0.04 + 0.84 * Math.min(1, Math.log1p(usd / med) / den) ** 1.4;
 }
 
 /**
@@ -93,6 +100,11 @@ export function stepsHeat(values: readonly number[], _top: number): (usd: number
   return usd => stepStrength(usd, med);
 }
 
+/**
+ * Local's neighbourhood widened where the rows are coarse (the liquidation heat map beyond 5 %, whose buckets are 5/16 % wide: ±0.5 % holds
+ * one or two of them): out to the `each`th neighbour on either side where that lies beyond `LOCAL_SPAN`, at most `most` of the price.
+ */
+export interface LocalWiden { each: number; most: number }
 /** Local's neighbourhood: the rows within this share of a row's price either side of it. */
 export const LOCAL_SPAN = 0.005;
 /** Fewer neighbours than this, and a row is measured against the median row in view instead of theirs. */
@@ -115,7 +127,7 @@ export interface ShadeRow { p: number; long: number; short: number }
  * it, whatever they hold: a $3M row among $2M rows stays faint, a $1M row among $100K rows stands out. `rows` in any order; the answer is in
  * theirs. Read the rows half a view either side of the screen too, so a row near its edge has its neighbours and a pan moves little.
  */
-export function localStrengths(rows: readonly ShadeRow[], med: number): { long: Float64Array; short: Float64Array } {
+export function localStrengths(rows: readonly ShadeRow[], med: number, widen?: LocalWiden): { long: Float64Array; short: Float64Array } {
   const out = { long: new Float64Array(rows.length), short: new Float64Array(rows.length) };
   if (!(med > 0)) return out;
   const floor = med * SHADE_FLOOR, scratch: number[] = [];
@@ -124,8 +136,15 @@ export function localStrengths(rows: readonly ShadeRow[], med: number): { long: 
     const held = rows.map((r, i) => i).filter(i => rows[i]![side] >= floor).sort((a, b) => rows[a]!.p - rows[b]!.p);
     const at = held.map(i => rows[i]!.p);
     let lo = 0, hi = 0;
-    for (const i of held) {
-      const p = rows[i]!.p, from = p * (1 - LOCAL_SPAN), to = p * (1 + LOCAL_SPAN);
+    for (let k = 0; k < held.length; k++) {
+      const i = held[k]!, p = rows[i]!.p;
+      let from = p * (1 - LOCAL_SPAN), to = p * (1 + LOCAL_SPAN);
+      // Widened (the heat map's coarse outer buckets): out to the `each`th neighbour either way where it stands farther, never past `most`.
+      // Both ends still only grow with the row's price, so the two pointers stay valid.
+      if (widen) {
+        from = Math.max(p * (1 - widen.most), Math.min(from, at[Math.max(0, k - widen.each)]!));
+        to = Math.min(p * (1 + widen.most), Math.max(to, at[Math.min(at.length - 1, k + widen.each)]!));
+      }
       while (lo < at.length && at[lo]! < from) lo++;
       if (hi < lo) hi = lo;
       while (hi < at.length && at[hi]! <= to) hi++;

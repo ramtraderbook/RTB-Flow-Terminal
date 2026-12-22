@@ -10,8 +10,16 @@ export interface Dragged { top: number; left: number; maxHeight: number }
 
 /** The space left between a panel and its button, and between a panel and the edge of the window. */
 export const GAP = 6, EDGE = 8;
+/** Extra vertical breathing room above a visible desktop `.statusbar` so floating panels and their elevated shadows stay cleanly clear of it. */
+export const STATUSBAR_CLEARANCE = 4;
 /** A panel is never made shorter than this, however little room there is: a few rows is a window, a sliver is not. */
 export const FLOOR = 180;
+
+/** Effective viewport bounds for floating panels: stops cleanly above a visible bottom `.statusbar` when room allows. */
+export function floatingView(windowSize: View, statusbarTop: number | null): View {
+  if (statusbarTop === null || !Number.isFinite(statusbarTop) || statusbarTop <= 2 * EDGE + FLOOR || statusbarTop >= windowSize.height) return windowSize;
+  return { width: windowSize.width, height: Math.max(2 * EDGE + FLOOR, statusbarTop - STATUSBAR_CLEARANCE) };
+}
 
 const clamp = (value: number, low: number, high: number): number => Math.min(Math.max(value, low), Math.max(low, high));
 

@@ -1,9 +1,9 @@
 /**
- * The Chart deck's "PnL positions" (under the tiers only; the toolbar holds it where the page hands it over, `Toolbar.placePositions`): a
- * split button, its lamp lit while the layer is on, with a small New mark, and its key opening a panel whose first row is the switch, then
- * whose positions (group-pick.ts) and the smallest one shown (the pane's header offers both) and how they stand. Below Plus's level the button wears the Plus
- * mark instead, and a press, the visitor's own, opens the Plus panel (`togglePlus`, the locks' opener); so does the panel's button. Nothing
- * here opens Plus by itself.
+ * The Plus deck's "PnL positions" (under the tiers only; the toolbar holds it where the page hands it over, `Toolbar.placePositions`): a
+ * split button, its lamp lit while the layer is on, and its key opening a panel whose first row is the switch, then whose positions
+ * (group-pick.ts) and the smallest one shown (the pane's header offers both) and how they stand. Below Plus's level the button wears the Plus
+ * mark, and a press, the visitor's own, opens the Plus panel (`togglePlus`, the locks' opener); so does the panel's button. Nothing here
+ * opens Plus by itself.
  */
 import { el } from '../dom.ts';
 import { t, tn } from '../i18n.ts';
@@ -35,10 +35,9 @@ export function createPositionsToggle(positions: Positions, status: () => string
   const prefs = positions.prefs;
   const main = el('button', { type: 'button', class: 'led-btn pos-btn', tip: positionsTip() });
   const label = el('span', { textContent: t('PnL positions') });
-  const fresh = el('span', { class: 'plus-tag pos-new', textContent: t('New') });
   const lock = el('span', { class: 'plus-tag locked pos-lock', textContent: PLUS_NAME, hidden: true });
-  fresh.setAttribute('aria-hidden', 'true'); lock.setAttribute('aria-hidden', 'true');
-  main.append(label, fresh, lock);
+  lock.setAttribute('aria-hidden', 'true');
+  main.append(label, lock);
   const keyLabel = `${t('Settings')}: ${t('PnL positions')}`;
   const key = el('button', { type: 'button', class: 'split-cfg', ariaLabel: keyLabel, tip: keyLabel });
   const root = el('span', { class: 'split pos-split' }, main, key);
@@ -196,7 +195,7 @@ export function createPositionsToggle(positions: Positions, status: () => string
     const lamp = on && positions.shown ? 'on' : 'off';
     if (main.dataset.state !== lamp) main.dataset.state = lamp;
     main.setAttribute('aria-pressed', String(lamp === 'on'));
-    lock.hidden = !locked; fresh.hidden = locked;
+    lock.hidden = !locked;
     favourites?.sync?.();
     panel?.render(build);
   };

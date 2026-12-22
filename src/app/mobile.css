@@ -137,9 +137,15 @@ html[data-layout^="phone"][data-bar="compact"] .toolbar .waves-btn.no-room:not([
 .waves-ico i + i { opacity: .5; transform: translateX(-11px); -webkit-mask-image: var(--icon-wave-far); mask-image: var(--icon-wave-far); }
 .waves-btn[data-state="off"] .waves-ico { opacity: .45; }
 .waves-btn[data-state="on"] .waves-ico { color: color-mix(in srgb, var(--ui) 62%, var(--text)); }
+.waves-btn[data-state="on"].flash .waves-ico {
+  color: color-mix(in srgb, var(--bid) 52%, var(--ui));
+  filter: brightness(calc(1 + 0.62 * var(--flash-bright, 0.62) * var(--flash-boost, 1)));
+}
 @media (prefers-reduced-motion: no-preference) {
   .waves-btn[data-state="on"] .waves-ico i { animation: waves-drift 2.8s linear infinite; }
   .waves-btn[data-state="on"] .waves-ico i + i { animation: waves-drift-back 4.4s linear infinite; }
+  .waves-btn[data-state="on"].flash .waves-ico { animation: led-flicker 340ms ease-out forwards; }
+  .waves-btn[data-state="on"].flash[data-flash="b"] .waves-ico { animation-name: led-flicker-alt; }
 }
 @keyframes waves-drift { from { transform: translateX(0); } to { transform: translateX(-11px); } }
 @keyframes waves-drift-back { from { transform: translateX(-11px); } to { transform: translateX(0); } }
@@ -248,16 +254,24 @@ html[data-bar="compact"] button.help::after { content: ""; position: absolute; i
    arrow and its row carries the mark, a select having no pseudo-elements; a select in a group of a pane's sheet (Depth's Bands, the order-book
    panes' Venues) is marked by its own label. The Classic frame keeps its drawn select. */
 html:not([data-frame="bevel"]) .sheet select,
-html[data-bar="compact"]:not([data-frame="bevel"]) .panel .field > select { -webkit-appearance: none; appearance: none; padding-right: 44px; }
-html:not([data-frame="bevel"]) :is(.sheet-field, .sheet .tune-body > .ctl, .sheet .tune-body > .ctl-group > .ctl):has(> select),
+html[data-bar="compact"]:not([data-frame="bevel"]) .panel .field > select { -webkit-appearance: none; -moz-appearance: none; appearance: none; background-image: none; padding-right: 44px; }
+html[data-bar="compact"]:not([data-frame="bevel"]) .panel .field > select { padding-left: 12px; }
+html:not([data-frame="bevel"]) .sheet select::picker-icon,
+html[data-bar="compact"]:not([data-frame="bevel"]) .panel .field > select::picker-icon { display: none; }
+html:not([data-frame="bevel"]) :is(.sheet-field, .sheet .tune-body > .ctl, .sheet .tune-body > .ctl-group > .ctl):has(> select, > .heat-slot > select),
 html[data-bar="compact"]:not([data-frame="bevel"]) .panel .field:has(> select) { position: relative; }
-html:not([data-frame="bevel"]) :is(.sheet-field, .sheet .tune-body > .ctl, .sheet .tune-body > .ctl-group > .ctl):has(> select)::after,
+html:not([data-frame="bevel"]) :is(.sheet-field, .sheet .tune-body > .ctl, .sheet .tune-body > .ctl-group > .ctl):has(> select, > .heat-slot > select)::after,
 html[data-bar="compact"]:not([data-frame="bevel"]) .panel .field:has(> select)::after {
-  content: ""; position: absolute; right: 13px; top: 50%; width: 18px; height: 18px; transform: translateY(-50%); pointer-events: none;
+  content: ""; position: absolute; right: 13px; top: 50%; z-index: 1; width: 18px; height: 18px; transform: translateY(-50%); pointer-events: none;
   background: currentColor; -webkit-mask: var(--mark-chevron) center / contain no-repeat; mask: var(--mark-chevron) center / contain no-repeat;
 }
-/* A settings panel's row keeps 8 px of room after its control (`.panel .field`): the mark is 22 px in from the select's own edge there too. */
-html[data-bar="compact"]:not([data-frame="bevel"]) .panel .field:has(> select)::after { right: 21px; }
+/* Anchor a compact panel select's chevron directly inside the select's own explicit grid cell (both side-by-side `.field` and stacked `.pin-field`) so it always sits 13 px from the select's right border and vertically centered inside the select itself. */
+html[data-bar="compact"]:not([data-frame="bevel"]) .panel .field:not(.pin-field):has(> select) { grid-template-rows: auto; }
+html[data-bar="compact"]:not([data-frame="bevel"]) .panel .field:not(.pin-field):has(> select)::after { grid-area: 1 / 2 / 2 / 3; right: 13px; }
+html[data-bar="compact"]:not([data-frame="bevel"]) .panel .field.pin-field:has(> select) { grid-template-rows: auto auto; }
+html[data-bar="compact"]:not([data-frame="bevel"]) .panel .field.pin-field:has(> select) > .label { grid-row: 1; }
+html[data-bar="compact"]:not([data-frame="bevel"]) .panel .field.pin-field:has(> select) > select { grid-row: 2; }
+html[data-bar="compact"]:not([data-frame="bevel"]) .panel .field.pin-field:has(> select)::after { grid-area: 2 / 1 / 3 / 2; right: 13px; }
 /* A stacked row (the Market) holds its select under its name. The row is a grid and the mark is placed in the select's cell, which then is
    the box the rule above centres it in: no offsets to outweigh (a `bottom` override here lost to that rule once its :is() grew heavier, and
    the arrow sat at the row's middle, against the select's top edge; Karl, 2026-11-13). */
@@ -267,7 +281,9 @@ html:not([data-frame="bevel"]) .sheet .sheet-field.stack:has(> select)::after { 
 .sheet .sheet-field.stack:has(> select) > .sheet-label { grid-row: 1; } .sheet .sheet-field.stack:has(> select) > select { grid-row: 2; }
 /* A size field's menu of common sizes is a list of its own: the same arrow, in the middle of its own box (44 px in Settings, 40 in a panel). */
 html:not([data-frame="bevel"]) .sheet .size-ctl .size-menu,
-html[data-bar="compact"]:not([data-frame="bevel"]) .panel .size-ctl .size-menu { -webkit-appearance: none; appearance: none; }
+html[data-bar="compact"]:not([data-frame="bevel"]) .panel .size-ctl .size-menu { -webkit-appearance: none; -moz-appearance: none; appearance: none; background-image: none; }
+html:not([data-frame="bevel"]) .sheet .size-ctl .size-menu::picker-icon,
+html[data-bar="compact"]:not([data-frame="bevel"]) .panel .size-ctl .size-menu::picker-icon { display: none; }
 html:not([data-frame="bevel"]) .sheet .size-ctl:has(> .size-menu),
 html[data-bar="compact"]:not([data-frame="bevel"]) .panel .size-ctl:has(> .size-menu) { position: relative; }
 html:not([data-frame="bevel"]) .sheet .size-ctl:has(> .size-menu)::after,
@@ -276,7 +292,8 @@ html[data-bar="compact"]:not([data-frame="bevel"]) .panel .size-ctl:has(> .size-
   background: currentColor; -webkit-mask: var(--mark-chevron) center / contain no-repeat; mask: var(--mark-chevron) center / contain no-repeat;
 }
 html[data-bar="compact"]:not([data-frame="bevel"]) .panel .size-ctl:has(> .size-menu)::after { right: 11px; }
-html:not([data-frame="bevel"]) :is(.sheet-field, .sheet .tune-body > .ctl, .sheet .tune-body > .ctl-group > .ctl):has(> select:disabled)::after { opacity: .4; }
+html:not([data-frame="bevel"]) :is(.sheet-field, .sheet .tune-body > .ctl, .sheet .tune-body > .ctl-group > .ctl):has(> select:disabled)::after,
+html[data-bar="compact"]:not([data-frame="bevel"]) .panel .field:has(> select:disabled)::after { opacity: .4; }
 .sheet-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(138px, 1fr)); gap: 8px; }
 .sheet-tiles > button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
 /* A split button fills its tile: the switch takes the room, the settings key a finger's width. Its tiles are wider than a plain button's
@@ -290,7 +307,10 @@ html:not([data-frame="bevel"]) :is(.sheet-field, .sheet .tune-body > .ctl, .shee
 .sheet-field[hidden] { display: none; }
 .sheet-sec-head + .sheet-field { border-top: 0; }
 .sheet-label { flex: 1 1 auto; font-size: 15px; }
-.sheet-field > :not(.sheet-label) { flex: 0 1 62%; min-width: 0; }
+.sheet-field > :not(.sheet-label), .sheet-field > .heat-slot > select { flex: 0 1 62%; min-width: 0; }
+.sheet-field > .heat-slot > .liq-traders { flex: 0 1 auto; min-width: 0; display: flex; }
+/* Each button as wide as its word ("Everyone" is the longest), the room left shared out. */
+.sheet-field > .heat-slot > .liq-traders button { flex: 1 1 auto; min-width: 0; min-height: 44px; padding: 0 10px; }
 .sheet-field > button { flex: 0 0 auto; min-width: 96px; }
 .sheet-field.stack { flex-direction: column; align-items: stretch; justify-content: center; gap: 6px; padding: 10px 0 12px; }
 .sheet-field.stack > :not(.sheet-label) { flex: none; }
@@ -349,6 +369,7 @@ html[data-bar="compact"] .panel-body { overscroll-behavior: contain; padding-bot
 html[data-bar="compact"] .panel-body.pp-body { padding-top: 12px; font-size: 15px; }
 html[data-bar="compact"] .pp-body .pt-box .pt-status { font-size: 16px; }
 html[data-bar="compact"] .panel :is(button, select, input[type=number]) { min-height: 40px; }
+html[data-bar="compact"]:not([data-frame="bevel"]) .panel :is(select, input[type="text"], input[type="number"], .size-value) { height: auto; min-height: 40px; }
 /* The ? among a panel's tools is the round button of the sheet's section heads, not a 40 px strip one help-button wide. */
 html[data-bar="compact"] .panel-tools button.help { width: 26px; height: 26px; min-height: 0; padding: 0; margin: 0; font-size: 0; line-height: 0; }
 /* So is a script's ? in the Scripts panel's rows (its invisible ring gives it a finger's reach). */
@@ -1046,3 +1067,11 @@ html[data-layout^="phone"] .pane.lt .lt-halves .seg button.on { background: var(
 /* Plus take-profit balance bar (stacked under the main summary): dashed to match the dashed TP profile on the ladder. */
 .liq-sum.liq-sum-tp.takes .liq-balance .long { background: repeating-linear-gradient(90deg, var(--candle-up) 0 4px, transparent 4px 7px); }
 .liq-sum.liq-sum-tp.takes .liq-balance .short { background: repeating-linear-gradient(90deg, var(--candle-down) 0 4px, transparent 4px 7px); }
+
+/* While a sheet slider is held the other rows fade, so the chart shows through (toolbar.ts `#fillSheet`). */
+.sheet-sec, .sheet-field { transition: opacity .15s; }
+.sliding .sheet-field:not(.held), .sliding .sheet-sec-head { opacity: .2; }
+.sheet:has(.sliding), .sheet-scrim:has(+ .sheet .sliding) { transition: background-color .15s, opacity .15s; }
+.sheet:has(.sliding) { background-color: transparent; box-shadow: none; }
+:root[data-frame="bevel"] .sheet:has(.sliding) .sheet-body { background: transparent; }
+.sheet-scrim.in:has(+ .sheet .sliding) { background: transparent; }
