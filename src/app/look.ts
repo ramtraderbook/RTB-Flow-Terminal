@@ -109,7 +109,8 @@ export const DESIGNS: readonly DesignMeta[] = [
   { id: 'precision', philosophy: 'flat', label: () => t('Precision Workstation'), note: () => t('Compact 2 px corners, solid keycaps, square lamps, zero glow'), defaults: { led: 'square', ledGlow: 'off', focus: 'ring', cap: 'gear', finish: 'flat' } },
   { id: 'avionics', philosophy: 'flat', label: () => t('Avionics MFD'), note: () => t('Matte soft-keys with a crisp top annunciator bar when latched'), defaults: { led: 'pill', ledGlow: 'off', focus: 'ring', cap: 'gear', finish: 'flat' } },
   { id: 'vellum', philosophy: 'flat', label: () => t('Vellum Drafting'), note: () => t('Square hairlines, corner dimension ticks, hatched latch, brackets'), defaults: { led: 'square', ledGlow: 'off', focus: 'brackets', cap: 'sliders', finish: 'flat' } },
-  { id: 'baseline', philosophy: 'flat', label: () => t('Current Baseline'), note: () => t('Original pre-overhaul LiquidityMapperFast styling'), defaults: { led: 'jewel', ledGlow: 'on', focus: 'ring', cap: 'sliders', finish: 'flat' } },
+  // RTB: Baseline description names RTB Flow Terminal, not the upstream product.
+  { id: 'baseline', philosophy: 'flat', label: () => t('Current Baseline'), note: () => t('Original RTB Flow Terminal styling'), defaults: { led: 'jewel', ledGlow: 'on', focus: 'ring', cap: 'sliders', finish: 'flat' } },
   // Material Design
   { id: 'material', philosophy: 'material', label: () => t('Material Paper'), note: () => t('Layered digital paper sheets, tonal elevation, soft ambient shadows'), defaults: { led: 'jewel', ledGlow: 'on', focus: 'ring', cap: 'sliders', finish: 'flat' } },
   { id: 'matcard', philosophy: 'material', label: () => t('Material Surface'), note: () => t('High-density layered desktop cards, crisp elevation steps, accent rails'), defaults: { led: 'pill', ledGlow: 'on', focus: 'ring', cap: 'sliders', finish: 'flat' } },
@@ -318,7 +319,8 @@ export class LookSession {
 
   reset(defaultTheme: string): LookSnapshot {
     this.#hover = null;
-    this.#staged = { theme: defaultTheme, themePicked: false, look: { ...DEFAULT_LOOK } };
+    // RTB: Design Studio Reset restores the RTB legacy look, matching profiles without a saved look.
+    this.#staged = { theme: defaultTheme, themePicked: false, look: { ...RTB_LEGACY_LOOK } };
     return this.active();
   }
 

@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { initialState } from '../src/app/store.ts';
 import { PALETTES, THEME_ORDER } from '../src/app/theme.ts';
-import { resolveLook } from '../src/app/look.ts';
+import { DEFAULT_LOOK, LookSession, RTB_LEGACY_LOOK, designMeta, resolveLook } from '../src/app/look.ts';
 
-const RTB_LEGACY_LOOK = { design: 'baseline', led: 'auto', ledGlow: 'auto', focus: 'auto', cap: 'auto', finish: 'auto', fps: 'segment', backlight: 'off' } as const;
+const RTB_LOOK = { design: 'baseline', led: 'auto', ledGlow: 'auto', focus: 'auto', cap: 'auto', finish: 'auto', fps: 'segment', backlight: 'off' } as const;
 
 test('RTB profiles without a saved look keep their pre-Design-Studio appearance; explicit look choices still apply', () => {
   const real = (globalThis as { window?: unknown }).window;
@@ -20,7 +20,7 @@ test('RTB profiles without a saved look keep their pre-Design-Studio appearance;
       { theme: 'classic', themePicked: true, defaultsRev: 11, material: 'solid' },
     ]) {
       const state = load(saved);
-      assert.deepEqual(state.look, RTB_LEGACY_LOOK, 'absent look key preserves the legacy look');
+      assert.deepEqual(state.look, RTB_LOOK, 'absent look key preserves the legacy look');
       for (const id of THEME_ORDER) assert.equal(resolveLook(PALETTES[id]!, state.look).frame, PALETTES[id]!.frame, `${id}: frame unchanged`);
     }
     const classic = load({ theme: 'classic', themePicked: true, defaultsRev: 11 });
@@ -34,6 +34,25 @@ test('RTB profiles without a saved look keep their pre-Design-Studio appearance;
   } finally {
     if (real === undefined) delete (globalThis as { window?: unknown }).window; else (globalThis as { window?: unknown }).window = real;
   }
+});
+
+test('Design Studio Reset restores the RTB legacy look (Baseline + segmented FPS), not upstream Machined Cockpit', () => {
+  const session = new LookSession({
+    theme: 'amber',
+    themePicked: true,
+    look: { ...DEFAULT_LOOK, design: 'avionics', fps: 'scope' },
+  });
+  const reset = session.reset('nightfall');
+  assert.equal(reset.theme, 'nightfall', 'theme reset still goes to the automatic default');
+  assert.equal(reset.themePicked, false, 'reset clears an explicit theme pick');
+  assert.deepEqual(reset.look, RTB_LEGACY_LOOK, 'Reset stages RTB Baseline with segmented FPS');
+  assert.notDeepEqual(reset.look, DEFAULT_LOOK, 'Reset does not stage upstream Machined Cockpit');
+});
+
+test('Baseline design description names RTB Flow Terminal, never LiquidityMapperFast', () => {
+  const note = designMeta('baseline').note();
+  assert.match(note, /RTB Flow Terminal/);
+  assert.ok(!note.includes('LiquidityMapperFast'), `Baseline note still names upstream product: ${note}`);
 });
 
 test('RTB PWA identity, top-bar mark, and local archive routes survive the integration', () => {

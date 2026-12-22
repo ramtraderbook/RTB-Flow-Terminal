@@ -298,7 +298,8 @@ const hasAnatomyOverrides = (look: LookSettings): boolean =>
   || look.focus !== 'auto'
   || look.cap !== 'auto'
   || look.finish !== 'auto'
-  || look.fps !== 'stream'
+  // RTB: both upstream's live stream and RTB's segmented FPS are default states; only Scope is an override.
+  || (look.fps !== 'stream' && look.fps !== 'segment')
   || look.backlight !== 'off';
 
 const setText = (node: HTMLElement, text: string): void => {

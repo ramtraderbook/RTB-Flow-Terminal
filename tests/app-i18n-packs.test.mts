@@ -136,6 +136,19 @@ test('no text a person reads is left outside t() (add a new sentence to the page
   assert.deepEqual(left, []);
 });
 
+test('Baseline description is translated for RTB in all eleven packs and drops the upstream name', () => {
+  const oldKey = 'Original pre-overhaul LiquidityMapperFast styling';
+  const newKey = 'Original RTB Flow Terminal styling';
+  for (const [code, pack] of packs()) {
+    assert.ok(newKey in pack, `${code}: missing key "${newKey}"`);
+    assert.ok(!(oldKey in pack), `${code}: old key "${oldKey}" remains`);
+    const text = pack[newKey];
+    assert.equal(typeof text, 'string', `${code}: "${newKey}" should be a plain translation`);
+    assert.ok((text as string).includes('RTB Flow Terminal'), `${code}: translation should name RTB Flow Terminal: ${String(text)}`);
+    assert.ok(!(text as string).includes('LiquidityMapperFast'), `${code}: translation still names LiquidityMapperFast: ${String(text)}`);
+  }
+});
+
 test('the template for a new language has every text, and a form for each way that language counts', () => {
   const keys = keysInPage();
   for (const code of ['ru', 'uk', 'ja', 'es']) {

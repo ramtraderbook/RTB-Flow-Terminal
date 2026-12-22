@@ -19,6 +19,17 @@ const ALL_IDS = new Set<BarControlId>(BAR_CONTROLS.map(c => c.id));
 const DAY_MS = 86_400_000;
 const BASE_TIME = Date.UTC(2026, 11, 1, 12, 0, 0);
 
+test('Copy for AI prompt names RTB Flow Terminal and never LiquidityMapperFast', () => {
+  const prompt = buildBarAiPrompt({
+    spec: defaultBarSpec(),
+    availableIds: ALL_IDS,
+    activeIds: new Set<BarControlId>(),
+    fit: { rows: 1, zoom: 0.94, width: 1440 },
+  });
+  assert.match(prompt, /RTB Flow Terminal/);
+  assert.ok(!prompt.includes('LiquidityMapperFast'), 'the top-bar Copy for AI text keeps the RTB name');
+});
+
 test('bar spec key travels in full Backup while local usage stays LOCAL_ONLY', () => {
   assert.equal(ownKey(BAR_SPEC_KEY), true);
   assert.equal(backedKey(BAR_SPEC_KEY), true, 'toolbar arrangement travels in full Backup');

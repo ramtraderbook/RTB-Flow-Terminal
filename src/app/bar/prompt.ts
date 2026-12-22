@@ -107,7 +107,8 @@ export function buildBarAiPrompt(input: BarPromptInput): string {
   };
 
   return [
-    'Help me organize my LiquidityMapperFast desktop top bar.',
+    // RTB: the customizer's AI prompt names RTB Flow Terminal.
+    'Help me organize my RTB Flow Terminal desktop top bar.',
     '',
     'Rules you must follow:',
     '- Return a brief explanation of your changes followed by ONE fenced ```json block.',
