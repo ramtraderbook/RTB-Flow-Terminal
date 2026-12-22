@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { initialState } from '../src/app/store.ts';
 import { PALETTES, THEME_ORDER } from '../src/app/theme.ts';
-import { DEFAULT_LOOK, LookSession, RTB_LEGACY_LOOK, designMeta, resolveLook } from '../src/app/look.ts';
+import { DEFAULT_LOOK, LookSession, RTB_LEGACY_LOOK, designMeta, readLook, resolveLook } from '../src/app/look.ts';
+import { Store } from '../src/app/store.ts';
 
 const RTB_LOOK = { design: 'baseline', led: 'auto', ledGlow: 'auto', focus: 'auto', cap: 'auto', finish: 'auto', fps: 'segment', backlight: 'off' } as const;
 
@@ -31,6 +32,39 @@ test('RTB profiles without a saved look keep their pre-Design-Studio appearance;
     });
     assert.deepEqual(chosen.look, { design: 'machined', led: 'badge', ledGlow: 'on', focus: 'brackets', cap: 'gear', finish: 'bevel', fps: 'scope', backlight: 'amber' });
     assert.equal(resolveLook(PALETTES.daylight!, chosen.look).frame, 'bevel', 'a saved Design Studio look still takes effect');
+  } finally {
+    if (real === undefined) delete (globalThis as { window?: unknown }).window; else (globalThis as { window?: unknown }).window = real;
+  }
+});
+
+test('RTB saved looks with invalid or missing fields fall back to the RTB legacy look, keeping valid choices', () => {
+  const real = (globalThis as { window?: unknown }).window;
+  const load = (saved: Record<string, unknown>) => {
+    (globalThis as { window?: unknown }).window = { innerWidth: 1600, localStorage: { getItem: () => JSON.stringify(saved), setItem: () => {} } };
+    return initialState(false, false);
+  };
+  try {
+    const base = { theme: 'daylight', themePicked: true, defaultsRev: 11, material: 'solid' };
+    for (const [label, look, expected] of [
+      ['look null', null, { ...RTB_LEGACY_LOOK }],
+      ['look non-object', 'machined', { ...RTB_LEGACY_LOOK }],
+      ['invalid fields', { design: 'bogus', led: 'neon', fps: 'fast' }, { ...RTB_LEGACY_LOOK }],
+      ['missing fps keeps valid design', { design: 'avionics' }, { ...RTB_LEGACY_LOOK, design: 'avionics' }],
+    ] as const) {
+      const state = load({ ...base, look });
+      assert.deepEqual(state.look, expected, `${label}: saved fallback is the RTB legacy look`);
+    }
+    const valid = { design: 'machined', led: 'badge', ledGlow: 'on', focus: 'brackets', cap: 'gear', finish: 'bevel', fps: 'stream', backlight: 'amber' } as const;
+    assert.deepEqual(load({ ...base, look: valid }).look, valid, 'a valid saved look is kept exactly as saved');
+    assert.deepEqual(readLook(null), { ...RTB_LEGACY_LOOK }, 'readLook itself falls back to the RTB legacy look');
+    assert.deepEqual(readLook({ design: 'avionics' }), { ...RTB_LEGACY_LOOK, design: 'avionics' }, 'readLook fills missing fields from RTB_LEGACY_LOOK');
+    assert.deepEqual(readLook({ design: 'machined' }, DEFAULT_LOOK), { ...DEFAULT_LOOK, design: 'machined' }, 'an explicit fallback base still works');
+
+    // A Store patch is validated with the same RTB fallback.
+    (globalThis as { window?: unknown }).window = { innerWidth: 1600, localStorage: { getItem: () => null, setItem: () => {} } };
+    const store = new Store(initialState(false, false));
+    store.set({ look: { design: 'avionics' } as never });
+    assert.deepEqual(store.state.look, { ...RTB_LEGACY_LOOK, design: 'avionics' }, 'Store.set look patch fills missing fields from RTB_LEGACY_LOOK');
   } finally {
     if (real === undefined) delete (globalThis as { window?: unknown }).window; else (globalThis as { window?: unknown }).window = real;
   }

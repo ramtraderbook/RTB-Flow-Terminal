@@ -136,23 +136,23 @@ export function designsInPhilosophy(philosophy: DesignPhilosophy): readonly Desi
 
 const isOneOf = <T extends string>(v: unknown, list: readonly T[]): v is T => typeof v === 'string' && (list as readonly string[]).includes(v);
 
-/** Validate stored or imported appearance settings, falling back field by field to `DEFAULT_LOOK`. */
-export function readLook(raw: unknown): LookSettings {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { ...DEFAULT_LOOK };
+/** RTB: validate stored or imported appearance settings, falling back field by field to `base` (the RTB legacy look by default). */
+export function readLook(raw: unknown, base: Readonly<LookSettings> = RTB_LEGACY_LOOK): LookSettings {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { ...base };
   const obj = raw as Record<string, unknown>;
   // Retired `classic95` migrates to `retro95` with non-glowing lamps unless the user explicitly chose a glow mode.
   const wasClassic95 = obj.design === 'classic95';
   const rawDesign = wasClassic95 ? 'retro95' : obj.design;
   const rawGlow = wasClassic95 && (obj.ledGlow === undefined || obj.ledGlow === 'auto') ? 'off' : obj.ledGlow;
   return {
-    design: isOneOf(rawDesign, DESIGN_IDS) ? rawDesign : DEFAULT_LOOK.design,
-    led: isOneOf(obj.led, LED_STYLES) ? obj.led : DEFAULT_LOOK.led,
-    ledGlow: isOneOf(rawGlow, LED_GLOW_STYLES) ? rawGlow : DEFAULT_LOOK.ledGlow,
-    focus: isOneOf(obj.focus, FOCUS_STYLES) ? obj.focus : DEFAULT_LOOK.focus,
-    cap: isOneOf(obj.cap, CAP_STYLES) ? obj.cap : DEFAULT_LOOK.cap,
-    finish: isOneOf(obj.finish, FINISH_STYLES) ? obj.finish : DEFAULT_LOOK.finish,
-    fps: isOneOf(obj.fps, FPS_STYLES) ? obj.fps : DEFAULT_LOOK.fps,
-    backlight: isOneOf(obj.backlight, BACKLIGHT_STYLES) ? obj.backlight : DEFAULT_LOOK.backlight,
+    design: isOneOf(rawDesign, DESIGN_IDS) ? rawDesign : base.design,
+    led: isOneOf(obj.led, LED_STYLES) ? obj.led : base.led,
+    ledGlow: isOneOf(rawGlow, LED_GLOW_STYLES) ? rawGlow : base.ledGlow,
+    focus: isOneOf(obj.focus, FOCUS_STYLES) ? obj.focus : base.focus,
+    cap: isOneOf(obj.cap, CAP_STYLES) ? obj.cap : base.cap,
+    finish: isOneOf(obj.finish, FINISH_STYLES) ? obj.finish : base.finish,
+    fps: isOneOf(obj.fps, FPS_STYLES) ? obj.fps : base.fps,
+    backlight: isOneOf(obj.backlight, BACKLIGHT_STYLES) ? obj.backlight : base.backlight,
   };
 }
 

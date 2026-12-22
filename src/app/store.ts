@@ -656,7 +656,7 @@ export function initialState(phone: boolean = isPhone(), touch: boolean = isCoar
   // Revision 8: a phone opens with Waves on, and a phone's save from before it reads them on once (DEFAULTS_REV).
   state.material = saved.material === 'glass' || (phone && touch && rev < 8) ? 'glass' : 'solid';
   // New on 2026-12-21: orthogonal design, component anatomy, and FPS meter style. RTB: an absent `look` (existing RTB profiles and first visits) keeps the pre-Design-Studio look; a saved `look` opts into the new families.
-  state.look = Object.hasOwn(saved, 'look') ? readLook(saved.look) : { ...RTB_LEGACY_LOOK };
+  state.look = Object.hasOwn(saved, 'look') ? readLook(saved.look, RTB_LEGACY_LOOK) : { ...RTB_LEGACY_LOOK }; // RTB: saved `look` falls back to the RTB legacy look field by field.
   // New on 2026-11-06, so no save holds a strength that was not chosen: it needs no revision of the defaults.
   state.waveStrength = readWaveStrength(saved.waveStrength);
   // New field for pop-up glass kind and sliders: no earlier save holds one, so it needs no revision of the defaults.
@@ -694,7 +694,7 @@ export class Store {
     // The levels' setting is checked where it is written, not only where it is read back (Sol, review 2026-11-19): a patch with all three
     // kinds off, or a malformed one, becomes the free view, as a save of it would.
     if (patch.liqLevels) patch = { ...patch, liqLevels: readLiqLevels(patch.liqLevels) };
-    if (patch.look) patch = { ...patch, look: readLook(patch.look) };
+    if (patch.look) patch = { ...patch, look: readLook(patch.look, RTB_LEGACY_LOOK) }; // RTB: look patches validate against the RTB legacy fallback.
     if (patch.glass) patch = { ...patch, glass: readGlass(patch.glass) };
     for (const key of Object.keys(patch) as (keyof AppState)[]) { (this.state as unknown as Record<string, unknown>)[key] = patch[key]; this.#pending.add(key); }
     if (this.#scheduled) return;

@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import { PALETTES, THEME_ORDER, bevelMaps, chromeFor, contrastRatio, mixHex, themeKey, themeVars } from '../src/app/theme.ts';
 import {
   BACKLIGHT_STYLES, CAP_STYLES, DEFAULT_LOOK, DESIGNS, DESIGN_IDS, FINISH_STYLES, FOCUS_STYLES, FPS_STYLES, LED_GLOW_STYLES, LED_STYLES,
-  PHILOSOPHIES, PHILOSOPHY_IDS, LookSession, designsInPhilosophy, philosophyMeta, readLook, resolveLook, sameLook,
+  PHILOSOPHIES, PHILOSOPHY_IDS, RTB_LEGACY_LOOK, LookSession, designsInPhilosophy, philosophyMeta, readLook, resolveLook, sameLook,
 } from '../src/app/look.ts';
 import { closeLookStudio, isLookStudioOpen, openLookStudio, rewritePreviewSelector } from '../src/app/look-studio.ts';
 import { RECOMMENDED_THEMES, recommendedThemes, themeMenuGroups } from '../src/app/theme-pairings.ts';
@@ -16,20 +16,23 @@ import { drawScope } from '../src/app/fps/scope.ts';
 import { menuBoxWidth } from '../src/app/menu.ts';
 import { dismissToast } from '../src/app/toast.ts';
 
-test('readLook validates every field and defaults to Machined Cockpit with live-stream FPS', () => {
+test('readLook validates every field and defaults to RTB Baseline with segmented FPS (or an explicit fallback base)', () => {
   assert.deepEqual(DEFAULT_LOOK, { design: 'machined', led: 'auto', ledGlow: 'auto', focus: 'auto', cap: 'auto', finish: 'auto', fps: 'stream', backlight: 'off' });
-  assert.deepEqual(readLook(undefined), DEFAULT_LOOK);
-  assert.deepEqual(readLook(null), DEFAULT_LOOK);
-  assert.deepEqual(readLook([]), DEFAULT_LOOK);
-  assert.deepEqual(readLook({ design: 'bogus', led: 'neon', ledGlow: 'bright', focus: 42, cap: null, finish: 'gloss', fps: 'fast', backlight: 'uv' }), DEFAULT_LOOK);
+  assert.deepEqual(readLook(undefined), RTB_LEGACY_LOOK);
+  assert.deepEqual(readLook(null), RTB_LEGACY_LOOK);
+  assert.deepEqual(readLook([]), RTB_LEGACY_LOOK);
+  assert.deepEqual(readLook({ design: 'bogus', led: 'neon', ledGlow: 'bright', focus: 42, cap: null, finish: 'gloss', fps: 'fast', backlight: 'uv' }), RTB_LEGACY_LOOK);
+  assert.deepEqual(readLook(undefined, DEFAULT_LOOK), DEFAULT_LOOK, 'explicit upstream fallback base still validates to Machined Cockpit');
+  assert.deepEqual(readLook({ design: 'bogus' }, DEFAULT_LOOK), DEFAULT_LOOK);
   const custom = readLook({ design: 'avionics', led: 'badge', ledGlow: 'on', focus: 'brackets', cap: 'gear', finish: 'flat', fps: 'segment', backlight: 'amber' });
   assert.deepEqual(custom, { design: 'avionics', led: 'badge', ledGlow: 'on', focus: 'brackets', cap: 'gear', finish: 'flat', fps: 'segment', backlight: 'amber' });
   assert.equal(sameLook(custom, { ...custom }), true);
   assert.equal(sameLook(custom, DEFAULT_LOOK), false);
   // Retired `classic95` migrates cleanly to `retro95` with non-glowing lamps when Auto/absent, while preserving explicit overrides.
-  assert.deepEqual(readLook({ design: 'classic95' }), { ...DEFAULT_LOOK, design: 'retro95', ledGlow: 'off' });
-  assert.deepEqual(readLook({ design: 'classic95', ledGlow: 'auto' }), { ...DEFAULT_LOOK, design: 'retro95', ledGlow: 'off' });
-  assert.deepEqual(readLook({ design: 'classic95', ledGlow: 'on', fps: 'scope' }), { ...DEFAULT_LOOK, design: 'retro95', ledGlow: 'on', fps: 'scope' });
+  assert.deepEqual(readLook({ design: 'classic95' }), { ...RTB_LEGACY_LOOK, design: 'retro95', ledGlow: 'off' });
+  assert.deepEqual(readLook({ design: 'classic95', ledGlow: 'auto' }), { ...RTB_LEGACY_LOOK, design: 'retro95', ledGlow: 'off' });
+  assert.deepEqual(readLook({ design: 'classic95', ledGlow: 'on', fps: 'scope' }), { ...RTB_LEGACY_LOOK, design: 'retro95', ledGlow: 'on', fps: 'scope' });
+  assert.deepEqual(readLook({ design: 'classic95' }, DEFAULT_LOOK), { ...DEFAULT_LOOK, design: 'retro95', ledGlow: 'off' });
 });
 
 test('all 17 designs across the 6 design philosophies pair orthogonally with any palette while Baseline preserves legacy per-palette frames', () => {
@@ -801,6 +804,7 @@ test('Design Studio runtime behavior: three tabs, Top-3 curated themes stability
     assert.equal(pg.body.querySelector('.ls-tab[data-tab="customize"]')!.dataset.modified, '1');
     pg.body.querySelector('.ls-reset-btn')!.click();
     assert.equal(pg.body.querySelector('.ls-tab[data-tab="customize"]')!.dataset.modified, '0', 'Reset clears Customize modified dot');
+    assert.equal(pg.body.querySelector('.ls-anat-row[data-anat="fps"] .ls-anat-val')!.dataset.custom, '0', 'Reset leaves the segmented FPS readout at its default, unmarked as custom');
 
     pg.body.querySelector('.ls-tab[data-tab="style"]')!.click();
     pg.body.querySelectorAll('.ls-pill').find(b => b.dataset.preset === 'frosted')!.click();

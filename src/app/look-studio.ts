@@ -355,14 +355,16 @@ export function glassSwatchVars(kind: SurfaceGlass, dark: boolean): Readonly<Rec
   };
 }
 
+// RTB: both upstream's live stream and RTB's segmented FPS are default states; only Scope is an override.
+const fpsIsOverride = (fps: FpsStyle): boolean => fps !== 'stream' && fps !== 'segment';
+
 const hasAnatomyOverrides = (look: LookSettings): boolean =>
   look.led !== 'auto'
   || look.ledGlow !== 'auto'
   || look.focus !== 'auto'
   || look.cap !== 'auto'
   || look.finish !== 'auto'
-  // RTB: both upstream's live stream and RTB's segmented FPS are default states; only Scope is an override.
-  || (look.fps !== 'stream' && look.fps !== 'segment')
+  || fpsIsOverride(look.fps)
   || look.backlight !== 'off';
 
 const setText = (node: HTMLElement, text: string): void => {
@@ -1164,7 +1166,7 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
     setText(capGroup.readout, autoText(snap.look.cap === 'auto', CAP_LABEL[resolved.cap]()));
     setData(capGroup.readout, 'custom', snap.look.cap !== 'auto' ? '1' : '0');
     setText(fpsGroup.readout, FPS_LABEL[resolved.fps]());
-    setData(fpsGroup.readout, 'custom', resolved.fps !== 'stream' ? '1' : '0');
+    setData(fpsGroup.readout, 'custom', fpsIsOverride(resolved.fps) ? '1' : '0');
     setText(
       backlightGroup.readout,
       !p.dark
