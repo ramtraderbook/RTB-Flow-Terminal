@@ -11,6 +11,7 @@ param(
     [switch]$Force,
     [switch]$ImportFlowData,
     [switch]$ImportCryptoHft,
+    [switch]$NoArchive,
     [string]$From,
     [string]$To,
     [string[]]$Instrument,
@@ -100,7 +101,8 @@ Commands:
   rtb upstream             Fetch upstream and write a review report; never merge.
   rtb install-upstream-check [-WhatIf]  Install the weekly report task (Administrator).
   rtb uninstall-upstream-check [-WhatIf]  Remove the weekly report task.
-  rtb backup               Create a verified online daily backup now.
+  rtb backup [-NoArchive]  Create a verified online daily backup now; -NoArchive skips
+                           the heatmap/order-flow archive.
   rtb backups              List daily backups.
   rtb restore <name|latest> [-Yes]  Stop, preserve current files and restore a backup.
   rtb archive [-ImportFlowData | -ImportCryptoHft [-From YYYY-MM-DD] [-To YYYY-MM-DD]]
@@ -113,7 +115,7 @@ Commands:
   rtb export <dataset> -From <UTC> -To <UTC> [-Instrument id[,id]] [-Gzip]
                            Export from the local recorder and archives. Depth also takes -PriceFrom, -PriceTo and -PriceStep.
   rtb exports [-Prune <days> | -Remove <name>]  List or remove completed CSV exports.
-  rtb install-backup [-WhatIf] / uninstall-backup [-WhatIf]  Manage daily backup task.
+  rtb install-backup [-WhatIf] / uninstall-backup [-WhatIf]  Manage daily backup and archive task.
   rtb help                 Show this help.
 
 Before rebooting or updating, run .\rtb stop. Windows shutdown, Task Scheduler End
@@ -1145,10 +1147,14 @@ function Invoke-RtbCsv {
 }
 
 $cmd = if ([string]::IsNullOrWhiteSpace($Command)) { 'help' } else { $Command.Trim().ToLowerInvariant() }
+if ($NoArchive -and $cmd -ne 'backup') {
+    Write-RtbInfo ("-NoArchive is only valid for 'rtb backup' (got '" + $cmd + "').") 'Red'
+    exit 1
+}
 switch ($cmd) {
     'export' { exit (Invoke-RtbCsv -Action export -Dataset $PSBoundParameters['Dataset']) }
     'exports' { exit (Invoke-RtbCsv -Action list) }
-    'backup' { exit (Invoke-RtbBackup) }
+    'backup' { exit (Invoke-RtbBackup -NoArchive:$NoArchive) }
     'archive' { exit (Invoke-RtbHeatmapArchive -Flow:$ImportFlowData -CryptoHft:$ImportCryptoHft -RangeFrom $From -RangeTo $To) }
     'backups' { exit (Show-RtbBackups) }
     'restore' { exit (Restore-RtbBackup -Name $BackupName -Confirmed:$Yes -WithoutServer:$NoServer) }

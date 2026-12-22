@@ -137,7 +137,12 @@ use `.\rtb stop` or Ctrl+C.
 
 `rtb install-backup -WhatIf` previews the `RTB Daily Backup` task; an elevated
 `rtb install-backup` installs it for 03:30 server time. `rtb uninstall-backup`
-removes that task. `rtb backup` runs a backup now and `rtb backups` lists them.
+removes that task. `rtb backup [-NoArchive]` runs a backup now and `rtb backups` lists them;
+`-NoArchive` is accepted only on `rtb backup`.
+The scheduled task runs `rtb backup` without `-NoArchive`, so it makes and verifies the
+SQLite backup and then runs the heatmap/order-flow archive. `-NoArchive` is for manual
+backups that should skip archiving; it logs `Archive: skipped (-NoArchive)` and leaves
+already archived inputs untouched. Run `rtb archive` to publish completed UTC days separately.
 The task stores SQLite online snapshots and JSON state files in
 `data/backups/daily/`, and keeps the newest three verified backups. A verified
 backup has at least one SQLite database; every listed file must match its size

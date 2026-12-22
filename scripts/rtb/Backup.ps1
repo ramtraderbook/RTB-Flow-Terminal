@@ -40,6 +40,7 @@ function Show-RtbBackupStatus {
     } catch { Write-RtbInfo 'Warning: last backup date is invalid.' 'Yellow' }
 }
 function Invoke-RtbBackup {
+    param([switch]$NoArchive)
     $config = Get-RtbConfigOrExit
     Apply-RtbConfigToProcess -Config $config
     $node = $NodePath
@@ -49,6 +50,10 @@ function Invoke-RtbBackup {
     $backupCode = [int]$LASTEXITCODE
     foreach ($line in $output) { Write-Host $line }
     if ($backupCode -ne 0) { return $backupCode }
+    if ($NoArchive) {
+        Write-RtbInfo 'Archive: skipped (-NoArchive)' -Log
+        return 0
+    }
     $verified = @($output | Where-Object { $_ -match '^verified \d{4}-\d{2}-\d{2}_\d{4}:' })
     try {
         if ($verified.Count -ne 1) { throw 'Could not identify the just-verified backup.' }

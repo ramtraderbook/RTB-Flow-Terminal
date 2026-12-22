@@ -105,6 +105,29 @@ Assert-Equal ($taskOutput -match 'Priority:\s+4') $true 'task: normal priority s
 $nodePath = (Get-Command node -ErrorAction Stop).Source
 Assert-Equal ($taskOutput.Contains($nodePath)) $true 'task: absolute Node path shown'
 
+$backupTaskOutput = (& powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'rtb.ps1') install-backup -WhatIf | Out-String)
+Assert-Equal ($backupTaskOutput.Contains('backup -NoArchive')) $false 'backup task: scheduled action omits -NoArchive'
+Assert-Equal ($backupTaskOutput.Contains('backup -NodePath')) $true 'backup task: scheduled action runs the archive'
+
+$helpOutput = (& powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'rtb.ps1') help | Out-String)
+Assert-Equal ($helpOutput.Contains('rtb backup [-NoArchive]')) $true 'help: backup documents -NoArchive'
+
+$helpNoArchive = (& powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'rtb.ps1') help -NoArchive 2>&1 | Out-String)
+$helpNoArchiveCode = $LASTEXITCODE
+Assert-Equal $helpNoArchiveCode 1 'backup: -NoArchive rejected for help command'
+Assert-Equal ($helpNoArchive -match 'NoArchive') $true 'backup: help rejection names -NoArchive'
+
+$archiveNoArchive = (& powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'rtb.ps1') archive -NoArchive 2>&1 | Out-String)
+$archiveNoArchiveCode = $LASTEXITCODE
+Assert-Equal $archiveNoArchiveCode 1 'backup: -NoArchive rejected for archive command'
+Assert-Equal ($archiveNoArchive -match 'NoArchive') $true 'backup: archive rejection names -NoArchive'
+Assert-Equal ($archiveNoArchive -match 'Heatmap archive') $false 'backup: archive rejection skips archive path'
+
+$rtbSource = [System.IO.File]::ReadAllText((Join-Path $PSScriptRoot 'rtb.ps1'))
+$hasSwitch = $rtbSource -match '(?s)\[switch\]\$NoArchive'
+$hasForward = $rtbSource.Contains("'backup' { exit (Invoke-RtbBackup -NoArchive:`$NoArchive) }")
+Assert-Equal ($hasSwitch -and $hasForward) $true 'backup: command forwards -NoArchive'
+
 & {
     . (Join-Path $PSScriptRoot 'Backup.ps1')
     $NodePath = 'MockBackupNode'
@@ -130,6 +153,15 @@ Assert-Equal ($taskOutput.Contains($nodePath)) $true 'task: absolute Node path s
     $backupExit = 3
     Assert-Equal (Invoke-RtbBackup) 3 'backup: original failure retained'
     Assert-Equal ($archiveCalls -join ',') '2026-01-01_0300' 'backup: archive only called for a verified backup'
+    $backupExit = 0
+    Assert-Equal (Invoke-RtbBackup -NoArchive) 0 'backup: -NoArchive succeeds without archive'
+    Assert-Equal ($archiveStatus[$archiveStatus.Count - 1]) 'Archive: skipped (-NoArchive)' 'backup: -NoArchive logged'
+    Assert-Equal ($archiveCalls -join ',') '2026-01-01_0300' 'backup: -NoArchive does not call archive'
+    $statusCountBefore = $archiveStatus.Count
+    $backupExit = 3
+    Assert-Equal (Invoke-RtbBackup -NoArchive) 3 'backup: -NoArchive retains backup failure code'
+    Assert-Equal $archiveStatus.Count $statusCountBefore 'backup: -NoArchive failure logs no skip'
+    Assert-Equal ($archiveCalls -join ',') '2026-01-01_0300' 'backup: -NoArchive failure calls no archive'
 }
 
 if ($script:Failures -gt 0) {
