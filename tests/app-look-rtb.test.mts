@@ -56,9 +56,9 @@ test('RTB saved looks with invalid or missing fields fall back to the RTB legacy
     }
     const valid = { design: 'machined', led: 'badge', ledGlow: 'on', focus: 'brackets', cap: 'gear', finish: 'bevel', fps: 'stream', backlight: 'amber' } as const;
     assert.deepEqual(load({ ...base, look: valid }).look, valid, 'a valid saved look is kept exactly as saved');
-    assert.deepEqual(readLook(null), { ...RTB_LEGACY_LOOK }, 'readLook itself falls back to the RTB legacy look');
-    assert.deepEqual(readLook({ design: 'avionics' }), { ...RTB_LEGACY_LOOK, design: 'avionics' }, 'readLook fills missing fields from RTB_LEGACY_LOOK');
-    assert.deepEqual(readLook({ design: 'machined' }, DEFAULT_LOOK), { ...DEFAULT_LOOK, design: 'machined' }, 'an explicit fallback base still works');
+    assert.deepEqual(readLook(null), { ...DEFAULT_LOOK }, 'readLook default fallback stays upstream DEFAULT_LOOK');
+    assert.deepEqual(readLook({ design: 'avionics' }), { ...DEFAULT_LOOK, design: 'avionics' }, 'readLook fills missing fields from DEFAULT_LOOK');
+    assert.deepEqual(readLook({ design: 'avionics' }, RTB_LEGACY_LOOK), { ...RTB_LEGACY_LOOK, design: 'avionics' }, 'an explicit RTB legacy fallback base works');
 
     // A Store patch is validated with the same RTB fallback.
     (globalThis as { window?: unknown }).window = { innerWidth: 1600, localStorage: { getItem: () => null, setItem: () => {} } };

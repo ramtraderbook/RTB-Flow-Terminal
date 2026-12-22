@@ -136,8 +136,9 @@ export function designsInPhilosophy(philosophy: DesignPhilosophy): readonly Desi
 
 const isOneOf = <T extends string>(v: unknown, list: readonly T[]): v is T => typeof v === 'string' && (list as readonly string[]).includes(v);
 
-/** RTB: validate stored or imported appearance settings, falling back field by field to `base` (the RTB legacy look by default). */
-export function readLook(raw: unknown, base: Readonly<LookSettings> = RTB_LEGACY_LOOK): LookSettings {
+/** Validate stored or imported appearance settings, falling back field by field to `base` (`DEFAULT_LOOK` unless a caller passes RTB_LEGACY_LOOK). */
+// RTB: the fork's saved-state callers pass RTB_LEGACY_LOOK explicitly while shared custom themes keep upstream defaults.
+export function readLook(raw: unknown, base: Readonly<LookSettings> = DEFAULT_LOOK): LookSettings {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { ...base };
   const obj = raw as Record<string, unknown>;
   // Retired `classic95` migrates to `retro95` with non-glowing lamps unless the user explicitly chose a glow mode.
