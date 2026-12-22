@@ -346,6 +346,31 @@ test('visible viewport packs fetch ahead of off-screen reach margins, newest fir
   await settle(20);
 });
 
+test('visibleDone waits for a failed visible focus pack to land: a margin arrival never reports visible completion', async () => {
+  const L = 16, step = L * MIN, P = packStartOf(T0, L, SPAN), len = packMs(L, SPAN);
+  const pack = (start: number): ArrayBuffer => encodeTile({ level: L, packStart: start, windows: 128, through: P + 3 * len, books: [['a', [col(0)]]] });
+  const files = new Map<string, Served>([[packUrl(BASE, L, P), 'fail'], [packUrl(BASE, L, P + len), pack(P + len)]]);
+  const { fetch, asked } = server(files), c = clock();
+  const archive = new ArchiveColumns(BASE, fetch, c.now, undefined, c.schedule);
+  archive.setInfo(info(P + 2 * len));
+  await changed(archive);
+  archive.view(step, [{ from: P, to: P + 2 * len }], { from: P, to: P + len });
+  const events: ArchiveChange[] = [];
+  archive.onChange = e => events.push(e);
+  const engine = frame(step, P, P + 2 * len, [engineSet('a', 20, [])], { a: Infinity });
+  archive.extend(engine, P, P + 2 * len, step);
+  await settle(30);
+  assert.ok(asked.includes(packUrl(BASE, L, P + len)), 'the margin pack was fetched beside the failed visible one');
+  assert.ok(!events.some(e => e?.visibleDone === true), 'no visibleDone while a visible pack has not landed');
+  files.set(packUrl(BASE, L, P), pack(P));
+  const landed = new Promise<ArchiveChange>(resolve => {
+    archive.onChange = e => { events.push(e); if (e?.visibleDone) resolve(e); };
+  });
+  c.advance(RETRY_MS[0]! + 100);
+  await landed;
+  assert.ok(events.some(e => e?.visibleDone === true), 'visibleDone comes once the visible pack lands');
+});
+
 test('a file too large is refused before it is kept; the files a view needs stay over the budget and do not ask for themselves again', async () => {
   const L = 16, step = L * MIN, P = packStartOf(T0, L, SPAN), len = packMs(L, SPAN);
   const big = encodeTile({ level: L, packStart: P, windows: 128, through: P + 3 * len, books: [['a', [col(1)]]] });

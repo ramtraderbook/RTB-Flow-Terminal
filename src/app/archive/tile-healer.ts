@@ -192,6 +192,8 @@ export class TileGapHealer {
   #openGaps = new Map<number, GapSpan[]>();
   /** Last step the map reported via `archiveView`. */
   #viewStepMs = 0;
+  /** RTB: visible viewport window last reported via `archiveView`, forwarded to the archive client for visible-first fetching. */
+  #viewFocus: HeldWindow | null = null;
   /** Monotonic generation bumped on `invalidateRange` so pre-heal in-flight responses cannot reinstall stale gap spans. */
   #healGen = 0;
 
@@ -206,7 +208,7 @@ export class TileGapHealer {
     source.columns = (ids, from, to, stepMs, close, early) => this.#columns(ids, from, to, stepMs, close, early);
     source.setArchiveListener = listener => { this.#listener = listener; };
     source.archiveRange = (ids, from, to, stepMs, grids) => this.#archiveRange(ids, from, to, stepMs, grids);
-    source.archiveView = (stepMs, windows) => this.#archiveView(stepMs, windows);
+    source.archiveView = (stepMs, windows, focus) => this.#archiveView(stepMs, windows, focus); // RTB: forward hub focus to the same-origin archive.
     if (options.useManifestBooks) {
       source.archiveFirst = () => this.#archive.first();
       source.archiveMinStep = () => this.#archive.minStepMs();
@@ -238,15 +240,16 @@ export class TileGapHealer {
       if (this.#tileStep(s) !== tileStep) continue;
       for (const g of spans) windows.push({ from: g.from, to: g.to });
     }
-    this.#archive.view(tileStep, windows);
+    this.#archive.view(tileStep, windows, this.#viewFocus ?? undefined); // RTB: forward focus while pinning only gaps.
   }
 
   #tileStep(stepMs: number): number {
     return stepMs === MINUTE && !this.options.exactTileResolution ? 2 * MINUTE : stepMs;
   }
 
-  #archiveView(stepMs: number, _windows: readonly HeldWindow[]): void {
+  #archiveView(stepMs: number, _windows: readonly HeldWindow[], focus?: HeldWindow): void {
     this.#viewStepMs = stepMs;
+    this.#viewFocus = focus ? { from: focus.from, to: focus.to } : null; // RTB: keep the hub's visible window.
     // Pin and refresh ONLY unresolved gap intervals — never the entire live view (prevents indefinite head.bin polling).
     this.#syncArchiveView(stepMs);
   }

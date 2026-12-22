@@ -249,6 +249,8 @@ export class Hub {
   #columnsLoading = false;
   /** The steps whose files of the long history are still coming, and until when each waits for them (`#columnsWhole`). */
   #columnsComing = new Map<number, number>();
+  // RTB: long-history arrivals under way per step, and whether they said every visible focus pack has landed (`ArchiveChange.visibleDone`).
+  #archivePending = new Map<number, { count: number; visibleDone: boolean; answered: boolean }>();
   /** The step the long history's overview is held at (0: none yet), and whether it is being asked for (`#coarserColumns`). */
   #overview = 0;
   #overviewLoading = false;
@@ -905,7 +907,24 @@ export class Hub {
     // The long history's tiles come after the columns that could use them were answered: what is held is asked for whole again (the worker
     // keeps drawing it meanwhile), and the frame that asks comes now.
     this.source.setArchiveListener?.(change => {
-      if (change) { void this.#archiveArrived(change.level * MINUTE, change.from, change.to).catch(error => console.warn('long history:', error)); return; }
+      if (change) {
+        // RTB: switch the waiting step once visible packs land, without waiting for off-screen margins.
+        const stepMs = change.level * MINUTE;
+        const pending = this.#archivePending.get(stepMs) ?? { count: 0, visibleDone: false, answered: false };
+        pending.count++;
+        if (change.visibleDone) pending.visibleDone = true;
+        this.#archivePending.set(stepMs, pending);
+        void this.#archiveArrived(stepMs, change.from, change.to)
+          .then(answered => { pending.answered ||= answered; })
+          .catch(error => console.warn('long history:', error))
+          .finally(() => {
+            pending.count--;
+            if (pending.count > 0) return;
+            if (this.#archivePending.get(stepMs) === pending) this.#archivePending.delete(stepMs);
+            if (pending.visibleDone && pending.answered && this.#columnsComing.delete(stepMs)) this.onColumns();
+          });
+        return;
+      }
       this.#columns.expireWhole(); this.#columnsStale = true; this.onColumns();
     });
     // A hidden page reads nothing ahead (`#prefetch`): shown again, it reads what went stale meanwhile.
@@ -2138,9 +2157,9 @@ export class Hub {
    * pan asks for a new window): a book is asked and spliced only while its hold still contains the range (a new window's whole answer already
    * drew on the files that came).
    */
-  async #archiveArrived(stepMs: number, from: number, to: number, preserveOnPartial = false): Promise<void> {
+  async #archiveArrived(stepMs: number, from: number, to: number, preserveOnPartial = false): Promise<boolean> {
     const source = this.source;
-    if (!source.archiveRange) return;
+    if (!source.archiveRange) return false;
     const groups = new Map<string, { from: number; to: number; ids: string[] }>();
     for (const [id, hold] of this.#columns.at(stepMs)) {
       const lo = Math.max(from, hold.from), hi = Math.min(to, hold.to);
@@ -2172,8 +2191,10 @@ export class Hub {
       this.#post({ type: 'columnsRange', stepMs, from: group.from, to: group.to, instruments: same, ...(frame.fillOnly ? { fillOnly: true } : overlay ? { overlay: true } : {}) }, [...buffers]);
       if (stepMs === this.#columnsDrawn) this.#columnsChanged();
     }
+    // RTB: return whether this arrival spliced anything, so visibleDone can wait for all its arrivals.
     // The last of the files is in: the step that waited for them can be read.
     if (answered && !partial && this.#columnsComing.delete(stepMs)) this.onColumns();
+    return answered;
   }
 
   /**
