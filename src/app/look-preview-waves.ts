@@ -1,16 +1,20 @@
 /**
  * Live Canvas 2D Waves & Glass Refraction preview engine for the Design Studio miniature.
  *
- * Faithfully mirrors `glass/ui-glass.ts` (`OVER` + `FRAG`) and `glass/waves.ts` (`GLASS_INDEX = 1.5`,
- * chromatic dispersion triad, edge-lit bevel rim caustics, and splitter echoes) without spawning an extra
- * WebGL2 context inside the Design Studio modal.
+ * Mirrors `glass/ui-glass.ts` (`OVER` + `FRAG`) and takes every optical parameter directly from
+ * `glass/surface.ts` (`lightOf`) so the miniature can never disagree with the real WebGL2 glass:
+ * bars and splitters always draw with `lightOf('bar', ...)`, while pop-up panels and menus draw
+ * with `lightOf('panel', ...)` (rim gain and shoulder roll-off, interior cap, clear vs matte ring/ghost/split,
+ * blurred map-canvas frost with contrast guard, smoked tint darkening, and fluted cylindrical reeds).
  *
  * Runs strictly while `Waves = Glass` is active in the miniature; `Waves = Solid` clears and hides the layer
- * with zero per-frame work.
+ * with zero per-frame work. Frost blur and fluted reed patterns cache across frames and only rebuild on theme/size change.
  */
+import { lightness } from './colour.ts';
 import { mixHex, rgb, type Palette } from './theme.ts';
 import type { ResolvedChrome } from './chrome-profile.ts';
-import { previewBubblePoints } from './look-preview-map.ts';
+import { GLASS_DEFAULTS, lightOf, readGlass, textLimit, type GlassSettings, type SurfaceLight } from './glass/surface.ts';
+import { previewPricePoint } from './look-preview-map.ts';
 
 export interface PreviewGlassRect {
   readonly x: number;
@@ -19,6 +23,13 @@ export interface PreviewGlassRect {
   readonly h: number;
   readonly kind: 'bar' | 'panel' | 'wall';
   readonly radius: number;
+}
+
+/** A flow row's end on the miniature, where its large changes start their waves (`onLargeFlow` on the page). */
+export interface PreviewWaveSource {
+  readonly x: number;
+  readonly y: number;
+  readonly buy: boolean;
 }
 
 export interface PreviewWavesFrameInput {
@@ -31,14 +42,28 @@ export interface PreviewWavesFrameInput {
   readonly palette: Palette;
   readonly chrome: ResolvedChrome;
   readonly reducedMotion: boolean;
+  /** The flow rows' ends, by venue and by size. Waves start there and at the price, as on the page. */
+  readonly flowEnds?: readonly PreviewWaveSource[];
+  /** Active pop-up glass settings (`glass/surface.ts`); defaults to `GLASS_DEFAULTS` when omitted. */
+  readonly glass?: GlassSettings;
+  /** Miniature map canvas sampled and blurred small whenever a panel rect has `frost > 0`. */
+  readonly mapCanvas?: HTMLCanvasElement | null;
+  /** Revision key of `mapCanvas` (theme + dimensions) so the small frost blur only rebuilds when the map changes. */
+  readonly mapRevision?: string;
 }
 
 export interface PreviewWavesController {
   readonly canvas: HTMLCanvasElement;
   readonly frameCount: number;
+  /** Optical parameters last applied to bar rects during `draw()` (exact `lightOf('bar', ...)` result). */
+  readonly lastBarLight: SurfaceLight | null;
+  /** Optical parameters last applied to pop-up panel/menu rects during `draw()` (exact `lightOf('panel', ...)` result). */
+  readonly lastPanelLight: SurfaceLight | null;
   draw(input: PreviewWavesFrameInput): void;
   clear(): void;
   resetClock(now?: number): void;
+  /** The pointer over the glass: a small ring where it is (`glass/touch.ts` on the page), in neither side's colour. */
+  touch(x: number, y: number, amp: number, now: number): void;
 }
 
 const WAVE_PERIOD_MS = 840;
@@ -46,6 +71,11 @@ const WAVE_LIFE_MS = 3200;
 const WAVE_SPEED = 0.24; // CSS px per ms (~240 px/s, scaled for miniature workspace)
 const GLASS_INDEX = 1.5;
 const SEED_OFFSET_MS = 2650; // Immediately displays 3 active waves mid-flight on Frame 0
+/** Shoulder roll-off knee matching `surface.ts` (`RIM_KNEE_SHARE`) and `ui-glass.ts` (`rimRoll`). */
+const RIM_KNEE_SHARE = 0.55;
+/** Smoke mix targets matching `ui-glass.ts` (`dark ? vec3(0.0) : vec3(0.25, 0.27, 0.30)`). */
+const SMOKE_DARK = '#000000';
+const SMOKE_LIGHT = '#40454d';
 
 interface ActiveWave {
   readonly cx: number;
@@ -53,8 +83,30 @@ interface ActiveWave {
   readonly r: number;
   readonly age: number;
   readonly env: number;
-  readonly buy: boolean;
   readonly hex: string;
+  /** Laid by the pointer, not by an order: it lights a border only where it reaches it. */
+  readonly hand: boolean;
+}
+
+/** The orders at the price, in turn: side and size (1 = a middling one). */
+const PRICE_ORDERS: readonly { readonly buy: boolean; readonly strength: number }[] = [
+  { buy: true, strength: 1.3 }, { buy: false, strength: 0.85 }, { buy: true, strength: 0.75 }, { buy: false, strength: 1.2 }, { buy: true, strength: 1 },
+];
+const FLOW_STRENGTH = 0.8;
+/** From one flow row to the next: shares no factor with any number of rows the column can hold (1 to 10), so each takes its turn. */
+const FLOW_STRIDE = 11;
+const HAND_LIFE_MS = 1100, HAND_MAX = 24;
+
+/**
+ * Resolve the exact optical parameters (`SurfaceLight`) the miniature uses for one piece of glass:
+ * bars and splitters always take `lightOf('bar', ...)`, while pop-up panels and menus take `lightOf('panel', ...)`.
+ */
+export function previewGlassParams(
+  kind: PreviewGlassRect['kind'],
+  glass: GlassSettings,
+  dark: boolean,
+): SurfaceLight {
+  return lightOf(kind === 'panel' ? 'panel' : 'bar', glass, dark, 0);
 }
 
 function rgbaOf(hex: string, alpha: number): string {
@@ -76,6 +128,27 @@ function clamp(v: number, lo: number, hi: number): number {
   return Math.max(lo, Math.min(hi, v));
 }
 
+function smoothstep(edge0: number, edge1: number, x: number): number {
+  const t = clamp((x - edge0) / (edge1 - edge0), 0, 1);
+  return t * t * (3 - 2 * t);
+}
+
+/** Soft asymptotic roll-off matching `ui-glass.ts` inside light (`cap * (1 - exp(-x / cap))`). */
+function softCap(x: number, cap: number): number {
+  if (!(x > 0) || !(cap > 1e-4)) return 0;
+  return cap * (1 - Math.exp(-x / cap));
+}
+
+/** C1 shoulder roll-off matching `surface.ts` and `ui-glass.ts` (`cap <= 0` means no roll-off, used by bars). */
+function rimRoll(x: number, cap: number): number {
+  if (!(x > 0)) return 0;
+  if (!(cap > 1e-4)) return x;
+  const knee = cap * RIM_KNEE_SHARE;
+  if (x <= knee) return x;
+  const head = cap - knee;
+  return knee + head * (1 - Math.exp(-(x - knee) / head));
+}
+
 function perimeterIntersections(
   cx: number,
   cy: number,
@@ -84,7 +157,7 @@ function perimeterIntersections(
   ry: number,
   rw: number,
   rh: number,
-): readonly (readonly [number, number])[] {
+): [number, number][] {
   const pts: [number, number][] = [];
   const x1 = rx + rw;
   const y1 = ry + rh;
@@ -118,6 +191,22 @@ function perimeterIntersections(
   return pts;
 }
 
+/** Snap an origin point onto the nearest point on a rectangle's border (even when the origin lies inside the rect). */
+function nearestBorderPoint(cx: number, cy: number, rx: number, ry: number, rw: number, rh: number): [number, number] {
+  const x1 = rx + rw, y1 = ry + rh;
+  let nx = clamp(cx, rx, x1);
+  let ny = clamp(cy, ry, y1);
+  if (cx > rx && cx < x1 && cy > ry && cy < y1) {
+    const dl = cx - rx, dr = x1 - cx, dt = cy - ry, db = y1 - cy;
+    const nearest = Math.min(dl, dr, dt, db);
+    if (nearest === dl) nx = rx;
+    else if (nearest === dr) nx = x1;
+    else if (nearest === dt) ny = ry;
+    else ny = y1;
+  }
+  return [nx, ny];
+}
+
 function drawRadialGlow(
   ctx: CanvasRenderingContext2D,
   x: number,
@@ -127,6 +216,7 @@ function drawRadialGlow(
   midColor: string,
   outerColor: string,
 ): void {
+  if (!(rad > 0.5)) return;
   if (typeof ctx.createRadialGradient === 'function') {
     const g = ctx.createRadialGradient(x, y, 0, x, y, rad);
     g.addColorStop(0, innerColor);
@@ -149,10 +239,117 @@ export function createPreviewWaves(existingCanvas?: HTMLCanvasElement): PreviewW
 
   let originMs: number | null = null;
   let frames = 0;
+  const hand: { x: number; y: number; amp: number; at: number }[] = [];
   let lastPxW = 0;
   let lastPxH = 0;
+  let lastBarLight: SurfaceLight | null = null;
+  let lastPanelLight: SurfaceLight | null = null;
+
+  // Cached small blurred copy of the miniature's own map canvas (rebuilt only on theme/size change, never per frame).
+  let frostCanvas: HTMLCanvasElement | null = null;
+  let frostScratch: HTMLCanvasElement | null = null;
+  let frostKey = '';
+
+  // Cached tiny 1D repeating pattern for vertical fluted reeds (rebuilt only when ribWidth/ribShade/polarity changes).
+  let ribPattern: CanvasPattern | null = null;
+  let ribPatternKey = '';
+  // Cached WCAG frost contrast veil alpha (rebuilt only on palette/frost/tint change, never per frame).
+  let frostVeilKey = '';
+  let frostVeilVal = 0;
+
+  /** Build or reuse a tiny blurred copy of the miniature's own map canvas using a 2-pass bilinear pyramid. */
+  const ensureFrost = (
+    mapCanvas: HTMLCanvasElement | null | undefined,
+    mapRect: PreviewWavesFrameInput['mapRect'],
+    mapRevision: string | undefined,
+    bg: string,
+  ): HTMLCanvasElement | null => {
+    if (!mapCanvas || mapCanvas.width < 1 || mapCanvas.height < 1 || mapRect.w < 4 || mapRect.h < 4) return null;
+    const fw = Math.max(16, Math.min(96, Math.round(mapRect.w / 6)));
+    const fh = Math.max(12, Math.min(72, Math.round(mapRect.h / 6)));
+    const key = `${mapRevision ?? ''}|${bg}|${fw}x${fh}|${mapCanvas.width}x${mapCanvas.height}`;
+    if (frostCanvas && frostKey === key) return frostCanvas;
+
+    const dst = frostCanvas ?? document.createElement('canvas');
+    const dstCtx = typeof dst.getContext === 'function' ? dst.getContext('2d') : null;
+    if (!dstCtx || typeof dstCtx.drawImage !== 'function') return null;
+    if (dst.width !== fw) dst.width = fw;
+    if (dst.height !== fh) dst.height = fh;
+    frostCanvas = dst;
+
+    // Composite over theme bg first so transparent cells never blur black on light themes (mirrors `ui-glass.ts`).
+    dstCtx.setTransform(1, 0, 0, 1, 0, 0);
+    dstCtx.imageSmoothingEnabled = true;
+    dstCtx.fillStyle = bg;
+    dstCtx.fillRect(0, 0, fw, fh);
+    dstCtx.drawImage(mapCanvas, 0, 0, fw, fh);
+
+    // Two cheap downsample/upsample bilinear passes turn the 1/6-scale map into a creamy frosted backdrop.
+    const sw = Math.max(8, fw >> 1);
+    const sh = Math.max(6, fh >> 1);
+    const tmp = frostScratch ?? document.createElement('canvas');
+    const tmpCtx = typeof tmp.getContext === 'function' ? tmp.getContext('2d') : null;
+    if (tmpCtx && typeof tmpCtx.drawImage === 'function') {
+      if (tmp.width !== sw) tmp.width = sw;
+      if (tmp.height !== sh) tmp.height = sh;
+      frostScratch = tmp;
+      tmpCtx.setTransform(1, 0, 0, 1, 0, 0);
+      tmpCtx.imageSmoothingEnabled = true;
+      for (let pass = 0; pass < 2; pass++) {
+        tmpCtx.clearRect(0, 0, sw, sh);
+        tmpCtx.drawImage(dst, 0, 0, sw, sh);
+        dstCtx.clearRect(0, 0, fw, fh);
+        dstCtx.drawImage(tmp, 0, 0, fw, fh);
+      }
+    }
+
+    frostKey = key;
+    return dst;
+  };
+
+  /** Build or reuse a 9×1 repeating CanvasPattern matching `ui-glass.ts` fluted reed crest/groove relief. */
+  const ensureRibPattern = (
+    ctx: CanvasRenderingContext2D,
+    ribWidth: number,
+    ribShade: number,
+    dark: boolean,
+  ): CanvasPattern | null => {
+    if (typeof ctx.createPattern !== 'function') return null;
+    const w = Math.max(2, Math.round(ribWidth));
+    const key = `${w}|${ribShade.toFixed(4)}|${dark ? 1 : 0}`;
+    if (ribPatternKey === key) return ribPattern;
+    const patCanvas = document.createElement('canvas');
+    patCanvas.width = w;
+    patCanvas.height = 1;
+    const pCtx = typeof patCanvas.getContext === 'function' ? patCanvas.getContext('2d') : null;
+    if (!pCtx) return null;
+    for (let x = 0; x < w; x++) {
+      const u = (x + 0.5) / w - 0.5;
+      const groove = smoothstep(0.34, 0.5, Math.abs(u));
+      const crest = Math.exp(-Math.pow((u + 0.16) / 0.22, 2));
+      const delta = (crest * 0.9 - groove * 1.15) * ribShade;
+      if (delta > 0.001) {
+        pCtx.fillStyle = `rgba(255,255,255,${clamp(delta * (dark ? 2.4 : 3.0), 0, 0.24).toFixed(3)})`;
+        pCtx.fillRect(x, 0, 1, 1);
+      } else if (delta < -0.001) {
+        pCtx.fillStyle = `rgba(0,0,0,${clamp(-delta * (dark ? 3.2 : 2.6), 0, 0.28).toFixed(3)})`;
+        pCtx.fillRect(x, 0, 1, 1);
+      }
+    }
+    ribPattern = ctx.createPattern(patCanvas, 'repeat');
+    ribPatternKey = key;
+    return ribPattern;
+  };
 
   const clear = (): void => {
+    hand.length = 0;
+    frostKey = '';
+    frostCanvas = null;
+    frostScratch = null;
+    ribPattern = null;
+    ribPatternKey = '';
+    frostVeilKey = '';
+    frostVeilVal = 0;
     const ctx = typeof canvas.getContext === 'function' ? canvas.getContext('2d') : null;
     if (!ctx) return;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -183,30 +380,45 @@ export function createPreviewWaves(existingCanvas?: HTMLCanvasElement): PreviewW
     if (originMs === null) resetClock(input.now);
     const elapsed = reducedMotion ? SEED_OFFSET_MS : Math.max(0, input.now - originMs!);
 
-    const points = previewBubblePoints(Math.max(80, mapRect.w), Math.max(40, mapRect.h));
-    const nPts = points.length;
+    const dark = palette.dark;
+    const glassSettings = input.glass ? readGlass(input.glass) : GLASS_DEFAULTS;
+    const barLight = previewGlassParams('bar', glassSettings, dark);
+    const panelLight = previewGlassParams('panel', glassSettings, dark);
+    lastBarLight = barLight;
+    lastPanelLight = panelLight;
+
+    // Waves start where the page's do: every other one at the price, the rest at the flow rows' ends in turn (by venue, by size).
+    const price = previewPricePoint(Math.max(80, mapRect.w), Math.max(40, mapRect.h));
+    const ends = input.flowEnds ?? [];
     const latestIdx = Math.floor(elapsed / WAVE_PERIOD_MS);
     const waves: ActiveWave[] = [];
-    for (let k = latestIdx - 4; k <= latestIdx; k++) {
-      if (k < 0) continue;
+    for (let k = Math.max(0, latestIdx - 4); k <= latestIdx; k++) {
       const age = elapsed - k * WAVE_PERIOD_MS;
       if (age <= 0 || age > WAVE_LIFE_MS) continue;
-      const pt = points[((k * 3 + 1) % nPts + nPts) % nPts]!;
-      const r = age * WAVE_SPEED;
-      const env = (age < 90 ? age / 90 : Math.exp(-(age - 90) / 1150)) * pt.strength;
+      const n = k >> 1, end = k % 2 === 1 && ends.length > 0 ? ends[(n * FLOW_STRIDE) % ends.length]! : null;
+      const order = PRICE_ORDERS[(ends.length > 0 ? n : k) % PRICE_ORDERS.length]!;
+      const env = (age < 90 ? age / 90 : Math.exp(-(age - 90) / 1150)) * (end ? FLOW_STRENGTH : order.strength);
       if (env < 0.03) continue;
       waves.push({
-        cx: mapRect.x + pt.x,
-        cy: mapRect.y + pt.y,
-        r,
+        cx: end ? end.x : mapRect.x + price.x,
+        cy: end ? end.y : mapRect.y + price.y,
+        r: age * WAVE_SPEED,
         age,
         env,
-        buy: pt.buy,
-        hex: pt.buy ? palette.bid : palette.ask,
+        hex: (end ?? order).buy ? palette.bid : palette.ask,
+        hand: false,
       });
     }
+    while (hand.length > 0 && input.now - hand[0]!.at > HAND_LIFE_MS) hand.shift();
+    for (const h of hand) {
+      const age = Math.max(0, input.now - h.at), env = h.amp * Math.exp(-age / 340);
+      if (env >= 0.02) waves.push({ cx: h.x, cy: h.y, r: 3 + age * WAVE_SPEED, age, env, hex: palette.text, hand: true });
+    }
 
-    const dark = palette.dark;
+    // Prepare blurred frost backdrop once only when at least one panel rect needs frost.
+    const needsFrost = panelLight.frost > 0.001 && rects.some(r => r.kind === 'panel' && r.w > 8 && r.h > 8);
+    const frostSrc = needsFrost ? ensureFrost(input.mapCanvas, mapRect, input.mapRevision, palette.bg) : null;
+
     ctx.setTransform(effDpr, 0, 0, effDpr, 0, 0);
     ctx.clearRect(0, 0, width, height);
 
@@ -242,8 +454,8 @@ export function createPreviewWaves(existingCanvas?: HTMLCanvasElement): PreviewW
         ctx.stroke();
       }
 
-      // Fresh trade-bubble impact flash
-      if (wv.age < 640) {
+      // The flash where it starts
+      if (wv.age < 640 && !wv.hand) {
         const flash = (1 - wv.age / 640) * wv.env;
         drawRadialGlow(
           ctx,
@@ -257,7 +469,7 @@ export function createPreviewWaves(existingCanvas?: HTMLCanvasElement): PreviewW
       }
 
       // Faint reflected echoes bouncing off Flow|Map and Map|Book glass splitters
-      for (const wall of walls) {
+      if (!wv.hand) for (const wall of walls) {
         const wallX = wall.x + wall.w * 0.5;
         const distWall = Math.abs(wallX - wv.cx);
         if (wv.r > distWall + 6) {
@@ -272,12 +484,13 @@ export function createPreviewWaves(existingCanvas?: HTMLCanvasElement): PreviewW
     }
     ctx.restore();
 
-    // ---- Pass 2: Frosted Glass Plates, Chromatic Refraction & Edge-Lit Rim Caustics (`FRAG` equivalent) ----
+    // ---- Pass 2: Glass Plates, Blurred Frost, Fluted Reeds, Interior Calm & Edge-Lit Rims (`FRAG` equivalent) ----
+    const capRef = dark ? 0.12 : 0.10;
     for (const rect of rects) {
       if (rect.w <= 0 || rect.h <= 0) continue;
 
       if (rect.kind === 'wall') {
-        // Glass splitter seam: subtle frosted divider that lights up intensely where wave rings strike it.
+        // Glass splitter seam: subtle frosted divider that lights up where wave rings strike it.
         ctx.save();
         ctx.fillStyle = dark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.08)';
         ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
@@ -306,109 +519,262 @@ export function createPreviewWaves(existingCanvas?: HTMLCanvasElement): PreviewW
         continue;
       }
 
+      const light = rect.kind === 'panel' ? panelLight : barLight;
+
       ctx.save();
       ctx.beginPath();
       traceRounded(ctx, rect.x, rect.y, rect.w, rect.h, rect.radius);
       if (typeof ctx.clip === 'function') ctx.clip();
 
-      // 2a. Base frosted glass body using OKLCH resolver's safe surface tint + vertical sky sheen
-      ctx.fillStyle = rect.kind === 'bar' ? chrome.glSurfaceHi : chrome.glSurface;
+      // 2a. Base glass tint (darkened toward obsidian/slate for Smoked glass via `light.tintSmoke`)
+      const rawTint = rect.kind === 'bar' ? chrome.face : palette.panel;
+      const panelTint = light.tintSmoke > 0 ? mixHex(rawTint, dark ? SMOKE_DARK : SMOKE_LIGHT, light.tintSmoke) : rawTint;
+      ctx.fillStyle = panelTint;
       ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
 
+      // 2b. Blurred miniature map frost inside the 3 px rim inset (`light.frost`, `light.frostContrast`, fluted `light.ribWidth`/`light.ribBend`)
+      if (light.frost > 0.001 && frostSrc && typeof ctx.drawImage === 'function' && rect.w > 8 && rect.h > 8) {
+        const fx0 = Math.max(rect.x + 3, mapRect.x);
+        const fy0 = Math.max(rect.y + 3, mapRect.y);
+        const fx1 = Math.min(rect.x + rect.w - 3, mapRect.x + mapRect.w);
+        const fy1 = Math.min(rect.y + rect.h - 3, mapRect.y + mapRect.h);
+        if (fx1 > fx0 && fy1 > fy0) {
+          const scaleX = frostSrc.width / Math.max(1, mapRect.w);
+          const scaleY = frostSrc.height / Math.max(1, mapRect.h);
+          const sy = clamp((fy0 - mapRect.y) * scaleY, 0, Math.max(0, frostSrc.height - 1));
+          const sh = Math.max(1, Math.min(frostSrc.height - sy, (fy1 - fy0) * scaleY));
+          ctx.save();
+          ctx.globalAlpha = clamp(light.frost, 0, 1);
+          if (light.ribWidth > 0.5) {
+            // Cylindrical fluted reeds: each 9 px rib samples a sideways-bent slice (`light.ribBend`) of the blurred map.
+            const step = light.ribWidth;
+            const bendHalf = light.ribBend * 0.55;
+            const firstCol = Math.floor((fx0 - rect.x) / step);
+            const lastCol = Math.ceil((fx1 - rect.x) / step);
+            for (let col = firstCol; col < lastCol; col++) {
+              const rx0 = Math.max(fx0, rect.x + col * step);
+              const rx1 = Math.min(fx1, rect.x + (col + 1) * step);
+              const rw = rx1 - rx0;
+              if (rw <= 0.25) continue;
+              const midMapX = (rx0 + rx1) * 0.5 - mapRect.x;
+              const srcHalf = (rw * 0.5 + bendHalf) * scaleX;
+              const scx = midMapX * scaleX;
+              const sx0 = clamp(scx - srcHalf, 0, Math.max(0, frostSrc.width - 1));
+              const sx1 = clamp(scx + srcHalf, sx0 + 0.5, frostSrc.width);
+              ctx.drawImage(frostSrc, sx0, sy, sx1 - sx0, sh, rx0, fy0, rw, fy1 - fy0);
+            }
+          } else {
+            const sx = clamp((fx0 - mapRect.x) * scaleX, 0, Math.max(0, frostSrc.width - 1));
+            const sw = Math.max(1, Math.min(frostSrc.width - sx, (fx1 - fx0) * scaleX));
+            ctx.drawImage(frostSrc, sx, sy, sw, sh, fx0, fy0, fx1 - fx0, fy1 - fy0);
+          }
+          ctx.restore();
+
+          // Contrast-preserving resting veil scaled by `light.frostContrast` (6:1 on satin/smoked vs 5.2:1 on frosted/fluted).
+          if (light.frostContrast > 0) {
+            const vKey = `${panelTint}|${palette.panel}|${palette.text}|${palette.muted}|${dark ? 1 : 0}|${light.frostContrast}|${light.frost.toFixed(4)}`;
+            if (vKey !== frostVeilKey) {
+              frostVeilKey = vKey;
+              const yTint = lightness(panelTint);
+              const yLim = textLimit(palette.panel, [palette.text, palette.muted], dark, light.frostContrast);
+              const headroom = Math.abs(yLim - yTint);
+              const strictBias = clamp((light.frostContrast - 4.6) * 0.14, 0, 0.24);
+              const tightBoost = headroom < 0.015 ? 0.12 : 0;
+              frostVeilVal = clamp((strictBias + tightBoost) * light.frost, 0, 0.34);
+            }
+            if (frostVeilVal > 0.005) {
+              ctx.fillStyle = rgbaOf(panelTint, frostVeilVal);
+              ctx.fillRect(fx0, fy0, fx1 - fx0, fy1 - fy0);
+            }
+          }
+        }
+      }
+
+      // 2c. Fluted vertical reed shading (`light.ribWidth`, `light.ribShade`)
+      const flutePat = light.ribWidth > 0.5 && light.ribShade > 0 ? ensureRibPattern(ctx, light.ribWidth, light.ribShade, dark) : null;
+      if (flutePat) {
+        ctx.save();
+        if (typeof ctx.translate === 'function') {
+          ctx.translate(rect.x, rect.y);
+          ctx.fillStyle = flutePat;
+          ctx.fillRect(0, 0, rect.w, rect.h);
+        } else {
+          ctx.fillStyle = flutePat;
+          ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
+        }
+        ctx.restore();
+      }
+
+      // 2d. Resting vertical sky sheen matching `ui-glass.ts` (`dark ? 0.05 : 0.035`)
       if (typeof ctx.createLinearGradient === 'function') {
         const sky = ctx.createLinearGradient(rect.x, rect.y, rect.x, rect.y + rect.h);
-        sky.addColorStop(0, dark ? 'rgba(255,255,255,0.07)' : 'rgba(255,255,255,0.28)');
+        sky.addColorStop(0, dark ? 'rgba(255,255,255,0.06)' : 'rgba(255,255,255,0.24)');
         sky.addColorStop(0.55, 'rgba(255,255,255,0)');
-        sky.addColorStop(1, dark ? 'rgba(0,0,0,0.16)' : 'rgba(0,0,0,0.05)');
+        sky.addColorStop(1, dark ? 'rgba(0,0,0,0.14)' : 'rgba(0,0,0,0.04)');
         ctx.fillStyle = sky;
         ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
       }
 
-      // 2b. Slowed & bent chromatic wave refraction inside the glass (`GLASS_INDEX = 1.5`)
-      ctx.save();
-      ctx.globalCompositeOperation = dark ? 'lighter' : 'source-over';
-      for (const wv of waves) {
-        const nx = clamp(wv.cx, rect.x, rect.x + rect.w);
-        const ny = clamp(wv.cy, rect.y, rect.y + rect.h);
-        const dEdge = Math.hypot(nx - wv.cx, ny - wv.cy);
-        if (wv.r < dEdge - 14) continue;
-        const rGlass = Math.max(4, dEdge + (wv.r - dEdge) / GLASS_INDEX);
-        const baseCol = dark ? wv.hex : mixHex(wv.hex, '#000000', 0.42);
-        const warmShift = dark ? mixHex(wv.hex, '#ff9068', 0.35) : mixHex(wv.hex, '#6e2214', 0.35);
-        const coolShift = dark ? mixHex(wv.hex, '#68d4ff', 0.38) : mixHex(wv.hex, '#0e4c70', 0.35);
-        const capAlpha = (dark ? 0.17 : 0.13) * wv.env;
+      // 2e. Inside wave & spark light driven strictly by `light.cap`, `insideRing`, `insideSplit`, `insideGhost`, `insideGlow*`, `insideWave`, `insideSlope`
+      if (light.cap > 1e-4) {
+        const capScale = light.cap / capRef;
+        ctx.save();
+        ctx.globalCompositeOperation = dark ? 'lighter' : 'source-over';
+        for (const wv of waves) {
+          if (wv.hand && rect.kind === 'panel' && light.insideRing < 0.001) continue; // matte inside: the hand shows on the border alone
+          const [nx, ny] = nearestBorderPoint(wv.cx, wv.cy, rect.x, rect.y, rect.w, rect.h);
+          const dEdge = Math.hypot(nx - wv.cx, ny - wv.cy);
+          const insidePanel = rect.kind === 'panel';
+          if (!insidePanel && wv.r < dEdge - 14) continue;
+          const rGlass = Math.max(4, dEdge + Math.max(0, wv.r - dEdge) / GLASS_INDEX);
+          const baseCol = dark ? wv.hex : mixHex(wv.hex, '#000000', 0.42);
 
-        // Refractive sky-slope wave tilt shimmer across glass face
-        ctx.beginPath();
-        ctx.arc(wv.cx, wv.cy, rGlass, 0, Math.PI * 2);
-        ctx.strokeStyle = dark ? `rgba(255,255,255,${(0.10 * wv.env).toFixed(3)})` : `rgba(15,23,42,${(0.08 * wv.env).toFixed(3)})`;
-        ctx.lineWidth = 11;
-        ctx.stroke();
+          // Refractive sky-slope wave tilt shimmer across glass face (`light.insideSlope`, `light.insideWave`)
+          if (light.insideSlope > 0.001 && light.insideWave > 0.001 && wv.r >= dEdge - 14) {
+            const slopeAlpha = softCap(0.11 * wv.env * light.insideSlope * light.insideWave, light.cap);
+            if (slopeAlpha > 0.003) {
+              ctx.beginPath();
+              ctx.arc(wv.cx, wv.cy, rGlass, 0, Math.PI * 2);
+              ctx.strokeStyle = dark
+                ? `rgba(255,255,255,${slopeAlpha.toFixed(3)})`
+                : `rgba(15,23,42,${slopeAlpha.toFixed(3)})`;
+              ctx.lineWidth = 10;
+              ctx.stroke();
+            }
+          }
 
-        // Chromatic dispersion triad (`0.965r`, `1.00r`, `1.035r`)
-        ctx.beginPath();
-        ctx.arc(wv.cx, wv.cy, rGlass * 0.965, 0, Math.PI * 2);
-        ctx.strokeStyle = rgbaOf(warmShift, capAlpha * 0.95);
-        ctx.lineWidth = 3.2;
-        ctx.stroke();
+          // Sharp travelling ring inside (`light.insideRing` = 1 on bars and Clear, 0 on Satin/Frosted/Smoked/Fluted)
+          if (light.insideRing > 0.001 && wv.r >= dEdge - 14) {
+            const ringAlpha = softCap((dark ? 0.22 : 0.16) * wv.env * light.insideRing, light.cap) * 1.15;
+            if (ringAlpha > 0.003) {
+              if (light.insideSplit > 0.0005) {
+                const warmShift = dark ? mixHex(wv.hex, '#ff9068', 0.35) : mixHex(wv.hex, '#6e2214', 0.35);
+                const coolShift = dark ? mixHex(wv.hex, '#68d4ff', 0.38) : mixHex(wv.hex, '#0e4c70', 0.35);
+                ctx.beginPath();
+                ctx.arc(wv.cx, wv.cy, rGlass * (1 - light.insideSplit), 0, Math.PI * 2);
+                ctx.strokeStyle = rgbaOf(warmShift, ringAlpha * 0.85);
+                ctx.lineWidth = 3.0;
+                ctx.stroke();
 
-        ctx.beginPath();
-        ctx.arc(wv.cx, wv.cy, rGlass, 0, Math.PI * 2);
-        ctx.strokeStyle = rgbaOf(dark ? mixHex(baseCol, '#ffffff', 0.35) : baseCol, capAlpha * 1.15);
-        ctx.lineWidth = 2.6;
-        ctx.stroke();
+                ctx.beginPath();
+                ctx.arc(wv.cx, wv.cy, rGlass, 0, Math.PI * 2);
+                ctx.strokeStyle = rgbaOf(dark ? mixHex(baseCol, '#ffffff', 0.35) : baseCol, ringAlpha);
+                ctx.lineWidth = 2.4;
+                ctx.stroke();
 
-        ctx.beginPath();
-        ctx.arc(wv.cx, wv.cy, rGlass * 1.035, 0, Math.PI * 2);
-        ctx.strokeStyle = rgbaOf(coolShift, capAlpha * 0.95);
-        ctx.lineWidth = 3.2;
-        ctx.stroke();
+                ctx.beginPath();
+                ctx.arc(wv.cx, wv.cy, rGlass * (1 + light.insideSplit), 0, Math.PI * 2);
+                ctx.strokeStyle = rgbaOf(coolShift, ringAlpha * 0.85);
+                ctx.lineWidth = 3.0;
+                ctx.stroke();
+              } else {
+                ctx.beginPath();
+                ctx.arc(wv.cx, wv.cy, rGlass, 0, Math.PI * 2);
+                ctx.strokeStyle = rgbaOf(dark ? mixHex(baseCol, '#ffffff', 0.30) : baseCol, ringAlpha);
+                ctx.lineWidth = 2.6;
+                ctx.stroke();
+              }
+            }
+          }
 
-        // Soft entry bloom near closest glass edge (capped so text stays WCAG-readable)
-        const edgeProx = Math.exp(-Math.pow((wv.r - dEdge) / 68, 2));
-        if (edgeProx > 0.08) {
-          drawRadialGlow(
-            ctx,
-            nx,
-            ny,
-            42,
-            rgbaOf(baseCol, (dark ? 0.22 : 0.14) * wv.env * edgeProx),
-            rgbaOf(baseCol, (dark ? 0.09 : 0.06) * wv.env * edgeProx),
-            'rgba(0,0,0,0)',
-          );
+          // Diffused pure-colour inside glow (`light.insideGlowSpread`, `insideGlowSpeed`, `insideGlowGain`, capped by `light.cap`)
+          const edgeProx = insidePanel ? 0.65 + 0.35 * Math.exp(-Math.pow((wv.r - dEdge) / 90, 2)) : Math.exp(-Math.pow((wv.r - dEdge) / 68, 2));
+          if (edgeProx > 0.08 && !wv.hand) {
+            const spread = Math.min(Math.max(rect.w, rect.h) * 0.9, light.insideGlowSpread + wv.age * light.insideGlowSpeed);
+            const rawGlow = (dark ? 0.14 : 0.10) * wv.env * edgeProx * (light.insideGlowGain / 2.2) * capScale;
+            const glowA = softCap(rawGlow, light.cap) * (dark ? 1.35 : 1.05);
+            if (glowA > 0.004) {
+              drawRadialGlow(
+                ctx,
+                nx,
+                ny,
+                spread,
+                rgbaOf(baseCol, glowA),
+                rgbaOf(baseCol, glowA * 0.42),
+                'rgba(0,0,0,0)',
+              );
+            }
+          }
+
+          // Binocular mirror ghost (`light.insideGhost` = 1 on bars and Clear, 0 on Satin/Frosted/Smoked/Fluted)
+          if (light.insideGhost > 0.5 && wv.env > 0.48) {
+            const gx = width * 0.5 + (width * 0.5 - wv.cx) * 0.8;
+            const gy = height * 0.5 + (height * 0.5 - wv.cy) * 0.8;
+            if (gx >= rect.x - 40 && gx <= rect.x + rect.w + 40 && gy >= rect.y - 40 && gy <= rect.y + rect.h + 40) {
+              const ghostA = softCap(0.08 * wv.env * light.insideGhost, light.cap);
+              if (ghostA > 0.003) {
+                ctx.beginPath();
+                ctx.arc(gx, gy, Math.max(8, wv.age * 0.22), 0, Math.PI * 2);
+                ctx.strokeStyle = rgbaOf(dark ? mixHex(baseCol, '#ffffff', 0.25) : baseCol, ghostA);
+                ctx.lineWidth = 4.5;
+                ctx.stroke();
+              }
+            }
+          }
         }
+        ctx.restore();
       }
-      ctx.restore();
 
-      // 2c. Edge-lit glass rim caustics (3.5px perimeter bevel lights up brightly where waves strike!)
-      if (typeof ctx.clip === 'function' && rect.w > 8 && rect.h > 8) {
+      // 2f. Edge-lit glass rim caustics (`light.rimGain`, `light.rimCap`, `light.rimSplit`, fluted `light.ribWidth`)
+      if (light.rimGain > 1e-4 && typeof ctx.clip === 'function' && rect.w > 8 && rect.h > 8) {
         ctx.save();
         ctx.beginPath();
         traceRounded(ctx, rect.x, rect.y, rect.w, rect.h, rect.radius);
         traceRounded(ctx, rect.x + 3.5, rect.y + 3.5, rect.w - 7, rect.h - 7, Math.max(0, rect.radius - 2));
         ctx.clip('evenodd');
         ctx.globalCompositeOperation = dark ? 'lighter' : 'source-over';
+        const splitOff = light.rimSplit > 0.0005 ? clamp(light.rimSplit * 220, 1.5, 11) : 0;
+
         for (const wv of waves) {
           const hits = perimeterIntersections(wv.cx, wv.cy, wv.r, rect.x, rect.y, rect.w, rect.h);
+          // Panels always greet orders on their nearest border point regardless of distance (`surface.ts` `placePanelSpark`).
+          if (rect.kind === 'panel' && !wv.hand && wv.env > 0.14) {
+            const [nx, ny] = nearestBorderPoint(wv.cx, wv.cy, rect.x, rect.y, rect.w, rect.h);
+            if (!hits.some(([hx, hy]) => Math.hypot(hx - nx, hy - ny) < 12)) hits.push([nx, ny]);
+          }
           if (hits.length === 0) continue;
           const rimCol = dark ? wv.hex : mixHex(wv.hex, '#000000', 0.34);
           const hotCol = dark ? mixHex(wv.hex, '#ffffff', 0.55) : rimCol;
+          const warmCol = splitOff > 0 ? (dark ? mixHex(wv.hex, '#ff9068', 0.42) : mixHex(wv.hex, '#6e2214', 0.38)) : rimCol;
+          const coolCol = splitOff > 0 ? (dark ? mixHex(wv.hex, '#68d4ff', 0.44) : mixHex(wv.hex, '#0e4c70', 0.38)) : rimCol;
+          const rolled = rimRoll((dark ? 0.88 : 0.62) * wv.env * light.rimGain, light.rimCap);
+          const peakA = clamp(rolled, 0, 1);
+          if (peakA <= 0.004) continue;
+
           for (const [hx, hy] of hits) {
+            if (splitOff > 0) {
+              const onVertical = Math.abs(hx - rect.x) < 1.2 || Math.abs(hx - (rect.x + rect.w)) < 1.2;
+              const tx = onVertical ? 0 : splitOff;
+              const ty = onVertical ? splitOff : 0;
+              drawRadialGlow(ctx, hx - tx, hy - ty, 44, rgbaOf(warmCol, peakA * 0.52), rgbaOf(warmCol, peakA * 0.22), 'rgba(0,0,0,0)');
+              drawRadialGlow(ctx, hx + tx, hy + ty, 44, rgbaOf(coolCol, peakA * 0.52), rgbaOf(coolCol, peakA * 0.22), 'rgba(0,0,0,0)');
+            }
             drawRadialGlow(
               ctx,
               hx,
               hy,
-              54,
-              rgbaOf(hotCol, (dark ? 0.92 : 0.62) * wv.env),
-              rgbaOf(rimCol, (dark ? 0.46 : 0.30) * wv.env),
+              52,
+              rgbaOf(hotCol, peakA),
+              rgbaOf(rimCol, peakA * 0.48),
               'rgba(0,0,0,0)',
             );
+          }
+        }
+        if (flutePat) {
+          ctx.globalCompositeOperation = 'source-over';
+          if (typeof ctx.translate === 'function') {
+            ctx.translate(rect.x, rect.y);
+            ctx.fillStyle = flutePat;
+            ctx.fillRect(0, 0, rect.w, rect.h);
+          } else {
+            ctx.fillStyle = flutePat;
+            ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
           }
         }
         ctx.restore();
       }
 
-      // 2d. Permanent crisp glass bevel catchlights (1px top/left lit, 1px bottom/right shaded)
+      // 2g. Permanent crisp glass bevel catchlights (1px top/left lit, 1px bottom/right shaded)
       ctx.fillStyle = chrome.glRim;
       ctx.fillRect(rect.x, rect.y, rect.w, 1);
       ctx.fillRect(rect.x, rect.y, 1, rect.h);
@@ -425,8 +791,11 @@ export function createPreviewWaves(existingCanvas?: HTMLCanvasElement): PreviewW
   return {
     canvas,
     get frameCount() { return frames; },
+    get lastBarLight() { return lastBarLight; },
+    get lastPanelLight() { return lastPanelLight; },
     draw,
     clear,
     resetClock,
+    touch: (x, y, amp, now) => { hand.push({ x, y, amp, at: now }); if (hand.length > HAND_MAX) hand.shift(); },
   };
 }

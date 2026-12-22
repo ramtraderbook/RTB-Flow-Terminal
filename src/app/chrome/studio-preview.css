@@ -1,4 +1,4 @@
-/* Scoped miniature LiquidityMapperFast layout & structural zero-jitter CSS (owned by `miniature` worker).
+/* Scoped miniature LiquidityMapperFast layout & structural zero-jitter CSS.
  * Loaded last after all production chrome partials so `.ls-mini-scope` inherits 100% of production design/philosophy styling
  * while neutralizing outer modal `.look-studio` positioning and keeping every mode overlay zero-shift inside its local box. */
 
@@ -221,7 +221,7 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 7px;
   padding: 6px 5px;
   overflow: hidden;
 }
@@ -670,12 +670,15 @@
 }
 
 /* ---- Waves (Glass) Transparency & Refraction Hooks strictly inside `.ls-mini-scope[data-ls-glass="1"]` ---- */
-/* Mirrors production `chrome.css:892-910` & `ui-glass.ts:56`: bars, panels, menus turn transparent above `.ls-mini-waves`
-   (z-index 3) so live refracted glass plates, chromatic ripples & edge-lit rim caustics shine through, while Flow,
-   Order Book, compact strip, and hovercards remain opaque with open-screen wave crests rippling over them. */
+/* Mirrors production `chrome.css` & `ui-glass.ts`: bars, panels, and menus turn transparent above `.ls-mini-waves`
+   (z-index 3) with zero `backdrop-filter` so the Canvas 2D `lightOf`-driven frost, smoked tint, fluted reeds,
+   chromatic ripples, and edge-lit rim light render cleanly, while Flow, Order Book, compact strip, and hovercards
+   stay opaque with open-screen wave crests rippling over them. */
 :root.ls-mini-scope[data-ls-glass="1"] .ls-mini-shell :is(.ls-mini-bar, .ls-mini-status) {
   background: transparent;
   box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 :root.ls-mini-scope[data-ls-glass="1"] .ls-mini-shell .ls-mini-bar .deck {
   background: transparent;
@@ -683,8 +686,8 @@
 }
 :root.ls-mini-scope[data-ls-glass="1"] .ls-mini-shell :is(.ls-mini-panel, .ls-mini-menu, .ls-mini-card) {
   background: transparent;
-  -webkit-backdrop-filter: blur(6px) saturate(1.2);
-  backdrop-filter: blur(6px) saturate(1.2);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 :root.ls-mini-scope[data-ls-glass="1"]:not([data-frame="bevel"]):not([data-frame="textmode"]) .ls-mini-shell .ls-mini-panel > .panel-head {
   background: color-mix(in srgb, var(--title) 76%, transparent);

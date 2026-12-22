@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-21-deck-popovers-and-focus-ring",
+ "date": "2026-12-21",
+ "kind": "better",
+ "text": {
+  "en": "Collapsed top-bar popovers (Panels, Chart, Alerts, and custom decks) now align on crisp vertical grids styled across all 6 design philosophies, with no stray focus box on mouse clicks. In Design Studio Customize, Focus ring options (Ring, Dashed, Brackets) now preview live in App and Panel views.",
+  "de": "Eingeklappte Leisten-Popovers (Panels, Chart, Alarme und eigene Decks) richten sich nun in präzisen Rastern passend zu allen 6 Designphilosophien aus, ohne Fokusrahmen beim Mausklick. Im Design Studio unter Anpassen zeigen Fokusring-Optionen (Ring, Gestrichelt, Klammern) eine Live-Vorschau.",
+  "es": "Los menús desplegables de la barra compacta (Paneles, Gráfico, Alertas y bloques propios) ahora se alinean en cuadrículas precisas adaptadas a las 6 filosofías, sin recuadro de foco al hacer clic. En Personalizar del Estudio de diseño, Anillo de foco muestra vista previa en vivo en App y Panel.",
+  "fr": "Les volets repliés de la barre (Panneaux, Graphique, Alertes et groupes perso) s’alignent désormais sur des grilles nettes adaptées aux 6 philosophies, sans cadre de focus au clic. Dans Personnaliser du Studio de design, les styles d’anneau de focus s’affichent en direct dans App et Panneau.",
+  "it": "I popover compressi della barra (Pannelli, Grafico, Avvisi e gruppi personalizzati) ora si allineano in griglie verticali curate per tutte le 6 filosofie, senza riquadro di focus al clic. In Personalizza dello Studio design, Anello di focus mostra l’anteprima dal vivo in App e Pannello.",
+  "ja": "折りたたみトップバーのポップオーバー（パネル・チャート・アラート・カスタム群）を全6哲学に合わせた均等グリッドに整列し、クリック時の不要なフォーカス枠を解消しました。デザインスタジオのカスタマイズでは、フォーカスリング（リング・破線・ブラケット）をApp・Panelで即座に比較できます。",
+  "ko": "접힌 상단 바 팝오버(패널·차트·알림·사용자 그룹)가 6가지 디자인 철학에 맞춘 균일한 세로 그리드로 정렬되며 마우스 클릭 시 불필요한 포커스 테두리가 사라졌습니다. 디자인 스튜디오 사용자 지정에서는 포커스 링(링·점선·브래킷)을 App과 Panel 미리보기에서 즉시 비교할 수 있습니다.",
+  "pt": "Os popovers recolhidos da barra (Painéis, Gráfico, Alertas e grupos próprios) agora se alinham em grades verticais precisas para as 6 filosofias de design, sem caixa de foco ao clicar. Em Personalizar do Estúdio de design, Anel de foco agora mostra prévia ao vivo nas abas App e Painel.",
+  "ru": "Свёрнутые меню верхней панели (Панели, График, Оповещения и свои группы) теперь выровнены по чёткой сетке во всех 6 философиях дизайна без лишней рамки фокуса при клике. В «Настройке» Студии дизайна стили рамки фокуса (Кольцо, Пунктир, Скобки) сразу видны в превью App и Панель.",
+  "tr": "Daraltılmış üst çubuk açılır pencereleri (Paneller, Grafik, Uyarılar ve özel gruplar) artık tüm 6 tasarım felsefesine uygun düzgün dikey ızgaralarda hizalanır ve tıklamada odak kutusu bırakmaz. Tasarım Stüdyosu Özelleştir sekmesinde Odak halkası artık App ve Panel görünümlerinde canlı önizlenir.",
+  "uk": "Згорнуті меню верхньої панелі (Панелі, Графік, Сповіщення та власні групи) тепер вирівняні за чіткою сіткою в усіх 6 філософіях дизайну без зайвої рамки фокусу при кліку. У «Налаштуванні» Студії дизайну стилі рамки фокусу (Кільце, Пунктир, Дужки) одразу видно у прев’ю App і Панель.",
+  "zh": "折叠后的顶栏弹窗（面板、图表、提醒及自定义分组）现已按清晰纵向网格对齐，并适配全部 6 大设计哲学，鼠标点击不再出现多余焦点框。在设计工作室的自定义标签页中，焦点框选项（实线框、虚线框、角括号）现支持在 App 与面板预览中实时对比。"
+ }
+}

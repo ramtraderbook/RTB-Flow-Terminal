@@ -859,6 +859,15 @@ async function main(): Promise<void> {
   cvd.onLargeFlow = (x, y, usd) => glass.pulse(x, y, usd, scaledUsd(100_000), usd > 0 ? 0 : 1);
   glass.onWave = strength => toolbar.flashWaves(strength);
   glass.setStrength(store.state.waveStrength);
+  glass.setGlass(store.state.glass);
+  // Blurred backdrop for frosted pop-up panels: the live heatmap canvas and its window box (null while hidden or covered on a phone).
+  glass.backdrop = () => {
+    if (heat.root.hidden || mapCovered()) return null;
+    const canvas = heat.gl.canvas;
+    if (canvas.width < 1 || canvas.height < 1) return null;
+    const r = canvas.getBoundingClientRect();
+    return r.width >= 1 && r.height >= 1 ? { canvas, box: { x: r.left, y: r.top, w: r.width, h: r.height } } : null;
+  };
   // A phone's Liq tab: the border of its ladder is lit by liquidations as they come in (glass/liq-rim.ts).
   glass.rimBox = () => liq.rimBox(); liq.onMoved = () => glass.moved();
   const rim = new LiqRim({
@@ -873,6 +882,8 @@ async function main(): Promise<void> {
     glass.setPalette(applied.palette, applied.chrome.face);
     glass.setOn(store.state.material === 'glass'); liq.setRim(store.state.material === 'glass'); if (store.state.material !== 'glass') rim.drop();
     document.documentElement.dataset.material = glass.showing ? 'glass' : 'solid';
+    if (glass.showing) document.documentElement.dataset.glass = store.state.glass.kind;
+    else delete document.documentElement.dataset.glass;
   };
   // On a phone the Tape keeps the market's orders from the page's opening, whichever tab shows, so the ring runs there always.
   // The book's cues read the tape for the contact ripples and for what traded beside a change (the hover), so they want it whether or not the ripples are on.
@@ -1159,6 +1170,7 @@ async function main(): Promise<void> {
     if (changed.has('material')) { applyMaterial(); hub.setTape(tapeWanted()); if (state.material === 'glass' && liqShown()) glass.greetRim(); }
     // The page's glass draws its next frame with the new strength; the Tape's reads it with each frame it draws.
     if (changed.has('waveStrength')) { glass.setStrength(state.waveStrength); candle.invalidate(); }
+    if (changed.has('glass')) glass.setGlass(state.glass);
     if (changed.has('cvd')) cvd.settingsChanged();
     if (changed.has('flowView') || changed.has('phoneFlow')) cvd.viewChanged();
     if (changed.has('phoneTape')) { candle.setShown(candleShown()); cvd.viewChanged(); hub.setTape(tapeWanted()); syncTapeTab(); }
@@ -1292,7 +1304,7 @@ async function main(): Promise<void> {
     if (changed.has('barCollapsed')) toolbar.setCollapsed(state.barCollapsed);
     if (['show', 'timeframe', 'marketId', 'disabledVenues', 'scope', 'markets', 'oiMarkets', 'customMarkets', 'oiInstrument', 'oiParts', 'seriesInstrument', 'range'].some(k => changed.has(k as never))) ls.invalidate();
     if (['show', 'candles', 'timeframe', 'marketId', 'disabledVenues', 'scope', 'markets', 'traded', 'timeZone', 'range', 'oi', 'oiInstrument', 'oiParts', 'oiFine'].some(k => changed.has(k as never))) delta.invalidate();
-    if (['markets', 'marketId', 'timeframe', 'layer', 'show', 'heat', 'liqMap', 'liqLooks', 'liqLevels', 'theme', 'status', 'connected', 'disabledVenues', 'heatmapSource', 'levels', 'scope', 'sounds', 'soundState', 'lastSound', 'material', 'waveStrength', 'timeZone', 'units', 'absorption', 'highlight', 'range', 'rangeTool', 'liquidations', 'keyLevels', 'vwap', 'tpo', 'footprint', 'tabPrice', 'tabIcon', 'chartType', 'phoneHistory'].some(k => changed.has(k as never))) toolbar.sync(state, heat.window, heat.drawnScale);
+    if (['markets', 'marketId', 'timeframe', 'layer', 'show', 'heat', 'liqMap', 'liqLooks', 'liqLevels', 'theme', 'status', 'connected', 'disabledVenues', 'heatmapSource', 'levels', 'scope', 'sounds', 'soundState', 'lastSound', 'material', 'waveStrength', 'glass', 'timeZone', 'units', 'absorption', 'highlight', 'range', 'rangeTool', 'liquidations', 'keyLevels', 'vwap', 'tpo', 'footprint', 'tabPrice', 'tabIcon', 'chartType', 'phoneHistory'].some(k => changed.has(k as never))) toolbar.sync(state, heat.window, heat.drawnScale);
   });
 
   // Plus coming or going changes what the liquidation column can be (a split is Plus's, and widens it): the columns are laid out again.

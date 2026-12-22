@@ -2238,11 +2238,135 @@ html[data-bar="compact"] :is(.bar-customize-btn, .offbar-btn) { display: none; }
 .offbar-actions { display: inline-flex; gap: 4px; }
 .offbar-actions button { height: 22px; padding: 0 7px; font-size: 11px; }
 
-/* Collapsed desktop top-bar deck popover: hosts the deck's real live rows while open. */
-.panel .deck-popover-body { display: flex; flex-direction: column; gap: 6px; }
-.panel .deck-popover-body .deck-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.panel .deck-popover-body .seg.toggles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; width: 100%; }
-.panel .deck-popover-body .seg > button { margin: 0; border-radius: var(--radius); justify-content: center; text-align: center; height: 26px; padding: 0 6px; }
-.panel .deck-popover-body .split > button:first-child { height: 26px; padding-right: 8px; }
-.panel .deck-popover-body .split > .split-cfg { height: 26px; width: 22px; }
-.panel .deck-popover-body .notify-key { height: 26px; width: 28px; }
+/* Collapsed desktop top-bar deck popover: hosts the deck's real live rows in aligned CSS Grid columns.
+ * Exposes --deck-pop-* custom properties and keeps grid/split wrappers overflow-visible so philosophy
+ * overrides in src/app/chrome/panels.css (including Neumorphism shadows) never clip or collide. */
+.panel.deck-popover:focus {
+  outline: none;
+}
+.panel.deck-popover > .panel-body {
+  padding: var(--deck-pop-pad-y, 12px) var(--deck-pop-pad-x, 14px);
+}
+.panel .deck-popover-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--deck-pop-section-gap, 10px);
+}
+.panel .deck-popover-body[data-kind="splits"] {
+  display: grid;
+  grid-template-columns: repeat(var(--deck-pop-cols, 2), minmax(0, 1fr));
+  gap: var(--deck-pop-row-gap, var(--deck-pop-gap, 6px)) var(--deck-pop-col-gap, var(--deck-pop-gap, 8px));
+  align-items: stretch;
+}
+.panel .deck-popover-body[data-kind="splits"] > .deck-row {
+  display: contents;
+}
+.panel .deck-popover-body[data-kind="panes"] > .deck-row,
+.panel .deck-popover-body[data-kind="mixed"] > .deck-row[data-pop-row="panes"] {
+  display: block;
+}
+.panel .deck-popover-body[data-kind="mixed"] > .deck-row[data-pop-row="splits"] {
+  display: grid;
+  grid-template-columns: repeat(var(--deck-pop-cols, 2), minmax(0, 1fr));
+  gap: var(--deck-pop-row-gap, var(--deck-pop-gap, 6px)) var(--deck-pop-col-gap, var(--deck-pop-gap, 8px));
+  align-items: stretch;
+}
+.panel .deck-popover-body .seg.toggles {
+  display: grid;
+  grid-template-columns: repeat(var(--deck-pop-pane-cols, 3), minmax(0, 1fr));
+  gap: var(--deck-pop-row-gap, var(--deck-pop-gap, 6px)) var(--deck-pop-col-gap, var(--deck-pop-gap, 6px));
+  width: 100%;
+}
+.panel .deck-popover-body .seg.toggles > button {
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  height: var(--deck-pop-btn-h, 28px);
+  padding: 0 6px;
+  border-radius: var(--radius);
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.panel .deck-popover-body .seg:not(.toggles) {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+}
+.panel .deck-popover-body .seg:not(.toggles) > button {
+  flex: 1 1 0;
+  min-width: 0;
+  height: var(--deck-pop-btn-h, 28px);
+  padding: 0 6px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.panel .deck-popover-body .split {
+  display: flex;
+  align-items: stretch;
+  width: 100%;
+  min-width: 0;
+}
+.panel .deck-popover-body .split > button:first-child {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: var(--deck-pop-btn-h, 28px);
+  padding-block: 0;
+  padding-right: 8px;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.panel .deck-popover-body .split > .split-cfg {
+  flex: none;
+  height: var(--deck-pop-btn-h, 28px);
+  width: var(--deck-pop-cap-w, 24px);
+  padding: 0;
+}
+.panel .deck-popover-body > .deck-row > .led-btn {
+  width: 100%;
+  min-width: 0;
+  height: var(--deck-pop-btn-h, 28px);
+  padding-block: 0;
+  padding-right: 8px;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.panel .deck-popover-body > .deck-row > button:not(.led-btn, .notify-key),
+.panel .deck-popover-body > .deck-row > select {
+  width: 100%;
+  min-width: 0;
+  height: var(--deck-pop-btn-h, 28px);
+  padding-block: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.panel .deck-popover-body > .deck-row > :is(.scale, .heat-split) {
+  grid-column: 1 / -1;
+  width: 100%;
+  min-width: 0;
+}
+/* Fallback if `.notify-key` is rendered directly inside a popover without swapping to `#alertSplits.notify`: fill its grid cell with bell + accessible label. */
+.panel .deck-popover-body .notify-key {
+  width: 100%;
+  min-width: 0;
+  height: var(--deck-pop-btn-h, 28px);
+  padding: 0 8px 0 26px;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.panel .deck-popover-body .notify-key::before {
+  left: 8px;
+  transform: translateY(-50%);
+}
+.panel .deck-popover-body .notify-key::after {
+  content: attr(aria-label);
+}

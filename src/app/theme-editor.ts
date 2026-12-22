@@ -4,6 +4,7 @@ import { button, heading, note, selectRow } from './ui.ts';
 import { toast } from './toast.ts';
 import { DEFAULT_THEME, PHONE_DARK_THEME, slotsFor, themeChange, type Store } from './store.ts';
 import { readLook } from './look.ts';
+import { readGlass } from './glass/surface.ts';
 import { paletteOf, type Frame } from './theme.ts';
 import { MAX_FILE_CHARS, MAX_THEMES, cleanThemeName, customPalette, exportThemes, importThemes, loadCustomThemes, mergeThemes, newTheme, putTheme, registerCustomThemes, storeCustomThemes, themeWarnings, type ColorKey, type CustomTheme } from './custom-themes.ts';
 
@@ -71,13 +72,14 @@ export function buildThemeEditor(store: Store, body: HTMLElement, redraw: () => 
       const merged = mergeThemes(loadCustomThemes(), read.themes), n = merged.added + merged.replaced;
       if (!n) { say(t('{n} did not fit: at most {max}.', { n: merged.skipped, max: MAX_THEMES }), true); return; }
       if (!storeCustomThemes(merged.list)) { say(t('This browser did not let the page keep it.'), true); return; }
-      // The first theme read is shown: a person reading one file wants to see it (including any bundled Design Studio look & Waves mode).
+      // The first theme read is shown: a person reading one file wants to see it (including any bundled Design Studio look, Waves mode & pop-up glass).
       const first = merged.list.find(x => x.name.toLocaleLowerCase() === read.themes[0]!.name.toLocaleLowerCase());
       if (first) {
         store.set({
           ...themeChange(store.state, first.id, true),
           ...(first.look ? { look: readLook(first.look) } : {}),
           ...(first.material ? { material: first.material } : {}),
+          ...(first.glass ? { glass: readGlass(first.glass) } : {}),
         });
       } else {
         repaint(store);
@@ -85,7 +87,11 @@ export function buildThemeEditor(store: Store, body: HTMLElement, redraw: () => 
       say(tn(n, 'Read {n} theme.', 'Read {n} themes.') + (merged.skipped ? ` ${t('{n} did not fit: at most {max}.', { n: merged.skipped, max: MAX_THEMES })}` : ''));
     }, () => say(t('This is not a themes file.'), true));
   };
-  const livePresentation = (): { look: ReturnType<typeof readLook>; material: 'solid' | 'glass' } => ({ look: readLook(store.state.look), material: store.state.material });
+  const livePresentation = (): { look: ReturnType<typeof readLook>; material: 'solid' | 'glass'; glass: ReturnType<typeof readGlass> } => ({
+    look: readLook(store.state.look),
+    material: store.state.material,
+    glass: readGlass(store.state.glass),
+  });
   const withLivePresentation = (tItem: CustomTheme): CustomTheme => tItem.id === store.state.theme ? { ...tItem, ...livePresentation() } : tItem;
   const importButton = button(t('Import'), () => fileInput.click(), t('Read themes from a file written by Export (a name already here is replaced)'));
   const exportAll = button(t('Export all'), () => saveFile('liquiditymapperfast-themes.json', exportThemes(loadCustomThemes().map(withLivePresentation))), t('Write all your themes to one file'));

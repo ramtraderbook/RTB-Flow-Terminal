@@ -1,5 +1,5 @@
 import { el } from './dom.ts';
-import { t } from './i18n.ts';
+import { t, tc } from './i18n.ts';
 import { compactBar, isCoarse, isPhone, onLayoutMode } from './device.ts';
 import { makeDraggable } from './drag.ts';
 import { closeMenus, openMenu, type MenuItem } from './menu.ts';
@@ -10,6 +10,10 @@ import { loadCustomThemes, putTheme, registerCustomThemes, storeCustomThemes } f
 import { autoTheme, prefersDark, themeChange, type Store } from './store.ts';
 import { PALETTES, isThemeId, paletteOf, resolveThemeId, themeKey } from './theme.ts';
 import { resolveChrome, type SurfaceMaterial } from './chrome-profile.ts';
+import {
+  GLASS_DEFAULTS, SURFACE_GLASSES, lightOf, readGlass, tuned,
+  type GlassSettings, type SurfaceGlass,
+} from './glass/surface.ts';
 import { recommendedThemes, themeMenuGroups } from './theme-pairings.ts';
 import { createLookPreview, type PreviewMode } from './look-preview.ts';
 import {
@@ -107,6 +111,8 @@ const PREVIEW_TOKEN_RESET_CSS = `
   --bl-shadow-idle: initial;
   --bl-shadow-hi: initial;
   --bl-shadow-on: initial;
+  --fb-ink: initial;
+  --fb-in: initial;
 }
 `;
 
@@ -292,6 +298,63 @@ const BACKLIGHT_LABEL: Readonly<Record<BacklightStyle, () => string>> = {
   theme: () => t('Theme'),
 };
 
+const GLASS_LABEL: Readonly<Record<SurfaceGlass, () => string>> = {
+  clear: () => tc('Clear', 'pop-up glass'),
+  satin: () => t('Satin'),
+  frosted: () => t('Frosted'),
+  smoked: () => t('Smoked'),
+  fluted: () => t('Fluted'),
+};
+const GLASS_NOTE: Readonly<Record<SurfaceGlass, () => string>> = {
+  clear: () => t('Sharp split ripples across the whole panel.'),
+  satin: () => t('Matte inside, light on the border.'),
+  frosted: () => t('Soft light with the blurred chart showing through.'),
+  smoked: () => t('Darker glass, quietest inside, crisp rim.'),
+  fluted: () => t('Vertical ribs bend the blurred chart sideways.'),
+};
+type StudioTab = 'style' | 'glass' | 'customize';
+const STUDIO_TABS: readonly StudioTab[] = ['style', 'glass', 'customize'];
+
+type GlassSliderKey = 'rim' | 'calm' | 'frost' | 'split';
+const GLASS_SLIDERS: readonly {
+  readonly key: GlassSliderKey;
+  readonly label: () => string;
+  readonly tip: () => string;
+}[] = [
+  { key: 'rim', label: () => t('Border light'), tip: () => t('Brightness of orders and waves on the border; 0% is off.') },
+  { key: 'calm', label: () => t('Inner calm'), tip: () => t('Holds light back behind text; 0% is full, 100% leaves only the rim.') },
+  { key: 'frost', label: () => t('Frost'), tip: () => t('How much blurred chart shows through; 0% shows only the tint.') },
+  { key: 'split', label: () => t('Colour split'), tip: () => t('How far colours part along the rim; 0% stays one colour.') },
+];
+
+const sameGlass = (a: GlassSettings, b: GlassSettings): boolean =>
+  a.kind === b.kind && a.rim === b.rim && a.calm === b.calm && a.frost === b.frost && a.split === b.split;
+
+const hasGlassOverrides = (g: GlassSettings): boolean =>
+  g.rim !== null || g.calm !== null || g.frost !== null || g.split !== null;
+
+const glassKey = (g: GlassSettings): string =>
+  `${g.kind}:${g.rim ?? ''}:${g.calm ?? ''}:${g.frost ?? ''}:${g.split ?? ''}`;
+
+/**
+ * CSS custom properties for one Pop-up glass swatch tile, derived directly from `lightOf`
+ * so the five tiles mirror the real optical model in pure CSS without five extra canvases.
+ */
+export function glassSwatchVars(kind: SurfaceGlass, dark: boolean): Readonly<Record<string, string>> {
+  const L = lightOf('panel', { kind, rim: null, calm: null, frost: null, split: null }, dark, 0);
+  const maxCap = dark ? 0.17 : 0.14;
+  return {
+    '--gs-rim': Math.min(1, L.rimGain / 1.45).toFixed(3),
+    '--gs-cap': Math.min(1, maxCap > 0 ? L.cap / maxCap : 0).toFixed(3),
+    '--gs-ring': L.insideRing.toFixed(0),
+    '--gs-split': Math.min(1, L.rimSplit / 0.05).toFixed(3),
+    '--gs-frost': Math.min(1, L.frost / 0.75).toFixed(3),
+    '--gs-smoke': L.tintSmoke.toFixed(3),
+    '--gs-rib-w': `${L.ribWidth > 0 ? Math.max(4, Math.round(L.ribWidth * 0.65)) : 0}px`,
+    '--gs-rib-a': L.ribWidth > 0 ? Math.min(1, L.ribShade / 0.042).toFixed(3) : '0',
+  };
+}
+
 const hasAnatomyOverrides = (look: LookSettings): boolean =>
   look.led !== 'auto'
   || look.ledGlow !== 'auto'
@@ -334,8 +397,12 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
   let stagedMaterial: SurfaceMaterial = initialMaterial;
   let hoverMaterial: SurfaceMaterial | null = null;
   const activeMaterial = (): SurfaceMaterial => hoverMaterial ?? stagedMaterial;
+  const initialGlass: GlassSettings = readGlass(store.state.glass);
+  let stagedGlass: GlassSettings = { ...initialGlass };
+  let hoverGlass: GlassSettings | null = null;
+  const activeGlass = (): GlassSettings => hoverGlass ?? stagedGlass;
   const session = new LookSession(initial);
-  const isDirty = (): boolean => session.dirty() || stagedMaterial !== initialMaterial;
+  const isDirty = (): boolean => session.dirty() || stagedMaterial !== initialMaterial || !sameGlass(stagedGlass, initialGlass);
   let closed = false;
   let openDrop: { close(): void } | null = null;
   let suppressBackdropClick = false;
@@ -345,8 +412,13 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
   let holdKeyboard = false;
   let holdTouchTap = false;
   let suppressNextCompareClick = false;
-  let activeTab: 'style' | 'customize' = 'style';
-  const tabScroll: Record<'style' | 'customize', number> = { style: 0, customize: 0 };
+  let activeTab: StudioTab = 'style';
+  const tabScroll: Record<StudioTab, number> = { style: 0, glass: 0, customize: 0 };
+  let focusHovered = false;
+  let focusFocused = false;
+  let focusSticky = false;
+  let otherAnatHovered = false;
+  let otherAnatFocused = false;
 
   const isNarrow = (): boolean => compactBar() || window.innerWidth <= STUDIO_NARROW_MAX;
   const isShortLandscape = (): boolean => isNarrow() && window.innerWidth > window.innerHeight && window.innerHeight <= STUDIO_LANDSCAPE_MAX_H;
@@ -380,10 +452,19 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
     if (hoverDesc !== null) { hoverDesc = null; syncDesignDesc(); }
   };
 
-  // ---- Left Inspector (336px, fixed height, scrollable with stable gutter, Style | Customize tabs) ----
+  // ---- Left Inspector (336px, fixed height, scrollable with stable gutter, Style | Glass | Customize tabs) ----
   const styleTabBtn = el('button', { type: 'button', class: 'ls-tab on', role: 'tab', textContent: t('Style') });
   styleTabBtn.dataset.tab = 'style';
   styleTabBtn.setAttribute('aria-selected', 'true');
+
+  // Always there, whatever Waves is: the five Pop-up glasses were once at the foot of Style and only while Waves was on, and nobody found them.
+  const glassTabBtn = el('button', { type: 'button', class: 'ls-tab', role: 'tab' },
+    el('span', { class: 'ls-tab-label', textContent: t('Glass') }),
+    el('span', { class: 'ls-tab-dot', ariaHidden: 'true' }),
+  );
+  glassTabBtn.dataset.tab = 'glass';
+  glassTabBtn.dataset.modified = '0';
+  glassTabBtn.setAttribute('aria-selected', 'false');
 
   const customizeTabDot = el('span', { class: 'ls-tab-dot', ariaHidden: 'true' });
   const customizeTabBtn = el('button', { type: 'button', class: 'ls-tab', role: 'tab' },
@@ -394,13 +475,17 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
   customizeTabBtn.dataset.modified = '0';
   customizeTabBtn.setAttribute('aria-selected', 'false');
 
-  const tabBar = el('div', { class: 'ls-tabs', role: 'tablist', ariaLabel: t('Design Studio') }, styleTabBtn, customizeTabBtn);
+  const tabBar = el('div', { class: 'ls-tabs', role: 'tablist', ariaLabel: t('Design Studio') }, styleTabBtn, glassTabBtn, customizeTabBtn);
+  const tabBtnOf: Readonly<Record<StudioTab, HTMLButtonElement>> = { style: styleTabBtn, glass: glassTabBtn, customize: customizeTabBtn };
 
   // ---- Style Tab: 1) 5 Canonical Philosophies × 14 Design Chips (2-column equal-width grid) ----
   const designPills = new Map<DesignId, HTMLButtonElement>();
   const philRows = new Map<DesignPhilosophy, HTMLElement>();
   const designStrip = el('div', { class: 'ls-design-strip ls-phil-bank', role: 'group', ariaLabel: t('Design') });
-  designStrip.onpointerleave = () => { clearHoverDesc(); applySnapshot(session.previewLook(null)); };
+  designStrip.onpointerleave = () => {
+    clearHoverDesc();
+    applySnapshot(session.previewLook(null));
+  };
   for (const phil of PHILOSOPHIES) {
     const items = designsInPhilosophy(phil.id);
     const keys = el('div', { class: 'ls-phil-keys' });
@@ -410,7 +495,11 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
         el('span', { class: 'ls-pill-label', textContent: d.label() }),
       );
       b.dataset.preset = d.id;
-      b.onpointerenter = e => { if (e.pointerType === 'touch') return; clearHoverDesc(); applySnapshot(session.previewLook({ design: d.id })); };
+      b.onpointerenter = e => {
+        if (e.pointerType === 'touch') return;
+        clearHoverDesc();
+        applySnapshot(session.previewLook({ design: d.id }));
+      };
       b.onfocus = () => { clearHoverDesc(); applySnapshot(session.previewLook({ design: d.id })); };
       b.onblur = e => { if (!designStrip.contains(e.relatedTarget as Node | null)) applySnapshot(session.previewLook(null)); };
       b.onclick = () => {
@@ -448,7 +537,9 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
     themeId: string;
   }
   const themeGrid = el('div', { class: 'ls-theme-grid', role: 'group', ariaLabel: t('Theme') });
-  themeGrid.onpointerleave = () => { applySnapshot(session.previewTheme(null)); };
+  themeGrid.onpointerleave = () => {
+    applySnapshot(session.previewTheme(null));
+  };
   const recSlots: RecThemeSlot[] = [];
   for (let i = 0; i < 3; i++) {
     const dots = [el('i'), el('i'), el('i'), el('i')] as const;
@@ -459,7 +550,11 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
     );
     btn.dataset.themeRec = String(i);
     const slot: RecThemeSlot = { btn, dots, label, themeId: '' };
-    btn.onpointerenter = e => { if (e.pointerType === 'touch' || !slot.themeId) return; clearHoverDesc(); applySnapshot(session.previewTheme(slot.themeId)); };
+    btn.onpointerenter = e => {
+      if (e.pointerType === 'touch' || !slot.themeId) return;
+      clearHoverDesc();
+      applySnapshot(session.previewTheme(slot.themeId));
+    };
     btn.onfocus = () => { if (!slot.themeId) return; clearHoverDesc(); applySnapshot(session.previewTheme(slot.themeId)); };
     btn.onblur = e => { if (!themeGrid.contains(e.relatedTarget as Node | null)) applySnapshot(session.previewTheme(null)); };
     btn.onclick = () => {
@@ -481,27 +576,126 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
     themeGrid,
   );
 
-  // ---- Style Tab: 3) Waves (Solid | Glass) + Make your own… ----
+  // ---- Glass Tab: Waves (Solid | Glass), the five Pop-up glasses, and their four sliders ----
   const wavesTip = t('Waves: the bars and panels around the chart turn to glass; large orders and large flow changes light it and send waves across the screen');
   const wavesSolidBtn = el('button', { type: 'button', textContent: t('Solid') });
   const wavesGlassBtn = el('button', { type: 'button', textContent: t('Glass') });
   const wavesReadout = el('span', { class: 'ls-anat-val' });
   const wavesSeg = el('div', { class: 'seg plain ls-seg', role: 'group', ariaLabel: t('Waves') }, wavesSolidBtn, wavesGlassBtn);
   const wavesDesc = el('div', { class: 'ls-waves-desc', textContent: wavesTip });
-  const customBtn = el('button', { type: 'button', class: 'ls-tool-btn ls-custom-btn', textContent: t('Make your own…'), tip: t('Create or edit a custom colour theme') });
-  const surfaceSection = el('section', { class: 'ls-sec ls-surface-section' },
+
+  const committedDark = paletteOf(session.committed.theme).dark;
+  const glassReadout = el('span', { class: 'ls-anat-val ls-glass-val' });
+  const glassTileBtns = new Map<SurfaceGlass, HTMLButtonElement>();
+  const glassTiles = el('div', { class: 'ls-glass-tiles', role: 'group', ariaLabel: t('Pop-up glass') });
+  const previewGlassKind = (kind: SurfaceGlass | null): void => {
+    const next: GlassSettings | null = kind === null || kind === stagedGlass.kind
+      ? null
+      : { kind, rim: null, calm: null, frost: null, split: null };
+    const mat: SurfaceMaterial | null = kind === null ? null : 'glass'; // a glass is seen as glass, though Waves be Solid
+    const same = hoverGlass === next || (hoverGlass !== null && next !== null && sameGlass(hoverGlass, next));
+    if (same && hoverMaterial === mat) return;
+    hoverGlass = next;
+    hoverMaterial = mat;
+    applySnapshot(session.active());
+  };
+  glassTiles.onpointerleave = () => previewGlassKind(null);
+  /** A glass chosen or a slider moved is glass asked for: Waves goes on with it. */
+  const stageGlass = (next: GlassSettings): void => {
+    clearHoverDesc();
+    hoverGlass = null;
+    hoverMaterial = null;
+    stagedGlass = next;
+    stagedMaterial = 'glass';
+    if (comparing && useTouchCompare()) comparing = false;
+    applySnapshot(session.active(), true);
+  };
+  for (const kind of SURFACE_GLASSES) {
+    const swatch = el('span', { class: 'ls-glass-swatch', ariaHidden: 'true' });
+    for (const [prop, val] of Object.entries(glassSwatchVars(kind, committedDark))) {
+      swatch.style.setProperty(prop, val);
+    }
+    const btn = el('button', { type: 'button', class: 'ls-glass-tile' },
+      swatch,
+      el('span', { class: 'ls-glass-tile-text' },
+        el('span', { class: 'ls-glass-tile-label', textContent: GLASS_LABEL[kind]() }),
+        el('span', { class: 'ls-glass-tile-note', textContent: GLASS_NOTE[kind]() }),
+      ),
+    );
+    btn.dataset.glassKind = kind;
+    btn.onpointerenter = e => {
+      if (e.pointerType === 'touch') return;
+      previewGlassKind(kind);
+    };
+    btn.onfocus = () => previewGlassKind(kind);
+    btn.onblur = e => { if (!glassTiles.contains(e.relatedTarget as Node | null)) previewGlassKind(null); };
+    btn.onclick = () => stageGlass(stagedGlass.kind === kind ? stagedGlass : { kind, rim: null, calm: null, frost: null, split: null });
+    glassTileBtns.set(kind, btn);
+    glassTiles.append(btn);
+  }
+
+  const glassSliderRows: { readonly key: GlassSliderKey; readonly input: HTMLInputElement; readonly readout: HTMLElement }[] = [];
+  const tuneBody = el('div', { class: 'ls-glass-tune-body' });
+  for (const spec of GLASS_SLIDERS) {
+    const readout = el('span', { class: 'ls-anat-val ls-glass-slider-val' });
+    const input = el('input', { type: 'range', class: 'ls-glass-slider', min: '0', max: '100', step: '1', ariaLabel: spec.label() });
+    input.dataset.glassSlider = spec.key;
+    input.oninput = () => {
+      const v = Math.min(100, Math.max(0, Math.round(Number(input.value))));
+      stageGlass({ ...stagedGlass, [spec.key]: Number.isFinite(v) ? v : null });
+    };
+    input.ondblclick = () => {
+      if (stagedGlass[spec.key] !== null) stageGlass({ ...stagedGlass, [spec.key]: null });
+    };
+    input.onfocus = () => {
+      hoverDesc = `${spec.label()} — ${spec.tip()}`;
+      syncDesignDesc();
+    };
+    input.onblur = () => { clearHoverDesc(); };
+    const row = el('div', { class: 'ls-glass-slider-row' },
+      el('div', { class: 'ls-anat-head' }, el('span', { class: 'ls-glass-slider-k', textContent: spec.label() }), readout),
+      input,
+    );
+    row.onpointerenter = e => {
+      if (e.pointerType === 'touch') return;
+      hoverDesc = `${spec.label()} — ${spec.tip()}`;
+      syncDesignDesc();
+    };
+    row.onpointerleave = () => { clearHoverDesc(); };
+    glassSliderRows.push({ key: spec.key, input, readout });
+    tuneBody.append(row);
+  }
+  const glassResetBtn = el('button', {
+    type: 'button',
+    class: 'ls-glass-reset',
+    textContent: t('Back to this glass\'s own values'),
+    tip: t('Return the four sliders to this glass\'s own values.'),
+    hidden: true,
+  });
+  glassResetBtn.onclick = () => stageGlass({ kind: stagedGlass.kind, rim: null, calm: null, frost: null, split: null });
+
+  const wavesSection = el('section', { class: 'ls-sec ls-surface-section' },
     el('div', { class: 'ls-anat-row' },
       el('div', { class: 'ls-anat-head' }, el('span', { class: 'ls-anat-k', textContent: t('Waves') }), wavesReadout),
       wavesSeg,
       wavesDesc,
     ),
-    customBtn,
   );
+  const glassBlock = el('section', { class: 'ls-sec ls-surface-section ls-glass-block' },
+    el('div', { class: 'ls-anat-head' }, el('span', { class: 'ls-anat-k', textContent: t('Pop-up glass') }), glassReadout),
+    glassTiles,
+  );
+  const tuneBlock = el('section', { class: 'ls-sec ls-surface-section ls-glass-tune' },
+    el('div', { class: 'ls-anat-head' }, el('span', { class: 'ls-anat-k', textContent: t('Fine-tune') }), glassResetBtn),
+    tuneBody,
+  );
+  const glassPane = el('div', { class: 'ls-tab-pane ls-pane-glass', role: 'tabpanel', hidden: true }, wavesSection, glassBlock, tuneBlock);
 
+  const customBtn = el('button', { type: 'button', class: 'ls-tool-btn ls-custom-btn', textContent: t('Make your own…'), tip: t('Create or edit a custom colour theme') });
   const stylePane = el('div', { class: 'ls-tab-pane ls-pane-style', role: 'tabpanel' },
     designSection,
     themeSection,
-    surfaceSection,
+    customBtn,
   );
 
   // ---- Customize Tab: All 7 Fine-Grained Anatomy Controls ----
@@ -513,17 +707,45 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
     nameOf: Readonly<Record<V & string, () => string>>,
     extraSegClass = '',
   ): { map: Map<V, HTMLButtonElement>; readout: HTMLElement; seg: HTMLElement } => {
+    const isFocus = key === 'focus';
     const seg = el('div', { class: 'seg plain ls-seg', role: 'group', ariaLabel: label });
     if (extraSegClass) seg.classList.add(extraSegClass);
     seg.dataset.count = String(values.length);
-    seg.onpointerleave = () => applySnapshot(session.previewLook(null));
+    seg.dataset.anat = key;
+    seg.onpointerleave = () => {
+      if (isFocus) focusHovered = false;
+      else otherAnatHovered = false;
+      syncFocusPreview();
+      applySnapshot(session.previewLook(null));
+    };
     const map = new Map<V, HTMLButtonElement>();
     for (const v of values) {
       const b = el('button', { type: 'button', textContent: nameOf[v as V & string]() });
-      b.onpointerenter = e => { if (e.pointerType === 'touch') return; applySnapshot(session.previewLook({ [key]: v } as Partial<LookSettings>)); };
-      b.onfocus = () => applySnapshot(session.previewLook({ [key]: v } as Partial<LookSettings>));
-      b.onblur = e => { if (!seg.contains(e.relatedTarget as Node | null)) applySnapshot(session.previewLook(null)); };
+      b.dataset.value = String(v);
+      b.onpointerenter = e => {
+        if (e.pointerType === 'touch') return;
+        if (isFocus) focusHovered = true;
+        else otherAnatHovered = true;
+        syncFocusPreview();
+        applySnapshot(session.previewLook({ [key]: v } as Partial<LookSettings>));
+      };
+      b.onfocus = () => {
+        if (isFocus) focusFocused = true;
+        else otherAnatFocused = true;
+        syncFocusPreview();
+        applySnapshot(session.previewLook({ [key]: v } as Partial<LookSettings>));
+      };
+      b.onblur = e => {
+        if (!seg.contains(e.relatedTarget as Node | null)) {
+          if (isFocus) focusFocused = false;
+          else otherAnatFocused = false;
+          syncFocusPreview();
+          applySnapshot(session.previewLook(null));
+        }
+      };
       b.onclick = () => {
+        focusSticky = isFocus;
+        syncFocusPreview();
         if (comparing && useTouchCompare()) comparing = false;
         applySnapshot(session.stageLook({ [key]: v } as Partial<LookSettings>), true);
       };
@@ -531,10 +753,12 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
       seg.append(b);
     }
     const readout = el('span', { class: 'ls-anat-val' });
-    anatomyList.append(el('div', { class: 'ls-anat-row' },
+    const row = el('div', { class: 'ls-anat-row' },
       el('div', { class: 'ls-anat-head' }, el('span', { class: 'ls-anat-k', textContent: label }), readout),
       seg,
-    ));
+    );
+    row.dataset.anat = key;
+    anatomyList.append(row);
     return { map, readout, seg };
   };
 
@@ -556,7 +780,7 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
   const backlightGroup = buildSegGroup('backlight', t('Key backlight'), BACKLIGHT_STYLES, BACKLIGHT_LABEL, 'ls-backlight-seg');
 
   const customizePane = el('div', { class: 'ls-tab-pane ls-pane-customize', role: 'tabpanel', hidden: true }, anatomyList);
-  const inspectorScroll = el('div', { class: 'ls-inspector-scroll' }, stylePane, customizePane);
+  const inspectorScroll = el('div', { class: 'ls-inspector-scroll' }, stylePane, glassPane, customizePane);
   const inspector = el('div', { class: 'ls-inspector' }, tabBar, inspectorScroll);
 
   // ---- Right Hero Stage (Preview Mode Switch + Sample data + Compare A/B + Nested Miniature + Caption Strip) ----
@@ -661,6 +885,11 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
   });
   stageCanvas.append(preview.host);
 
+  function syncFocusPreview(): void {
+    const show = activeTab === 'customize' && (focusHovered || (!otherAnatHovered && !otherAnatFocused && (focusFocused || focusSticky)));
+    preview.setFocusPreview(show);
+  }
+
   const syncScopeLayout = (): void => {
     const docEl = document.documentElement;
     if (docEl.dataset.bar) scopeEl.dataset.bar = docEl.dataset.bar;
@@ -728,7 +957,8 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
   // ---- Diff-Guarded Control Synchronization (ZERO layout reads!) ----
   let previewRaf = 0;
   let pendingSnap: LookSnapshot | null = null;
-  let lastRenderedKey = '';
+  let lastSnapMatKey = '';
+  let lastGlassKey = '';
   let lastRecKey = '';
   let lastCtrlDirty: boolean | null = null;
   let lastCtrlAnatMod: boolean | null = null;
@@ -859,10 +1089,11 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
     // Stage caption strip reflects what the miniature is currently displaying (committed while comparing, active otherwise).
     const shownSnap = comparing ? session.committed : snap;
     const shownMat = comparing ? initialMaterial : mat;
+    const shownGlass = comparing ? initialGlass : activeGlass();
     const shownMeta = designMeta(shownSnap.look.design);
     const shownPhil = philosophyMeta(shownMeta.philosophy);
     const shownPalette = paletteOf(shownSnap.theme);
-    const titleSuffix = shownMat === 'glass' ? ` · ${t('Glass')}` : '';
+    const titleSuffix = shownMat === 'glass' ? ` · ${t('Glass')} · ${GLASS_LABEL[shownGlass.kind]()}` : '';
     setText(captionName, `${shownMeta.label()} · ${shownPalette.label}${titleSuffix}`);
     lastDesignDesc = `${shownPhil.label()} — ${shownMeta.note()}`;
     syncDesignDesc();
@@ -877,6 +1108,29 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
     setAria(wavesGlassBtn, 'aria-pressed', stagedMaterial === 'glass' ? 'true' : 'false');
     setText(wavesReadout, glass ? t('Glass') : t('Solid'));
     setData(wavesReadout, 'custom', glass ? '1' : '0');
+
+    // Pop-up glass: always listed; none is worn while Waves is Solid.
+    const activeG = activeGlass();
+    const glassTuned = tuned(activeG);
+    const glassMod = hasGlassOverrides(stagedGlass);
+    setText(glassReadout, glass ? GLASS_LABEL[activeG.kind]() : t('Solid'));
+    setData(glassReadout, 'custom', glass && (activeG.kind !== GLASS_DEFAULTS.kind || hasGlassOverrides(activeG)) ? '1' : '0');
+    for (const [kind, btn] of glassTileBtns) {
+      setClass(btn, 'on', glass && activeG.kind === kind);
+      const isStaged = stagedMaterial === 'glass' && stagedGlass.kind === kind;
+      setData(btn, 'staged', isStaged ? '1' : '0');
+      setAria(btn, 'aria-pressed', isStaged ? 'true' : 'false');
+    }
+    setData(glassTabBtn, 'modified', glassMod ? '1' : '0');
+    setAria(glassTabBtn, 'aria-label', glassMod ? `${t('Glass')} · ${t('Modified')}` : t('Glass'));
+    for (const row of glassSliderRows) {
+      const val = glassTuned[row.key];
+      const strVal = String(val);
+      if (row.input.value !== strVal) row.input.value = strVal;
+      setText(row.readout, `${val}%`);
+      setData(row.readout, 'custom', activeG[row.key] !== null ? '1' : '0');
+    }
+    if (glassResetBtn.hidden !== !glassMod) glassResetBtn.hidden = !glassMod;
 
     // Customize tab modified indicator (based strictly on staged anatomy overrides).
     const anatMod = hasAnatomyOverrides(staged.look);
@@ -936,10 +1190,18 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
     }
     const displaySnap = comparing ? session.committed : snap;
     const displayMat: SurfaceMaterial = comparing ? initialMaterial : activeMaterial();
+    const displayGlass: GlassSettings = comparing ? initialGlass : activeGlass();
     const resolvedThemeKey = themeKey(resolveThemeId(displaySnap.theme));
-    const key = `${resolvedThemeKey}|${displaySnap.themePicked ? 1 : 0}|${displaySnap.look.design}|${displaySnap.look.led}|${displaySnap.look.ledGlow}|${displaySnap.look.focus}|${displaySnap.look.cap}|${displaySnap.look.finish}|${displaySnap.look.fps}|${displaySnap.look.backlight}|${displayMat}`;
-    if (key !== lastRenderedKey) {
-      lastRenderedKey = key;
+    const snapMatKey = `${resolvedThemeKey}|${displaySnap.themePicked ? 1 : 0}|${displaySnap.look.design}|${displaySnap.look.led}|${displaySnap.look.ledGlow}|${displaySnap.look.focus}|${displaySnap.look.cap}|${displaySnap.look.finish}|${displaySnap.look.fps}|${displaySnap.look.backlight}|${displayMat}`;
+    const gKey = glassKey(displayGlass);
+    const snapChanged = snapMatKey !== lastSnapMatKey;
+    const glassChanged = gKey !== lastGlassKey;
+    if (glassChanged) {
+      lastGlassKey = gKey;
+      preview.setGlass(displayGlass, !snapChanged);
+    }
+    if (snapChanged) {
+      lastSnapMatKey = snapMatKey;
       preview.update(displaySnap, displayMat);
     }
     syncControls(snap);
@@ -957,29 +1219,40 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
   };
 
   // ---- Tabs & Preview Mode Handlers ----
-  const setTab = (next: 'style' | 'customize'): void => {
+  const setTab = (next: StudioTab): void => {
     if (activeTab === next) return;
     tabScroll[activeTab] = inspectorScroll.scrollTop;
     activeTab = next;
     openDrop?.close();
     clearHoverDesc();
-    setClass(styleTabBtn, 'on', next === 'style');
-    setAria(styleTabBtn, 'aria-selected', next === 'style' ? 'true' : 'false');
-    setClass(customizeTabBtn, 'on', next === 'customize');
-    setAria(customizeTabBtn, 'aria-selected', next === 'customize' ? 'true' : 'false');
+    for (const tab of STUDIO_TABS) {
+      setClass(tabBtnOf[tab], 'on', next === tab);
+      setAria(tabBtnOf[tab], 'aria-selected', next === tab ? 'true' : 'false');
+    }
     stylePane.hidden = next !== 'style';
+    glassPane.hidden = next !== 'glass';
     customizePane.hidden = next !== 'customize';
     inspectorScroll.scrollTop = tabScroll[next];
+    focusHovered = false;
+    focusFocused = false;
+    focusSticky = false;
+    otherAnatHovered = false;
+    otherAnatFocused = false;
+    hoverGlass = null;
+    hoverMaterial = null;
+    syncFocusPreview();
+    preview.setGlassPreview(next === 'glass'); // the miniature opens a pop-up, so the glass is seen on one
     applySnapshot(session.clearPreview(), true);
   };
   styleTabBtn.onclick = () => setTab('style');
+  glassTabBtn.onclick = () => setTab('glass');
   customizeTabBtn.onclick = () => setTab('customize');
   tabBar.onkeydown = e => {
     if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
       e.preventDefault();
-      const next = activeTab === 'style' ? 'customize' : 'style';
+      const n = STUDIO_TABS.length, next = STUDIO_TABS[(STUDIO_TABS.indexOf(activeTab) + (e.key === 'ArrowRight' ? 1 : n - 1)) % n]!;
       setTab(next);
-      (next === 'style' ? styleTabBtn : customizeTabBtn).focus({ preventScroll: true });
+      tabBtnOf[next].focus({ preventScroll: true });
     }
   };
 
@@ -1089,27 +1362,31 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
       onPreview: id => {
         if (id === null || id === EDIT_THEMES_ACTION) {
           hoverMaterial = null;
+          hoverGlass = null;
           session.previewLook(null);
           applySnapshot(session.previewTheme(null));
           return;
         }
         const custom = ownThemes.find(x => x.id === id);
         hoverMaterial = custom?.material ?? null;
+        hoverGlass = custom?.glass ? readGlass(custom.glass) : null;
         session.previewLook(custom?.look ?? null);
         applySnapshot(session.previewTheme(id === 'auto' ? auto : id));
       },
       onSelect: id => {
         openDrop = null;
         hoverMaterial = null;
+        hoverGlass = null;
         if (id === EDIT_THEMES_ACTION) { close(isDirty()); cb.onEditCustomTheme(); return; }
         if (comparing && useTouchCompare()) comparing = false;
         const custom = ownThemes.find(x => x.id === id);
         if (custom?.material) stagedMaterial = custom.material;
+        if (custom?.glass) stagedGlass = readGlass(custom.glass);
         let next = session.stageTheme(id === 'auto' ? auto : id, id !== 'auto');
         if (custom?.look) next = session.stageLook(custom.look);
         applySnapshot(next, true);
       },
-    }, 'left', { keepPanel: true, title: t('Theme'), host: root, onClose: () => { openDrop = null; hoverMaterial = null; session.previewLook(null); } });
+    }, 'left', { keepPanel: true, title: t('Theme'), host: root, onClose: () => { openDrop = null; hoverMaterial = null; hoverGlass = null; session.previewLook(null); } });
   };
 
   // ---- Waves, Custom Theme, Top Bar Customizer, Reset, Cancel, Apply ----
@@ -1131,6 +1408,7 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
   wavesSolidBtn.onclick = () => {
     stagedMaterial = 'solid';
     hoverMaterial = null;
+    hoverGlass = null;
     if (comparing && useTouchCompare()) comparing = false;
     applySnapshot(session.active(), true);
   };
@@ -1156,6 +1434,10 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
     const auto = autoTheme(isPhone() && isCoarse(), prefersDark());
     stagedMaterial = 'solid';
     hoverMaterial = null;
+    stagedGlass = { ...GLASS_DEFAULTS };
+    hoverGlass = null;
+    focusSticky = false;
+    syncFocusPreview();
     applySnapshot(session.reset(auto), true);
   };
   cancelBtn.onclick = () => close(false);
@@ -1218,7 +1500,16 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
       const customList = loadCustomThemes();
       const activeCustom = customList.find(x => x.id === finalSnap.theme);
       if (activeCustom) {
-        const updated = putTheme(customList, { ...activeCustom, look: finalSnap.look, material: stagedMaterial, savedAt: Date.now() });
+        const nextCustom = {
+          ...activeCustom,
+          look: finalSnap.look,
+          material: stagedMaterial,
+          ...(stagedMaterial === 'glass' || activeCustom.glass !== undefined || !sameGlass(stagedGlass, initialGlass)
+            ? { glass: { ...stagedGlass } }
+            : {}),
+          savedAt: Date.now(),
+        };
+        const updated = putTheme(customList, nextCustom);
         if (!updated || !storeCustomThemes(updated)) {
           toast(t('This browser did not let the page keep it.'));
           return;
@@ -1246,6 +1537,7 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
         ...themeChange(store.state, finalSnap.theme, finalSnap.themePicked),
         look: finalSnap.look,
         material: stagedMaterial,
+        glass: { ...stagedGlass },
       });
       cb.onApplied();
     } else if (!commit) {

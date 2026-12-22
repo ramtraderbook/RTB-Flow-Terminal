@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { BAR_CONTROLS, BUILTIN_DECK_IDS, canPlaceInDeck, type BarControlId } from '../src/app/bar/catalog.ts';
 import {
   BAR_SPEC_KEY, MAX_CUSTOM_DECKS, MAX_DECK_TITLE, MAX_ITEMS_PER_CUSTOM_DECK,
@@ -14,6 +15,7 @@ import {
 } from '../src/app/bar/usage.ts';
 import { buildBarAiPrompt } from '../src/app/bar/prompt.ts';
 import { backedKey, ownKey } from '../src/app/backup.ts';
+import { isKeyboardActivation, planDeckPopoverLayout, restoreSpannedGridCols } from '../src/app/toolbar.ts';
 
 const ALL_IDS = new Set<BarControlId>(BAR_CONTROLS.map(c => c.id));
 const DAY_MS = 86_400_000;
@@ -315,4 +317,128 @@ test('usage tracker: OFF by default, 90-day bitset + counter expiry, prefAt/clea
   const reloaded = loadBarSpec(store);
   assert.equal(reloaded.rev, 2);
   assert.equal(isDefaultBarSpec(reloaded), true);
+});
+
+test('planDeckPopoverLayout picks symmetric grid columns and i18n/LED/philosophy-aware widths for collapsed decks', () => {
+  // Default Chart (10 splits): 2x5 uniform grid.
+  const chartEn = planDeckPopoverLayout({ deckId: 'chart', itemCount: 10, paneCount: 0, maxItemLabel: 'Volume profile', maxPaneLabel: '' });
+  assert.deepEqual(chartEn, { kind: 'splits', cols: 2, paneCols: 0, width: 340 });
+
+  // Default Alerts (4 splits: Highlights, Notify, Sounds, Waves): 2x2 uniform grid.
+  const alertsEn = planDeckPopoverLayout({ deckId: 'alerts', itemCount: 4, paneCount: 0, maxItemLabel: 'Highlights', maxPaneLabel: '' });
+  assert.deepEqual(alertsEn, { kind: 'splits', cols: 2, paneCols: 0, width: 308 });
+
+  // Default Panels (12 pane toggles): 3x4 uniform grid.
+  const panelsEn = planDeckPopoverLayout({ deckId: 'panels', itemCount: 0, paneCount: 12, maxItemLabel: '', maxPaneLabel: 'Flow history' });
+  assert.deepEqual(panelsEn, { kind: 'panes', cols: 0, paneCols: 3, width: 336 });
+
+  // Small pure-split decks (1..3 items) stay 1 column so there is never an awkward blank hole.
+  for (const n of [1, 2, 3]) {
+    const p = planDeckPopoverLayout({ deckId: 'custom-1', itemCount: n, paneCount: 0, maxItemLabel: 'Highlights', maxPaneLabel: '' });
+    assert.equal(p.kind, 'splits');
+    assert.equal(p.cols, 1, `${n} splits -> 1 col`);
+    assert.equal(p.paneCols, 0);
+  }
+
+  // Pane column symmetry across 1..12 items.
+  assert.equal(planDeckPopoverLayout({ deckId: 'panels', itemCount: 0, paneCount: 1, maxItemLabel: '', maxPaneLabel: 'Flow' }).paneCols, 1);
+  assert.equal(planDeckPopoverLayout({ deckId: 'panels', itemCount: 0, paneCount: 2, maxItemLabel: '', maxPaneLabel: 'Flow' }).paneCols, 2);
+  assert.equal(planDeckPopoverLayout({ deckId: 'panels', itemCount: 0, paneCount: 3, maxItemLabel: '', maxPaneLabel: 'Flow' }).paneCols, 3);
+  assert.equal(planDeckPopoverLayout({ deckId: 'panels', itemCount: 0, paneCount: 4, maxItemLabel: '', maxPaneLabel: 'Flow' }).paneCols, 2);
+  assert.equal(planDeckPopoverLayout({ deckId: 'panels', itemCount: 0, paneCount: 6, maxItemLabel: '', maxPaneLabel: 'Flow' }).paneCols, 3);
+
+  // Mixed custom decks stack panes + splits cleanly and pair 2 splits side-by-side when the panes grid is >= 2 cols wide.
+  const mixed2x2 = planDeckPopoverLayout({ deckId: 'custom-1', itemCount: 2, paneCount: 4, maxItemLabel: 'VWAP', maxPaneLabel: 'Profile' });
+  assert.equal(mixed2x2.kind, 'mixed');
+  assert.equal(mixed2x2.paneCols, 2);
+  assert.equal(mixed2x2.cols, 2);
+  const mixed1Split = planDeckPopoverLayout({ deckId: 'custom-1', itemCount: 1, paneCount: 6, maxItemLabel: 'Footprint', maxPaneLabel: 'Flow history' });
+  assert.equal(mixed1Split.kind, 'mixed');
+  assert.equal(mixed1Split.paneCols, 3);
+  assert.equal(mixed1Split.cols, 1);
+
+  // Wide localized labels (Japanese, Italian, French, German, Russian) widen the popover so text never clips.
+  const chartJa = planDeckPopoverLayout({ deckId: 'chart', itemCount: 10, paneCount: 0, maxItemLabel: '出来高プロファイル', maxPaneLabel: '' });
+  const chartIt = planDeckPopoverLayout({ deckId: 'chart', itemCount: 10, paneCount: 0, maxItemLabel: 'Profilo del volume', maxPaneLabel: '' });
+  const alertsFr = planDeckPopoverLayout({ deckId: 'alerts', itemCount: 4, paneCount: 0, maxItemLabel: 'Mises en évidence', maxPaneLabel: '' });
+  const panelsFr = planDeckPopoverLayout({ deckId: 'panels', itemCount: 0, paneCount: 12, maxItemLabel: '', maxPaneLabel: 'Historique du flux' });
+  const panelsRu = planDeckPopoverLayout({ deckId: 'panels', itemCount: 0, paneCount: 12, maxItemLabel: '', maxPaneLabel: 'Финансирование' });
+  assert.ok(chartJa.width > chartEn.width && chartJa.width <= 468, `ja chart ${chartJa.width}`);
+  assert.ok(chartIt.width > chartEn.width && chartIt.width <= 468, `it chart ${chartIt.width}`);
+  assert.ok(alertsFr.width > alertsEn.width && alertsFr.width <= 468, `fr alerts ${alertsFr.width}`);
+  assert.ok(panelsFr.width > panelsEn.width && panelsFr.width <= 468, `fr panels ${panelsFr.width}`);
+  assert.ok(panelsRu.width > panelsEn.width && panelsRu.width <= 468, `ru panels ${panelsRu.width}`);
+
+  // Wide Badge LED, Neumorphism shadow gutters, and Textmode monospace each add breathing room.
+  const chartBadge = planDeckPopoverLayout({ deckId: 'chart', itemCount: 10, paneCount: 0, maxItemLabel: 'Volume profile', maxPaneLabel: '', ledStyle: 'badge' });
+  const chartNeu = planDeckPopoverLayout({ deckId: 'chart', itemCount: 10, paneCount: 0, maxItemLabel: 'Volume profile', maxPaneLabel: '', philosophy: 'neumorphism' });
+  const chartMono = planDeckPopoverLayout({ deckId: 'chart', itemCount: 10, paneCount: 0, maxItemLabel: 'Volume profile', maxPaneLabel: '', frame: 'textmode' });
+  assert.ok(chartBadge.width > chartEn.width, `badge widens chart (${chartBadge.width} > ${chartEn.width})`);
+  assert.ok(chartNeu.width > chartEn.width, `neumorphism widens chart (${chartNeu.width} > ${chartEn.width})`);
+  assert.ok(chartMono.width > chartEn.width, `textmode widens chart (${chartMono.width} > ${chartEn.width})`);
+});
+
+test('isKeyboardActivation distinguishes pointer clicks from keyboard activation so mouse opens avoid harsh focus rings', () => {
+  assert.equal(isKeyboardActivation({ detail: 1, pointerType: 'mouse' }), false);
+  assert.equal(isKeyboardActivation({ detail: 2, pointerType: 'mouse' }), false);
+  assert.equal(isKeyboardActivation({ detail: 1, pointerType: 'touch' }), false);
+  assert.equal(isKeyboardActivation({ detail: 0, pointerType: 'pen' }), false);
+  assert.equal(isKeyboardActivation({ detail: 0, pointerType: '' }), true);
+  assert.equal(isKeyboardActivation({ detail: 0 }), true);
+  assert.equal(isKeyboardActivation(null), false);
+});
+
+test('collapsed deck popover CSS & toolbar contract preserves DOM restoration, grid alignment, and shadow clearance', () => {
+  const css = fs.readFileSync('src/app/styles.css', 'utf8');
+  const toolbar = fs.readFileSync('src/app/toolbar.ts', 'utf8');
+  const popStart = css.indexOf('.panel.deck-popover > .panel-body');
+  assert.ok(popStart >= 0, 'styles.css exposes .panel.deck-popover > .panel-body');
+  const popCss = css.slice(popStart);
+
+  assert.match(popCss, /\.panel \.deck-popover-body\[data-kind="splits"\]\s*\{[^}]*display:\s*grid;[^}]*repeat\(var\(--deck-pop-cols,\s*2\),\s*minmax\(0,\s*1fr\)\)/);
+  assert.match(popCss, /\.panel \.deck-popover-body\[data-kind="splits"\] > \.deck-row\s*\{\s*display:\s*contents;\s*\}/);
+  assert.match(popCss, /\.panel \.deck-popover-body \.seg\.toggles\s*\{[^}]*display:\s*grid;[^}]*repeat\(var\(--deck-pop-pane-cols,\s*3\),\s*minmax\(0,\s*1fr\)\)/);
+  assert.ok(!popCss.includes(':has('), 'deck popover structural CSS uses data attributes with zero :has()');
+  // Never clip Neumorphism outer shadows on containers (.deck-popover-body, .deck-row, .seg.toggles, .split).
+  for (const containerSel of ['.panel.deck-popover > .panel-body', '.panel .deck-popover-body', '.panel .deck-popover-body .seg.toggles', '.panel .deck-popover-body .split']) {
+    const idx = popCss.indexOf(`${containerSel} {`);
+    assert.ok(idx >= 0, `${containerSel} exists`);
+    const block = popCss.slice(idx, popCss.indexOf('}', idx));
+    assert.ok(!block.includes('overflow: hidden'), `${containerSel} does not clip shadows with overflow: hidden`);
+  }
+  assert.ok(toolbar.includes('this.#notifyBell.replaceWith(this.#alertSplits.notify)'), 'Alerts popover promotes Notify bell to matching split control');
+  assert.ok(toolbar.includes('if (keyboardOpen)'), 'popover only focuses firstControl on keyboard activation');
+  assert.ok(toolbar.includes('shell.tabIndex = -1;') && toolbar.includes('panel.root.focus({ preventScroll: true });'), 'pointer-opened popovers silently focus panel.root so Tab enters cleanly on Safari/WebKit too');
+  assert.match(css, /\.panel\.deck-popover:focus\s*\{\s*outline:\s*none;\s*\}/, 'panel.root focus suppresses browser outline on pointer open');
+  assert.ok(toolbar.includes('restoreSpannedGridCols(savedGridCols, this.#spanned)'), 'restored grid-column spans re-register in #spanned so resizes never leave stale spans');
+});
+
+test('restoreSpannedGridCols re-tracks restored inline spans after #alignDecks() clears #spanned during an open popover', () => {
+  const nodeA = { style: { gridColumn: 'span 2' } };
+  const nodeB = { style: { gridColumn: 'span 3' } };
+  const tracked: { style: { gridColumn: string } }[] = [nodeA];
+
+  // 1. Popover opens: save & strip inline spans.
+  const saved = [
+    { el: nodeA, val: nodeA.style.gridColumn },
+    { el: nodeB, val: nodeB.style.gridColumn },
+  ];
+  nodeA.style.gridColumn = '';
+  nodeB.style.gridColumn = '';
+
+  // 2. Window resize runs `#alignDecks()` while popover is open -> `tracked.splice(0)` empties tracked spans.
+  tracked.splice(0);
+  assert.equal(tracked.length, 0);
+
+  // 3. Popover closes -> restores inline spans AND re-registers every node in `tracked` without duplicates.
+  restoreSpannedGridCols(saved, tracked);
+  restoreSpannedGridCols(saved, tracked);
+  assert.equal(nodeA.style.gridColumn, 'span 2');
+  assert.equal(nodeB.style.gridColumn, 'span 3');
+  assert.deepEqual(tracked, [nodeA, nodeB]);
+
+  // 4. Subsequent `#alignDecks()` clears all restored spans cleanly with zero stale `span` values left behind.
+  for (const c of tracked.splice(0)) c.style.gridColumn = '';
+  assert.equal(nodeA.style.gridColumn, '');
+  assert.equal(nodeB.style.gridColumn, '');
 });

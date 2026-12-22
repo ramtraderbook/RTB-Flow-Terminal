@@ -1742,8 +1742,10 @@ html[data-bar="compact"]:where([data-frame="bevel"]) .panel:where(:not(.look-stu
   border-radius: var(--radius);
   box-shadow: var(--neu-in);
 }
-:root[data-philosophy="neumorphism"]:not([data-frame="bevel"]) .panel:where(:not(.look-studio, .ls-inline-panel)) input[type="password"]:is(:focus, :focus-visible) {
+:root[data-philosophy="neumorphism"]:not([data-frame="bevel"]) .panel:where(:not(.look-studio, .ls-inline-panel)) input[type="password"]:focus:not(:focus-visible) {
   outline: none;
+}
+:root[data-philosophy="neumorphism"]:not([data-frame="bevel"]) .panel:where(:not(.look-studio, .ls-inline-panel)) input[type="password"]:is(:focus, :focus-visible) {
   border-color: color-mix(in srgb, var(--ui) 65%, var(--neu-edge));
   box-shadow: var(--neu-in), 0 0 0 2.5px color-mix(in srgb, var(--ui) 26%, transparent);
 }
@@ -2218,27 +2220,29 @@ html[data-bar="compact"]:where([data-frame="bevel"]) .panel:where(:not(.look-stu
 }
 
 /* ===================================================================================================================================
- * 6. WAVES (`html[data-material="glass"]`) INNER-CARD LEGIBILITY GUARD
- *    Keep resting floating panel inner cards crisply legible (>= 4.5:1) over transparent WebGL Waves glass without backdrop-filter
- *    (Preserves active/selected accent fills on .lv-fold.unfolded, .layout-card.on, .srow.dragging, and never touches .panel itself)
+ * 6. WAVES (`html[data-material="glass"]`) INNER-CARD & CONTROL BOUNDS
+ *    Keep controls inside live and matte glass surfaces (inputs, wells, segmented groups, selected rows, sliders, switches) clearly
+ *    bounded with >= 4.5:1 contrast across all 26 themes and zero CSS `backdrop-filter`.
+ *    Glassmorphism live pop-ups let the WebGL canvas's frost breathe cleanly through their headers while keeping luminous borders.
  * =================================================================================================================================== */
-html[data-material="glass"]:where([data-design]:not([data-design="baseline"], [data-frame="bevel"])) .panel:where(:not(.look-studio, .ls-inline-panel, .glass-over)) :is(
+html[data-material="glass"]:where(:not([data-frame="bevel"], [data-frame="textmode"])) :is(.panel:not(.look-studio, .ls-inline-panel), .lv-pop) :is(
   .help-inline, .script-about, .lv-pic, .lv-fold:not(.unfolded), .lv-view, .layout-card:not(.on) > .layout-apply, .author-link,
   .pp-heal, .pp-confirm, .pp-replace, .srow:not(.dragging), .script-source, .candle-preview, .liq-sample,
-  .notify-topic code, .pp-key, .fps-rate, .fps-helps, .emphasis-key, .place-sketch-wrap, .script-table-box, .layout-now
+  .notify-topic code, .pp-key, .fps-rate, .fps-helps, .emphasis-key, .place-sketch-wrap, .script-table-box, .layout-now, .pos-range, .rl-more
 ) {
-  background-color: color-mix(in srgb, var(--panel) 84%, transparent);
+  background-color: var(--gm-well);
+  border-color: var(--gm-ctl-border);
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
-html[data-material="glass"]:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .panel:where(:not(.look-studio, .ls-inline-panel, .glass-over)) :is(
+html[data-material="glass"][data-philosophy="neumorphism"]:not([data-frame="bevel"]) :is(.panel:not(.look-studio, .ls-inline-panel, .glass-over), .lv-pop:not(.glass-over)) :is(
   .help-inline, .script-about, .lv-pic, .lv-fold:not(.unfolded), .lv-view, .layout-card:not(.on) > .layout-apply, .author-link,
   .pp-heal, .pp-confirm, .pp-replace, .srow:not(.dragging), .script-source, .candle-preview, .liq-sample,
   .notify-topic code, .pp-key, .fps-rate, .fps-helps, .emphasis-key, .place-sketch-wrap, .script-table-box, .layout-now
 ) {
   background-color: color-mix(in srgb, var(--neu-bg) 88%, transparent);
 }
-html[data-material="glass"]:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .panel:where(:not(.look-studio, .ls-inline-panel, .glass-over)) :is(
+html[data-material="glass"][data-philosophy="glassmorphism"]:not([data-frame="bevel"]) :is(.panel:not(.look-studio, .ls-inline-panel, .glass-over), .lv-pop:not(.glass-over)) :is(
   .help-inline, .script-about, .lv-pic, .lv-fold:not(.unfolded), .lv-view, .layout-card:not(.on) > .layout-apply, .author-link,
   .pp-heal, .pp-confirm, .pp-replace, .srow:not(.dragging), .script-source, .candle-preview, .liq-sample,
   .notify-topic code, .pp-key, .fps-rate, .fps-helps, .emphasis-key, .place-sketch-wrap, .script-table-box, .layout-now
@@ -2247,8 +2251,803 @@ html[data-material="glass"]:where([data-philosophy="glassmorphism"]:not([data-fr
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
-html[data-material="glass"]:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .panel:where(:not(.look-studio, .ls-inline-panel, .glass-over)) > .panel-head {
-  background: linear-gradient(180deg, color-mix(in srgb, var(--gl-rim) 20%, color-mix(in srgb, var(--panel) 80%, transparent)), color-mix(in srgb, var(--panel) 80%, transparent));
+/* Glassmorphism live pop-up headers: translucent top sheen so the WebGL canvas's frost stays visible across the whole window. */
+html[data-material="glass"][data-philosophy="glassmorphism"]:not([data-frame="bevel"]) :is(.panel:not(.look-studio, .ls-inline-panel, .glass-over), .lv-pop:not(.glass-over)) > .panel-head {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--gl-rim) 22%, color-mix(in srgb, var(--panel) 44%, transparent)), color-mix(in srgb, var(--panel) 36%, transparent));
   border-bottom: 1px solid var(--gl-border);
   box-shadow: inset 0 1px 0 var(--gl-rim);
+}
+/* Stacked matte pop-up headers (`glass-over` without `glass-rimmed`): flat matte step matching the matte surface. */
+:root[data-material="glass"][data-glass]:not([data-frame="bevel"], [data-frame="textmode"]) :is(.panel:not(.look-studio, .ls-inline-panel), .lv-pop).glass-over:not(.glass-rimmed) > .panel-head {
+  background: color-mix(in srgb, var(--title) 36%, var(--gm-surface));
+  border-bottom: 1px solid var(--gm-ctl-border);
+  box-shadow: inset 0 1px 0 var(--gm-top);
+}
+/* Inputs & textareas on live and matte glass: solid recessed well so fields never wash out over bright chart walls. */
+:root[data-material="glass"][data-glass]:not([data-frame="bevel"], [data-frame="textmode"]) :is(.panel:not(.look-studio, .ls-inline-panel), .lv-pop) :is(
+  input[type="text"], input[type="number"], input[type="search"], input[type="password"],
+  input[type="date"], input[type="time"], input[type="datetime-local"], textarea,
+  .pp-key, .script-source, .anchor-date, .anchor-time, .pos-fav-paste
+) {
+  background: var(--gm-well);
+  color: var(--text);
+  border: 1px solid var(--gm-ctl-border);
+}
+/* Segmented groups: crisp bounds on unselected segments and unmistakable selection on active segments. */
+:root[data-material="glass"][data-glass]:not([data-frame="bevel"], [data-frame="textmode"]) :is(.panel:not(.look-studio, .ls-inline-panel), .lv-pop) :is(.seg > button:not(.on, :hover, :focus-visible, :active), .lv-seg > .lv-radio:not(.sel, :hover, :focus-visible, :active)) {
+  background-color: var(--gm-ctl-bg);
+  border-color: var(--gm-ctl-border);
+}
+:root[data-material="glass"][data-glass]:not([data-frame="bevel"], [data-frame="textmode"]) :is(.panel:not(.look-studio, .ls-inline-panel), .lv-pop) .lv-seg:not(.off) > .lv-radio.sel {
+  background-color: color-mix(in srgb, var(--ui) 22%, var(--gm-surface));
+  border-color: var(--ui);
+  color: var(--text);
+}
+/* Unchecked switches & checkboxes: solid bounded track/box so controls never disappear into frosted or fluted glass. */
+:root[data-material="glass"][data-glass]:not([data-frame="bevel"], [data-frame="textmode"]) :is(.panel:not(.look-studio, .ls-inline-panel), .lv-pop) :is(.switch input:not(:checked) + i, .lv-row:not([aria-checked="true"]) .lv-sw) {
+  background: color-mix(in srgb, var(--text) 16%, var(--gm-well));
+  box-shadow: inset 0 0 0 1px var(--gm-ctl-border);
+}
+:root[data-material="glass"][data-glass]:not([data-frame="bevel"], [data-frame="textmode"]) :is(.panel:not(.look-studio, .ls-inline-panel), .lv-pop) .switch i::after,
+:root[data-material="glass"][data-glass]:not([data-frame="bevel"], [data-frame="textmode"]) :is(.panel:not(.look-studio, .ls-inline-panel), .lv-pop) .lv-sw::after {
+  background: var(--gm-surface);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .35), 0 0 0 1px var(--gm-ctl-border);
+}
+:root[data-material="glass"][data-glass]:not([data-frame="bevel"], [data-frame="textmode"]) :is(.panel:not(.look-studio, .ls-inline-panel), .lv-pop) .lv-cell:not(.sel) .lv-box {
+  background: var(--gm-well);
+  border-color: var(--gm-ctl-border);
+}
+/* Custom range slider tracks inside panels and popovers (excludes native baseline sliders so thumb metrics stay exact). */
+:root[data-material="glass"][data-glass]:not([data-frame="bevel"], [data-frame="textmode"], [data-design="baseline"]) :is(.panel:not(.look-studio, .ls-inline-panel), .lv-pop) input[type="range"]::-webkit-slider-runnable-track {
+  background: var(--gm-well);
+  border: 1px solid var(--gm-ctl-border);
+}
+:root[data-material="glass"][data-glass]:not([data-frame="bevel"], [data-frame="textmode"], [data-design="baseline"]) :is(.panel:not(.look-studio, .ls-inline-panel), .lv-pop) input[type="range"]::-moz-range-track {
+  background: var(--gm-well);
+  border: 1px solid var(--gm-ctl-border);
+}
+/* Hovered & selected rows in menus, panels and levels popovers: opaque contrast mix rather than faint transparent wash. */
+:root[data-material="glass"][data-glass]:not([data-frame="bevel"], [data-frame="textmode"]) .menu:not(.ls-inline-menu) .menu-item.current {
+  background: color-mix(in srgb, var(--ui) 11%, var(--gm-surface));
+}
+:root[data-material="glass"][data-glass]:not([data-frame="bevel"], [data-frame="textmode"]) .menu:not(.ls-inline-menu) .menu-item:is(:hover, :focus-visible) {
+  background: color-mix(in srgb, var(--ui) 20%, var(--gm-surface));
+}
+:root[data-material="glass"][data-glass]:not([data-frame="bevel"], [data-frame="textmode"]) :is(.panel:not(.look-studio, .ls-inline-panel), .lv-pop) :is(
+  .opt:hover, .field:hover, .tier-row:hover, .offbar-row:hover, .keylevel-grid label:hover, .lv-row:hover, .lv-cell:hover
+) {
+  background: color-mix(in srgb, var(--text) 9%, var(--gm-surface));
+}
+:root[data-material="glass"][data-glass]:not([data-frame="bevel"], [data-frame="textmode"]) .panel:not(.look-studio, .ls-inline-panel) .srow.dragging {
+  background: color-mix(in srgb, var(--ui) 16%, var(--gm-surface));
+  border-color: var(--ui);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+:root[data-material="glass"][data-glass]:not([data-frame="bevel"], [data-frame="textmode"]) .panel:not(.look-studio, .ls-inline-panel) button.gf-row.on {
+  background: color-mix(in srgb, var(--plus) 18%, var(--gm-surface));
+}
+:root[data-material="glass"][data-glass]:not([data-frame="bevel"], [data-frame="textmode"]) .panel:not(.look-studio, .ls-inline-panel) :is(.trader-row.on, .data-list > button.on) {
+  background: color-mix(in srgb, var(--ui) 18%, var(--gm-surface));
+}
+
+/* ===================================================================================================================================
+ * 7. COLLAPSED TOP-BAR DECK POPOVERS (`.panel.deck-popover` / `.deck-popover-body`)
+ *    All 6 canonical Design Philosophies (17 designs) across dark & light themes + Waves (`data-material="glass"`).
+ *    Specificity discipline:
+ *      - All visual button rules stay strictly <= (0,3,1) via `:where(...)` so `:root[data-finish=...]` (0,4,0),
+ *        `:root[data-focus="brackets"]` (0,4,1)/(0,5,1), `:root[data-led=...]` (0,4,0), and `:root[data-led-glow=...]` (0,4,0)
+ *        always remain authoritative and never get clobbered.
+ *      - Never touch `[data-design="baseline"]` in Flat rules; never touch `.look-studio` / `.ls-inline-panel`; zero `:has()`.
+ * =================================================================================================================================== */
+
+/* --- 7A. SKEUOMORPHISM: Hardware switch bay / recessed channel rack (`machined`, `retro95`/bevel, `mixer`, `neows`) --- */
+
+/* 7A-1. Machined Cockpit (`data-design="machined"`, `data-frame="editor"`) */
+:where([data-design="machined"][data-frame="editor"]) .panel.deck-popover {
+  --deck-pop-pad-y: 7px;
+  --deck-pop-pad-x: 7px;
+  --deck-pop-row-gap: 6px;
+  --deck-pop-col-gap: 8px;
+  --deck-pop-section-gap: 10px;
+  --deck-pop-btn-h: 28px;
+  --deck-pop-cap-w: 24px;
+}
+:where([data-design="machined"][data-frame="editor"]) .panel.deck-popover .seg.toggles {
+  --deck-pop-col-gap: 6px;
+}
+:where([data-design="machined"][data-frame="editor"]) .panel.deck-popover .deck-popover-body {
+  padding: 7px;
+  border: 1px solid color-mix(in srgb, var(--edge) 62%, var(--line));
+  border-radius: var(--radius);
+  background: var(--deck-bg, color-mix(in srgb, var(--bg) 22%, var(--face)));
+  box-shadow: inset 0 1px 2px color-mix(in srgb, var(--lo) 50%, transparent), 0 1px 0 color-mix(in srgb, var(--hi) 24%, transparent);
+}
+:where([data-design="machined"][data-frame="editor"][data-theme="dark"][data-finish="machined"]:not([data-material="glass"])) .panel.deck-popover .deck-popover-body {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--hi) 9%, var(--deck-bg, var(--face))), var(--deck-bg, var(--face)) 18px);
+}
+:where([data-design="machined"][data-frame="editor"]) .panel.deck-popover .deck-popover-body[data-kind="mixed"] > .deck-row + .deck-row {
+  padding-top: var(--deck-pop-section-gap, 10px);
+  border-top: 1px solid color-mix(in srgb, var(--edge) 50%, var(--line));
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--hi) 20%, transparent);
+}
+:where([data-design="machined"][data-frame="editor"] .panel.deck-popover .split) > button:where(:first-child)[data-state="on"] {
+  background-color: color-mix(in srgb, var(--bid) 7%, var(--face));
+  border-color: color-mix(in srgb, var(--bid) 42%, var(--edge));
+  color: var(--text);
+}
+:where([data-design="machined"][data-frame="editor"] .panel.deck-popover .split) > button:where(:first-child)[data-state="on"][data-note="running"],
+:where([data-design="machined"][data-frame="editor"] .panel.deck-popover .split) > button:where(:first-child)[data-state="locked"] {
+  background-color: color-mix(in srgb, var(--caution) 8%, var(--face));
+  border-color: color-mix(in srgb, var(--caution) 48%, var(--edge));
+}
+:where([data-design="machined"][data-frame="editor"] .panel.deck-popover .split) > button:where(:first-child)[data-state="on"][data-note="error"] {
+  background-color: color-mix(in srgb, var(--ask) 9%, var(--face));
+  border-color: color-mix(in srgb, var(--ask) 52%, var(--edge));
+}
+:where([data-design="machined"][data-frame="editor"] .panel.deck-popover) .split > .split-cfg:not(:hover, .open) {
+  border-left-color: color-mix(in srgb, var(--edge) 78%, var(--lo));
+}
+
+/* 7A-2. Retro-Futurist ’95 & Classic Bevel (`data-frame="bevel"` + `data-design="retro95"`) */
+:where([data-frame="bevel"]) .panel.deck-popover {
+  --deck-pop-pad-y: 5px;
+  --deck-pop-pad-x: 5px;
+  --deck-pop-row-gap: 5px;
+  --deck-pop-col-gap: 6px;
+  --deck-pop-section-gap: 8px;
+  --deck-pop-btn-h: 26px;
+  --deck-pop-cap-w: 24px;
+}
+:where([data-frame="bevel"]) .panel.deck-popover .seg.toggles {
+  --deck-pop-col-gap: 5px;
+}
+:where([data-frame="bevel"]) .panel.deck-popover .deck-popover-body {
+  padding: 7px;
+  background: var(--face);
+  border: 2px solid;
+  border-color: var(--bv-c-sunken);
+  border-image: var(--bv-etched) 2 / 2px;
+  border-radius: 0;
+  box-shadow: none;
+}
+:where([data-design="retro95"][data-frame="bevel"]) .panel.deck-popover .deck-popover-body {
+  background: var(--deck-bg, color-mix(in srgb, var(--bg) 12%, var(--face)));
+}
+:where([data-frame="bevel"]) .panel.deck-popover .deck-popover-body[data-kind="mixed"] > .deck-row + .deck-row {
+  padding-top: var(--deck-pop-section-gap, 8px);
+  border-top: 1px solid var(--lo);
+  box-shadow: inset 0 1px 0 var(--edge-lit);
+}
+/* Center Win95 pixel-art sliders (11x9) & gear (10x10) on whole integer pixels inside 26px popover split caps without touching mask/anatomy. */
+:root[data-frame="bevel"]:not([data-bar="compact"]) .panel.deck-popover .split > .split-cfg {
+  width: var(--deck-pop-cap-w, 24px);
+  margin-left: 0;
+}
+:root[data-frame="bevel"]:not([data-bar="compact"]) .panel.deck-popover .split > .split-cfg::before {
+  left: calc(50% - 5px);
+  top: calc(50% - 4px);
+}
+:root[data-frame="bevel"][data-cap="gear"]:not([data-bar="compact"]) .panel.deck-popover .split > .split-cfg::before {
+  left: calc(50% - 5px);
+  top: calc(50% - 5px);
+}
+
+/* 7A-3. Analog Mixer (`data-design="mixer"`, non-bevel) */
+:where([data-design="mixer"]:not([data-frame="bevel"])) .panel.deck-popover {
+  --deck-pop-pad-y: 7px;
+  --deck-pop-pad-x: 7px;
+  --deck-pop-row-gap: 7px;
+  --deck-pop-col-gap: 8px;
+  --deck-pop-section-gap: 10px;
+  --deck-pop-btn-h: 28px;
+  --deck-pop-cap-w: 24px;
+}
+:where([data-design="mixer"]:not([data-frame="bevel"])) .panel.deck-popover .seg.toggles {
+  --deck-pop-col-gap: 6px;
+}
+:where([data-design="mixer"]:not([data-frame="bevel"])) .panel.deck-popover > .panel-head h3 {
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-size: 11px;
+  letter-spacing: .09em;
+  text-transform: uppercase;
+}
+:where([data-design="mixer"]:not([data-frame="bevel"])) .panel.deck-popover .deck-popover-body {
+  padding: 7px;
+  border-radius: 4px;
+  border: 1px solid color-mix(in srgb, var(--edge) 68%, var(--line));
+  background: linear-gradient(180deg, color-mix(in srgb, var(--lo) 20%, var(--deck-bg, var(--face))), var(--deck-bg, var(--face)) 32%, color-mix(in srgb, var(--hi) 8%, var(--face)));
+  box-shadow: inset 0 1px 3px color-mix(in srgb, var(--lo) 52%, transparent), 0 1px 0 color-mix(in srgb, var(--hi) 24%, transparent);
+}
+:where([data-design="mixer"]:not([data-frame="bevel"])) .panel.deck-popover .deck-popover-body[data-kind="mixed"] > .deck-row + .deck-row {
+  padding-top: var(--deck-pop-section-gap, 10px);
+  border-top: 1px solid color-mix(in srgb, var(--edge) 58%, var(--line));
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--hi) 24%, transparent);
+}
+:where([data-design="mixer"]:not([data-frame="bevel"]) .panel.deck-popover .split) > button:where(:first-child)[data-state="on"] {
+  border-color: color-mix(in srgb, var(--bid) 48%, var(--edge));
+  background-image: linear-gradient(180deg,
+    color-mix(in srgb, var(--bid) 11%, color-mix(in srgb, var(--hi) 22%, var(--face))) 0 47%,
+    color-mix(in srgb, var(--lo) 10%, var(--face)) 49%,
+    color-mix(in srgb, var(--bid) 7%, var(--face)) 51% 100%);
+}
+:where([data-design="mixer"]:not([data-frame="bevel"]) .panel.deck-popover .split) > button:where(:first-child)[data-state="on"][data-note="running"],
+:where([data-design="mixer"]:not([data-frame="bevel"]) .panel.deck-popover .split) > button:where(:first-child)[data-state="locked"] {
+  border-color: color-mix(in srgb, var(--caution) 54%, var(--edge));
+  background-image: linear-gradient(180deg,
+    color-mix(in srgb, var(--caution) 12%, color-mix(in srgb, var(--hi) 22%, var(--face))) 0 47%,
+    color-mix(in srgb, var(--lo) 10%, var(--face)) 49%,
+    color-mix(in srgb, var(--caution) 8%, var(--face)) 51% 100%);
+}
+:where([data-design="mixer"]:not([data-frame="bevel"]) .panel.deck-popover .split) > button:where(:first-child)[data-state="on"][data-note="error"] {
+  border-color: color-mix(in srgb, var(--ask) 56%, var(--edge));
+  background-image: linear-gradient(180deg,
+    color-mix(in srgb, var(--ask) 12%, color-mix(in srgb, var(--hi) 22%, var(--face))) 0 47%,
+    color-mix(in srgb, var(--lo) 10%, var(--face)) 49%,
+    color-mix(in srgb, var(--ask) 8%, var(--face)) 51% 100%);
+}
+:where([data-design="mixer"]:not([data-frame="bevel"]) .panel.deck-popover) .split > .split-cfg:not(:hover, .open) {
+  background-image: linear-gradient(180deg,
+    color-mix(in srgb, var(--lo) 14%, var(--face)) 0 48%,
+    color-mix(in srgb, var(--lo) 24%, var(--face)) 50% 100%);
+  border-left-color: color-mix(in srgb, var(--lo) 60%, var(--edge));
+}
+
+/* 7A-4. Neo-Workstation (`data-design="neows"`, non-bevel) */
+:where([data-design="neows"]:not([data-frame="bevel"])) .panel.deck-popover {
+  --deck-pop-pad-y: 7px;
+  --deck-pop-pad-x: 7px;
+  --deck-pop-row-gap: 6px;
+  --deck-pop-col-gap: 7px;
+  --deck-pop-section-gap: 10px;
+  --deck-pop-btn-h: 28px;
+  --deck-pop-cap-w: 24px;
+}
+:where([data-design="neows"]:not([data-frame="bevel"])) .panel.deck-popover .seg.toggles {
+  --deck-pop-col-gap: 6px;
+}
+:where([data-design="neows"]:not([data-frame="bevel"])) .panel.deck-popover .deck-popover-body {
+  padding: 7px;
+  border-radius: var(--radius);
+  border: 1px solid color-mix(in srgb, var(--edge) 60%, var(--line));
+  background: color-mix(in srgb, var(--well) 74%, var(--panel));
+  box-shadow: inset 0 1px 2px color-mix(in srgb, var(--lo) 52%, transparent);
+}
+:where([data-design="neows"]:not([data-frame="bevel"])) .panel.deck-popover .deck-popover-body[data-kind="mixed"] > .deck-row + .deck-row {
+  padding-top: var(--deck-pop-section-gap, 10px);
+  border-top: 1px solid color-mix(in srgb, var(--edge) 55%, var(--line));
+}
+:where([data-design="neows"]:not([data-frame="bevel"]) .panel.deck-popover .split) > button:where(:first-child)[data-state="on"] {
+  background-color: color-mix(in srgb, var(--bid) 8%, var(--face));
+  border-color: color-mix(in srgb, var(--bid) 46%, var(--edge));
+  color: var(--text);
+}
+:where([data-design="neows"]:not([data-frame="bevel"]) .panel.deck-popover .split) > button:where(:first-child)[data-state="on"][data-note="running"],
+:where([data-design="neows"]:not([data-frame="bevel"]) .panel.deck-popover .split) > button:where(:first-child)[data-state="locked"] {
+  background-color: color-mix(in srgb, var(--caution) 10%, var(--face));
+  border-color: color-mix(in srgb, var(--caution) 55%, var(--edge));
+}
+:where([data-design="neows"]:not([data-frame="bevel"]) .panel.deck-popover .split) > button:where(:first-child)[data-state="on"][data-note="error"] {
+  background-color: color-mix(in srgb, var(--ask) 10%, var(--face));
+  border-color: color-mix(in srgb, var(--ask) 55%, var(--edge));
+}
+:where([data-design="neows"]:not([data-frame="bevel"]) .panel.deck-popover) .split > .split-cfg:not(:hover, .open) {
+  background-color: color-mix(in srgb, var(--well) 36%, var(--face));
+  border-left-color: color-mix(in srgb, var(--edge) 72%, var(--line));
+}
+:where([data-design="neows"]:not([data-frame="bevel"]) .panel.deck-popover .deck-popover-body) button:where(:not(.on, :disabled)):hover {
+  border-color: color-mix(in srgb, var(--caution) 72%, var(--edge));
+}
+
+/* --- 7B. FLAT DESIGN: Architectural hairline grid / instrument tabular register (`precision`, `avionics`, `vellum`; never `baseline`) --- */
+
+/* 7B-1. Precision Workstation (`data-design="precision"`, non-bevel) */
+:where([data-design="precision"]:not([data-frame="bevel"])) .panel.deck-popover {
+  --deck-pop-pad-y: 7px;
+  --deck-pop-pad-x: 7px;
+  --deck-pop-row-gap: 5px;
+  --deck-pop-col-gap: 6px;
+  --deck-pop-section-gap: 9px;
+  --deck-pop-btn-h: 27px;
+  --deck-pop-cap-w: 23px;
+}
+:where([data-design="precision"]:not([data-frame="bevel"])) .panel.deck-popover .seg.toggles {
+  --deck-pop-col-gap: 5px;
+}
+:where([data-design="precision"]:not([data-frame="bevel"])) .panel.deck-popover .deck-popover-body {
+  padding: 7px;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius);
+  background-color: var(--well);
+  box-shadow: none;
+}
+:where([data-design="precision"]:not([data-frame="bevel"])) .panel.deck-popover .deck-popover-body[data-kind="mixed"] > .deck-row + .deck-row {
+  padding-top: var(--deck-pop-section-gap, 9px);
+  border-top: 1px solid var(--edge);
+}
+:where([data-design="precision"]:not([data-frame="bevel"]) .panel.deck-popover .split) > button:where(:first-child)[data-state="on"] {
+  background-color: color-mix(in srgb, var(--bid) 10%, var(--title));
+  border-color: color-mix(in srgb, var(--bid) 58%, var(--edge));
+  color: var(--text);
+}
+:where([data-design="precision"]:not([data-frame="bevel"]) .panel.deck-popover .split) > button:where(:first-child)[data-state="on"][data-note="running"],
+:where([data-design="precision"]:not([data-frame="bevel"]) .panel.deck-popover .split) > button:where(:first-child)[data-state="locked"] {
+  background-color: color-mix(in srgb, var(--caution) 12%, var(--title));
+  border-color: color-mix(in srgb, var(--caution) 62%, var(--edge));
+}
+:where([data-design="precision"]:not([data-frame="bevel"]) .panel.deck-popover .split) > button:where(:first-child)[data-state="on"][data-note="error"] {
+  background-color: color-mix(in srgb, var(--ask) 12%, var(--title));
+  border-color: color-mix(in srgb, var(--ask) 62%, var(--edge));
+}
+:where([data-design="precision"]:not([data-frame="bevel"]) .panel.deck-popover) .split > .split-cfg:not(:hover, .open) {
+  background-color: color-mix(in srgb, var(--well) 44%, var(--title));
+  border-color: var(--edge);
+  box-shadow: none;
+}
+
+/* 7B-2. Avionics MFD (`data-design="avionics"`, non-bevel) */
+:where([data-design="avionics"]:not([data-frame="bevel"])) .panel.deck-popover {
+  --deck-pop-pad-y: 7px;
+  --deck-pop-pad-x: 7px;
+  --deck-pop-row-gap: 6px;
+  --deck-pop-col-gap: 7px;
+  --deck-pop-section-gap: 10px;
+  --deck-pop-btn-h: 28px;
+  --deck-pop-cap-w: 24px;
+}
+:where([data-design="avionics"]:not([data-frame="bevel"])) .panel.deck-popover .seg.toggles {
+  --deck-pop-col-gap: 6px;
+}
+:where([data-design="avionics"]:not([data-frame="bevel"])) .panel.deck-popover .deck-popover-body {
+  padding: 7px;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius);
+  background-color: color-mix(in srgb, var(--well) 68%, var(--panel));
+  background-image:
+    linear-gradient(var(--ui), var(--ui)), linear-gradient(var(--ui), var(--ui)),
+    linear-gradient(var(--ui), var(--ui)), linear-gradient(var(--ui), var(--ui)),
+    linear-gradient(var(--ui), var(--ui)), linear-gradient(var(--ui), var(--ui)),
+    linear-gradient(var(--ui), var(--ui)), linear-gradient(var(--ui), var(--ui));
+  background-position: 0 0, 0 0, 100% 0, 100% 0, 0 100%, 0 100%, 100% 100%, 100% 100%;
+  background-size: 5px 1px, 1px 5px, 5px 1px, 1px 5px, 5px 1px, 1px 5px, 5px 1px, 1px 5px;
+  background-repeat: no-repeat;
+  box-shadow: none;
+}
+:where([data-design="avionics"]:not([data-frame="bevel"])) .panel.deck-popover .deck-popover-body[data-kind="mixed"] > .deck-row + .deck-row {
+  padding-top: var(--deck-pop-section-gap, 10px);
+  border-top: 1px solid var(--edge);
+}
+:where([data-design="avionics"]:not([data-frame="bevel"]) .panel.deck-popover .split) > button:where(:first-child)[data-state="on"]:where(:not(:focus-visible)) {
+  border-color: color-mix(in srgb, var(--bid) 62%, var(--edge));
+  box-shadow: inset 0 2px 0 var(--bid);
+}
+:where([data-design="avionics"]:not([data-frame="bevel"]) .panel.deck-popover .split) > button:where(:first-child)[data-state="on"][data-note="running"]:where(:not(:focus-visible)),
+:where([data-design="avionics"]:not([data-frame="bevel"]) .panel.deck-popover .split) > button:where(:first-child)[data-state="locked"]:where(:not(:focus-visible)) {
+  border-color: color-mix(in srgb, var(--caution) 68%, var(--edge));
+  box-shadow: inset 0 2px 0 var(--caution);
+}
+:where([data-design="avionics"]:not([data-frame="bevel"]) .panel.deck-popover .split) > button:where(:first-child)[data-state="on"][data-note="error"]:where(:not(:focus-visible)) {
+  border-color: color-mix(in srgb, var(--ask) 68%, var(--edge));
+  box-shadow: inset 0 2px 0 var(--ask);
+}
+:where([data-design="avionics"]:not([data-frame="bevel"]) .panel.deck-popover) .split > .split-cfg:not(:hover, .open) {
+  background-color: var(--title);
+  border-color: var(--edge);
+  box-shadow: none;
+}
+
+/* 7B-3. Vellum Drafting (`data-design="vellum"`, non-bevel) */
+:where([data-design="vellum"]:not([data-frame="bevel"])) .panel.deck-popover {
+  --deck-pop-pad-y: 7px;
+  --deck-pop-pad-x: 7px;
+  --deck-pop-row-gap: 6px;
+  --deck-pop-col-gap: 7px;
+  --deck-pop-section-gap: 10px;
+  --deck-pop-btn-h: 28px;
+  --deck-pop-cap-w: 24px;
+}
+:where([data-design="vellum"]:not([data-frame="bevel"])) .panel.deck-popover .seg.toggles {
+  --deck-pop-col-gap: 6px;
+}
+:where([data-design="vellum"]:not([data-frame="bevel"])) .panel.deck-popover .deck-popover-body {
+  padding: 7px;
+  border: 1px solid var(--edge);
+  border-radius: 0;
+  background-color: var(--panel);
+  background-image:
+    linear-gradient(var(--text), var(--text)), linear-gradient(var(--text), var(--text)),
+    linear-gradient(var(--text), var(--text)), linear-gradient(var(--text), var(--text)),
+    linear-gradient(var(--text), var(--text)), linear-gradient(var(--text), var(--text)),
+    linear-gradient(var(--text), var(--text)), linear-gradient(var(--text), var(--text));
+  background-position: 0 0, 0 0, 100% 0, 100% 0, 0 100%, 0 100%, 100% 100%, 100% 100%;
+  background-size: 4px 1px, 1px 4px, 4px 1px, 1px 4px, 4px 1px, 1px 4px, 4px 1px, 1px 4px;
+  background-repeat: no-repeat;
+  box-shadow: none;
+}
+:where([data-design="vellum"]:not([data-frame="bevel"])) .panel.deck-popover .deck-popover-body[data-kind="mixed"] > .deck-row + .deck-row {
+  padding-top: var(--deck-pop-section-gap, 10px);
+  border-top: 1px dashed var(--edge);
+}
+:where([data-design="vellum"]:not([data-frame="bevel"], [data-finish-custom="1"]) .panel.deck-popover) .split {
+  box-shadow: 2px 2px 0 color-mix(in srgb, var(--text) 10%, transparent);
+}
+:where([data-design="vellum"]:not([data-frame="bevel"]) .panel.deck-popover .split) > button:where(:first-child)[data-state="on"] {
+  border-color: color-mix(in srgb, var(--bid) 62%, var(--edge));
+  background-image: repeating-linear-gradient(135deg, color-mix(in srgb, var(--bid) 10%, transparent) 0 1px, transparent 1px 6px);
+}
+:where([data-design="vellum"]:not([data-frame="bevel"]) .panel.deck-popover .split) > button:where(:first-child)[data-state="on"][data-note="running"],
+:where([data-design="vellum"]:not([data-frame="bevel"]) .panel.deck-popover .split) > button:where(:first-child)[data-state="locked"] {
+  border-color: color-mix(in srgb, var(--caution) 66%, var(--edge));
+  background-image: repeating-linear-gradient(135deg, color-mix(in srgb, var(--caution) 12%, transparent) 0 1px, transparent 1px 6px);
+}
+:where([data-design="vellum"]:not([data-frame="bevel"]) .panel.deck-popover .split) > button:where(:first-child)[data-state="on"][data-note="error"] {
+  border-color: color-mix(in srgb, var(--ask) 66%, var(--edge));
+  background-image: repeating-linear-gradient(135deg, color-mix(in srgb, var(--ask) 12%, transparent) 0 1px, transparent 1px 6px);
+}
+:where([data-design="vellum"]:not([data-frame="bevel"]) .panel.deck-popover .deck-popover-body) button:where(:not(.on, :disabled)):hover {
+  border-color: var(--text);
+  background-image: repeating-linear-gradient(135deg, color-mix(in srgb, var(--ui) 8%, transparent) 0 1px, transparent 1px 5px);
+}
+:where([data-design="vellum"]:not([data-frame="bevel"]) .panel.deck-popover) .split > .split-cfg:not(:hover, .open) {
+  background-color: var(--title);
+  border-color: var(--edge);
+  box-shadow: none;
+}
+
+/* --- 7C. MATERIAL DESIGN: Elevated tonal card & unified pill/surface split-chip grid (`material`, `matcard`) --- */
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .panel.deck-popover {
+  --deck-pop-pad-y: 7px;
+  --deck-pop-pad-x: 7px;
+  --deck-pop-row-gap: 7px;
+  --deck-pop-col-gap: 8px;
+  --deck-pop-section-gap: 11px;
+  --deck-pop-btn-h: 29px;
+  --deck-pop-cap-w: 25px;
+}
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .panel.deck-popover .seg.toggles {
+  --deck-pop-col-gap: 6px;
+}
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .panel.deck-popover .deck-popover-body {
+  padding: 7px;
+  border-radius: calc(var(--radius) + 2px);
+  background-color: var(--md-tint);
+  border: 1px solid color-mix(in srgb, var(--edge) 24%, var(--line));
+}
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .panel.deck-popover .deck-popover-body[data-kind="mixed"] > .deck-row + .deck-row {
+  padding-top: var(--deck-pop-section-gap, 11px);
+  border-top: 1px solid color-mix(in srgb, var(--edge) 24%, var(--line));
+}
+/* Unified elevation shadow on `.split` so main key + settings cap lift smoothly as one digital paper chip without double-seam shadows. */
+:where([data-philosophy="material"]:not([data-frame="bevel"], [data-finish-custom="1"]) .panel.deck-popover) .split {
+  border-radius: var(--radius);
+  box-shadow: var(--md-dp1);
+}
+:where([data-philosophy="material"]:not([data-frame="bevel"], [data-finish-custom="1"]) .panel.deck-popover) .split:hover {
+  box-shadow: var(--md-dp2);
+}
+:where([data-philosophy="material"]:not([data-frame="bevel"], [data-finish-custom="1"]) .panel.deck-popover) .split > button:where(:first-child):not(:active, .open, :focus-visible),
+:where([data-philosophy="material"]:not([data-frame="bevel"], [data-finish-custom="1"]) .panel.deck-popover) .split > .split-cfg:not(:active, .open, :focus-visible) {
+  box-shadow: none;
+}
+:where([data-philosophy="material"]:not([data-frame="bevel"]) .panel.deck-popover) .split > .split-cfg:not(:hover, .open) {
+  background-color: color-mix(in srgb, var(--md-tint) 65%, var(--face));
+  border-left-color: color-mix(in srgb, var(--edge) 32%, var(--line));
+}
+:where([data-philosophy="material"]:not([data-frame="bevel"]) .panel.deck-popover .split) > button:where(:first-child)[data-state="on"] {
+  background-color: color-mix(in srgb, var(--bid) 10%, var(--face));
+  border-color: color-mix(in srgb, var(--bid) 46%, var(--edge));
+  color: var(--text);
+}
+:where([data-philosophy="material"]:not([data-frame="bevel"]) .panel.deck-popover .split) > button:where(:first-child)[data-state="on"][data-note="running"],
+:where([data-philosophy="material"]:not([data-frame="bevel"]) .panel.deck-popover .split) > button:where(:first-child)[data-state="locked"] {
+  background-color: color-mix(in srgb, var(--caution) 11%, var(--face));
+  border-color: color-mix(in srgb, var(--caution) 52%, var(--edge));
+}
+:where([data-philosophy="material"]:not([data-frame="bevel"]) .panel.deck-popover .split) > button:where(:first-child)[data-state="on"][data-note="error"] {
+  background-color: color-mix(in srgb, var(--ask) 11%, var(--face));
+  border-color: color-mix(in srgb, var(--ask) 54%, var(--edge));
+}
+:where([data-philosophy="material"]:not([data-frame="bevel"]) .panel.deck-popover) .seg.toggles > button.on {
+  background: color-mix(in srgb, var(--ui) 18%, var(--panel));
+  border-color: color-mix(in srgb, var(--ui) 70%, var(--edge));
+  color: var(--text);
+  box-shadow: var(--md-dp2);
+}
+
+/* 7C-1. Material Paper (`data-design="material"`): full-pill toggle chips & soft-capsule 10px split chips (falls back to --radius under Brackets so corner reticles never clip) */
+:where([data-design="material"]:not([data-frame="bevel"], [data-focus="brackets"])) .panel.deck-popover .seg.toggles > button {
+  border-radius: 999px;
+}
+:where([data-design="material"]:not([data-frame="bevel"], [data-focus="brackets"]) .panel.deck-popover) .split {
+  border-radius: 10px;
+}
+:where([data-design="material"]:not([data-frame="bevel"], [data-focus="brackets"]) .panel.deck-popover) .split > button:first-child {
+  border-radius: 10px 0 0 10px;
+}
+:where([data-design="material"]:not([data-frame="bevel"], [data-focus="brackets"]) .panel.deck-popover) .split > .split-cfg {
+  border-radius: 0 10px 10px 0;
+}
+
+/* 7C-2. Material Surface (`data-design="matcard"`): crisp 4px enterprise cards & 2px top accent rails */
+:where([data-design="matcard"]:not([data-frame="bevel"])) .panel.deck-popover {
+  --deck-pop-row-gap: 6px;
+  --deck-pop-col-gap: 7px;
+  --deck-pop-btn-h: 28px;
+  --deck-pop-cap-w: 24px;
+}
+:where([data-design="matcard"]:not([data-frame="bevel"]) .panel.deck-popover) .seg.toggles > button.on {
+  box-shadow: var(--md-dp2), inset 0 2px 0 var(--ui);
+}
+:where([data-design="matcard"]:not([data-frame="bevel"], [data-finish-custom="1"]) .panel.deck-popover) .split > button:where(:first-child)[data-state="on"]:where(:not(:focus-visible)) {
+  box-shadow: inset 0 2px 0 var(--bid);
+}
+:where([data-design="matcard"]:not([data-frame="bevel"], [data-finish-custom="1"]) .panel.deck-popover) .split > button:where(:first-child)[data-state="on"][data-note="running"]:where(:not(:focus-visible)),
+:where([data-design="matcard"]:not([data-frame="bevel"], [data-finish-custom="1"]) .panel.deck-popover) .split > button:where(:first-child)[data-state="locked"]:where(:not(:focus-visible)) {
+  box-shadow: inset 0 2px 0 var(--caution);
+}
+:where([data-design="matcard"]:not([data-frame="bevel"], [data-finish-custom="1"]) .panel.deck-popover) .split > button:where(:first-child)[data-state="on"][data-note="error"]:where(:not(:focus-visible)) {
+  box-shadow: inset 0 2px 0 var(--ask);
+}
+
+/* --- 7D. NEUMORPHISM: Carved concave tray + generous shadow-safe gaps & unified extruded split keys (`neumorph`, `neupress`) --- */
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .panel.deck-popover {
+  --deck-pop-pad-y: 8px;
+  --deck-pop-pad-x: 8px;
+  --deck-pop-row-gap: 11px;
+  --deck-pop-col-gap: 12px;
+  --deck-pop-section-gap: 13px;
+  --deck-pop-btn-h: 29px;
+  --deck-pop-cap-w: 25px;
+}
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .panel.deck-popover .seg.toggles {
+  --deck-pop-col-gap: 10px;
+}
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .panel.deck-popover .deck-popover-body {
+  padding: 10px;
+  border-radius: calc(var(--radius) + 2px);
+  background-color: var(--neu-bg);
+  border: 1px solid var(--neu-edge);
+  box-shadow: var(--neu-in);
+}
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .panel.deck-popover .deck-popover-body[data-kind="mixed"] > .deck-row + .deck-row {
+  padding-top: var(--deck-pop-section-gap, 13px);
+  border-top: 1px solid var(--neu-edge);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--neu-hi) 48%, transparent);
+}
+/* Unified extruded shadow on `.split` so soft dual outer shadows never collide across the main/gear seam. */
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"], [data-finish-custom="1"]) .panel.deck-popover) .split {
+  border-radius: var(--radius);
+  box-shadow: var(--neu-out);
+}
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"], [data-finish-custom="1"]) .panel.deck-popover) .split > button:where(:first-child):not(:active, .open, [data-state="on"], [data-state="locked"], :focus-visible),
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"], [data-finish-custom="1"]) .panel.deck-popover) .split > .split-cfg:not(:active, .open, :focus-visible) {
+  box-shadow: none;
+}
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"]) .panel.deck-popover) .split > .split-cfg:not(:hover, .open) {
+  background-color: color-mix(in srgb, var(--lo) 6%, var(--neu-bg));
+  border-left-color: var(--neu-edge);
+}
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"]) .panel.deck-popover .split) > button:where(:first-child)[data-state="on"] {
+  background-color: color-mix(in srgb, var(--bid) 10%, var(--neu-bg));
+  border-color: color-mix(in srgb, var(--bid) 46%, var(--neu-edge));
+  color: var(--text);
+}
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"]) .panel.deck-popover .split) > button:where(:first-child)[data-state="on"][data-note="running"],
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"]) .panel.deck-popover .split) > button:where(:first-child)[data-state="locked"] {
+  background-color: color-mix(in srgb, var(--caution) 11%, var(--neu-bg));
+  border-color: color-mix(in srgb, var(--caution) 52%, var(--neu-edge));
+}
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"]) .panel.deck-popover .split) > button:where(:first-child)[data-state="on"][data-note="error"] {
+  background-color: color-mix(in srgb, var(--ask) 11%, var(--neu-bg));
+  border-color: color-mix(in srgb, var(--ask) 54%, var(--neu-edge));
+}
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"], [data-finish-custom="1"]) .panel.deck-popover) .split > button:where(:first-child):is([data-state="on"], [data-state="locked"]):where(:not(:focus-visible)) {
+  box-shadow: var(--neu-in);
+}
+
+/* 7D-1. Soft Extruded (`data-design="neumorph"`): pillow toggle pills */
+:where([data-design="neumorph"]:not([data-frame="bevel"], [data-focus="brackets"])) .panel.deck-popover .seg.toggles > button {
+  border-radius: 999px;
+}
+
+/* 7D-2. Tactile Ceramic (`data-design="neupress"`): chamfered 4px ceramic spacing & carved accent detent */
+:where([data-design="neupress"]:not([data-frame="bevel"])) .panel.deck-popover {
+  --deck-pop-row-gap: 9px;
+  --deck-pop-col-gap: 10px;
+  --deck-pop-section-gap: 12px;
+  --deck-pop-btn-h: 28px;
+  --deck-pop-cap-w: 24px;
+}
+:where([data-design="neupress"]:not([data-frame="bevel"])) .panel.deck-popover .seg.toggles {
+  --deck-pop-col-gap: 9px;
+}
+:where([data-design="neupress"]:not([data-frame="bevel"])) .panel.deck-popover .deck-popover-body {
+  padding: 9px;
+}
+:where([data-design="neupress"]:not([data-frame="bevel"]) .panel.deck-popover) .seg.toggles > button.on {
+  box-shadow: var(--neu-in), inset 2px 0 0 var(--ui);
+}
+
+/* --- 7E. GLASSMORPHISM: Frosted translucent HUD slab with luminous catchlights (`frosted`, `acrylic`) --- */
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .panel.deck-popover {
+  --deck-pop-pad-y: 8px;
+  --deck-pop-pad-x: 8px;
+  --deck-pop-row-gap: 7px;
+  --deck-pop-col-gap: 8px;
+  --deck-pop-section-gap: 11px;
+  --deck-pop-btn-h: 29px;
+  --deck-pop-cap-w: 25px;
+}
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .panel.deck-popover .seg.toggles {
+  --deck-pop-col-gap: 6px;
+}
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .panel.deck-popover .deck-popover-body {
+  padding: 7px;
+  border-radius: calc(var(--radius) + 1px);
+  border: 1px solid var(--gl-border);
+  background: linear-gradient(155deg, color-mix(in srgb, var(--gl-rim) 16%, color-mix(in srgb, var(--gl-surface-hi) 46%, transparent)) 0%, color-mix(in srgb, var(--gl-surface-hi) 34%, transparent) 100%);
+  box-shadow: inset 0 1px 0 var(--gl-rim);
+}
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .panel.deck-popover .deck-popover-body[data-kind="mixed"] > .deck-row + .deck-row {
+  padding-top: var(--deck-pop-section-gap, 11px);
+  border-top: 1px solid var(--gl-border);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--gl-rim) 45%, transparent);
+}
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"]) .panel.deck-popover) .split > .split-cfg:not(:hover, .open) {
+  background-color: color-mix(in srgb, var(--gl-surface-hi) 86%, var(--well));
+  border-left-color: var(--gl-border);
+}
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"]) .panel.deck-popover .split) > button:where(:first-child)[data-state="on"] {
+  background-color: color-mix(in srgb, var(--bid) 16%, var(--gl-surface-hi));
+  border-color: color-mix(in srgb, var(--bid) 58%, var(--gl-border));
+  color: var(--text);
+}
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"]) .panel.deck-popover .split) > button:where(:first-child)[data-state="on"][data-note="running"],
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"]) .panel.deck-popover .split) > button:where(:first-child)[data-state="locked"] {
+  background-color: color-mix(in srgb, var(--caution) 18%, var(--gl-surface-hi));
+  border-color: color-mix(in srgb, var(--caution) 64%, var(--gl-border));
+}
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"]) .panel.deck-popover .split) > button:where(:first-child)[data-state="on"][data-note="error"] {
+  background-color: color-mix(in srgb, var(--ask) 18%, var(--gl-surface-hi));
+  border-color: color-mix(in srgb, var(--ask) 66%, var(--gl-border));
+}
+
+/* 7E-1. Frosted Glass (`data-design="frosted"`): luminous pill toggle chips */
+:where([data-design="frosted"]:not([data-frame="bevel"], [data-focus="brackets"])) .panel.deck-popover .seg.toggles > button {
+  border-radius: 999px;
+}
+
+/* 7E-2. Smoked Acrylic (`data-design="acrylic"`): edge-lit light-plate rims & bottom catchlight latch */
+:where([data-design="acrylic"]:not([data-frame="bevel"])) .panel.deck-popover {
+  --deck-pop-pad-y: 7px;
+  --deck-pop-pad-x: 7px;
+  --deck-pop-row-gap: 6px;
+  --deck-pop-col-gap: 7px;
+  --deck-pop-section-gap: 10px;
+  --deck-pop-btn-h: 28px;
+  --deck-pop-cap-w: 24px;
+}
+:where([data-design="acrylic"]:not([data-frame="bevel"])) .panel.deck-popover .deck-popover-body {
+  box-shadow:
+    inset 0 1px 0 var(--gl-rim),
+    inset 1px 0 0 color-mix(in srgb, var(--gl-rim) 50%, transparent),
+    inset -1px 0 0 color-mix(in srgb, var(--gl-rim) 50%, transparent);
+}
+:where([data-design="acrylic"]:not([data-frame="bevel"]) .panel.deck-popover) .seg.toggles > button.on {
+  box-shadow: inset 0 1px 0 var(--gl-rim), inset 0 -2px 0 var(--ui);
+}
+
+/* --- 7F. MODERN MINIMAL: Quiet Swiss modular grid (`softmatte`, `linear`, `swiss`) --- */
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) .panel.deck-popover {
+  --deck-pop-pad-y: 7px;
+  --deck-pop-pad-x: 7px;
+  --deck-pop-row-gap: 6px;
+  --deck-pop-col-gap: 8px;
+  --deck-pop-section-gap: 11px;
+  --deck-pop-btn-h: 28px;
+  --deck-pop-cap-w: 24px;
+}
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) .panel.deck-popover .seg.toggles {
+  --deck-pop-col-gap: 6px;
+}
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) .panel.deck-popover .deck-popover-body {
+  padding: 7px;
+  border-radius: calc(var(--radius) + 2px);
+  background-color: var(--deck-bg);
+  border: 1px solid var(--mm-hairline);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--mm-rim) 55%, transparent);
+}
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) .panel.deck-popover .deck-popover-body[data-kind="mixed"] > .deck-row + .deck-row {
+  padding-top: var(--deck-pop-section-gap, 11px);
+  border-top: 1px solid var(--mm-hairline);
+}
+:where([data-philosophy="minimal"]:not([data-frame="bevel"]) .panel.deck-popover) .split > .split-cfg:not(:hover, .open) {
+  background-color: color-mix(in srgb, var(--face) 90%, var(--panel));
+  border-left-color: var(--mm-hairline);
+}
+:where([data-philosophy="minimal"]:not([data-frame="bevel"]) .panel.deck-popover .split) > button:where(:first-child)[data-state="on"] {
+  background-color: color-mix(in srgb, var(--bid) 7%, var(--face));
+  border-color: color-mix(in srgb, var(--bid) 42%, var(--mm-hairline-hi));
+  color: var(--text);
+}
+:where([data-philosophy="minimal"]:not([data-frame="bevel"]) .panel.deck-popover .split) > button:where(:first-child)[data-state="on"][data-note="running"],
+:where([data-philosophy="minimal"]:not([data-frame="bevel"]) .panel.deck-popover .split) > button:where(:first-child)[data-state="locked"] {
+  background-color: color-mix(in srgb, var(--caution) 8%, var(--face));
+  border-color: color-mix(in srgb, var(--caution) 48%, var(--mm-hairline-hi));
+}
+:where([data-philosophy="minimal"]:not([data-frame="bevel"]) .panel.deck-popover .split) > button:where(:first-child)[data-state="on"][data-note="error"] {
+  background-color: color-mix(in srgb, var(--ask) 9%, var(--face));
+  border-color: color-mix(in srgb, var(--ask) 52%, var(--mm-hairline-hi));
+}
+
+/* 7F-1. Soft Matte (`data-design="softmatte"`): generous velvety modular spacing */
+:where([data-design="softmatte"]:not([data-frame="bevel"])) .panel.deck-popover {
+  --deck-pop-pad-y: 8px;
+  --deck-pop-pad-x: 8px;
+  --deck-pop-row-gap: 7px;
+  --deck-pop-col-gap: 9px;
+  --deck-pop-btn-h: 29px;
+  --deck-pop-cap-w: 25px;
+}
+:where([data-design="softmatte"]:not([data-frame="bevel"])) .panel.deck-popover .seg.toggles {
+  --deck-pop-col-gap: 7px;
+}
+
+/* 7F-2. Linear Slate (`data-design="linear"`): crisp pro top catchlight rim */
+:where([data-design="linear"]:not([data-frame="bevel"])) .panel.deck-popover .deck-popover-body {
+  box-shadow: inset 0 1px 0 var(--mm-rim);
+}
+
+/* 7F-3. Swiss Hairline (`data-design="swiss"`): shadowless editorial frame & crisp bottom indicator bar */
+:where([data-design="swiss"]:not([data-frame="bevel"])) .panel.deck-popover {
+  --deck-pop-row-gap: 5px;
+  --deck-pop-col-gap: 6px;
+}
+:where([data-design="swiss"]:not([data-frame="bevel"])) .panel.deck-popover .deck-popover-body {
+  border-radius: var(--radius);
+  background-color: transparent;
+  border: 1px solid var(--mm-hairline);
+  box-shadow: none;
+}
+:where([data-design="swiss"]:not([data-frame="bevel"]) .panel.deck-popover .split) > button:where(:first-child)[data-state="on"]:where(:not(:focus-visible)) {
+  background-color: var(--face);
+  border-color: var(--edge);
+  box-shadow: inset 0 -2px 0 var(--bid);
+}
+:where([data-design="swiss"]:not([data-frame="bevel"]) .panel.deck-popover .split) > button:where(:first-child)[data-state="on"][data-note="running"]:where(:not(:focus-visible)),
+:where([data-design="swiss"]:not([data-frame="bevel"]) .panel.deck-popover .split) > button:where(:first-child)[data-state="locked"]:where(:not(:focus-visible)) {
+  background-color: var(--face);
+  border-color: var(--edge);
+  box-shadow: inset 0 -2px 0 var(--caution);
+}
+:where([data-design="swiss"]:not([data-frame="bevel"]) .panel.deck-popover .split) > button:where(:first-child)[data-state="on"][data-note="error"]:where(:not(:focus-visible)) {
+  background-color: var(--face);
+  border-color: var(--edge);
+  box-shadow: inset 0 -2px 0 var(--ask);
+}
+
+/* --- 7G. WAVES (`html[data-material="glass"]`) DECK POPOVER HARMONY --- */
+:where(html[data-material="glass"][data-design]:not([data-design="baseline"], [data-frame="bevel"])) .panel.deck-popover:where(:not(.glass-over)) .deck-popover-body {
+  background-color: color-mix(in srgb, var(--panel) 54%, transparent);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+:where(html[data-material="glass"]:is([data-design="machined"], [data-design="mixer"]):not([data-frame="bevel"])) .panel.deck-popover:where(:not(.glass-over)) .deck-popover-body {
+  background: color-mix(in srgb, var(--panel) 54%, transparent);
+}
+:where(html[data-material="glass"][data-frame="bevel"]) .panel.deck-popover:where(:not(.glass-over)) .deck-popover-body {
+  background: color-mix(in srgb, var(--face) 68%, transparent);
+}
+:where(html[data-material="glass"][data-philosophy="neumorphism"]:not([data-frame="bevel"])) .panel.deck-popover:where(:not(.glass-over)) .deck-popover-body {
+  background-color: color-mix(in srgb, var(--neu-bg) 64%, transparent);
+}
+:where(html[data-material="glass"][data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .panel.deck-popover:where(:not(.glass-over)) .deck-popover-body {
+  background: linear-gradient(155deg, color-mix(in srgb, var(--gl-rim) 16%, color-mix(in srgb, var(--panel) 32%, transparent)) 0%, color-mix(in srgb, var(--panel) 24%, transparent) 100%);
+  border-color: var(--gl-border);
+  box-shadow: inset 0 1px 0 var(--gl-rim);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+:where(html[data-material="glass"][data-philosophy="glassmorphism"]:not([data-frame="bevel"]) .panel.deck-popover:not(.glass-over)) .seg.toggles > button.on {
+  background: color-mix(in srgb, var(--ui) 24%, color-mix(in srgb, var(--panel) 84%, transparent));
 }

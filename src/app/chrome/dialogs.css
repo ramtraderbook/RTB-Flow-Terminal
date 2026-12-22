@@ -3237,18 +3237,116 @@ html[data-layout^="phone"][data-design]:not([data-design="baseline"], [data-fram
 }
 
 /* ===================================================================================================================================
- * 8. WAVES (`html[data-material="glass"]`) LEGIBILITY HARMONY
- * Keep .data-panel and .rl-* crisp without stacking CSS backdrop-filter onto WebGL-refracted transparent .panel:not(.glass-over).
+ * 8. WAVES (`html[data-material="glass"]`) MATTE GLASS DIALOGS, DRAWER & LEGIBILITY HARMONY
+ * Modal dialogs (`dialog.venues`, `dialog.coins`, `dialog.guide`, `.tour-card`) and the docked `.bar-editor` wear the active pop-up
+ * glass's matte look with a calm static bevel and zero CSS `backdrop-filter`; interior wells, lists and inputs stay bounded.
+ * Classic 95 (`bevel`) and Text mode (`textmode`) keep their own solid frames; `.data-panel` and `.rl-*` stay crisp over live glass.
  * =================================================================================================================================== */
-html[data-material="glass"]:not([data-frame="bevel"], [data-design="baseline"]) .data-panel:not(.glass-over) .data-list {
-  background: color-mix(in srgb, var(--title) 76%, transparent);
+:root[data-material="glass"] :is(dialog.venues, dialog.coins, dialog.guide, .tour-card, .bar-editor),
+:root[data-material="glass"] dialog.venues::backdrop,
+:root[data-material="glass"] dialog.coins::backdrop,
+:root[data-material="glass"] dialog.guide::backdrop {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
-html[data-material="glass"]:not([data-frame="bevel"], [data-design="baseline"]) .data-panel:not(.glass-over) .data-sample {
-  background: color-mix(in srgb, var(--well) 82%, transparent);
+@media (max-width: 860px) {
+  :root[data-material="glass"] .guide-side[data-searching] > .guide-results {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
 }
-html[data-material="glass"]:not([data-frame="bevel"], [data-design="baseline"]) .data-panel:not(.glass-over) .data-sample th {
+/* Modal dialogs: matte glass with a calm static bevel (quiet top-left light, gentle bottom-right inner shade, soft modal shadow). */
+:root[data-material="glass"][data-glass]:not([data-frame="bevel"], [data-frame="textmode"]) :is(dialog.venues, dialog.coins, dialog.guide, .tour-card) {
+  background: var(--gm-surface);
+  color: var(--text);
+  border: 1px solid var(--gm-border);
+  border-radius: var(--gm-corner);
+  box-shadow:
+    inset 0 1px 0 var(--gm-top),
+    inset 1px 0 0 var(--gm-left),
+    inset 0 -1px 0 var(--gm-inner),
+    inset -1px 0 0 var(--gm-inner),
+    var(--gm-shadow-modal);
+}
+html[data-layout^="phone"][data-material="glass"][data-glass]:not([data-frame="bevel"], [data-frame="textmode"]) dialog.guide {
+  border-radius: 0;
+  border: 0;
+  box-shadow: none;
+}
+/* Docked full-bleed top-bar customize drawer: matte glass flush beneath the toolbar. */
+:root[data-material="glass"][data-glass]:not([data-frame="bevel"], [data-frame="textmode"]) .bar-editor {
+  background: var(--gm-surface);
+  color: var(--text);
+  border: 0;
+  border-bottom: 1px solid var(--gm-border);
+  border-radius: 0;
+  box-shadow:
+    inset 0 1px 0 var(--gm-top),
+    inset 0 -1px 0 var(--gm-inner),
+    var(--gm-shadow);
+}
+/* Dialog & drawer headers, sidebars, footers, wells, chips and selected rows: clearly bounded on matte glass. */
+:root[data-material="glass"][data-glass]:not([data-frame="bevel"], [data-frame="textmode"]) :is(.guide-head, .bar-ed-head, .bar-ed-foot) {
+  background: color-mix(in srgb, var(--title) 36%, var(--gm-surface));
+  border-color: var(--gm-ctl-border);
+  box-shadow: inset 0 1px 0 var(--gm-top);
+}
+:root[data-material="glass"][data-glass]:not([data-frame="bevel"], [data-frame="textmode"]) .guide-side {
+  background: color-mix(in srgb, var(--well) 32%, var(--gm-surface));
+  border-color: var(--gm-ctl-border);
+}
+:root[data-material="glass"][data-glass]:not([data-frame="bevel"], [data-frame="textmode"]) :is(dialog.venues > h3, dialog.coins > h3) {
+  border-color: var(--gm-ctl-border);
+}
+:root[data-material="glass"][data-glass]:not([data-frame="bevel"], [data-frame="textmode"]) :is(.venue-list, .coin-list, .theme-colors, .bar-ed-sug, .fig, .guide-section code) {
+  background: var(--gm-well);
+  border-color: var(--gm-ctl-border);
+}
+:root[data-material="glass"][data-glass]:not([data-frame="bevel"], [data-frame="textmode"]) :is(dialog.coins input[type="search"], .guide-q, .bar-ed-input, .bar-ed-paste) {
+  background: var(--gm-well);
+  color: var(--text);
+  border: 1px solid var(--gm-ctl-border);
+}
+:root[data-material="glass"][data-glass]:not([data-frame="bevel"], [data-frame="textmode"]) :is(.bar-ed-chip, .bar-ed-pill, .bar-ed-fit, .coin-tag, .guide-link .num, .guide-hit .num) {
+  background: var(--gm-ctl-bg);
+  border-color: var(--gm-ctl-border);
+}
+:root[data-material="glass"][data-glass]:not([data-frame="bevel"], [data-frame="textmode"]) .bar-ed-banner {
+  background: color-mix(in srgb, var(--ui) 10%, var(--gm-surface));
+  border-color: var(--gm-ctl-border);
+}
+:root[data-material="glass"][data-glass]:not([data-frame="bevel"], [data-frame="textmode"]) .bar-ed-banner.bar-ed-active-note {
+  background: color-mix(in srgb, var(--bid) 12%, var(--gm-surface));
+}
+:root[data-material="glass"][data-glass]:not([data-frame="bevel"], [data-frame="textmode"]) :is(.coin-row.on, .guide-link.on) {
+  background: color-mix(in srgb, var(--ui) 20%, var(--gm-surface));
+  color: var(--text);
+  box-shadow: inset 2px 0 0 var(--ui);
+}
+:root[data-material="glass"][data-glass]:not([data-frame="bevel"], [data-frame="textmode"]) :is(.coin-row:is(:hover, :focus-visible):not(.on), .guide-link:hover:not(.on), .guide-hit:is(:hover, :focus-visible), .venue-list label:hover) {
+  background: color-mix(in srgb, var(--text) 8%, var(--gm-surface));
+}
+@media (max-width: 860px) {
+  :root[data-material="glass"][data-glass]:not([data-frame="bevel"], [data-frame="textmode"]) .guide-side[data-searching] > .guide-results {
+    background: var(--gm-surface);
+    border-color: var(--gm-border);
+    box-shadow: var(--gm-shadow);
+  }
+}
+/* Live panel inner wells for Data export and Run locally / Connect AI (applies in every non-bevel/non-textmode design, including baseline). */
+html[data-material="glass"]:not([data-frame="bevel"], [data-frame="textmode"]) .data-panel:not(.glass-over) .data-list {
+  background: color-mix(in srgb, var(--title) 78%, var(--gm-surface));
+  border-color: var(--gm-ctl-border);
+}
+html[data-material="glass"]:not([data-frame="bevel"], [data-frame="textmode"]) .data-panel:not(.glass-over) .data-sample {
+  background: var(--gm-well);
+  border-color: var(--gm-ctl-border);
+}
+html[data-material="glass"]:not([data-frame="bevel"], [data-frame="textmode"]) .data-panel:not(.glass-over) .data-sample th {
   background: color-mix(in srgb, var(--title) 92%, var(--panel));
+  border-bottom-color: var(--gm-ctl-border);
 }
-html[data-material="glass"]:not([data-frame="bevel"], [data-design="baseline"]) .panel:not(.glass-over) :is(.rl-prompt, .rl-commands code, .rl-table) {
-  background: color-mix(in srgb, var(--well) 82%, transparent);
+html[data-material="glass"]:not([data-frame="bevel"], [data-frame="textmode"]) .panel:not(.glass-over) :is(.rl-prompt, .rl-commands code, .rl-table) {
+  background: var(--gm-well);
+  border-color: var(--gm-ctl-border);
 }

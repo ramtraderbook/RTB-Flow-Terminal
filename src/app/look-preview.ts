@@ -13,11 +13,12 @@ import {
   type FpsStyle, type LookElementState, type LookSettings, type LookSnapshot, type ResolvedLook,
 } from './look.ts';
 import type { ResolvedChrome, SurfaceMaterial } from './chrome-profile.ts';
+import { GLASS_DEFAULTS, readGlass, type GlassSettings, type SurfaceLight } from './glass/surface.ts';
 import { LED_H, LED_W, drawLed, ledSprites, type LedSprites } from './fps/led.ts';
 import { StreamRing, drawStream } from './fps/stream.ts';
 import { drawScope } from './fps/scope.ts';
 import { createPreviewMap, previewRampCss } from './look-preview-map.ts';
-import { createPreviewWaves, type PreviewGlassRect } from './look-preview-waves.ts';
+import { createPreviewWaves, type PreviewGlassRect, type PreviewWaveSource } from './look-preview-waves.ts';
 
 export type PreviewMode = 'app' | 'panel' | 'states';
 
@@ -37,8 +38,16 @@ export interface LookPreviewController {
   readonly host: HTMLElement;
   /** Apply candidate appearance strictly to the nested candidate scope without touching parent Studio or documentElement. */
   update(snapshot: LookSnapshot, material: SurfaceMaterial): void;
+  /** Update pop-up glass settings (`glass/surface.ts`) for the miniature without redrawing the map. */
+  setGlass(glass: GlassSettings, redraw?: boolean): void;
   /** Switch visible preview overlay mode (`app` default, `panel` floating settings, `states` open menu + 3x2 button matrix). */
   setMode(mode: PreviewMode): void;
+  /** Show or hide a live simulated focus indicator on an authentic control in the active `app` or `panel` preview mode. */
+  setFocusPreview(active: boolean): void;
+  /** Temporarily surface the floating panel while previewing Pop-up glass in `app` mode so the effect shows immediately. */
+  setGlassPreview(active: boolean): void;
+  /** Last optical parameters (`SurfaceLight` from `lightOf`) applied by the miniature's glass renderer. */
+  readonly glassLights: { readonly bar: SurfaceLight | null; readonly panel: SurfaceLight | null };
   /** Update responsive narrow/phone layout state & re-measure canvas if resized. */
   setCompact(compact: boolean): void;
   /** Sync language/direction attributes from `documentElement`. */
@@ -94,6 +103,17 @@ const FLOW_VENUES: readonly { id: string; share: number; val: string }[] = [
   { id: 'okx', share: 0.24, val: '+$0.5M' },
 ];
 
+/** How far the pointer moves over the miniature's glass between two rings of its wake (CSS px). */
+const HAND_STEP = 12;
+
+/** The flow by order size, as the Flow column's By size rows. */
+const FLOW_SIZES: readonly { label: string; share: number; val: string }[] = [
+  { label: '≥ $1M', share: 0.68, val: '+$2.9M' },
+  { label: '$100K–1M', share: 0.38, val: '+$1.4M' },
+  { label: '$10K–100K', share: -0.2, val: '-$0.4M' },
+  { label: '< $10K', share: 0.26, val: '+$0.9M' },
+];
+
 const BOOK_ASKS: readonly { price: string; size: string; width: number }[] = [
   { price: '78,480', size: '24.8', width: 78 },
   { price: '78,470', size: '13.2', width: 42 },
@@ -134,13 +154,13 @@ function makeSplitKey(
   state: 'off' | 'on' | 'locked',
   note: '' | 'running' | 'error',
   extraClass = '',
-): { wrap: HTMLElement; cfg: HTMLButtonElement } {
+): { wrap: HTMLElement; main: HTMLButtonElement; cfg: HTMLButtonElement } {
   const main = el('button', { type: 'button', class: 'led-btn', textContent: label, tabIndex: -1 });
   main.dataset.state = state;
   if (note) main.dataset.note = note;
   const cfg = el('button', { type: 'button', class: 'split-cfg', tabIndex: -1, ariaHidden: 'true' });
   const wrap = el('span', { class: extraClass ? `split ${extraClass}` : 'split' }, main, cfg);
-  return { wrap, cfg };
+  return { wrap, main, cfg };
 }
 
 export function createLookPreview(opts: LookPreviewOptions): LookPreviewController {
@@ -152,6 +172,7 @@ export function createLookPreview(opts: LookPreviewOptions): LookPreviewControll
   // Keep desktop cockpit CSS rules active inside the miniature even on phones; narrow recomposition uses `data-mini-compact`.
   candidateScope.dataset.layout = 'desktop';
   candidateScope.dataset.miniMode = 'app';
+  candidateScope.dataset.miniFocus = '0';
   let currentCompact = Boolean(opts.initialCompact);
   candidateScope.dataset.miniCompact = currentCompact ? '1' : '0';
 
@@ -241,15 +262,20 @@ export function createLookPreview(opts: LookPreviewOptions): LookPreviewControll
     ),
   );
 
-  const flowRows = FLOW_VENUES.map(v => {
-    const bars = el('span', { class: 'bars' }, el('i', { class: v.share >= 0 ? 'up' : 'down' }));
-    bars.style.setProperty('--v', `${(Math.abs(v.share) * 50).toFixed(1)}%`);
-    return el('div', { class: `range-signed ls-mini-signed${v.share < 0 ? ' less' : ''}` },
-      el('span', { class: 'label', textContent: venueLabel(v.id) }),
+  /** The rows' bars, whose tips are where a large change of theirs starts its wave. */
+  const flowBars: { readonly node: HTMLElement; readonly share: number }[] = [];
+  const flowRow = (label: string, share: number, val: string): HTMLElement => {
+    const bars = el('span', { class: 'bars' }, el('i', { class: share >= 0 ? 'up' : 'down' }));
+    bars.style.setProperty('--v', `${(Math.abs(share) * 50).toFixed(1)}%`);
+    flowBars.push({ node: bars, share });
+    return el('div', { class: `range-signed ls-mini-signed${share < 0 ? ' less' : ''}` },
+      el('span', { class: 'label', textContent: label }),
       bars,
-      el('span', { class: 'total', textContent: v.val }),
+      el('span', { class: 'total', textContent: val }),
     );
-  });
+  };
+  const venueRows = FLOW_VENUES.map(v => flowRow(venueLabel(v.id), v.share, v.val));
+  const sizeRows = FLOW_SIZES.map(v => flowRow(v.label, v.share, v.val));
 
   const flowRangeSummary = el('div', { class: 'ls-mini-range-box' },
     el('div', { class: 'ls-mini-sec-k', textContent: t('Range') }),
@@ -271,7 +297,8 @@ export function createLookPreview(opts: LookPreviewOptions): LookPreviewControll
     ),
     el('div', { class: 'ls-mini-flow-body' },
       flowSplit,
-      el('div', { class: 'ls-mini-flow-rows' }, ...flowRows),
+      el('div', { class: 'ls-mini-flow-rows' }, el('div', { class: 'ls-mini-sec-k', textContent: t('By venue') }), ...venueRows),
+      el('div', { class: 'ls-mini-flow-rows ls-mini-flow-sizes' }, el('div', { class: 'ls-mini-sec-k', textContent: t('By size') }), ...sizeRows),
       flowRangeSummary,
     ),
   );
@@ -344,10 +371,11 @@ export function createLookPreview(opts: LookPreviewOptions): LookPreviewControll
 
   const panelSwitchInput = el('input', { type: 'checkbox', checked: true, tabIndex: -1 });
   const panelSwitch = el('label', { class: 'switch' }, panelSwitchInput, el('i'));
+  const panelSpotBtn = el('button', { type: 'button', textContent: t('Spot'), tabIndex: -1 });
   const panelSeg = el('div', { class: 'seg plain ls-mini-panel-seg' },
     el('button', { type: 'button', class: 'on', textContent: t('All'), tabIndex: -1 }),
     el('button', { type: 'button', textContent: t('Perp'), tabIndex: -1 }),
-    el('button', { type: 'button', textContent: t('Spot'), tabIndex: -1 }),
+    panelSpotBtn,
   );
   const panelNum = el('input', { type: 'number', value: '78420', step: '10', readOnly: true, tabIndex: -1 });
   const panelRange = el('input', { type: 'range', min: '0', max: '100', value: '68', tabIndex: -1 });
@@ -479,22 +507,28 @@ export function createLookPreview(opts: LookPreviewOptions): LookPreviewControll
   // ---- State & Caches ----
   let destroyed = false;
   let currentMode: PreviewMode = 'app';
+  let focusPreviewActive = false;
+  let glassPreviewActive = false;
   let prevLookState: LookElementState | undefined;
   let lastSig = '';
   let lastThemeKey = '';
   let activeTheme = '';
   let activeMaterial: SurfaceMaterial = 'solid';
+  let activeGlass: GlassSettings = { ...GLASS_DEFAULTS };
   let activePalette: Palette | null = null;
   let activeChrome: ResolvedChrome | null = null;
   let mapW = 0;
   let mapH = 0;
   let mapDpr = 1;
+  let mapRevision = '';
   let shellW = 0;
   let shellH = 0;
   let cachedMapRect = { x: 155, y: 48, w: 480, h: 360 };
   let cachedGlassRects: PreviewGlassRect[] = [];
+  let cachedFlowEnds: PreviewWaveSource[] = [];
   let glassRectsDirty = true;
   const reducedMotionQuery = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
+  const isPanelShown = (): boolean => currentMode === 'panel' || (currentMode === 'app' && glassPreviewActive);
 
   // Live animated FPS meter (lazy 7-segment sprite allocation; null-context safe).
   const fpsCtx = typeof fpsCanvas.getContext === 'function' ? fpsCanvas.getContext('2d') : null;
@@ -543,6 +577,13 @@ export function createLookPreview(opts: LookPreviewOptions): LookPreviewControll
       shellH = Math.round(rootRect.height);
       const mapBox = relRect(mapPane, rootRect);
       if (mapBox) cachedMapRect = mapBox;
+      cachedFlowEnds = [];
+      const endOf = (node: HTMLElement, along: number, buy: boolean): void => {
+        const b = relRect(node, rootRect);
+        if (b && b.y + b.h <= shellH) cachedFlowEnds.push({ x: b.x + b.w * along, y: b.y + b.h / 2, buy });
+      };
+      if (currentCompact) endOf(compactSplitBar, 0.62, true);
+      else for (const { node, share } of flowBars) endOf(node, 0.5 + share / 2, share >= 0);
       const rects: PreviewGlassRect[] = [];
       const barBox = relRect(toolbar, rootRect);
       if (barBox) rects.push({ ...barBox, kind: 'bar', radius: 0 });
@@ -552,7 +593,8 @@ export function createLookPreview(opts: LookPreviewOptions): LookPreviewControll
         rects.push({ x: mapBox.x - 1, y: mapBox.y, w: 2, h: mapBox.h, kind: 'wall', radius: 0 });
         rects.push({ x: mapBox.x + mapBox.w - 1, y: mapBox.y, w: 2, h: mapBox.h, kind: 'wall', radius: 0 });
       }
-      if (currentMode === 'panel') {
+      const panelShown = isPanelShown();
+      if (panelShown) {
         const panelBox = relRect(floatingPanel, rootRect);
         if (panelBox) rects.push({ ...panelBox, kind: 'panel', radius: 6 });
       } else if (currentMode === 'states') {
@@ -573,6 +615,7 @@ export function createLookPreview(opts: LookPreviewOptions): LookPreviewControll
     const mapWidth = currentCompact ? shellW : Math.max(120, shellW - 290);
     const mapHeight = Math.max(60, shellH - barH - footH - (currentCompact ? 22 : 0));
     cachedMapRect = { x: mapX, y: barH, w: mapWidth, h: mapHeight };
+    cachedFlowEnds = currentCompact ? [] : flowBars.map(({ share }, i) => ({ x: 96 + share * 18, y: barH + 60 + i * 18, buy: share >= 0 }));
     const fallbackRects: PreviewGlassRect[] = [
       { x: 0, y: 0, w: shellW, h: barH, kind: 'bar', radius: 0 },
       { x: 0, y: shellH - footH, w: shellW, h: footH, kind: 'bar', radius: 0 },
@@ -583,7 +626,7 @@ export function createLookPreview(opts: LookPreviewOptions): LookPreviewControll
         { x: mapX + mapWidth - 1, y: barH, w: 2, h: mapHeight, kind: 'wall', radius: 0 },
       );
     }
-    if (currentMode === 'panel') {
+    if (isPanelShown()) {
       fallbackRects.push({ x: mapX + Math.round((mapWidth - 240) / 2), y: barH + 8, w: 240, h: 184, kind: 'panel', radius: 6 });
     } else if (currentMode === 'states') {
       fallbackRects.push(
@@ -608,10 +651,33 @@ export function createLookPreview(opts: LookPreviewOptions): LookPreviewControll
       palette: activePalette,
       chrome: activeChrome,
       reducedMotion: Boolean(reducedMotionQuery?.matches),
+      flowEnds: cachedFlowEnds,
+      glass: activeGlass,
+      mapCanvas,
+      mapRevision,
     });
     const fc = String(waves.frameCount);
     if (waves.canvas.dataset.frames !== fc) waves.canvas.dataset.frames = fc;
+    if (waves.canvas.dataset.glassKind !== activeGlass.kind) waves.canvas.dataset.glassKind = activeGlass.kind;
   };
+
+  // The pointer over the miniature's bars, splitters and pop-ups leaves a wake, and a press a ring, as on the page's glass; its chart takes none.
+  let wakeAt: { x: number; y: number } | null = null;
+  const handOn = (e: PointerEvent): { x: number; y: number } | null => {
+    if (destroyed || activeMaterial !== 'glass' || reducedMotionQuery?.matches) return null;
+    const r = shell.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+    return cachedGlassRects.some(g => x >= g.x - 2 && x <= g.x + g.w + 2 && y >= g.y && y <= g.y + g.h) ? { x, y } : null;
+  };
+  host.onpointermove = e => {
+    const at = handOn(e);
+    if (!at) { wakeAt = null; return; }
+    const px = wakeAt ? Math.hypot(at.x - wakeAt.x, at.y - wakeAt.y) : 0;
+    if (wakeAt && px < HAND_STEP) return;
+    if (wakeAt) waves.touch(at.x, at.y, Math.min(0.42, 0.2 + px * 0.006), performance.now());
+    wakeAt = at;
+  };
+  host.onpointerleave = () => { wakeAt = null; };
+  host.onpointerdown = e => { const at = handOn(e); if (at) waves.touch(at.x, at.y, 0.7, performance.now()); };
 
   if (fpsCtx) {
     sizeFpsCanvas();
@@ -659,6 +725,7 @@ export function createLookPreview(opts: LookPreviewOptions): LookPreviewControll
     const w = mapW > 0 ? mapW : (currentCompact ? 340 : 480);
     const h = mapH > 0 ? mapH : (currentCompact ? 116 : 360);
     mapRenderer.render(activeTheme, w, h, mapDpr);
+    mapRevision = `${lastThemeKey}|${w}|${h}|${mapDpr}`;
     syncMapStats();
   };
 
@@ -704,6 +771,24 @@ export function createLookPreview(opts: LookPreviewOptions): LookPreviewControll
     activePalette = applied.palette;
     activeChrome = applied.chrome;
 
+    if (activeFpsMode !== applied.resolved.fps) {
+      activeFpsMode = applied.resolved.fps;
+      fpsLastSeg = 0;
+    }
+
+    // Palette-only chart & ramp repaint gate: Design, LED, glow, finish, focus, cap, Waves, Pop-up glass, backlight never redraw the map!
+    // Paint the map BEFORE drawing Waves so frosted panels always sample the current theme's map on Frame 0 (including reduced motion).
+    if (tKey !== lastThemeKey) {
+      lastThemeKey = tKey;
+      rampPill.style.background = previewRampCss(applied.palette.dark);
+      if (mapW === 0 || mapH === 0) {
+        mapW = Math.round(mapPane.clientWidth || 0) || (currentCompact ? 340 : 480);
+        mapH = Math.round(mapPane.clientHeight || 0) || (currentCompact ? 116 : 360);
+        mapDpr = Math.min(2, Math.max(1, pixelRatio()));
+      }
+      renderMap();
+    }
+
     if (material === 'glass') {
       if (candidateScope.dataset.lsGlass !== '1') candidateScope.dataset.lsGlass = '1';
       if (activeMaterial !== 'glass') {
@@ -721,33 +806,67 @@ export function createLookPreview(opts: LookPreviewOptions): LookPreviewControll
         waves.canvas.hidden = true;
       }
     }
+  };
 
-    if (activeFpsMode !== applied.resolved.fps) {
-      activeFpsMode = applied.resolved.fps;
-      fpsLastSeg = 0;
-    }
+  const setGlass = (glass: GlassSettings, redraw = true): void => {
+    if (destroyed) return;
+    const next = readGlass(glass);
+    if (
+      next.kind === activeGlass.kind
+      && next.rim === activeGlass.rim
+      && next.calm === activeGlass.calm
+      && next.frost === activeGlass.frost
+      && next.split === activeGlass.split
+    ) return;
+    activeGlass = next;
+    if (redraw && activeMaterial === 'glass') drawWavesFrame();
+  };
 
-    // Palette-only chart & ramp repaint gate: Design, LED, glow, finish, focus, cap, Waves, backlight never redraw the map!
-    if (tKey !== lastThemeKey) {
-      lastThemeKey = tKey;
-      rampPill.style.background = previewRampCss(applied.palette.dark);
-      if (mapW === 0 || mapH === 0) {
-        mapW = Math.round(mapPane.clientWidth || 0) || (currentCompact ? 340 : 480);
-        mapH = Math.round(mapPane.clientHeight || 0) || (currentCompact ? 116 : 360);
-        mapDpr = Math.min(2, Math.max(1, pixelRatio()));
-      }
-      renderMap();
-    }
+  const syncOverlayVisibility = (): void => {
+    const panelShown = isPanelShown();
+    liqKey.cfg.classList.toggle('open', panelShown);
+    hoverCard.hidden = currentMode !== 'app' || panelShown;
+    floatingPanel.hidden = !panelShown;
+    statesOverlay.hidden = currentMode !== 'states';
+  };
+
+  const syncFocusTarget = (): void => {
+    const panelShown = isPanelShown();
+    const showApp = focusPreviewActive && currentMode === 'app' && !panelShown;
+    const showPanelNum = focusPreviewActive && panelShown && !currentCompact;
+    const showPanelSeg = focusPreviewActive && panelShown && currentCompact;
+    if (liqKey.main.classList.contains('ls-sim-focus') !== showApp) liqKey.main.classList.toggle('ls-sim-focus', showApp);
+    if (panelNum.classList.contains('ls-sim-focus') !== showPanelNum) panelNum.classList.toggle('ls-sim-focus', showPanelNum);
+    if (panelSpotBtn.classList.contains('ls-sim-focus') !== showPanelSeg) panelSpotBtn.classList.toggle('ls-sim-focus', showPanelSeg);
+    const attr = focusPreviewActive ? '1' : '0';
+    if (candidateScope.dataset.miniFocus !== attr) candidateScope.dataset.miniFocus = attr;
   };
 
   const setMode = (mode: PreviewMode): void => {
     if (destroyed || mode === currentMode) return;
     currentMode = mode;
     candidateScope.dataset.miniMode = mode;
-    liqKey.cfg.classList.toggle('open', mode === 'panel');
-    hoverCard.hidden = mode !== 'app';
-    floatingPanel.hidden = mode !== 'panel';
-    statesOverlay.hidden = mode !== 'states';
+    syncOverlayVisibility();
+    syncFocusTarget();
+    glassRectsDirty = true;
+    if (activeMaterial === 'glass') drawWavesFrame();
+  };
+
+  const setFocusPreview = (active: boolean): void => {
+    if (destroyed) return;
+    const next = Boolean(active);
+    if (next === focusPreviewActive) return;
+    focusPreviewActive = next;
+    syncFocusTarget();
+  };
+
+  const setGlassPreview = (active: boolean): void => {
+    if (destroyed) return;
+    const next = Boolean(active);
+    if (next === glassPreviewActive) return;
+    glassPreviewActive = next;
+    syncOverlayVisibility();
+    syncFocusTarget();
     glassRectsDirty = true;
     if (activeMaterial === 'glass') drawWavesFrame();
   };
@@ -758,6 +877,7 @@ export function createLookPreview(opts: LookPreviewOptions): LookPreviewControll
     if (next === currentCompact) return;
     currentCompact = next;
     candidateScope.dataset.miniCompact = next ? '1' : '0';
+    syncFocusTarget();
     syncConnItem();
     measureAndRender();
   };
@@ -789,5 +909,17 @@ export function createLookPreview(opts: LookPreviewOptions): LookPreviewControll
     host.remove();
   };
 
-  return { host, update, setMode, setCompact, syncDocumentMeta, resize, destroy };
+  return {
+    host,
+    update,
+    setGlass,
+    setMode,
+    setFocusPreview,
+    setGlassPreview,
+    get glassLights() { return { bar: waves.lastBarLight, panel: waves.lastPanelLight }; },
+    setCompact,
+    syncDocumentMeta,
+    resize,
+    destroy,
+  };
 }

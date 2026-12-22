@@ -11,7 +11,7 @@ import type { VenueEntry } from './source.ts';
 import { clock, usd, zoneName } from './format.ts';
 import { amount, coinText } from './units.ts';
 import { venueLabel } from './panes/ladder-pane.ts';
-import { el } from './dom.ts';
+import { el, setHidden } from './dom.ts';
 import { BAR_ZOOM_FLOOR, DEFAULT_COLLAPSE_ORDER, ROWS_ORDER, arrangeBar, planBarCollapse, type BarFit } from './bar-fit.ts';
 import {
   BAR_CONTROLS, CONTROL_BY_ID, isCustomDeckId, paneControlId, tfControlId,
@@ -102,6 +102,7 @@ import { buildTradedPanel } from './traded/panel.ts';
 import type { ProfileRoom } from './traded/arrange.ts';
 import { venueMark } from './venue-marks.ts';
 import { readWaveStrength } from './glass/waves.ts';
+import { SURFACE_GLASSES, tuned, type GlassSettings, type SurfaceGlass } from './glass/surface.ts';
 import type { Notify } from './notify/notify.ts';
 import { buildNotifyPanel } from './notify/panel.ts';
 import type { DrawController } from './draw/controller.ts';
@@ -122,6 +123,214 @@ function hiddenByFilter(venue: string, kind: 'spot' | 'perp' | null, scope: stri
 const LAYERS: [Layer, string][] = [['liquidity', t('Order book')], ['liquidation', t('Liquidations')]];
 /** What the Waves strength does, for its slider in the Waves panel and in a phone's Settings. */
 const WAVE_STRENGTH_TIP = t('How strongly the waves are drawn, from barely there at the left to strong at the right. A busy market is held back at any strength.');
+
+/** The four per-panel optical overrides exposed under Fine-tune (`glass/surface.ts`). */
+export type GlassSliderKey = 'rim' | 'calm' | 'frost' | 'split';
+
+/** Minimal store surface needed by `buildPopupGlass` (both the real `Store` and test fakes satisfy this). */
+export interface GlassStore {
+  readonly state: { readonly glass: GlassSettings };
+  set(patch: Partial<Pick<AppState, 'glass'>>): void;
+}
+
+/** Shared words for the desktop Waves panel and the phone Settings sheet, kept short for phone keys and narrow rows. */
+export interface PopupGlassTexts {
+  readonly label: string;
+  readonly fineTune: string;
+  readonly modified: string;
+  readonly kinds: Readonly<Record<SurfaceGlass, string>>;
+  readonly notes: Readonly<Record<SurfaceGlass, string>>;
+  readonly sliders: readonly { readonly key: GlassSliderKey; readonly name: string; readonly tip: string }[];
+  readonly reset: string;
+  readonly resetTip: string;
+}
+
+export interface PopupGlassControls {
+  readonly kindRow: HTMLElement;
+  readonly fold: HTMLDetailsElement;
+  readonly resetRow: HTMLElement;
+  follow(): void;
+}
+
+/** Whether any of the four optical sliders differs from the active glass kind's own preset. */
+export const hasCustomGlass = (glass: GlassSettings): boolean =>
+  glass.rim !== null || glass.calm !== null || glass.frost !== null || glass.split !== null;
+
+/** Words for Pop-up glass and its Fine-tune fold: one source for the desktop Waves panel and the phone Settings sheet. */
+export function popupGlassTexts(): PopupGlassTexts {
+  return {
+    label: t('Pop-up glass'),
+    fineTune: t('Fine-tune'),
+    modified: t('Modified'),
+    kinds: {
+      // Context separates the glass kind from the verb "Clear" used to wipe local settings (e.g. Spanish "Borrar").
+      clear: tc('Clear', 'pop-up glass'),
+      satin: t('Satin'),
+      frosted: t('Frosted'),
+      smoked: t('Smoked'),
+      fluted: t('Fluted'),
+    },
+    notes: {
+      clear: t('Sharp split ripples across the whole panel.'),
+      satin: t('Matte inside, light on the border.'),
+      frosted: t('Soft light with the blurred chart showing through.'),
+      smoked: t('Darker glass, quietest inside, crisp rim.'),
+      fluted: t('Vertical ribs bend the blurred chart sideways.'),
+    },
+    sliders: [
+      { key: 'rim', name: t('Border light'), tip: t('Brightness of orders and waves on the border; 0% is off.') },
+      { key: 'calm', name: t('Inner calm'), tip: t('Holds light back behind text; 0% is full, 100% leaves only the rim.') },
+      { key: 'frost', name: t('Frost'), tip: t('How much blurred chart shows through; 0% shows only the tint.') },
+      { key: 'split', name: t('Colour split'), tip: t('How far colours part along the rim; 0% stays one colour.') },
+    ],
+    reset: t('Back to this glass\'s own values'),
+    resetTip: t('Return the four sliders to this glass\'s own values.'),
+  };
+}
+
+/**
+ * Pop-up glass controls shared by the desktop Waves panel (`layout: 'panel'`, kind `<select>`) and the phone Settings sheet
+ * (`layout: 'sheet'`, one row of five 44 px keys). Both mount the same four `rangeRow` sliders and reset key inside a `Fine-tune`
+ * `<details>` fold that starts closed until any override is non-null, writes `store.state.glass`, and follows external store
+ * updates without rebuilding under a dragged slider.
+ */
+export function buildPopupGlass(
+  store: GlassStore,
+  options: { layout: 'panel' | 'sheet'; onToggle?: () => void },
+): PopupGlassControls {
+  const texts = popupGlassTexts();
+  const g = store.state.glass, vals = tuned(g);
+  const pct = (v: number): string => `${v}%`;
+  let wasCustom = hasCustomGlass(g);
+  let dragging: HTMLInputElement | null = null;
+  const trackDrag = (input: HTMLInputElement): void => {
+    input.addEventListener('pointerdown', () => { dragging = input; }, { passive: true });
+    const end = (): void => { if (dragging === input) dragging = null; };
+    input.addEventListener('pointerup', end, { passive: true });
+    input.addEventListener('pointercancel', end, { passive: true });
+    input.addEventListener('blur', end);
+  };
+
+  let kindRow: HTMLElement;
+  let kindSelect: HTMLSelectElement | null = null;
+  let kindDesc: HTMLElement | null = null;
+  let kindButtons: Map<SurfaceGlass, HTMLButtonElement> | null = null;
+  let kindNoteEl: HTMLElement | null = null;
+
+  const pickKind = (kind: SurfaceGlass): void => {
+    store.set({ glass: { kind, rim: null, calm: null, frost: null, split: null } });
+    follow();
+  };
+
+  if (options.layout === 'panel') {
+    kindRow = selectRow(
+      texts.label,
+      texts.notes[g.kind],
+      SURFACE_GLASSES.map(k => [k, texts.kinds[k]] as [string, string]),
+      g.kind,
+      v => {
+        const kind = SURFACE_GLASSES.includes(v as SurfaceGlass) ? (v as SurfaceGlass) : store.state.glass.kind;
+        pickKind(kind);
+      },
+    );
+    kindSelect = kindRow.querySelector<HTMLSelectElement>('select');
+    kindDesc = kindRow.querySelector<HTMLElement>('.desc');
+  } else {
+    kindButtons = new Map<SurfaceGlass, HTMLButtonElement>();
+    for (const k of SURFACE_GLASSES) {
+      const btn = el('button', {
+        type: 'button',
+        class: k === g.kind ? 'glass-kind on' : 'glass-kind',
+        textContent: texts.kinds[k],
+        tip: texts.notes[k],
+        onclick: () => pickKind(k),
+      });
+      btn.dataset.glassKind = k;
+      btn.setAttribute('aria-pressed', String(k === g.kind));
+      kindButtons.set(k, btn);
+    }
+    const group = el('div', { class: 'glass-kinds', role: 'group', ariaLabel: texts.label }, ...kindButtons.values());
+    kindNoteEl = el('p', { class: 'sheet-note glass-kind-note', textContent: texts.notes[g.kind] });
+    kindRow = el('div', { class: 'sheet-field stack glass-kind-field' },
+      el('span', { class: 'sheet-label', textContent: texts.label }),
+      group,
+      kindNoteEl);
+  }
+
+  const resetBtn = button(
+    texts.reset,
+    () => {
+      store.set({ glass: { kind: store.state.glass.kind, rim: null, calm: null, frost: null, split: null } });
+      follow();
+    },
+    texts.resetTip,
+    'glass-reset-btn',
+  );
+  const resetRow = el('p', { class: 'panel-note glass-reset', hidden: !wasCustom }, resetBtn);
+  const foldSum = el('span', { class: 'liq-sec-sum', textContent: wasCustom ? texts.modified : '' });
+
+  const updateCustom = (cg: GlassSettings): void => {
+    const custom = hasCustomGlass(cg);
+    setHidden(resetRow, !custom);
+    const sumText = custom ? texts.modified : '';
+    if (foldSum.textContent !== sumText) foldSum.textContent = sumText;
+    // Open the fold when an override appears from outside; leave a fold the user opened or closed manually alone.
+    if (custom && !wasCustom && !fold.open) {
+      fold.open = true;
+      options.onToggle?.();
+    }
+    wasCustom = custom;
+  };
+
+  const sliders = texts.sliders.map(({ key, name, tip }) => {
+    const row = rangeRow(name, tip, { min: 0, max: 100, step: 1, value: vals[key], format: pct }, v => {
+      const next: GlassSettings = { ...store.state.glass, [key]: v };
+      store.set({ glass: next });
+      updateCustom(next);
+    });
+    // Mark sheet sliders as `.sheet-field` so holding one triggers the sheet's live peek fade (`#fillSheet`).
+    if (options.layout === 'sheet') row.classList.add('sheet-field', 'stack', 'glass-slider-field');
+    const input = row.querySelector<HTMLInputElement>('input[type="range"]')!;
+    const out = row.querySelector<HTMLOutputElement>('output')!;
+    trackDrag(input);
+    return { key, row, input, out };
+  });
+
+  const fold = el('details', { class: 'liq-sec glass-tune', open: wasCustom },
+    el('summary', {}, el('span', { class: 'liq-sec-name', textContent: texts.fineTune }), foldSum),
+    ...sliders.map(x => x.row),
+    resetRow,
+  );
+  if (options.onToggle) fold.addEventListener('toggle', options.onToggle);
+
+  const follow = (): void => {
+    const cg = store.state.glass, cv = tuned(cg);
+    const desc = texts.notes[cg.kind];
+    if (kindSelect && kindDesc) {
+      setValue(kindSelect, cg.kind);
+      if (kindDesc.textContent !== desc) { kindDesc.textContent = desc; setTip(kindRow, desc); }
+    }
+    if (kindButtons && kindNoteEl) {
+      for (const [k, btn] of kindButtons) {
+        const on = k === cg.kind;
+        if (btn.classList.contains('on') !== on) {
+          btn.classList.toggle('on', on);
+          btn.setAttribute('aria-pressed', String(on));
+        }
+      }
+      if (kindNoteEl.textContent !== desc) kindNoteEl.textContent = desc;
+    }
+    for (const { key, input, out } of sliders) {
+      if (dragging === input) continue;
+      setValue(input, String(cv[key]));
+      const txt = pct(cv[key]);
+      if (out.textContent !== txt) out.textContent = txt;
+    }
+    updateCustom(cg);
+  };
+
+  return { kindRow, fold, resetRow, follow };
+}
 /** A chosen venue that has no book for this long gets a chip saying so (a start-up that is merely slow does not). */
 const IDLE_GRACE_MS = 20_000;
 /**
@@ -206,6 +415,127 @@ function deck(id: string, title: string, ...rows: HTMLElement[][]): HTMLElement 
     ...rows.filter(r => r.length).map(r => el('div', { class: 'deck-row' }, ...r)));
   box.dataset.deck = id;
   return box;
+}
+
+export interface DeckPopoverLayoutInput {
+  readonly deckId: string;
+  /** Visible non-segmented controls (split buttons, LED buttons, plain buttons, etc.). */
+  readonly itemCount: number;
+  /** Visible pane toggle buttons inside `.seg.toggles` (0 when absent). */
+  readonly paneCount: number;
+  /** Longest label text among non-segmented controls. */
+  readonly maxItemLabel: string;
+  /** Longest label text among `.seg.toggles` buttons. */
+  readonly maxPaneLabel: string;
+  /** Active `html[data-led]` indicator style (`badge` needs extra left clearance). */
+  readonly ledStyle?: string;
+  /** Active `html[data-philosophy]` (`neumorphism` needs wider gutters for outer shadow clearance). */
+  readonly philosophy?: string;
+  /** Active `html[data-frame]` (`textmode` monospace runs wider). */
+  readonly frame?: string;
+}
+
+export interface DeckPopoverLayout {
+  readonly kind: 'panes' | 'splits' | 'mixed';
+  /** Column count for split/item grid (`0` when `kind === 'panes'`). */
+  readonly cols: number;
+  /** Column count for `.seg.toggles` grid (`0` when `kind === 'splits'`). */
+  readonly paneCols: number;
+  /** Target popover panel width in px (clamped to viewport by `openPanel`). */
+  readonly width: number;
+}
+
+/** Whether a button `click` event came from keyboard activation (Enter/Space) rather than a pointer click/tap. */
+export function isKeyboardActivation(event: { detail?: number; pointerType?: string } | null | undefined): boolean {
+  if (!event) return false;
+  if (typeof event.pointerType === 'string' && event.pointerType !== '') return false;
+  return (event.detail ?? 0) === 0;
+}
+
+/**
+ * Restore inline `grid-column` spans that were temporarily cleared while a deck's rows lived inside a popover,
+ * and re-register every restored node in `tracked` (`#spanned`) so subsequent `#alignDecks()` / `#unfit()` passes
+ * can never leave stale `span N` styles behind if `#alignDecks()` ran while the popover was open.
+ */
+export function restoreSpannedGridCols<T extends { style: { gridColumn: string } }>(
+  saved: readonly { el: T; val: string }[],
+  tracked: T[],
+): void {
+  for (const { el: node, val } of saved) {
+    node.style.gridColumn = val;
+    if (!tracked.includes(node)) tracked.push(node);
+  }
+}
+
+/** Estimate rendered label width in px at the desktop panel font size (12px) across all 12 languages. */
+function estimatePopoverLabelPx(text: string, mono = false): number {
+  let px = 0;
+  for (const ch of text) {
+    const code = ch.charCodeAt(0);
+    if (code >= 0x2e80) px += 12.5;
+    else if (mono) px += 7.5;
+    else if (ch === ' ') px += 3.6;
+    else if ('ilIjtfr1.,'.includes(ch)) px += 4.3;
+    else if (/[WMmwА-ЯЁЖШЩЮФ]/.test(ch)) px += 8.5;
+    else if (/[A-Z]/.test(ch)) px += 7.6;
+    else px += 6.6;
+  }
+  return Math.ceil(px);
+}
+
+/**
+ * Plan symmetric CSS Grid column counts and pixel width for a collapsed desktop deck popover.
+ * - Pure pane decks (`Panels`): 1 col for 1 item, 2 cols for 2 or 4 items, 3 cols for 3 or 5+ items (default 12 -> 3×4).
+ * - Pure split/item decks (`Chart`, `Alerts`, custom): 1 col for 1–3 items (zero blank tail cell), 2 cols for 4+ items (Alerts 2×2, Chart 2×5).
+ * - Mixed custom decks: stack panes grid and splits grid vertically to one shared edge-to-edge width.
+ * - Width adapts automatically to localized label lengths (all 12 languages), wide `data-led="badge"` indicators, `textmode` monospace, and `neumorphism` shadow gutters.
+ */
+export function planDeckPopoverLayout(input: DeckPopoverLayoutInput): DeckPopoverLayout {
+  const itemCount = Math.max(0, Math.floor(input.itemCount));
+  const paneCount = Math.max(0, Math.floor(input.paneCount));
+  const kind: DeckPopoverLayout['kind'] = paneCount > 0 && itemCount > 0 ? 'mixed' : paneCount > 0 ? 'panes' : 'splits';
+
+  const paneCols = paneCount === 0 ? 0 : paneCount === 1 ? 1 : (paneCount === 2 || paneCount === 4) ? 2 : 3;
+  const cols = itemCount === 0
+    ? 0
+    : (kind === 'mixed' && itemCount === 2 && paneCols >= 2)
+      ? 2
+      : itemCount <= 3
+        ? 1
+        : 2;
+
+  const mono = input.frame === 'textmode';
+  const badgeExtra = input.ledStyle === 'badge' ? 14 : 0;
+  const neu = input.philosophy === 'neumorphism';
+  // Panel chrome: horizontal panel-body padding (28px, or 36px in Neumorphism) + 4px shell border.
+  const panelChrome = neu ? 40 : 32;
+  const splitColGap = neu ? 12 : 8;
+  const paneColGap = neu ? 10 : 6;
+
+  let splitNeed = 0;
+  if (cols > 0) {
+    const labelPx = estimatePopoverLabelPx(input.maxItemLabel, mono);
+    // Split cell chrome: LED left pad (22px + badgeExtra) + right pad (10px) + settings cap (24px) + safety (8px).
+    const cellW = Math.max(cols === 1 ? 176 : 134, labelPx + 64 + badgeExtra);
+    splitNeed = cellW * cols + splitColGap * (cols - 1) + panelChrome;
+  }
+
+  let paneNeed = 0;
+  if (paneCols > 0) {
+    const labelPx = estimatePopoverLabelPx(input.maxPaneLabel, mono);
+    // Pane button chrome: horizontal padding (14px) + safety (10px).
+    const cellW = Math.max(paneCols === 1 ? 140 : 96, labelPx + 24);
+    paneNeed = cellW * paneCols + paneColGap * (paneCols - 1) + panelChrome;
+  }
+
+  const floorW = kind === 'panes'
+    ? (paneCols === 1 ? 200 : paneCols === 2 ? 260 : 336)
+    : cols <= 1
+      ? 220
+      : (input.deckId === 'alerts' ? 304 : 340);
+  const raw = Math.max(floorW, splitNeed, paneNeed);
+  const width = Math.min(468, Math.ceil(raw / 2) * 2);
+  return { kind, cols, paneCols, width };
 }
 
 /** Top bar: market, timeframe, layer, pane toggles, heatmap colour, venues, appearance. */
@@ -385,7 +715,7 @@ export class Toolbar {
   #fittedCollapsed = '';
   #deckCollapseBtns = new Map<HTMLElement, { deckId: string; title: string; button: HTMLButtonElement; label: HTMLElement }>();
   #deckExpandedW = new Map<HTMLElement, number>();
-  #deckPopover: { deckEl: HTMLElement; deckId: string; button: HTMLButtonElement; rows: HTMLElement[]; panel: Panel } | null = null;
+  #deckPopover: { deckEl: HTMLElement; deckId: string; button: HTMLButtonElement; rows: HTMLElement[]; panel: Panel; cleanup: () => void } | null = null;
   #tempTfShown: string | null = null;
   /** Status-bar entry to live top-bar customization (with quiet suggestion dot when local usage has advice). */
   #barButton = el('button', { type: 'button', class: 'bar-customize-btn', textContent: t('Bar'), tip: t('Customize the top bar: reorder decks, hide unused buttons, create custom decks, or let an AI suggest a layout.') });
@@ -600,6 +930,10 @@ export class Toolbar {
    */
   #chartType = el('button', { type: 'button', class: 'chart-type', ariaLabel: t('Chart type') });
   #candlePanel: Panel | null = null;
+  /** Brings the open Waves panel's switch, kind, sliders and reset button to the store in place without rebuilding. */
+  #wavesPanelFollow: (() => void) | null = null;
+  /** Brings the open Settings sheet's Pop-up glass keys, sliders and fold to the store in place without rebuilding. */
+  #wavesSheetFollow: (() => void) | null = null;
   /** The drawing tools' button (draw/bar.ts, set by the page), in the map's corner beside Select. */
   #drawCorner: HTMLElement | null = null;
   setDrawButton(button: HTMLElement): void { this.#drawCorner = button; this.#arrange(); }
@@ -720,12 +1054,13 @@ export class Toolbar {
     };
     this.#liqLevels.onclick = () => this.store.set(togglePatch(this.store.state, 'liqLevels'));
     this.#alertSplits = { highlights: splitButton(this.#highlights, this.#alertKeys.highlights), notify: splitButton(this.#notifyButton, this.#alertKeys.notify), sound: splitButton(this.#soundButton, this.#alertKeys.sound), waves: splitButton(this.#glass, this.#alertKeys.waves) };
-    this.#alertKeys.notify.onclick = () => this.#openNotify(this.#alertKeys.notify);
+    // Anchor desktop Notify panel to `#notifyBell` (which lives inside the deck fieldset even when `#alertSplits.notify` is temporarily hosted inside a collapsed deck popover).
+    this.#alertKeys.notify.onclick = () => this.#openNotify(compactBar() ? this.#alertKeys.notify : this.#notifyBell);
     this.#notifyBell.onclick = () => this.#openNotify(this.#notifyBell);
     // The lamp switches Notify; with nowhere to send yet it opens the panel instead, where a pop-up or a phone channel is set up.
     this.#notifyButton.onclick = () => {
       const notify = this.#notify; if (!notify) return;
-      if (!notify.settings.on && !notify.channels().length) { notify.set({ on: true }); this.#openNotify(this.#alertKeys.notify); return; }
+      if (!notify.settings.on && !notify.channels().length) { notify.set({ on: true }); this.#openNotify(compactBar() ? this.#alertKeys.notify : this.#notifyBell); return; }
       notify.set({ on: !notify.settings.on });
     };
     // The buttons that have a key, or can be given one: their tooltips end with the one they have now (tip.ts).
@@ -754,7 +1089,7 @@ export class Toolbar {
     this.#highlights.onclick = () => this.store.set(togglePatch(this.store.state, 'highlights'));
     this.#alertKeys.waves.onclick = () => {
       const build = (tools: HTMLElement, body: HTMLElement): void => this.#buildWaves(tools, body);
-      this.#track(togglePanel(this.#alertKeys.waves, { title: t('Waves'), width: 400, align: 'left' }, build), build);
+      this.#track(togglePanel(this.#alertKeys.waves, { title: t('Waves'), width: 400, align: 'left', onClose: () => { this.#wavesPanelFollow = null; } }, build), build);
     };
     this.#heatKey.onclick = () => {
       const build = (tools: HTMLElement, body: HTMLElement): void => this.#buildHeat(tools, body, () => this.#heatPanel?.render(build));
@@ -1492,13 +1827,14 @@ export class Toolbar {
       const btn = el('button', { type: 'button', class: 'led-btn deck-collapse-btn' }, stack, caret);
       btn.setAttribute('aria-haspopup', 'dialog');
       btn.setAttribute('aria-expanded', 'false');
-      btn.onclick = () => this.#toggleDeckPopover(deckEl, deckId, title, btn);
+      btn.onclick = event => this.#toggleDeckPopover(deckEl, deckId, title, btn, isKeyboardActivation(event));
       deckEl.append(btn);
       this.#deckCollapseBtns.set(deckEl, { deckId, title, button: btn, label });
     }
   }
 
-  #restoreDeckPopoverRows(pop: { deckEl: HTMLElement; button: HTMLButtonElement; rows: HTMLElement[] }): void {
+  #restoreDeckPopoverRows(pop: { deckEl: HTMLElement; button: HTMLButtonElement; rows: HTMLElement[]; cleanup: () => void }): void {
+    pop.cleanup();
     for (const row of pop.rows) {
       if (row.parentElement !== pop.deckEl) {
         if (pop.button.parentElement === pop.deckEl) pop.button.before(row);
@@ -1517,26 +1853,142 @@ export class Toolbar {
     this.#restoreDeckPopoverRows(pop);
   }
 
-  #toggleDeckPopover(deckEl: HTMLElement, deckId: string, title: string, btn: HTMLButtonElement): void {
+  #toggleDeckPopover(deckEl: HTMLElement, deckId: string, title: string, btn: HTMLButtonElement, keyboardOpen = false): void {
     if (this.#deckPopover?.deckEl === deckEl) {
       this.#closeDeckPopover();
       return;
     }
     const rows = [...deckEl.querySelectorAll<HTMLElement>(':scope > .deck-row')];
     if (!rows.length) return;
-    const width = deckId === 'panels' ? 350 : deckId === 'alerts' ? 310 : 390;
-    let record: { deckEl: HTMLElement; deckId: string; button: HTMLButtonElement; rows: HTMLElement[]; panel: Panel } | null = null;
+
+    // Clear any inline `grid-column` spans applied by `#alignDecks()` while rows live in the popover grid,
+    // tag each row's role (`data-pop-row`) so CSS needs zero `:has()`, and collect longest labels for sizing.
+    const savedGridCols: Array<{ el: HTMLElement; val: string }> = [];
+
+    // Inside a collapsed popover there is room for words: temporarily promote the compact top-bar `#notifyBell`
+    // into its full labelled `.split` counterpart (`#alertSplits.notify`) so Alerts & custom decks align uniformly,
+    // restoring `#notifyBell` to its exact sibling slot on close.
+    let swappedNotify: { parent: HTMLElement; next: ChildNode | null } | null = null;
+    if (this.#alertSplits && rows.some(r => r.contains(this.#notifyBell)) && this.#notifyBell.parentElement) {
+      if (this.#notifyBell.style.gridColumn) {
+        savedGridCols.push({ el: this.#notifyBell, val: this.#notifyBell.style.gridColumn });
+        this.#notifyBell.style.removeProperty('grid-column');
+      }
+      if (this.#notifyBell.dataset.state && !this.#notifyButton.dataset.state) {
+        this.#notifyButton.dataset.state = this.#notifyBell.dataset.state;
+      }
+      swappedNotify = { parent: this.#notifyBell.parentElement, next: this.#notifyBell.nextSibling };
+      this.#notifyBell.replaceWith(this.#alertSplits.notify);
+    }
+
+    const rootDs = document.documentElement.dataset;
+    const mono = rootDs.frame === 'textmode';
+    const pickLonger = (cur: string, next: string): string =>
+      estimatePopoverLabelPx(next, mono) > estimatePopoverLabelPx(cur, mono) ? next : cur;
+    let itemCount = 0, paneCount = 0;
+    let maxItemLabel = '', maxPaneLabel = '';
+
+    for (const row of rows) {
+      const seg = row.querySelector<HTMLElement>(':scope > .seg.toggles');
+      if (seg) {
+        row.dataset.popRow = 'panes';
+        for (const child of seg.children) {
+          if (!(child instanceof HTMLElement) || child.hidden) continue;
+          paneCount++;
+          maxPaneLabel = pickLonger(maxPaneLabel, child.textContent?.trim() ?? '');
+        }
+        continue;
+      }
+      row.dataset.popRow = 'splits';
+      for (const child of row.children) {
+        if (!(child instanceof HTMLElement) || child.hidden) continue;
+        if (child.style.gridColumn) {
+          savedGridCols.push({ el: child, val: child.style.gridColumn });
+          child.style.removeProperty('grid-column');
+        }
+        itemCount++;
+        const main = child.classList.contains('split') ? child.firstElementChild : child;
+        const text = main?.textContent?.trim() || main?.getAttribute('aria-label')?.trim() || '';
+        maxItemLabel = pickLonger(maxItemLabel, text);
+      }
+    }
+
+    const layout = planDeckPopoverLayout({
+      deckId,
+      itemCount,
+      paneCount,
+      maxItemLabel,
+      maxPaneLabel,
+      ledStyle: rootDs.led,
+      philosophy: rootDs.philosophy,
+      frame: rootDs.frame,
+    });
+
+    let panelRef: Panel | null = null;
+    // On pointer open, focus lives silently on `panel.root` (`tabIndex = -1`, `outline: none`) so Safari/WebKit
+    // (which does not focus `<button>` on mouse click) and Chrome/Firefox all step directly onto the first control
+    // on a single `Tab` press without painting a focus ring on mouse open.
+    const onPanelKeydown = (ev: KeyboardEvent): void => {
+      if (ev.key === 'Tab' && !ev.shiftKey && panelRef && document.activeElement === panelRef.root) {
+        const first = panelRef.body.querySelector<HTMLElement>('button:not(:disabled), select:not(:disabled), input:not(:disabled)');
+        if (first) {
+          ev.preventDefault();
+          first.focus({ preventScroll: true });
+        }
+      }
+    };
+
+    let cleaned = false;
+    const cleanup = (): void => {
+      if (cleaned) return;
+      cleaned = true;
+      panelRef?.root.removeEventListener('keydown', onPanelKeydown);
+      if (swappedNotify && this.#alertSplits) {
+        const { parent, next } = swappedNotify;
+        if (this.#alertSplits.notify.parentElement === parent) {
+          this.#alertSplits.notify.replaceWith(this.#notifyBell);
+        } else if (next && next.parentNode === parent) {
+          parent.insertBefore(this.#notifyBell, next);
+        } else {
+          parent.append(this.#notifyBell);
+        }
+      }
+      restoreSpannedGridCols(savedGridCols, this.#spanned);
+      for (const row of rows) delete row.dataset.popRow;
+    };
+
+    let record: { deckEl: HTMLElement; deckId: string; button: HTMLButtonElement; rows: HTMLElement[]; panel: Panel; cleanup: () => void } | null = null;
     const panel = openPanel(btn, {
       title,
-      width,
+      width: layout.width,
       align: 'left',
       onClose: () => {
         if (record) this.#restoreDeckPopoverRows(record);
+        else cleanup();
         if (this.#deckPopover === record) this.#deckPopover = null;
       },
     }, (_tools, body) => {
+      // Tag the panel shell BEFORE `openPanel` measures `natural()` height so philosophy padding/gaps apply on frame 1.
+      const shell = body.parentElement;
+      if (shell) {
+        shell.classList.add('deck-popover');
+        shell.tabIndex = -1;
+        shell.dataset.deck = deckId;
+        shell.dataset.kind = layout.kind;
+        if (layout.cols > 0) shell.dataset.cols = String(layout.cols);
+        if (layout.paneCols > 0) shell.dataset.paneCols = String(layout.paneCols);
+      }
       const wrap = el('div', { class: 'deck-popover-body' }, ...rows);
       wrap.dataset.deck = deckId;
+      wrap.dataset.kind = layout.kind;
+      if (layout.cols > 0) {
+        wrap.dataset.cols = String(layout.cols);
+        wrap.style.setProperty('--deck-pop-cols', String(layout.cols));
+      }
+      if (layout.paneCols > 0) {
+        wrap.dataset.paneCols = String(layout.paneCols);
+        wrap.style.setProperty('--deck-pop-pane-cols', String(layout.paneCols));
+      }
       wrap.addEventListener('click', event => {
         if (this.#barEditing || compactBar()) return;
         const id = this.#controlIdOfNode(event.target as Node);
@@ -1547,12 +1999,18 @@ export class Toolbar {
       });
       body.append(wrap);
     });
+    panelRef = panel;
+    panel.root.addEventListener('keydown', onPanelKeydown);
     btn.classList.add('open');
     btn.setAttribute('aria-expanded', 'true');
-    record = { deckEl, deckId, button: btn, rows, panel };
+    record = { deckEl, deckId, button: btn, rows, panel, cleanup };
     this.#deckPopover = record;
-    const firstControl = panel.body.querySelector<HTMLElement>('button:not(:disabled), select:not(:disabled), input:not(:disabled)');
-    firstControl?.focus({ preventScroll: true });
+    if (keyboardOpen) {
+      const firstControl = panel.body.querySelector<HTMLElement>('button:not(:disabled), select:not(:disabled), input:not(:disabled)');
+      firstControl?.focus({ preventScroll: true });
+    } else {
+      panel.root.focus({ preventScroll: true });
+    }
   }
 
   #deckControlIds(deckId: string): BarControlId[] {
@@ -1613,7 +2071,7 @@ export class Toolbar {
     // The sheet's own heading says "Venues", so the button beside it says what it does.
     this.#venuesLabel.textContent = t('Choose…'); this.#venuesCount.hidden = true;
     this.#sheet = openSheet(t('Settings'), body => this.#fillSheet(body), () => {
-      this.#sheet = null; this.#heatLitRow = null; this.#sheetKey = '';
+      this.#sheet = null; this.#heatLitRow = null; this.#sheetKey = ''; this.#wavesSheetFollow = null;
       this.#sheetLevels?.destroy(); this.#sheetLevels = null;
       this.#more.classList.remove('open'); this.#venuesLabel.textContent = t('Venues'); this.#venuesCount.hidden = false; if (!isPhone()) this.onHeatPanelClose();
     });
@@ -1674,6 +2132,8 @@ export class Toolbar {
     const litRow = field(t('Walls lit'), el('span', { class: 'wave-strength', tip: WALLS_LIT_TIP }, this.#heat.lit, this.#heat.litOut));
     litRow.hidden = this.store.state.layer === 'liquidation' || this.store.state.heat.scale !== 'walls';
     this.#heatLitRow = plan.map ? litRow : null;
+    const popupGlass = buildPopupGlass(this.store, { layout: 'sheet' });
+    this.#wavesSheetFollow = popupGlass.follow;
     this.#heatctl.replaceChildren();
     body.replaceChildren(
       ...own,
@@ -1704,7 +2164,9 @@ export class Toolbar {
       section('venues', t('Venues'), [field(t('Market'), this.#market, true), field(t('Markets'), this.#scope, true), el('div', { class: 'sheet-chips' }, this.#chips, this.#blocked)], this.#venuesButton!),
       section('alerts', t('Alerts'), [tiles(this.#alertSplits!.highlights, this.#alertSplits!.sound, this.#alertSplits!.notify),
         field(t('Waves'), el('label', { class: 'switch', tip: t('Waves: the bars and panels around the chart turn to glass; large orders and large flow changes light it and send waves across the screen') }, this.#glassSwitch, el('i'))),
-        field(t('Wave strength'), el('span', { class: 'wave-strength', tip: WAVE_STRENGTH_TIP }, this.#waveStrength, this.#waveStrengthOut))]),
+        field(t('Wave strength'), el('span', { class: 'wave-strength', tip: WAVE_STRENGTH_TIP }, this.#waveStrength, this.#waveStrengthOut)),
+        popupGlass.kindRow,
+        popupGlass.fold]),
       section('appearance', t('Appearance'), [field(t('Language'), this.#language), field(t('Theme'), this.#theme), field(t('Time zone'), this.#zoneSeg), field(t('Units'), this.#unitsSeg),
         ...(wakeLockSupported() ? [field(t('Keep screen on'), el('label', { class: 'switch', tip: t('Stops the screen turning off while this page is open. A screen that sleeps stops the recording, and the map then has a gap where it was.') }, this.#awake, el('i')))] : []),
         field(t('Price in the title'), el('label', { class: 'switch', tip: t('The tab\'s title starts with the price and which way the candle under way is going.') }, this.#tabPrice, el('i'))),
@@ -1786,6 +2248,8 @@ export class Toolbar {
     if (this.#glassSwitch.checked !== (state.material === 'glass')) this.#glassSwitch.checked = state.material === 'glass';
     setValue(this.#waveStrength, String(state.waveStrength));
     if (this.#waveStrengthOut.textContent !== `${state.waveStrength}%`) this.#waveStrengthOut.textContent = `${state.waveStrength}%`;
+    this.#wavesPanelFollow?.();
+    this.#wavesSheetFollow?.();
     setValue(this.#heat.smooth, state.heat.smooth);
     setValue(this.#heat.scale, state.heat.scale);
     setValue(this.#heat.details, state.cellDetails);
@@ -2372,14 +2836,44 @@ export class Toolbar {
 
   /**
    * The Waves panel (Karl, 2026-11-06: "a configuration key to the Waves button just like the Sounds button has, with a scale so people can
-   * adjust the strength"): the same switch as the lamp, how strongly the waves are drawn, and what holds them back on a busy market.
+   * adjust the strength"): the same switch as the lamp, how strongly the waves and sparks are drawn, the pop-up glass kind and its four
+   * optical sliders (`glass/surface.ts`), and what holds waves back on a busy market.
    */
   #buildWaves(_tools: HTMLElement, body: HTMLElement): void {
     const s = this.store.state;
-    // Nothing else in the panel depends on the switch, so it is not built again: the keyboard stays on the switch.
+    const pct = (v: number): string => `${v}%`;
+    let dragging: HTMLInputElement | null = null;
+    const wavesRow = switchRow(t('Waves'), t('Waves: the bars and panels around the chart turn to glass; large orders and large flow changes light it and send waves across the screen'), s.material === 'glass', on => this.store.set({ material: on ? 'glass' : 'solid' }));
+    const wavesCheck = wavesRow.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+    const strengthRow = rangeRow(t('Strength'), WAVE_STRENGTH_TIP, { min: 0, max: 100, step: 5, value: s.waveStrength, format: pct }, v => this.store.set({ waveStrength: readWaveStrength(v) }));
+    const strengthInput = strengthRow.querySelector<HTMLInputElement>('input[type="range"]')!;
+    const strengthOut = strengthRow.querySelector<HTMLOutputElement>('output')!;
+    strengthInput.addEventListener('pointerdown', () => { dragging = strengthInput; }, { passive: true });
+    const endDrag = (): void => { if (dragging === strengthInput) dragging = null; };
+    strengthInput.addEventListener('pointerup', endDrag, { passive: true });
+    strengthInput.addEventListener('pointercancel', endDrag, { passive: true });
+    strengthInput.addEventListener('blur', endDrag);
+
+    const popupGlass = buildPopupGlass(this.store, { layout: 'panel', onToggle: () => openedPanel()?.reposition() });
+
+    // Follow external store changes (Design Studio, shortcuts) in place without rebuilding under a dragged slider.
+    const follow = (): void => {
+      const st = this.store.state;
+      if (wavesCheck.checked !== (st.material === 'glass')) wavesCheck.checked = st.material === 'glass';
+      if (dragging !== strengthInput) {
+        setValue(strengthInput, String(st.waveStrength));
+        const stxt = pct(st.waveStrength);
+        if (strengthOut.textContent !== stxt) strengthOut.textContent = stxt;
+      }
+      popupGlass.follow();
+    };
+    this.#wavesPanelFollow = follow;
+
     body.append(
-      switchRow(t('Waves'), t('Waves: the bars and panels around the chart turn to glass; large orders and large flow changes light it and send waves across the screen'), s.material === 'glass', on => this.store.set({ material: on ? 'glass' : 'solid' })),
-      rangeRow(t('Strength'), WAVE_STRENGTH_TIP, { min: 0, max: 100, step: 5, value: s.waveStrength, format: v => `${v}%` }, v => this.store.set({ waveStrength: readWaveStrength(v) })),
+      wavesRow,
+      strengthRow,
+      popupGlass.kindRow,
+      popupGlass.fold,
       note(t('A busy market holds its waves back by itself: orders that come together at one place make one larger wave, only a few start each second, and the fuller the screen already is, the smaller each new one, so a cascade looks about as lively as an ordinary busy moment. The strength applies on top.')),
     );
   }
@@ -2625,7 +3119,7 @@ export class Toolbar {
       ...this.#tfButtons.values(),
       ...this.#paneButtons.values(),
       ...(this.#splits ? Object.values(this.#splits) : []),
-      ...(this.#alertSplits ? [this.#alertSplits.highlights, this.#alertSplits.sound, this.#alertSplits.waves] : []),
+      ...(this.#alertSplits ? [this.#alertSplits.highlights, this.#alertSplits.notify, this.#alertSplits.sound, this.#alertSplits.waves] : []),
     ];
     for (const node of allLive) if (node) { node.inert = false; node.classList.remove('seg-marked', 'seg-row-start', 'seg-top-row'); }
     for (const b of this.#tfButtons.values()) b.classList.remove('tf-temp');
@@ -2654,6 +3148,7 @@ export class Toolbar {
     if (hit(this.#positions)) return 'positions';
     if (this.#alertSplits) {
       if (hit(this.#alertSplits.highlights)) return 'highlights';
+      if (hit(this.#alertSplits.notify)) return 'notify';
       if (hit(this.#alertSplits.sound)) return 'sound';
       if (hit(this.#alertSplits.waves)) return 'waves';
     }

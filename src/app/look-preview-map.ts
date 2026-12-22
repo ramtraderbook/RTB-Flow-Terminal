@@ -105,30 +105,20 @@ function lutFor(dark: boolean): Uint8Array {
   return (lutLight ??= buildLut(false));
 }
 
-export interface PreviewBubblePoint {
-  readonly x: number;
-  readonly y: number;
-  readonly buy: boolean;
-  readonly strength: number;
-}
-
-/** Project `PREVIEW_BUBBLES` into canvas CSS pixel coordinates matching `paintScene` so live Waves launch directly from the bubbles. */
-export function previewBubblePoints(w: number, h: number): readonly PreviewBubblePoint[] {
+/** The plot of the miniature's chart: the map without its axis, profile and liquidation lanes. */
+function plotOf(w: number, h: number): { compact: boolean; axisW: number; profileW: number; liqW: number; plotW: number; plotH: number } {
   const compact = w < 300 || h < 150;
   const axisW = compact ? 44 : 50;
   const profileW = compact ? 16 : 34;
   const liqW = compact ? 0 : (w >= 390 ? 44 : 26);
-  const gutter = axisW + profileW + liqW;
-  const plotW = Math.max(80, w - gutter);
-  const plotH = Math.max(40, h - (compact ? 6 : 12));
-  const stepX = plotW / PREVIEW_CANDLES.length;
-  const yOf = (price: number): number => (1 - (price - MIN_PRICE) / (MAX_PRICE - MIN_PRICE)) * plotH;
-  return PREVIEW_BUBBLES.map(b => ({
-    x: (b.index + 0.5) * stepX,
-    y: yOf(b.price),
-    buy: b.buy,
-    strength: Math.max(0.7, Math.min(1.35, b.radius / 6.5)),
-  }));
+  return { compact, axisW, profileW, liqW, plotW: Math.max(80, w - axisW - profileW - liqW), plotH: Math.max(40, h - (compact ? 6 : 12)) };
+}
+const priceY = (price: number, plotH: number): number => (1 - (price - MIN_PRICE) / (MAX_PRICE - MIN_PRICE)) * plotH;
+
+/** Where the price is now on the miniature's chart (the last candle, at the mark), in the map's CSS px: large orders start their waves there. */
+export function previewPricePoint(w: number, h: number): { readonly x: number; readonly y: number } {
+  const { plotW, plotH } = plotOf(w, h);
+  return { x: (PREVIEW_CANDLES.length - 0.5) * (plotW / PREVIEW_CANDLES.length), y: priceY(PREVIEW_MARK_PRICE, plotH) };
 }
 
 /** CSS linear-gradient string for the mini toolbar heatmap scale pill, synced to `heatmap/ramp.ts`. */
@@ -152,14 +142,8 @@ function paintScene(ctx: CanvasRenderingContext2D, palette: Palette, w: number, 
   ctx.fillStyle = palette.bg;
   ctx.fillRect(0, 0, w, h);
 
-  const compact = w < 300 || h < 150;
-  const axisW = compact ? 44 : 50;
-  const profileW = compact ? 16 : 34;
-  const liqW = compact ? 0 : (w >= 390 ? 44 : 26);
-  const gutter = axisW + profileW + liqW;
-  const plotW = Math.max(80, w - gutter);
-  const plotH = Math.max(40, h - (compact ? 6 : 12));
-  const yOf = (price: number): number => (1 - (price - MIN_PRICE) / (MAX_PRICE - MIN_PRICE)) * plotH;
+  const { compact, axisW, profileW, liqW, plotW, plotH } = plotOf(w, h);
+  const yOf = (price: number): number => priceY(price, plotH);
 
   // 1. Resting liquidity walls / heatmap bands rendered via real `heatmap/ramp.ts` LUT.
   const lut = lutFor(palette.dark);

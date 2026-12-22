@@ -338,6 +338,31 @@ html[data-bar="compact"]:not([data-frame="bevel"]) .panel .field:has(> select:di
 .sheet .wave-strength { display: flex; align-items: center; gap: 10px; }
 .sheet .wave-strength input[type=range] { flex: 1; min-width: 0; height: 32px; margin: 0; accent-color: var(--ui); }
 .sheet .wave-strength output { min-width: 48px; white-space: nowrap; text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); }
+/* Pop-up glass in a phone's Settings (toolbar.ts `buildPopupGlass`): five 44 px keys that wrap 3 + 2 at 360 px (one row at 640 px) and a
+   Fine-tune fold keeping the four optical sliders tucked away until needed. */
+.sheet .glass-kinds { --kind-gap: 6px; display: flex; flex-wrap: wrap; gap: var(--kind-gap); width: 100%; }
+.sheet .glass-kinds .glass-kind { flex: 1 1 96px; min-width: 96px; min-height: var(--tap, 44px); padding: 0 10px; white-space: nowrap; border-radius: var(--radius); text-align: center; }
+html:not([data-frame="bevel"], [data-frame="textmode"]) .sheet .glass-kinds .glass-kind.on { background: color-mix(in srgb, var(--ui) 15%, var(--panel)); border-color: var(--ui); color: var(--text); text-shadow: .45px 0 0 currentColor; }
+html[data-frame="textmode"] .sheet .glass-kinds .glass-kind.on { background: var(--text); border-color: var(--text); color: var(--bg); }
+.sheet .glass-kind-note { margin: 2px 0 0; }
+.sheet .glass-tune { border-top: 1px solid var(--line); }
+:root[data-frame="bevel"] .sheet .glass-tune { border-top: 0; box-shadow: inset 0 1px 0 var(--lo), inset 0 2px 0 var(--edge-lit); }
+.sheet .glass-tune > summary { list-style: none; display: flex; align-items: center; gap: 10px; min-height: var(--tap, 44px); padding: 6px 0; cursor: pointer; font-size: 15px; color: var(--text); user-select: none; }
+.sheet .glass-tune > summary::-webkit-details-marker { display: none; }
+.sheet .glass-tune > summary::before { content: ""; flex: none; width: 16px; height: 16px; background: currentColor; opacity: .7; -webkit-mask: var(--mark-chevron) center / contain no-repeat; mask: var(--mark-chevron) center / contain no-repeat; transform: rotate(-90deg); transition: transform .15s ease-out; }
+.sheet .glass-tune[open] > summary::before { transform: none; }
+.sheet .glass-tune > summary .liq-sec-name { font-weight: 500; }
+.sheet .glass-tune > summary .liq-sec-sum { margin-left: auto; font-size: 12.5px; font-weight: 600; color: var(--ui); }
+.sheet .glass-tune > summary .liq-sec-sum:empty { display: none; }
+.sheet .glass-slider-field > .label { display: flex; flex-direction: column; gap: 2px; }
+.sheet .glass-slider-field > .label > .name { font-size: 15px; color: var(--text); }
+.sheet .glass-slider-field > .label > .desc { font-size: 12.5px; line-height: 1.4; color: var(--muted); }
+.sheet .glass-slider-field > .slider { display: flex; align-items: center; gap: 10px; width: 100%; }
+.sheet .glass-slider-field > .slider input[type=range] { flex: 1; min-width: 0; height: 32px; margin: 0; accent-color: var(--ui); }
+.sheet .glass-slider-field > .slider output { min-width: 48px; white-space: nowrap; text-align: right; font-variant-numeric: tabular-nums; font-size: 14px; color: var(--muted); }
+.sheet .glass-tune .glass-reset { margin: 8px 0 6px; }
+.sheet .glass-tune .glass-reset[hidden] { display: none; }
+.sheet .glass-tune .glass-reset-btn { width: 100%; }
 .sheet-chips { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 4px; }
 .sheet-chips .chips { gap: 8px; }
 .sheet .chip { min-height: 38px; display: inline-flex; align-items: center; padding: 0 15px; font-size: 14px; border-radius: var(--radius); }
@@ -1053,7 +1078,7 @@ html[data-layout^="phone"] .pane.lt .lt-halves .seg button.on { background: var(
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .sheet, .sheet-scrim, .dock-tab svg { transition: none; }
+  .sheet, .sheet-scrim, .dock-tab svg, .sheet .glass-tune > summary::before { transition: none; }
   .dock-ink.slide { transition: none !important; }
   html[data-layout^="phone"] main .pane { animation: none !important; }
   html[data-bar="compact"] .panel, html[data-bar="compact"] .menu { animation: none; }
@@ -1069,9 +1094,98 @@ html[data-layout^="phone"] .pane.lt .lt-halves .seg button.on { background: var(
 .liq-sum.liq-sum-tp.takes .liq-balance .short { background: repeating-linear-gradient(90deg, var(--candle-down) 0 4px, transparent 4px 7px); }
 
 /* While a sheet slider is held the other rows fade, so the chart shows through (toolbar.ts `#fillSheet`). */
-.sheet-sec, .sheet-field { transition: opacity .15s; }
-.sliding .sheet-field:not(.held), .sliding .sheet-sec-head { opacity: .2; }
+.sheet-sec, .sheet-field, .sheet .glass-tune > summary, .sheet .glass-tune .glass-reset { transition: opacity .15s; }
+.sliding .sheet-field:not(.held), .sliding .sheet-sec-head, .sliding .glass-tune > summary, .sliding .glass-tune .glass-reset { opacity: .2; }
 .sheet:has(.sliding), .sheet-scrim:has(+ .sheet .sliding) { transition: background-color .15s, opacity .15s; }
+@media (prefers-reduced-motion: reduce) {
+  .sheet-sec, .sheet-field, .sheet .glass-tune > summary, .sheet .glass-tune .glass-reset,
+  .sheet:has(.sliding), .sheet-scrim:has(+ .sheet .sliding) { transition: none; }
+}
 .sheet:has(.sliding) { background-color: transparent; box-shadow: none; }
 :root[data-frame="bevel"] .sheet:has(.sliding) .sheet-body { background: transparent; }
 .sheet-scrim.in:has(+ .sheet .sliding) { background: transparent; }
+
+/* ---- phone glass surfaces (`html[data-bar="compact"][data-material="glass"]`) ------------------------------------------------------
+   A bottom sheet on a phone is read at arm's length, in light, with a thumb on it: solid matte inside (`--gm-surface` from chrome.css,
+   matching the chosen Pop-up glass kind without backdrop blur for GPU/battery), with live Waves border light along its TOP 4 px edge
+   only (left, right and bottom meet the screen edge). Specificity uses `html:root` so these phone rules beat desktop `chrome.css` glass
+   rules loaded after `mobile.css`. Moving, stacked (`.sheet-stacked`), full-screen Liq (`data-full`), Classic 95 (`bevel`) and Text mode
+   (`textmode`) sheets stay 100% solid and crisp. */
+html:root[data-bar="compact"][data-material="glass"]:not([data-frame="bevel"], [data-frame="textmode"]):not([data-full])
+  :is(.sheet.in, .panel:not(.look-studio, .ls-inline-panel), .menu:not(.ls-inline-menu)):not(.sheet-moving, .sheet-stacked) {
+  background: linear-gradient(var(--gm-surface, var(--panel)), var(--gm-surface, var(--panel))) 0 4px / 100% calc(100% - 4px) no-repeat transparent;
+  background-origin: border-box;
+  border-color: var(--gm-border, var(--line));
+  box-shadow: inset 0 -1px 0 var(--gm-inner, transparent), var(--gm-shadow, 0 -3px 0 var(--shadow));
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+html:root[data-bar="compact"][data-material="glass"][data-philosophy="neumorphism"]:not([data-frame="bevel"], [data-frame="textmode"]):not([data-full])
+  :is(.sheet.in, .panel:not(.look-studio, .ls-inline-panel), .menu:not(.ls-inline-menu)):not(.sheet-moving, .sheet-stacked) {
+  background: linear-gradient(var(--neu-bg), var(--neu-bg)) 0 4px / 100% calc(100% - 4px) no-repeat transparent;
+  background-origin: border-box;
+}
+html:root[data-bar="compact"][data-material="glass"]:not([data-frame="bevel"], [data-frame="textmode"]):not([data-full])
+  :is(.sheet.in, .panel:not(.look-studio, .ls-inline-panel)):not(.sheet-moving, .sheet-stacked) > :is(.sheet-head, .panel-head) {
+  background: transparent;
+}
+/* Sheets mid-slide, stacked over another sheet, holding a `.sliding` drag in a compact popup, or opened over full-screen Liq (`data-full`) stay opaque matte glass. */
+html:root[data-bar="compact"][data-material="glass"]:not([data-frame="bevel"], [data-frame="textmode"])
+  :is(.sheet:is(:not(.in), .sheet-moving, .sheet-stacked), .panel:not(.look-studio, .ls-inline-panel):is(.sheet-moving, .sheet-stacked), .menu:not(.ls-inline-menu):is(.sheet-moving, .sheet-stacked)),
+html:root[data-bar="compact"][data-material="glass"]:not([data-frame="bevel"], [data-frame="textmode"]):not([data-full])
+  :is(.panel:not(.look-studio, .ls-inline-panel), .menu:not(.ls-inline-menu)):has(.sliding),
+html:root[data-bar="compact"][data-material="glass"][data-full]:not([data-frame="bevel"], [data-frame="textmode"])
+  :is(.sheet, .panel:not(.look-studio, .ls-inline-panel), .menu:not(.ls-inline-menu)) {
+  background: var(--gm-surface, var(--panel));
+  border-color: var(--gm-border, var(--line));
+  box-shadow: inset 0 1px 0 var(--gm-top, transparent), inset 0 -1px 0 var(--gm-inner, transparent), var(--gm-shadow, 0 -3px 0 var(--shadow));
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+html:root[data-bar="compact"][data-material="glass"][data-philosophy="neumorphism"]:not([data-frame="bevel"], [data-frame="textmode"])
+  :is(.sheet:is(:not(.in), .sheet-moving, .sheet-stacked), .panel:not(.look-studio, .ls-inline-panel):is(.sheet-moving, .sheet-stacked), .menu:not(.ls-inline-menu):is(.sheet-moving, .sheet-stacked)),
+html:root[data-bar="compact"][data-material="glass"][data-philosophy="neumorphism"]:not([data-frame="bevel"], [data-frame="textmode"]):not([data-full])
+  :is(.panel:not(.look-studio, .ls-inline-panel), .menu:not(.ls-inline-menu)):has(.sliding),
+html:root[data-bar="compact"][data-material="glass"][data-philosophy="neumorphism"][data-full]:not([data-frame="bevel"], [data-frame="textmode"])
+  :is(.sheet, .panel:not(.look-studio, .ls-inline-panel), .menu:not(.ls-inline-menu)) {
+  background: var(--neu-bg);
+}
+/* The phone tab dock (portrait bottom bar and landscape right rail) lets live Waves glass show behind it with a crisp glass divider. */
+html:root[data-layout="phone"][data-material="glass"]:not([data-frame="bevel"], [data-frame="textmode"]) .dock { border-top-color: var(--gm-border, var(--line)); }
+html:root[data-layout="phone-landscape"][data-material="glass"]:not([data-frame="bevel"], [data-frame="textmode"]) .dock { border-left-color: var(--gm-border, var(--line)); }
+
+/* Classic 95 (`bevel`) and Text mode (`textmode`) stay solid and crisp on phone sheets and the dock even when Waves is on.
+   `body >` raises specificity to (0,6,2), beating `chrome.css`'s (0,6,1) `.glass-over.glass-rimmed` rules loaded later. */
+html:root[data-bar="compact"][data-material="glass"][data-frame="bevel"] body > :is(.sheet, .panel:not(.look-studio, .ls-inline-panel), .menu:not(.ls-inline-menu)) {
+  background: var(--face);
+}
+html:root[data-bar="compact"][data-material="glass"][data-frame="bevel"] body > :is(.sheet, .panel:not(.look-studio, .ls-inline-panel)) > :is(.sheet-head, .panel-head) {
+  background: var(--bv-bar-bg);
+}
+html:root[data-bar="compact"][data-material="glass"][data-frame="textmode"] body > :is(.sheet, .panel:not(.look-studio, .ls-inline-panel), .menu:not(.ls-inline-menu)) {
+  background: var(--panel);
+  border: 3px double var(--edge);
+  border-bottom: 0;
+  box-shadow: none;
+}
+html:root[data-bar="compact"][data-material="glass"][data-frame="textmode"] body > :is(.sheet, .panel:not(.look-studio, .ls-inline-panel)) > :is(.sheet-head, .panel-head) {
+  background: var(--text);
+  color: var(--bg);
+}
+html:root[data-layout^="phone"][data-material="glass"][data-frame="textmode"] .dock {
+  background: var(--panel);
+  border-top: 3px double var(--edge);
+}
+html:root[data-layout="phone-landscape"][data-material="glass"][data-frame="textmode"] .dock {
+  border-top: 0;
+  border-left: 3px double var(--edge);
+}
+/* Live-peek slider drag in Settings clears the matte sheet fill (including Neumorphism, Bevel and Text mode) so the chart shows through. */
+html:root[data-bar="compact"][data-material="glass"]:not([data-frame="bevel"], [data-frame="textmode"]):not([data-full]) .sheet.in:not(.sheet-moving, .sheet-stacked):has(.sliding),
+html:root[data-bar="compact"][data-material="glass"][data-philosophy="neumorphism"]:not([data-frame="bevel"], [data-frame="textmode"]):not([data-full]) .sheet.in:not(.sheet-moving, .sheet-stacked):has(.sliding),
+html:root[data-bar="compact"][data-material="glass"][data-frame="bevel"] .sheet.in:has(.sliding),
+html:root[data-bar="compact"][data-material="glass"][data-frame="textmode"] .sheet.in:has(.sliding) {
+  background: transparent;
+  box-shadow: none;
+}
+html:root[data-bar="compact"][data-material="glass"] .sheet.in:has(.sliding) > .sheet-head { background: transparent; }

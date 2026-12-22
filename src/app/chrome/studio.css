@@ -78,7 +78,7 @@ html:not([data-bar="compact"]) .look-studio .menu .menu-item .label {
 .ls-tabs {
   flex: none;
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.35fr);
   gap: 4px;
   height: 34px;
   padding: 3px;
@@ -334,13 +334,108 @@ html:not([data-bar="compact"]) .look-studio .menu .menu-item .label {
   border: 4px solid transparent; border-top-color: currentColor; border-bottom-width: 0;
 }
 
-/* ---- Surface Section (Waves Solid|Glass + Make your own…) ---- */
+/* ---- Glass Tab: Waves Solid|Glass, the five Pop-up glasses, and their sliders ---- */
 .ls-surface-section {
   padding: 7px; border: 1px solid var(--line); border-radius: var(--radius);
   background: color-mix(in srgb, var(--title) 70%, var(--panel));
   gap: 6px;
 }
 .ls-waves-desc { font-size: 10.5px; line-height: 1.38; color: var(--muted); }
+.ls-glass-tiles { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.look-studio .ls-glass-tile {
+  display: flex; align-items: center; gap: 9px;
+  width: 100%; min-width: 0; height: auto; min-height: 44px; padding: 4px 8px 4px 4px;
+  text-align: left; white-space: normal;
+}
+.ls-glass-tile-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.ls-glass-tile-label { font-size: 11.5px; font-weight: 700; line-height: 1.25; }
+.ls-glass-tile-note { font-size: 10px; font-weight: 500; line-height: 1.3; opacity: .82; }
+.look-studio .ls-glass-swatch {
+  --gs-smoke-to: #000000;
+  --gs-rib-step: max(4px, var(--gs-rib-w, 6px));
+  position: relative;
+  display: block;
+  flex: none;
+  width: 64px;
+  height: 34px;
+  border-radius: max(2px, calc(var(--radius) - 1px));
+  border: 1px solid color-mix(in srgb, var(--bid) calc(var(--gs-rim, 0.75) * 52%), var(--edge));
+  overflow: hidden;
+  /* Pure CSS layers driven directly by `lightOf` custom properties (no extra canvases):
+   * sharp ripple rings (Clear only), rim light & colour split, calm interior wash, frosted chart haze, smoked tint. */
+  background:
+    radial-gradient(circle at 24% 28%,
+      transparent 0 7px,
+      color-mix(in srgb, var(--bid) calc(var(--gs-ring, 0) * 82%), transparent) 8px 9.2px,
+      color-mix(in srgb, var(--caution) calc(var(--gs-ring, 0) * var(--gs-split, 0.6) * 65%), transparent) 9.8px 10.8px,
+      transparent 12px),
+    radial-gradient(circle at 78% 76%,
+      transparent 0 5.5px,
+      color-mix(in srgb, var(--ask) calc(var(--gs-ring, 0) * 72%), transparent) 6.5px 7.7px,
+      transparent 9.5px),
+    radial-gradient(64% 92% at 14% 0%, color-mix(in srgb, var(--bid) calc(var(--gs-rim, 0.75) * 66%), transparent) 0%, transparent 74%),
+    radial-gradient(62% 92% at 86% 100%, color-mix(in srgb, var(--ask) calc(var(--gs-rim, 0.75) * 60%), transparent) 0%, transparent 74%),
+    radial-gradient(76% 70% at 34% 46%, color-mix(in srgb, var(--bid) calc(var(--gs-cap, 0.33) * 40%), transparent) 0%, transparent 78%),
+    linear-gradient(118deg,
+      color-mix(in srgb, var(--bid) calc(var(--gs-frost, 0) * 52%), transparent) 8%,
+      color-mix(in srgb, var(--caution) calc(var(--gs-frost, 0) * 42%), transparent) 50%,
+      color-mix(in srgb, var(--ask) calc(var(--gs-frost, 0) * 50%), transparent) 90%),
+    color-mix(in srgb, var(--panel) calc((1 - var(--gs-smoke, 0)) * 100%), var(--gs-smoke-to));
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--bid) calc(var(--gs-rim, 0.75) * 58%), transparent),
+    inset 0 -1px 0 color-mix(in srgb, var(--ask) calc(var(--gs-rim, 0.75) * 48%), transparent),
+    inset 1px 0 0 color-mix(in srgb, var(--ui) calc(var(--gs-split, 0.6) * 34%), transparent);
+}
+:root[data-theme="light"] .look-studio .ls-glass-swatch {
+  --gs-smoke-to: #40454d;
+}
+/* Subtle micro-text bars inside each swatch so interior calm behind text reads immediately. */
+.look-studio .ls-glass-swatch::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(color-mix(in srgb, var(--text) 34%, transparent), color-mix(in srgb, var(--text) 34%, transparent)) center 13px / 26px 1.5px no-repeat,
+    linear-gradient(color-mix(in srgb, var(--text) 24%, transparent), color-mix(in srgb, var(--text) 24%, transparent)) center 18px / 17px 1.5px no-repeat;
+}
+/* Vertical fluted reeds (opacity driven by `--gs-rib-a` from `lightOf`: 0 on non-fluted, active on fluted). */
+.look-studio .ls-glass-swatch::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: var(--gs-rib-a, 0);
+  background: repeating-linear-gradient(
+    90deg,
+    rgba(255, 255, 255, .26) 0 1px,
+    rgba(255, 255, 255, .05) 1px calc(var(--gs-rib-step) * 0.45),
+    rgba(0, 0, 0, .28) calc(var(--gs-rib-step) * 0.45) calc(var(--gs-rib-step) - 1px),
+    rgba(255, 255, 255, .06) calc(var(--gs-rib-step) - 1px) var(--gs-rib-step)
+  );
+}
+:root[data-theme="light"] .look-studio .ls-glass-swatch::after {
+  background: repeating-linear-gradient(
+    90deg,
+    rgba(255, 255, 255, .44) 0 1px,
+    rgba(255, 255, 255, .08) 1px calc(var(--gs-rib-step) * 0.45),
+    rgba(0, 0, 0, .18) calc(var(--gs-rib-step) * 0.45) calc(var(--gs-rib-step) - 1px),
+    rgba(255, 255, 255, .10) calc(var(--gs-rib-step) - 1px) var(--gs-rib-step)
+  );
+}
+.ls-glass-tune-body { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 12px; min-width: 0; }
+.ls-glass-slider-row { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.ls-glass-slider-k {
+  flex: 1 1 auto; min-width: 0; font-size: 10.5px; font-weight: 600; color: var(--text);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.ls-glass-slider { width: 100%; margin: 0; }
+.look-studio .ls-glass-reset {
+  flex: 0 1 auto; min-width: 0; height: 20px; min-height: 20px; padding: 0 8px; margin: -3px 0;
+  font-size: 10px; font-weight: 600;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.look-studio .ls-glass-reset[hidden] { display: none; }
 .look-studio .ls-custom-btn {
   width: 100%; height: 30px; min-height: 30px; padding: 0 10px;
   font-size: 11.5px; font-weight: 600; justify-content: center; white-space: nowrap;
@@ -470,11 +565,11 @@ html:not([data-bar="compact"]) .look-studio .menu .menu-item .label {
   text-shadow: none;
 }
 
-/* Distinct visual marker on staged preset/theme/anatomy key while hovering a different preview alternative */
-.look-studio :is(.ls-pill, .ls-theme-chip, .ls-theme-more, .ls-seg > button)[data-staged="1"]:not(.on) {
+/* Distinct visual marker on staged preset/theme/glass/anatomy key while hovering a different preview alternative */
+.look-studio :is(.ls-pill, .ls-theme-chip, .ls-theme-more, .ls-glass-tile, .ls-seg > button)[data-staged="1"]:not(.on) {
   box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--ui) 85%, transparent);
 }
-:where([data-frame="textmode"]) .look-studio :is(.ls-pill, .ls-theme-chip, .ls-theme-more, .ls-seg > button)[data-staged="1"]:not(.on) {
+:where([data-frame="textmode"]) .look-studio :is(.ls-pill, .ls-theme-chip, .ls-theme-more, .ls-glass-tile, .ls-seg > button)[data-staged="1"]:not(.on) {
   box-shadow: inset 0 -2px 0 var(--text);
 }
 
@@ -606,6 +701,11 @@ html:not([data-bar="compact"]) .look-studio .menu .menu-item .label {
   border: 2px solid; border-color: var(--bv-c-sunken); border-image: var(--bv-etched) 2 / 2px; background: var(--face);
 }
 :where([data-frame="bevel"]) .look-studio .ls-tabs { padding: 2px; }
+:where([data-frame="bevel"]) .look-studio .ls-glass-swatch {
+  border-radius: 0;
+  border-color: var(--lo) var(--hi) var(--hi) var(--lo);
+  box-shadow: none;
+}
 :where([data-frame="bevel"]) .look-studio .ls-stage-caption { padding: 4px 10px; }
 :where([data-frame="bevel"]) .look-studio .ls-stage-canvas {
   border: 2px solid; border-color: var(--bv-c-sunken); border-image: var(--bv-sunken) 2 / 2px;
@@ -624,8 +724,10 @@ html:not([data-bar="compact"]) .look-studio .menu .menu-item .label {
 }
 
 :where([data-frame="textmode"]) .look-studio :is(.ls-tabs, .ls-phil-bank, .ls-theme-section, .ls-surface-section, .ls-anatomy-list, .ls-stage-caption) {
-  border-color: var(--edge); background: var(--panel);
+  border-color: var(--edge); background: var(--panel); border-radius: 0;
 }
+:where([data-frame="textmode"]) .look-studio .ls-glass-swatch { border-radius: 0; border-color: var(--edge); box-shadow: none; }
+:where([data-frame="textmode"]) .look-studio .ls-glass-tile.on .ls-glass-swatch { border-color: var(--bg); }
 :where([data-frame="textmode"]) .look-studio .ls-stage-canvas { border: 3px double var(--edge); }
 :where([data-frame="textmode"]) .look-studio .ls-apply-btn {
   background: var(--text); border-color: var(--text); color: var(--bg);
@@ -766,8 +868,11 @@ html[data-bar="compact"] .look-studio .menu { z-index: 120; }
 .look-studio[data-ls-layout="narrow"] .ls-theme-section { order: -1; }
 
 /* 44px touch targets on narrow / portrait touch layouts (short landscape uses compact 34px targets below) */
-.look-studio:is([data-ls-layout="narrow"], [data-ls-touch="1"]):not([data-ls-layout="landscape"]) :is(.ls-tab, .ls-pill, .ls-theme-chip, .ls-theme-more, .ls-custom-btn, .ls-mode-seg > button, .ls-seg > button, .ls-foot button) {
+.look-studio:is([data-ls-layout="narrow"], [data-ls-touch="1"]):not([data-ls-layout="landscape"]) :is(.ls-tab, .ls-pill, .ls-theme-chip, .ls-theme-more, .ls-glass-reset, .ls-custom-btn, .ls-mode-seg > button, .ls-seg > button, .ls-foot button) {
   min-height: 44px; height: auto;
+}
+.look-studio:is([data-ls-layout="narrow"], [data-ls-touch="1"]):not([data-ls-layout="landscape"]) .ls-glass-tile {
+  min-height: 56px; height: auto;
 }
 .look-studio[data-ls-layout="narrow"] .ls-tabs { height: 50px; }
 .look-studio[data-ls-layout="narrow"] .ls-tabs .ls-tab { min-height: 0; height: 100%; }
@@ -820,8 +925,16 @@ html[data-bar="compact"] .look-studio .ls-foot,
 }
 .look-studio[data-ls-layout="landscape"] .ls-tabs { height: 34px; }
 .look-studio[data-ls-layout="landscape"] .ls-tabs .ls-tab { min-height: 0; height: 100%; }
-.look-studio[data-ls-layout="landscape"] :is(.ls-pill, .ls-theme-chip, .ls-theme-more, .ls-custom-btn, .ls-seg > button) {
+.look-studio[data-ls-layout="landscape"] :is(.ls-pill, .ls-theme-chip, .ls-theme-more, .ls-glass-reset, .ls-custom-btn, .ls-seg > button) {
   min-height: 34px; height: auto;
+}
+.look-studio[data-ls-layout="landscape"] .ls-glass-tile { min-height: 42px; height: auto; }
+
+@media (prefers-reduced-motion: reduce) {
+  .look-studio :is(.ls-glass-tile, .ls-glass-swatch, .ls-glass-reset) {
+    transition: none;
+    animation: none;
+  }
 }
 .look-studio[data-ls-layout="landscape"] > .panel-head :is(.ls-compare-btn, .ls-compare-seg > button) {
   min-height: 28px; height: 28px; padding: 0 8px; font-size: 11px;

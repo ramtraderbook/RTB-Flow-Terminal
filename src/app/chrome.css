@@ -886,15 +886,163 @@ input[type="number"], input[type="text"] { border: 1px solid var(--edge); border
    do the filled buttons (the tour's `.tour-btn` in a phone's Settings and `.tour-invite-go`, the Run locally panel's Copy for AI; the full bar has had no Tour button since 2026-11-17, when Plus took its place): the accent is their fill and what their label is written on, so
    a pale glass face under it was white on white in the light themes and near-black on near-black in the dark ones (Karl, 2026-11-01). A
    new control that is filled with a colour of its own is named in the list below, or the glass takes the fill and its label is lost.
-   A panel or menu lying over the bars or over another panel is solid (`glass-over`, set by the canvas, `solidOf`): the bars' controls sit above
-   the canvas, and a panel's text under a dropdown's list, so they would show through it. */
+   A live surface lying over the bars or over another live surface is solid (`glass-over`, set by the canvas, `solidOf`): the bars' controls sit above
+   the canvas, and a panel's text under a dropdown's list, so they would show through it. A live surface touching only bars also gets `glass-rimmed`
+   (`rimmedOf`), whose solid face is inset by 4 px via a sized background (no pseudo-element) so the canvas's live lit rim shows round it; a
+   stacked pop-up over another pop-up stays opaque matte glass (`glass-over` alone) in the chosen pop-up glass's own matte tokens (`--gm-*`). */
 .ui-glass { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 50; pointer-events: none; }
+
+/* Matte glass tokens (`html[data-material="glass"][data-glass="..."]`): quiet top-left light, flat middle, crisp border doing the work,
+   one step deeper over a live panel (a hair lighter on dark themes, a hair whiter on light ones, with a soft contact shadow).
+   Never applied to Classic 95 (`bevel`) or Text mode (`textmode`), whose frames stay solid and crisp. */
+html[data-material="glass"] {
+  --gm-corner: var(--radius);
+  --gm-surface: color-mix(in srgb, #ffffff 5%, var(--panel));
+  --gm-border: color-mix(in srgb, #ffffff 18%, var(--panel));
+  --gm-top: color-mix(in srgb, #ffffff 20%, transparent);
+  --gm-left: color-mix(in srgb, #ffffff 10%, transparent);
+  --gm-inner: rgba(0, 0, 0, .38);
+  --gm-shadow: 0 2px 5px rgba(0, 0, 0, .28), 0 10px 24px rgba(0, 0, 0, .30);
+  --gm-shadow-modal: 0 4px 12px rgba(0, 0, 0, .34), 0 20px 44px rgba(0, 0, 0, .42);
+  --gm-well: color-mix(in srgb, var(--well, var(--bg)) 88%, var(--panel));
+  --gm-ctl-bg: color-mix(in srgb, var(--face, var(--panel)) 86%, var(--panel));
+  --gm-ctl-border: color-mix(in srgb, #ffffff 20%, var(--edge, var(--line)));
+}
+html[data-material="glass"][data-glass="clear"] {
+  --gm-surface: color-mix(in srgb, #ffffff 4%, var(--panel));
+  --gm-border: color-mix(in srgb, #ffffff 24%, var(--panel));
+  --gm-top: color-mix(in srgb, #ffffff 28%, transparent);
+  --gm-left: color-mix(in srgb, #ffffff 15%, transparent);
+  --gm-inner: rgba(0, 0, 0, .44);
+}
+html[data-material="glass"][data-glass="satin"] {
+  --gm-surface: color-mix(in srgb, #ffffff 5%, var(--panel));
+  --gm-border: color-mix(in srgb, #ffffff 18%, var(--panel));
+  --gm-top: color-mix(in srgb, #ffffff 20%, transparent);
+  --gm-left: color-mix(in srgb, #ffffff 10%, transparent);
+  --gm-inner: rgba(0, 0, 0, .38);
+}
+html[data-material="glass"][data-glass="frosted"] {
+  --gm-surface: color-mix(in srgb, #ffffff 7%, var(--panel));
+  --gm-border: color-mix(in srgb, #ffffff 22%, var(--panel));
+  --gm-top: color-mix(in srgb, #ffffff 26%, transparent);
+  --gm-left: color-mix(in srgb, #ffffff 14%, transparent);
+  --gm-inner: rgba(0, 0, 0, .32);
+}
+html[data-material="glass"][data-glass="smoked"] {
+  /* Live smoked glass mixes panel tint 38% toward black; matte smoked sits one step lighter (22% toward black) so depth stays legible. */
+  --gm-surface: color-mix(in srgb, #000000 22%, var(--panel));
+  --gm-border: color-mix(in srgb, #ffffff 16%, color-mix(in srgb, #000000 18%, var(--panel)));
+  --gm-top: color-mix(in srgb, #ffffff 16%, transparent);
+  --gm-left: color-mix(in srgb, #ffffff 8%, transparent);
+  --gm-inner: rgba(0, 0, 0, .52);
+}
+html[data-material="glass"][data-glass="fluted"] {
+  --gm-surface: color-mix(in srgb, #ffffff 6%, var(--panel));
+  --gm-border: color-mix(in srgb, #ffffff 21%, var(--panel));
+  --gm-top: color-mix(in srgb, #ffffff 23%, transparent);
+  --gm-left: color-mix(in srgb, #ffffff 13%, transparent);
+  --gm-inner: rgba(0, 0, 0, .36);
+}
+html[data-material="glass"][data-theme="light"] {
+  --gm-surface: color-mix(in srgb, #ffffff 42%, var(--panel));
+  --gm-border: color-mix(in srgb, var(--text) 20%, var(--panel));
+  --gm-top: rgba(255, 255, 255, .82);
+  --gm-left: rgba(255, 255, 255, .52);
+  --gm-inner: rgba(0, 0, 0, .09);
+  --gm-shadow: 0 2px 6px rgba(0, 0, 0, .09), 0 10px 24px rgba(0, 0, 0, .10);
+  --gm-shadow-modal: 0 4px 12px rgba(0, 0, 0, .12), 0 20px 44px rgba(0, 0, 0, .16);
+  --gm-well: color-mix(in srgb, var(--well, var(--bg)) 86%, #ffffff);
+  --gm-ctl-bg: color-mix(in srgb, var(--face, var(--panel)) 84%, #ffffff);
+  --gm-ctl-border: color-mix(in srgb, var(--text) 24%, var(--edge, var(--line)));
+}
+html[data-material="glass"][data-theme="light"][data-glass="clear"] {
+  --gm-surface: color-mix(in srgb, #ffffff 32%, var(--panel));
+  --gm-border: color-mix(in srgb, var(--text) 25%, var(--panel));
+  --gm-top: rgba(255, 255, 255, .90);
+  --gm-left: rgba(255, 255, 255, .60);
+  --gm-inner: rgba(0, 0, 0, .12);
+}
+html[data-material="glass"][data-theme="light"][data-glass="satin"] {
+  --gm-surface: color-mix(in srgb, #ffffff 42%, var(--panel));
+  --gm-border: color-mix(in srgb, var(--text) 20%, var(--panel));
+  --gm-top: rgba(255, 255, 255, .82);
+  --gm-left: rgba(255, 255, 255, .52);
+  --gm-inner: rgba(0, 0, 0, .09);
+}
+html[data-material="glass"][data-theme="light"][data-glass="frosted"] {
+  --gm-surface: color-mix(in srgb, #ffffff 58%, var(--panel));
+  --gm-border: color-mix(in srgb, var(--text) 18%, var(--panel));
+  --gm-top: rgba(255, 255, 255, .94);
+  --gm-left: rgba(255, 255, 255, .66);
+  --gm-inner: rgba(0, 0, 0, .07);
+}
+html[data-material="glass"][data-theme="light"][data-glass="smoked"] {
+  /* Live smoked light mixes 16% toward slate; matte smoked sits lighter/whiter above it while holding its cool slate tone. */
+  --gm-surface: color-mix(in srgb, #40454d 8%, color-mix(in srgb, #ffffff 28%, var(--panel)));
+  --gm-border: color-mix(in srgb, var(--text) 26%, var(--panel));
+  --gm-top: rgba(255, 255, 255, .72);
+  --gm-left: rgba(255, 255, 255, .44);
+  --gm-inner: rgba(0, 0, 0, .14);
+}
+html[data-material="glass"][data-theme="light"][data-glass="fluted"] {
+  --gm-surface: color-mix(in srgb, #ffffff 48%, var(--panel));
+  --gm-border: color-mix(in srgb, var(--text) 22%, var(--panel));
+  --gm-top: rgba(255, 255, 255, .86);
+  --gm-left: rgba(255, 255, 255, .58);
+  --gm-inner: rgba(0, 0, 0, .10);
+}
+
 html[data-material="glass"] :is(.toolbar:not(.ls-mock-bar), .statusbar, .dock) { position: relative; z-index: 52; background: transparent; box-shadow: none; }
 html[data-material="glass"] .toolbar:not(.ls-mock-bar) .deck { background: transparent; box-shadow: none; }
 html[data-material="glass"] .toolbar:not(.ls-mock-bar) .deck.deck-tools > legend { box-shadow: none; }
 html[data-material="glass"] main .splitter { z-index: 52; }
 html[data-material="glass"] main .splitter:not(:hover):not(.active) { background: transparent; border-color: transparent; }
-html[data-material="glass"] :is(.panel, .menu):not(.glass-over) { background: transparent; }
+/* Live pane-hosted surfaces lift above canvas.ui-glass (z-index 50) while their host pane is not trapped inside a maximized pane (z-index 20). */
+html[data-material="glass"] .pane:not(.maxed) > :is(.draw-editor, .popover) { z-index: 55; }
+html[data-material="glass"] .chart-col.max-lower > .pane.heat > .draw-editor { z-index: 3; }
+html[data-material="glass"] .pos-inspector { z-index: 62; }
+/* Live glass pieces stay transparent so the WebGL glass canvas behind them renders their material, frost and lit border. */
+html[data-material="glass"] :is(.panel:not(.look-studio, .ls-inline-panel), .lv-pop, .menu:not(.ls-inline-menu), .pos-inspector):not(.glass-over),
+html[data-material="glass"] .pane:not(.maxed) > :is(.draw-editor, .popover):not(.glass-over) {
+  background: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+/* Stacked pop-ups (`glass-over` without `glass-rimmed`): matte glass one step deeper, quiet top-left light, flat middle, zero backdrop-filter. */
+html[data-material="glass"]:not([data-frame="bevel"], [data-frame="textmode"]) :is(.panel:not(.look-studio, .ls-inline-panel), .lv-pop, .menu:not(.ls-inline-menu), .pos-inspector, .draw-editor, .pane .popover).glass-over:not(.glass-rimmed) {
+  background: var(--gm-surface);
+  border-color: var(--gm-border);
+  box-shadow:
+    inset 0 1px 0 var(--gm-top),
+    inset 1px 0 0 var(--gm-left),
+    inset 0 -1px 0 var(--gm-inner),
+    var(--gm-shadow);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+/* Live surfaces touching only a bar (`glass-over.glass-rimmed`): 4 px inset solid matte fill leaves the canvas's live lit rim visible round it. */
+html[data-material="glass"] :is(.panel:not(.look-studio, .ls-inline-panel), .lv-pop, .menu:not(.ls-inline-menu), .pos-inspector, .draw-editor, .pane .popover).glass-over.glass-rimmed {
+  background: linear-gradient(var(--gm-surface), var(--gm-surface)) 4px 4px / calc(100% - 8px) calc(100% - 8px) no-repeat transparent;
+  background-origin: border-box;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+html[data-material="glass"][data-philosophy="neumorphism"] :is(.panel:not(.look-studio, .ls-inline-panel), .lv-pop, .menu:not(.ls-inline-menu), .pos-inspector, .draw-editor, .pane .popover).glass-over.glass-rimmed {
+  background: linear-gradient(var(--neu-bg), var(--neu-bg)) 4px 4px / calc(100% - 8px) calc(100% - 8px) no-repeat transparent;
+  background-origin: border-box;
+}
+html[data-material="glass"][data-frame="bevel"] :is(.panel:not(.look-studio, .ls-inline-panel), .lv-pop, .menu:not(.ls-inline-menu), .pos-inspector, .draw-editor, .pane .popover).glass-over.glass-rimmed {
+  background: linear-gradient(var(--face), var(--face)) 4px 4px / calc(100% - 8px) calc(100% - 8px) no-repeat transparent;
+  background-origin: border-box;
+}
+html[data-material="glass"][data-frame="textmode"] :is(.panel:not(.look-studio, .ls-inline-panel), .lv-pop, .menu:not(.ls-inline-menu), .pos-inspector, .draw-editor, .pane .popover).glass-over.glass-rimmed {
+  background: linear-gradient(var(--panel), var(--panel)) 4px 4px / calc(100% - 8px) calc(100% - 8px) no-repeat transparent;
+  background-origin: border-box;
+}
+html[data-material="glass"] :is(.panel, .lv-pop).glass-over.glass-rimmed > .panel-head { background: transparent; }
+html[data-material="glass"][data-frame="bevel"] :is(.panel, .lv-pop).glass-over.glass-rimmed > .panel-head { background: var(--bv-bar-bg); }
+html[data-material="glass"][data-frame="textmode"] :is(.panel, .lv-pop).glass-over.glass-rimmed > .panel-head { background: linear-gradient(var(--text), var(--text)) 1px 1px / calc(100% - 2px) calc(100% - 1px) no-repeat transparent; }
 /* Keep the Classic 95 (bevel) and text-mode frames crisp for the live bar editor drawer. */
 :root[data-frame="bevel"] .bar-editor,
 :root[data-frame="bevel"] .bar-ed-head,
@@ -908,6 +1056,11 @@ html[data-material="glass"] :is(.panel, .menu):not(.glass-over) { background: tr
 :where([data-frame="textmode"]) .bar-editor { box-shadow: none; border-bottom: 2px double var(--line); }
 :where([data-frame="textmode"]) .bar-ed-keep { background: var(--text); color: var(--bg); border-color: var(--text); }
 html[data-material="glass"] :is(.toolbar, .statusbar, .dock, .panel, .menu) :is(button:not(.on):not(.help):not(.menu-item):not(.data-item):not(.chip):not(.dock-tab):not(.waves-btn):not(.tour-btn):not(.tour-invite-go):not(.key-go):not(.data-go):not(.pos-why):not(.rl-copy-prompt):not(.bar-ed-keep):not(.bar-grip):not(.ls-apply-btn):not(.install:hover):not(:active), select) { background-color: color-mix(in srgb, var(--face) 82%, transparent); }
+/* Bounded faces for controls inside live glass surfaces without lengthening the `:not()` list above. */
+html[data-material="glass"]:not([data-frame="bevel"], [data-frame="textmode"]) :is(.pos-inspector .pi-foot button:not(:hover, :active), .draw-editor .draw-widths button:not(.on, :hover, :active), .lv-pop .lv-radio:not(.sel, :hover, :active), .lv-pop .lv-fold:not(.unfolded, :hover, :active), .lv-pop .lv-view:not(:hover, :active)) {
+  background-color: var(--gm-ctl-bg);
+  border-color: var(--gm-ctl-border);
+}
 html[data-material="glass"] .panel-tools { background: color-mix(in srgb, var(--face) 70%, transparent); }
 html[data-material="glass"] :is(.look-studio, .look-studio .menu, .look-studio .ls-inline-panel) { background: var(--panel); }
 html[data-material="glass"][data-frame="bevel"] :is(.look-studio, .look-studio .menu, .look-studio .ls-inline-panel) { background: var(--face); }
@@ -1060,7 +1213,7 @@ html[data-material="glass"][data-frame="bevel"] :is(.look-studio, .look-studio .
   background: linear-gradient(180deg,
     color-mix(in srgb, var(--hi) 24%, var(--face)) 0 47%,
     color-mix(in srgb, var(--lo) 10%, var(--face)) 49%,
-    var(--face) 51% 100%);
+    var(--face) 51% 100%), var(--face);
   box-shadow:
     inset 0 1px 0 color-mix(in srgb, var(--hi) 42%, transparent),
     inset 0 -2px 0 color-mix(in srgb, var(--lo) 42%, transparent),
@@ -1071,7 +1224,7 @@ html[data-material="glass"][data-frame="bevel"] :is(.look-studio, .look-studio .
   border-color: color-mix(in srgb, var(--ui) 52%, var(--edge));
   background: linear-gradient(180deg,
     color-mix(in srgb, var(--lo) 34%, var(--well)) 0 48%,
-    color-mix(in srgb, var(--ui) 16%, var(--face)) 50% 100%);
+    color-mix(in srgb, var(--ui) 16%, var(--face)) 50% 100%), color-mix(in srgb, var(--ui) 16%, var(--face));
   box-shadow:
     inset 0 2px 3px rgba(0, 0, 0, .28),
     inset 0 -1px 0 color-mix(in srgb, var(--hi) 28%, transparent);
@@ -2126,10 +2279,46 @@ html[data-bar="compact"]:where([data-philosophy="glassmorphism"]:not([data-frame
 :root[data-philosophy="glassmorphism"]:not([data-frame="bevel"]) .lb-steps th.lb-st { background: var(--gl-surface); }
 :root[data-philosophy="glassmorphism"]:not([data-frame="bevel"]) .lb-steps tbody tr[data-step]:hover th.lb-st { background: color-mix(in srgb, var(--text) 6%, var(--gl-surface)); }
 :root[data-philosophy="glassmorphism"]:not([data-frame="bevel"]) .lb-steps tbody tr.lit th.lb-st { background: color-mix(in srgb, var(--text) 12%, var(--gl-surface)); }
-/* Harmonize Waves (`data-material="glass"`) with Glassmorphism: let WebGL ui-glass refract transparent panels without stacking CSS backdrop-filter, while keeping .look-studio transparent over its ::before frost */
-html[data-material="glass"][data-philosophy="glassmorphism"]:not([data-frame="bevel"]) :is(.panel:not(.look-studio), .menu):not(.glass-over) {
+/* Harmonize Waves (`data-material="glass"`) with Glassmorphism: the WebGL glass canvas supplies the frost (`effectiveGlass`),
+   so CSS `backdrop-filter` is turned off on every floating, rimmed, stacked and modal surface (never stacking CSS blur on top of the
+   canvas or chart), while keeping `.look-studio` transparent over its own `::before` studio preview frost. */
+html[data-material="glass"][data-philosophy="glassmorphism"]:not([data-frame="bevel"]) :is(.panel:not(.look-studio), .menu):not(.glass-over),
+:root[data-material="glass"][data-philosophy="glassmorphism"]:not([data-frame="bevel"]) :is(
+  .panel:not(.look-studio, .ls-inline-panel), .lv-pop, .menu:not(.ls-inline-menu), .pos-inspector,
+  .pane .popover, .draw-editor, .draw-rail, .draw-say, .pane .depth-lens, .pane.heat .replay-bar,
+  .bar-editor, .hovercard, .tip, .toast, .shot-toast, .map-said,
+  dialog.venues, dialog.coins, dialog.guide, .tour-card, .sheet, .lv-sheet, .panel .srow.dragging
+) {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
+}
+/* Live Glassmorphism pop-ups reveal the WebGL canvas's frost directly while keeping Glassmorphism's luminous border & inset catchlight. */
+:root[data-material="glass"][data-philosophy="glassmorphism"]:not([data-frame="bevel"]) :is(
+  .panel:not(.look-studio, .ls-inline-panel), .lv-pop, .menu:not(.ls-inline-menu), .pos-inspector
+):not(.glass-over),
+:root[data-material="glass"][data-philosophy="glassmorphism"]:not([data-frame="bevel"]) .pane:not(.maxed) > :is(.draw-editor, .popover):not(.glass-over) {
+  background: transparent;
+}
+/* Rimmed Glassmorphism pop-ups over bars inherit the active matte glass fill inset 4 px and strictly zero CSS backdrop-filter. */
+:root[data-material="glass"][data-philosophy="glassmorphism"]:not([data-frame="bevel"]) :is(
+  .panel:not(.look-studio, .ls-inline-panel), .lv-pop, .menu:not(.ls-inline-menu), .pos-inspector, .draw-editor, .pane .popover
+).glass-over.glass-rimmed {
+  background: linear-gradient(var(--gm-surface), var(--gm-surface)) 4px 4px / calc(100% - 8px) calc(100% - 8px) no-repeat transparent;
+  background-origin: border-box;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+/* Stacked Glassmorphism pop-ups over another pop-up step cleanly into solid matte glass. */
+:root[data-material="glass"][data-philosophy="glassmorphism"]:not([data-frame="bevel"], [data-frame="textmode"]) :is(
+  .panel:not(.look-studio, .ls-inline-panel), .lv-pop, .menu:not(.ls-inline-menu), .pos-inspector, .draw-editor, .pane .popover
+).glass-over:not(.glass-rimmed) {
+  background: var(--gm-surface);
+  border-color: var(--gm-border);
+  box-shadow:
+    inset 0 1px 0 var(--gm-top),
+    inset 1px 0 0 var(--gm-left),
+    inset 0 -1px 0 var(--gm-inner),
+    var(--gm-shadow);
 }
 html[data-material="glass"][data-philosophy="glassmorphism"]:not([data-frame="bevel"]) .look-studio {
   background: transparent;
@@ -2968,31 +3157,138 @@ html[data-bar="compact"]:where([data-design="vellum"], [data-design="precision"]
   box-shadow: inset 0 1.5px 2px color-mix(in srgb, #000000 45%, transparent), inset 0 -1px 0 color-mix(in srgb, #ffffff 12%, transparent);
 }
 
-/* --- Focus Outline Styles (`data-focus`) — placed after `data-finish` so Brackets corner `box-shadow` wins over Flat/Machined finishes --- */
+/* --- Focus Outline Styles (`data-focus`) — placed after `data-finish` so Ring, Dashed, and Brackets corner reticles win cleanly --- */
+:root[data-focus] .ls-sim-focus {
+  position: relative;
+  z-index: 2;
+}
 :root[data-focus="ring"] :is(button, select, summary):focus-visible,
+:root[data-focus="ring"][data-finish][data-theme] :is(button:not(.coin-row, .bar-collapse), select, summary):focus-visible,
 :root[data-focus="ring"] :is(input, a):focus-visible,
-:root[data-focus="ring"] .ls-sim-focus {
+:root[data-focus="ring"][data-philosophy][data-theme]:not([data-frame="bevel"]) :is(input[type="number"], input[type="text"], input[type="search"], input[type="time"], input[type="datetime-local"], input[type="date"], input[type="password"], textarea, .panel .rl-prompt, .key-form .key-in):focus-visible,
+:root[data-focus="ring"][data-theme] :is(.panel, .sheet) .switch input:focus-visible + i,
+:root[data-focus="ring"][data-theme] .panel label > :is(input[type="checkbox"], input[type="radio"]):focus-visible,
+:root[data-focus="ring"] .ls-sim-focus,
+:root[data-focus="ring"][data-finish] .look-studio .ls-sim-focus {
   outline: 2px solid var(--ui);
   outline-offset: 1px;
 }
-:root[data-focus="dashed"] :is(button, select, summary):focus-visible,
-:root[data-focus="dashed"] :is(input, a):focus-visible,
-:root[data-focus="dashed"] .ls-sim-focus {
-  outline: 1px dashed var(--ui);
-  outline-offset: -3px;
-}
-:root[data-focus="dashed"] :is(input[type="checkbox"], input[type="radio"], input[type="range"], a):focus-visible {
+:root[data-focus="ring"] :is(input[type="checkbox"], input[type="radio"], input[type="range"], a):focus-visible,
+:root[data-focus="ring"][data-theme] :is(.panel, .sheet) .switch input:focus-visible + i,
+:root[data-focus="ring"][data-theme] .panel label > :is(input[type="checkbox"], input[type="radio"]):focus-visible {
   outline-offset: 2px;
+}
+:root[data-focus="ring"] .menu-item:focus-visible,
+:root[data-focus="ring"][data-finish][data-theme] .menu-item:focus-visible {
+  outline: 2px solid var(--ui);
+  outline-offset: -2px;
+}
+
+:root[data-focus="dashed"] :is(button, select, summary):focus-visible,
+:root[data-focus="dashed"][data-finish][data-theme] :is(button:not(.coin-row, .bar-collapse), select, summary):focus-visible,
+:root[data-focus="dashed"] :is(input, a):focus-visible,
+:root[data-focus="dashed"][data-philosophy][data-theme]:not([data-frame="bevel"]) :is(input[type="number"], input[type="text"], input[type="search"], input[type="time"], input[type="datetime-local"], input[type="date"], input[type="password"], textarea, .panel .rl-prompt, .key-form .key-in):focus-visible,
+:root[data-focus="dashed"][data-theme] :is(.panel, .sheet) .switch input:focus-visible + i,
+:root[data-focus="dashed"][data-theme] .panel label > :is(input[type="checkbox"], input[type="radio"]):focus-visible,
+:root[data-focus="dashed"] .ls-sim-focus,
+:root[data-focus="dashed"][data-finish] .look-studio .ls-sim-focus {
+  outline: 2px dashed var(--ui);
+  outline-offset: 1px;
+}
+:root[data-focus="dashed"] :is(input[type="checkbox"], input[type="radio"], input[type="range"], a):focus-visible,
+:root[data-focus="dashed"][data-theme] :is(.panel, .sheet) .switch input:focus-visible + i,
+:root[data-focus="dashed"][data-theme] .panel label > :is(input[type="checkbox"], input[type="radio"]):focus-visible {
+  outline-offset: 2px;
+}
+:root[data-focus="dashed"] .menu-item:focus-visible,
+:root[data-focus="dashed"][data-finish][data-theme] .menu-item:focus-visible {
+  outline: 2px dashed var(--ui);
+  outline-offset: -2px;
+}
+
+:root[data-focus="brackets"] {
+  --fb-ink: var(--ui);
+  --fb-in: 1px;
+}
+:root[data-focus="brackets"]:is([data-frame="bevel"], [data-design="material"], [data-design="neumorph"], [data-design="frosted"], [data-design="softmatte"], [data-design="linear"]) {
+  --fb-in: 2px;
 }
 :root[data-focus="brackets"] :is(button, select, summary):focus-visible,
 :root[data-focus="brackets"][data-finish] :is(button, select, summary):focus-visible,
-:root[data-focus="brackets"] :is(input, a):focus-visible,
+:root[data-focus="brackets"][data-finish][data-theme] :is(button:not(.coin-row), select, summary):focus-visible,
+:root[data-focus="brackets"] :is(input[type="number"], input[type="text"], input[type="search"], input[type="time"], input[type="datetime-local"], input[type="date"], input[type="password"], input:not([type])):focus-visible,
+:root[data-focus="brackets"][data-philosophy][data-theme]:not([data-frame="bevel"]) :is(input[type="number"], input[type="text"], input[type="search"], input[type="time"], input[type="datetime-local"], input[type="date"], input[type="password"], textarea, .panel .rl-prompt, .key-form .key-in):focus-visible,
 :root[data-focus="brackets"] :is(.toolbar, .statusbar, .pane-head, .panel, .sheet, .replay-bar, .ls-specimen) button.on:focus-visible,
 :root[data-focus="brackets"] .ls-sim-focus,
 :root[data-focus="brackets"][data-finish] .look-studio .ls-sim-focus {
-  outline: 1px solid color-mix(in srgb, var(--ui) 55%, transparent);
+  outline: 2px solid transparent;
   outline-offset: 1px;
-  box-shadow: inset 2px 2px 0 -1px var(--ui), inset -2px -2px 0 -1px var(--ui), 0 0 0 1px color-mix(in srgb, var(--ui) 35%, transparent);
+  background-image:
+    linear-gradient(var(--fb-ink), var(--fb-ink)),
+    linear-gradient(var(--fb-ink), var(--fb-ink)),
+    linear-gradient(var(--fb-ink), var(--fb-ink)),
+    linear-gradient(var(--fb-ink), var(--fb-ink)),
+    linear-gradient(var(--fb-ink), var(--fb-ink)),
+    linear-gradient(var(--fb-ink), var(--fb-ink)),
+    linear-gradient(var(--fb-ink), var(--fb-ink)),
+    linear-gradient(var(--fb-ink), var(--fb-ink));
+  background-repeat: no-repeat;
+  background-attachment: scroll;
+  background-origin: padding-box;
+  background-clip: padding-box;
+  background-position:
+    left var(--fb-in) top var(--fb-in),
+    left var(--fb-in) top var(--fb-in),
+    right var(--fb-in) top var(--fb-in),
+    right var(--fb-in) top var(--fb-in),
+    left var(--fb-in) bottom var(--fb-in),
+    left var(--fb-in) bottom var(--fb-in),
+    right var(--fb-in) bottom var(--fb-in),
+    right var(--fb-in) bottom var(--fb-in);
+  background-size:
+    min(9px, 32%) 2px, 2px min(6px, 28%),
+    min(9px, 32%) 2px, 2px min(6px, 28%),
+    min(9px, 32%) 2px, 2px min(6px, 28%),
+    min(9px, 32%) 2px, 2px min(6px, 28%);
+}
+/* Machined panel non-plain active seg buttons use a gradient shorthand in panels.css; preserve opaque tinted fill under Brackets reticle */
+:root[data-focus="brackets"][data-design="machined"][data-frame="editor"] .panel:not(.look-studio, .ls-inline-panel) .seg:not(.plain) button.on:focus-visible {
+  background-color: color-mix(in srgb, var(--ui) 18%, var(--face));
+}
+/* High-contrast inverse reticle ink strictly on solid-accent, inverse-video, or Bevel navy surfaces */
+:root[data-focus="brackets"]:is([data-frame="textmode"], [data-design="baseline"][data-theme="light"]:not([data-frame="bevel"])) :is(button.on:focus-visible, button.on.ls-sim-focus),
+:root[data-focus="brackets"][data-frame="textmode"] :is(.ls-apply-btn, .ls-compare-btn.on, .menu-item):focus-visible {
+  --fb-ink: var(--bg);
+}
+:root[data-focus="brackets"]:not([data-frame="bevel"], [data-frame="textmode"]) :is(
+  .ls-apply-btn,
+  .ls-compare-btn.on,
+  .liq-lock[aria-pressed="true"],
+  .sheet-tiles > button.tour-btn,
+  .tour-invite button.tour-invite-go,
+  button.guide-tour,
+  .tour-card button.tour-next,
+  .panel button.rl-copy-prompt,
+  .sheet .seg:is(.scope, .zone-seg, .liq-traders) button.on
+):is(:focus-visible, .ls-sim-focus),
+:root[data-focus="brackets"]:is([data-design="baseline"], [data-design="mixer"]):not([data-frame="bevel"], [data-frame="textmode"]) .panel .seg:not(.plain) button.on:is(:focus-visible, .ls-sim-focus) {
+  --fb-ink: var(--on-ui, #ffffff);
+}
+:root[data-focus="brackets"][data-frame="bevel"] :is(.ls-compare-btn.on, .menu-item):focus-visible {
+  --fb-ink: var(--bar-text);
+}
+/* Preserve Win95 Bevel <select> dropdown glyph while focused under Brackets */
+:root[data-focus="brackets"][data-frame="bevel"][data-finish][data-theme] select:focus-visible {
+  background: var(--bv-down) right 7px top calc(50% - 0.5px) / 7px 4px no-repeat border-box, conic-gradient(var(--face), var(--face)) right 4px top 4px / 12px calc(100% - 8px) no-repeat border-box, linear-gradient(var(--bv-well), var(--bv-well));
+  outline: 2px solid var(--ui);
+  outline-offset: 1px;
+}
+/* Native checkboxes, radios, sliders, links, and toggle switches keep crisp accessible outlines without disturbing checkmark/track graphics */
+:root[data-focus="brackets"] :is(input[type="checkbox"], input[type="radio"], input[type="range"], a):focus-visible,
+:root[data-focus="brackets"][data-theme] .panel label > :is(input[type="checkbox"], input[type="radio"]):focus-visible,
+:root[data-focus="brackets"][data-theme] :is(.panel, .sheet) .switch input:focus-visible + i {
+  outline: 2px solid var(--ui);
+  outline-offset: 2px;
 }
 
 /* Keep live top-bar editor grips and mini controls clean across all designs, philosophies, and bevel finishes (Astra checklist). */
@@ -3074,7 +3370,7 @@ html[data-bar="compact"]:where([data-design="vellum"], [data-design="precision"]
 }
 /* Hover / focus / open backlit legend: full energized core + crisp 1px bloom */
 :root[data-theme="dark"][data-backlight]:not([data-backlight="off"]) :is(
-  .toolbar .deck button:where(:not(:disabled, .help, .split-cfg, .bar-collapse, .bar-expand, .bar-grip, .bar-ed-mini, .bar-ed-keep, .led-btn[data-state="locked"], .led-btn[data-note="error"])):is(:hover, :focus-visible, .open),
+  .toolbar .deck button:where(:not(:disabled, .help, .split-cfg, .bar-collapse, .bar-expand, .bar-grip, .bar-ed-mini, .bar-ed-keep, .led-btn[data-state="locked"], .led-btn[data-note="error"])):is(:hover, :focus-visible, .open, .ls-sim-focus),
   .toolbar .deck select:where(:not(:disabled)):is(:hover, :focus-visible),
   .toolbar .deck .split > .split-cfg:where(:not(:disabled)):is(:hover, :focus-visible, .open),
   .toolbar .tb-bar :is(.market, .tb-time .seg button, .plus-btn[data-light="on"]):where(:not(:disabled)):is(:hover, :focus-visible, .open),
