@@ -106,16 +106,19 @@ function withDeadline<T>(promise: Promise<T>, ms: number, label: string): Promis
 function liquidationKey(row: Liquidation): string { return `${row.t}|${row.id}|${row.side}|${row.price}|${row.usd}|${row.reported}|${row.kind}`; }
 const sameLiquidations = (a: readonly Liquidation[], b: readonly Liquidation[]): boolean =>
   a.length === b.length && a.every((row, index) => liquidationKey(row) === liquidationKey(b[index]!));
+const liquidationMinute = (row: Liquidation): string => `${row.id}|${Math.floor(row.t / 60_000)}`;
+const liquidationOrder = (a: Liquidation, b: Liquidation): number =>
+  a.t - b.t || (liquidationKey(a) < liquidationKey(b) ? -1 : liquidationKey(a) > liquidationKey(b) ? 1 : 0);
 
 /**
  * Compose imported CryptoHFT liquidations into an order-flow day. Terminal own events win per instrument-minute;
- * other day sections are preserved; a previously imported liquidation-only day is replaced/idempotent; a changed
- * source replaces only previously imported liquidation events while keeping the Terminal's own events.
+ * other day sections are preserved. Previously imported liquidations are kept unless the current source still covers
+ * that instrument-minute, in which case its new events replace the old ones in that minute.
  */
 export function mergeLiquidationDay(existing: OrderflowDay | null, day: number, imported: readonly Liquidation[],
   importedProvenance = RAW_L2_LIQUIDATIONS_PROVENANCE): { day: OrderflowDay; changed: boolean } {
   if (!completedDay(day)) throw new Error('Liquidation archive day must be a UTC midnight');
-  const sorted = [...imported].sort((a, b) => a.t - b.t);
+  const sorted = [...imported].sort(liquidationOrder);
   if (!existing) {
     if (!sorted.length) return { day: emptyOrderDay(day, importedProvenance), changed: false };
     const next = emptyOrderDay(day, importedProvenance);
@@ -123,22 +126,26 @@ export function mergeLiquidationDay(existing: OrderflowDay | null, day: number, 
     return { day: next, changed: true };
   }
   if (existing.day !== day) throw new Error('Existing order-flow day does not match the imported day');
-  if (existing.provenance === importedProvenance) {
-    if (sameLiquidations(existing.liquidations, sorted)) return { day: existing, changed: false };
-    return { day: { ...existing, liquidations: sorted }, changed: true };
-  }
-  const own = existing.terminalLiquidations ?? existing.liquidations;
-  const ownMinutes = new Set(own.map(row => `${row.id}|${Math.floor(row.t / 60_000)}`));
-  const added = sorted.filter(row => !ownMinutes.has(`${row.id}|${Math.floor(row.t / 60_000)}`));
-  const liquidations = [...own, ...added].sort((a, b) => a.t - b.t);
+  const terminalOwned = existing.provenance.includes(TERMINAL_ORDERFLOW_PROVENANCE) || existing.terminalLiquidations !== undefined;
+  const own = terminalOwned
+    ? (existing.terminalLiquidations ?? existing.liquidations)
+    : [];
+  const ownMinutes = new Set(own.map(liquidationMinute));
+  const oldImported = terminalOwned
+    ? existing.liquidations.filter(row => !ownMinutes.has(liquidationMinute(row)))
+    : existing.liquidations;
+  const covered = new Set(sorted.map(liquidationMinute));
+  const keptImported = oldImported.filter(row => !covered.has(liquidationMinute(row)));
+  const added = sorted.filter(row => !ownMinutes.has(liquidationMinute(row)));
+  const liquidations = [...own, ...keptImported, ...added].sort(liquidationOrder);
   if (sameLiquidations(existing.liquidations, liquidations)) return { day: existing, changed: false };
-  const baseProvider = existing.provenance.includes(TERMINAL_ORDERFLOW_PROVENANCE)
-    ? TERMINAL_ORDERFLOW_PROVENANCE : existing.provenance.split(' + ')[0]!;
+  if (!terminalOwned) return { day: { ...existing, liquidations }, changed: true };
   const provenance = existing.provenance.includes(importedProvenance) ? existing.provenance : `${existing.provenance} + ${importedProvenance}`;
   const provenanceBySection: Partial<Record<OrderflowSection, string>> = {
     ...(existing.provenanceBySection ?? {}),
-    footprint: baseProvider, flow: baseProvider, prints: baseProvider,
-    absorption: baseProvider, absorptionMinutes: baseProvider, coverage: baseProvider, oi: baseProvider,
+    footprint: TERMINAL_ORDERFLOW_PROVENANCE, flow: TERMINAL_ORDERFLOW_PROVENANCE, prints: TERMINAL_ORDERFLOW_PROVENANCE,
+    absorption: TERMINAL_ORDERFLOW_PROVENANCE, absorptionMinutes: TERMINAL_ORDERFLOW_PROVENANCE,
+    coverage: TERMINAL_ORDERFLOW_PROVENANCE, oi: TERMINAL_ORDERFLOW_PROVENANCE,
     liquidations: provenance,
   };
   return { day: { ...existing, liquidations, provenance, provenanceBySection, terminalLiquidations: [...own] }, changed: true };

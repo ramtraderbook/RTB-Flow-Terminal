@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -49,8 +50,14 @@ test('exact daily inputs round trip and publishing another day leaves the first 
   const newPath = join(root, 'days', readdirSync(join(root, 'days')).find(f => f.startsWith('2026-01-02.'))!);
   const input = readFileSync(newPath);
   writeFileSync(newPath, input.subarray(0, -1));
-  assert.throws(() => publishOrderflow(root), /checksum/);
-  assert.deepEqual(readFileSync(join(root, 'current.json')), pointer);
+  const warn = t.mock.method(console, 'warn', () => {});
+  const skipped = publishOrderflow(root)!;
+  assert.equal(skipped.generation, one.generation, 'corrupt newer day is skipped and the selected inputs stay');
+  assert.deepEqual(skipped.inputs, one.inputs);
+  assert.deepEqual([skipped.first, skipped.last], ['2026-01-01', '2026-01-01']);
+  assert.equal(skipped.inputBytes, one.inputBytes + statSync(newPath).size, 'space accounting still includes the corrupt exact input on disk');
+  assert.ok(readFileSync(join(root, 'current.json')).length > 0);
+  assert.ok(warn.mock.calls.some(call => call.arguments.join(' ').includes('unreadable input')));
   writeFileSync(newPath, input);
   const two = publishOrderflow(root)!;
   assert.deepEqual([two.first, two.last], ['2026-01-01', '2026-01-02']);
@@ -58,7 +65,7 @@ test('exact daily inputs round trip and publishing another day leaves the first 
   assert.equal(publishOrderflow(root, 1)!.first, '2026-01-02');
 });
 
-test('replacing a day keeps the published input readable until commit and prunes it only after publication', async t => {
+test('replacing a day keeps the published input readable until commit and never deletes exact inputs', async t => {
   const root = mkdtempSync(join(tmpdir(), 'rtb-orders-replace-'));
   t.after(() => rmSync(root, { force: true, recursive: true }));
   const original = day(T);
@@ -74,22 +81,32 @@ test('replacing a day keeps the published input readable until commit and prunes
   for await (const { data } of orderflowReader(root).days(T, T + DAY, { sections: ['footprint', 'liquidations'], ids: [A, B] })) readPublished.push(data);
   assert.equal(readPublished.length, 1);
   assert.equal(readPublished[0]!.liquidations.length, original.liquidations.length, 'published snapshot remains readable while replacement is pending');
-  // A failed publication must leave the published input and pointer intact.
+  // A corrupt other day is skipped without blocking this day's publication; nothing is deleted or moved.
   const bad = day(T + DAY);
   writeOrderDay(root, bad);
-  const badPath = join(root, 'days', readdirSync(join(root, 'days')).find(name => name.startsWith('2026-01-02.'))!);
+  const badName = readdirSync(join(root, 'days')).find(name => name.startsWith('2026-01-02.'))!;
+  const badPath = join(root, 'days', badName);
   const saved = readFileSync(badPath);
   writeFileSync(badPath, saved.subarray(0, -1));
-  assert.throws(() => publishOrderflow(root), /checksum/);
-  assert.ok(existsSync(join(root, 'days', oldName)));
-  assert.deepEqual(readFileSync(join(root, 'current.json')), pointer);
+  const warn = t.mock.method(console, 'warn', () => {});
+  const skipped = publishOrderflow(root)!;
+  assert.equal(skipped.last, '2026-01-01', 'corrupt newer day is skipped');
+  assert.ok(!skipped.inputs.some(name => name.startsWith('2026-01-02.')));
+  assert.ok(existsSync(badPath), 'corrupt exact input stays on disk');
+  assert.ok(existsSync(join(root, 'days', oldName)), 'old exact input stays on disk');
+  assert.deepEqual(readOrderDay(root, T)!.liquidations, replacement.liquidations, 'replacement day publishes despite corrupt newer day');
+  assert.equal(readOrderDay(root, T + DAY), null);
+  assert.ok(warn.mock.calls.some(call => call.arguments.join(' ').includes(badName)));
   writeFileSync(badPath, saved);
-  // Successful publication switches the pointer to the replacement and then prunes the superseded input.
+  // Successful publication switches the pointer to the replacement and keeps the superseded input.
   const second = publishOrderflow(root)!;
-  assert.notEqual(second.generation, first.generation);
+  assert.notEqual(second.generation, skipped.generation);
   assert.ok(!second.inputs.includes(oldName));
-  assert.ok(!existsSync(join(root, 'days', oldName)));
+  assert.ok(existsSync(join(root, 'days', oldName)), 'superseded exact input is never deleted or moved');
+  assert.ok(existsSync(join(root, 'days', second.inputs.find(name => name.startsWith('2026-01-01.'))!)));
+  assert.equal(second.last, '2026-01-02');
   assert.deepEqual(readOrderDay(root, T)!.liquidations, replacement.liquidations);
+  assert.ok(readOrderDay(root, T + DAY));
 });
 
 test('leftover duplicate inputs are resolved deterministically and repaired without blocking publication', t => {
@@ -111,16 +128,17 @@ test('leftover duplicate inputs are resolved deterministically and repaired with
   const second = publishOrderflow(root)!;
   assert.equal(second.inputs.length, 1);
   assert.ok(second.inputs.includes(newName));
-  assert.ok(!existsSync(join(root, 'days', oldName)));
+  assert.ok(existsSync(join(root, 'days', oldName)), 'superseded exact input is never deleted or moved');
   assert.ok(warn.mock.callCount() > 0);
 
-  // A higher-sequence incomplete duplicate still falls back to the published complete input and is cleaned up as a leftover.
+  // A higher-sequence corrupt input is ignored as a leftover and never deleted or moved.
   const corruptName = `2026-01-01.999999.${'f'.repeat(64)}.rto.gz`;
   writeFileSync(join(root, 'days', corruptName), 'not a complete order-flow day');
   const third = publishOrderflow(root)!;
   assert.deepEqual(third.inputs, second.inputs);
-  assert.ok(!existsSync(join(root, 'days', corruptName)));
+  assert.ok(existsSync(join(root, 'days', corruptName)), 'corrupt exact input is never deleted or moved');
   assert.ok(existsSync(join(root, 'days', newName)));
+  assert.equal(readOrderDay(root, T)!.liquidations.length, next.liquidations.length);
 });
 
 test('resumed publisher selects a staged replacement by sequence for equal and reversed mtimes, pruning only after commit', t => {
@@ -150,10 +168,152 @@ test('resumed publisher selects a staged replacement by sequence for equal and r
     const second = publishOrderflow(root)!;
     assert.deepEqual(second.inputs, [newName]);
     assert.deepEqual((JSON.parse(readFileSync(join(root, 'current.json'), 'utf8')) as { inputs: string[] }).inputs, [newName]);
-    assert.ok(!existsSync(join(root, 'days', oldName)), 'superseded input pruned only after commit');
+    assert.ok(existsSync(join(root, 'days', oldName)), 'superseded exact input is never deleted or moved');
     assert.ok(existsSync(join(root, 'days', newName)));
     assert.deepEqual(readOrderDay(root, T)!.liquidations, replacement.liquidations);
   }
+});
+
+test('writeOrderDay refuses lossy replacements for missing kinds, row keys and liquidation minutes without writing', t => {
+  const root = mkdtempSync(join(tmpdir(), 'rtb-orders-lossy-write-'));
+  t.after(() => rmSync(root, { force: true, recursive: true }));
+  const original = day(T);
+  writeOrderDay(root, original);
+  const before = readdirSync(join(root, 'days')).filter(name => name.endsWith('.rto.gz'));
+  assert.equal(before.length, 1);
+  const lossyCases = [
+    ['record kind', { ...original, footprint: [] }],
+    ['row key', { ...original, footprint: original.footprint.slice(1) }],
+    ['liquidation minute', { ...original, liquidations: original.liquidations.map(row => ({ ...row, t: T + 30 * M })) }],
+  ] as const;
+  for (const [label, candidate] of lossyCases) {
+    assert.throws(() => writeOrderDay(root, candidate as typeof original, { replace: true }), /lossy|missing|refuses/i, label);
+    assert.deepEqual(readdirSync(join(root, 'days')).filter(name => name.endsWith('.rto.gz')), before, `${label}: nothing written`);
+    assert.deepEqual(readOrderDay(root, T), original, `${label}: predecessor unchanged`);
+  }
+  // Replacing a liquidation event in the same instrument-minute is a superset and is allowed.
+  const sameMinute = { ...original, liquidations: original.liquidations.map(row => ({ ...row, usd: row.usd + 100 })) };
+  writeOrderDay(root, sameMinute, { replace: true });
+  assert.equal(readOrderDay(root, T)!.liquidations[0]!.usd, original.liquidations[0]!.usd + 100);
+});
+
+test('writing fails closed on an unreadable predecessor and publication skips that day without blocking others', t => {
+  const root = mkdtempSync(join(tmpdir(), 'rtb-orders-unreadable-predecessor-'));
+  t.after(() => rmSync(root, { force: true, recursive: true }));
+  writeOrderDay(root, day(T));
+  const badName = readdirSync(join(root, 'days')).find(name => name.endsWith('.rto.gz'))!;
+  const badPath = join(root, 'days', badName);
+  const saved = readFileSync(badPath);
+  writeFileSync(badPath, saved.subarray(0, -1));
+  const replacement = day(T);
+  replacement.liquidations.push({ id: A, t: T + 3 * M, side: 'short', price: 1001, usd: 777.5, reported: 1001, kind: 'fill' });
+  assert.throws(() => writeOrderDay(root, replacement, { replace: true }), /cannot be read|checksum|decode|validate/i);
+  assert.deepEqual(readdirSync(join(root, 'days')).filter(name => name.endsWith('.rto.gz')), [badName], 'no replacement is written');
+  const other = day(T + DAY);
+  writeOrderDay(root, other);
+  const warn = t.mock.method(console, 'warn', () => {});
+  const status = publishOrderflow(root)!;
+  assert.deepEqual(status.inputs.map(name => name.slice(0, 10)), ['2026-01-02']);
+  assert.equal(status.first, '2026-01-02');
+  assert.equal(status.last, '2026-01-02');
+  assert.equal(readOrderDay(root, T), null);
+  assert.ok(readOrderDay(root, T + DAY));
+  assert.ok(existsSync(badPath), 'unreadable exact input stays on disk');
+  assert.ok(warn.mock.calls.some(call => /unreadable|skipping/.test(call.arguments.join(' '))));
+});
+
+test('publication selects the highest valid non-lossy sequence and skips lossy or corrupt higher files', t => {
+  const root = mkdtempSync(join(tmpdir(), 'rtb-orders-lossy-higher-'));
+  t.after(() => rmSync(root, { force: true, recursive: true }));
+  const original = day(T);
+  writeOrderDay(root, original);
+  const replacement = day(T);
+  replacement.liquidations.push({ id: A, t: T + 3 * M, side: 'short', price: 1001, usd: 777.5, reported: 1001, kind: 'fill' });
+  writeOrderDay(root, replacement, { replace: true });
+  const chosenName = readdirSync(join(root, 'days')).find(name => /\.2\./.test(name))!;
+  const lossy = emptyOrderDay(T);
+  lossy.liquidations.push({ id: A, t: T + 4_000, side: 'long', price: 900, usd: 100, reported: 900, kind: 'fill' });
+  const lossyBytes = encodeOrderDay(lossy), lossyHash = createHash('sha256').update(lossyBytes).digest('hex');
+  const lossyName = `2026-01-01.9.${lossyHash}.rto.gz`;
+  writeFileSync(join(root, 'days', lossyName), lossyBytes);
+  const corruptName = `2026-01-01.10.${'f'.repeat(64)}.rto.gz`;
+  writeFileSync(join(root, 'days', corruptName), 'not a complete order-flow day');
+  const newer = day(T + DAY);
+  writeOrderDay(root, newer);
+  const warn = t.mock.method(console, 'warn', () => {});
+  assert.deepEqual(readOrderDay(root, T)!.liquidations, replacement.liquidations, 'lossy higher and corrupt higher are not selected');
+  const status = publishOrderflow(root)!;
+  assert.equal(status.inputs.length, 2);
+  assert.ok(status.inputs.includes(chosenName), 'highest valid non-lossy sequence is published');
+  assert.ok(!status.inputs.includes(lossyName));
+  assert.ok(!status.inputs.includes(corruptName));
+  assert.deepEqual([status.first, status.last], ['2026-01-01', '2026-01-02']);
+  assert.ok(readOrderDay(root, T + DAY));
+  assert.ok(existsSync(join(root, 'days', lossyName)), 'lossy exact input stays on disk');
+  assert.ok(existsSync(join(root, 'days', corruptName)), 'corrupt exact input stays on disk');
+  assert.ok(warn.mock.calls.some(call => /lossy/i.test(call.arguments.join(' ')) && call.arguments.join(' ').includes(lossyName)));
+  assert.ok(warn.mock.calls.some(call => /unreadable/i.test(call.arguments.join(' ')) && call.arguments.join(' ').includes(corruptName)));
+});
+
+test('retention stops serving older days but never deletes or moves exact inputs and accounts all of them', t => {
+  const root = mkdtempSync(join(tmpdir(), 'rtb-orders-retention-keep-'));
+  t.after(() => rmSync(root, { force: true, recursive: true }));
+  const original = day(T);
+  writeOrderDay(root, original);
+  const replacement = day(T);
+  replacement.liquidations.push({ id: A, t: T + 3 * M, side: 'short', price: 1001, usd: 777.5, reported: 1001, kind: 'fill' });
+  writeOrderDay(root, replacement, { replace: true });
+  writeOrderDay(root, day(T + DAY));
+  const all = readdirSync(join(root, 'days')).filter(name => name.endsWith('.rto.gz')).sort();
+  assert.equal(all.length, 3);
+  const bytes = all.reduce((sum, name) => sum + statSync(join(root, 'days', name)).size, 0);
+  const status = publishOrderflow(root, 1)!;
+  assert.equal(status.first, '2026-01-02');
+  assert.equal(status.last, '2026-01-02');
+  assert.deepEqual(status.inputs.map(name => name.slice(0, 10)), ['2026-01-02']);
+  assert.equal(status.inputBytes, bytes, 'space accounting includes every exact input, served or retained');
+  assert.deepEqual(readdirSync(join(root, 'days')).filter(name => name.endsWith('.rto.gz')).sort(), all, 'no exact input deleted or moved');
+  assert.ok(!existsSync(join(root, 'days', 'superseded')));
+  assert.deepEqual(readOrderDay(root, T)!.liquidations, replacement.liquidations, 'older day still readable when asked directly');
+});
+
+test('production-shape archive publishes liquidation-only seq-1, legacy seq-0 and seq-1 Terminal days without deletion', t => {
+  const root = mkdtempSync(join(tmpdir(), 'rtb-orders-production-shape-'));
+  t.after(() => rmSync(root, { force: true, recursive: true }));
+  const start = Date.UTC(2026, 11, 10);
+  const fullDay = (at: number) => {
+    const d = emptyOrderDay(at);
+    d.footprint.push({ inst: A, t: at, step: 10, bins: [[100, 500, 0]], stats: null });
+    d.liquidations.push({ id: B, t: at + 20, side: 'long', price: 1000, usd: 10, reported: 1000, kind: 'fill' });
+    return d;
+  };
+  for (let at = start; at < Date.UTC(2026, 11, 15); at += DAY) {
+    const imported = emptyOrderDay(at, 'CryptoHFT via RTB Flow Data (liquidations)');
+    imported.liquidations.push({ id: A, t: at + 1000, side: 'long', price: 100, usd: 150, reported: 100, kind: 'fill' });
+    writeOrderDay(root, imported);
+  }
+  writeOrderDay(root, fullDay(Date.UTC(2026, 11, 15)));
+  for (let at = Date.UTC(2026, 11, 16); at < Date.UTC(2026, 11, 20); at += DAY) {
+    const input = fullDay(at), bytes = encodeOrderDay(input), hash = createHash('sha256').update(bytes).digest('hex');
+    writeFileSync(join(root, 'days', `${new Date(at).toISOString().slice(0, 10)}.${hash}.rto.gz`), bytes);
+  }
+  for (let at = Date.UTC(2026, 11, 20); at <= Date.UTC(2026, 11, 21); at += DAY) writeOrderDay(root, fullDay(at));
+  const active = readdirSync(join(root, 'days')).filter(name => name.endsWith('.rto.gz')).sort();
+  assert.equal(active.length, 12);
+  for (let at = start; at <= Date.UTC(2026, 11, 21); at += DAY) {
+    const date = new Date(at).toISOString().slice(0, 10);
+    const names = active.filter(name => name.startsWith(`${date}.`));
+    assert.equal(names.length, 1, date);
+    if (at >= Date.UTC(2026, 11, 16) && at < Date.UTC(2026, 11, 20)) assert.match(names[0]!, new RegExp(`^${date}\\.[a-f0-9]{64}\\.rto\\.gz$`));
+    else assert.match(names[0]!, new RegExp(`^${date}\\.1\\.[a-f0-9]{64}\\.rto\\.gz$`));
+  }
+  const status = publishOrderflow(root)!;
+  assert.equal(status.first, '2026-12-10');
+  assert.equal(status.last, '2026-12-21');
+  assert.equal(status.inputs.length, 12);
+  assert.equal(existsSync(join(root, 'days', 'superseded')), false, 'nothing is moved aside');
+  assert.deepEqual(readdirSync(join(root, 'days')).filter(name => name.endsWith('.rto.gz')).sort(), active, 'all exact inputs remain');
+  for (let at = start; at <= Date.UTC(2026, 11, 21); at += DAY) assert.ok(readOrderDay(root, at), new Date(at).toISOString().slice(0, 10));
 });
 
 test('both daily decoders reject compressed payloads beyond the exact-input reader limit', () => {

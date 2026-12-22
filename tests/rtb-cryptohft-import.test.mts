@@ -217,13 +217,15 @@ test('liquidation import keeps Terminal own events per instrument-minute and pre
   assert.match(merged.provenance, /Terminal verified nightly backup/);
   assert.ok(merged.provenance.includes(RAW_L2_LIQUIDATIONS_PROVENANCE));
   assert.ok(readArchiveStatus(orders)?.first === '2026-01-02');
-  // Idempotent rerun skips the day by manifest without touching the composed input.
-  const before = readFileSync(join(orders, 'days', readdirSync(join(orders, 'days')).find(name => name.startsWith('2026-01-02.'))!));
+  // Idempotent rerun skips the day by manifest without touching the composed input or deleting earlier exact inputs.
+  const inputName = readArchiveStatus(orders)!.inputs[0]!;
+  const before = readFileSync(join(orders, 'days', inputName));
+  assert.equal(readdirSync(join(orders, 'days')).filter(name => name.endsWith('.rto.gz')).length, 2, 'published predecessor exact input remains on disk');
   const again = fakeReaders();
   await importCryptoHft({ heatmapRoot: heat, orderflowRoot: orders, depthDays: [], liquidationDays: [T], readers: again.readers,
     log: () => {}, availableSpace: () => 1e12 });
   assert.deepEqual(again.calls.readLiquidations, []);
-  assert.deepEqual(readFileSync(join(orders, 'days', readdirSync(join(orders, 'days')).find(name => name.startsWith('2026-01-02.'))!)), before);
+  assert.deepEqual(readFileSync(join(orders, 'days', inputName)), before);
 });
 
 test('importer defers within-retention liquidation days until Terminal archives, then composes both orders', async t => {
@@ -377,26 +379,94 @@ test('batch importer applies RTB_ARCHIVE_MAX_DAYS before manifest or reader for 
   assert.ok(readOrderDay(orders, T + DAY));
 });
 
-test('a changed liquidation source replaces previously imported events while keeping Terminal own events', async t => {
+test('a changed liquidation source replaces covered imported minutes, keeps uncovered imported minutes and Terminal own events', async t => {
   const base = scratch(t), heat = join(base, 'heat'), orders = join(base, 'orders');
   const own = emptyOrderDay(T);
   own.footprint.push({ inst: A, t: T, step: 10, bins: [[10, 123, 45]], stats: null });
-  own.liquidations.push(liq(T, 10_000, 'short', 500));
+  own.liquidations.push(liq(T, 5_000, 'short', 500));
   writeOrderDay(orders, own); publishOrderflow(orders);
-  let checksum = 'source-v1', imported = [liq(T, 70_000, 'long', 150)];
+  let checksum = 'source-v1', imported = [liq(T, 70_000, 'long', 150), liq(T, 15_000, 'short', 250, B)];
   const makeReaders = () => fakeReaders({
     liquidationManifest: () => ({ checksum, bytes: 10, files: 1 }),
     readLiquidations: async () => imported,
   }).readers;
   await importCryptoHft({ heatmapRoot: heat, orderflowRoot: orders, depthDays: [], liquidationDays: [T], readers: makeReaders(),
     log: () => {}, availableSpace: () => 1e12 });
-  assert.deepEqual(readOrderDay(orders, T)!.liquidations.map(row => [row.t - T, row.usd]), [[10_000, 500], [70_000, 150]]);
-  checksum = 'source-v2'; imported = [liq(T, 130_000, 'short', 400)];
+  assert.deepEqual(readOrderDay(orders, T)!.liquidations.map(row => [row.id, row.t - T, row.usd]), [[A, 5_000, 500], [B, 15_000, 250], [A, 70_000, 150]]);
+  // Source v2 covers A minute 0 (Terminal wins it) and A minute 1 (replaces the old imported event there), but no longer covers B minute 0.
+  checksum = 'source-v2'; imported = [liq(T, 75_000, 'short', 400), liq(T, 6_000, 'long', 999)];
   await importCryptoHft({ heatmapRoot: heat, orderflowRoot: orders, depthDays: [], liquidationDays: [T], readers: makeReaders(),
     log: () => {}, availableSpace: () => 1e12 });
   const merged = readOrderDay(orders, T)!;
-  assert.deepEqual(merged.liquidations.map(row => [row.t - T, row.usd]), [[10_000, 500], [130_000, 400]]);
+  assert.deepEqual(merged.liquidations.map(row => [row.id, row.t - T, row.usd]), [
+    [A, 5_000, 500], [B, 15_000, 250], [A, 75_000, 400],
+  ]);
   assert.equal(merged.footprint.length, 1);
+  const files = readdirSync(join(orders, 'days')).filter(name => name.endsWith('.rto.gz')).sort();
+  assert.equal(files.length, 3, 'original, first import and composed replacement all remain on disk');
+  assert.equal(readArchiveStatus(orders)!.inputs.length, 1);
+});
+
+test('liquidation import composes from the archived Terminal input, keeps every section and never deletes exact inputs', async t => {
+  const base = scratch(t), heat = join(base, 'heat'), orders = join(base, 'orders');
+  const archived = emptyOrderDay(T);
+  archived.footprint.push({ inst: A, t: T, step: 10, bins: [[10, 123, 45], [11, 2, 3]], stats: null });
+  const seconds = new Float32Array(180); seconds[0] = 1000; seconds[120] = 2000;
+  archived.flow.push({ inst: A, t: T, seconds: Buffer.from(seconds.buffer).toString('base64') });
+  archived.prints.push({ id: A, t: T + 1_000, side: 'buy', price: 100, usd: 30_000 });
+  archived.absorption.push({ id: A, t0: T + 1, side: 'buy', price: 100, steps: [[1, 200, 4, T, T + 1]] });
+  archived.absorptionMinutes.push({ id: A, t: T, n: 1, mean: 1, m2: 0, floor: 0 });
+  archived.coverage.push({ inst: A, metric: 'trades', kind: 'live', from: T, to: T + 60_000 });
+  archived.oi.push({ instrument_id: A, interval_ms: M, bucket_start: T, bucket_end: T + M, close_base: 1, close_quote: 100, last_observation_timestamp: T + 1_000 });
+  archived.liquidations.push(liq(T, 10_000, 'short', 500));
+  writeOrderDay(orders, archived);
+  publishOrderflow(orders);
+  const oldName = readArchiveStatus(orders)!.inputs[0]!;
+  const imported = [liq(T, 20_000, 'long', 999), liq(T, 70_000, 'short', 150)];
+  const { readers } = fakeReaders({ readLiquidations: async () => imported });
+  const result = await importCryptoHft({
+    heatmapRoot: heat, orderflowRoot: orders, depthDays: [], liquidationDays: [T], readers,
+    log: () => {}, now: () => T + 30 * DAY, availableSpace: () => 1e12,
+  });
+  assert.equal(result.liquidations.imported.length, 1);
+  const merged = readOrderDay(orders, T)!;
+  assert.deepEqual(merged.footprint, archived.footprint);
+  assert.deepEqual(merged.flow, archived.flow);
+  assert.deepEqual(merged.prints, archived.prints);
+  assert.deepEqual(merged.absorption, archived.absorption);
+  assert.deepEqual(merged.absorptionMinutes, archived.absorptionMinutes);
+  assert.deepEqual(merged.coverage, archived.coverage);
+  assert.deepEqual(merged.oi, archived.oi);
+  assert.deepEqual(merged.liquidations.map(row => [row.id, row.t - T, row.usd]), [[A, 10_000, 500], [A, 70_000, 150]], 'Terminal own wins its minute; new imported minute added');
+  const nextName = readArchiveStatus(orders)!.inputs[0]!;
+  assert.notEqual(nextName, oldName);
+  const files = readdirSync(join(orders, 'days')).filter(name => name.endsWith('.rto.gz')).sort();
+  assert.deepEqual(files, [oldName, nextName].sort(), 'both exact inputs remain in days/');
+  assert.ok(existsSync(join(orders, 'days', oldName)), 'superseded exact input is never deleted or moved');
+  assert.ok(!existsSync(join(orders, 'days', 'superseded')));
+});
+
+test('liquidation import fails closed on an unreadable predecessor and still imports other days', async t => {
+  const base = scratch(t), heat = join(base, 'heat'), orders = join(base, 'orders');
+  const original = emptyOrderDay(T);
+  original.footprint.push({ inst: A, t: T, step: 10, bins: [[10, 123, 45]], stats: null });
+  original.liquidations.push(liq(T, 10_000, 'short', 500));
+  writeOrderDay(orders, original);
+  const badName = readdirSync(join(orders, 'days')).find(name => name.endsWith('.rto.gz'))!;
+  const badPath = join(orders, 'days', badName);
+  writeFileSync(badPath, readFileSync(badPath).subarray(0, -1));
+  const logs = logCapture();
+  const result = await importCryptoHft({
+    heatmapRoot: heat, orderflowRoot: orders, depthDays: [], liquidationDays: [T, T + DAY],
+    readers: fakeReaders().readers, log: logs.log, now: () => T + 30 * DAY, availableSpace: () => 1e12,
+  });
+  assert.deepEqual(result.liquidations.failed.map(row => row.day), ['2026-01-02']);
+  assert.deepEqual(result.liquidations.imported.map(row => row.day), ['2026-01-03']);
+  assert.ok(existsSync(badPath), 'unreadable exact input stays on disk');
+  assert.equal(readOrderDay(orders, T), null);
+  assert.ok(readOrderDay(orders, T + DAY));
+  assert.equal(readdirSync(join(orders, 'days')).filter(name => name.endsWith('.rto.gz')).length, 2, 'failed day had nothing written; newer day added');
+  assert.match(logs.lines.join('\n'), /2026-01-02 CryptoHFT liquidations: skipped: .*cannot be read|checksum|decode|validate/i);
 });
 
 test('order-flow publication rechecks free space before staging and batch publication rechecks through it', async t => {

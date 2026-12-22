@@ -3,13 +3,13 @@ import { createRequire } from 'node:module';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { DAY_MS } from '../../../src/rtb/archive/build-tiles.mts';
 import { createCryptoHftReaders, listDepthDays, listLiquidationDays, lowerCurrentProcessPriority } from '../../../src/rtb/archive/cryptohft-reader.mts';
-import { importCryptoHft, mergeLiquidationDay } from '../../../src/rtb/archive/cryptohft-import.mts';
+import { importCryptoHft } from '../../../src/rtb/archive/cryptohft-import.mts';
 import { openFlowDepth, openTerminalBackup, type SqliteDepthSource } from '../../../src/rtb/archive/depth-sources.mts';
 import { heatmapArchiveDir, orderflowArchiveDir, readArchiveStatus, type PublishedArchive } from '../../../src/rtb/archive/location.mts';
 import { archivedInputDays, publishArchive, utcDay, withArchiveLock, writeDaily, type DailyKind } from '../../../src/rtb/archive/publish.mts';
 import type { HistoryColumn } from '../../../src/shared/history-hour.ts';
 import { RETENTION_MS } from '../../../src/shared/recorder.ts';
-import { ORDER_SECTIONS, TERMINAL_ORDERFLOW_PROVENANCE } from '../../../src/rtb/orderflow/day.mts';
+import { mergeTerminalDay, ORDER_SECTIONS, TERMINAL_ORDERFLOW_PROVENANCE } from '../../../src/rtb/orderflow/day.mts';
 import { orderDays, publishOrderflow, readOrderDay, writeOrderDay } from '../../../src/rtb/orderflow/publish.mts';
 import { openTerminalOrderflow } from '../../../src/rtb/orderflow/terminal.mts';
 
@@ -116,14 +116,15 @@ function ingestOrderflow(backup: { path: string; history?: string; created: numb
           if (seen.has(day)) {
             // Read the existing input before the backup: an already Terminal-archived day never needs its Terminal payload touched.
             existing = readOrderDay(orderRoot, day);
-            if (!existing || existing.provenance.includes(TERMINAL_ORDERFLOW_PROVENANCE)) continue;
+            if (existing?.provenance.includes(TERMINAL_ORDERFLOW_PROVENANCE)) continue;
+            if (!existing) throw new Error(`predecessor input for ${date} cannot be read or validated`);
           }
           const input = db.read(day);
           if (!ORDER_SECTIONS.some(k => input[k].length)) continue;
           let next = input, composed = false;
           if (existing) {
-            // Compose the Terminal day into an imported liquidation-only input; Terminal own events win per instrument-minute.
-            next = mergeLiquidationDay(input, day, existing.liquidations, existing.provenance).day;
+            // Start from the archived day and merge Terminal records over it: Terminal wins per minute, archived metrics remain.
+            next = mergeTerminalDay(existing, input);
             composed = true;
           }
           const bytes = writeOrderDay(orderRoot, next, composed ? { replace: true } : {});

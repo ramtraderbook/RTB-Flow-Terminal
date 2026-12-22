@@ -89,3 +89,57 @@ export function parseOrderDay(bytes: Buffer): OrderflowDay {
 export function decodeOrderDay(bytes: Uint8Array): OrderflowDay {
   return parseOrderDay(inflateArchiveDay(bytes));
 }
+
+const minuteKey = (row: Liquidation): string => `${row.id}|${Math.floor(row.t / 60_000)}`;
+const liquidationOrder = (a: Liquidation, b: Liquidation): number =>
+  a.t - b.t || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0) || (a.side < b.side ? -1 : a.side > b.side ? 1 : 0) ||
+  a.price - b.price || a.usd - b.usd || a.reported - b.reported || (a.kind < b.kind ? -1 : a.kind > b.kind ? 1 : 0);
+const unionRows = <T,>(base: readonly T[], terminal: readonly T[], key: (row: T) => string, sort: (a: T, b: T) => number): T[] => {
+  const seen = new Set<string>(), out: T[] = [];
+  for (const row of terminal) { const k = key(row); if (!seen.has(k)) { seen.add(k); out.push(row); } }
+  for (const row of base) { const k = key(row); if (!seen.has(k)) { seen.add(k); out.push(row); } }
+  return out.sort(sort);
+};
+
+/**
+ * Compose a Terminal night day over an already-archived day without dropping archived metrics: Terminal's own records
+ * win per minute/row key, archived rows remain where the live store no longer has them, Terminal liquidations win per
+ * instrument-minute and archived imported liquidations remain wherever Terminal has none in that instrument-minute.
+ */
+export function mergeTerminalDay(base: OrderflowDay, terminal: OrderflowDay): OrderflowDay {
+  if (base.day !== terminal.day) throw new Error('Order-flow day does not match the Terminal day');
+  const own = terminal.terminalLiquidations ?? terminal.liquidations;
+  const ownMinutes = new Set(own.map(minuteKey));
+  const baseOwn = base.terminalLiquidations
+    ?? (base.provenance.includes(TERMINAL_ORDERFLOW_PROVENANCE) ? base.liquidations : []);
+  const liquidations = [...own, ...base.liquidations.filter(row => !ownMinutes.has(minuteKey(row)))]
+    .sort(liquidationOrder);
+  const terminalLiquidations = [...own, ...baseOwn.filter(row => !ownMinutes.has(minuteKey(row)))]
+    .sort(liquidationOrder);
+  const providers = [...new Set([TERMINAL_ORDERFLOW_PROVENANCE, ...terminal.provenance.split(' + '), ...base.provenance.split(' + ')])];
+  const provenance = providers.join(' + ');
+  const sections = {
+    footprint: unionRows(base.footprint, terminal.footprint, row => `${row.inst}|${row.t}`,
+      (a, b) => a.t - b.t || (a.inst < b.inst ? -1 : a.inst > b.inst ? 1 : 0)),
+    flow: unionRows(base.flow, terminal.flow, row => `${row.inst}|${row.t}`,
+      (a, b) => a.t - b.t || (a.inst < b.inst ? -1 : a.inst > b.inst ? 1 : 0)),
+    prints: unionRows(base.prints, terminal.prints,
+      row => `${row.id}|${row.t}|${row.side}|${row.price}|${row.usd}|${row.lo ?? ''}|${row.hi ?? ''}|${row.n ?? ''}`,
+      (a, b) => a.t - b.t || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)),
+    absorption: unionRows(base.absorption, terminal.absorption, row => `${row.id}|${row.t0}|${row.side}|${row.price}`,
+      (a, b) => a.t0 - b.t0 || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)),
+    absorptionMinutes: unionRows(base.absorptionMinutes, terminal.absorptionMinutes, row => `${row.id}|${row.t}`,
+      (a, b) => a.t - b.t || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)),
+    coverage: unionRows(base.coverage, terminal.coverage, row => `${row.inst}|${row.metric}|${row.from}|${row.to}|${row.kind}`,
+      (a, b) => a.from - b.from || a.to - b.to || (a.inst < b.inst ? -1 : a.inst > b.inst ? 1 : 0)),
+    oi: unionRows(base.oi, terminal.oi, row => `${row.instrument_id}|${row.interval_ms}|${row.bucket_start}|${row.bucket_end}`,
+      (a, b) => a.bucket_start - b.bucket_start || (a.instrument_id < b.instrument_id ? -1 : a.instrument_id > b.instrument_id ? 1 : 0)),
+  };
+  const provenanceBySection: Partial<Record<OrderflowSection, string>> = { ...(base.provenanceBySection ?? {}) };
+  for (const section of ['footprint', 'flow', 'prints', 'absorption', 'absorptionMinutes', 'coverage', 'oi'] as const) {
+    if (terminal[section].length) provenanceBySection[section] = TERMINAL_ORDERFLOW_PROVENANCE;
+    else if (!provenanceBySection[section] && base[section].length) provenanceBySection[section] = base.provenance;
+  }
+  provenanceBySection.liquidations = provenance;
+  return { v: 1, day: base.day, provenance, ...sections, liquidations, provenanceBySection, terminalLiquidations };
+}

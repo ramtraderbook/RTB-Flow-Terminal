@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -59,6 +59,7 @@ test('nightly order-flow ingestion composes the Terminal day into a liquidation-
   imported.liquidations.push({ id: 'binance:BTCUSDT', t: day + 1_000, side: 'long', price: 100, usd: 150, reported: 100, kind: 'fill' });
   writeOrderDay(f.orders, imported);
   publishOrderflow(f.orders);
+  const oldName = readdirSync(join(f.orders, 'days')).find(name => name.endsWith('.rto.gz'))!;
   const result = f.run();
   assert.equal(result.status, 0, result.stderr);
   const merged = readOrderDay(f.orders, day)!;
@@ -66,9 +67,56 @@ test('nightly order-flow ingestion composes the Terminal day into a liquidation-
   assert.deepEqual(merged.liquidations, imported.liquidations, 'imported liquidations are preserved');
   assert.ok(merged.provenance.includes('Terminal verified nightly backup'));
   assert.ok(merged.provenance.includes('CryptoHFT via RTB Flow Data (liquidations)'));
-  assert.equal(readArchiveStatus(f.orders)?.first, '2026-01-08');
-  assert.equal(readdirSync(join(f.orders, 'days')).length, 1, 'superseded liquidation-only input is pruned after commit');
+  const status = readArchiveStatus(f.orders)!;
+  assert.equal(status.first, '2026-01-08');
+  assert.equal(status.inputs.length, 1);
+  assert.notEqual(status.inputs[0], oldName);
+  assert.ok(existsSync(join(f.orders, 'days', oldName)), 'superseded liquidation-only exact input is never deleted or moved');
+  assert.ok(existsSync(join(f.orders, 'days', status.inputs[0]!)), 'composed exact input is on disk');
   assert.match(f.log(), /2026-01-08 order flow: .*composed with imported liquidations/);
+});
+
+test('nightly composition for a day outside live retention keeps archived footprint, flow, prints, OI, coverage and imported minutes', t => {
+  const f = fixture(t, T + 3 * H, []);
+  const day = T - D;
+  const archived = emptyOrderDay(day, 'CryptoHFT via RTB Flow Data (liquidations)');
+  archived.footprint.push({ inst: 'binance:BTCUSDT', t: day, step: 10, bins: [[100, 500, 0]], stats: null });
+  const seconds = new Float32Array(180); seconds[0] = 10;
+  archived.flow.push({ inst: 'binance:BTCUSDT', t: day, seconds: Buffer.from(seconds.buffer).toString('base64') });
+  archived.prints.push({ id: 'binance:BTCUSDT', t: day + 1_000, side: 'buy', price: 100, usd: 30_000 });
+  archived.coverage.push({ inst: 'binance:BTCUSDT', metric: 'trades', kind: 'live', from: day, to: day + 60_000 });
+  archived.oi.push({ instrument_id: 'binance:BTCUSDT', interval_ms: 60_000, bucket_start: day, bucket_end: day + 60_000,
+    close_base: 1, close_quote: 100, last_observation_timestamp: day + 1_000 });
+  archived.liquidations.push({ id: 'binance:BTCUSDT', t: day + 120_000, side: 'long', price: 100, usd: 150, reported: 100, kind: 'fill' });
+  archived.liquidations.push({ id: 'binance:BTCUSDT', t: day + 240_000, side: 'long', price: 100, usd: 250, reported: 100, kind: 'fill' });
+  writeOrderDay(f.orders, archived);
+  publishOrderflow(f.orders);
+  const oldName = readdirSync(join(f.orders, 'days')).find(name => name.endsWith('.rto.gz'))!;
+  // The live Terminal backup no longer holds footprint, flow, prints, OI or coverage for this day, only late liquidations.
+  const backup = new DatabaseSync(f.backup);
+  backup.exec('CREATE TABLE liquidations (inst TEXT, t INTEGER, side TEXT, price REAL, usd REAL, reported REAL, kind TEXT)');
+  const insert = backup.prepare('INSERT INTO liquidations VALUES (?, ?, ?, ?, ?, ?, ?)');
+  insert.run('binance:BTCUSDT', day + 2_000, 'short', 101, 400, 101, 'fill');
+  insert.run('binance:BTCUSDT', day + 120_500, 'short', 102, 999, 102, 'fill');
+  backup.close();
+  const result = f.run();
+  assert.equal(result.status, 0, result.stderr);
+  const merged = readOrderDay(f.orders, day)!;
+  assert.deepEqual(merged.footprint, archived.footprint, 'archived footprint kept');
+  assert.deepEqual(merged.flow, archived.flow, 'archived flow kept');
+  assert.deepEqual(merged.prints, archived.prints, 'archived prints kept');
+  assert.deepEqual(merged.oi, archived.oi, 'archived OI kept');
+  assert.deepEqual(merged.coverage, archived.coverage, 'archived coverage kept');
+  assert.deepEqual(merged.liquidations.map(row => [row.t - day, row.side, row.usd]), [
+    [2_000, 'short', 400], [120_500, 'short', 999], [240_000, 'long', 250],
+  ], 'Terminal liquidations win their minute; imported minutes are preserved');
+  assert.ok(merged.provenance.includes('Terminal verified nightly backup'));
+  assert.ok(merged.provenance.includes('CryptoHFT via RTB Flow Data (liquidations)'));
+  const status = readArchiveStatus(f.orders)!;
+  assert.equal(status.first, '2026-01-08');
+  assert.equal(status.inputs.length, 1);
+  assert.notEqual(status.inputs[0], oldName);
+  assert.ok(existsSync(join(f.orders, 'days', oldName)), 'old exact input remains on disk');
 });
 
 test('nightly skips reading the backup for an already Terminal-archived day and still archives newer days', t => {
