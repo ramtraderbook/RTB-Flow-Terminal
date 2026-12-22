@@ -5275,5 +5275,14 @@
  "Colour split": "Renk ayrımı",
  "How far colours part along the rim; 0% stays one colour.": "Renklerin kenar boyunca ne kadar ayrışacağı; %0 tek renk kalır.",
  "Back to this glass's own values": "Bu camın kendi değerlerine dön",
- "Return the four sliders to this glass's own values.": "Dört kaydırıcıyı bu camın kendi değerlerine döndürür."
+ "Return the four sliders to this glass's own values.": "Dört kaydırıcıyı bu camın kendi değerlerine döndürür.",
+ "Number colours": "Sayı renkleri",
+ "Colour the numbers by side: sold in the falling colour and bought in the rising colour, or keep them all neutral in the text colour. Every number has a thin contour in the background colour so it reads over any bar.": "Sayıları taraflarına göre renklendirir: satılan düşüş, alınan yükseliş renginde ya da tümü metin renginde nötr. Her sayının arka plan renginde ince bir konturu vardır, böylece her çubukta okunur.",
+ "Neutral": "Nötr",
+ "By side": "Tarafa göre",
+ "Bar intensity": "Çubuk yoğunluğu",
+ "Controls how strongly a row's bar stands out over the chart: Strong is the full opacity, Medium and Soft let the numbers read clearly while the imbalance keeps its colour.": "Bir satırın çubuğunun grafikte ne kadar güçlü görüneceğini ayarlar: Güçlü tam opaklıktır; Orta ve Yumuşak, dengesizlik rengini korurken sayıların net okunmasını sağlar.",
+ "Medium": "Orta",
+ "Soft": "Yumuşak",
+ "Every printed number has a thin contour in the background colour so it reads over any bar. Number colours keeps sold and bought neutral or sets each side in its own colour (By side), and Bar intensity sets how strongly row bars show: Strong, Medium or Soft.": "Basılan her sayının arka plan renginde ince bir konturu vardır, böylece her çubukta okunur. Sayı renkleri satılan ve alınanı nötr bırakır ya da her tarafa kendi rengini verir (Tarafa göre); Çubuk yoğunluğu ise satır çubuklarının ne kadar güçlü görüneceğini belirler: Güçlü, Orta veya Yumuşak."
 }

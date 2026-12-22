@@ -15,6 +15,7 @@ import type { FootprintSettings } from '../footprint/settings.ts';
 import { barPieces } from './ladder-pieces.ts';
 import { drawVenueMark } from '../venue-marks.ts';
 import { amount, coinText, inCoins } from '../units.ts';
+import { barAlpha, deltaInk, footprintText, numberContour, numberInk } from '../footprint/ink.ts';
 
 export type { Bar, TradeStats, VenuePart };
 
@@ -487,6 +488,8 @@ export interface RowMarks { wants(barT: number, mid: number, side: 'buy' | 'sell
 export interface FootprintLook { marks: ReadonlyMap<number, BarMarks> | null; settings: FootprintSettings; /** Replay: only candles that ended by then. */ until?: number }
 
 const FONT = '10.5px ui-monospace, SFMono-Regular, Menlo, monospace', BOLD = `600 ${FONT}`;
+/** RTB: the thin contour width behind each printed number, in CSS px. */
+const NUMBER_HALO_PX = 2.5;
 
 /**
  * Draw the per-row footprint to the right of each candle: a bar behind rows where one side dominates the same row, then what the row prints
@@ -507,7 +510,9 @@ export function paintFootprint(ctx: CanvasRenderingContext2D, data: FootprintDat
   for (const bar of data.bars.values()) if (bar.t + tfMs >= view.t0 && bar.t <= view.t1 && bar.t + tfMs <= until) for (const r of bar.rows) busiest = Math.max(busiest, r[1] + r[2]);
   if (!(busiest > 0)) return;
   ctx.font = FONT; ctx.textBaseline = 'middle';
-  const numberWidth = ctx.measureText('999.9M').width, textColor = p.dark ? '#f1f1f1' : p.text, mode = look?.settings.text ?? 'split';
+  const numberWidth = ctx.measureText('999.9M').width, textColor = footprintText(p), mode = look?.settings.text ?? 'split';
+  // RTB: number colours, bar intensity and the background-tone contour behind each number.
+  const numberColors = look?.settings.numbers ?? 'sides', intensity = look?.settings.bars ?? 'medium', contour = numberContour(p);
   const diagonal = look?.settings.diagonal !== false ? look?.marks ?? null : null;
   for (const bar of data.bars.values()) {
     if (bar.t + tfMs > until) continue;
@@ -526,7 +531,8 @@ export function paintFootprint(ctx: CanvasRenderingContext2D, data: FootprintDat
       // IMBALANCE_RATIO times the other, grey where neither did: a bar only on imbalanced rows left gaps that moved as the rows regrouped.
       const side = imbalance(own[1], own[2]), fraction = barFraction(own[1] + own[2], busiest, widths);
       if (fraction > 0) {
-        const alpha = (side ? (p.dark ? 0.9 : 0.62) : (p.dark ? 0.42 : 0.3)) * lod.barAlpha; ctx.fillStyle = side === 'buy' ? p.candleUp : side === 'sell' ? p.candleDown : p.muted;
+        // RTB: bar opacity follows the chosen intensity (strong equals the old values exactly).
+        const alpha = barAlpha(side !== null, p.dark, intensity) * lod.barAlpha; ctx.fillStyle = side === 'buy' ? p.candleUp : side === 'sell' ? p.candleDown : p.muted;
         const barWidth = Math.max(2, Math.min(layout.colWidth, layout.colWidth * fraction));
         const parts = bar.parts?.[r];
         // Every row of markets added together says whose it is, a row only one of them traded included.
@@ -547,21 +553,25 @@ export function paintFootprint(ctx: CanvasRenderingContext2D, data: FootprintDat
       }
       if (lod.sellBuyAlpha > 0.01 && mode !== 'none') {
         ctx.globalAlpha = lod.sellBuyAlpha;
+        // RTB: every number gets a thin contour in the background tone, then its fill (no blur).
+        ctx.lineJoin = 'round'; ctx.lineWidth = NUMBER_HALO_PX; ctx.strokeStyle = contour;
         const y = yTop + h / 2;
+        const writeNumber = (label: string, x: number, ink: string): void => { ctx.strokeText(label, x, y); ctx.fillStyle = ink; ctx.fillText(label, x, y); };
         if (mode === 'split') {
-          ctx.font = flag?.sell !== undefined ? BOLD : FONT; ctx.fillStyle = flag?.sell !== undefined ? p.candleDown : textColor;
-          ctx.textAlign = 'right'; ctx.fillText(rowText(sell), split - 2.5, y);
-          ctx.font = flag?.buy !== undefined ? BOLD : FONT; ctx.fillStyle = flag?.buy !== undefined ? p.candleUp : textColor;
-          ctx.textAlign = 'left'; ctx.fillText(rowText(buy), split + 2.5, y);
+          // RTB: sold and bought numbers follow the Number colours setting (flagged halves keep their side colour).
+          ctx.font = flag?.sell !== undefined ? BOLD : FONT; ctx.textAlign = 'right';
+          writeNumber(rowText(sell), split - 2.5, numberInk('sell', numberColors, p, flag?.sell !== undefined));
+          ctx.font = flag?.buy !== undefined ? BOLD : FONT; ctx.textAlign = 'left';
+          writeNumber(rowText(buy), split + 2.5, numberInk('buy', numberColors, p, flag?.buy !== undefined));
         } else {
           const value = mode === 'delta' ? buy - sell : buy + sell;
-          ctx.font = flag ? BOLD : FONT; ctx.fillStyle = mode === 'delta' ? (value > 0 ? p.candleUp : value < 0 ? p.candleDown : textColor) : textColor;
-          ctx.textAlign = 'center'; ctx.fillText(mode === 'delta' ? signed(value) : rowText(value), (left + right) / 2, y);
+          ctx.font = flag ? BOLD : FONT; ctx.textAlign = 'center';
+          writeNumber(mode === 'delta' ? signed(value) : rowText(value), (left + right) / 2, mode === 'delta' ? deltaInk(value, p) : textColor);
         }
       }
     }
   }
-  ctx.globalAlpha = 1; ctx.font = '11px ui-sans-serif, system-ui, sans-serif'; ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
+  ctx.globalAlpha = 1; ctx.font = '11px ui-sans-serif, system-ui, sans-serif'; ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; ctx.lineWidth = 1; ctx.lineJoin = 'miter'; // RTB: restore stroke state for later map paint
 }
 
 /** The most venues a footprint row's popup names one by one. */

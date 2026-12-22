@@ -5399,5 +5399,14 @@
  "Colour split": "Separación de color",
  "How far colours part along the rim; 0% stays one colour.": "Cuánto se separan los colores en el borde; 0% mantiene un solo color.",
  "Back to this glass's own values": "Volver a los valores de este cristal",
- "Return the four sliders to this glass's own values.": "Devuelve los cuatro controles a los valores propios de este cristal."
+ "Return the four sliders to this glass's own values.": "Devuelve los cuatro controles a los valores propios de este cristal.",
+ "Number colours": "Color de números",
+ "Colour the numbers by side: sold in the falling colour and bought in the rising colour, or keep them all neutral in the text colour. Every number has a thin contour in the background colour so it reads over any bar.": "Colorea los números por lado: lo vendido en el color de bajada y lo comprado en el de subida, o los deja todos neutros en el color del texto. Cada número lleva un contorno fino en el color de fondo para leerse sobre cualquier barra.",
+ "Neutral": "Neutros",
+ "By side": "Por lado",
+ "Bar intensity": "Intensidad de barras",
+ "Controls how strongly a row's bar stands out over the chart: Strong is the full opacity, Medium and Soft let the numbers read clearly while the imbalance keeps its colour.": "Controla cuánto destaca la barra de una fila sobre el gráfico: Fuerte es la opacidad completa; Media y Suave dejan leer los números con claridad mientras el desequilibrio conserva su color.",
+ "Medium": "Media",
+ "Soft": "Suave",
+ "Every printed number has a thin contour in the background colour so it reads over any bar. Number colours keeps sold and bought neutral or sets each side in its own colour (By side), and Bar intensity sets how strongly row bars show: Strong, Medium or Soft.": "Cada número impreso lleva un contorno fino en el color de fondo para leerse sobre cualquier barra. Color de números mantiene vendido y comprado en neutro o pone cada lado en su propio color (Por lado), e Intensidad de barras decide cuánto destacan las barras de cada fila: Fuerte, Media o Suave."
 }

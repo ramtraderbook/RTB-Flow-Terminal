@@ -5399,5 +5399,14 @@
  "Colour split": "Separação de cor",
  "How far colours part along the rim; 0% stays one colour.": "Quanto as cores se separam na borda; 0% mantém uma só cor.",
  "Back to this glass's own values": "Voltar aos valores deste vidro",
- "Return the four sliders to this glass's own values.": "Restaura os quatro controles aos valores próprios deste vidro."
+ "Return the four sliders to this glass's own values.": "Restaura os quatro controles aos valores próprios deste vidro.",
+ "Number colours": "Cores dos números",
+ "Colour the numbers by side: sold in the falling colour and bought in the rising colour, or keep them all neutral in the text colour. Every number has a thin contour in the background colour so it reads over any bar.": "Colore os números por lado: o vendido na cor de queda e o comprado na de alta, ou mantenha todos neutros na cor do texto. Cada número tem um contorno fino na cor de fundo para ser legível sobre qualquer barra.",
+ "Neutral": "Neutros",
+ "By side": "Por lado",
+ "Bar intensity": "Intensidade das barras",
+ "Controls how strongly a row's bar stands out over the chart: Strong is the full opacity, Medium and Soft let the numbers read clearly while the imbalance keeps its colour.": "Controla o quanto a barra de uma linha se destaca sobre o gráfico: Forte é a opacidade total; Médio e Suave deixam os números nítidos enquanto o desequilíbrio mantém sua cor.",
+ "Medium": "Médio",
+ "Soft": "Suave",
+ "Every printed number has a thin contour in the background colour so it reads over any bar. Number colours keeps sold and bought neutral or sets each side in its own colour (By side), and Bar intensity sets how strongly row bars show: Strong, Medium or Soft.": "Cada número impresso tem um contorno fino na cor de fundo para ser legível sobre qualquer barra. Cores dos números mantém vendido e comprado neutros ou põe cada lado em sua própria cor (Por lado), e Intensidade das barras define o quanto as barras de cada linha se destacam: Forte, Médio ou Suave."
 }

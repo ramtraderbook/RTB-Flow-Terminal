@@ -5003,5 +5003,14 @@
  "Colour split": "色分離",
  "How far colours part along the rim; 0% stays one colour.": "縁に沿って色がどれだけ分かれるか。0%では単色のままです。",
  "Back to this glass's own values": "このガラスの初期値に戻す",
- "Return the four sliders to this glass's own values.": "4つのスライダーをこのガラスの初期値に戻します。"
+ "Return the four sliders to this glass's own values.": "4つのスライダーをこのガラスの初期値に戻します。",
+ "Number colours": "数値の色",
+ "Colour the numbers by side: sold in the falling colour and bought in the rising colour, or keep them all neutral in the text colour. Every number has a thin contour in the background colour so it reads over any bar.": "数字を側ごとに色分けします。売りは下落色、買いは上昇色、またはすべてテキスト色のニュートラルにします。各数字には背景色の細い縁取りがあり、どんなバーの上でも読めます。",
+ "Neutral": "ニュートラル",
+ "By side": "側ごと",
+ "Bar intensity": "バーの強さ",
+ "Controls how strongly a row's bar stands out over the chart: Strong is the full opacity, Medium and Soft let the numbers read clearly while the imbalance keeps its colour.": "チャート上で行のバーがどれだけ目立つかを調整します。強は最大の不透明度、中と弱は数字を読みやすく保ちながら偏りに色を残します。",
+ "Medium": "中",
+ "Soft": "弱",
+ "Every printed number has a thin contour in the background colour so it reads over any bar. Number colours keeps sold and bought neutral or sets each side in its own colour (By side), and Bar intensity sets how strongly row bars show: Strong, Medium or Soft.": "印刷される各数字には背景色の細い縁取りがあり、どんなバーの上でも読めます。数値の色は売りと買いをニュートラルのままにするか、各側をそれぞれの色（側ごと）にし、バーの強さは行のバーの目立ち方を強・中・弱で設定します。"
 }

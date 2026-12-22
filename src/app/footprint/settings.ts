@@ -20,10 +20,15 @@ export interface FootprintSettings {
    * its square root, or by its logarithm (`barFraction`). The venue pieces of a bar keep their shares of it.
    */
   widths: 'linear' | 'sqrt' | 'log';
+  // RTB: number colours and bar intensity, both saved with the footprint's other settings and carried in layouts.
+  /** How row numbers are coloured: neutral text, or each side's own candle colour (sold falling, bought rising). */
+  numbers: 'neutral' | 'sides';
+  /** How strongly row bars show: strong is the original opacity, medium 60 % of it and soft 35 %. */
+  bars: 'strong' | 'medium' | 'soft';
 }
 
-/** Diagonal imbalances outlined, the numbers as before; zones and naked points of control off until chosen; every venue added together (2026-10-13). */
-export const FOOTPRINT_DEFAULTS: Readonly<FootprintSettings> = { text: 'split', diagonal: true, zones: false, nakedPoc: false, markets: 'all', widths: 'sqrt' };
+/** Diagonal imbalances outlined, the numbers as before; zones and naked points of control off until chosen; every venue added together (2026-10-13). RTB: numbers by side and medium bars by default. */
+export const FOOTPRINT_DEFAULTS: Readonly<FootprintSettings> = { text: 'split', diagonal: true, zones: false, nakedPoc: false, markets: 'all', widths: 'sqrt', numbers: 'sides', bars: 'medium' };
 
 const flag = (value: unknown, fallback: boolean): boolean => typeof value === 'boolean' ? value : fallback;
 
@@ -34,5 +39,7 @@ export function readFootprint(saved: unknown): FootprintSettings {
     diagonal: flag(s.diagonal, d.diagonal), zones: flag(s.zones, d.zones), nakedPoc: flag(s.nakedPoc, d.nakedPoc),
     markets: s.markets === 'chart' || s.markets === 'custom' ? s.markets : 'all',
     widths: s.widths === 'linear' || s.widths === 'log' ? s.widths : d.widths,
+    numbers: s.numbers === 'neutral' ? 'neutral' : d.numbers, // RTB: missing or invalid reads as sides
+    bars: s.bars === 'strong' || s.bars === 'soft' ? s.bars : d.bars, // RTB: missing or invalid reads as medium
   };
 }

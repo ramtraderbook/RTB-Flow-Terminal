@@ -5509,5 +5509,14 @@
  "Colour split": "Розщеплення кольору",
  "How far colours part along the rim; 0% stays one colour.": "Наскільки кольори розходяться по краю; 0% — один колір.",
  "Back to this glass's own values": "Повернути значення цього скла",
- "Return the four sliders to this glass's own values.": "Повернути чотири повзунки до значень цього скла."
+ "Return the four sliders to this glass's own values.": "Повернути чотири повзунки до значень цього скла.",
+ "Number colours": "Кольори чисел",
+ "Colour the numbers by side: sold in the falling colour and bought in the rising colour, or keep them all neutral in the text colour. Every number has a thin contour in the background colour so it reads over any bar.": "Розфарбовує числа за стороною: продане кольором падіння, куплене кольором зростання, або лишає всі нейтральними кольором тексту. Кожне число має тонкий контур кольором тла, щоб читатися на будь-якій смузі.",
+ "Neutral": "Нейтральні",
+ "By side": "За стороною",
+ "Bar intensity": "Інтенсивність смуг",
+ "Controls how strongly a row's bar stands out over the chart: Strong is the full opacity, Medium and Soft let the numbers read clearly while the imbalance keeps its colour.": "Керує тим, наскільки сильно смуга рядка вирізняється на графіку: Сильний — повна непрозорість, Середній і М'який лишають числа чіткими, а перекіс зберігає свій колір.",
+ "Medium": "Середній",
+ "Soft": "М'який",
+ "Every printed number has a thin contour in the background colour so it reads over any bar. Number colours keeps sold and bought neutral or sets each side in its own colour (By side), and Bar intensity sets how strongly row bars show: Strong, Medium or Soft.": "Кожне надруковане число має тонкий контур кольором тла, щоб читатися на будь-якій смузі. Кольори чисел лишають продане й куплене нейтральними або задають кожній стороні свій колір (За стороною), а Інтенсивність смуг визначає, наскільки помітні смуги рядків: Сильний, Середній чи М'який."
 }

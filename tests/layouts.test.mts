@@ -134,6 +134,16 @@ test('applying a layout sets only what differs, so the same timeframe does not r
   assert.deepEqual(Object.keys(changedSettings(next, now)), ['ladderMode']);
 });
 
+test('the footprint\'s number colours and bar intensity travel in a layout and are checked like a saved page', () => {
+  const mine = state({ footprint: { ...defaults.footprint, numbers: 'neutral', bars: 'soft' } });
+  const kept = settingsOf(mine);
+  assert.deepEqual([kept.footprint!.numbers, kept.footprint!.bars], ['neutral', 'soft']);
+  const applied = settingsToApply(kept, state({}));
+  assert.deepEqual([applied.footprint.numbers, applied.footprint.bars], ['neutral', 'soft']);
+  const bad = readSettings({ footprint: { numbers: 'both', bars: 'extreme' } });
+  assert.deepEqual([bad.footprint.numbers, bad.footprint.bars], ['sides', 'medium']);
+});
+
 test('the Bar stats table keeps showing for a save from before its own switch where the footprint was on, and an explicit choice stands', () => {
   assert.equal(readSettings({ show: { footprint: true } }).show.stats, true, 'it showed with the footprint');
   assert.equal(readSettings({ show: { footprint: false } }).show.stats, false);

@@ -5504,5 +5504,14 @@
  "Colour split": "Расщепление цвета",
  "How far colours part along the rim; 0% stays one colour.": "Насколько цвета расходятся по краю; 0% — один цвет.",
  "Back to this glass's own values": "Вернуть значения этого стекла",
- "Return the four sliders to this glass's own values.": "Вернуть четыре ползунка к значениям этого стекла."
+ "Return the four sliders to this glass's own values.": "Вернуть четыре ползунка к значениям этого стекла.",
+ "Number colours": "Цвета чисел",
+ "Colour the numbers by side: sold in the falling colour and bought in the rising colour, or keep them all neutral in the text colour. Every number has a thin contour in the background colour so it reads over any bar.": "Раскрашивает числа по стороне: проданное цветом падения, купленное цветом роста, либо оставляет все нейтральными цветом текста. У каждого числа есть тонкий контур цветом фона, чтобы оно читалось на любой полосе.",
+ "Neutral": "Нейтральные",
+ "By side": "По стороне",
+ "Bar intensity": "Интенсивность полос",
+ "Controls how strongly a row's bar stands out over the chart: Strong is the full opacity, Medium and Soft let the numbers read clearly while the imbalance keeps its colour.": "Задаёт, насколько сильно полоса строки выделяется на графике: Сильный — полная непрозрачность, Средний и Мягкий оставляют числа читаемыми, сохраняя цвет перекоса.",
+ "Medium": "Средний",
+ "Soft": "Мягкий",
+ "Every printed number has a thin contour in the background colour so it reads over any bar. Number colours keeps sold and bought neutral or sets each side in its own colour (By side), and Bar intensity sets how strongly row bars show: Strong, Medium or Soft.": "У каждого напечатанного числа есть тонкий контур цветом фона, чтобы оно читалось на любой полосе. Цвета чисел оставляют проданное и купленное нейтральными или задают каждой стороне свой цвет (По стороне), а Интенсивность полос определяет, насколько заметны полосы строк: Сильный, Средний или Мягкий."
 }

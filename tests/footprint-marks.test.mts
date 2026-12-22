@@ -59,13 +59,22 @@ test('a zone runs from its candle until a later one trades into it; a point of c
 test('footprint settings are read field by field', () => {
   assert.deepEqual(readFootprint(undefined), FOOTPRINT_DEFAULTS);
   assert.deepEqual([FOOTPRINT_DEFAULTS.text, FOOTPRINT_DEFAULTS.diagonal, FOOTPRINT_DEFAULTS.zones, FOOTPRINT_DEFAULTS.nakedPoc], ['split', true, false, false]);
-  assert.deepEqual(readFootprint({ text: 'delta', diagonal: false, zones: true, nakedPoc: 'yes', markets: 'all' }), { text: 'delta', diagonal: false, zones: true, nakedPoc: false, markets: 'all', widths: 'sqrt' });
+  assert.deepEqual(readFootprint({ text: 'delta', diagonal: false, zones: true, nakedPoc: 'yes', markets: 'all' }), { text: 'delta', diagonal: false, zones: true, nakedPoc: false, markets: 'all', widths: 'sqrt', numbers: 'sides', bars: 'medium' });
   assert.equal(readFootprint({ widths: 'log' }).widths, 'log');
   assert.equal(readFootprint({ widths: 'cubic' }).widths, 'sqrt', 'square root until chosen');
   assert.equal(FOOTPRINT_DEFAULTS.markets, 'all', 'every venue added together until the chart market is chosen');
   assert.equal(readFootprint({ markets: 'everything' }).markets, 'all');
   assert.equal(readFootprint({ markets: 'chart' }).markets, 'chart');
   assert.equal(readFootprint({ text: 'everything' }).text, 'split');
+  // RTB: number colours and bar intensity, defaults 'sides' and 'medium'; an old save without them reads the defaults, bad values fall back.
+  assert.equal(FOOTPRINT_DEFAULTS.numbers, 'sides', 'numbers by side until chosen');
+  assert.equal(FOOTPRINT_DEFAULTS.bars, 'medium', 'medium bars until chosen');
+  assert.equal(readFootprint({ numbers: 'neutral' }).numbers, 'neutral');
+  assert.equal(readFootprint({ bars: 'strong' }).bars, 'strong');
+  assert.equal(readFootprint({ bars: 'soft' }).bars, 'soft');
+  assert.equal(readFootprint({ numbers: 'both' }).numbers, 'sides');
+  assert.equal(readFootprint({ bars: 'extreme' }).bars, 'medium');
+  assert.deepEqual([readFootprint({ numbers: 'neutral', bars: 'strong' }).numbers, readFootprint({ numbers: 'neutral', bars: 'strong' }).bars], ['neutral', 'strong']);
 });
 
 test('bars after the view the loader still holds do not take the run limit from the view', () => {
