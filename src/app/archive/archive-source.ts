@@ -247,21 +247,8 @@ export class ArchiveColumns {
     return changed ? { ...frame, instruments } : frame;
   }
 
-  // RTB: a failed visible pack waiting for its retry keeps answers partial, so a successful margin arrival cannot release the wait.
-  /** Whether a file overlapping the visible viewport (`#view.focus`) at `level` is waiting to be tried again after a failure. */
-  #focusFailed(level: number): boolean {
-    const focus = this.#view.focus;
-    if (!focus || (this.#view.level !== 0 && this.#view.level !== level)) return false;
-    for (const url of this.#failed.keys()) {
-      const range = this.#ranges.get(url);
-      if (range?.level === level && range.from < focus.to && range.to > focus.from) return true;
-    }
-    return false;
-  }
-
   /** Whether files of this level the page does not hold yet are on their way, or have come and are still to be said (`onChange`). */
   #coming(level: number): boolean {
-    if (this.#focusFailed(level)) return true;
     if (this.#pending.has(level)) return true;
     for (const url of [...this.#flying, ...this.#queue]) if (this.#ranges.get(url)?.level === level && !this.#held.has(url)) return true;
     return false;
@@ -489,27 +476,13 @@ export class ArchiveColumns {
     this.#schedule();
   }
 
-  // RTB: visibleDone waits for every visible pack to actually land (held, not failed) before reporting visible completion.
-  /** Whether every file overlapping the visible viewport (`#view.focus`) at `level` has landed: held, with none failed or still to fetch. */
-  #focusLanded(level: number): boolean {
-    const focus = this.#view.focus;
-    if (!focus || (this.#view.level !== 0 && this.#view.level !== level)) return false;
-    let seen = false;
-    for (const [url, range] of this.#ranges) {
-      if (range.level !== level || !(range.from < focus.to && range.to > focus.from)) continue;
-      seen = true;
-      if (!this.#held.has(url) || this.#failed.has(url)) return false;
-    }
-    return seen && !this.#focusInFlight(level);
-  }
-
   /** Flush pending arrivals immediately once a level's queue & flights drain — OR the instant every visible `#view.focus` pack has landed. */
   #flushIdlePending(): void {
     if (this.#wholeChange || !this.#pending.size) return;
     const ready: [number, { from: number; to: number }[], boolean][] = [];
     for (const [level, ranges] of this.#pending) {
       const allDone = !this.#inFlightFor(level);
-      const focusDone = this.#focusLanded(level);
+      const focusDone = this.#view.focus !== null && (this.#view.level === 0 || level === this.#view.level) && !this.#focusInFlight(level);
       if (allDone || focusDone) ready.push([level, ranges, focusDone]);
     }
     if (!ready.length) return;

@@ -164,8 +164,7 @@ export interface DataSource {
    * A source whose columns reach back past its own recordings (the browser's, from the long history's tiles: app/archive/) says when more of
    * them have come; the hub then asks again for what it holds. Optional: the others answer everything they have at once.
    */
-  // RTB: forward ArchiveChange.visibleDone so the hub switches archive steps on visible completion.
-  setArchiveListener?(listener: (change: { level: number; from: number; to: number; visibleDone?: boolean } | null) => void): void;
+  setArchiveListener?(listener: (change: { level: number; from: number; to: number } | null) => void): void;
   /**
    * The columns of [from, to) at `stepMs` again after the long history brought that range (spliced into what the worker holds); `grids`, per
    * book, the price grid the page holds its columns on.
