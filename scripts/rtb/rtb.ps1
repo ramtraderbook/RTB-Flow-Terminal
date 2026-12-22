@@ -1147,6 +1147,10 @@ function Invoke-RtbCsv {
 }
 
 $cmd = if ([string]::IsNullOrWhiteSpace($Command)) { 'help' } else { $Command.Trim().ToLowerInvariant() }
+if ($NoArchive -and $cmd -ne 'backup') {
+    Write-RtbInfo ("-NoArchive is only valid for 'rtb backup' (got '" + $cmd + "').") 'Red'
+    exit 1
+}
 switch ($cmd) {
     'export' { exit (Invoke-RtbCsv -Action export -Dataset $PSBoundParameters['Dataset']) }
     'exports' { exit (Invoke-RtbCsv -Action list) }
