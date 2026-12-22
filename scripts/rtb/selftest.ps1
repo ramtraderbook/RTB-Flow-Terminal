@@ -105,6 +105,17 @@ Assert-Equal ($taskOutput -match 'Priority:\s+4') $true 'task: normal priority s
 $nodePath = (Get-Command node -ErrorAction Stop).Source
 Assert-Equal ($taskOutput.Contains($nodePath)) $true 'task: absolute Node path shown'
 
+$backupTaskOutput = (& powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'rtb.ps1') install-backup -WhatIf | Out-String)
+Assert-Equal ($backupTaskOutput.Contains('backup -NoArchive -NodePath')) $true 'backup task: scheduled action passes -NoArchive'
+
+$helpOutput = (& powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'rtb.ps1') help | Out-String)
+Assert-Equal ($helpOutput.Contains('rtb backup [-NoArchive]')) $true 'help: backup documents -NoArchive'
+
+$rtbSource = [System.IO.File]::ReadAllText((Join-Path $PSScriptRoot 'rtb.ps1'))
+$hasSwitch = $rtbSource -match '(?s)\[switch\]\$NoArchive'
+$hasForward = $rtbSource.Contains("'backup' { exit (Invoke-RtbBackup -NoArchive:`$NoArchive) }")
+Assert-Equal ($hasSwitch -and $hasForward) $true 'backup: command forwards -NoArchive'
+
 & {
     . (Join-Path $PSScriptRoot 'Backup.ps1')
     $NodePath = 'MockBackupNode'
@@ -130,6 +141,10 @@ Assert-Equal ($taskOutput.Contains($nodePath)) $true 'task: absolute Node path s
     $backupExit = 3
     Assert-Equal (Invoke-RtbBackup) 3 'backup: original failure retained'
     Assert-Equal ($archiveCalls -join ',') '2026-01-01_0300' 'backup: archive only called for a verified backup'
+    $backupExit = 0
+    Assert-Equal (Invoke-RtbBackup -NoArchive) 0 'backup: -NoArchive succeeds without archive'
+    Assert-Equal ($archiveStatus[$archiveStatus.Count - 1]) 'Archive: skipped (-NoArchive)' 'backup: -NoArchive logged'
+    Assert-Equal ($archiveCalls -join ',') '2026-01-01_0300' 'backup: -NoArchive does not call archive'
 }
 
 if ($script:Failures -gt 0) {

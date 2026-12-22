@@ -40,6 +40,7 @@ function Show-RtbBackupStatus {
     } catch { Write-RtbInfo 'Warning: last backup date is invalid.' 'Yellow' }
 }
 function Invoke-RtbBackup {
+    param([switch]$NoArchive)
     $config = Get-RtbConfigOrExit
     Apply-RtbConfigToProcess -Config $config
     $node = $NodePath
@@ -49,6 +50,10 @@ function Invoke-RtbBackup {
     $backupCode = [int]$LASTEXITCODE
     foreach ($line in $output) { Write-Host $line }
     if ($backupCode -ne 0) { return $backupCode }
+    if ($NoArchive) {
+        Write-RtbInfo 'Archive: skipped (-NoArchive)' -Log
+        return 0
+    }
     $verified = @($output | Where-Object { $_ -match '^verified \d{4}-\d{2}-\d{2}_\d{4}:' })
     try {
         if ($verified.Count -ne 1) { throw 'Could not identify the just-verified backup.' }
@@ -147,7 +152,7 @@ function Install-RtbBackupTask {
     try {
         $user = [Security.Principal.WindowsIdentity]::GetCurrent().Name
         $node = [IO.Path]::GetFullPath((Get-Command node -ErrorAction Stop).Source)
-        $args = '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + $script:RtbScript + '" backup -NodePath "' + $node + '"'
+        $args = '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + $script:RtbScript + '" backup -NoArchive -NodePath "' + $node + '"'
         $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument $args -WorkingDirectory $script:RtbRepoRoot
         $trigger = New-ScheduledTaskTrigger -Daily -At '03:30'
         $principal = New-ScheduledTaskPrincipal -UserId $user -LogonType S4U -RunLevel Highest

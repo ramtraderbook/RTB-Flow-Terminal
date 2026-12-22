@@ -11,6 +11,7 @@ param(
     [switch]$Force,
     [switch]$ImportFlowData,
     [switch]$ImportCryptoHft,
+    [switch]$NoArchive,
     [string]$From,
     [string]$To,
     [string[]]$Instrument,
@@ -100,7 +101,8 @@ Commands:
   rtb upstream             Fetch upstream and write a review report; never merge.
   rtb install-upstream-check [-WhatIf]  Install the weekly report task (Administrator).
   rtb uninstall-upstream-check [-WhatIf]  Remove the weekly report task.
-  rtb backup               Create a verified online daily backup now.
+  rtb backup [-NoArchive]  Create a verified online daily backup now; -NoArchive skips
+                           the heatmap/order-flow archive.
   rtb backups              List daily backups.
   rtb restore <name|latest> [-Yes]  Stop, preserve current files and restore a backup.
   rtb archive [-ImportFlowData | -ImportCryptoHft [-From YYYY-MM-DD] [-To YYYY-MM-DD]]
@@ -1148,7 +1150,7 @@ $cmd = if ([string]::IsNullOrWhiteSpace($Command)) { 'help' } else { $Command.Tr
 switch ($cmd) {
     'export' { exit (Invoke-RtbCsv -Action export -Dataset $PSBoundParameters['Dataset']) }
     'exports' { exit (Invoke-RtbCsv -Action list) }
-    'backup' { exit (Invoke-RtbBackup) }
+    'backup' { exit (Invoke-RtbBackup -NoArchive:$NoArchive) }
     'archive' { exit (Invoke-RtbHeatmapArchive -Flow:$ImportFlowData -CryptoHft:$ImportCryptoHft -RangeFrom $From -RangeTo $To) }
     'backups' { exit (Show-RtbBackups) }
     'restore' { exit (Restore-RtbBackup -Name $BackupName -Confirmed:$Yes -WithoutServer:$NoServer) }
