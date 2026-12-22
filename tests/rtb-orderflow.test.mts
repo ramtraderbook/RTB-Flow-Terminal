@@ -9,10 +9,10 @@ import { QuotaLedger } from '../src/core/quota.mts';
 import { HistoryStore } from '../src/server/history.mts';
 import { addRows, addTotals, eachFlowMinute, liquidationsIn, printsIn, readChartFile, type OlderBars } from '../src/app/archive/chart-files.ts';
 import { decodeHour } from '../src/shared/history-hour.ts';
-import { decodeOrderDay, encodeOrderDay, emptyOrderDay } from '../src/rtb/orderflow/day.mts';
+import { decodeOrderDay, encodeOrderDay, emptyOrderDay, mergeTerminalDay, type OrderflowDay } from '../src/rtb/orderflow/day.mts';
 import { encodeDay, decodeDay } from '../src/rtb/archive/daily-input.mts';
 import { writeOrderflowFiles } from '../src/rtb/orderflow/chart-writer.mts';
-import { publishOrderflow, readOrderDay, writeOrderDay } from '../src/rtb/orderflow/publish.mts';
+import { assertOrderDayNotLossy, publishOrderflow, readOrderDay, writeOrderDay } from '../src/rtb/orderflow/publish.mts';
 import { orderflowReader } from '../src/rtb/server/archive-reader.mts';
 
 const M = 60_000, H = 60 * M, DAY = 24 * H, T = Date.UTC(2026, 0, 1), A = 'gateio:BTC_USDT', B = 'binance:BTCUSDT';
@@ -231,6 +231,7 @@ test('publication selects the highest valid non-lossy sequence and skips lossy o
   replacement.liquidations.push({ id: A, t: T + 3 * M, side: 'short', price: 1001, usd: 777.5, reported: 1001, kind: 'fill' });
   writeOrderDay(root, replacement, { replace: true });
   const chosenName = readdirSync(join(root, 'days')).find(name => /\.2\./.test(name))!;
+  publishOrderflow(root);
   const lossy = emptyOrderDay(T);
   lossy.liquidations.push({ id: A, t: T + 4_000, side: 'long', price: 900, usd: 100, reported: 900, kind: 'fill' });
   const lossyBytes = encodeOrderDay(lossy), lossyHash = createHash('sha256').update(lossyBytes).digest('hex');
@@ -368,4 +369,263 @@ test('guarded same-origin route serves only published chart assets, not exact in
   assert.ok(readChartFile(await f.arrayBuffer(), T).has(T));
   assert.equal((await fetch(`${base}/days/${T}.bin`)).status, 404);
   assert.equal((await fetch(`${base}/cbars/%2f..%2fcurrent.json`)).status, 404);
+});
+
+function writeRawSequence(root: string, seq: number, value: OrderflowDay): string {
+  const bytes = encodeOrderDay(value), hash = createHash('sha256').update(bytes).digest('hex');
+  const name = `${new Date(value.day).toISOString().slice(0, 10)}.${seq}.${hash}.rto.gz`;
+  mkdirSync(join(root, 'days'), { recursive: true });
+  writeFileSync(join(root, 'days', name), bytes);
+  return name;
+}
+
+const validFlowSeconds = (first = 5, ninth = 42): string => {
+  const seconds = new Float32Array(180); seconds[0] = first; seconds[120 + 9] = ninth;
+  return Buffer.from(seconds.buffer).toString('base64');
+};
+
+test('retention is anchored to validated days, so a corrupt newest input never evicts healthy history', t => {
+  t.mock.method(console, 'warn', () => {});
+  const one = mkdtempSync(join(tmpdir(), 'rtb-orders-retention-corrupt-newest-'));
+  t.after(() => rmSync(one, { force: true, recursive: true }));
+  writeOrderDay(one, day(T));
+  writeOrderDay(one, day(T + DAY));
+  const newest = readdirSync(join(one, 'days')).find(name => name.startsWith('2026-01-02.'))!;
+  const newestPath = join(one, 'days', newest);
+  writeFileSync(newestPath, readFileSync(newestPath).subarray(0, -1));
+  const status = publishOrderflow(one, 1);
+  assert.ok(status, 'a valid previous day is still served with no existing publication');
+  assert.deepEqual([status.first, status.last], ['2026-01-01', '2026-01-01']);
+  assert.ok(readOrderDay(one, T));
+  assert.equal(readOrderDay(one, T + DAY), null);
+
+  const two = mkdtempSync(join(tmpdir(), 'rtb-orders-retention-corrupt-wider-'));
+  t.after(() => rmSync(two, { force: true, recursive: true }));
+  writeOrderDay(two, day(T));
+  writeOrderDay(two, day(T + DAY));
+  writeOrderDay(two, day(T + 2 * DAY));
+  const corrupt = readdirSync(join(two, 'days')).find(name => name.startsWith('2026-01-03.'))!;
+  writeFileSync(join(two, 'days', corrupt), readFileSync(join(two, 'days', corrupt)).subarray(0, -1));
+  const wider = publishOrderflow(two, 2)!;
+  assert.deepEqual([wider.first, wider.last], ['2026-01-01', '2026-01-02']);
+  assert.deepEqual(wider.inputs.map(name => name.slice(0, 10)), ['2026-01-01', '2026-01-02']);
+});
+
+test('published reference lets a higher superset replace a rejected lossy intermediate sequence', t => {
+  const root = mkdtempSync(join(tmpdir(), 'rtb-orders-published-reference-'));
+  t.after(() => rmSync(root, { force: true, recursive: true }));
+  const original = day(T);
+  writeOrderDay(root, original);
+  const first = publishOrderflow(root)!;
+  const publishedName = first.inputs[0]!;
+  const lossy = emptyOrderDay(T);
+  lossy.liquidations.push({ id: A, t: T + 5 * M, side: 'long', price: 900, usd: 100, reported: 900, kind: 'fill' });
+  const lossyName = writeRawSequence(root, 2, lossy);
+  const next = day(T);
+  next.flow.push({ inst: B, t: T + M, seconds: validFlowSeconds(9, 77) });
+  writeOrderDay(root, next, { replace: true });
+  const nextName = readdirSync(join(root, 'days')).find(name => /\.3\./.test(name))!;
+  assert.notEqual(nextName, publishedName);
+  const read = readOrderDay(root, T)!;
+  assert.deepEqual(read.flow, next.flow, 'higher superset of the published input is selected despite the rejected intermediate');
+  assert.deepEqual(read.liquidations, original.liquidations);
+  const status = publishOrderflow(root)!;
+  assert.ok(status.inputs.includes(nextName));
+  assert.ok(!status.inputs.includes(lossyName));
+  assert.ok(existsSync(join(root, 'days', lossyName)));
+});
+
+test('unreadable published input keeps its published delivery instead of switching to a readable lossy sequence', t => {
+  t.mock.method(console, 'warn', () => {});
+  const root = mkdtempSync(join(tmpdir(), 'rtb-orders-unreadable-published-'));
+  t.after(() => rmSync(root, { force: true, recursive: true }));
+  writeOrderDay(root, day(T));
+  const first = publishOrderflow(root)!;
+  const publishedName = first.inputs[0]!;
+  const before = readFileSync(join(root, 'snapshots', first.generation, `btc/cbars/${T}.bin`));
+  const lossy = emptyOrderDay(T);
+  lossy.liquidations.push({ id: A, t: T + 5 * M, side: 'long', price: 900, usd: 100, reported: 900, kind: 'fill' });
+  const lossyName = writeRawSequence(root, 2, lossy);
+  const publishedPath = join(root, 'days', publishedName);
+  writeFileSync(publishedPath, readFileSync(publishedPath).subarray(0, -1));
+  writeOrderDay(root, day(T + DAY));
+  const status = publishOrderflow(root)!;
+  assert.ok(status.inputs.includes(publishedName));
+  assert.ok(!status.inputs.includes(lossyName));
+  assert.ok(status.inputs.some(name => name.startsWith('2026-01-02.')));
+  assert.deepEqual(readFileSync(join(root, 'snapshots', status.generation, `btc/cbars/${T}.bin`)), before);
+  assert.equal(readOrderDay(root, T), null);
+});
+
+test('unrenderable higher flow blob is rejected during selection and published delivery survives', t => {
+  const warn = t.mock.method(console, 'warn', () => {});
+  const root = mkdtempSync(join(tmpdir(), 'rtb-orders-unrenderable-'));
+  t.after(() => rmSync(root, { force: true, recursive: true }));
+  writeOrderDay(root, day(T));
+  const first = publishOrderflow(root)!;
+  const publishedName = first.inputs[0]!;
+  const before = readFileSync(join(root, 'snapshots', first.generation, `btc/cflow/${T}.bin`));
+  const bad = day(T);
+  bad.prints.push({ id: A, t: T + 20, side: 'buy', price: 1001, usd: 25000, lo: 1000, hi: 1002, n: 1 });
+  bad.flow[0] = { ...bad.flow[0]!, seconds: Buffer.from('short').toString('base64') };
+  const badName = writeRawSequence(root, 2, bad);
+  writeOrderDay(root, day(T + DAY));
+  const status = publishOrderflow(root)!;
+  assert.ok(status.inputs.includes(publishedName));
+  assert.ok(!status.inputs.includes(badName));
+  assert.ok(status.inputs.some(name => name.startsWith('2026-01-02.')));
+  assert.deepEqual(readFileSync(join(root, 'snapshots', status.generation, `btc/cflow/${T}.bin`)), before);
+  assert.ok(warn.mock.calls.some(call => call.arguments.join(' ').includes(badName)));
+});
+
+test('staging failure for a chosen superset falls back to the published day delivery', t => {
+  const warn = t.mock.method(console, 'warn', () => {});
+  const root = mkdtempSync(join(tmpdir(), 'rtb-orders-stage-fallback-'));
+  t.after(() => rmSync(root, { force: true, recursive: true }));
+  writeOrderDay(root, day(T));
+  const first = publishOrderflow(root)!;
+  const publishedName = first.inputs[0]!;
+  const before = readFileSync(join(root, 'snapshots', first.generation, `btc/cbars/${T}.bin`));
+  const next = day(T);
+  next.prints.push({ id: A, t: T + 20, side: 'buy', price: 1001, usd: 25000, lo: 1000, hi: 1002, n: 1 });
+  writeOrderDay(root, next, { replace: true });
+  let calls = 0;
+  const status = publishOrderflow(root, undefined, () => ++calls === 2 ? 1 : 11 * 1024 ** 3)!;
+  assert.deepEqual(status.inputs, [publishedName]);
+  assert.deepEqual(readFileSync(join(root, 'snapshots', status.generation, `btc/cbars/${T}.bin`)), before);
+  assert.ok(warn.mock.calls.some(call => /falling back/i.test(call.arguments.join(' '))));
+});
+
+test('print composition preserves duplicate rows within a source and superset checks use counts', t => {
+  const root = mkdtempSync(join(tmpdir(), 'rtb-orders-print-multiset-'));
+  t.after(() => rmSync(root, { force: true, recursive: true }));
+  const row = { id: A, t: T + 10, side: 'sell' as const, price: 1000, usd: 30001.001, n: 2, lo: 999, hi: 1001 };
+  const imported = emptyOrderDay(T, 'CryptoHFT via RTB Flow Data (liquidations)');
+  imported.prints.push({ ...row }, { ...row });
+  const terminalEmpty = mergeTerminalDay(imported, emptyOrderDay(T));
+  assert.equal(terminalEmpty.prints.length, 2, 'duplicate rows within one source are not collapsed');
+  const terminalOne = emptyOrderDay(T); terminalOne.prints.push({ ...row });
+  const merged = mergeTerminalDay(imported, terminalOne);
+  assert.equal(merged.prints.length, 2, 'explicit overlap keeps the maximum per-key count');
+  const baseOne = emptyOrderDay(T); baseOne.prints.push({ ...row });
+  const terminalTwo = emptyOrderDay(T); terminalTwo.prints.push({ ...row }, { ...row });
+  assert.equal(mergeTerminalDay(baseOne, terminalTwo).prints.length, 2);
+  writeOrderDay(root, imported);
+  writeOrderDay(root, merged, { replace: true });
+  assert.equal(readOrderDay(root, T)!.prints.length, 2);
+  const deduped = { ...merged, prints: merged.prints.slice(1) };
+  assert.throws(() => assertOrderDayNotLossy(imported, deduped), /lossy|missing|refuses/i);
+  assert.throws(() => writeOrderDay(root, deduped, { replace: true }), /lossy|missing|refuses/i);
+  assert.equal(readOrderDay(root, T)!.prints.length, 2, 'predecessor remains unchanged after rejected dedupe');
+});
+
+test('publication charges only new delivery bytes, not retained exact inputs or hard-linked reuse', t => {
+  const root = mkdtempSync(join(tmpdir(), 'rtb-orders-space-accounting-'));
+  t.after(() => rmSync(root, { force: true, recursive: true }));
+  for (let i = 0; i < 12; i++) {
+    const next = day(T);
+    for (let k = 0; k <= i; k++) next.liquidations.push({ id: A, t: T + (3 + k) * M, side: 'short', price: 1001 + i, usd: 700 + k, reported: 1001, kind: 'fill' });
+    writeOrderDay(root, next, i === 0 ? {} : { replace: true });
+  }
+  const first = publishOrderflow(root)!;
+  writeOrderDay(root, day(T + DAY));
+  const allInputBytes = readdirSync(join(root, 'days')).filter(name => name.endsWith('.rto.gz')).reduce((sum, name) => sum + statSync(join(root, 'days', name)).size, 0);
+  assert.ok(allInputBytes > first.tileBytes, 'retained exact inputs exceed the delivery size');
+  const allow = 10 * 1024 ** 3 + first.tileBytes;
+  const status = publishOrderflow(root, undefined, () => allow)!;
+  assert.deepEqual([status.first, status.last], ['2026-01-01', '2026-01-02']);
+  assert.equal(status.inputs.length, 2);
+  assert.ok(status.inputBytes > first.inputBytes);
+
+  const low = mkdtempSync(join(tmpdir(), 'rtb-orders-write-reserve-'));
+  t.after(() => rmSync(low, { force: true, recursive: true }));
+  const writeWithSpace = writeOrderDay as (root: string, input: OrderflowDay, options: { available?: () => number }) => number;
+  assert.throws(() => writeWithSpace(low, day(T), { available: () => 1 }), /insufficient free space/);
+  assert.ok(!existsSync(join(low, 'days')) || readdirSync(join(low, 'days')).filter(name => name.endsWith('.rto.gz')).length === 0);
+});
+
+test('unpublished lossy intermediate cannot veto a superset repair or displace its predecessor', t => {
+  const root = mkdtempSync(join(tmpdir(), 'rtb-orders-unpublished-chain-'));
+  t.after(() => rmSync(root, { force: true, recursive: true }));
+  const original = day(T);
+  const first = writeRawSequence(root, 1, original);
+  const lossy = emptyOrderDay(T);
+  lossy.liquidations.push({ id: A, t: T + 5 * M, side: 'long', price: 900, usd: 100, reported: 900, kind: 'fill' });
+  const lossyName = writeRawSequence(root, 2, lossy);
+  const before = readOrderDay(root, T)!;
+  assert.deepEqual(before.footprint, original.footprint, 'lossy seq 2 does not displace readable seq 1');
+  assert.deepEqual(before.liquidations, original.liquidations);
+  assert.notEqual(first, lossyName);
+  const repair = day(T);
+  repair.flow.push({ inst: B, t: T + M, seconds: validFlowSeconds(9, 77) });
+  writeOrderDay(root, repair, { replace: true });
+  const repairName = readdirSync(join(root, 'days')).find(name => /\.3\./.test(name))!;
+  assert.ok(repairName, 'superset repair is accepted despite the rejected intermediate');
+  assert.ok(existsSync(join(root, 'days', lossyName)), 'rejected intermediate stays on disk');
+  const read = readOrderDay(root, T)!;
+  assert.deepEqual(read.flow, repair.flow, 'superset repair is selected over the lossy intermediate');
+  assert.deepEqual(read.footprint, original.footprint);
+  assert.deepEqual(read.liquidations, original.liquidations);
+});
+
+test('retention narrowing then widening does not resurrect a rejected liquidation-only sequence', t => {
+  const root = mkdtempSync(join(tmpdir(), 'rtb-orders-retention-anchor-'));
+  t.after(() => rmSync(root, { force: true, recursive: true }));
+  const original = day(T);
+  writeOrderDay(root, original);
+  const originalName = readdirSync(join(root, 'days')).find(name => name.endsWith('.rto.gz'))!;
+  const lossy = emptyOrderDay(T);
+  lossy.liquidations.push({ id: A, t: T + 5 * M, side: 'long', price: 900, usd: 100, reported: 900, kind: 'fill' });
+  const lossyName = writeRawSequence(root, 2, lossy);
+  writeOrderDay(root, day(T + DAY));
+  const all = publishOrderflow(root)!;
+  assert.equal(all.inputs.find(name => name.startsWith('2026-01-01.')), originalName);
+  assert.ok(!all.inputs.includes(lossyName));
+  const narrow = publishOrderflow(root, 1)!;
+  assert.deepEqual(narrow.inputs.map(name => name.slice(0, 10)), ['2026-01-02']);
+  const widen = publishOrderflow(root, 2)!;
+  assert.equal(widen.inputs.find(name => name.startsWith('2026-01-01.')), originalName, 'published anchor keeps the rejected sequence out after widening');
+  assert.ok(!widen.inputs.includes(lossyName));
+  const restored = readOrderDay(root, T)!;
+  assert.deepEqual(restored.footprint, original.footprint);
+  assert.deepEqual(restored.liquidations, original.liquidations);
+});
+
+test('pending valid sequence constrains the next write so a lossy replacement is refused', t => {
+  const root = mkdtempSync(join(tmpdir(), 'rtb-orders-pending-chain-'));
+  t.after(() => rmSync(root, { force: true, recursive: true }));
+  const original = day(T);
+  writeOrderDay(root, original);
+  publishOrderflow(root);
+  const pending = day(T);
+  pending.flow.push({ inst: B, t: T + M, seconds: validFlowSeconds(9, 77) });
+  writeOrderDay(root, pending, { replace: true });
+  assert.deepEqual(readOrderDay(root, T)!.flow, pending.flow, 'valid pending superset is selected');
+  const lossy = day(T);
+  const before = readdirSync(join(root, 'days')).filter(name => name.endsWith('.rto.gz')).sort();
+  assert.throws(() => writeOrderDay(root, lossy, { replace: true }), /lossy|missing|refuses/i);
+  assert.deepEqual(readdirSync(join(root, 'days')).filter(name => name.endsWith('.rto.gz')).sort(), before, 'refused write adds nothing');
+  assert.deepEqual(readOrderDay(root, T)!.flow, pending.flow, 'pending sequence remains the adopted reference');
+});
+
+test('readable exact inputs repair missing and partial delivery before publishing a healthy day', t => {
+  t.mock.method(console, 'warn', () => {});
+  for (const loss of ['all', 'partial', 'same'] as const) {
+    const root = mkdtempSync(join(tmpdir(), `rtb-orders-delivery-repair-${loss}-`));
+    t.after(() => rmSync(root, { force: true, recursive: true }));
+    writeOrderDay(root, day(T));
+    const first = publishOrderflow(root)!;
+    const inputName = first.inputs[0]!;
+    const bars = readFileSync(join(root, 'snapshots', first.generation, `btc/cbars/${T}.bin`));
+    if (loss !== 'same') writeOrderDay(root, day(T + DAY));
+    if (loss === 'all') rmSync(join(root, 'snapshots', first.generation), { recursive: true, force: true });
+    else rmSync(join(root, 'snapshots', first.generation, `btc/cbars/${T}.bin`));
+    const status = publishOrderflow(root)!;
+    assert.equal(status.inputs.find(name => name.startsWith('2026-01-01.')), inputName, `${loss}: day with readable exact input stays published`);
+    if (loss === 'same') assert.deepEqual(status.inputs, [inputName]);
+    else assert.ok(status.inputs.some(name => name.startsWith('2026-01-02.')), `${loss}: healthy newer day is also published`);
+    assert.deepEqual(readFileSync(join(root, 'snapshots', status.generation, `btc/cbars/${T}.bin`)), bars, `${loss}: exact input rebuilt missing delivery`);
+    assert.ok(existsSync(join(root, 'snapshots', status.generation, `btc/cflow/${T}.bin`)), `${loss}: all expected delivery assets are present`);
+    assert.ok(readOrderDay(root, T));
+  }
 });

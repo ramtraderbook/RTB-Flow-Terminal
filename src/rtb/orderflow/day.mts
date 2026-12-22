@@ -94,10 +94,23 @@ const minuteKey = (row: Liquidation): string => `${row.id}|${Math.floor(row.t / 
 const liquidationOrder = (a: Liquidation, b: Liquidation): number =>
   a.t - b.t || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0) || (a.side < b.side ? -1 : a.side > b.side ? 1 : 0) ||
   a.price - b.price || a.usd - b.usd || a.reported - b.reported || (a.kind < b.kind ? -1 : a.kind > b.kind ? 1 : 0);
+const groupRows = <T,>(rows: readonly T[], key: (row: T) => string): Map<string, T[]> => {
+  const groups = new Map<string, T[]>();
+  for (const row of rows) {
+    const k = key(row), list = groups.get(k);
+    if (list) list.push(row); else groups.set(k, [row]);
+  }
+  return groups;
+};
 const unionRows = <T,>(base: readonly T[], terminal: readonly T[], key: (row: T) => string, sort: (a: T, b: T) => number): T[] => {
-  const seen = new Set<string>(), out: T[] = [];
-  for (const row of terminal) { const k = key(row); if (!seen.has(k)) { seen.add(k); out.push(row); } }
-  for (const row of base) { const k = key(row); if (!seen.has(k)) { seen.add(k); out.push(row); } }
+  // Legitimate duplicate rows within a source stay distinct; across sources keep the maximum count per key with Terminal winning the shared copies.
+  const baseBy = groupRows(base, key), terminalBy = groupRows(terminal, key), out: T[] = [];
+  for (const [k, terminalRows] of terminalBy) {
+    const baseRows = baseBy.get(k) ?? [];
+    out.push(...terminalRows);
+    if (baseRows.length > terminalRows.length) out.push(...baseRows.slice(terminalRows.length));
+  }
+  for (const [k, baseRows] of baseBy) if (!terminalBy.has(k)) out.push(...baseRows);
   return out.sort(sort);
 };
 

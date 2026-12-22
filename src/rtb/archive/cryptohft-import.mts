@@ -249,7 +249,7 @@ export async function importCryptoHft(options: CryptoHftImportOptions): Promise<
         const imported = await withDeadline(readers.readLiquidations(day), timeoutMs, `CryptoHFT liquidations ${date}`);
         const merged = mergeLiquidationDay(existing, day, imported, provenance);
         if (merged.changed) {
-          const bytes = writeOrderDay(orderflowRoot, merged.day, { replace: true });
+          const bytes = writeOrderDay(orderflowRoot, merged.day, { replace: true, ...(options.availableSpace ? { available: options.availableSpace } : {}) });
           orderState.days[date] = { manifest: manifest.checksum };
           writeState(orderflowRoot, orderState);
           const line = `${date} CryptoHFT liquidations: ${imported.length} source events, ${merged.day.liquidations.length} total, ${bytes} bytes exact daily input${existing ? ' (composed with existing day)' : ''} (manifest ${short(manifest.checksum)})`;
@@ -267,6 +267,7 @@ export async function importCryptoHft(options: CryptoHftImportOptions): Promise<
           liquidations.skipped.push({ day: date, manifest: manifest.checksum, reason: 'source has no events' });
         }
       } catch (error) {
+        if (error instanceof Error && error.message.includes('insufficient free space')) throw error;
         const reason = error instanceof Error ? error.message : String(error);
         log(`${date} CryptoHFT liquidations: skipped: ${reason}`);
         liquidations.failed.push({ day: date, manifest: failedManifest, reason });
