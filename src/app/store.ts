@@ -41,7 +41,7 @@ import type { RangeSelection } from './range/selection.ts';
 import { hasTop, readTraded, topFromStrip, type TradedSettings } from './traded/settings.ts';
 import { withTopOn } from './traded/profiles.ts';
 import { t } from './i18n.ts';
-import { readLiqLevels, type LiqLevelSettings } from './liq-url.ts';
+import { liqLevelsUrl, readLiqLevels, type LiqLevelSettings } from './liq-url.ts';
 import { WAVE_STRENGTH_DEFAULT, readWaveStrength } from './glass/waves.ts';
 import type { ReplayView } from './replay/clock.ts';
 import { isFundingPick, type FundingPick } from './funding.ts';
@@ -420,8 +420,8 @@ export function readSettings(saved: Partial<Record<keyof AppState, unknown>>): S
   const copies = readDepthCopies(saved.depthCopies);
   return {
     timeframe: typeof saved.timeframe === 'string' && TIMEFRAME_IDS.includes(saved.timeframe) ? saved.timeframe : '1h',
-    // A layer saved before it was withdrawn would otherwise open on an empty chart.
-    layer: AVAILABLE_LAYERS.includes(saved.layer as Layer) ? saved.layer as Layer : 'liquidity',
+    // A layer saved before it was withdrawn, or Liquidations when this deployment has no levels URL, would otherwise open on an empty chart.
+    layer: AVAILABLE_LAYERS.includes(saved.layer as Layer) && (saved.layer !== 'liquidation' || !!liqLevelsUrl()) ? saved.layer as Layer : 'liquidity',
     show: strip?.on ? { ...show, traded: true } : show,
     cvd: readCvd(saved.cvd), flowView: readFlowView(saved.flowView), trades: readTrades(saved.trades), highlight: readHighlight(saved.highlight), absorption: readAbsorption(saved.absorption), tradeBubbles: readBubbles(saved.tradeBubbles),
     liquidations: readLiquidations(saved.liquidations), keyLevels: readKeyLevels(saved.keyLevels), liqLevels: saved.liqLevels === undefined ? defaultLiqLevels() : readLiqLevels(saved.liqLevels), liqMap: readLiqMap(saved.liqMap), vwap: readVwap(saved.vwap), tpo: readTpo(saved.tpo), footprint: readFootprint(saved.footprint),
