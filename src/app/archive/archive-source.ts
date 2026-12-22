@@ -247,8 +247,21 @@ export class ArchiveColumns {
     return changed ? { ...frame, instruments } : frame;
   }
 
+  // RTB: a failed visible pack waiting for its retry keeps answers partial, so a successful margin arrival cannot release the wait.
+  /** Whether a file overlapping the visible viewport (`#view.focus`) at `level` is waiting to be tried again after a failure. */
+  #focusFailed(level: number): boolean {
+    const focus = this.#view.focus;
+    if (!focus || (this.#view.level !== 0 && this.#view.level !== level)) return false;
+    for (const url of this.#failed.keys()) {
+      const range = this.#ranges.get(url);
+      if (range?.level === level && range.from < focus.to && range.to > focus.from) return true;
+    }
+    return false;
+  }
+
   /** Whether files of this level the page does not hold yet are on their way, or have come and are still to be said (`onChange`). */
   #coming(level: number): boolean {
+    if (this.#focusFailed(level)) return true;
     if (this.#pending.has(level)) return true;
     for (const url of [...this.#flying, ...this.#queue]) if (this.#ranges.get(url)?.level === level && !this.#held.has(url)) return true;
     return false;

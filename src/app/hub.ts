@@ -249,8 +249,11 @@ export class Hub {
   #columnsLoading = false;
   /** The steps whose files of the long history are still coming, and until when each waits for them (`#columnsWhole`). */
   #columnsComing = new Map<number, number>();
-  // RTB: long-history arrivals under way per step, and whether they said every visible focus pack has landed (`ArchiveChange.visibleDone`).
-  #archivePending = new Map<number, { count: number; visibleDone: boolean; answered: boolean }>();
+  /** RTB: unique token per wait (`#columnsPartial`), so a completion from an older wait cannot release a newer one. */
+  #columnsWait = new Map<number, number>();
+  #waitSeq = 0;
+  // RTB: long-history arrivals under way per step, keyed by the wait they belong to, and whether a marked visible splice succeeded (`ArchiveChange.visibleDone`).
+  #archivePending = new Map<number, { count: number; marked: boolean; answered: boolean; wait: number | undefined }>();
   /** The step the long history's overview is held at (0: none yet), and whether it is being asked for (`#coarserColumns`). */
   #overview = 0;
   #overviewLoading = false;
@@ -909,19 +912,26 @@ export class Hub {
     this.source.setArchiveListener?.(change => {
       if (change) {
         // RTB: switch the waiting step once visible packs land, without waiting for off-screen margins.
-        const stepMs = change.level * MINUTE;
-        const pending = this.#archivePending.get(stepMs) ?? { count: 0, visibleDone: false, answered: false };
+        const stepMs = change.level * MINUTE, wait = this.#columnsWait.get(stepMs);
+        let pending = this.#archivePending.get(stepMs);
+        if (!pending || pending.wait !== wait) {
+          pending = { count: 0, marked: false, answered: false, wait };
+          this.#archivePending.set(stepMs, pending);
+        }
         pending.count++;
-        if (change.visibleDone) pending.visibleDone = true;
-        this.#archivePending.set(stepMs, pending);
+        const marked = change.visibleDone === true;
         void this.#archiveArrived(stepMs, change.from, change.to)
-          .then(answered => { pending.answered ||= answered; })
+          .then(answered => {
+            if (answered) pending.answered = true;
+            // RTB: only the marked splice succeeding counts as visible completion.
+            if (marked && answered) pending.marked = true;
+          })
           .catch(error => console.warn('long history:', error))
           .finally(() => {
             pending.count--;
             if (pending.count > 0) return;
             if (this.#archivePending.get(stepMs) === pending) this.#archivePending.delete(stepMs);
-            if (pending.visibleDone && pending.answered && this.#columnsComing.delete(stepMs)) this.onColumns();
+            if (pending.marked && pending.answered && pending.wait !== undefined && this.#columnsWait.get(stepMs) === pending.wait && this.#columnsComing.delete(stepMs)) this.onColumns();
           });
         return;
       }
@@ -2238,6 +2248,7 @@ export class Hub {
   /** Files of the long history are still coming for the columns just answered at this step: it waits for them, for a while (`#columnsWhole`). */
   #columnsPartial(stepMs: number): void {
     const until = performance.now() + COLUMN_FILES_WAIT_MS;
+    this.#columnsWait.set(stepMs, ++this.#waitSeq);
     this.#columnsComing.set(stepMs, until);
     const timer: unknown = setTimeout(() => { if (this.#columnsComing.get(stepMs) === until) { this.#columnsComing.delete(stepMs); this.onColumns(); } }, COLUMN_FILES_WAIT_MS);
     (timer as { unref?: () => void }).unref?.();

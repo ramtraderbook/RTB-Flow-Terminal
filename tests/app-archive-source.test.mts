@@ -362,6 +362,7 @@ test('visibleDone waits for a failed visible focus pack to land: a margin arriva
   await settle(30);
   assert.ok(asked.includes(packUrl(BASE, L, P + len)), 'the margin pack was fetched beside the failed visible one');
   assert.ok(!events.some(e => e?.visibleDone === true), 'no visibleDone while a visible pack has not landed');
+  assert.equal(archive.extend(engine, P, P + 2 * len, step).partial, true, 'partial stays true while a visible pack is in retry backoff');
   files.set(packUrl(BASE, L, P), pack(P));
   const landed = new Promise<ArchiveChange>(resolve => {
     archive.onChange = e => { events.push(e); if (e?.visibleDone) resolve(e); };
