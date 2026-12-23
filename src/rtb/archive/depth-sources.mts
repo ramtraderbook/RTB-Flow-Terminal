@@ -1,5 +1,7 @@
+import { copyFileSync, existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { basename, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { pathToFileURL } from 'node:url';
 import { HOUR_MS, type HistoryColumn } from '../../shared/history-hour.ts';
 import { LT_LENGTH } from '../../shared/lt-sample.ts';
 import { COLUMN_MS } from '../../shared/recorder.ts';
@@ -115,10 +117,15 @@ export function openTerminalBackup(path: string): SqliteDepthSource {
 }
 
 export function openFlowDepth(path: string): SqliteDepthSource {
-  const uri = pathToFileURL(path);
-  uri.searchParams.set('mode', 'ro');
-  const db = new DatabaseSync(uri.href, READ_ONLY);
+  const directory = mkdtempSync(join(tmpdir(), 'rtb-flow-depth-'));
+  const copy = join(directory, basename(path) || 'flow.sqlite');
+  const cleanup = (): void => { rmSync(directory, { recursive: true, force: true }); };
+  let opened: DatabaseSync | undefined;
   try {
+    copyFileSync(path, copy);
+    if (existsSync(`${path}-wal`)) copyFileSync(`${path}-wal`, `${copy}-wal`);
+    const db = new DatabaseSync(copy);
+    opened = db;
     const coverage = db.prepare(`SELECT COUNT(DISTINCT timestamp / ${FLOW_SAMPLE_SECONDS}) AS n FROM depth_snapshots WHERE timestamp >= ? AND timestamp < ?`);
     const query = db.prepare(`SELECT s.id, s.timestamp, l.price_level AS priceLevel, l.bid_qty AS bidQty, l.ask_qty AS askQty
       FROM depth_snapshots s LEFT JOIN depth_levels l ON l.snapshot_id = s.id
@@ -126,7 +133,7 @@ export function openFlowDepth(path: string): SqliteDepthSource {
     const counts = dbRows();
     return {
       provenance: [FLOW_PROVENANCE],
-      minBinUsd: 0, counts, close: () => db.close(), books: () => [FLOW_BOOK],
+      minBinUsd: 0, counts, close: () => { try { db.close(); } finally { cleanup(); } }, books: () => [FLOW_BOOK],
       observedSlots: (from, to) => countOf(coverage.get(from / 1000, to / 1000)),
       read(book, from, to) {
         if (book !== FLOW_BOOK) return [];
@@ -147,5 +154,9 @@ export function openFlowDepth(path: string): SqliteDepthSource {
         return out;
       },
     };
-  } catch (error) { db.close(); throw error; }
+  } catch (error) {
+    try { opened?.close(); } catch { /* preserve the original failure */ }
+    cleanup();
+    throw error;
+  }
 }

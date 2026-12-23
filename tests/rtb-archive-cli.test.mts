@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync, readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -11,6 +12,58 @@ import { emptyOrderDay } from '../src/rtb/orderflow/day.mts';
 import { publishOrderflow, readOrderDay, writeOrderDay } from '../src/rtb/orderflow/publish.mts';
 
 const D = 86_400_000, T = Date.UTC(2026, 0, 9), H = 3_600_000;
+const CLI = fileURLToPath(new URL('../scripts/rtb/archive/cli.mjs', import.meta.url));
+
+function datedLog(logs: string): string {
+  const now = new Date(), date = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  return join(logs, `rtb-live-${date}.log`);
+}
+function fileHash(path: string): string {
+  return createHash('sha256').update(readFileSync(path)).digest('hex');
+}
+function treeState(root: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  const walk = (dir: string, prefix: string): void => {
+    for (const entry of readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+      const rel = prefix ? `${prefix}/${entry.name}` : entry.name, full = join(dir, entry.name);
+      if (entry.isDirectory()) { out[rel] = 'dir'; walk(full, rel); }
+      else if (entry.isSymbolicLink()) out[rel] = `link:${readlinkSync(full)}`;
+      else out[rel] = fileHash(full);
+    }
+  };
+  walk(root, '');
+  return out;
+}
+function symlinkOrSkip(t: TestContext, target: string, path: string): boolean {
+  try { symlinkSync(target, path, 'file'); return true; }
+  catch (error) {
+    if (error && typeof error === 'object' && 'code' in error && error.code === 'EPERM') {
+      t.skip('symbolic links are not permitted on this platform');
+      return false;
+    }
+    throw error;
+  }
+}
+function runCli(repo: string, args: string[], env: Record<string, string>) {
+  return spawnSync(process.execPath, [CLI, 'archive', repo, ...args], {
+    encoding: 'utf8',
+    env: { ...process.env, RTB_ARCHIVE_MAX_DAYS: '', RTB_DATA_DIR: '', HISTORY_DB: '',
+      RTB_FLOW_LIQUIDATIONS_DIR: '', RTB_CRYPTOHFT_L2_ROOT: '', RTB_FLOW_AGGTRADES_DIR: '', RTB_FLOW_DEPTH_DB: '', ...env },
+  });
+}
+function writeWalDb(path: string, validSchema: boolean): void {
+  const db = new DatabaseSync(path);
+  try {
+    db.exec('PRAGMA journal_mode=WAL');
+    if (validSchema) {
+      db.exec('CREATE TABLE depth_snapshots (id INTEGER PRIMARY KEY, timestamp INTEGER)');
+      db.exec('CREATE TABLE depth_levels (id INTEGER PRIMARY KEY, snapshot_id INTEGER, price_level REAL, bid_qty REAL, ask_qty REAL)');
+    } else {
+      db.exec('CREATE TABLE unrelated (x INTEGER)');
+    }
+  } finally { db.close(); }
+}
+
 function fixture(t: TestContext, created: number, days: number[]) {
   const repo = mkdtempSync(join(tmpdir(), 'rtb-archive-cli-'));
   t.after(() => rmSync(repo, { recursive: true, force: true }));
@@ -29,15 +82,16 @@ function fixture(t: TestContext, created: number, days: number[]) {
     db.prepare('INSERT INTO depth_columns VALUES (?, ?, ?, ?, ?)').run('binance:BTCUSDT', day, 1, 10, bin);
   }
   db.close();
-  const run = () => spawnSync(process.execPath, [fileURLToPath(new URL('../scripts/rtb/archive/cli.mjs', import.meta.url)), 'archive', repo], {
+  const run = (args: string[] = [], extraEnv: Record<string, string> = {}) => spawnSync(process.execPath, [CLI, 'archive', repo, ...args], {
     encoding: 'utf8', env: { ...process.env, RTB_ARCHIVE_DIR: heat, RTB_ORDERFLOW_ARCHIVE_DIR: orders, RTB_BACKUP_DIR: backups, RTB_LOG_DIR: logs,
-      RTB_ARCHIVE_MAX_DAYS: '', RTB_DATA_DIR: '', HISTORY_DB: '' },
+      RTB_ARCHIVE_MAX_DAYS: '', RTB_DATA_DIR: '', HISTORY_DB: '', RTB_FLOW_DEPTH_DB: '', RTB_FLOW_AGGTRADES_DIR: '',
+      RTB_FLOW_LIQUIDATIONS_DIR: '', RTB_CRYPTOHFT_L2_ROOT: '', ...extraEnv },
   });
   const log = () => {
     const now = new Date(), date = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
     return readFileSync(join(logs, `rtb-live-${date}.log`), 'utf8');
   };
-  return { heat, orders, backup: join(backup, 'depth-v2.sqlite'), run, log };
+  return { repo, heat, orders, backup: join(backup, 'depth-v2.sqlite'), run, log };
 }
 
 test('heatmap failure is logged and still allows order-flow publication', t => {
@@ -169,4 +223,170 @@ test('nightly inputs skip the unsettled day and the partially pruned retention e
     assert.equal(status?.inputs.length, 1);
   }
   assert.match(f.log(), /2026-01-02.*partial retention edge/);
+});
+
+test('CLI rejects write destinations overlapping read-only sources before creating or appending anything', t => {
+  const base = mkdtempSync(join(tmpdir(), 'rtb-archive-cli-reject-'));
+  t.after(() => rmSync(base, { recursive: true, force: true }));
+  const cli = fileURLToPath(new URL('../scripts/rtb/archive/cli.mjs', import.meta.url));
+  const runRejected = (source: string, destinations: { heat: string; orders: string; logs: string }, extraEnv: Record<string, string> = {}) => {
+    mkdirSync(source, { recursive: true });
+    const result = spawnSync(process.execPath, [cli, 'archive', base, '--import-aggtrades', '--from', '2026-12-10', '--to', '2026-12-10'], {
+      encoding: 'utf8',
+      env: { ...process.env, RTB_FLOW_AGGTRADES_DIR: source, RTB_ARCHIVE_DIR: destinations.heat,
+        RTB_ORDERFLOW_ARCHIVE_DIR: destinations.orders, RTB_BACKUP_DIR: join(base, 'backups'), RTB_LOG_DIR: destinations.logs,
+        RTB_ARCHIVE_MAX_DAYS: '', RTB_DATA_DIR: '', HISTORY_DB: '', RTB_FLOW_LIQUIDATIONS_DIR: '', RTB_CRYPTOHFT_L2_ROOT: '', ...extraEnv },
+    });
+    assert.equal(result.status, 1, `${result.stdout}\n${result.stderr}`);
+    assert.match(result.stderr, /must not overlap the read-only source root/);
+    return result;
+  };
+
+  // Log dir nested inside the read-only source: previously the catch block created and appended to it.
+  const source = join(base, 'aggTrades'), nestedLogs = join(source, 'logs');
+  mkdirSync(source, { recursive: true });
+  runRejected(source, { heat: join(base, 'heat'), orders: join(base, 'orderflow'), logs: nestedLogs });
+  assert.equal(existsSync(nestedLogs), false, 'rejected log dir was created');
+  assert.deepEqual(readdirSync(source), [], 'rejected source directory was modified');
+  assert.equal(existsSync(join(base, 'heat')), false);
+  assert.equal(existsSync(join(base, 'orderflow')), false);
+
+  // Parent overlap: the log dir itself contains the source.
+  const parentBase = join(base, 'parent'), parentSource = join(parentBase, 'aggTrades');
+  mkdirSync(parentSource, { recursive: true });
+  runRejected(parentSource, { heat: join(base, 'heat2'), orders: join(base, 'orderflow2'), logs: parentBase });
+  assert.deepEqual(readdirSync(parentBase), ['aggTrades'], 'rejected parent log dir gained a log file');
+
+  // Archive roots inside a read-only source are rejected before any write.
+  const rootSource = join(base, 'rootSource');
+  mkdirSync(rootSource, { recursive: true });
+  runRejected(rootSource, { heat: join(rootSource, 'heat'), orders: join(base, 'orderflow3'), logs: join(base, 'logs3') });
+  assert.deepEqual(readdirSync(rootSource), [], 'rejected archive root created under source');
+  assert.equal(existsSync(join(base, 'logs3')), false, 'no log was written for a rejected configuration');
+
+  const orderSource = join(base, 'orderSource');
+  mkdirSync(orderSource, { recursive: true });
+  runRejected(orderSource, { heat: join(base, 'heat4'), orders: join(orderSource, 'orderflow'), logs: join(base, 'logs4') });
+  assert.deepEqual(readdirSync(orderSource), [], 'rejected order-flow root created under source');
+  assert.equal(existsSync(join(base, 'logs4')), false, 'no log was written for a rejected configuration');
+});
+
+const logEnv = (base: string, source: string, logs: string, extra: Record<string, string> = {}) => ({
+  RTB_FLOW_AGGTRADES_DIR: source, RTB_ARCHIVE_DIR: join(base, 'heat'), RTB_ORDERFLOW_ARCHIVE_DIR: join(base, 'orders'),
+  RTB_BACKUP_DIR: join(base, 'backups'), RTB_LOG_DIR: logs, ...extra,
+});
+
+test('CLI refuses a dated log file that is a symlink into a read-only source', t => {
+  const base = mkdtempSync(join(tmpdir(), 'rtb-archive-cli-log-symlink-'));
+  t.after(() => rmSync(base, { recursive: true, force: true }));
+  const source = join(base, 'aggTrades'), logs = join(base, 'logs'), sourceFile = join(source, 'keep.txt');
+  mkdirSync(source, { recursive: true }); mkdirSync(logs, { recursive: true });
+  writeFileSync(sourceFile, 'preserve-me\n');
+  const logFile = datedLog(logs);
+  if (!symlinkOrSkip(t, sourceFile, logFile)) return;
+  const before = treeState(source);
+  const result = runCli(base, ['--import-aggtrades', '--from=banana'], logEnv(base, source, logs));
+  assert.equal(result.status, 1, `${result.stdout}\n${result.stderr}`);
+  assert.match(result.stderr, /log file|symbolic link|symlink|must not overlap/i);
+  assert.deepEqual(treeState(source), before, 'source file changed through log symlink');
+  assert.equal(lstatSync(logFile).isSymbolicLink(), true, 'log symlink was replaced');
+});
+
+test('CLI refuses a dangling dated log symlink into a read-only source', t => {
+  const base = mkdtempSync(join(tmpdir(), 'rtb-archive-cli-log-dangling-'));
+  t.after(() => rmSync(base, { recursive: true, force: true }));
+  const source = join(base, 'aggTrades'), logs = join(base, 'logs'), target = join(source, 'created-by-log.txt');
+  mkdirSync(source, { recursive: true }); mkdirSync(logs, { recursive: true });
+  writeFileSync(join(source, 'keep.txt'), 'preserve-me\n');
+  const logFile = datedLog(logs);
+  if (!symlinkOrSkip(t, target, logFile)) return;
+  const before = treeState(source);
+  const result = runCli(base, ['--import-aggtrades', '--from=banana'], logEnv(base, source, logs));
+  assert.equal(result.status, 1, `${result.stdout}\n${result.stderr}`);
+  assert.match(result.stderr, /log file|symbolic link|symlink|must not overlap/i);
+  assert.deepEqual(treeState(source), before, 'dangling log symlink created a source file');
+  assert.equal(existsSync(target), false, 'dangling log symlink target was created');
+  assert.equal(lstatSync(logFile).isSymbolicLink(), true, 'log symlink was replaced');
+});
+
+test('CLI refuses a dated log file that is a hard link to a read-only source file', t => {
+  const base = mkdtempSync(join(tmpdir(), 'rtb-archive-cli-log-hardlink-'));
+  t.after(() => rmSync(base, { recursive: true, force: true }));
+  const source = join(base, 'aggTrades'), logs = join(base, 'logs'), sourceFile = join(source, 'keep.txt');
+  mkdirSync(source, { recursive: true }); mkdirSync(logs, { recursive: true });
+  writeFileSync(sourceFile, 'preserve-me\n');
+  const logFile = datedLog(logs);
+  linkSync(sourceFile, logFile);
+  const before = treeState(source);
+  const result = runCli(base, ['--import-aggtrades', '--from=banana'], logEnv(base, source, logs));
+  assert.equal(result.status, 1, `${result.stdout}\n${result.stderr}`);
+  assert.match(result.stderr, /log file|hard link|must not overlap/i);
+  assert.deepEqual(treeState(source), before, 'source file changed through hard-linked log');
+});
+
+test('plain archive refuses a dangling writer-guard symlink into a read-only source', t => {
+  const f = fixture(t, T + 3 * H, [T - D]);
+  const source = join(f.repo, 'aggTrades');
+  mkdirSync(source, { recursive: true });
+  const guard = join(f.heat, '.writer.guard.sqlite'), target = join(source, 'guard-created.sqlite');
+  if (!symlinkOrSkip(t, target, guard)) return;
+  const before = treeState(source);
+  const result = f.run([], { RTB_FLOW_AGGTRADES_DIR: source });
+  assert.equal(result.status, 1, `${result.stdout}\n${result.stderr}`);
+  assert.match(result.stderr, /writer|guard|symbolic link|symlink/i);
+  assert.deepEqual(treeState(source), before, 'writer guard symlink created a source file');
+  assert.equal(existsSync(target), false, 'writer guard symlink target was created');
+  assert.equal(lstatSync(guard).isSymbolicLink(), true, 'writer guard symlink was replaced');
+});
+
+test('CLI protects the physical folder of a symlinked RTB_FLOW_DEPTH_DB from the log directory', t => {
+  const base = mkdtempSync(join(tmpdir(), 'rtb-archive-cli-flow-symlink-'));
+  t.after(() => rmSync(base, { recursive: true, force: true }));
+  const real = join(base, 'realSource'), links = join(base, 'links'), logs = join(real, 'logs');
+  mkdirSync(real, { recursive: true }); mkdirSync(links, { recursive: true });
+  const realDb = join(real, 'flow.sqlite'), linkDb = join(links, 'flow.sqlite');
+  writeFileSync(realDb, 'placeholder-flow-db');
+  if (!symlinkOrSkip(t, realDb, linkDb)) return;
+  const before = treeState(real);
+  const result = runCli(base, ['--import-flow-data'], {
+    RTB_FLOW_DEPTH_DB: linkDb, RTB_LOG_DIR: logs, RTB_ARCHIVE_DIR: join(base, 'heat'),
+    RTB_ORDERFLOW_ARCHIVE_DIR: join(base, 'orders'), RTB_BACKUP_DIR: join(base, 'backups'),
+  });
+  assert.equal(result.status, 1, `${result.stdout}\n${result.stderr}`);
+  assert.match(result.stderr, /must not overlap the read-only source root/);
+  assert.deepEqual(treeState(real), before, 'log was written inside the physical flow DB folder');
+  assert.equal(existsSync(logs), false, 'log directory was created inside the physical flow DB folder');
+});
+
+test('CLI --import-flow-data on a closed WAL flow DB leaves it untouched with no sidecars (valid schema)', t => {
+  const f = fixture(t, T + 3 * H, [T - D]);
+  const dir = join(f.repo, 'flowSource'); mkdirSync(dir, { recursive: true });
+  const dbPath = join(dir, 'flow.sqlite');
+  writeWalDb(dbPath, true);
+  const beforeList = readdirSync(dir).sort(), beforeHash = fileHash(dbPath);
+  assert.equal(existsSync(`${dbPath}-wal`), false);
+  assert.equal(existsSync(`${dbPath}-shm`), false);
+  const result = f.run(['--import-flow-data'], { RTB_FLOW_DEPTH_DB: dbPath });
+  assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
+  assert.equal(fileHash(dbPath), beforeHash, 'source WAL DB changed');
+  assert.deepEqual(readdirSync(dir).sort(), beforeList, 'sidecars were created beside source WAL DB');
+  assert.equal(existsSync(`${dbPath}-wal`), false);
+  assert.equal(existsSync(`${dbPath}-shm`), false);
+});
+
+test('CLI --import-flow-data on a closed WAL flow DB with invalid schema fails without sidecars', t => {
+  const f = fixture(t, T + 3 * H, [T - D]);
+  const dir = join(f.repo, 'flowSource'); mkdirSync(dir, { recursive: true });
+  const dbPath = join(dir, 'flow.sqlite');
+  writeWalDb(dbPath, false);
+  const beforeList = readdirSync(dir).sort(), beforeHash = fileHash(dbPath);
+  assert.equal(existsSync(`${dbPath}-wal`), false);
+  assert.equal(existsSync(`${dbPath}-shm`), false);
+  const result = f.run(['--import-flow-data'], { RTB_FLOW_DEPTH_DB: dbPath });
+  assert.equal(result.status, 1, `${result.stdout}\n${result.stderr}`);
+  assert.match(result.stderr, /Heatmap archive: failed/);
+  assert.equal(fileHash(dbPath), beforeHash, 'source WAL DB changed');
+  assert.deepEqual(readdirSync(dir).sort(), beforeList, 'sidecars were created beside source WAL DB');
+  assert.equal(existsSync(`${dbPath}-wal`), false);
+  assert.equal(existsSync(`${dbPath}-shm`), false);
 });

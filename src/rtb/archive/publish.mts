@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { closeSync, existsSync, fsyncSync, linkSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, renameSync, rmSync, statfsSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
-import { dirname, join, relative } from 'node:path';
+import { closeSync, existsSync, fsyncSync, linkSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statfsSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import type { HistoryColumn } from '../../shared/history-hour.ts';
 import { MIN_BIN_USD } from '../../shared/recorder.ts';
@@ -83,8 +83,42 @@ export function writeDaily(root: string, day: number, kind: DailyKind, rows: rea
 }
 
 interface HeldLock { guard: DatabaseSync; lock: string }
-function acquireWriterLock(root: string): HeldLock {
+function canonicalPath(path: string): string {
+  if (existsSync(path)) return realpathSync(path);
+  const parent = dirname(path);
+  if (parent === path) throw new Error('Configured archive volume does not exist');
+  return join(canonicalPath(parent), basename(path));
+}
+function containsPath(parent: string, child: string): boolean {
+  const path = relative(parent, child);
+  return path === '' || (!isAbsolute(path) && path !== '..' && !path.startsWith(`..${sep}`));
+}
+function assertWriterOutsideSources(label: string, path: string, sourceRoots: readonly string[]): void {
+  const target = canonicalPath(path);
+  for (const source of sourceRoots) {
+    const root = canonicalPath(source);
+    if (containsPath(root, target) || containsPath(target, root)) throw new Error(`${label} must not overlap the read-only source root ${source}`);
+  }
+}
+export function assertSafeWriterRoot(root: string, sourceRoots: readonly string[] = []): void {
+  const guardPath = join(root, '.writer.guard.sqlite');
+  assertWriterOutsideSources('RTB_ARCHIVE_DIR writer guard', root, sourceRoots);
+  let info;
+  try { info = lstatSync(guardPath); }
+  catch (error) {
+    if (!(error && typeof error === 'object' && 'code' in error && (error.code === 'ENOENT' || error.code === 'ENOTDIR'))) throw error;
+  }
+  if (info) {
+    if (info.isSymbolicLink()) throw new Error('Archive writer guard must not be a symbolic link or junction');
+    if (!info.isFile()) throw new Error('Archive writer guard must be a regular file');
+    if (info.nlink > 1) throw new Error('Archive writer guard must not be a hard link');
+  }
+  assertWriterOutsideSources('Archive writer guard', guardPath, sourceRoots);
+}
+function acquireWriterLock(root: string, sourceRoots: readonly string[] = []): HeldLock {
+  assertSafeWriterRoot(root, sourceRoots);
   mkdirSync(root, { recursive: true });
+  assertSafeWriterRoot(root, sourceRoots);
   const lock = join(root, '.writer.lock');
   // An OS-backed transaction serializes writers and stale-marker recovery. The OS releases it on kill/reboot.
   // Keep the guard file: deleting a lock inode can let a second writer lock a different inode.
@@ -114,13 +148,13 @@ function acquireWriterLock(root: string): HeldLock {
 function releaseWriterLock({ guard, lock }: HeldLock): void {
   try { unlinkSync(lock); } finally { guard.close(); }
 }
-export function withArchiveLock<T>(root: string, work: () => T): T {
-  const held = acquireWriterLock(root);
+export function withArchiveLock<T>(root: string, work: () => T, options?: { readOnlyRoots?: readonly string[] }): T {
+  const held = acquireWriterLock(root, options?.readOnlyRoots ?? []);
   try { return work(); } finally { releaseWriterLock(held); }
 }
 /** Async form for a batch importer: the writer lock stays held across awaits and refuses overlapping nightly writers. */
-export async function withArchiveLockAsync<T>(root: string, work: () => Promise<T>): Promise<T> {
-  const held = acquireWriterLock(root);
+export async function withArchiveLockAsync<T>(root: string, work: () => Promise<T>, options?: { readOnlyRoots?: readonly string[] }): Promise<T> {
+  const held = acquireWriterLock(root, options?.readOnlyRoots ?? []);
   try { return await work(); } finally { releaseWriterLock(held); }
 }
 
