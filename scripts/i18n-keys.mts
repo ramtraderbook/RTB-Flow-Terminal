@@ -1,6 +1,7 @@
 // The English texts the page asks to have translated (every t('...') and tn(n, 'one', 'other') in src/app), and a template for a new language.
 //
 //   npm run i18n:template -- ko > src/app/i18n/ko.json     (then translate the values; add { code: 'ko', name: '한국어' } to LANGUAGES in src/app/i18n.ts)
+//   RTB fork: move the keys present in src/rtb/i18n/ into src/rtb/i18n/ko.json instead of src/app/i18n/ko.json (docs/rtb/i18n.md).
 //
 // The test in tests/app-i18n-packs.test.mts uses the same extraction, so a text that is added to the page shows up here and fails there until
 // every pack has it.

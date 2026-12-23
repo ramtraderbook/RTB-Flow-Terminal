@@ -3,10 +3,11 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import ts from 'typescript';
-import { LANGUAGES, type Entry } from '../src/app/i18n.ts';
+import { LANGUAGES, mergePacks, type Entry } from '../src/app/i18n.ts'; // RTB: merge overlay packs
 import { appRoot, keysInSource, sources, template } from '../scripts/i18n-keys.mts';
 
 const packsDir = path.join(appRoot, 'i18n');
+const overlayDir = path.join(appRoot, '..', 'rtb', 'i18n'); // RTB: RTB-owned text overlays
 
 /**
  * Files that carry the page's words: everything but the guide's long text, the language machinery, workers and brand tables, and the scripts'
@@ -25,12 +26,26 @@ const keysInPage = (): Set<string> => new Set(keysInSource().keys());
 const placeholders = (text: string): string[] => [...text.matchAll(/\{(\w+)\}/g)].map(m => m[1]!).sort();
 const forms = (entry: Entry): string[] => typeof entry === 'string' ? [entry] : Object.values(entry).filter((v): v is string => typeof v === 'string');
 
-function packs(): Map<string, Record<string, Entry>> {
+function readPacks(dir: string): Map<string, Record<string, Entry>> {
   const found = new Map<string, Record<string, Entry>>();
-  if (!fs.existsSync(packsDir)) return found;
-  for (const name of fs.readdirSync(packsDir)) if (/^[a-z]{2}\.json$/.test(name)) found.set(name.slice(0, 2), JSON.parse(fs.readFileSync(path.join(packsDir, name), 'utf8')) as Record<string, Entry>);
+  if (!fs.existsSync(dir)) return found;
+  for (const name of fs.readdirSync(dir)) if (/^[a-z]{2}\.json$/.test(name)) found.set(name.slice(0, 2), JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8')) as Record<string, Entry>);
   return found;
 }
+
+function packs(): Map<string, Record<string, Entry>> {
+  // RTB: a language's words are upstream's pack with our overlay merged under it.
+  const found = readPacks(packsDir);
+  for (const [code, overlay] of readPacks(overlayDir)) found.set(code, mergePacks(found.get(code) ?? {}, overlay));
+  return found;
+}
+
+// RTB: upstream keeps these renamed product texts in its own pack; our page no longer calls them and our overlay never carries them.
+const UPSTREAM_RETIRED = new Set([
+  'Test: alerts from LiquidityMapper will arrive here.',
+  'LiquidityMapperFast is free to use, and the code is open source: the map needs no account and nothing to sign up for.',
+  'Original pre-overhaul LiquidityMapperFast styling',
+]);
 
 test('the page has words to translate, and every one of them is a plain English sentence', () => {
   const keys = keysInPage();
@@ -51,6 +66,7 @@ test('a pack has no text the page no longer asks for, and says every placeholder
   const keys = keysInPage();
   for (const [code, pack] of packs()) {
     for (const [key, entry] of Object.entries(pack)) {
+      if (UPSTREAM_RETIRED.has(key)) continue; // RTB: upstream-owned, no longer called by this fork
       assert.ok(keys.has(key), `${code}: "${key}" is not in the page any more`);
       for (const text of forms(entry)) {
         assert.deepEqual(placeholders(text), placeholders(key), `${code}: placeholders of "${key}"`);
@@ -139,9 +155,10 @@ test('no text a person reads is left outside t() (add a new sentence to the page
 test('Baseline description is translated for RTB in all eleven packs and drops the upstream name', () => {
   const oldKey = 'Original pre-overhaul LiquidityMapperFast styling';
   const newKey = 'Original RTB Flow Terminal styling';
+  const overlays = readPacks(overlayDir); // RTB: our overlay, not upstream's pack, must drop the old key
   for (const [code, pack] of packs()) {
     assert.ok(newKey in pack, `${code}: missing key "${newKey}"`);
-    assert.ok(!(oldKey in pack), `${code}: old key "${oldKey}" remains`);
+    assert.ok(!(oldKey in (overlays.get(code) ?? {})), `${code}: old key "${oldKey}" remains`);
     const text = pack[newKey];
     assert.equal(typeof text, 'string', `${code}: "${newKey}" should be a plain translation`);
     assert.ok((text as string).includes('RTB Flow Terminal'), `${code}: translation should name RTB Flow Terminal: ${String(text)}`);

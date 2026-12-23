@@ -41,6 +41,16 @@ let pack: Pack = {};
 let current = 'en';
 let rules = new Intl.PluralRules('en');
 
+// RTB: merge our overlay pack under upstream's: a key both define keeps upstream's text.
+export function mergePacks(upstream: Pack, overlay: Pack): Pack { // RTB: overlay merge
+  return Object.keys(overlay).length ? { ...overlay, ...upstream } : upstream; // RTB: upstream wins on shared keys
+}
+
+// RTB: apply the loaded overlay to the pack in use.
+export function addOverlay(overlay: Pack): void { // RTB: apply the loaded overlay
+  pack = mergePacks(pack, overlay); // RTB: keep upstream's words
+}
+
 /** Start speaking `code` with the words in `words` (nothing for English, which is the text in the source). */
 export function setLanguage(code: string, words: Pack = {}): void {
   current = code;

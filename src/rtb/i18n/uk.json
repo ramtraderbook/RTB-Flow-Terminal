@@ -1,0 +1,14 @@
+{
+ "Test: alerts from RTB Flow Terminal will arrive here.": "Тест: сповіщення від RTB Flow Terminal надходитимуть сюди.",
+ "RTB Flow Terminal is free to use, and the code is open source: the map needs no account and nothing to sign up for.": "Користуватися RTB Flow Terminal можна безкоштовно, а код відкритий: для карти не потрібні ні обліковий запис, ні реєстрація.",
+ "RTB Flow Terminal by ramtraderbook (https://github.com/ramtraderbook/RTB-Flow-Terminal), based on LiquidityMapperFast by Karl (https://github.com/Karlheinzniebuhr/LiquidityMapperFast), MIT license": "RTB Flow Terminal від ramtraderbook (https://github.com/ramtraderbook/RTB-Flow-Terminal), на основі LiquidityMapperFast від Karl (https://github.com/Karlheinzniebuhr/LiquidityMapperFast), ліцензія MIT",
+ "Original RTB Flow Terminal styling": "Початкове оформлення RTB Flow Terminal до оновлення",
+ "Number colours": "Кольори чисел",
+ "Colour the numbers by side: sold in the falling colour and bought in the rising colour, or keep them all neutral in the text colour. Every number has a thin contour in the background colour so it reads over any bar.": "Розфарбовує числа за стороною: продане кольором падіння, куплене кольором зростання, або лишає всі нейтральними кольором тексту. Кожне число має тонкий контур кольором тла, щоб читатися на будь-якій смузі.",
+ "Neutral": "Нейтральні",
+ "By side": "За стороною",
+ "Bar intensity": "Інтенсивність смуг",
+ "Controls how strongly a row's bar stands out over the chart: Strong is the full opacity, Medium and Soft let the numbers read clearly while the imbalance keeps its colour.": "Керує тим, наскільки сильно смуга рядка вирізняється на графіку: Сильний — повна непрозорість, Середній і М'який лишають числа чіткими, а перекіс зберігає свій колір.",
+ "Medium": "Середній",
+ "Every printed number has a thin contour in the background colour so it reads over any bar. Number colours keeps sold and bought neutral or sets each side in its own colour (By side), and Bar intensity sets how strongly row bars show: Strong, Medium or Soft.": "Кожне надруковане число має тонкий контур кольором тла, щоб читатися на будь-якій смузі. Кольори чисел лишають продане й куплене нейтральними або задають кожній стороні свій колір (За стороною), а Інтенсивність смуг визначає, наскільки помітні смуги рядків: Сильний, Середній чи М'який."
+}

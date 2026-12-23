@@ -1,0 +1,14 @@
+{
+ "Test: alerts from RTB Flow Terminal will arrive here.": "Test: RTB Flow Terminal alarmları buraya gelecek.",
+ "RTB Flow Terminal is free to use, and the code is open source: the map needs no account and nothing to sign up for.": "RTB Flow Terminal ücretsiz kullanılır ve kodu açık kaynaklıdır: harita için hesap ya da üyelik gerekmez.",
+ "RTB Flow Terminal by ramtraderbook (https://github.com/ramtraderbook/RTB-Flow-Terminal), based on LiquidityMapperFast by Karl (https://github.com/Karlheinzniebuhr/LiquidityMapperFast), MIT license": "RTB Flow Terminal, ramtraderbook tarafından (https://github.com/ramtraderbook/RTB-Flow-Terminal), Karl tarafından yazılan LiquidityMapperFast (https://github.com/Karlheinzniebuhr/LiquidityMapperFast) temel alınarak yapılmıştır, MIT lisansı",
+ "Original RTB Flow Terminal styling": "Yenileme öncesi özgün RTB Flow Terminal görünümü",
+ "Number colours": "Sayı renkleri",
+ "Colour the numbers by side: sold in the falling colour and bought in the rising colour, or keep them all neutral in the text colour. Every number has a thin contour in the background colour so it reads over any bar.": "Sayıları taraflarına göre renklendirir: satılan düşüş, alınan yükseliş renginde ya da tümü metin renginde nötr. Her sayının arka plan renginde ince bir konturu vardır, böylece her çubukta okunur.",
+ "Neutral": "Nötr",
+ "By side": "Tarafa göre",
+ "Bar intensity": "Çubuk yoğunluğu",
+ "Controls how strongly a row's bar stands out over the chart: Strong is the full opacity, Medium and Soft let the numbers read clearly while the imbalance keeps its colour.": "Bir satırın çubuğunun grafikte ne kadar güçlü görüneceğini ayarlar: Güçlü tam opaklıktır; Orta ve Yumuşak, dengesizlik rengini korurken sayıların net okunmasını sağlar.",
+ "Medium": "Orta",
+ "Every printed number has a thin contour in the background colour so it reads over any bar. Number colours keeps sold and bought neutral or sets each side in its own colour (By side), and Bar intensity sets how strongly row bars show: Strong, Medium or Soft.": "Basılan her sayının arka plan renginde ince bir konturu vardır, böylece her çubukta okunur. Sayı renkleri satılan ve alınanı nötr bırakır ya da her tarafa kendi rengini verir (Tarafa göre); Çubuk yoğunluğu ise satır çubuklarının ne kadar güçlü görüneceğini belirler: Güçlü, Orta veya Yumuşak."
+}

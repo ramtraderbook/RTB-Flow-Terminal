@@ -1,0 +1,14 @@
+{
+ "Test: alerts from RTB Flow Terminal will arrive here.": "테스트: RTB Flow Terminal의 알림이 여기에 도착합니다.",
+ "RTB Flow Terminal is free to use, and the code is open source: the map needs no account and nothing to sign up for.": "RTB Flow Terminal는 무료로 사용할 수 있고 코드는 오픈 소스입니다. 지도에는 계정도 가입도 필요 없습니다.",
+ "RTB Flow Terminal by ramtraderbook (https://github.com/ramtraderbook/RTB-Flow-Terminal), based on LiquidityMapperFast by Karl (https://github.com/Karlheinzniebuhr/LiquidityMapperFast), MIT license": "RTB Flow Terminal(ramtraderbook 제작, https://github.com/ramtraderbook/RTB-Flow-Terminal), LiquidityMapperFast(Karl 제작, https://github.com/Karlheinzniebuhr/LiquidityMapperFast) 기반, MIT 라이선스",
+ "Original RTB Flow Terminal styling": "개편 이전의 원래 RTB Flow Terminal 스타일",
+ "Number colours": "숫자 색상",
+ "Colour the numbers by side: sold in the falling colour and bought in the rising colour, or keep them all neutral in the text colour. Every number has a thin contour in the background colour so it reads over any bar.": "숫자를 방향별로 색칠합니다. 매도는 하락 색, 매수는 상승 색으로 하거나 모두 텍스트 색의 중립으로 둡니다. 각 숫자에는 배경색의 얇은 테두리가 있어 어떤 막대 위에서도 읽힙니다.",
+ "Neutral": "중립",
+ "By side": "방향별",
+ "Bar intensity": "막대 강도",
+ "Controls how strongly a row's bar stands out over the chart: Strong is the full opacity, Medium and Soft let the numbers read clearly while the imbalance keeps its colour.": "차트 위에서 행 막대가 얼마나 강하게 보일지 조절합니다. 강은 최대 불투명도이고, 중간과 약은 불균형이 색을 유지하면서 숫자가 또렷이 읽히게 합니다.",
+ "Medium": "중간",
+ "Every printed number has a thin contour in the background colour so it reads over any bar. Number colours keeps sold and bought neutral or sets each side in its own colour (By side), and Bar intensity sets how strongly row bars show: Strong, Medium or Soft.": "표시되는 각 숫자에는 배경색의 얇은 테두리가 있어 어떤 막대 위에서도 읽힙니다. 숫자 색상은 매도와 매수를 중립으로 두거나 각 방향을 제 색으로 칠하고(방향별), 막대 강도는 행 막대가 얼마나 강하게 보일지 강·중간·약으로 정합니다."
+}

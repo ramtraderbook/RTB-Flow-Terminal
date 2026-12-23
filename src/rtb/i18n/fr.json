@@ -1,0 +1,14 @@
+{
+ "Test: alerts from RTB Flow Terminal will arrive here.": "Test : les alertes de RTB Flow Terminal arriveront ici.",
+ "RTB Flow Terminal is free to use, and the code is open source: the map needs no account and nothing to sign up for.": "RTB Flow Terminal s’utilise gratuitement, et le code est open source : la carte ne demande ni compte ni inscription.",
+ "RTB Flow Terminal by ramtraderbook (https://github.com/ramtraderbook/RTB-Flow-Terminal), based on LiquidityMapperFast by Karl (https://github.com/Karlheinzniebuhr/LiquidityMapperFast), MIT license": "RTB Flow Terminal par ramtraderbook (https://github.com/ramtraderbook/RTB-Flow-Terminal), basé sur LiquidityMapperFast par Karl (https://github.com/Karlheinzniebuhr/LiquidityMapperFast), licence MIT",
+ "Original RTB Flow Terminal styling": "Style d'origine de RTB Flow Terminal avant refonte",
+ "Number colours": "Couleurs des nombres",
+ "Colour the numbers by side: sold in the falling colour and bought in the rising colour, or keep them all neutral in the text colour. Every number has a thin contour in the background colour so it reads over any bar.": "Colore les nombres par côté : le vendu dans la couleur baissière et l'acheté dans la haussière, ou les laisse tous neutres dans la couleur du texte. Chaque nombre porte un fin contour de la couleur de fond pour rester lisible sur n'importe quelle barre.",
+ "Neutral": "Neutres",
+ "By side": "Par côté",
+ "Bar intensity": "Intensité des barres",
+ "Controls how strongly a row's bar stands out over the chart: Strong is the full opacity, Medium and Soft let the numbers read clearly while the imbalance keeps its colour.": "Règle l'intensité de la barre d'une ligne sur le graphique : Fort correspond à l'opacité pleine, Moyen et Doux laissent les nombres lisibles pendant que le déséquilibre garde sa couleur.",
+ "Medium": "Moyen",
+ "Every printed number has a thin contour in the background colour so it reads over any bar. Number colours keeps sold and bought neutral or sets each side in its own colour (By side), and Bar intensity sets how strongly row bars show: Strong, Medium or Soft.": "Chaque nombre imprimé porte un fin contour de la couleur de fond pour rester lisible sur n'importe quelle barre. Couleurs des nombres garde le vendu et l'acheté neutres ou met chaque côté dans sa propre couleur (Par côté), et Intensité des barres règle la force des barres de ligne : Fort, Moyen ou Doux."
+}

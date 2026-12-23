@@ -10,6 +10,7 @@ A browser's own translation works on request, on the text in the page. It does n
 
 - **English is the key.** `t('Guide')` is "Guide" until the loaded pack has another word for it; a text a pack lacks stays English, so a half-finished pack leaves no hole. Text with a value in it names the place in braces: `t('{shown} of {total} shown', { shown, total })`. A count that changes the wording goes through `tn(n, '{n} note', '{n} notes')`, and a pack gives each form its language needs (Russian has `one`, `few`, `many`, `other`). Where one English word names two things that other languages tell apart, `tc(text, what)` keys it by both: `tc('Local', 'lane shading')` is "Local" in English and the pack's `"Local [lane shading]"` elsewhere, apart from the clock's `t('Local')`.
 - `src/app/i18n.ts` is plain code with nothing to load, so tests import it. `src/app/i18n-load.ts` picks the language and fetches its pack (`src/app/i18n/<code>.json`, each its own file, about 19 kB gzipped); `src/app/boot.ts`, the page's first script, waits for it before it loads the rest. That is why a module may call `t()` at the top level.
+- RTB's own additional texts live in overlay packs under `src/rtb/i18n/` instead of in upstream's packs (see `docs/rtb/i18n.md`).
 - Dates follow the language (`Intl.DateTimeFormat`). Numbers do not: `K`, `M`, `B` and the point as the decimal mark stay, so a price reads the same everywhere.
 
 ## What is not translated
