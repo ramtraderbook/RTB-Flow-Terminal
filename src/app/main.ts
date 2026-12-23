@@ -144,6 +144,7 @@ import './chrome/dialogs.css';
 import './chrome/panes.css';
 import './chrome/studio.css';
 import './chrome/studio-preview.css';
+import { attachFootprintMode } from '../rtb/mode/footprint-mode-ui.ts'; // RTB: footprint mode entry and phone tab
 import { onNicknames } from './trader-names.ts';
 import { loginTrouble, takePatreonReturn } from './plus/patreon.ts';
 import { useMarkets } from './venue-marks.ts';
@@ -1361,6 +1362,7 @@ async function main(): Promise<void> {
   await hub.start(instrumentIdFor('binance', choice.coin) ?? '');
   await hub.loadSeries();
   heat.fit(); lower();
+  attachFootprintMode({ store, dock, heat, refreshPanel: () => toolbar.refreshOpenPanel() }); // RTB: footprint mode
   // A tab saved from the last visit is already showing: what it covers draws nothing from the start, not from the first tap (the dock only tells of a change).
   // The flow column's lists too: a phone that opens on another tab must not keep one shown behind it until the first tab change.
   candle.setShown(candleShown()); showLiq(); coverPanes(); cvd.viewChanged();

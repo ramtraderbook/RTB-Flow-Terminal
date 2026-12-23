@@ -43,5 +43,18 @@
  "Delta profile": "델타 프로파일",
  "Volume profile per candle": "캔들별 거래량 프로파일",
  "Cells by intensity": "강도별 셀",
- "The panel's Style row redraws each price row as the original bars, a Delta profile, a Volume profile per candle or Cells by intensity; the original stays the default, and each style's note says what it leaves out (diagonal imbalance outlines and venue badges are omitted except that Cells with Sold × bought keeps the outlines).": "패널의 스타일 행은 각 가격 행을 원래 막대, 델타 프로파일, 캔들별 거래량 프로파일 또는 강도별 셀로 다시 그립니다. 원래 그리기가 기본값이며, 각 스타일 노트는 무엇을 생략하는지 알려 줍니다(대각선 불균형 윤곽과 거래소 배지는 생략되지만 매도 × 매수 모드의 셀은 윤곽을 유지합니다)."
+ "The panel's Style row redraws each price row as the original bars, a Delta profile, a Volume profile per candle or Cells by intensity; the original stays the default, and each style's note says what it leaves out (diagonal imbalance outlines and venue badges are omitted except that Cells with Sold × bought keeps the outlines).": "패널의 스타일 행은 각 가격 행을 원래 막대, 델타 프로파일, 캔들별 거래량 프로파일 또는 강도별 셀로 다시 그립니다. 원래 그리기가 기본값이며, 각 스타일 노트는 무엇을 생략하는지 알려 줍니다(대각선 불균형 윤곽과 거래소 배지는 생략되지만 매도 × 매수 모드의 셀은 윤곽을 유지합니다).",
+ "Footprint mode": "Footprint 모드",
+ "Enter footprint mode": "Footprint 모드 시작",
+ "Leave footprint mode": "Footprint 모드 종료",
+ "Leave": "나가기",
+ "Heat behind": "뒤의 히트맵",
+ "Candles across": "가로 캔들 수",
+ "Show statistics under the candles": "캔들 아래에 통계 표시",
+ "The map zoomed for readable footprint candles, with the statistics under the chart.": "읽기 쉬운 Footprint 캔들에 맞춰 지도를 확대하고 통계를 차트 아래에 표시합니다.",
+ "Zoom stays free in the mode. Leaving restores the zoom, the heatmap, the Footprint switch and the Bar stats rows you had.": "모드에서도 확대는 자유롭습니다. 나가면 원래의 확대, 히트맵, Footprint 스위치, Bar stats 행이 복원됩니다.",
+ "How much of the heatmap stays visible behind the footprint while the mode is active.": "모드가 켜진 동안 Footprint 뒤로 히트맵을 얼마나 보이게 둘지 정합니다.",
+ "How many candles fit on screen when the mode starts. Auto fits as many as print numbers, at least two.": "모드에 들어갈 때 화면에 들어가는 캔들 수입니다. Auto는 숫자가 찍힐 만큼 맞추며 최소 두 개입니다.",
+ "Show the Bar stats table under the candles while in the mode, with the rows kept for the mode.": "모드 중 캔들 아래에 Bar stats 표를 표시하고, 행은 모드용으로 기억합니다.",
+ "Footprint mode (in the Footprint panel, or the FP tab on a phone) zooms the map to readable candles, dims the heatmap behind and shows the statistics under the chart; leaving restores the zoom, heatmap, Footprint switch and Bar stats rows you had.": "Footprint 모드(Footprint 패널 또는 휴대폰의 FP 탭)는 지도를 읽기 쉬운 캔들에 맞춰 확대하고 뒤의 히트맵을 어둡게 하며 통계를 차트 아래에 표시합니다. 나가면 원래의 확대, 히트맵, Footprint 스위치, Bar stats 행이 복원됩니다."
 }

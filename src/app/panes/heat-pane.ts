@@ -1621,6 +1621,7 @@ export class HeatPane {
     this.#priceHeld = false; this.#panDx = 0; this.#panDy = 0; this.#settlePending = false; this.#followPaused = false; this.store.set({ followLive: true });
     this.#rasteredKey = ''; this.onView(); this.invalidate();
   }
+  setModeView(v: Bounds, follow: boolean, liveMargin: number): void { this.#demo = null; this.#stopFling(); this.view.set(v); this.#priceFit = null; this.#liveMargin = liveMargin; this.#priceHeld = false; this.#panDx = 0; this.#panDy = 0; this.#settlePending = false; this.#followPaused = false; this.#handled = true; if (this.store.state.followLive !== follow) this.store.set({ followLive: follow }); this.#rasteredKey = ''; this.#atCandles = null; this.onView(); this.invalidate(); } // RTB: footprint mode view and follow hook
 
   /**
    * The rule TradingView's charts keep: the map follows the market while the live edge is on it, at the zoom it has, and stays where it was left

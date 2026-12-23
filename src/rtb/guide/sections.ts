@@ -36,9 +36,24 @@ export const RTB_SECTIONS: readonly Section[] = [
   },
 ];
 
+/** The fourth RTB section: the map's Footprint mode (S8). Kept apart from RTB_SECTIONS so earlier tests on that three-item export stay true. */
+export const RTB_MODE_SECTION: Section = {
+  id: 'footprint-mode', title: 'Footprint mode',
+  blocks: [
+    { t: 'p', text: "**Footprint mode**, in the **Footprint** panel or the FP tab of a phone's tab bar, is a mode of the same map: the heatmap stays faint behind, the zoom fits readable footprint candles and the statistics sit under the chart. **Heat behind** sets how much of the heatmap shows, **Candles across** how many candles fit on entering (Auto reads at least two), and **Show statistics under the candles** switches Bar stats on with the rows kept for the mode: delta, CVD and volume at first. On a computer the panel's Enter footprint mode button enters it and the chip at the top of the map, or the panel's Leave footprint mode button, leaves it; on a phone the FP tab enters it, and Map or FP again leaves it. Zoom stays free while in the mode: zoom in for one large candle or out until the rows stop printing numbers. Leaving restores the zoom, the heatmap, the footprint switch and the Bar stats rows you had." },
+    { t: 'p', text: "While the mode is on, another tab on a phone (Liq, Tape, Flow, Book and the rest) leaves it too, so nothing of it carries into those views. Escape does not leave it: panels use Escape; use the chip or the panel button on a computer, or Map or FP on a phone." },
+    { t: 'p', text: "The mode changes only the map, with the existing loaders and painters and no new data: the footprint is switched on, the heatmap is dimmed behind, the zoom frames readable candles and Bar stats shows the mode's rows. Rows you pick in Bar stats while in the mode are remembered for the mode alone and never replace the rows you had outside; Footprint settings such as style, grouping and colours remain ordinary settings and save as usual." },
+    { t: 'p', text: "A reload starts outside the mode. A page closed inside it puts back the snapshot it took before entering and stays outside. Changing the timeframe keeps you in the mode and refits the zoom for the new candles; changing the coin leaves it. When you leave, the zoom, the heatmap, the footprint switch, the Bar stats switch and the Bar stats rows are restored exactly as they were when you entered; if the map was following the live edge, the restored view is moved on to the live edge." },
+  ],
+};
+
+/** Every RTB guide section in order: the original three followed by the footprint mode section. */
+export const RTB_ALL_SECTIONS: readonly Section[] = [...RTB_SECTIONS, RTB_MODE_SECTION];
+
+
 function insertRtbSections(sections: Section[]): void {
   const found = sections.findIndex(section => section.id === RTB_GUIDE_ANCHOR);
-  sections.splice(found >= 0 ? found + 1 : sections.length, 0, ...RTB_SECTIONS);
+  sections.splice(found >= 0 ? found + 1 : sections.length, 0, ...RTB_ALL_SECTIONS);
 }
 
 /** Return a copy with the RTB sections right after the anchor section, or at the end when the anchor id is gone. */

@@ -11,6 +11,7 @@ import { candleLevelRows } from './candle-levels.ts'; // RTB: per-candle POC / v
 import { priceGroupingRows } from './grouping-panel.ts'; // RTB: fixed price grouping setting row
 import { styleRows } from './style-panel.ts'; // RTB: footprint style row
 import { footprintStatsRows } from './stats-preset-panel.ts'; // RTB: Footprint statistics row
+import { footprintModeRows } from './mode-panel.ts'; // RTB: footprint mode section
 import { ours, oursNote } from '../../rtb/ui/ours.ts'; // RTB: mark fork-added control labels and foot note
 
 /**
@@ -25,6 +26,7 @@ export function buildFootprintPanel(store: Store, flow: FlowBook | null, tools: 
   body.append(
     switchRow(t('Show the footprint'), t('Zoom in on the candles to see, at each price, what was sold and bought at market.'), store.state.show.footprint, on => { store.set({ show: { ...store.state.show, footprint: on } }); rebuild(); }),
     ...footprintStatsRows(store), // RTB: Footprint statistics row
+    ...footprintModeRows(), // RTB: footprint mode section
     heading(t('Markets')),
     selectRow(t('Count'), t('Whose market orders the footprint and the bar statistics count.'), [['all', t('Aggregated: every market switched on')], ['chart', t('The chart market')], ['custom', t('Chosen markets')]], fp.markets, v => { set({ markets: v === 'chart' || v === 'custom' ? v : 'all' }); rebuild(); }),
     ...(fp.markets === 'custom'

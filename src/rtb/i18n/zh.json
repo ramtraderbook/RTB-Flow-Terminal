@@ -43,5 +43,18 @@
  "Delta profile": "Delta 分布",
  "Volume profile per candle": "每根K线的成交量分布",
  "Cells by intensity": "按强度着色的单元格",
- "The panel's Style row redraws each price row as the original bars, a Delta profile, a Volume profile per candle or Cells by intensity; the original stays the default, and each style's note says what it leaves out (diagonal imbalance outlines and venue badges are omitted except that Cells with Sold × bought keeps the outlines).": "面板中的“样式”行可把每行价格重绘为原始柱形、Delta 分布、每根K线的成交量分布或按强度着色的单元格；原始样式仍为默认，每种样式的说明会写明省略了什么（对角失衡轮廓和交易所标记都会省略，唯独“卖出 × 买入”模式下的单元格保留轮廓）。"
+ "The panel's Style row redraws each price row as the original bars, a Delta profile, a Volume profile per candle or Cells by intensity; the original stays the default, and each style's note says what it leaves out (diagonal imbalance outlines and venue badges are omitted except that Cells with Sold × bought keeps the outlines).": "面板中的“样式”行可把每行价格重绘为原始柱形、Delta 分布、每根K线的成交量分布或按强度着色的单元格；原始样式仍为默认，每种样式的说明会写明省略了什么（对角失衡轮廓和交易所标记都会省略，唯独“卖出 × 买入”模式下的单元格保留轮廓）。",
+ "Footprint mode": "Footprint 模式",
+ "Enter footprint mode": "进入 Footprint 模式",
+ "Leave footprint mode": "退出 Footprint 模式",
+ "Leave": "退出",
+ "Heat behind": "后方热力图",
+ "Candles across": "同时显示蜡烛数",
+ "Show statistics under the candles": "在蜡烛下方显示统计",
+ "The map zoomed for readable footprint candles, with the statistics under the chart.": "地图缩放到可读的 Footprint 蜡烛，统计显示在图表下方。",
+ "Zoom stays free in the mode. Leaving restores the zoom, the heatmap, the Footprint switch and the Bar stats rows you had.": "模式中缩放保持自由。退出时会恢复你原来的缩放、热力图、Footprint 开关和 Bar stats 行。",
+ "How much of the heatmap stays visible behind the footprint while the mode is active.": "模式开启时 Footprint 后方的热力图保留多少可见度。",
+ "How many candles fit on screen when the mode starts. Auto fits as many as print numbers, at least two.": "进入模式时屏幕上放多少根蜡烛。Auto 按能打印数字的宽度显示，至少两根。",
+ "Show the Bar stats table under the candles while in the mode, with the rows kept for the mode.": "在模式中于蜡烛下方显示 Bar stats 表格，其中的行专为该模式保留。",
+ "Footprint mode (in the Footprint panel, or the FP tab on a phone) zooms the map to readable candles, dims the heatmap behind and shows the statistics under the chart; leaving restores the zoom, heatmap, Footprint switch and Bar stats rows you had.": "Footprint 模式（在 Footprint 面板中，或手机上的 FP 标签页）会把地图缩放到可读的蜡烛、调暗后方热力图并在图表下方显示统计；退出时会恢复你原来的缩放、热力图、Footprint 开关和 Bar stats 行。"
 }

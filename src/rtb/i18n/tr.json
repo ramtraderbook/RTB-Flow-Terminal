@@ -43,5 +43,18 @@
  "Delta profile": "Delta profili",
  "Volume profile per candle": "Mum başına hacim profili",
  "Cells by intensity": "Yoğunluğa göre hücreler",
- "The panel's Style row redraws each price row as the original bars, a Delta profile, a Volume profile per candle or Cells by intensity; the original stays the default, and each style's note says what it leaves out (diagonal imbalance outlines and venue badges are omitted except that Cells with Sold × bought keeps the outlines).": "Paneldeki Stil satırı her fiyat satırını özgün çubuklar, Delta profili, Mum başına hacim profili ya da Yoğunluğa göre hücreler olarak yeniden çizer; özgün olan varsayılan kalır ve her stilin notu neyi atladığını söyler (çapraz dengesizlik ana hatları ve borsa işaretleri atlanır; ancak Satılan × alınan seçili Hücreler ana hatları korur)."
+ "The panel's Style row redraws each price row as the original bars, a Delta profile, a Volume profile per candle or Cells by intensity; the original stays the default, and each style's note says what it leaves out (diagonal imbalance outlines and venue badges are omitted except that Cells with Sold × bought keeps the outlines).": "Paneldeki Stil satırı her fiyat satırını özgün çubuklar, Delta profili, Mum başına hacim profili ya da Yoğunluğa göre hücreler olarak yeniden çizer; özgün olan varsayılan kalır ve her stilin notu neyi atladığını söyler (çapraz dengesizlik ana hatları ve borsa işaretleri atlanır; ancak Satılan × alınan seçili Hücreler ana hatları korur).",
+ "Footprint mode": "Footprint modu",
+ "Enter footprint mode": "Footprint moduna gir",
+ "Leave footprint mode": "Footprint modundan çık",
+ "Leave": "Çık",
+ "Heat behind": "Arkadaki heatmap",
+ "Candles across": "Yan yana mum",
+ "Show statistics under the candles": "Mumların altında istatistikleri göster",
+ "The map zoomed for readable footprint candles, with the statistics under the chart.": "Harita, okunabilir footprint mumlarına yakınlaştırılmış ve istatistikler grafiğin altında.",
+ "Zoom stays free in the mode. Leaving restores the zoom, the heatmap, the Footprint switch and the Bar stats rows you had.": "Modda yakınlaştırma serbest kalır. Çıkarken sahip olduğunuz yakınlaştırma, heatmap, Footprint anahtarı ve Bar istatistikleri satırları geri yüklenir.",
+ "How much of the heatmap stays visible behind the footprint while the mode is active.": "Mod açıkken footprint'in arkasında heatmap'in ne kadarı görünür kalır.",
+ "How many candles fit on screen when the mode starts. Auto fits as many as print numbers, at least two.": "Moda girerken ekrana kaç mum sığar. Auto, sayıların basılmasına yetecek kadarını gösterir, en az iki.",
+ "Show the Bar stats table under the candles while in the mode, with the rows kept for the mode.": "Moddayken mumların altında Bar istatistikleri tablosunu göster; satırlar mod için saklanır.",
+ "Footprint mode (in the Footprint panel, or the FP tab on a phone) zooms the map to readable candles, dims the heatmap behind and shows the statistics under the chart; leaving restores the zoom, heatmap, Footprint switch and Bar stats rows you had.": "Footprint modu (Footprint panelinde veya telefonda FP sekmesinde) haritayı okunabilir mumlara yakınlaştırır, arkadaki heatmap'i karartır ve istatistikleri grafiğin altında gösterir; çıkarken sahip olduğunuz yakınlaştırma, heatmap, Footprint anahtarı ve Bar istatistikleri satırları geri yüklenir."
 }

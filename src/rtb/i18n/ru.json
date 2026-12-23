@@ -43,5 +43,18 @@
  "Delta profile": "Профиль дельты",
  "Volume profile per candle": "Профиль объёма по свече",
  "Cells by intensity": "Ячейки по интенсивности",
- "The panel's Style row redraws each price row as the original bars, a Delta profile, a Volume profile per candle or Cells by intensity; the original stays the default, and each style's note says what it leaves out (diagonal imbalance outlines and venue badges are omitted except that Cells with Sold × bought keeps the outlines).": "Строка Стиль на панели перерисовывает каждую ценовую строку как исходные бары, Профиль дельты, Профиль объёма по свече или Ячейки по интенсивности; исходный остаётся по умолчанию, а примечание каждого стиля говорит, что он не показывает (контуры диагонального дисбаланса и значки бирж не показываются, кроме Ячеек с «Продано × куплено», где контуры сохраняются)."
+ "The panel's Style row redraws each price row as the original bars, a Delta profile, a Volume profile per candle or Cells by intensity; the original stays the default, and each style's note says what it leaves out (diagonal imbalance outlines and venue badges are omitted except that Cells with Sold × bought keeps the outlines).": "Строка Стиль на панели перерисовывает каждую ценовую строку как исходные бары, Профиль дельты, Профиль объёма по свече или Ячейки по интенсивности; исходный остаётся по умолчанию, а примечание каждого стиля говорит, что он не показывает (контуры диагонального дисбаланса и значки бирж не показываются, кроме Ячеек с «Продано × куплено», где контуры сохраняются).",
+ "Footprint mode": "Режим footprint",
+ "Enter footprint mode": "Войти в режим footprint",
+ "Leave footprint mode": "Выйти из режима footprint",
+ "Leave": "Выйти",
+ "Heat behind": "Heatmap позади",
+ "Candles across": "Свечей по ширине",
+ "Show statistics under the candles": "Показывать статистику под свечами",
+ "The map zoomed for readable footprint candles, with the statistics under the chart.": "Карта с масштабом для читаемых свечей footprint и статистикой под графиком.",
+ "Zoom stays free in the mode. Leaving restores the zoom, the heatmap, the Footprint switch and the Bar stats rows you had.": "Масштаб в режиме остаётся свободным. При выходе восстанавливаются масштаб, heatmap, переключатель Footprint и строки Статистики баров, которые были у вас.",
+ "How much of the heatmap stays visible behind the footprint while the mode is active.": "Сколько heatmap остаётся видимым за footprint, пока режим активен.",
+ "How many candles fit on screen when the mode starts. Auto fits as many as print numbers, at least two.": "Сколько свечей помещается на экране при входе в режим. Auto показывает столько, сколько нужно для печати чисел, но не меньше двух.",
+ "Show the Bar stats table under the candles while in the mode, with the rows kept for the mode.": "Показывать таблицу Статистики баров под свечами в режиме, со строками, сохранёнными для режима.",
+ "Footprint mode (in the Footprint panel, or the FP tab on a phone) zooms the map to readable candles, dims the heatmap behind and shows the statistics under the chart; leaving restores the zoom, heatmap, Footprint switch and Bar stats rows you had.": "Режим footprint (в панели Footprint или на вкладке FP на телефоне) подбирает масштаб карты для читаемых свечей, затемняет heatmap позади и показывает статистику под графиком; при выходе восстанавливаются масштаб, heatmap, переключатель Footprint и строки Статистики баров, которые были у вас."
 }

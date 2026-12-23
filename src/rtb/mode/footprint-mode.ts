@@ -1,0 +1,217 @@
+// RTB: Footprint mode state machine (S8, S14): pure decisions only, no DOM, store or loaders.
+import { FOOTPRINT_POLICY } from '../../app/panes/footprint.ts';
+import { TIME_SPAN_MS } from '../../app/panes/heat-zoom.ts';
+
+/** The localStorage key of our own mode state; never a store setting or a layout key. */
+export const FOOTPRINT_MODE_KEY = 'hlm-footprint-mode-v1';
+/** The phone tab id of our own button; it is not an upstream DockTab. */
+export const FOOTPRINT_MODE_TAB = 'fp';
+/** The rows the mode shows under the candles at first: delta, CVD and volume (owner, L14). */
+export const DEFAULT_MODE_ROWS: readonly string[] = Object.freeze(['delta', 'cvd', 'vol']);
+
+export type HeatBehind = 'off' | 'faint' | 'normal';
+export type CandleFit = 'auto' | 2 | 3 | 5 | 8;
+export type ModeChange = 'timeframe' | 'market' | 'replay' | 'goTo' | 'bars';
+
+/** The extra dimming applied to the heatmap behind the footprint while the mode is on. Normal is no extra dimming (1). */
+export const HEAT_FACTORS: Readonly<Record<HeatBehind, number>> = Object.freeze({ off: 0, faint: 0.25, normal: 1 });
+export const CANDLE_CHOICES: readonly CandleFit[] = Object.freeze(['auto', 2, 3, 5, 8]);
+
+export interface BoundsView { t0: number; t1: number; p0: number; p1: number }
+export interface ModeSnapshot {
+  /** Whether the footprint was shown before entering. */
+  footprint: boolean;
+  /** Whether Bar stats was shown before entering. */
+  stats: boolean;
+  /** The Bar stats rows before entering, in their order. */
+  barStats: string[];
+  /** The map's view (time and price) before entering. */
+  view: BoundsView;
+  /** Whether the map followed the live edge before entering. */
+  follow: boolean;
+  /** `pageNow()` when the snapshot was taken, to shift a following view back to the live edge on leaving. */
+  at: number;
+}
+export interface FootprintModeState {
+  heatBehind: HeatBehind;
+  candles: CandleFit;
+  /** Whether entering the mode switches Bar stats on. */
+  showStats: boolean;
+  /** The rows remembered for the mode (default delta, CVD, volume; picked rows update this, never the outside rows). */
+  rows: string[];
+  /** Whether the mode is on now (persisted only so a reload inside the mode can restore the snapshot and stay outside). */
+  active: boolean;
+  snapshot: ModeSnapshot | null;
+}
+export interface ModePatch {
+  show: { footprint: boolean; stats?: boolean };
+  barStats?: string[];
+}
+export interface ZoomTarget { candles: number; slotPx: number; spanMs: number; dpr: number }
+export interface EnterOptions { plotW: number; tfMs: number; phonePortrait: boolean; dpr?: number }
+export interface EnterResult { state: FootprintModeState; patch: ModePatch | null; zoom: ZoomTarget | null; heatFactor: number }
+export interface LeaveResult { state: FootprintModeState; patch: ModePatch | null; view: BoundsView | null; follow: boolean; liveMargin: number }
+export interface ViewTarget { view: BoundsView; liveMargin: number }
+
+export function defaultModeState(): FootprintModeState {
+  return { heatBehind: 'faint', candles: 'auto', showStats: true, rows: [...DEFAULT_MODE_ROWS], active: false, snapshot: null };
+}
+
+export function parseHeatBehind(value: unknown): HeatBehind {
+  return value === 'off' || value === 'normal' || value === 'faint' ? value : 'faint';
+}
+
+export function parseCandleFit(value: unknown): CandleFit {
+  return value === 2 || value === 3 || value === 5 || value === 8 || value === 'auto' ? value : 'auto';
+}
+
+const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
+const viewOf = (value: unknown): BoundsView | null => {
+  if (!value || typeof value !== 'object') return null;
+  const v = value as Partial<Record<keyof BoundsView, unknown>>;
+  return finite(v.t0) && finite(v.t1) && finite(v.p0) && finite(v.p1) && v.t1 > v.t0 && v.p1 > v.p0 ? { t0: v.t0, t1: v.t1, p0: v.p0, p1: v.p1 } : null;
+};
+const readSnapshot = (value: unknown): ModeSnapshot | null => {
+  if (!value || typeof value !== 'object') return null;
+  const s = value as Partial<Record<keyof ModeSnapshot, unknown>>;
+  const view = viewOf(s.view);
+  if (typeof s.footprint !== 'boolean' || typeof s.stats !== 'boolean' || !Array.isArray(s.barStats) || !s.barStats.every(row => typeof row === 'string') || !view || typeof s.follow !== 'boolean' || !finite(s.at)) return null;
+  return { footprint: s.footprint, stats: s.stats, barStats: [...s.barStats], view, follow: s.follow, at: s.at };
+};
+const cloneSnapshot = (snapshot: ModeSnapshot): ModeSnapshot => ({ ...snapshot, barStats: [...snapshot.barStats], view: { ...snapshot.view } });
+
+export function readModeState(raw: unknown): FootprintModeState {
+  if (!raw || typeof raw !== 'object') return defaultModeState();
+  const s = raw as Partial<Record<keyof FootprintModeState, unknown>>;
+  const snapshot = readSnapshot(s.snapshot);
+  return {
+    heatBehind: parseHeatBehind(s.heatBehind),
+    candles: parseCandleFit(s.candles),
+    showStats: typeof s.showStats === 'boolean' ? s.showStats : true,
+    rows: Array.isArray(s.rows) ? s.rows.filter((row): row is string => typeof row === 'string').slice(0, 64) : [...DEFAULT_MODE_ROWS],
+    active: s.active === true && snapshot !== null,
+    snapshot,
+  };
+}
+
+export function modeStateToJson(state: FootprintModeState): unknown {
+  return {
+    heatBehind: state.heatBehind,
+    candles: state.candles,
+    showStats: state.showStats,
+    rows: [...state.rows],
+    active: state.active,
+    snapshot: state.snapshot ? cloneSnapshot(state.snapshot) : null,
+  };
+}
+
+/** What entering saves from the page state and the map view. */
+export function modeSnapshotOf(state: { show: { footprint: boolean; stats: boolean }; barStats: readonly string[] }, view: BoundsView, follow: boolean, at: number): ModeSnapshot {
+  return { footprint: state.show.footprint, stats: state.show.stats, barStats: [...state.barStats], view: { t0: view.t0, t1: view.t1, p0: view.p0, p1: view.p1 }, follow, at };
+}
+
+export function heatFactor(state: Pick<FootprintModeState, 'heatBehind'>): number {
+  return HEAT_FACTORS[state.heatBehind];
+}
+
+/**
+ * The time span to frame when entering (or refitting) the mode. Auto uses the width at which the footprint prints its numbers
+ * (`FOOTPRINT_POLICY.sellBuyEnterWidth`), and at least two candles always fit in the plot (the slot is never wider than half the plot).
+ * A phone portrait uses the same readable-width rule, which is about three candles at 360-412 px. Explicit choices fit 2, 3, 5 or 8.
+ * The result is in CSS pixels; DPR is carried only for callers and never changes the layout.
+ */
+export function zoomTarget(o: { plotW: number; tfMs: number; setting: CandleFit; phonePortrait: boolean; dpr?: number }): ZoomTarget {
+  const plotW = finite(o.plotW) && o.plotW > 0 ? o.plotW : 360;
+  const tfMs = finite(o.tfMs) && o.tfMs > 0 ? o.tfMs : 3_600_000;
+  const readable = FOOTPRINT_POLICY.sellBuyEnterWidth;
+  let count = o.setting === 'auto' ? Math.max(2, plotW / readable) : Math.max(2, o.setting);
+  const spanMs = Math.max(TIME_SPAN_MS.min, Math.min(TIME_SPAN_MS.max, count * tfMs));
+  count = spanMs / tfMs;
+  return { candles: count, slotPx: plotW / count, spanMs, dpr: finite(o.dpr) && o.dpr > 0 ? o.dpr : 1 };
+}
+
+/** Enter the mode: the patch for the store and the target zoom; entering twice changes nothing. */
+export function enter(state: FootprintModeState, snapshot: ModeSnapshot, options: EnterOptions): EnterResult {
+  if (state.active) return { state, patch: null, zoom: null, heatFactor: heatFactor(state) };
+  const saved = cloneSnapshot(snapshot);
+  const next: FootprintModeState = { ...state, active: true, snapshot: saved, rows: [...state.rows] };
+  const zoom = zoomTarget({ plotW: options.plotW, tfMs: options.tfMs, setting: state.candles, phonePortrait: options.phonePortrait, ...(options.dpr !== undefined ? { dpr: options.dpr } : {}) });
+  const patch: ModePatch = {
+    show: { footprint: true, ...(state.showStats ? { stats: true } : {}) },
+    ...(state.showStats ? { barStats: [...state.rows] } : {}),
+  };
+  return { state: next, patch, zoom, heatFactor: heatFactor(next) };
+}
+
+/** Leave the mode: the exact inverse patch of the snapshot and the view to put back (shifted to the live edge when it followed). */
+export function leave(state: FootprintModeState, now: number): LeaveResult {
+  const snapshot = state.snapshot;
+  if (!state.active || !snapshot) return { state, patch: null, view: null, follow: false, liveMargin: 0 };
+  const next: FootprintModeState = { ...state, active: false, snapshot: null, rows: [...state.rows] };
+  const shift = snapshot.follow ? now - snapshot.at : 0;
+  const view: BoundsView = { t0: snapshot.view.t0 + shift, t1: snapshot.view.t1 + shift, p0: snapshot.view.p0, p1: snapshot.view.p1 };
+  const liveMargin = snapshot.follow ? snapshot.view.t1 - snapshot.at : view.t1 - now;
+  return {
+    state: next,
+    patch: { show: { footprint: snapshot.footprint, stats: snapshot.stats }, barStats: [...snapshot.barStats] },
+    view, follow: snapshot.follow, liveMargin,
+  };
+}
+
+/** On boot, a page closed inside the mode puts the snapshot back first and stays outside. */
+export const restoreAfterBoot = leave;
+
+/** Remember the rows picked in Bar stats while the mode is on, without touching the outside rows in the snapshot. */
+export function rememberModeRows(state: FootprintModeState, rows: readonly string[]): FootprintModeState {
+  if (!state.active) return state;
+  if (rows.length === state.rows.length && rows.every((row, i) => row === state.rows[i])) return state;
+  return { ...state, rows: [...rows] };
+}
+
+/** Apply validated preference changes, keeping active and snapshot as they are. */
+export function updateModeSettings(state: FootprintModeState, patch: Partial<Pick<FootprintModeState, 'heatBehind' | 'candles' | 'showStats'>>): FootprintModeState {
+  return {
+    ...state,
+    heatBehind: patch.heatBehind !== undefined ? parseHeatBehind(patch.heatBehind) : state.heatBehind,
+    candles: patch.candles !== undefined ? parseCandleFit(patch.candles) : state.candles,
+    showStats: typeof patch.showStats === 'boolean' ? patch.showStats : state.showStats,
+  };
+}
+
+/**
+ * The view for a zoom target: following the live edge keeps the live edge's share of the span; a static map keeps its centre. The price
+ * window is untouched so the mode changes only the time zoom. `liveMargin` is what the map needs to follow from the new view.
+ */
+export function targetView(current: BoundsView, follow: boolean, now: number, spanMs: number): ViewTarget {
+  const span = spanMs > 0 ? spanMs : 1;
+  if (follow) {
+    const oldSpan = current.t1 - current.t0;
+    const frac = oldSpan > 0 && Number.isFinite(oldSpan) ? Math.max(0, Math.min(1, (current.t1 - now) / oldSpan)) : 0.08;
+    const margin = Math.max(0, Math.min(span, frac * span));
+    const t1 = now + margin;
+    return { view: { t0: t1 - span, t1, p0: current.p0, p1: current.p1 }, liveMargin: margin };
+  }
+  const center = (current.t0 + current.t1) / 2;
+  const t0 = center - span / 2, t1 = center + span / 2;
+  return { view: { t0, t1, p0: current.p0, p1: current.p1 }, liveMargin: t1 - now };
+}
+
+/** What a tap on 'fp', 'map' or another dock tab does to the mode. */
+export function modeTabAction(tab: string, active: boolean): { enter: boolean; leave: boolean; showMap: boolean } {
+  if (tab === FOOTPRINT_MODE_TAB) return active ? { enter: false, leave: true, showMap: true } : { enter: true, leave: false, showMap: true };
+  if (tab === 'map') return active ? { enter: false, leave: true, showMap: false } : { enter: false, leave: false, showMap: false };
+  return active ? { enter: false, leave: true, showMap: false } : { enter: false, leave: false, showMap: false };
+}
+
+/** What a page change does while the mode is on: timeframe refits, coin leaves, replay/Go to/Bars stay. */
+export function modeChangeAction(change: ModeChange, active: boolean): 'stay' | 'refit' | 'leave' {
+  if (!active) return 'stay';
+  if (change === 'timeframe') return 'refit';
+  if (change === 'market') return 'leave';
+  return 'stay';
+}
+
+/** The FP tab belongs to the phone layouts alone (desktop keeps the Footprint panel). */
+export function footprintTabVisible(layout: string): boolean {
+  return layout !== 'desktop';
+}

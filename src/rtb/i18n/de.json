@@ -43,5 +43,18 @@
  "Delta profile": "Delta-Profil",
  "Volume profile per candle": "Volumenprofil pro Kerze",
  "Cells by intensity": "Zellen nach Intensität",
- "The panel's Style row redraws each price row as the original bars, a Delta profile, a Volume profile per candle or Cells by intensity; the original stays the default, and each style's note says what it leaves out (diagonal imbalance outlines and venue badges are omitted except that Cells with Sold × bought keeps the outlines).": "Die Zeile Stil im Panel zeichnet jede Preiszeile neu als ursprüngliche Balken, Delta-Profil, Volumenprofil pro Kerze oder Zellen nach Intensität; das Original bleibt die Voreinstellung, und die Notiz jedes Stils sagt, was er auslässt (diagonale Ungleichgewichts-Umrisse und Börsenabzeichen entfallen, außer Zellen mit Verkauft × gekauft behält die Umrisse)."
+ "The panel's Style row redraws each price row as the original bars, a Delta profile, a Volume profile per candle or Cells by intensity; the original stays the default, and each style's note says what it leaves out (diagonal imbalance outlines and venue badges are omitted except that Cells with Sold × bought keeps the outlines).": "Die Zeile Stil im Panel zeichnet jede Preiszeile neu als ursprüngliche Balken, Delta-Profil, Volumenprofil pro Kerze oder Zellen nach Intensität; das Original bleibt die Voreinstellung, und die Notiz jedes Stils sagt, was er auslässt (diagonale Ungleichgewichts-Umrisse und Börsenabzeichen entfallen, außer Zellen mit Verkauft × gekauft behält die Umrisse).",
+ "Footprint mode": "Footprint-Modus",
+ "Enter footprint mode": "Footprint-Modus einschalten",
+ "Leave footprint mode": "Footprint-Modus verlassen",
+ "Leave": "Verlassen",
+ "Heat behind": "Heatmap dahinter",
+ "Candles across": "Kerzen nebeneinander",
+ "Show statistics under the candles": "Statistiken unter den Kerzen anzeigen",
+ "The map zoomed for readable footprint candles, with the statistics under the chart.": "Die Karte mit lesbarem Zoom für Footprint-Kerzen und den Statistiken unter dem Chart.",
+ "Zoom stays free in the mode. Leaving restores the zoom, the heatmap, the Footprint switch and the Bar stats rows you had.": "Der Zoom bleibt im Modus frei. Beim Verlassen werden Zoom, Heatmap, Footprint-Schalter und die Zeilen der Balkenstatistik wiederhergestellt, die du hattest.",
+ "How much of the heatmap stays visible behind the footprint while the mode is active.": "Wie viel der Heatmap hinter dem Footprint sichtbar bleibt, während der Modus aktiv ist.",
+ "How many candles fit on screen when the mode starts. Auto fits as many as print numbers, at least two.": "Wie viele Kerzen beim Eintritt in den Modus auf den Bildschirm passen. Auto zeigt so viele, dass Zahlen gedruckt werden, mindestens zwei.",
+ "Show the Bar stats table under the candles while in the mode, with the rows kept for the mode.": "Die Tabelle der Balkenstatistik während des Modus unter den Kerzen anzeigen, mit den für den Modus gemerkten Zeilen.",
+ "Footprint mode (in the Footprint panel, or the FP tab on a phone) zooms the map to readable candles, dims the heatmap behind and shows the statistics under the chart; leaving restores the zoom, heatmap, Footprint switch and Bar stats rows you had.": "Der Footprint-Modus (im Footprint-Panel oder in der FP-Registerkarte auf einem Handy) zoomt die Karte auf lesbare Kerzen, dämpft die Heatmap dahinter und zeigt die Statistiken unter dem Chart; beim Verlassen werden Zoom, Heatmap, Footprint-Schalter und die Zeilen der Balkenstatistik wiederhergestellt, die du hattest."
 }
