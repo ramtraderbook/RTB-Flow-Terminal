@@ -86,6 +86,14 @@ test('every fork-added control label goes through ours() at its own call site', 
   const presetTable = read('src/app/footprint/stats-preset.ts');
   assert.match(preset, /import \{[^}]*\bours\b[^}]*\} from '\.\.\/\.\.\/rtb\/ui\/ours\.ts'/);
   assert.ok(preset.includes('ours(preset.labelKey)'), 'stats-preset-panel.ts labels every preset through ours()');
+  const stylePanel = read('src/app/footprint/style-panel.ts');
+  assert.match(stylePanel, /import \{ ours \} from '\.\.\/\.\.\/rtb\/ui\/ours\.ts'/);
+  assert.ok(stylePanel.includes("ours(t('Style'))"), 'style-panel.ts labels the Style row through ours()');
+  assert.ok(stylePanel.includes("ours(t('Bars · sold × bought'))"), 'style-panel.ts labels the default option through ours()');
+  assert.ok(stylePanel.includes('ours(style.labelKey)'), 'style-panel.ts labels every style option through ours()');
+  for (const key of ['Delta profile', 'Volume profile per candle', 'Cells by intensity']) {
+    assert.ok(read('src/app/footprint/styles/index.ts').includes(`t('${key}')`), `styles/index.ts label ${key} through t()`);
+  }
   for (const key of ['Footprint', 'Buy / sell detail']) {
     assert.ok(presetTable.includes(`t('${key}')`), `stats-preset.ts labels ${key}`);
   }

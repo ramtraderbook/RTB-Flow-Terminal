@@ -14,6 +14,7 @@ const codes = ['en', ...LANGUAGES.map(l => l.code).filter(code => code !== 'en')
 const sectionNames: Readonly<Record<string, readonly string[]>> = {
   'footprint-levels': ['Footprint', 'Candle levels', 'Point of control per candle', 'Value area per candle', 'Candle levels colour'],
   'footprint-grouping': ['Footprint', 'Price grouping', 'Auto'],
+  'footprint-styles': ['Footprint', 'Style', 'Bars · sold × bought', 'Delta profile', 'Volume profile per candle', 'Cells by intensity'],
 };
 
 test('the first block names the panel and its controls in bold, in the label each language shows', () => {

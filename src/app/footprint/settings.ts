@@ -33,16 +33,24 @@ export interface FootprintSettings {
   levelColor?: string;
   /** RTB: fixed price grouping as a multiple of the recorded fine step, or `auto` (optional: absent reads as auto). */
   grouping?: PriceGrouping;
+  /** RTB: how each price row is drawn: absent is the original sold | bought bars; our style table owns the others. */
+  style?: FootprintStyle;
 }
+
+/** RTB: our footprint row styles, one per file under `styles/`; the original bars are the absence of this setting. */
+export type FootprintStyle = 'delta' | 'volume' | 'cells';
 
 /** Diagonal imbalances outlined, the numbers as before; zones and naked points of control off until chosen; every venue added together (2026-10-13). RTB: numbers by side and medium bars by default. */
 export const FOOTPRINT_DEFAULTS: Readonly<FootprintSettings> = { text: 'split', diagonal: true, zones: false, nakedPoc: false, markets: 'all', widths: 'sqrt', numbers: 'sides', bars: 'medium' };
 
 const flag = (value: unknown, fallback: boolean): boolean => typeof value === 'boolean' ? value : fallback;
+// RTB: only our three style ids are accepted; anything else (or absence) reads as the original bars.
+const readStyle = (value: unknown): FootprintStyle | undefined => value === 'delta' || value === 'volume' || value === 'cells' ? value : undefined;
 
 export function readFootprint(saved: unknown): FootprintSettings {
   const s = (saved && typeof saved === 'object' ? saved : {}) as Partial<Record<keyof FootprintSettings, unknown>>, d = FOOTPRINT_DEFAULTS;
   const levelColor = readLevelColor(s.levelColor); // RTB: #rrggbb only; anything else reads as absent (the theme's profile colour)
+  const style = readStyle(s.style); // RTB: footprint style, absent for the original bars
   return {
     text: s.text === 'delta' || s.text === 'total' || s.text === 'none' ? s.text : 'split',
     diagonal: flag(s.diagonal, d.diagonal), zones: flag(s.zones, d.zones), nakedPoc: flag(s.nakedPoc, d.nakedPoc),
@@ -52,6 +60,7 @@ export function readFootprint(saved: unknown): FootprintSettings {
     bars: s.bars === 'strong' || s.bars === 'soft' ? s.bars : d.bars, // RTB: missing or invalid reads as medium
     candlePoc: flag(s.candlePoc, false), candleValue: flag(s.candleValue, false), // RTB: old saves/layouts and defaults read as off (explicit false normalizes layouts)
     grouping: readGrouping(s.grouping), // RTB: old saves/layouts and unknown values read as auto
+    ...(style ? { style } : {}), // RTB: omitted while the original bars are used, so old saves and defaults stay identical
     ...(levelColor ? { levelColor } : {}), // RTB: omitted while the theme's profile colour is used, so old saves and defaults stay identical
   };
 }

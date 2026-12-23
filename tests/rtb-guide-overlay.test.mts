@@ -47,7 +47,7 @@ test('every language has an RTB guide pack on the same key set, and no key is al
 });
 
 test('RTB section ids are unique against upstream\'s and land right after the footprint section', () => {
-  assert.deepEqual(rtbIds, ['footprint-levels', 'footprint-grouping'], 'RTB sections keep their order');
+  assert.deepEqual(rtbIds, ['footprint-levels', 'footprint-grouping', 'footprint-styles'], 'RTB sections keep their order');
   for (const id of rtbIds) assert.match(id, /^[a-z-]+$/);
   const ids = SECTIONS.map(s => s.id);
   assert.equal(new Set(ids).size, ids.length, 'every merged section id is unique');
@@ -63,20 +63,20 @@ test('RTB section ids are unique against upstream\'s and land right after the fo
 test('insertion lands after the anchor when present and falls back to the end when it is gone', () => {
   const section = (id: string): Section => ({ id, title: id, blocks: [{ t: 'p', text: `${id} text` }] });
   const base = [section('other'), section('next')];
-  assert.deepEqual(withRtbGuideSections(base).map(s => s.id), ['other', 'next', 'footprint-levels', 'footprint-grouping'], 'anchor missing: appended at the end in order');
+  assert.deepEqual(withRtbGuideSections(base).map(s => s.id), ['other', 'next', 'footprint-levels', 'footprint-grouping', 'footprint-styles'], 'anchor missing: appended at the end in order');
   assert.deepEqual(withRtbGuideSections([]).map(s => s.id), rtbIds, 'empty list: appended at the end');
   const anchored = [section('other'), section(RTB_GUIDE_ANCHOR), section('next')];
-  assert.deepEqual(withRtbGuideSections(anchored).map(s => s.id), ['other', RTB_GUIDE_ANCHOR, 'footprint-levels', 'footprint-grouping', 'next'], 'anchor present: inserted right after it in order');
+  assert.deepEqual(withRtbGuideSections(anchored).map(s => s.id), ['other', RTB_GUIDE_ANCHOR, 'footprint-levels', 'footprint-grouping', 'footprint-styles', 'next'], 'anchor present: inserted right after it in order');
 });
 
 test('the additive join inserts the RTB sections in place after the anchor and falls back to the end', () => {
   const section = (id: string): Section => ({ id, title: id, blocks: [{ t: 'p', text: `${id} text` }] });
   const anchored = [section('other'), section(RTB_GUIDE_ANCHOR), section('next')];
   assert.equal(joinRtbGuideSections(anchored), anchored, 'the same section array is joined in place');
-  assert.deepEqual(anchored.map(s => s.id), ['other', RTB_GUIDE_ANCHOR, 'footprint-levels', 'footprint-grouping', 'next'], 'inserted right after the anchor in order');
+  assert.deepEqual(anchored.map(s => s.id), ['other', RTB_GUIDE_ANCHOR, 'footprint-levels', 'footprint-grouping', 'footprint-styles', 'next'], 'inserted right after the anchor in order');
   const missing = [section('other'), section('next')];
   joinRtbGuideSections(missing);
-  assert.deepEqual(missing.map(s => s.id), ['other', 'next', 'footprint-levels', 'footprint-grouping'], 'anchor absent: appended at the end in order');
+  assert.deepEqual(missing.map(s => s.id), ['other', 'next', 'footprint-levels', 'footprint-grouping', 'footprint-styles'], 'anchor absent: appended at the end in order');
 });
 
 test('a merged guide pack gives upstream precedence and fills only keys upstream lacks', () => {

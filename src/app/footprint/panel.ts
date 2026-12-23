@@ -9,6 +9,7 @@ import type { FlowBook } from '../flow-book.ts';
 import { marketPicker } from '../market-picker.ts';
 import { candleLevelRows } from './candle-levels.ts'; // RTB: per-candle POC / value area setting rows
 import { priceGroupingRows } from './grouping-panel.ts'; // RTB: fixed price grouping setting row
+import { styleRows } from './style-panel.ts'; // RTB: footprint style row
 import { footprintStatsRows } from './stats-preset-panel.ts'; // RTB: Footprint statistics row
 import { ours, oursNote } from '../../rtb/ui/ours.ts'; // RTB: mark fork-added control labels and foot note
 
@@ -30,6 +31,7 @@ export function buildFootprintPanel(store: Store, flow: FlowBook | null, tools: 
       ? [note(t('The markets ticked below are added together onto the chart market\'s candles, whatever the venue chips and the Spot / Perp filter say; with none ticked, none is counted. Each market\'s trades stay at its own prices, so a USD spot market can sit 10 basis points or more from the perpetuals. The bar statistics\' oi chg row counts the OI pane\'s markets.')), marketPicker(store, flow, 'footprint')]
       : [note(t('Aggregated adds every market whose venue is switched on, inside the Spot / Perp filter, onto the chart market\'s candles. Each market\'s trades stay at its own prices: perpetuals trade within a few basis points of each other, but USD spot markets can sit 10 basis points or more away, so choose Perp in the filter to keep the rows sharp. Open interest in the bar statistics stays the OI pane\'s market.'))]),
     heading(t('Cells')),
+    ...styleRows(store), // RTB: footprint style row
     selectRow(t('Numbers'), t('What each row prints once the candles are wide enough.'), [['split', t('Sold × bought')], ['delta', t('Delta')], ['total', t('Total')], ['none', t('None')]], fp.text, v => set({ text: v === 'delta' || v === 'total' || v === 'none' ? v : 'split' })),
     // RTB: number colours and bar intensity (both validated like every footprint setting).
     selectRow(ours(t('Number colours')), t('Colour the numbers by side: sold in the falling colour and bought in the rising colour, or keep them all neutral in the text colour. Every number has a thin contour in the background colour so it reads over any bar.'), [['neutral', ours(t('Neutral'))], ['sides', ours(t('By side'))]], fp.numbers, v => set({ numbers: v === 'neutral' ? 'neutral' : 'sides' })), // RTB: fork-added row

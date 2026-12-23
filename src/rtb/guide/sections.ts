@@ -25,6 +25,15 @@ export const RTB_SECTIONS: readonly Section[] = [
       { t: 'p', text: 'Older history may have been recorded on coarser rows; a finer grouping then spreads that volume over its rows, which is an estimate, not a measurement. Changing the grouping reloads the footprint.' },
     ],
   },
+  {
+    id: 'footprint-styles', title: 'Footprint styles',
+    blocks: [
+      { t: 'p', text: 'In the **Footprint** panel, **Style** chooses how each price row is drawn: **Bars · sold × bought**, the default, keeps the original two-number drawing; **Delta profile**, **Volume profile per candle** and **Cells by intensity** redraw the same rows and keep the same row heights, point-of-control block, row line, value-area bracket and row hover totals. The choice is saved with the page and travels in layouts; every old save and layout reads the original bars.' },
+      { t: 'p', text: '**Delta profile** draws one signed bar per row from the column\'s centre line: right in the buy colour when the row bought more at market, left in the sell colour when it sold more, with length by Bar width against the largest net row in view, and prints the signed delta (side colours or neutral per Number colours). **Volume profile per candle** draws one bar per row from the column\'s left edge, split into the sold share then the bought share in the sell and buy colours at Bar intensity, length by total volume against the busiest row in view, and prints the row total (or delta when Numbers is Delta) in neutral ink; its point-of-control row is outlined in the profile colour.' },
+      { t: 'p', text: '**Cells by intensity** fills one full-width cell per row in the leading side\'s colour (grey when balanced), with strength from total volume against the busiest row in view on a square-root ramp (a floor so quiet rows keep texture, a ceiling below full so a few cells pop without clipping); the number inside follows Numbers: sold | bought (split), delta, total or none, in neutral ink with a background contour.' },
+      { t: 'p', text: 'All three keep the same row heights and 1 px gap as the original bars, so the row hover, hover totals, point-of-control block and row line, value-area bracket, grouping, replay cut and approximate forms stay aligned. Delta profile and Volume profile leave out diagonal imbalance outlines, trap marks and venue badges because they have no fixed sold / bought halves; Cells draws the outlines and traps only with Numbers on Sold × bought, and all three leave out venue badges and venue pieces. The original bars stay the default and the panel\'s note under Style says what the chosen style leaves out.' },
+    ],
+  },
 ];
 
 function insertRtbSections(sections: Section[]): void {
