@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import ts from 'typescript';
-import { LANGUAGES, mergePacks, type Entry } from '../src/app/i18n.ts'; // RTB: merge overlay packs
+import { LANGUAGES, type Entry } from '../src/app/i18n.ts';
+import { mergePacks } from '../src/rtb/i18n/overlay.ts'; // RTB: merge overlay packs
 import { appRoot, keysInSource, sources, template } from '../scripts/i18n-keys.mts';
 
 const packsDir = path.join(appRoot, 'i18n');

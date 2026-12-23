@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { LANGUAGES, mergePacks, type Entry, type Pack } from '../src/app/i18n.ts';
+import { LANGUAGES, setLanguage, t, type Entry, type Pack } from '../src/app/i18n.ts';
+import { applyOverlay, mergePacks } from '../src/rtb/i18n/overlay.ts';
 
 const codes = LANGUAGES.map(l => l.code).filter(code => code !== 'en');
 const overlayDir = path.resolve('src/rtb/i18n');
@@ -50,4 +51,22 @@ test('mergePacks gives upstream precedence and fills only keys upstream lacks', 
   assert.deepEqual(merged, { shared: 'upstream', onlyUpstream: 'up', onlyOverlay: 'over' });
   assert.deepEqual(mergePacks(upstream, {}), upstream, 'nothing in the overlay leaves upstream as it was');
   assert.equal(mergePacks({}, overlay).shared, 'overlay', 'a key only the overlay has comes from it');
+});
+
+test('runtime: upstream es pack plus overlay translates RTB texts, keeps upstream Soft, and resets to English', () => {
+  try {
+    const upstream = upstreamOf('es');
+    const overlay: Pack = { ...overlayOf('es'), 'Soft': 'WRONG OVERLAY SOFT' };
+    setLanguage('es', upstream);
+    applyOverlay(overlay);
+    assert.equal(t('Number colours'), 'Color de números');
+    assert.equal(t('Bar intensity'), 'Intensidad de barras');
+    assert.equal(t('Soft'), upstream['Soft']);
+    setLanguage('en');
+    assert.equal(t('Number colours'), 'Number colours');
+    assert.equal(t('Bar intensity'), 'Bar intensity');
+    assert.equal(t('Soft'), 'Soft');
+  } finally {
+    setLanguage('en');
+  }
 });
