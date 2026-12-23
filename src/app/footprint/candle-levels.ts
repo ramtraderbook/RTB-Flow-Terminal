@@ -6,7 +6,7 @@ import type { FootprintSettings } from './settings.ts';
 export function candleLevelRows(fp: FootprintSettings, set: (change: Partial<FootprintSettings>) => void): HTMLElement[] {
   return [
     heading(t('Candle levels')),
-    switchRow(t('Point of control per candle'), t('Outline the busiest row of each candle, in the profile colour.'), fp.candlePoc === true, candlePoc => set({ candlePoc })),
+    switchRow(t('Point of control per candle'), t('Mark both ends of each candle\'s busiest row, in the profile colour.'), fp.candlePoc === true, candlePoc => set({ candlePoc })),
     switchRow(t('Value area per candle'), t('Bracket the rows that hold 70% of each candle\'s volume around its point of control.'), fp.candleValue === true, candleValue => set({ candleValue })),
     note(t('Read from the rows as they are grouped now: with automatic grouping, zooming regroups the rows and the levels move with them. A candle is marked ≈ while forming or settling (two minutes past its close), when a minute has no trade recorded on any of the markets counted, or when its coverage is not known; no ≈ does not prove every market was recorded for every minute.')),
   ];

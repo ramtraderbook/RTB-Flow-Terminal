@@ -75,7 +75,7 @@ test('flagged POC rows inset the outline so it never collinearly overdraws a dia
   const view = new View({ t0: T - 300_000 / 2, t1: T + 1.5 * 300_000, p0: 95, p1: 130 });
   paintFootprint(g.ctx, data, { barAlpha: 1, sellBuyAlpha: 0.9, needsFrame: false, heatmapOpacity: 0, narrowing: 1 }, '5m', view, 900, 420, p, undefined, { marks, settings: { ...FOOTPRINT_DEFAULTS, diagonal: true } });
   paintCandleLevels(g.ctx, data, { barAlpha: 1, sellBuyAlpha: 0.9, needsFrame: false, heatmapOpacity: 0, narrowing: 1 }, 300_000, view, 900, 420, p,
-    { ...FOOTPRINT_DEFAULTS, candlePoc: true }, new CandleValueCache(), Date.now(), 0, marks);
+    { ...FOOTPRINT_DEFAULTS, candlePoc: true }, new CandleValueCache(), Date.now(), 0);
   const flag = g.segments.filter(s => s.style === p.candleUp || s.style === p.candleDown);
   const poc = g.segments.filter(s => s.style === p.poc && (Math.abs(s.y2 - s.y1) < 1e-6 || Math.abs(s.x2 - s.x1) < 1e-6));
   assert.ok(flag.length > 0 && poc.length > 0, 'both outlines recorded');

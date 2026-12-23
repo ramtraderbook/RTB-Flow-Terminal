@@ -2,13 +2,14 @@
 import type { Palette } from '../theme.ts';
 import type { View } from '../view.ts';
 import type { FootprintData, LodFrame } from '../panes/footprint.ts';
-import { barCoins, footprintLayout, rowText } from '../panes/footprint.ts';
-import { candleBody, candleLeft, candleShape, wickMost } from '../candle-shape.ts';
+import { barCoins, barFraction, footprintLayout, rowText } from '../panes/footprint.ts';
+import { barPieces } from '../panes/ladder-pieces.ts';
+import { BAR_MOST_PX, candleBody, candleLeft, candleShape, wickMost } from '../candle-shape.ts';
+import type { ChartType } from '../chart-type.ts';
 import { pixelRatio } from '../pixel-ratio.ts';
 import { inCoins } from '../units.ts';
 import { pageNow, replaying } from '../replay/clock.ts';
 import type { Bar } from './types.ts';
-import type { BarMarks } from './marks.ts';
 import type { FootprintSettings } from './settings.ts';
 import { candleValueCache, type CandleValueCache } from './value-cache.ts';
 import { valueApprox } from './value.ts';
@@ -88,7 +89,7 @@ const dashFor = (widthDev: number, ratio: number, approx: boolean): number[] => 
  */
 export function paintCandleLevels(ctx: CanvasRenderingContext2D, data: FootprintData, lod: LodFrame, tfMs: number, view: View, pw: number, ph: number,
   p: Palette, settings: FootprintSettings, cache: CandleValueCache = candleValueCache, sourceNow = pageNow(), originCss = 0,
-  _marks?: ReadonlyMap<number, BarMarks> | null): void {
+  chartType: ChartType = 'candles'): void {
   if (!(settings.candlePoc || settings.candleValue) || !(data.step > 0) || lod.barAlpha <= 0.005 || !(pw > 0) || !(view.t1 > view.t0)) return;
   const values = cache.get(data, settings);
   if (!values.size) return;
@@ -96,6 +97,8 @@ export function paintCandleLevels(ctx: CanvasRenderingContext2D, data: Footprint
   const rowPx = Math.abs(view.yOf(0, ph) - view.yOf(step, ph)), now = pageNow(), settleNow = replaying() ? Infinity : sourceNow;
   const printNumbers = lod.sellBuyAlpha > 0.01 && settings.text !== 'none', narrow = Math.max(0, Math.min(1, lod.narrowing));
   const mark = wickMost(ratio);
+  let busiest = 0;
+  if (settings.candlePoc) for (const bar of data.bars.values()) for (const r of bar.rows) busiest = Math.max(busiest, r[1] + r[2]);
   ctx.save();
   for (const bar of data.bars.values()) {
     if (bar.t + tfMs > (replaying() ? now : Infinity) || bar.t + tfMs < view.t0 || bar.t > view.t1) continue;
@@ -104,7 +107,7 @@ export function paintCandleLevels(ctx: CanvasRenderingContext2D, data: Footprint
     const approx = valueApprox(bar, bar.t, tfMs, now, settleNow), x = view.xOf(bar.t, pw), left = x + layout.colLeft;
     // Mirror the candle's exact body placement (HeatPane.#candlePlace/CandleBatch) on whole device pixels.
     const normal = candleBody(slot), bodyPx = normal + (Math.max(1, layout.body) - normal) * narrow;
-    const shape = candleShape(slot, ratio, bodyPx), midX = view.xOf(bar.t + tfMs / 2, pw), footX = x + layout.candleCenter;
+    const shape = candleShape(slot, ratio, chartType === 'bars' ? Math.min(BAR_MOST_PX, bodyPx) : bodyPx), midX = view.xOf(bar.t + tfMs / 2, pw), footX = x + layout.candleCenter;
     const centre = narrow > 0 ? midX + (footX - midX) * narrow : midX;
     const bodyLeftDev = candleLeft((originCss + centre) * ratio, shape), bodyRightDev = bodyLeftDev + shape.body;
     if (settings.candlePoc) {
@@ -118,13 +121,54 @@ export function paintCandleLevels(ctx: CanvasRenderingContext2D, data: Footprint
         const yT = (Math.ceil(yTc * ratio - 0.5) + 0.5) / ratio;
         const yB = (Math.floor(yBc * ratio - 0.5) + 0.5) / ratio;
         if (xR > xL && yB > yT) {
-          const spans = printNumbers ? textSpans(ctx, bar, bar.rows.findIndex(r => r[0] === v.pocLow), step, settings.text, left, layout) : [];
+          const rowIndex = bar.rows.findIndex(r => r[0] === v.pocLow);
+          const numberSpans = printNumbers ? textSpans(ctx, bar, rowIndex, step, settings.text, left, layout) : [];
+          const badgeSpans: [number, number][] = [], haloPad = 1.5 * mark / ratio;
+          if (rowIndex >= 0 && bar.parts?.[rowIndex]?.length && data.venueOrder.length && busiest > 0) {
+            const own = bar.rows[rowIndex]!, fraction = barFraction(own[1] + own[2], busiest, settings.widths);
+            if (fraction > 0) {
+              const barWidth = Math.max(2, Math.min(layout.colWidth, layout.colWidth * fraction));
+              const values = data.venueOrder.map(id => { let v = 0; for (const part of bar.parts![rowIndex!]!) if (part[0] === id) v += part[1] + part[2]; return v; });
+              for (const piece of barPieces(data.venueOrder, values, own[1] + own[2], left, barWidth, 3)) {
+                const w = Math.max(1, piece.w - (piece.w >= 3 ? 1 : 0));
+                if (piece.id === null || w < 11 || h < 9) continue;
+                const cx = piece.x + w / 2;
+                if (numberSpans.some(([a, b]) => cx + 4.5 > a && cx - 4.5 < b)) continue; // paintFootprint omits badges under numbers
+                badgeSpans.push([cx - 4.5 - haloPad, cx + 4.5 + haloPad]);
+              }
+            }
+          }
+          const spans: [number, number][] = [...numberSpans, ...badgeSpans];
           let drew = false;
           const hLine = (y: number): void => { for (const [s, e] of outsideSpans(xL, xR, spans)) { ctx.moveTo(s, y); ctx.lineTo(e, y); drew = true; } };
           const vLine = (lx: number): void => { if (!spans.some(([a, b]) => lx >= a && lx <= b)) { ctx.moveTo(lx, yT); ctx.lineTo(lx, yB); drew = true; } };
-          // After the candles this must still not cover the candle body: clip to the right of the body (the footprint column's side).
           const bodyRightCss = bodyRightDev / ratio - originCss;
-          if (bodyRightCss < pw) {
+          if (numberSpans.length > 1 && settings.text === 'split') {
+            const px = 1 / ratio, half = mark * px / 2, first = Math.min(...numberSpans.map(s => s[0])), last = Math.max(...numberSpans.map(s => s[1]));
+            let lx = Math.max(bodyRightCss + px + half, Math.min(left - 3 * half, first - half));
+            let rx = Math.min(left + layout.colWidth + slot * 0.02 - half, Math.max(left + layout.colWidth + 3 * half, last + half));
+            const inside = (x: number): [number, number] | undefined => badgeSpans.find(([a, b]) => x >= a && x <= b);
+            const inL = inside(lx); if (inL) lx = inL[0]; if (lx < bodyRightCss + px + half) lx = bodyRightCss + px + half;
+            const inR = inside(rx); if (inR) rx = inR[1];
+            const cap = (cx: number, dir: 1 | -1, room: number): void => {
+              if (room < half - 1) return;
+              const limit = badgeSpans.reduce((most, [a, b]) => dir > 0 ? (a > cx ? Math.min(most, a - cx) : most) : (b < cx ? Math.min(most, cx - b) : most), Infinity);
+              const tick = dir * Math.max(0, Math.min(3 * mark * px, room, limit));
+              if (!approx) { ctx.moveTo(cx + tick, yT); ctx.lineTo(cx, yT); ctx.lineTo(cx, yB); ctx.lineTo(cx + tick, yB); }
+              else {
+                const mid = (yT + yB) / 2, gap = Math.min(2 * mark * px, Math.max(0, yB - yT - px)), g = gap / 2;
+                if (g > 0) {
+                  ctx.moveTo(cx + tick, yT); ctx.lineTo(cx, yT); ctx.lineTo(cx, mid - g);
+                  ctx.moveTo(cx, mid + g); ctx.lineTo(cx, yB); ctx.lineTo(cx + tick, yB);
+                } else { ctx.moveTo(cx + tick, yT); ctx.lineTo(cx, yT); ctx.lineTo(cx, yB); ctx.lineTo(cx + tick, yB); }
+              }
+              drew = true;
+            };
+            ctx.save(); ctx.beginPath(); ctx.rect(Math.max(0, bodyRightCss), 0, Math.max(0, pw - Math.max(0, bodyRightCss)), ph); ctx.clip();
+            ctx.beginPath(); cap(lx, 1, first - lx); cap(rx, -1, rx - last);
+            if (drew) strokeWithHalo(ctx, p, ratio, mark, POC_ALPHA * lod.barAlpha, []);
+            ctx.restore();
+          } else if (bodyRightCss < pw) {
             ctx.save(); ctx.beginPath(); ctx.rect(Math.max(0, bodyRightCss), 0, pw - Math.max(0, bodyRightCss), ph); ctx.clip();
             ctx.beginPath(); hLine(yT); hLine(yB); vLine(xL); vLine(xR);
             if (drew) strokeWithHalo(ctx, p, ratio, mark, POC_ALPHA * lod.barAlpha, dashFor(mark, ratio, approx));
