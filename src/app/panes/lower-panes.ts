@@ -68,6 +68,7 @@ import { DRAG_MIN_PX, selects, type RangePane } from '../range/selection.ts';
 import type { RangeTool } from '../range/tool.ts';
 import type { FlowBook } from '../flow-book.ts';
 import { buildOiMarketsPanel, marketPicker } from '../market-picker.ts';
+import { addFootprintPreset } from '../footprint/stats-preset-panel.ts'; // RTB: Footprint preset in Bar stats settings
 import { pageNow, replaying } from '../replay/clock.ts';
 import { coinSize, coinText, nlnsWhoLines, whoParts, type NlnsCandle } from '../delta/nlns.ts';
 import type { NlnsSource } from '../delta/nlns-source.ts';
@@ -2564,6 +2565,7 @@ export class BarStatsPane extends TimePane {
       ...(fp.markets === 'custom' ? [marketPicker(this.store, this.hub.flow, 'footprint')] : []),
       note(t('The footprint counts the same markets: changing them here changes them there.')));
     body.append(heading(t('Shown, in order')));
+    addFootprintPreset(this.store, tools, body); // RTB: Footprint preset in Bar stats settings
     if (!chosen.length) body.append(note(t('Nothing selected: tick statistics below to add them.')));
     else {
       body.append(note(t('The strip shows them top to bottom in this order. Drag a row by its dots to reorder it (or focus the dots and press the up and down arrow keys); × hides it.')));

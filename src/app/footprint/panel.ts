@@ -9,6 +9,7 @@ import type { FlowBook } from '../flow-book.ts';
 import { marketPicker } from '../market-picker.ts';
 import { candleLevelRows } from './candle-levels.ts'; // RTB: per-candle POC / value area setting rows
 import { priceGroupingRows } from './grouping-panel.ts'; // RTB: fixed price grouping setting row
+import { footprintStatsRows } from './stats-preset-panel.ts'; // RTB: Footprint statistics row
 
 /**
  * The Footprint panel: its first row shows or hides the footprint (the Bar stats table has its own switch); then what each row prints, and the
@@ -21,6 +22,7 @@ export function buildFootprintPanel(store: Store, flow: FlowBook | null, tools: 
   tools.append(helpButton('footprint'));
   body.append(
     switchRow(t('Show the footprint'), t('Zoom in on the candles to see, at each price, what was sold and bought at market.'), store.state.show.footprint, on => { store.set({ show: { ...store.state.show, footprint: on } }); rebuild(); }),
+    ...footprintStatsRows(store), // RTB: Footprint statistics row
     heading(t('Markets')),
     selectRow(t('Count'), t('Whose market orders the footprint and the bar statistics count.'), [['all', t('Aggregated: every market switched on')], ['chart', t('The chart market')], ['custom', t('Chosen markets')]], fp.markets, v => { set({ markets: v === 'chart' || v === 'custom' ? v : 'all' }); rebuild(); }),
     ...(fp.markets === 'custom'
