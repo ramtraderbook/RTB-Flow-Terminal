@@ -7,7 +7,7 @@ import { SECTIONS, type Section } from '../src/app/guide/content.ts';
 import { guideStrings, markupOf } from '../src/app/guide/strings.ts';
 import { setGuideWords, tg } from '../src/app/guide/words.ts';
 import { mergeGuidePacks } from '../src/rtb/guide/overlay.ts';
-import { RTB_GUIDE_ANCHOR, RTB_SECTIONS, withRtbGuideSections } from '../src/rtb/guide/sections.ts';
+import { RTB_GUIDE_ANCHOR, RTB_SECTIONS, joinRtbGuideSections, withRtbGuideSections } from '../src/rtb/guide/sections.ts';
 
 const codes = LANGUAGES.map(l => l.code).filter(code => code !== 'en');
 const rtbDir = path.resolve('src', 'rtb', 'guide', 'i18n');
@@ -67,6 +67,16 @@ test('insertion lands after the anchor when present and falls back to the end wh
   assert.deepEqual(withRtbGuideSections([]).map(s => s.id), rtbIds, 'empty list: appended at the end');
   const anchored = [section('other'), section(RTB_GUIDE_ANCHOR), section('next')];
   assert.deepEqual(withRtbGuideSections(anchored).map(s => s.id), ['other', RTB_GUIDE_ANCHOR, ...rtbIds, 'next'], 'anchor present: inserted right after it');
+});
+
+test('the additive join inserts the RTB sections in place after the anchor and falls back to the end', () => {
+  const section = (id: string): Section => ({ id, title: id, blocks: [{ t: 'p', text: `${id} text` }] });
+  const anchored = [section('other'), section(RTB_GUIDE_ANCHOR), section('next')];
+  assert.equal(joinRtbGuideSections(anchored), anchored, 'the same section array is joined in place');
+  assert.deepEqual(anchored.map(s => s.id), ['other', RTB_GUIDE_ANCHOR, ...rtbIds, 'next'], 'inserted right after the anchor');
+  const missing = [section('other'), section('next')];
+  joinRtbGuideSections(missing);
+  assert.deepEqual(missing.map(s => s.id), ['other', 'next', ...rtbIds], 'anchor absent: appended at the end');
 });
 
 test('a merged guide pack gives upstream precedence and fills only keys upstream lacks', () => {

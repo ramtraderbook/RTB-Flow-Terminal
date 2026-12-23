@@ -7,6 +7,7 @@
 let words: Readonly<Record<string, string>> = {};
 
 export function setGuideWords(next: Readonly<Record<string, string>>): void { words = next; }
+export const currentGuideWords = (): Readonly<Record<string, string>> => words; // RTB: read-only access to the loaded guide words
 
 const fill = (text: string, params?: Readonly<Record<string, string | number>>): string => params ? text.replace(/\{(\w+)\}/g, (whole, name: string) => name in params ? String(params[name]) : whole) : text;
 

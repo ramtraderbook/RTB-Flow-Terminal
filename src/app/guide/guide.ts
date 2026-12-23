@@ -2,7 +2,7 @@
 import { el } from '../dom.ts';
 import { compactBar, isCoarse } from '../device.ts';
 import { makeDraggable } from '../drag.ts';
-import { withRtbGuideWords } from '../../rtb/guide/overlay.ts'; // RTB: guide overlay packs
+import { applyRtbGuideWords } from '../../rtb/guide/overlay.ts'; // RTB: guide overlay packs
 import { figureCaption, readingMinutes, sectionsShown, type Block, type FigureId, type Section } from './content.ts';
 import { createFigure } from './figures.ts';
 import { parseInline } from './markup.ts';
@@ -46,7 +46,8 @@ export async function guideFigure(id: FigureId): Promise<{ root: HTMLElement; di
 async function loadWords(): Promise<void> {
   const code = language(), load = code === 'en' ? undefined : packs[`./i18n/${code}.json`];
   if (!load) { setGuideWords({}); return; }
-  try { setGuideWords(await withRtbGuideWords(code, await load())); } catch (error) { console.error(`The guide's ${code} words could not be loaded; the guide stays in English.`, error); setGuideWords({}); } // RTB: merge our guide overlay under upstream's
+  try { setGuideWords(await load()); } catch (error) { console.error(`The guide's ${code} words could not be loaded; the guide stays in English.`, error); setGuideWords({}); }
+  await applyRtbGuideWords(code); // RTB: merge our guide overlay under the words just set
 }
 
 /** Every block, list item and key row carries where it stands (`data-b`, `search.ts`'s `blockPath`), so a search result can take the reader to it. */
