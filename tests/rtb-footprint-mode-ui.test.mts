@@ -30,6 +30,8 @@ test('the mode guide section is the fourth RTB section, joins SECTIONS and keeps
   assert.match(text, /same coin/);
   assert.match(text, /Applying a layout/);
   assert.match(text, /off-centre price/);
+  assert.match(text, /price axis/i, 'the guide says the mode fits the price axis as well as the time zoom');
+  assert.match(text, /only the FP tab/i, 'the guide says only the FP tab looks active in the mode');
 });
 
 test('the eleven RTB guide packs translate every mode section string and keep upstream guide keys out of the overlay', () => {
@@ -53,8 +55,8 @@ test('the page overlay packs carry every mode text in all eleven languages', () 
   const keys = [
     'Footprint mode', 'Enter footprint mode', 'Leave footprint mode', 'Leave', 'Heat behind', 'Candles across',
     'Show statistics under the candles',
-    'The map zoomed for readable footprint candles, with the statistics under the chart.',
-    'Zoom stays free in the mode. Leaving restores the zoom, the heatmap, the Footprint switch and the Bar stats rows you had.',
+    'The map fitted to readable footprint candles on both axes, with the statistics under the chart.',
+    'Zoom stays free in the mode. Leaving restores the zoom and price axis, the heatmap, the Footprint switch and the Bar stats rows you had.',
     "Applying a layout leaves the mode so the layout stands; saving a layout while in the mode records the mode's panels and rows, not those you had outside.",
     'How much of the heatmap stays visible behind the footprint while the mode is active.',
     'How many candles fit on screen when the mode starts. Auto fits as many as print numbers, at least two.',
@@ -111,6 +113,34 @@ test('upstream files gained exactly the marked lines for the mode seams and no o
 test('the documentation records the mode state, owner rule, layout and price-hold limits', () => {
   const doc = read('docs/rtb/footprint-mode.md');
   for (const phrase of ['hlm-footprint-mode-v1', 'enter', 'leave', 'snapshot', 'Faint', '0.25', 'free zoom', 'FP', 'reload', 'heat-pane.ts', 'heartbeat', 'owner', 'layout', 'price held', 'MIN_MODE_PLOT_W', '120']) {
+    assert.ok(doc.toLowerCase().includes(phrase.toLowerCase()), `doc mentions ${phrase}`);
+  }
+});
+
+test('the phone Bar stats share keeps the map usable and the three rows printable at 640, 780 and 915 px tall', () => {
+  const css = read('src/rtb/mode/footprint-mode.css');
+  const portrait = /main\[data-tab="map"\] \.pane\.bars:not\(\[hidden\]\) \{ display: flex; flex: 0 0 (\d+)% !important/.exec(css);
+  assert.ok(portrait, 'portrait share rule');
+  const share = Number(portrait[1]) / 100;
+  // Measured chrome: compact toolbar 92 px (tb-bar 46 + tb-time 46) + dock 52 px; the pane header is 42 px, 6 px of table margin, 3 rows.
+  const CHROME = 144, HEADER = 42, TABLE_MARGIN = 6, ROWS = 3;
+  for (const height of [640, 780, 915]) {
+    const area = height - CHROME, stats = area * share, map = area - stats, rowH = (stats - HEADER - TABLE_MARGIN) / ROWS;
+    assert.ok(map / area >= 0.55, `${height} px: map is ${(map / area * 100).toFixed(0)} % of the area`);
+    assert.ok(rowH >= 20, `${height} px: rows are ${rowH.toFixed(1)} px each`);
+  }
+  const landscape = /grid-template-columns: minmax\(0, 1fr\) var\(--dock-size, (\d+)%\)/.exec(css);
+  assert.ok(landscape, 'landscape share rule');
+  const lshare = Number(landscape[1]) / 100;
+  // 844 x 390 held sideways: the 60 px dock rail leaves 784 px; the compact landscape toolbar is at most 92 px tall (46 + 46).
+  const width = 844 - 60, mapW = width * (1 - lshare), mapH = 390 - 92, rowH = (mapH - HEADER - TABLE_MARGIN) / ROWS;
+  assert.ok(mapW / width >= 0.55, `landscape: map is ${(mapW / width * 100).toFixed(0)} % of the width`);
+  assert.ok(rowH >= 20, `landscape: rows are ${rowH.toFixed(1)} px each`);
+});
+
+test('the documentation records the single active tab and the price-fit rule and numbers', () => {
+  const doc = read('docs/rtb/footprint-mode.md');
+  for (const phrase of ['single active tab', 'only the FP tab', 'price fit', '15 %', '4 grid steps', '12 px', 'one-shot', '640', '780', '915', '844']) {
     assert.ok(doc.toLowerCase().includes(phrase.toLowerCase()), `doc mentions ${phrase}`);
   }
 });

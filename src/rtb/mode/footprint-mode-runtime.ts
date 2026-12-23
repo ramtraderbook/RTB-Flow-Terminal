@@ -13,9 +13,9 @@ import { t } from '../../app/i18n.ts';
 import { ours } from '../ui/ours.ts';
 import {
   FOOTPRINT_MODE_KEY, FOOTPRINT_MODE_TAB, MIN_MODE_PLOT_W, MODE_HEARTBEAT_MS, MODE_OWNER_STALE_MS,
-  defaultModeState, enter, heatFactor, leave, modeChangeAction, modeSnapshotOf, modeStateToJson, modeTabAction,
+  defaultModeState, enter, fitPriceRange, heatFactor, leave, modeChangeAction, modeSnapshotOf, modeStateToJson, modeTabAction,
   readModeState, rememberModeRows, restoreAfterBoot, sameSnapshotPlace, targetView, updateModeSettings, zoomTarget,
-  type CandleFit, type FootprintModeState, type HeatBehind, type ModePlace, type ModeSnapshot,
+  type BoundsView, type CandleFit, type FootprintModeState, type HeatBehind, type ModePlace, type ModeSnapshot,
 } from './footprint-mode.ts';
 
 export interface FootprintModeDeps {
@@ -188,6 +188,8 @@ export function createFootprintModeRuntime(deps: FootprintModeDeps, env: Footpri
   let runtime: Runtime | null = null;
   let viewApplied = false;
   let pendingFit = false;
+  let priceFitPending = false;
+  let modeLiveMargin = 0;
   let pendingRaf = 0;
   let heartbeat = 0;
   let inkOnFp = false;
@@ -299,14 +301,46 @@ export function createFootprintModeRuntime(deps: FootprintModeDeps, env: Footpri
     placeInk(button);
   }
 
-  function showDockActive(): void {
-    const rt = runtime;
-    if (!rt || !state.active || !isPhoneLayout()) return;
-    if (rt.fpBtn) { rt.fpBtn.classList.add('on'); rt.fpBtn.setAttribute('aria-selected', 'true'); }
-    const mapBtn = rt.deps.dock.root.querySelector<HTMLButtonElement>('button[data-tab="map"]');
-    mapBtn?.classList.remove('on'); mapBtn?.setAttribute('aria-selected', 'false');
+  /** Every dock tab button (our FP button included), whether the root is a real DOM or a minimal test double. */
+  function tabButtons(): HTMLButtonElement[] {
+    const root = dock.root as unknown as {
+      querySelectorAll?: (selector: string) => ArrayLike<HTMLButtonElement>;
+      children?: ArrayLike<unknown>;
+    };
+    if (typeof root.querySelectorAll === 'function') return Array.from(root.querySelectorAll('button[data-tab]'));
+    const out: HTMLButtonElement[] = [];
+    const walk = (el: { tagName?: string; dataset?: Record<string, string>; children?: ArrayLike<unknown> }): void => {
+      for (const child of Array.from(el.children ?? [])) {
+        const node = child as { tagName?: string; dataset?: Record<string, string>; children?: ArrayLike<unknown> };
+        if (node.tagName === 'BUTTON' && node.dataset?.tab) out.push(node as unknown as HTMLButtonElement);
+        if (node.children) walk(node);
+      }
+    };
+    walk(root);
+    return out;
+  }
+
+  /**
+   * The single-active-tab rule (S8, T14): while the mode is active only our FP tab is styled and announced as active; once it is left
+   * the dock's own tab is the only active one. Runs after every dock operation that marks a tab (its #apply, sync, resize observer).
+   */
+  function markTabs(activeFp: boolean): void {
+    const fp = runtime?.fpBtn ?? null;
+    for (const button of tabButtons()) {
+      const isFp = button === fp || button.dataset.tab === FOOTPRINT_MODE_TAB;
+      const on = isFp ? activeFp : !activeFp && button.dataset.tab === dock.tab;
+      button.classList.toggle('on', on);
+      button.setAttribute('aria-selected', String(on));
+      if (isFp) button.setAttribute('aria-pressed', String(activeFp));
+      else if (button.getAttribute('aria-pressed') !== null) button.setAttribute('aria-pressed', 'false');
+    }
+  }
+
+  function showDockActive(placeInkNow = true): void {
+    if (!runtime || !state.active || !isPhoneLayout()) return;
+    markTabs(true);
     inkOnFp = true;
-    placeInkOnFp();
+    if (placeInkNow) placeInkOnFp();
   }
 
   function updateVisuals(placeInkNow = true): void {
@@ -325,40 +359,79 @@ export function createFootprintModeRuntime(deps: FootprintModeDeps, env: Footpri
     }
     if (rt.chip) rt.chip.hidden = !state.active || layoutMode() !== 'desktop';
     const phone = isPhoneLayout();
-    if (rt.fpBtn) {
-      rt.fpBtn.classList.toggle('on', state.active && phone);
-      rt.fpBtn.setAttribute('aria-selected', String(state.active && phone));
-    }
     if (!phone) {
       // Desktop: the dock is not laid out; never read offsets or touch its ink.
+      if (rt.fpBtn) {
+        rt.fpBtn.classList.remove('on');
+        rt.fpBtn.setAttribute('aria-selected', 'false');
+        rt.fpBtn.setAttribute('aria-pressed', 'false');
+      }
       inkOnFp = false;
       return;
     }
+    markTabs(state.active);
     if (state.active) {
-      if (placeInkNow) showDockActive();
-      else {
-        if (rt.fpBtn) { rt.fpBtn.classList.add('on'); rt.fpBtn.setAttribute('aria-selected', 'true'); }
-        const mapBtn = dock.root.querySelector<HTMLButtonElement>('button[data-tab="map"]');
-        mapBtn?.classList.remove('on'); mapBtn?.setAttribute('aria-selected', 'false');
-      }
+      if (placeInkNow) placeInkOnFp();
+      else inkOnFp = true;
     } else {
-      const mapBtn = dock.root.querySelector<HTMLButtonElement>('button[data-tab="map"]');
-      if (placeInkNow && inkOnFp) { restoreInkToDockTab(); inkOnFp = false; }
-      if (dock.tab === 'map') { mapBtn?.classList.add('on'); mapBtn?.setAttribute('aria-selected', 'true'); }
+      if (placeInkNow && inkOnFp) restoreInkToDockTab();
+      inkOnFp = false;
     }
   }
 
   function currentTfMs(): number { return TIMEFRAMES[store.state.timeframe] ?? 3_600_000; }
 
+  function plotHeight(): number {
+    const h = (heat as unknown as { plotH?: number }).plotH;
+    return finiteNumber(h) && h > 0 ? h : 0;
+  }
+  /** Own candles of the chart market for the current timeframe are held (not empty, not another timeframe's, not a reference series). */
+  function ownCandlesReady(): boolean {
+    const s = store.state;
+    if (s.seriesInstrument !== s.marketId) return false;
+    if (!Array.isArray(s.candles) || s.candles.length === 0) return false;
+    const tf = s.candlesTimeframe;
+    return typeof tf !== 'string' || tf === '' || tf === s.timeframe;
+  }
+  function priceFitFor(view: BoundsView): { p0: number; p1: number } | null {
+    const s = store.state;
+    if (s.seriesInstrument !== s.marketId) return null;
+    return fitPriceRange({
+      candles: s.candles, tfMs: currentTfMs(), view, plotH: plotHeight(),
+      ...(s.footprint ? { grouping: s.footprint.grouping } : {}),
+    });
+  }
+  /** The time view with its price span fitted to the candles of that window when the chart's own candles are held. */
+  function fittedView(view: BoundsView): BoundsView {
+    const fit = ownCandlesReady() ? priceFitFor(view) : null;
+    return fit ? { ...view, p0: fit.p0, p1: fit.p1 } : { ...view };
+  }
+
   function refitMode(): void {
     if (!state.active) return;
     if (!plotReady()) { pendingFit = true; schedulePendingFit(); return; }
     pendingFit = false;
-    const target = zoomTarget({ plotW: heat.plotW, tfMs: currentTfMs(), setting: state.candles, phonePortrait: layoutMode() === 'phone', dpr: dprOf() });
+    const tfMs = currentTfMs();
+    const target = zoomTarget({ plotW: heat.plotW, tfMs, setting: state.candles, phonePortrait: layoutMode() === 'phone', dpr: dprOf() });
     const follow = store.state.followLive;
     const next = targetView(heat.view, follow, pageNow(), target.spanMs);
-    heat.setModeView(next.view, follow, next.liveMargin);
+    heat.setModeView(fittedView(next.view), follow, next.liveMargin);
     viewApplied = true;
+    modeLiveMargin = next.liveMargin;
+    // One shot when the chart's own candles for this timeframe arrive; a borrowed series never fits the price.
+    priceFitPending = store.state.seriesInstrument === store.state.marketId && !ownCandlesReady();
+  }
+
+  /** The late one-shot price fit: the first own candles of the current timeframe that arrive after a time-only entry or refit. */
+  function tryLatePriceFit(): void {
+    if (!state.active || !viewApplied || !priceFitPending) return;
+    const s = store.state;
+    if (s.seriesInstrument !== s.marketId) { priceFitPending = false; return; }
+    if (!ownCandlesReady()) return;
+    priceFitPending = false;
+    const fit = priceFitFor(heat.view);
+    if (!fit) return;
+    heat.setModeView({ t0: heat.view.t0, t1: heat.view.t1, p0: fit.p0, p1: fit.p1 }, s.followLive, modeLiveMargin);
   }
 
   function schedulePendingFit(): void {
@@ -398,12 +471,15 @@ export function createFootprintModeRuntime(deps: FootprintModeDeps, env: Footpri
     applyPatch(entered.patch);
     if (ready) {
       const view = targetView(snapshot.view, snapshot.follow, now, entered.zoom.spanMs);
-      heat.setModeView(view.view, snapshot.follow, view.liveMargin);
+      heat.setModeView(fittedView(view.view), snapshot.follow, view.liveMargin);
       viewApplied = true;
       pendingFit = false;
+      modeLiveMargin = view.liveMargin;
+      priceFitPending = store.state.seriesInstrument === store.state.marketId && !ownCandlesReady();
     } else {
       viewApplied = false;
       pendingFit = true;
+      priceFitPending = false;
       schedulePendingFit();
     }
     updateVisuals();
@@ -432,6 +508,8 @@ export function createFootprintModeRuntime(deps: FootprintModeDeps, env: Footpri
     const restoreView = options.restoreView !== false && viewApplied;
     viewApplied = false;
     pendingFit = false;
+    priceFitPending = false;
+    modeLiveMargin = 0;
     if (pendingRaf && typeof cancelAnimationFrame === 'function') { cancelAnimationFrame(pendingRaf); pendingRaf = 0; }
     stopHeartbeat();
     applyPatch(patch);
@@ -474,7 +552,7 @@ export function createFootprintModeRuntime(deps: FootprintModeDeps, env: Footpri
   }
 
   // Build our DOM before hooks and visuals.
-  const fpBtn = el('button', { type: 'button', class: 'dock-tab rtb-fp-tab', role: 'tab', tip: t('The map zoomed for readable footprint candles, with the statistics under the chart.') });
+  const fpBtn = el('button', { type: 'button', class: 'dock-tab rtb-fp-tab', role: 'tab', tip: t('The map fitted to readable footprint candles on both axes, with the statistics under the chart.') });
   fpBtn.dataset.tab = FOOTPRINT_MODE_TAB;
   fpBtn.setAttribute('aria-selected', 'false');
   fpBtn.insertAdjacentHTML('afterbegin', '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="3.4" height="14" rx=".6" fill="currentColor" fill-opacity=".35"/><path d="M9.5 7h10M9.5 11h7M9.5 15h11M9.5 19h5" stroke-width="2"/></svg>');
@@ -485,7 +563,7 @@ export function createFootprintModeRuntime(deps: FootprintModeDeps, env: Footpri
   const chip = el('div', { class: 'rtb-fp-chip', role: 'status', hidden: true });
   const leaveBtn = el('button', {
     type: 'button', class: 'rtb-fp-chip-leave', textContent: ours(t('Leave')),
-    tip: t('Zoom stays free in the mode. Leaving restores the zoom, the heatmap, the Footprint switch and the Bar stats rows you had.'),
+    tip: t('Zoom stays free in the mode. Leaving restores the zoom and price axis, the heatmap, the Footprint switch and the Bar stats rows you had.'),
   });
   chip.append(
     el('span', { class: 'rtb-fp-chip-name', textContent: ours(t('Footprint mode')) }),
@@ -523,6 +601,31 @@ export function createFootprintModeRuntime(deps: FootprintModeDeps, env: Footpri
     else showDockActive();
   };
 
+  // The dock marks its own tabs and ink from several places (sync on layout, show/select, its own ResizeObserver and layout listener).
+  // Wrap the methods so our single-active-tab mark and FP ink are placed after the dock's own, never before.
+  const originalShow = dock.show.bind(dock);
+  dock.show = tab => {
+    originalShow(tab);
+    if (!state.active || !isPhoneLayout()) return;
+    if (dock.tab !== 'map') leaveMode({ showMap: false, restoreView: true, keepStats: tab === 'stats' });
+    else showDockActive();
+  };
+  const originalSelect = dock.select.bind(dock);
+  dock.select = tab => {
+    originalSelect(tab);
+    if (!state.active || !isPhoneLayout()) return;
+    leaveMode({ showMap: false, restoreView: true, keepStats: tab === 'stats' });
+  };
+  const originalSync = typeof dock.sync === 'function' ? dock.sync.bind(dock) : null;
+  if (originalSync) {
+    dock.sync = show => {
+      originalSync(show);
+      if (!state.active || !isPhoneLayout()) return;
+      if (dock.tab !== 'map') leaveMode({ showMap: false, restoreView: true });
+      else showDockActive();
+    };
+  }
+
   // A recentring or reframing while active keeps the readable footprint zoom; it does nothing once the mode is left or not applied.
   const originalFit = heat.fit.bind(heat);
   heat.fit = () => {
@@ -552,10 +655,16 @@ export function createFootprintModeRuntime(deps: FootprintModeDeps, env: Footpri
         const next = rememberModeRows(state, current.barStats);
         if (next !== state) { state = next; persist({ rows: state.rows }); }
       }
+      if (changed.has('marketId')) {
+        // A market change on the same coin (marketId) stays in the mode and keeps the view: no late fit is applied afterwards.
+        priceFitPending = false;
+      }
       if (changed.has('timeframe') && modeChangeAction('timeframe', true) === 'refit') {
         if (viewApplied || pendingFit) refitMode();
+      } else if (priceFitPending && viewApplied
+        && (changed.has('candles') || changed.has('candlesTimeframe') || changed.has('seriesInstrument') || changed.has('timeframe'))) {
+        tryLatePriceFit();
       }
-      // A market change on the same coin (marketId) stays in the mode and keeps the view; a coin change reloads the page.
     }
   });
 

@@ -1,6 +1,9 @@
 // RTB: Footprint mode state machine (S8, S14): pure decisions only, no DOM, store or loaders.
 import { FOOTPRINT_POLICY } from '../../app/panes/footprint.ts';
 import { TIME_SPAN_MS } from '../../app/panes/heat-zoom.ts';
+import { footprintFineAt, readGrouping } from '../../app/footprint/grouping.ts';
+import { gridStepFor } from '../../shared/grid.ts';
+import type { CandleRow } from '../../app/types.ts';
 
 /** The localStorage key of our own mode state; never a store setting or a layout key. */
 export const FOOTPRINT_MODE_KEY = 'hlm-footprint-mode-v1';
@@ -219,6 +222,64 @@ export function targetView(current: BoundsView, follow: boolean, now: number, sp
   return { view: { t0, t1, p0: current.p0, p1: current.p1 }, liveMargin: t1 - now };
 }
 
+/** How much of the candles' high–low range is added on each side when the mode frames the price axis. */
+export const PRICE_FIT_PAD = 0.15;
+/** The smallest price span a fit uses, in map grid steps (`gridStepFor(price)`): a flat candle still gets a sensible band. */
+export const PRICE_FIT_MIN_GRID_STEPS = 4;
+/** The row height (CSS px) the minimum price span keeps where it binds: the footprint LOD's stay-for-numbers height. */
+export const PRICE_FIT_MIN_ROW_PX = 12;
+
+export interface PriceFitInput {
+  candles: readonly CandleRow[];
+  /** The chart's timeframe in ms: a candle is in the window when it overlaps [t0, t1). */
+  tfMs: number;
+  view: { readonly t0: number; readonly t1: number };
+  /** The plot's height in CSS px, for the minimum span's row-height cap (0 or absent skips the cap). */
+  plotH: number;
+  /** The footprint's Price grouping setting: a fixed multiple uses that row step for the row-height cap. */
+  grouping?: unknown;
+}
+
+/**
+ * The price band for the mode's new time window: the lowest low and highest high of the chart market's own candles overlapping
+ * [view.t0, view.t1), padded by PRICE_FIT_PAD of their range on each side. A minimum span of PRICE_FIT_MIN_GRID_STEPS grid steps
+ * keeps a flat candle sensible, capped at plotH × rowStep / PRICE_FIT_MIN_ROW_PX so a fixed grouping keeps rows at least ~12 px
+ * tall where the range allows; under Auto the LOD regroups rows to 12–16 px itself. Null when no valid candle falls in the window.
+ */
+export function fitPriceRange(o: PriceFitInput): { p0: number; p1: number } | null {
+  const view = o.view, tfMs = o.tfMs;
+  if (!finite(tfMs) || !(tfMs > 0) || !view || !(view.t1 > view.t0)) return null;
+  let lo = Infinity, hi = -Infinity, found = false;
+  for (const c of o.candles) {
+    const t = c[0];
+    if (!finite(t) || !(t + tfMs > view.t0 && t < view.t1)) continue;
+    const high = c[2], low = c[3];
+    if (!finite(high) || !finite(low) || !(low > 0) || !(high >= low)) continue;
+    found = true;
+    if (low < lo) lo = low;
+    if (high > hi) hi = high;
+  }
+  if (!found || !(hi >= lo)) return null;
+  const mid = (lo + hi) / 2;
+  const grid = gridStepFor(mid);
+  const fine = footprintFineAt(mid);
+  if (!(grid > 0) || !(fine > 0)) return null;
+  const grouping = readGrouping(o.grouping);
+  const rowStep = grouping === 'auto' ? fine : fine * grouping;
+  const range = hi - lo;
+  let span = range * (1 + 2 * PRICE_FIT_PAD);
+  let minSpan = grid * PRICE_FIT_MIN_GRID_STEPS;
+  if (finite(o.plotH) && o.plotH > 0) {
+    const cap = o.plotH * rowStep / PRICE_FIT_MIN_ROW_PX;
+    if (cap > 0) minSpan = Math.min(minSpan, cap);
+  }
+  if (minSpan > 0) span = Math.max(span, minSpan);
+  if (!(span > 0)) return null;
+  let p0 = mid - span / 2, p1 = mid + span / 2;
+  if (p0 < 0) { p1 -= p0; p0 = 0; }
+  return { p0, p1 };
+}
+
 /** What a tap on 'fp', 'map' or another dock tab does to the mode. */
 export function modeTabAction(tab: string, active: boolean): { enter: boolean; leave: boolean; showMap: boolean } {
   if (tab === FOOTPRINT_MODE_TAB) return active ? { enter: false, leave: true, showMap: true } : { enter: true, leave: false, showMap: true };
@@ -237,3 +298,4 @@ export function modeChangeAction(change: ModeChange, active: boolean): 'stay' | 
 export function footprintTabVisible(layout: string): boolean {
   return layout !== 'desktop';
 }
+

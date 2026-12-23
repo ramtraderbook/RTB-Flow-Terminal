@@ -9,7 +9,7 @@ import { TIMEFRAMES } from '../src/app/hub.ts';
 import { settingsOf, settingsToApply } from '../src/app/layouts/layouts.ts';
 import {
   DEFAULT_MODE_ROWS, FOOTPRINT_MODE_KEY, FOOTPRINT_MODE_TAB, HEAT_FACTORS,
-  defaultModeState, enter, footprintTabVisible, heatFactor, leave, modeChangeAction, modeSnapshotOf,
+  defaultModeState, enter, fitPriceRange, footprintTabVisible, heatFactor, leave, modeChangeAction, modeSnapshotOf, PRICE_FIT_MIN_GRID_STEPS, PRICE_FIT_MIN_ROW_PX, PRICE_FIT_PAD,
   modeStateToJson, modeTabAction, readModeState, rememberModeRows, restoreAfterBoot, sameSnapshotPlace, targetView,
   updateModeSettings, zoomTarget, type FootprintModeState,
 } from '../src/rtb/mode/footprint-mode.ts';
@@ -293,7 +293,7 @@ test('nothing the mode does writes any saved store key or layout key; its key li
 });
 
 test('the pure packs carry every new mode text in all eleven languages, with placeholders and no asterisk in keys', () => {
-  const keys = ['Footprint mode', 'Enter footprint mode', 'Leave footprint mode', 'Leave', 'Heat behind', 'Candles across', 'Show statistics under the candles', 'The map zoomed for readable footprint candles, with the statistics under the chart.', 'Zoom stays free in the mode. Leaving restores the zoom, the heatmap, the Footprint switch and the Bar stats rows you had.', "Applying a layout leaves the mode so the layout stands; saving a layout while in the mode records the mode's panels and rows, not those you had outside."];
+  const keys = ['Footprint mode', 'Enter footprint mode', 'Leave footprint mode', 'Leave', 'Heat behind', 'Candles across', 'Show statistics under the candles', 'The map fitted to readable footprint candles on both axes, with the statistics under the chart.', 'Zoom stays free in the mode. Leaving restores the zoom and price axis, the heatmap, the Footprint switch and the Bar stats rows you had.', "Applying a layout leaves the mode so the layout stands; saving a layout while in the mode records the mode's panels and rows, not those you had outside."];
   const first = packOf(`src/rtb/i18n/${codes[0]!}.json`);
   for (const code of codes) {
     const pack = packOf(`src/rtb/i18n/${code}.json`);
@@ -328,8 +328,69 @@ test('source hooks are only our marked added lines: panel, main, heat-pane, help
 
 test('new Greek text keys appear through t() in a src/app file so the page pack scan sees them', () => {
   const src = readText('src/app/footprint/mode-panel.ts') + readText('src/app/help.ts');
-  for (const key of ['Footprint mode', 'Enter footprint mode', 'Leave footprint mode', 'Leave', 'Heat behind', 'Candles across', 'Show statistics under the candles', 'The map zoomed for readable footprint candles, with the statistics under the chart.', 'Zoom stays free in the mode. Leaving restores the zoom, the heatmap, the Footprint switch and the Bar stats rows you had.', "Applying a layout leaves the mode so the layout stands; saving a layout while in the mode records the mode's panels and rows, not those you had outside."]) {
+  for (const key of ['Footprint mode', 'Enter footprint mode', 'Leave footprint mode', 'Leave', 'Heat behind', 'Candles across', 'Show statistics under the candles', 'The map fitted to readable footprint candles on both axes, with the statistics under the chart.', 'Zoom stays free in the mode. Leaving restores the zoom and price axis, the heatmap, the Footprint switch and the Bar stats rows you had.', "Applying a layout leaves the mode so the layout stands; saving a layout while in the mode records the mode's panels and rows, not those you had outside."]) {
     const literal = key.replace(/'/g, "\\'");
     assert.ok(src.includes(`'${literal}'`), `keysInPage sees ${key}`);
   }
+});
+
+// ---- price fit (T5/T14): the mode frames the price axis to the candles of the new time window --------------------------------
+
+const PAD_CANDLES = (t0: number, tf: number, rows: [number, number, number, number, number?][]): [number, number, number, number, number, number][] =>
+  rows.map(([o, h, l, c], i) => [t0 + i * tf, o, h, l, c, 1]);
+
+test('price fit frames the candles in the target window, padded 15 % each side and ignoring candles outside it', () => {
+  const tf = 300_000, at = 1_700_000_000_000;
+  const view = { t0: at, t1: at + 4 * tf };
+  const candles: [number, number, number, number, number, number][] = [
+    [at - 4 * tf, 1, 2, 1, 1, 1],          // before the window: ignored
+    [at, 100, 110, 99, 105, 1],            // inside
+    [at + tf, 105, 120, 104, 118, 1],      // inside
+    [at + 4 * tf, 200, 300, 200, 250, 1],  // after the window: ignored
+  ];
+  const fit = fitPriceRange({ candles, tfMs: tf, view, plotH: 540, grouping: 'auto' });
+  assert.ok(fit);
+  const lo = 99, hi = 120, pad = (hi - lo) * PRICE_FIT_PAD;
+  assert.ok(Math.abs(fit.p0 - (lo - pad)) < 1e-9, 'lowest low less 15 % of the range');
+  assert.ok(Math.abs(fit.p1 - (hi + pad)) < 1e-9, 'highest high plus 15 % of the range');
+  assert.equal(PRICE_FIT_PAD, 0.15);
+  assert.equal(PRICE_FIT_MIN_GRID_STEPS, 4);
+  assert.equal(PRICE_FIT_MIN_ROW_PX, 12);
+  // No candle falls in the window: no fit (time only).
+  assert.equal(fitPriceRange({ candles, tfMs: tf, view: { t0: at + 20 * tf, t1: at + 24 * tf }, plotH: 540 }), null);
+  // Invalid rows never widen the fit.
+  assert.equal(fitPriceRange({ candles: [[at, 0, NaN, -1, 0, 0]], tfMs: tf, view, plotH: 540 }), null);
+});
+
+test('price fit covers one candle, a gap in the series and a flat candle with a minimum span', () => {
+  const tf = 300_000, at = 1_700_000_000_000, view = { t0: at, t1: at + 4 * tf };
+  // One candle.
+  const one = fitPriceRange({ candles: PAD_CANDLES(at, tf, [[100, 120, 100, 110]]), tfMs: tf, view, plotH: 540 });
+  assert.ok(one);
+  assert.ok(Math.abs(one.p0 - 97) < 1e-9 && Math.abs(one.p1 - 123) < 1e-9);
+  // A gap in the middle: the candles inside the window still set the range (and the gap itself asks nothing).
+  const gap = fitPriceRange({ candles: [
+    [at - tf, 1, 2, 1, 1, 1],
+    [at, 102, 105, 102, 104, 1],
+    [at + 3 * tf, 110, 118, 110, 116, 1],
+  ], tfMs: tf, view, plotH: 540 });
+  assert.ok(gap);
+  const gpad = (118 - 102) * 0.15;
+  assert.ok(Math.abs(gap.p0 - (102 - gpad)) < 1e-9 && Math.abs(gap.p1 - (118 + gpad)) < 1e-9);
+  // A flat candle gets the minimum: Auto uses the fine step and keeps 12 px rows across a 540 px plot (45 rows).
+  const fine = 0.02 / 40; // gridStepFor(110) = 0.02, fine = grid / 40
+  const flat = fitPriceRange({ candles: PAD_CANDLES(at, tf, [[110, 110, 110, 110]]), tfMs: tf, view, plotH: 540, grouping: 'auto' });
+  assert.ok(flat);
+  const span = flat.p1 - flat.p0;
+  assert.ok(Math.abs(span - 45 * fine) < 1e-9, `flat span ${span} is 45 fine rows ${45 * fine}`);
+  assert.ok(Math.abs((flat.p0 + flat.p1) / 2 - 110) < 1e-9, 'centred on the flat price');
+  // With a fixed grouping the minimum is capped so rows keep at least 12 px where the range allows:
+  // 8 × fine step rows: 4 grid steps (0.08) gives 20 rows of 27 px, not the 12 px cap of 0.18, so the 4 grid steps stand.
+  const fixed = fitPriceRange({ candles: PAD_CANDLES(at, tf, [[110, 110, 110, 110]]), tfMs: tf, view, plotH: 540, grouping: 8 });
+  assert.ok(fixed);
+  assert.ok(Math.abs((fixed.p1 - fixed.p0) - 4 * 0.02) < 1e-9, '4 grid steps ($0.08 at $110)');
+  // A fixed grouping whose 12 px cap is smaller than 4 grid steps (1 × fine at $110: cap 540 * 0.0005 / 12 = 0.0225) uses the cap.
+  const fineFixed = fitPriceRange({ candles: PAD_CANDLES(at, tf, [[110, 110, 110, 110]]), tfMs: tf, view, plotH: 540, grouping: 1 });
+  assert.ok(fineFixed);
+  assert.ok(Math.abs((fineFixed.p1 - fineFixed.p0) - 540 * fine / 12) < 1e-9);
 });

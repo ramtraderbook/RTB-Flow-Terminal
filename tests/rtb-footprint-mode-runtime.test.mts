@@ -7,6 +7,7 @@ import type { Dock } from '../src/app/dock.ts';
 import type { HeatPane } from '../src/app/panes/heat-pane.ts';
 import { LayoutActions } from '../src/app/layouts/actions.ts';
 import { PRESETS } from '../src/app/layouts/presets.ts';
+import { useClocks } from '../src/app/replay/clock.ts';
 import {
   defaultModeState, enter, modeSnapshotOf, modeStateToJson, readModeState,
   MIN_MODE_PLOT_W, MODE_OWNER_STALE_MS, type FootprintModeState, type ModeSnapshot,
@@ -120,6 +121,19 @@ class FakeElement {
     if (!match) return null;
     return this.all().find(el => el.tagName === 'BUTTON' && el.dataset.tab === match[1]) ?? null;
   }
+  matchesSelector(selector: string): boolean {
+    const match = /^button\[data-tab(?:="([^"]+)")?\]$/.exec(selector.trim());
+    if (!match || this.tagName !== 'BUTTON' || !this.dataset.tab) return false;
+    return match[1] === undefined || this.dataset.tab === match[1];
+  }
+  closest(selector: string): FakeElement | null {
+    let cur: FakeElement | null = this;
+    while (cur) { if (cur.matchesSelector(selector)) return cur; cur = cur.parent; }
+    return null;
+  }
+  querySelectorAll(selector: string): FakeElement[] {
+    return this.all().filter(el => el.matchesSelector(selector));
+  }
 }
 
 class FakeStore {
@@ -142,6 +156,7 @@ class FakeStore {
 class FakeHeat {
   root = new FakeElement('section');
   plotW = 412;
+  plotH = 540;
   view: FakeView = { t0: 1_700_000_000_000, t1: 1_700_003_600_000, p0: 100, p1: 120 };
   modeCalls: { view: FakeView; follow: boolean; liveMargin: number }[] = [];
   fitCalls = 0;
@@ -745,4 +760,292 @@ test('boot restore applies the stored view only on the same coin and market, res
     assert.deepEqual(store.state.barStats, ['vol']);
     assert.equal(heat.modeCalls.length, 0, 'another coin or market never applies the stored view');
   }
+});
+
+
+// ---- T5/T14: only the FP tab looks active while in the mode, and the dock's own mark is restored on leave ----------------
+
+class DomDock {
+  root = new FakeElement('nav');
+  ink = new FakeElement('i');
+  tab = 'map';
+  savedTab: string | null = null;
+  onChange: (tab: string) => void = () => {};
+  #buttons = new Map<string, FakeElement>();
+  #wanted = 'map';
+  constructor() {
+    for (const tab of DOCK_TABS) {
+      const button = new FakeElement('button');
+      button.dataset.tab = tab;
+      button.setAttribute('role', 'tab');
+      this.root.append(button);
+      this.#buttons.set(tab, button);
+    }
+    this.root.append(this.ink);
+    // Like Dock's own constructor: its ResizeObserver was made before our runtime's, and moves the mark under its own tab.
+    new FakeResizeObserver(() => this.#moveInk()).observe(this.root);
+    this.#apply('map');
+  }
+  button(tab: string): FakeElement | null { return this.#buttons.get(tab) ?? this.root.querySelector(`button[data-tab="${tab}"]`); }
+  tabs(): FakeElement[] { return this.root.querySelectorAll('button[data-tab]'); }
+  show(tab: string): void { this.#wanted = tab; this.#apply(tab); }
+  sync(): void { this.#apply(this.#wanted); }
+  select(tab: string): void { const next = tab === this.tab && tab !== 'map' ? 'map' : tab; this.savedTab = next; this.#wanted = next; this.#apply(next); }
+  #apply(tab: string): void {
+    const changed = tab !== this.tab;
+    this.tab = tab;
+    for (const [id, button] of this.#buttons) {
+      const on = id === tab;
+      button.classList.toggle('on', on);
+      button.setAttribute('aria-selected', String(on));
+    }
+    this.#moveInk();
+    if (changed) this.onChange(tab);
+  }
+  #moveInk(): void {
+    const button = this.#buttons.get(this.tab);
+    if (!button || button.hidden || !button.offsetParent) return;
+    const sideways = layoutMode() === 'phone-landscape';
+    this.ink.style.setProperty('--ink-at', `${sideways ? button.offsetTop : button.offsetLeft}px`);
+    this.ink.style.setProperty('--ink-len', `${sideways ? button.offsetHeight : button.offsetWidth}px`);
+  }
+}
+
+function setupDom(options: { width?: number; height?: number; dense?: boolean; initial?: Partial<FakeState> } = {}): {
+  fakes: ReturnType<typeof installFakes>; store: FakeStore; heat: FakeHeat; dock: DomDock;
+  controller: ReturnType<typeof createFootprintModeRuntime>;
+} {
+  const fakes = installFakes({
+    ...(options.width !== undefined ? { width: options.width } : { width: 412 }),
+    ...(options.height !== undefined ? { height: options.height } : { height: 915 }),
+    ...(options.dense ? { coarse: true } : {}),
+  });
+  const store = fakeStore(options.initial);
+  const heat = new FakeHeat();
+  const dock = new DomDock();
+  // The page's own layout subscriber (main.ts) runs dock.sync on show changes; it is registered before our runtime.
+  store.subscribe((_state, changed) => { if (changed.has('show')) dock.sync(); });
+  const controller = createFootprintModeRuntime({
+    store: store as unknown as Store, dock: dock as unknown as Dock, heat: heat as unknown as HeatPane, refreshPanel: () => {},
+  }, { storage: fakes.storage, session: fakes.session, now: () => AT, pageId: 'dom-A' });
+  return { fakes, store, heat, dock, controller };
+}
+
+const activeTabs = (dock: DomDock): string[] => dock.tabs().filter(b => b.classList.contains('on')).map(b => b.dataset.tab!);
+const trueAria = (dock: DomDock): string[] => dock.tabs().filter(b => b.getAttribute('aria-selected') === 'true' || b.getAttribute('aria-pressed') === 'true').map(b => b.dataset.tab!);
+const inkAt = (dock: DomDock, tab: string): string => `${layoutMode() === 'phone-landscape' ? dock.button(tab)!.offsetTop : dock.button(tab)!.offsetLeft}px`;
+
+test('inside the mode only the FP tab is active and the mark stays on FP through dock.sync, a store show change and a resize', () => {
+  const env = setupDom();
+  try {
+    const { dock, store, controller, fakes } = env;
+    controller.toggle();
+    assert.equal(controller.active(), true);
+    const fp = dock.button('fp')!;
+    assert.deepEqual(activeTabs(dock), ['fp'], 'exactly one dock tab looks active');
+    assert.deepEqual(trueAria(dock), ['fp'], 'aria-selected / aria-pressed are true on FP alone');
+    assert.equal(fp.getAttribute('aria-pressed'), 'true');
+    assert.equal(dock.button('map')!.getAttribute('aria-selected'), 'false');
+    assert.equal(dock.ink.style.getPropertyValue('--ink-at'), inkAt(dock, 'fp'));
+    assert.equal(dock.ink.style.getPropertyValue('--ink-len'), `${fp.offsetWidth}px`);
+
+    // The page's layout runs dock.sync after store changes: it must not bring the Map tab back.
+    dock.sync();
+    assert.deepEqual(activeTabs(dock), ['fp']);
+    assert.deepEqual(trueAria(dock), ['fp']);
+    store.set({ show: { ...store.state.show, depth: true } });
+    assert.deepEqual(activeTabs(dock), ['fp']);
+    assert.equal(dock.ink.style.getPropertyValue('--ink-at'), inkAt(dock, 'fp'));
+
+    // The dock's own ResizeObserver moved its mark under Map first; ours runs after and keeps it on FP.
+    triggerResize(dock.root);
+    assert.equal(dock.ink.style.getPropertyValue('--ink-at'), inkAt(dock, 'fp'), 'mark is under FP after the dock resizes');
+    assert.deepEqual(activeTabs(dock), ['fp']);
+    assert.equal(fakes.html.dataset.rtbFp, 'on');
+    controller.leave();
+  } finally { env.fakes.restore(); }
+});
+
+test('leaving by each route restores exactly the dock\'s own active tab and mark', () => {
+  const routes: { name: string; leave: (env: ReturnType<typeof setupDom>) => void; expected: string }[] = [
+    { name: 'chip/panel leave', leave: env => env.controller.leave(), expected: 'map' },
+    { name: 'FP tab click', leave: env => env.dock.button('fp')!.click(), expected: 'map' },
+    { name: 'Map tab', leave: env => env.dock.select('map'), expected: 'map' },
+    { name: 'Flow tab', leave: env => env.dock.select('flow'), expected: 'flow' },
+    { name: 'Stats tab', leave: env => env.dock.select('stats'), expected: 'stats' },
+    { name: 'footprint switched off', leave: env => env.store.set({ show: { ...env.store.state.show, footprint: false } }), expected: 'map' },
+  ];
+  for (const route of routes) {
+    const env = setupDom();
+    try {
+      env.controller.toggle();
+      assert.equal(env.controller.active(), true);
+      route.leave(env);
+      assert.equal(env.controller.active(), false, `${route.name}: leaves the mode`);
+      assert.deepEqual(activeTabs(env.dock), [route.expected], `${route.name}: only the dock's own tab is active`);
+      assert.deepEqual(trueAria(env.dock), [route.expected], `${route.name}: aria matches`);
+      assert.equal(env.dock.ink.style.getPropertyValue('--ink-at'), inkAt(env.dock, route.expected), `${route.name}: mark on ${route.expected}`);
+      assert.equal(env.dock.button('fp')!.classList.contains('on'), false);
+      assert.equal(env.dock.button('fp')!.getAttribute('aria-pressed'), 'false');
+    } finally { env.fakes.restore(); }
+  }
+});
+
+test('landscape uses the rail axis for the FP mark and keeps the single active tab', () => {
+  const env = setupDom({ width: 844, height: 390, dense: true });
+  try {
+    assert.equal(layoutMode(), 'phone-landscape');
+    env.controller.toggle();
+    assert.deepEqual(activeTabs(env.dock), ['fp']);
+    assert.equal(env.dock.ink.style.getPropertyValue('--ink-at'), inkAt(env.dock, 'fp'));
+    assert.equal(env.dock.ink.style.getPropertyValue('--ink-len'), `${env.dock.button('fp')!.offsetHeight}px`);
+    triggerResize(env.dock.root);
+    assert.equal(env.dock.ink.style.getPropertyValue('--ink-at'), inkAt(env.dock, 'fp'));
+    env.dock.select('flow');
+    assert.deepEqual(activeTabs(env.dock), ['flow']);
+  } finally { env.fakes.restore(); }
+});
+
+// ---- T5/T14: the mode fits the price axis to the candles of the new window --------------------------------
+
+const TF = 3_600_000;
+const candle = (t: number, low: number, high: number): [number, number, number, number, number, number] => [(t), low, high, low, high, 1];
+
+function priceSetup(initial: Partial<FakeState> = {}): ReturnType<typeof setup> {
+  return setup({ initial: { seriesInstrument: 'binance:BTCUSDT:perp', candlesTimeframe: '1h', footprint: { grouping: 'auto' }, ...initial } });
+}
+
+test('entering fits the price axis to the candles of the target time window and keeps the fitted span while following', () => {
+  const env = priceSetup();
+  try {
+    const { store, heat, controller } = env;
+    const center = AT + 30 * 60_000;
+    // Target span for Auto at 412 px is about 3.4 h around the snapshot center; candles inside and extreme ones outside.
+    store.set({ candles: [
+      candle(center - 5 * TF, 1, 2),
+      candle(center - 1 * TF, 105, 110),
+      candle(center, 108, 120),
+      candle(center + TF, 105, 118),
+      candle(center + 5 * TF, 1, 2),
+    ] });
+    controller.toggle();
+    assert.equal(controller.active(), true);
+    assert.equal(heat.modeCalls.length, 1);
+    const call = heat.modeCalls[0]!;
+    const span = call.view.t1 - call.view.t0;
+    assert.ok(Math.abs(span - 412 / 121 * TF) < 1, 'time zoom as before');
+    const pad = (120 - 105) * 0.15;
+    assert.ok(Math.abs(call.view.p0 - (105 - pad)) < 1e-6, `p0 ${call.view.p0}`);
+    assert.ok(Math.abs(call.view.p1 - (120 + pad)) < 1e-6, `p1 ${call.view.p1}`);
+    assert.equal(call.follow, false);
+    // Leaving restores the snapshot p0/p1 exactly.
+    controller.leave();
+    const last = heat.modeCalls[heat.modeCalls.length - 1]!;
+    assert.equal(last.view.p0, 100);
+    assert.equal(last.view.p1, 120);
+  } finally { env.fakes.restore(); }
+
+  // Follow live: the target window ends at now + margin; the fitted price span is passed with follow true.
+  useClocks(() => 0, () => AT);
+  const follow = priceSetup({ followLive: true });
+  try {
+    const { store, heat, controller } = follow;
+    store.set({ candles: [
+      candle(AT, 200, 210),
+      candle(AT + TF, 205, 220),
+      candle(AT + 2 * TF, 210, 225),
+      candle(AT + 3 * TF, 215, 230),
+    ] });
+    controller.toggle();
+    const call = heat.modeCalls[0]!;
+    assert.equal(call.follow, true);
+    assert.ok(call.view.t1 > AT, 'the window follows the live edge');
+    const pad = (230 - 200) * 0.15;
+    assert.ok(Math.abs(call.view.p0 - (200 - pad)) < 1e-6 && Math.abs(call.view.p1 - (230 + pad)) < 1e-6, 'span from the candles still in view');
+    assert.equal(call.view.p1 - call.view.p0, 30 * 1.3, 'the span is our fitted span');
+    controller.leave();
+    assert.equal(heat.modeCalls[heat.modeCalls.length - 1]!.view.p0, 100);
+    assert.equal(heat.modeCalls[heat.modeCalls.length - 1]!.view.p1, 120);
+  } finally { follow.fakes.restore(); useClocks(() => performance.now(), () => Date.now()); }
+});
+
+test('a borrowed reference series or no candle in the window gets the time zoom only, never a price fit', () => {
+  const borrowed = priceSetup({ seriesInstrument: 'binance:BTCUSDT:spot' });
+  try {
+    borrowed.store.set({ candles: [candle(AT, 105, 120)] });
+    borrowed.controller.toggle();
+    const call = borrowed.heat.modeCalls[0]!;
+    assert.equal(call.view.p0, 100);
+    assert.equal(call.view.p1, 120);
+    const calls = borrowed.heat.modeCalls.length;
+    borrowed.store.set({ candles: [candle(AT, 105, 130), candle(AT + TF, 106, 140)] });
+    assert.equal(borrowed.heat.modeCalls.length, calls, 'a borrowed series never fits the price later');
+    borrowed.controller.leave();
+  } finally { borrowed.fakes.restore(); }
+
+  const empty = priceSetup();
+  try {
+    empty.store.set({ candles: [candle(AT + 20 * TF, 1, 2)] });
+    empty.controller.toggle();
+    const call = empty.heat.modeCalls[0]!;
+    assert.equal(call.view.p0, 100, 'no candle in the target window: price stays as it was');
+    assert.equal(call.view.p1, 120);
+    empty.controller.leave();
+  } finally { empty.fakes.restore(); }
+});
+
+test('late candles fit the price once, not on every tick, and a timeframe change refits both axes', () => {
+  const env = priceSetup({ candles: [] });
+  try {
+    const { store, heat, controller } = env;
+    controller.toggle();
+    assert.equal(controller.active(), true);
+    const entered = heat.modeCalls[0]!;
+    assert.equal(entered.view.p0, 100, 'no candles yet: time only');
+    assert.equal(entered.view.p1, 120);
+    const calls = heat.modeCalls.length;
+
+    store.set({ candles: [candle(AT, 105, 110), candle(AT + TF, 108, 120)] });
+    assert.equal(heat.modeCalls.length, calls + 1, 'first own candles fit the price once');
+    const fitted = heat.modeCalls[heat.modeCalls.length - 1]!;
+    const pad = (120 - 105) * 0.15;
+    assert.ok(Math.abs(fitted.view.p0 - (105 - pad)) < 1e-6 && Math.abs(fitted.view.p1 - (120 + pad)) < 1e-6);
+    assert.equal(fitted.view.t0, entered.view.t0, 'time window kept on the late price fit');
+    assert.equal(fitted.view.t1, entered.view.t1);
+
+    store.set({ candles: [candle(AT, 90, 130), candle(AT + TF, 90, 130)] });
+    assert.equal(heat.modeCalls.length, calls + 1, 'later live ticks never refit the price');
+
+    // A timeframe change refits the time zoom; the candles still belong to the old timeframe until the new ones arrive.
+    store.set({ timeframe: '15m' });
+    const timeRefit = heat.modeCalls[heat.modeCalls.length - 1]!;
+    assert.ok(Math.abs((timeRefit.view.t1 - timeRefit.view.t0) - 412 / 121 * 900_000) < 1, 'new timeframe span');
+    assert.equal(heat.modeCalls.length, calls + 2);
+    store.set({ candles: [candle(AT, 200, 210), candle(AT + 900_000, 205, 220)], candlesTimeframe: '15m' });
+    const priceRefit = heat.modeCalls[heat.modeCalls.length - 1]!;
+    const pad2 = (220 - 200) * 0.15;
+    assert.ok(Math.abs(priceRefit.view.p0 - (200 - pad2)) < 1e-6 && Math.abs(priceRefit.view.p1 - (220 + pad2)) < 1e-6, 'price fits the new timeframe candles');
+    const after = heat.modeCalls.length;
+    store.set({ candles: [candle(AT, 1, 2), candle(AT + 900_000, 1, 2)] });
+    assert.equal(heat.modeCalls.length, after, 'the refit is one shot too');
+
+    // Candles of the wrong timeframe at entering wait for the right ones (one shot).
+    controller.leave();
+  } finally { env.fakes.restore(); }
+
+  const mismatch = priceSetup({ candles: [candle(AT, 105, 110)], candlesTimeframe: '5m', timeframe: '1h' });
+  try {
+    mismatch.store.set({ candlesTimeframe: '5m' });
+    mismatch.controller.toggle();
+    assert.equal(mismatch.heat.modeCalls[0]!.view.p0, 100, 'candles of another timeframe are not used');
+    const calls = mismatch.heat.modeCalls.length;
+    mismatch.store.set({ candles: [candle(AT, 105, 115)], candlesTimeframe: '1h' });
+    assert.equal(mismatch.heat.modeCalls.length, calls + 1, 'then the right timeframe fits once');
+    const pad = (115 - 105) * 0.15;
+    const call = mismatch.heat.modeCalls[mismatch.heat.modeCalls.length - 1]!;
+    assert.ok(Math.abs(call.view.p0 - (105 - pad)) < 1e-6 && Math.abs(call.view.p1 - (115 + pad)) < 1e-6);
+    mismatch.store.set({ candles: [candle(AT, 80, 160)] });
+    assert.equal(mismatch.heat.modeCalls.length, calls + 1, 'no further price fits');
+    mismatch.controller.leave();
+  } finally { mismatch.fakes.restore(); }
 });

@@ -10,7 +10,7 @@ export function footprintModeRows(): HTMLElement[] {
   const toggle = el('div', { class: 'layout-tools' }, button(
     ours(active ? t('Leave footprint mode') : t('Enter footprint mode')),
     () => toggleFootprintMode(),
-    active ? t('Leave') : t('The map zoomed for readable footprint candles, with the statistics under the chart.'),
+    active ? t('Leave') : t('The map fitted to readable footprint candles on both axes, with the statistics under the chart.'),
     active ? 'on' : '',
   ));
   const candleOptions: [string, string][] = [
@@ -40,7 +40,7 @@ export function footprintModeRows(): HTMLElement[] {
       mode.showStats,
       showStats => setFootprintModeSettings({ showStats }),
     ),
-    note(t('Zoom stays free in the mode. Leaving restores the zoom, the heatmap, the Footprint switch and the Bar stats rows you had.')),
+    note(t('Zoom stays free in the mode. Leaving restores the zoom and price axis, the heatmap, the Footprint switch and the Bar stats rows you had.')),
     note(t('Applying a layout leaves the mode so the layout stands; saving a layout while in the mode records the mode\'s panels and rows, not those you had outside.')),
   ];
 }
