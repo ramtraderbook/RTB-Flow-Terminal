@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { paintCandleLevels, candleHalo } from '../src/app/footprint/candle-draw.ts';
 import { CandleValueCache } from '../src/app/footprint/value-cache.ts';
 import { FOOTPRINT_DEFAULTS, type FootprintSettings } from '../src/app/footprint/settings.ts';
@@ -154,4 +155,24 @@ test('notch is thicker than a bracket tick by the stated factor and >= wickMost 
   assert.ok(fillsMark(onlyPoc.ops).length === 1 && strokesMark(onlyPoc.ops).length === 0);
   assert.ok(fillsMark(onlyVa.ops).length === 0 && strokesMark(onlyVa.ops).length > 0);
   assert.equal(off.ops.length, 0, 'both switches off: zero canvas calls');
+});
+
+test('panel switch hints and Help say left, hollow and dashed; translations carry the same keys', () => {
+  const panel = fs.readFileSync('src/app/footprint/candle-levels.ts', 'utf8'), help = fs.readFileSync('src/app/help.ts', 'utf8');
+  const poc = panel.split('\n').find(l => l.includes("switchRow(t('Point of control per candle')"))!;
+  const va = panel.split('\n').find(l => l.includes("switchRow(t('Value area per candle')"))!;
+  assert.match(poc, /\bleft\b/i); assert.match(poc, /\bhollow\b/i);
+  assert.match(va, /\bleft\b/i); assert.match(va, /\bdashed\b/i);
+  const hline = help.split('\n').find(l => l.includes("t('In its panel, Point of control per candle"))!;
+  assert.match(hline, /\bleft\b/i); assert.match(hline, /\bhollow\b/i); assert.match(hline, /\bdashed\b/i);
+  const newPoc = "A notch left of the candle at its busiest row's height, in the profile colour; hollow when the candle is approximate.";
+  const newVa = "A bracket left of the candle from VAL to VAH, in the profile colour; dashed when the candle is approximate.";
+  const oldPoc = "Mark each candle's busiest row with a notch beside the candle, in the profile colour.";
+  const oldVa = "Bracket the rows that hold 70% of each candle's volume around its point of control.";
+  for (const code of ['de', 'es', 'fr', 'it', 'ja', 'ko', 'pt', 'ru', 'tr', 'uk', 'zh']) {
+    const pack = JSON.parse(fs.readFileSync(`src/rtb/i18n/${code}.json`, 'utf8')) as Record<string, string>;
+    assert.ok(Object.keys(pack).some(k => k.startsWith('In its panel, Point of control per candle')), code);
+    assert.ok(newPoc in pack && newVa in pack, `${code}: both new switch hints`);
+    assert.ok(!(oldPoc in pack) && !(oldVa in pack), `${code}: no dead old switch keys`);
+  }
 });

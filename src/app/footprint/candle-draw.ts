@@ -12,8 +12,10 @@ import { candleValueCache, type CandleValueCache } from './value-cache.ts';
 import { valueApprox } from './value.ts';
 
 const HALOS = new WeakMap<Palette, string>();
-/** Line opacities actually drawn (times lod.barAlpha): POC full, bracket slightly quieter; both over the halo so 3:1 against the map. */
+/** Line opacities actually drawn (times the presence fade, MARK_FADE): POC full, bracket slightly quieter; both over the halo so 3:1 against the map. */
 export const POC_ALPHA = 1, BRACKET_ALPHA = 0.95;
+/** Marks follow the footprint's presence, not its strength: full opacity once barAlpha >= 0.25, fading only over the first quarter of the fade-in. */
+export const MARK_FADE = 0.25;
 const HDPR = 3;
 
 /** The outline/notch halo tone, in the palette's panel colour, computed once per palette (no blur/shadow). */
@@ -72,6 +74,7 @@ export function paintCandleLevels(ctx: CanvasRenderingContext2D, data: Footprint
   const step = data.step, slot = pw * tfMs / (view.t1 - view.t0), layout = footprintLayout(slot), ratio = pixelRatio();
   const rowPx = Math.abs(view.yOf(0, ph) - view.yOf(step, ph)), now = pageNow(), settleNow = replaying() ? Infinity : sourceNow;
   const narrow = Math.max(0, Math.min(1, lod.narrowing)), mark = wickMost(ratio);
+  const presence = Math.min(1, Math.max(0, lod.barAlpha / MARK_FADE));
   const marks: FrameMark[] = [];
   for (const bar of data.bars.values()) {
     if (bar.t + tfMs > (replaying() ? now : Infinity) || bar.t + tfMs < view.t0 || bar.t > view.t1) continue;
@@ -97,7 +100,7 @@ export function paintCandleLevels(ctx: CanvasRenderingContext2D, data: Footprint
             if (lo >= 0) { const yy = (Math.round(lo * ratio) + 0.5) / ratio; segs.push([bx, yy, bx + dx, yy]); }
             if (hi <= ph) { const yy = (Math.round(hi * ratio) + 0.5) / ratio; segs.push([bx, yy, bx + dx, yy]); }
           }
-          marks.push({ kind: 'bracket', segs, dash: dashFor(mark, ratio, approx), alpha: BRACKET_ALPHA * lod.barAlpha });
+          marks.push({ kind: 'bracket', segs, dash: dashFor(mark, ratio, approx), alpha: BRACKET_ALPHA * presence });
         }
       }
     }
@@ -106,10 +109,11 @@ export function paintCandleLevels(ctx: CanvasRenderingContext2D, data: Footprint
       if (rowBottom >= 0 && rowTop <= ph) {
         const rowDev = Math.max(1, Math.floor(rowPx * ratio)), hDev = Math.max(1, Math.min(rowDev - 2, 10 * mark));
         const yDev = Math.round(((rowTop + rowBottom) / 2) * ratio - hDev / 2);
-        const extraLeft = Math.min(2 * mark, place.freeLeft), xDev = place.k - extraLeft, wDev = mark + extraLeft;
-        const haloLeftDev = Math.max(place.prevSafe, xDev - mark);
-        const haloRightDev = Math.max(xDev + wDev, Math.min(bodyLeftDev, xDev + wDev + mark));
-        marks.push({ kind: 'notch', xDev, yDev, wDev, hDev, haloLeftDev, haloRightDev, approx, alpha: POC_ALPHA * lod.barAlpha });
+        // Leave at least one device pixel of halo margin on the left when room allows.
+        const extraLeft = Math.min(2 * mark, Math.max(0, place.freeLeft - 1)), xDev = place.k - extraLeft, wDev = mark + extraLeft;
+        const haloLeftDev = Math.min(xDev - 1, Math.max(place.prevSafe, xDev - mark));
+        const haloRightDev = Math.max(xDev + wDev + 1, Math.min(bodyLeftDev, xDev + wDev + mark));
+        marks.push({ kind: 'notch', xDev, yDev, wDev, hDev, haloLeftDev, haloRightDev, approx, alpha: POC_ALPHA * presence });
       }
     }
   }
@@ -117,7 +121,7 @@ export function paintCandleLevels(ctx: CanvasRenderingContext2D, data: Footprint
   // Pass 1: every halo of the frame first.
   for (const rec of marks) {
     ctx.setLineDash(rec.kind === 'bracket' ? rec.dash : []);
-    ctx.globalAlpha = rec.alpha;
+    ctx.globalAlpha = 1;
     if (rec.kind === 'bracket') {
       ctx.strokeStyle = candleHalo(p); ctx.lineWidth = mark * HDPR / ratio; trace(ctx, rec.segs); ctx.stroke();
     } else {

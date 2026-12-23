@@ -4,7 +4,8 @@ import { PALETTES, contrastRatio, mixHex } from '../src/app/theme.ts';
 import { barAlpha } from '../src/app/footprint/ink.ts';
 import { BRACKET_ALPHA, POC_ALPHA, candleHalo, paintCandleLevels } from '../src/app/footprint/candle-draw.ts';
 import { CandleValueCache } from '../src/app/footprint/value-cache.ts';
-import { FootprintData, footprintLayout, paintFootprint, type Bar } from '../src/app/panes/footprint.ts';
+import { FootprintData, FootprintLod, footprintLayout, paintFootprint, type Bar } from '../src/app/panes/footprint.ts';
+import { paintAt } from '../src/app/pixel-ratio.ts';
 import { marksOf } from '../src/app/footprint/marks.ts';
 import { DEFAULT_STAT_OPTIONS } from '../src/app/stat-options.ts';
 import { FOOTPRINT_DEFAULTS } from '../src/app/footprint/settings.ts';
@@ -43,25 +44,26 @@ test('POC and bracket marks over their panel-tone halo keep >=3:1 at the real op
   }
 });
 
-interface StrokeSeg { x1: number; y1: number; x2: number; y2: number; style: string }
+interface StrokeSeg { x1: number; y1: number; x2: number; y2: number; style: string; alpha: number; lineWidth: number }
 
-function styledCtx(): { ctx: CanvasRenderingContext2D; segments: StrokeSeg[]; fills: { x: number; y: number; w: number; h: number; style: string }[] } {
-  const segments: StrokeSeg[] = [], fills: { x: number; y: number; w: number; h: number; style: string }[] = [];
+function styledCtx(): { ctx: CanvasRenderingContext2D; segments: StrokeSeg[]; fills: { x: number; y: number; w: number; h: number; style: string; alpha: number }[] } {
+  const segments: StrokeSeg[] = [], fills: { x: number; y: number; w: number; h: number; style: string; alpha: number }[] = [];
   let cur: [number, number] = [0, 0], pending: { x1: number; y1: number; x2: number; y2: number }[] = [];
   const state: Record<string, unknown> = { strokeStyle: '#000', fillStyle: '#000', globalAlpha: 1, font: '', textAlign: 'left', textBaseline: 'middle', lineWidth: 1, lineJoin: 'miter' };
   const methods: Record<string, (...a: unknown[]) => unknown> = {
     measureText: (s: unknown) => ({ width: String(s).length * 6.2 }),
     beginPath: () => { cur = [0, 0]; pending = []; }, closePath: () => undefined, rect: () => undefined, clip: () => undefined, fill: () => undefined,
     save: () => undefined, restore: () => undefined, fillText: () => undefined, strokeText: () => undefined,
-    fillRect: (x: unknown, y: unknown, w: unknown, h: unknown) => { fills.push({ x: x as number, y: y as number, w: w as number, h: h as number, style: String(state.fillStyle) }); },
+    fillRect: (x: unknown, y: unknown, w: unknown, h: unknown) => { fills.push({ x: x as number, y: y as number, w: w as number, h: h as number, style: String(state.fillStyle), alpha: Number(state.globalAlpha) }); },
     setLineDash: () => undefined,
     moveTo: (x: unknown, y: unknown) => { cur = [x as number, y as number]; },
     lineTo: (x: unknown, y: unknown) => { pending.push({ x1: cur[0], y1: cur[1], x2: x as number, y2: y as number }); cur = [x as number, y as number]; },
     strokeRect: (x: unknown, y: unknown, w: unknown, h: unknown) => {
       const x0 = x as number, y0 = y as number, x1 = x0 + (w as number), y1 = y0 + (h as number), style = String(state.strokeStyle);
-      segments.push({ x1: x0, y1: y0, x2: x1, y2: y0, style }, { x1: x1, y1: y0, x2: x1, y2: y1, style }, { x1: x1, y1: y1, x2: x0, y2: y1, style }, { x1: x0, y1: y1, x2: x0, y2: y0, style });
+      const alpha = Number(state.globalAlpha), lineWidth = Number(state.lineWidth);
+      segments.push({ x1: x0, y1: y0, x2: x1, y2: y0, style, alpha, lineWidth }, { x1: x1, y1: y0, x2: x1, y2: y1, style, alpha, lineWidth }, { x1: x1, y1: y1, x2: x0, y2: y1, style, alpha, lineWidth }, { x1: x0, y1: y1, x2: x0, y2: y0, style, alpha, lineWidth });
     },
-    stroke: () => { for (const seg of pending) segments.push({ ...seg, style: String(state.strokeStyle) }); },
+    stroke: () => { const alpha = Number(state.globalAlpha), lineWidth = Number(state.lineWidth), style = String(state.strokeStyle); for (const seg of pending) segments.push({ ...seg, style, alpha, lineWidth }); },
   };
   const ctx = new Proxy(state, { get: (t, k) => typeof k === 'string' && k in methods ? methods[k] : t[String(k)], set: (t, k, v) => { if (typeof k === 'string') t[k] = v; return true; } }) as unknown as CanvasRenderingContext2D;
   return { ctx, segments, fills };
@@ -84,4 +86,48 @@ test('flagged candles keep their diagonal outline and get the gutter notch, with
   assert.equal(pocStrokes.length, 0, 'no POC outline drawn inside the row');
   const colLeft = view.xOf(T, 900) + footprintLayout(450).colLeft;
   for (const f of notch) assert.ok(f.x + f.w <= colLeft + 1e-6, 'notch in the left gutter');
+});
+
+test('a visible notch stays legible at the settled footprint opacity across every palette and candle colours; halo is full opacity and at least 1 device px around mark and spine', () => {
+  const T = 1_700_000_000_000, tf = 60_000, pw = 230, ph = 140;
+  const lodder = new FootprintLod();
+  const input = { enabled: true, hasData: true, widthCss: 46, rowHeightCss: 14, factor: (46 / 24 - 0.5) / 3 };
+  lodder.step(0, input);
+  const lod = lodder.step(1_000, input);
+  const bar: Bar = { t: T, minutes: 1, buyUsd: 90, sellUsd: 5, rows: [[110, 90, 5]] };
+  const data = new FootprintData();
+  data.step = 5;
+  data.bars.set(T, bar);
+  const view = new View({ t0: T - tf, t1: T + 4 * tf, p0: 90, p1: 140 });
+  paintAt(3);
+  try {
+    for (const mode of ['exact', 'approx'] as const) for (const id of Object.keys(PALETTES)) {
+      const p = PALETTES[id]!, { ctx, fills } = styledCtx();
+      paintCandleLevels(ctx, data, lod, tf, view, pw, ph, p, { ...FOOTPRINT_DEFAULTS, candlePoc: true }, new CandleValueCache(), mode === 'exact' ? T + 6 * tf : T + 10_000);
+      const marks = fills.filter(f => f.style === p.poc), halo = fills.find(f => f.style === candleHalo(p));
+      assert.ok(marks.length > 0 && halo, `${id} ${mode}: notch and halo`);
+      assert.equal(marks.length, mode === 'exact' ? 1 : 4, `${id} ${mode}: ${mode === 'exact' ? 'solid' : 'hollow'} notch form`);
+      const mark = marks[0]!;
+      assert.equal(halo!.alpha, 1, `${id} ${mode}: halo full opacity`);
+      for (const m of marks) assert.equal(m.alpha, 1, `${id} ${mode}: mark full presence at settled barAlpha`);
+      const r = 3;
+      // The halo wraps the whole notch: every border strip of the hollow form or the solid block sits inside it by >= 1 device px.
+      for (const m of marks) assert.ok(halo!.x * r <= m.x * r - 1 - 1e-6 && halo!.y * r <= m.y * r - 1 - 1e-6 && (halo!.x + halo!.w) * r >= (m.x + m.w) * r + 1 - 1e-6 && (halo!.y + halo!.h) * r >= (m.y + m.h) * r + 1 - 1e-6, `${id} ${mode}: halo at least 1 device px wider every side`);
+      const x = mark.x + mark.w / 2, y = mark.y + mark.h / 2;
+      for (const bg of [p.panel, p.candleUp, p.candleDown]) {
+        const pixel = fills.filter(f => x >= f.x && x < f.x + f.w && y >= f.y && y < f.y + f.h).reduce((under, f) => mixHex(under, f.style, f.alpha), bg);
+        const got = contrastRatio(pixel, bg), vsHalo = contrastRatio(p.poc, candleHalo(p));
+        assert.ok(bg === p.panel ? got >= 3 : got >= 3 || vsHalo >= 3, `${id} ${mode} over ${bg}: ${got.toFixed(2)} (mark/halo ${vsHalo.toFixed(2)})`);
+      }
+      assert.ok(contrastRatio(p.poc, candleHalo(p)) >= 3, `${id}: mark vs halo >= 3:1`);
+    }
+    // Bracket spine halo: full opacity and wider than the spine's own stroke by at least 1 device px on each side.
+    const p = PALETTES.daylight!, g = styledCtx();
+    paintCandleLevels(g.ctx, data, lod, tf, view, pw, ph, p, { ...FOOTPRINT_DEFAULTS, candleValue: true }, new CandleValueCache(), T + 6 * tf);
+    const spine = g.segments.find(s => s.style === p.poc), spineHalo = g.segments.find(s => s.style === candleHalo(p));
+    assert.ok(spine && spineHalo, 'spine and halo strokes recorded');
+    assert.equal(spineHalo!.alpha, 1, 'spine halo full opacity');
+    assert.equal(spine!.alpha, BRACKET_ALPHA, 'spine keeps its 0.95 opacity at full presence');
+    assert.ok(spineHalo!.lineWidth * 3 >= spine!.lineWidth * 3 + 2, 'spine halo at least 1 device px wider on each side');
+  } finally { paintAt(null); }
 });
