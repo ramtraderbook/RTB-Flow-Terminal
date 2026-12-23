@@ -66,5 +66,6 @@
  "Turn the two candle-level switches on while in the mode (point of control and value area per candle); off turns them off. Leaving restores the candle-level switches you had.": "在模式内打开两个蜡烛价位开关（每根蜡烛的控制点和价值区）；关闭则关闭。离开时恢复您原来的蜡烛价位开关。",
  "Footprint mode: the footprint first, the heat map faint behind": "Footprint 模式：Footprint 在前，热力图淡淡留在后面",
  "Auto at this zoom": "此缩放下的自动",
- "Medium [number size]": "中"
+ "Medium [number size]": "中",
+ "Entering switches Trades and Liquidations (the chart marks, not the liquidation levels column) off so they do not cover the numbers. Inside the mode their usual buttons and keys can switch either on; leaving restores what you had, or keeps a switch you left different from the mode's setting, and entering again switches both off.": "进入时会关闭成交和强平（图表上的标记，而非强平价位列），以免遮住数字。在模式内仍可用它们平时的按钮和按键分别开启；离开时会恢复你原来的状态，或保留你留在与模式设置不同状态的开关，再次进入时两者都会重新关闭。"
 }

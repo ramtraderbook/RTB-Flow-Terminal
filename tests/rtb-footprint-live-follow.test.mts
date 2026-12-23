@@ -240,3 +240,31 @@ test('R: a 20 px time pan and a pinch are still respected', () => {
     }
   } finally { setFootprintModeHeat(null); resetFootprintModeLiveFollow(); }
 });
+
+test('S: a plot-width change alone never masks a real 20 px time pan; only a lane-count change is layout', () => {
+  setFootprintModeHeat(0.34);
+  try {
+    const tf = TF5, plotW = 322, now0 = Math.floor(NOW / tf) * tf + tf * 0.4;
+    const e = entry(plotW, 'medium', tf, now0), v = { ...e.view };
+    resetFootprintModeLiveFollow();
+    footprintModeLiveFollow(v, now0, tf, false, e.liveMargin, plotW, 1);
+    const panMs = 20 * e.span / plotW, panAt = now0 + 500;
+    v.t0 -= panMs; v.t1 -= panMs;
+    const panMargin = v.t1 - panAt, held = { ...v };
+    footprintModeLiveFollow(v, panAt, tf, false, panMargin, plotW + 120, 1);
+    assert.deepEqual(v, held, 'a width change before the next frame does not snap a 20 px pan back');
+    const next = panAt + 250, up = next + panMargin - v.t1; v.t0 += up; v.t1 += up;
+    const before = { ...v };
+    footprintModeLiveFollow(v, next, tf, false, panMargin, plotW + 120, 1);
+    assert.deepEqual(v, before, 'manual stays after the width change');
+    // A lane count change is still the layout signal and follows.
+    const w = { ...e.view };
+    resetFootprintModeLiveFollow();
+    footprintModeLiveFollow(w, now0, tf, false, e.liveMargin, plotW, 1);
+    const laneNow = now0 + 500, newMargin = Math.max(e.liveMargin, e.span * 0.25), wUp = laneNow + newMargin - w.t1;
+    w.t0 += wUp; w.t1 += wUp;
+    footprintModeLiveFollow(w, laneNow, tf, false, newMargin, plotW, 2);
+    const end0 = (Math.floor(laneNow / tf) + 1) * tf;
+    assert.ok(Math.abs(w.t1 - (end0 + tf * 0.04)) < 1e-3, 'lanes added still follows');
+  } finally { setFootprintModeHeat(null); resetFootprintModeLiveFollow(); }
+});

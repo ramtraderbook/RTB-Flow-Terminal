@@ -66,5 +66,6 @@
  "Turn the two candle-level switches on while in the mode (point of control and value area per candle); off turns them off. Leaving restores the candle-level switches you had.": "Включает два переключателя уровней свечи в режиме (точка контроля и зона стоимости по свече); выключено — выключает их. При выходе возвращаются ваши прежние переключатели уровней свечи.",
  "Footprint mode: the footprint first, the heat map faint behind": "Режим footprint: сначала footprint, тепловая карта слабо позади",
  "Auto at this zoom": "Авто при этом масштабе",
- "Medium [number size]": "Средний"
+ "Medium [number size]": "Средний",
+ "Entering switches Trades and Liquidations (the chart marks, not the liquidation levels column) off so they do not cover the numbers. Inside the mode their usual buttons and keys can switch either on; leaving restores what you had, or keeps a switch you left different from the mode's setting, and entering again switches both off.": "При входе Сделки и Ликвидации (метки на графике, а не столбец уровней ликвидаций) выключаются, чтобы не закрывать цифры. В режиме их обычные кнопки и клавиши позволяют включить любую из них; при выходе восстанавливается то, что было, либо сохраняется переключатель, оставленный отличным от настройки режима, а при повторном входе оба снова выключаются."
 }

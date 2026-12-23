@@ -93,7 +93,7 @@ import { browserStore } from './draw/storage.ts';
 import { openedSheet } from './sheet.ts';
 import { dismissToast, toast } from './toast.ts';
 import { topShown } from './measures/strip.ts';
-import { enabledStats, tableHeight } from './panes/bar-stats.ts';
+import { enabledStats } from './panes/bar-stats.ts'; // RTB: tableHeight sizing moved to the mode helper
 import { Layout, type LayoutPane } from './layout.ts';
 import { LayoutActions } from './layouts/actions.ts';
 import { PANE_SHOW_KEY } from './layouts/dock-model.ts';
@@ -145,6 +145,7 @@ import './chrome/panes.css';
 import './chrome/studio.css';
 import './chrome/studio-preview.css';
 import { attachFootprintMode } from '../rtb/mode/footprint-mode-ui.ts'; // RTB: footprint mode entry and phone tab
+import { resizeBarStatsPaneOnRows, sizeBarStatsPaneAtBoot } from '../rtb/mode/footprint-mode-stats.ts'; // RTB: footprint mode keeps its Bar stats height
 import { onNicknames } from './trader-names.ts';
 import { loginTrouble, takePatreonReturn } from './plus/patreon.ts';
 import { useMarkets } from './venue-marks.ts';
@@ -1304,7 +1305,7 @@ async function main(): Promise<void> {
     if (changed.has('sounds')) depth.syncSound();
     // The pane is sized again only when its rows change (which, or grouped and folded), not for every option: a height set by hand stays.
     const shape = `${state.barStats.join(',')}|${state.barStatOptions.grouped}|${state.barStatOptions.folded.join(',')}`;
-    if (shape !== tableShape) { tableShape = shape; arrange.setPaneHeight('bars', tableHeight(state.barStats, state.barStatOptions)); }
+    if (shape !== tableShape) { tableShape = shape; resizeBarStatsPaneOnRows(arrange, state); } // RTB: mode holds its stats height
     if (changed.has('barStatOptions') || changed.has('footprint') || changed.has('barStats')) bars.refresh();
     if (changed.has('sizeBars') || changed.has('sizesTable') || changed.has('footprint')) sizes.settingsChanged();
     if (changed.has('grouping') || changed.has('ladderMode') || changed.has('ladderShow') || changed.has('ladderCurves') || changed.has('cvd') || changed.has('pullStack') || changed.has('ladderVenue') || changed.has('ladderVenues') || changed.has('disabledVenues') || changed.has('scope')) { ladder.invalidate(); ladder.syncControls(); }
@@ -1355,14 +1356,14 @@ async function main(): Promise<void> {
     layout();
   }
   layouts.seedDefault();
-  arrange.setPaneHeight('bars', tableHeight(store.state.barStats, store.state.barStatOptions));
+  sizeBarStatsPaneAtBoot(arrange, store.state); // RTB: keep the person's Bar stats height while a mode restores at boot
   toolbar.sync(store.state, heat.window, heat.drawnScale);
   // The page opens on the coin's Binance perpetual wherever it is read (`defaultMarket`): its series is asked for as the page starts. Giving
   // the store its market started the load of it (the subscription above): this waits for that one rather than reading the candles again.
   await hub.start(instrumentIdFor('binance', choice.coin) ?? '');
   await hub.loadSeries();
   heat.fit(); lower();
-  attachFootprintMode({ store, dock, heat, refreshPanel: () => toolbar.refreshOpenPanel() }); // RTB: footprint mode
+  attachFootprintMode({ store, dock, heat, layout: arrange, refreshPanel: () => toolbar.refreshOpenPanel() }); // RTB: footprint mode
   // A tab saved from the last visit is already showing: what it covers draws nothing from the start, not from the first tap (the dock only tells of a change).
   // The flow column's lists too: a phone that opens on another tab must not keep one shown behind it until the first tab change.
   candle.setShown(candleShown()); showLiq(); coverPanes(); cvd.viewChanged();

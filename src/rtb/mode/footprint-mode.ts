@@ -9,6 +9,8 @@ import type { CandleRow } from '../../app/types.ts';
 
 /** The localStorage key of our own mode state; never a store setting or a layout key. */
 export const FOOTPRINT_MODE_KEY = 'hlm-footprint-mode-v1';
+/** The key keeping this tab's own page id in sessionStorage (shared with boot-owner checks). */
+export const FOOTPRINT_MODE_PAGE_KEY = 'hlm-footprint-mode-page';
 /** The phone tab id of our own button; it is not an upstream DockTab. */
 export const FOOTPRINT_MODE_TAB = 'fp';
 /** The smallest plot width (CSS px) a mode zoom is worked out from: narrower than one readable footprint candle means the map has no real width yet (hidden by a covering tab) and the zoom waits for its first real width. */
@@ -57,6 +59,9 @@ export interface ModeSnapshot {
   numberSize?: FootprintNumberSize;
   /** The map layer before entering; absent in older snapshots. */
   layer?: ModeLayer;
+  /** The person's Trades (`show.bubbles`) and chart liquidation marks (`liquidations.on`) before entering; absent in older snapshots. */
+  bubbles?: boolean;
+  liquidations?: boolean;
 }
 export interface FootprintModeState {
   heatBehind: HeatBehind;
@@ -80,7 +85,9 @@ export interface ModeFootprintPatch {
   numberSize?: 'medium' | 'large' | null;
 }
 export interface ModePatch {
-  show: { footprint: boolean; stats?: boolean };
+  show: { footprint: boolean; stats?: boolean; bubbles?: boolean };
+  /** Whether the chart's liquidation marks (`liquidations.on`) change. */
+  liquidations?: { on: boolean };
   barStats?: string[];
   footprint?: ModeFootprintPatch;
   layer?: ModeLayer;
@@ -127,6 +134,8 @@ const readSnapshot = (value: unknown): ModeSnapshot | null => {
     ...(typeof s.candlePoc === 'boolean' ? { candlePoc: s.candlePoc } : {}),
     ...(typeof s.candleValue === 'boolean' ? { candleValue: s.candleValue } : {}),
     ...(s.numberSize !== undefined ? { numberSize: readNumberSize(s.numberSize) } : {}),
+    ...(typeof s.bubbles === 'boolean' ? { bubbles: s.bubbles } : {}),
+    ...(typeof s.liquidations === 'boolean' ? { liquidations: s.liquidations } : {}),
     ...(s.layer === 'liquidity' || s.layer === 'liquidation' ? { layer: s.layer } : {}),
   };
 };
@@ -162,11 +171,13 @@ export function modeStateToJson(state: FootprintModeState): unknown {
 }
 
 /** What entering saves from the page state and the map view. */
-export function modeSnapshotOf(state: { show: { footprint: boolean; stats: boolean }; barStats: readonly string[]; footprint?: { candlePoc?: unknown; candleValue?: unknown; numberSize?: unknown }; layer?: unknown }, view: BoundsView, follow: boolean, at: number, place: ModePlace): ModeSnapshot {
+export function modeSnapshotOf(state: { show: { footprint: boolean; stats: boolean; bubbles?: boolean }; barStats: readonly string[]; liquidations?: { on?: unknown }; footprint?: { candlePoc?: unknown; candleValue?: unknown; numberSize?: unknown }; layer?: unknown }, view: BoundsView, follow: boolean, at: number, place: ModePlace): ModeSnapshot {
   const fp = state.footprint ?? {};
   return {
     footprint: state.show.footprint, stats: state.show.stats, barStats: [...state.barStats],
     view: { t0: view.t0, t1: view.t1, p0: view.p0, p1: view.p1 }, follow, at, coin: place.coin, marketId: place.marketId,
+    ...(typeof state.show.bubbles === 'boolean' ? { bubbles: state.show.bubbles } : {}),
+    ...(typeof state.liquidations?.on === 'boolean' ? { liquidations: state.liquidations.on } : {}),
     candlePoc: fp.candlePoc === true, candleValue: fp.candleValue === true, numberSize: numberSizeFromSetting(fp.numberSize),
     ...(state.layer === 'liquidity' || state.layer === 'liquidation' ? { layer: state.layer } : {}),
   };
@@ -205,7 +216,8 @@ export function enter(state: FootprintModeState, snapshot: ModeSnapshot, options
   const next: FootprintModeState = { ...state, active: true, snapshot: saved, rows: [...state.rows] };
   const zoom = zoomTarget({ plotW: options.plotW, tfMs: options.tfMs, setting: state.candles, phonePortrait: options.phonePortrait, ...(options.dpr !== undefined ? { dpr: options.dpr } : {}), numberSize: state.numberSize });
   const patch: ModePatch = {
-    show: { footprint: true, ...(state.showStats ? { stats: true } : {}) },
+    show: { footprint: true, ...(state.showStats ? { stats: true } : {}), bubbles: false },
+    liquidations: { on: false },
     ...(state.showStats ? { barStats: [...state.rows] } : {}),
     footprint: { candlePoc: state.candleLevels, candleValue: state.candleLevels, numberSize: numberSizeSetting(state.numberSize) ?? null },
     layer: 'liquidity',
@@ -227,7 +239,11 @@ export function leave(state: FootprintModeState, now: number): LeaveResult {
   if (snapshot.numberSize !== undefined) fpPatch.numberSize = numberSizeSetting(snapshot.numberSize) ?? null;
   return {
     state: next,
-    patch: { show: { footprint: snapshot.footprint, stats: snapshot.stats }, barStats: [...snapshot.barStats], ...(Object.keys(fpPatch).length ? { footprint: fpPatch } : {}), ...(snapshot.layer !== undefined ? { layer: snapshot.layer } : {}) },
+    patch: {
+      show: { footprint: snapshot.footprint, stats: snapshot.stats, ...(snapshot.bubbles !== undefined ? { bubbles: snapshot.bubbles } : {}) },
+      ...(snapshot.liquidations !== undefined ? { liquidations: { on: snapshot.liquidations } } : {}),
+      barStats: [...snapshot.barStats], ...(Object.keys(fpPatch).length ? { footprint: fpPatch } : {}), ...(snapshot.layer !== undefined ? { layer: snapshot.layer } : {}),
+    },
     view, follow: snapshot.follow, liveMargin,
   };
 }

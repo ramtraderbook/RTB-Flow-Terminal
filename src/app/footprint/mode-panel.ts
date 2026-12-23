@@ -54,6 +54,7 @@ export function footprintModeRows(): HTMLElement[] {
       mode.showStats,
       showStats => setFootprintModeSettings({ showStats }),
     ),
+    note(t('Entering switches Trades and Liquidations (the chart marks, not the liquidation levels column) off so they do not cover the numbers. Inside the mode their usual buttons and keys can switch either on; leaving restores what you had, or keeps a switch you left different from the mode\'s setting, and entering again switches both off.')),
     note(t('Zoom stays free in the mode. Leaving restores the zoom and price axis, the heatmap, the Footprint switch and the Bar stats rows you had.')),
     note(t('Applying a layout leaves the mode so the layout stands; saving a layout while in the mode records the mode\'s panels and rows, not those you had outside.')),
   ];

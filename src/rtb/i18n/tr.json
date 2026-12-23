@@ -66,5 +66,6 @@
  "Turn the two candle-level switches on while in the mode (point of control and value area per candle); off turns them off. Leaving restores the candle-level switches you had.": "Modda iki mum seviyesi anahtarını açar (mum başına kontrol noktası ve değer alanı); kapalıysa kapatır. Çıkarken önceki mum seviyesi anahtarlarınız geri yüklenir.",
  "Footprint mode: the footprint first, the heat map faint behind": "Footprint modu: önce footprint, ısı haritası arkasında soluk",
  "Auto at this zoom": "Bu yakınlaştırmada Otomatik",
- "Medium [number size]": "Orta"
+ "Medium [number size]": "Orta",
+ "Entering switches Trades and Liquidations (the chart marks, not the liquidation levels column) off so they do not cover the numbers. Inside the mode their usual buttons and keys can switch either on; leaving restores what you had, or keeps a switch you left different from the mode's setting, and entering again switches both off.": "Girildiğinde İşlemler ve Tasfiyeler (haritadaki işaretler, tasfiye seviyeleri sütunu değil) sayıları kapatmasın diye kapatılır. Mod içinde her ikisi de olağan düğmeleri ve tuşlarıyla açılabilir; çıkarken sahip olduğunuz durum geri yüklenir ya da mod ayarından farklı bıraktığınız bir anahtar korunur, yeniden girildiğinde ikisi de yeniden kapatılır."
 }

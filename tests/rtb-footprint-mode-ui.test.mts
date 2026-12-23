@@ -32,6 +32,9 @@ test('the mode guide section is the fourth RTB section, joins SECTIONS and keeps
   assert.match(text, /off-centre price/);
   assert.match(text, /price axis/i, 'the guide says the mode fits the price axis as well as the time zoom');
   assert.match(text, /only the FP tab/i, 'the guide says only the FP tab looks active in the mode');
+  assert.match(text, /Trades/);
+  assert.match(text, /Liquidations/);
+  assert.match(text, /not the liquidation levels column/);
 });
 
 test('the eleven RTB guide packs translate every mode section string and keep upstream guide keys out of the overlay', () => {
@@ -55,6 +58,7 @@ test('the page overlay packs carry every mode text in all eleven languages', () 
   const keys = [
     'Footprint mode', 'Enter footprint mode', 'Leave footprint mode', 'Leave', 'Heat behind', 'Candles across',
     'Show statistics under the candles',
+    "Entering switches Trades and Liquidations (the chart marks, not the liquidation levels column) off so they do not cover the numbers. Inside the mode their usual buttons and keys can switch either on; leaving restores what you had, or keeps a switch you left different from the mode's setting, and entering again switches both off.",
     'The map fitted to readable footprint candles on both axes, with the statistics under the chart.',
     'Zoom stays free in the mode. Leaving restores the zoom and price axis, the heatmap, the Footprint switch and the Bar stats rows you had.',
     "Applying a layout leaves the mode so the layout stands; saving a layout while in the mode records the mode's panels and rows, not those you had outside.",
@@ -93,9 +97,10 @@ test('help has our marked sentence and the page scan sees its key', () => {
 test('upstream files gained exactly the marked lines for the mode seams and no other upstream change', () => {
   const main = read('src/app/main.ts');
   const ours = main.split('\n').filter(line => line.includes('footprint-mode'));
-  assert.equal(ours.length, 1, 'only the import path names the mode module in main.ts');
+  assert.equal(ours.length, 2, 'only the two import paths name our mode modules in main.ts');
   assert.ok(main.includes("import { attachFootprintMode } from '../rtb/mode/footprint-mode-ui.ts'; // RTB: footprint mode entry and phone tab"));
-  assert.ok(main.includes('attachFootprintMode({ store, dock, heat, refreshPanel: () => toolbar.refreshOpenPanel() }); // RTB: footprint mode'));
+  assert.ok(main.includes("import { resizeBarStatsPaneOnRows, sizeBarStatsPaneAtBoot } from '../rtb/mode/footprint-mode-stats.ts'; // RTB: footprint mode keeps its Bar stats height"));
+  assert.ok(main.includes('attachFootprintMode({ store, dock, heat, layout: arrange, refreshPanel: () => toolbar.refreshOpenPanel() }); // RTB: footprint mode'));
   const panel = read('src/app/footprint/panel.ts').split('\n').filter(line => line.includes('mode-panel') || line.includes('footprintModeRows'));
   assert.equal(panel.length, 2, 'panel.ts carries the import and the row call');
   for (const line of panel) assert.ok(line.includes('// RTB: footprint mode section'), line);

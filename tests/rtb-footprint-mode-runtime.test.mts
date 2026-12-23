@@ -25,6 +25,7 @@ import {
 interface FakeView { t0: number; t1: number; p0: number; p1: number }
 interface FakeState {
   show: { footprint: boolean; stats: boolean; [key: string]: unknown };
+  liquidations: { on: boolean };
   barStats: string[];
   timeframe: string;
   followLive: boolean;
@@ -64,6 +65,9 @@ class FakeElement {
   attrs = new Map<string, string>();
   className = '';
   hidden = false;
+  clientHeight = 0;
+  width = 0;
+  height = 0;
   textContent = '';
   type = '';
   readonly classList = new FakeClassList(this);
@@ -72,6 +76,10 @@ class FakeElement {
   constructor(tagName: string) { this.tagName = tagName.toUpperCase(); }
   get parentElement(): FakeElement | null { return this.parent; }
   get isConnected(): boolean { let cur: FakeElement | null = this; while (cur) { if (cur.tagName === 'HTML') return true; cur = cur.parent; } return false; }
+  getBoundingClientRect(): { left: number; top: number; right: number; bottom: number; width: number; height: number } {
+    const h = this.height || this.offsetHeight || this.clientHeight;
+    return { left: 0, top: 0, right: this.width, bottom: h, width: this.width, height: h };
+  }
   get offsetParent(): FakeElement | null { layoutReads++; return this.hidden ? null : this.parent; }
   get offsetLeft(): number { layoutReads++; return this.parent ? this.parent.indexOfChild(this) * 40 : 0; }
   get offsetTop(): number { layoutReads++; return this.parent ? this.parent.indexOfChild(this) * 40 : 0; }
@@ -370,11 +378,12 @@ function installFakes(options: { width?: number; height?: number; dpr?: number; 
 }
 
 const fakeStore = (patch: Partial<FakeState> = {}): FakeStore => new FakeStore({
-  show: { footprint: false, stats: false }, barStats: ['vol'], timeframe: '1h', followLive: false, marketId: 'binance:BTCUSDT:perp',
-  layer: 'liquidity', theme: 'daylight', footprint: {},
+  show: { footprint: false, stats: false, bubbles: true }, barStats: ['vol'], timeframe: '1h', followLive: false, marketId: 'binance:BTCUSDT:perp',
+  layer: 'liquidity', theme: 'daylight', footprint: {}, liquidations: { on: true },
   ...patch,
-  ...(patch.show ? { show: { ...{ footprint: false, stats: false }, ...patch.show } } : {}),
+  ...(patch.show ? { show: { ...{ footprint: false, stats: false, bubbles: true }, ...patch.show } } : {}),
 });
+
 
 const VIEW = { t0: 1_700_000_000_000, t1: 1_700_003_600_000, p0: 100, p1: 120 };
 const PLACE = { coin: 'BTC', marketId: 'binance:BTCUSDT:perp' };
@@ -520,6 +529,179 @@ test('entering from a covering phone tab waits for the map\'s first real width, 
     assert.equal(heat.modeCalls.length, 1);
     assert.equal(fakes.html.dataset.rtbFp, 'on');
   } finally { env.fakes.restore(); }
+});
+
+test('U: entering turns Trades and chart liquidations off; in-mode switches stay on leaving, restore untouched values, and are off again next entry', () => {
+  for (const [bubbles, liquidations] of [[true, true], [false, true], [true, false]] as const) {
+    const env = setup({ width: 1400, height: 900, initial: { show: { footprint: false, stats: false, bubbles }, liquidations: { on: liquidations } } });
+    try {
+      const { store, controller } = env;
+      assert.equal(store.state.show.bubbles, bubbles);
+      assert.equal(store.state.liquidations.on, liquidations);
+      controller.toggle();
+      assert.equal(controller.active(), true);
+      assert.equal(store.state.show.bubbles, false, 'Trades off in mode');
+      assert.equal(store.state.liquidations.on, false, 'chart liquidations off in mode');
+      assert.equal(controller.state().snapshot?.bubbles, bubbles);
+      assert.equal(controller.state().snapshot?.liquidations, liquidations);
+      assert.equal(store.state.show.footprint, true);
+      assert.equal(store.state.layer, 'liquidity');
+      // The person switches Trades on inside the mode: stays on there, map state (and lamps) follow it.
+      store.set({ show: { ...store.state.show, bubbles: true } });
+      assert.equal(controller.active(), true, 'in-mode switch does not leave');
+      assert.equal(store.state.show.bubbles, true, 'Trades switch stays on for the stay');
+      assert.equal(store.state.liquidations.on, false, 'other switch remains off');
+      controller.leave();
+      assert.equal(store.state.show.bubbles, true, 'touched switch keeps the in-mode choice on leaving');
+      assert.equal(store.state.liquidations.on, liquidations, 'untouched switch restored to what the person had');
+      // Entering again turns both off again (in-mode choice is not remembered for the next entry).
+      controller.toggle();
+      assert.equal(store.state.show.bubbles, false);
+      assert.equal(store.state.liquidations.on, false);
+      controller.leave();
+      assert.equal(store.state.show.bubbles, true, 'the second stay restores the value it started with');
+      assert.equal(store.state.liquidations.on, liquidations);
+    } finally { env.fakes.restore(); }
+  }
+  // In-mode Liquidations switch: stays on for the stay, overrides the snapshot on leaving, and is off again next entry.
+  const liqEnv = setup({ width: 1400, height: 900, initial: { show: { footprint: false, stats: false, bubbles: true }, liquidations: { on: false } } });
+  try {
+    const { store, controller } = liqEnv;
+    controller.toggle();
+    assert.equal(store.state.show.bubbles, false);
+    assert.equal(store.state.liquidations.on, false);
+    store.set({ liquidations: { ...store.state.liquidations, on: true } });
+    assert.equal(controller.active(), true, 'in-mode Liquidations switch does not leave');
+    assert.equal(store.state.liquidations.on, true, 'Liquidations switch stays on for the stay');
+    assert.equal(store.state.show.bubbles, false, 'untouched Trades stays off');
+    controller.leave();
+    assert.equal(store.state.liquidations.on, true, 'touched Liquidations switch keeps the in-mode choice on leaving');
+    assert.equal(store.state.show.bubbles, true, 'untouched Trades restored');
+    controller.toggle();
+    assert.equal(store.state.liquidations.on, false, 'entering switches Liquidations off again, not remembered');
+    assert.equal(store.state.show.bubbles, false);
+    controller.leave();
+    assert.equal(store.state.liquidations.on, true, 'second stay restores the value it started with');
+    assert.equal(store.state.show.bubbles, true);
+  } finally { liqEnv.fakes.restore(); }
+  // Turning one on then off again inside the mode leaves it at the mode-applied value, so leaving restores the snapshot.
+  const env = setup({ width: 1400, height: 900, initial: { show: { footprint: false, stats: false, bubbles: true }, liquidations: { on: true } } });
+  try {
+    const { store, controller } = env;
+    controller.toggle();
+    store.set({ show: { ...store.state.show, bubbles: true } });
+    store.set({ show: { ...store.state.show, bubbles: false } });
+    controller.leave();
+    assert.equal(store.state.show.bubbles, true, 'back at the mode value: snapshot restored');
+    assert.equal(store.state.liquidations.on, true);
+  } finally { env.fakes.restore(); }
+});
+
+test('U: every exit route restores Trades and chart liquidations: FP tool, panel, phone tab, footprint-off and saved layout explicit values', async () => {
+  // Desktop FP corner tool.
+  const desktop = setup({ width: 1400, height: 900 });
+  try {
+    const { heat, store, controller } = desktop;
+    const tool = heat.root.all().find(el => el.classList.contains('rtb-fp-tool'))!;
+    tool.click();
+    assert.equal(controller.active(), true);
+    assert.equal(store.state.show.bubbles, false);
+    assert.equal(store.state.liquidations.on, false);
+    tool.click();
+    assert.equal(controller.active(), false);
+    assert.equal(store.state.show.bubbles, true, 'FP tool leave restores Trades');
+    assert.equal(store.state.liquidations.on, true, 'FP tool leave restores chart liquidations');
+  } finally { desktop.fakes.restore(); }
+  // Panel route (controller toggle is the panel button's action).
+  const panel = setup({ width: 1400, height: 900 });
+  try {
+    panel.controller.toggle();
+    assert.equal(panel.store.state.show.bubbles, false);
+    panel.controller.toggle();
+    assert.equal(panel.store.state.show.bubbles, true);
+    assert.equal(panel.store.state.liquidations.on, true);
+  } finally { panel.fakes.restore(); }
+  // Phone FP tab click.
+  const phone = setup({ width: 390, height: 844 });
+  try {
+    const { dock, store, controller } = phone;
+    const tab = dock.root.all().find(el => el.dataset.tab === 'fp')!;
+    assert.ok(tab, 'FP tab exists');
+    tab.click();
+    assert.equal(controller.active(), true);
+    assert.equal(store.state.show.bubbles, false);
+    assert.equal(store.state.liquidations.on, false);
+    tab.click();
+    assert.equal(controller.active(), false);
+    assert.equal(store.state.show.bubbles, true, 'FP tab leave restores Trades');
+    assert.equal(store.state.liquidations.on, true, 'FP tab leave restores chart liquidations');
+  } finally { phone.fakes.restore(); }
+  // Switching footprint off inside the mode.
+  const off = setup({ width: 1400, height: 900 });
+  try {
+    off.controller.toggle();
+    off.store.set({ show: { ...off.store.state.show, footprint: false } });
+    assert.equal(off.controller.active(), false);
+    assert.equal(off.store.state.show.bubbles, true);
+    assert.equal(off.store.state.liquidations.on, true);
+  } finally { off.fakes.restore(); }
+  // Saved layout: its explicit values win over the snapshot.
+  const fakes = installFakes({ width: 1400, height: 900 });
+  try {
+    const store = new RealStore(initialState(false, false));
+    store.set({ show: { ...store.state.show, footprint: false, stats: false, bubbles: false }, liquidations: { ...store.state.liquidations, on: false }, barStats: ['vol'] });
+    await Promise.resolve();
+    const heat = new FakeHeat(), dock = new FakeDock();
+    const controller = createFootprintModeRuntime({ store, dock: dock as unknown as Dock, heat: heat as unknown as HeatPane, refreshPanel: () => {} }, { storage: fakes.storage, session: fakes.session, now: () => AT, pageId: 'layout-U' });
+    controller.toggle();
+    assert.equal(store.state.show.bubbles, false);
+    assert.equal(store.state.liquidations.on, false);
+    const actions = new LayoutActions(store, {
+      arrangement: () => ({ order: ['heat', 'bars'], heights: {}, sideW: 420, flowW: 300 }), apply: () => {},
+      defaults: () => ({ order: ['heat', 'bars'], heights: {}, sideW: 420, flowW: 300 }), swapSides: () => {}, env: () => ({ width: 1400, height: 900 }),
+    });
+    const layoutSettings = readSettings({ show: { footprint: false, stats: true, bubbles: true }, liquidations: { ...store.state.liquidations, on: true }, barStats: ['oi', 'vol'] });
+    actions.applySaved({ name: 'U layout', savedAt: AT, settings: layoutSettings, panes: { order: ['heat', 'bars'], heights: {}, sideW: 420, flowW: 300 } });
+    await Promise.resolve(); await Promise.resolve();
+    assert.equal(controller.active(), false);
+    assert.equal(store.state.show.bubbles, true, 'layout explicit Trades on stands');
+    assert.equal(store.state.liquidations.on, true, 'layout explicit liquidations on stands');
+    controller.destroy();
+  } finally { fakes.restore(); }
+});
+
+test('U: reload inside the mode and boot restore give the switches back (and keep a boot-time edit); coin change restores switches too', () => {
+  const snapshot = modeSnapshotOf({ show: { footprint: true, stats: true, bubbles: true }, liquidations: { on: true }, barStats: ['vol'] }, VIEW, false, AT, PLACE);
+  const entered = enter(defaultModeState(), snapshot, { plotW: 412, tfMs: 300_000, phonePortrait: false, dpr: 1 });
+  const loaded = readModeState(JSON.parse(JSON.stringify(modeStateToJson(entered.state))));
+  assert.equal(loaded.active, true);
+  const store = fakeStore({ show: { footprint: true, stats: true, bubbles: false }, liquidations: { on: false }, barStats: ['delta', 'cvd', 'vol'] });
+  const heat = new FakeHeat();
+  const restored = restoreModeAfterBoot({ store: store as unknown as Store, heat: heat as unknown as HeatPane }, loaded, AT + 1000, PLACE);
+  assert.equal(restored.active, false);
+  assert.equal(store.state.show.bubbles, true, 'boot restore gives Trades back from the snapshot');
+  assert.equal(store.state.liquidations.on, true, 'boot restore gives chart liquidations back from the snapshot');
+  // Coin change: switches restore, stored view does not apply to another coin.
+  const ethStore = fakeStore({ show: { footprint: true, stats: true, bubbles: false }, liquidations: { on: false }, barStats: ['delta', 'cvd', 'vol'] });
+  const ethHeat = new FakeHeat();
+  restoreModeAfterBoot({ store: ethStore as unknown as Store, heat: ethHeat as unknown as HeatPane }, loaded, AT + 1000, { coin: 'ETH', marketId: PLACE.marketId });
+  assert.equal(ethStore.state.show.bubbles, true);
+  assert.equal(ethStore.state.liquidations.on, true);
+  assert.equal(ethHeat.modeCalls.length, 0, 'coin change does not apply the old view');
+  // A switch the person already turned on before boot restore stands.
+  const edited = fakeStore({ show: { footprint: true, stats: true, bubbles: true }, liquidations: { on: false }, barStats: ['delta', 'cvd', 'vol'] });
+  restoreModeAfterBoot({ store: edited as unknown as Store, heat: new FakeHeat() as unknown as HeatPane }, loaded, AT + 1000, PLACE);
+  assert.equal(edited.state.show.bubbles, true, 'boot-time Trades edit kept');
+  assert.equal(edited.state.liquidations.on, true, 'other switch restored');
+  // Older stored snapshot without these fields leaves the switches as they are.
+  const raw = JSON.parse(JSON.stringify(modeStateToJson(entered.state))) as Record<string, unknown>;
+  const snapRaw = raw.snapshot as Record<string, unknown>;
+  delete snapRaw.bubbles; delete snapRaw.liquidations;
+  const oldLoaded = readModeState(raw);
+  const oldStore = fakeStore({ show: { footprint: true, stats: true, bubbles: false }, liquidations: { on: true }, barStats: ['delta', 'cvd', 'vol'] });
+  restoreModeAfterBoot({ store: oldStore as unknown as Store, heat: new FakeHeat() as unknown as HeatPane }, oldLoaded, AT + 1000, PLACE);
+  assert.equal(oldStore.state.show.bubbles, false, 'old snapshot does not invent a Trades value');
+  assert.equal(oldStore.state.liquidations.on, true, 'old snapshot does not invent a liquidations value');
 });
 
 test('leaving through Flow, Liq, Book or Stats hands the dock ink back, unmarks FP and keeps Stats coherent', () => {

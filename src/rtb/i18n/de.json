@@ -66,5 +66,6 @@
  "Turn the two candle-level switches on while in the mode (point of control and value area per candle); off turns them off. Leaving restores the candle-level switches you had.": "Schaltet die beiden Kerzen-Level-Schalter im Modus ein (Kontrollpunkt und Wertbereich je Kerze); Aus schaltet sie aus. Beim Verlassen werden Ihre früheren Kerzen-Level-Schalter wiederhergestellt.",
  "Footprint mode: the footprint first, the heat map faint behind": "Footprint-Modus: zuerst der Footprint, die Heatmap bleibt schwach dahinter",
  "Auto at this zoom": "Auto bei diesem Zoom",
- "Medium [number size]": "Mittel"
+ "Medium [number size]": "Mittel",
+ "Entering switches Trades and Liquidations (the chart marks, not the liquidation levels column) off so they do not cover the numbers. Inside the mode their usual buttons and keys can switch either on; leaving restores what you had, or keeps a switch you left different from the mode's setting, and entering again switches both off.": "Beim Eintreten werden Trades und Liquidationen (die Markierungen der Karte, nicht die Spalte Liquidationsniveaus) ausgeschaltet, damit sie die Zahlen nicht verdecken. Im Modus lassen sich beide mit ihren gewohnten Tasten und Kürzeln wieder einschalten; beim Verlassen wird wiederhergestellt, was du hattest, oder ein Schalter, den du anders als die Mode-Einstellung zurücklässt, bleibt, und beim nächsten Eintreten werden beide erneut ausgeschaltet."
 }

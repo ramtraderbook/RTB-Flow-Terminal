@@ -4,6 +4,7 @@ import { openMenu, type MenuItem } from './menu.ts';
 import { isCoarse, isPhone } from './device.ts';
 import { t } from './i18n.ts';
 import { arrangeOrder, defaultColumns, fitHeights, stylesheetColumns, type PaneArrangement } from './layouts/layouts.ts';
+import { resetTemporaryPane, savedPaneHeight, temporaryPaneDragged, temporaryPaneHeld, temporaryPanesFitWants, temporaryPanesNone, temporaryPanesSet } from '../rtb/mode/footprint-mode-stats.ts'; // RTB: temporary pane height hook
 import { MAP_PLOT_FLOOR, SIDES, chooseFold, clonePlan, columnState, defaultPlan, laidOutWidths, leadOf, legacyPlan, maxColumnWidth, minWidthOf, moveSide, nudge, openIn, otherSide, readPlan, sideOf, splitWeights, swapSides, type DockPlan, type FoldSide, type Side, type SidePaneId } from './layouts/dock-model.ts';
 import { dropTarget, type Box, type DropScene, type DropTarget } from './layouts/dock-drop.ts';
 import { canMaximize, columnKey, savedHeight, staysMaximized } from './layouts/maximize.ts';
@@ -80,6 +81,7 @@ export class Layout {
   readonly #movers = new Map<string, Mover>();
   /** The heights `#fit` last gave the panes under the map: a pane still at one of them was not resized by hand, and keeps its own height when saved. */
   #fitted = new Map<string, number>();
+  #temporaryPanes = temporaryPanesNone(); // RTB: temporary pane heights held by a mode
   /** The arrangement the page starts with when nothing is saved (the Default layout). */
   readonly #defaults: PaneArrangement;
   /**
@@ -183,6 +185,7 @@ export class Layout {
 
   #height(pane: LayoutPane): number { return pane.root.getBoundingClientRect().height; }
   #setHeight(pane: LayoutPane, h: number): void { pane.root.style.flex = `0 0 ${Math.round(Math.max(pane.min ?? 70, h))}px`; }
+  setTemporaryHeight(id: string, need: number | null): void { const next = temporaryPanesSet(this.#temporaryPanes, id, need, this.#panes.find(p => p.id === id)); if (next !== this.#temporaryPanes) { this.#temporaryPanes = next; this.#fit(); } } // RTB: temporary pane height for a mode (null restores own)
   #persist(): void {
     // A phone arranges panes by tab, not by drag: what it measures must not overwrite the sizes chosen on a desktop.
     if (isPhone()) return;
@@ -191,7 +194,7 @@ export class Layout {
       if (p.height === undefined || p.root.hidden) continue;
       // A pane shrunk to fit the window keeps the height it was given; one resized by hand since gets its new one; a maximized one, the height
       // it comes back at (it stands over the whole column).
-      heights[p.id] = savedHeight({ maxed: p.id === this.#max, shown: Math.round(this.#height(p)), fitted: this.#fitted.get(p.id), own: this.#saved.heights?.[p.id], initial: p.height });
+      heights[p.id] = savedPaneHeight(this.#temporaryPanes, p.id, this.#saved.heights?.[p.id] ?? p.height, savedHeight({ maxed: p.id === this.#max, shown: Math.round(this.#height(p)), fitted: this.#fitted.get(p.id), own: this.#saved.heights?.[p.id], initial: p.height })); // RTB: held pane saves own height
     }
     write({ heights: { ...this.#saved.heights, ...heights }, order: this.#panes.map(p => p.id), dock: this.#plan });
     this.#saved = read();
@@ -392,8 +395,8 @@ export class Layout {
       let aboveStart = 0, belowStart = 0;
       this.#drag(bar, null, () => { aboveStart = this.#height(above); belowStart = this.#height(below); }, () => this.#persist(), dy => {
         // The flexible pane absorbs the change; between two fixed panes the boundary moves.
-        if (below.height !== undefined) this.#setHeight(below, belowStart - dy);
-        if (above.height !== undefined) this.#setHeight(above, aboveStart + dy);
+        if (below.height !== undefined) { this.#setHeight(below, belowStart - dy); this.#temporaryPanes = temporaryPaneDragged(this.#temporaryPanes, below.id, belowStart - dy, below.min); } // RTB: held drag holds for the stay
+        if (above.height !== undefined) { this.#setHeight(above, aboveStart + dy); this.#temporaryPanes = temporaryPaneDragged(this.#temporaryPanes, above.id, aboveStart + dy, above.min); } // RTB: held drag holds for the stay
       });
       // As on the columns' splitters (and the one between two side panes): a double click gives the panes it parts back their own height.
       bar.addEventListener('dblclick', () => this.#resetHeights([above, below]));
@@ -412,7 +415,7 @@ export class Layout {
     if (!fixed.length || avail <= 0) return;
     // The map's floor is its own (`min`), not read from the page while a pane is maximized: that rule sets the maximized pane's, and the map's, to 0.
     const flexible = this.#panes.filter(p => !p.root.hidden && p.height === undefined), mapMin = flexible.reduce((sum, p) => sum + (this.#max !== null ? p.min ?? 0 : parseFloat(getComputedStyle(p.root).minHeight) || 0), 0);
-    const want = fixed.map(p => this.#saved.heights?.[p.id] ?? p.height!), heights = fitHeights(want, fixed.map(p => p.min ?? 70), avail, Math.max(mapMin, 1));
+    const own = fixed.map(p => this.#saved.heights?.[p.id] ?? p.height!), want = temporaryPanesFitWants(this.#temporaryPanes, fixed, own, avail, mapMin), heights = fitHeights(want, fixed.map(p => p.min ?? 70), avail, Math.max(mapMin, 1)); // RTB: temporary pane heights and extra-first fit
     this.#fitted.clear();
     fixed.forEach((p, i) => { this.#setHeight(p, heights[i]!); if (heights[i] !== want[i]) this.#fitted.set(p.id, heights[i]!); });
   }
@@ -427,7 +430,7 @@ export class Layout {
     for (const p of this.#panes) {
       if (p.height === undefined) continue;
       const own = this.#saved.heights?.[p.id] ?? p.height;
-      heights[p.id] = Math.round(p.root.hidden || p.id === this.#max || this.#fitted.has(p.id) ? own : this.#height(p));
+      heights[p.id] = Math.round(p.root.hidden || p.id === this.#max || this.#fitted.has(p.id) || temporaryPaneHeld(this.#temporaryPanes, p.id) ? own : this.#height(p)); // RTB: held pane keeps own in arrangement
     }
     return { order: this.#panes.map(p => p.id), heights, sideW: this.#width(sideOf(this.#plan, 'book')), flowW: this.#width(sideOf(this.#plan, 'cvd')), dock: clonePlan(this.#plan) };
   }
@@ -441,6 +444,7 @@ export class Layout {
   apply(a: PaneArrangement): void {
     if (isPhone()) return;
     this.#setMax(null);
+    this.#temporaryPanes = temporaryPanesNone(); // RTB: a layout applied sets every pane's own height
     // The panes on the page now (a second Depth pane among them, depth-copies.ts); one the layout names that is not here yet keeps its place and
     // height for when it comes (`#askedOrder`, `addStrip`).
     const known = this.#panes.map(p => ({ id: p.id, fixed: p.height !== undefined }));
@@ -483,6 +487,7 @@ export class Layout {
   setPaneHeight(id: string, h: number): void {
     const pane = this.#panes.find(candidate => candidate.id === id);
     if (!pane || pane.height === undefined) return;
+    if (temporaryPaneHeld(this.#temporaryPanes, id)) return; // RTB: a held temporary height is never overwritten by a row-change resize
     // A maximized pane is saved at its own height (`savedHeight`), not measured: the new one is written as its own.
     if (id === this.#max) this.#saved = { ...this.#saved, heights: { ...this.#saved.heights, [id]: Math.round(Math.max(pane.min ?? 70, h)) } };
     this.#setHeight(pane, h); this.#persist();
@@ -647,6 +652,7 @@ export class Layout {
     const heights = { ...this.#saved.heights };
     for (const pane of panes) {
       if (pane.height === undefined) continue;
+      const reset = resetTemporaryPane(this.#temporaryPanes, pane.id); this.#temporaryPanes = reset.temps; if (reset.held) continue; // RTB: resetting a held pane clears its drag for the stay, keeping own height
       // Kept as that height, not left out: a window too short for it shows the pane smaller (`#fit`), and what is kept is what a taller window gives back.
       heights[pane.id] = pane.height; this.#setHeight(pane, pane.height);
     }

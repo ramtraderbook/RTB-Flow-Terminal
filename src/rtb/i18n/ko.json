@@ -66,5 +66,6 @@
  "Turn the two candle-level switches on while in the mode (point of control and value area per candle); off turns them off. Leaving restores the candle-level switches you had.": "모드 안에서 두 캔들 레벨 스위치(캔들별 포인트 오브 컨트롤과 밸류 에어리어)를 켭니다. 끄면 끕니다. 나가면 원래의 캔들 레벨 스위치가 복원됩니다.",
  "Footprint mode: the footprint first, the heat map faint behind": "Footprint 모드: Footprint가 앞에, 히트맵은 뒤에 흐리게",
  "Auto at this zoom": "이 배율에서 자동",
- "Medium [number size]": "중간"
+ "Medium [number size]": "중간",
+ "Entering switches Trades and Liquidations (the chart marks, not the liquidation levels column) off so they do not cover the numbers. Inside the mode their usual buttons and keys can switch either on; leaving restores what you had, or keeps a switch you left different from the mode's setting, and entering again switches both off.": "들어가면 체결과 청산(차트의 표시이며 청산 레벨 열은 아님)이 숫자를 가리지 않도록 꺼집니다. 모드 안에서는 평소 버튼과 키로 둘 중 하나를 켤 수 있고, 나가면 원래 상태로 돌아가거나 모드 설정과 다르게 둔 스위치는 그대로 유지되며, 다시 들어가면 둘 다 다시 꺼집니다."
 }

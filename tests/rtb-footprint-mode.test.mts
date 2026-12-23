@@ -38,6 +38,38 @@ test('defaults: inside off, rows delta/CVD/volume, soft heat, Auto candles, stat
   assert.notEqual(FOOTPRINT_MODE_KEY, 'hlm-dock-tab-v4');
 });
 
+test('U: entering saves and switches off Trades and chart liquidation marks; leaving restores; old snapshots omit them cleanly', () => {
+  for (const bubbles of [true, false]) for (const liquidations of [true, false]) {
+    const s = { show: { footprint: false, stats: false, bubbles }, liquidations: { on: liquidations }, barStats: ['vol'], layer: 'liquidity' as const };
+    const snapshot = modeSnapshotOf(s, view(), false, 1_700_000_000_000, PLACE);
+    assert.equal(snapshot.bubbles, bubbles);
+    assert.equal(snapshot.liquidations, liquidations);
+    const entered = enter(defaultModeState(), snapshot, { plotW: 412, tfMs: 300_000, phonePortrait: false, dpr: 1 });
+    assert.equal(entered.patch!.show.footprint, true);
+    assert.equal(entered.patch!.show.bubbles, false, 'Trades off on entering');
+    assert.deepEqual(entered.patch!.liquidations, { on: false }, 'chart liquidation marks off on entering');
+    const left = leave(entered.state, snapshot.at + 1000);
+    assert.deepEqual(left.patch!.show, { footprint: false, stats: false, bubbles });
+    assert.deepEqual(left.patch!.liquidations, { on: liquidations });
+  }
+  // Older snapshot saved without these keys still reads and leaves them untouched.
+  const s = { show: { footprint: false, stats: false, bubbles: true }, liquidations: { on: true }, barStats: ['vol'], layer: 'liquidity' as const };
+  const oldSnap = { ...modeSnapshotOf(s, view(), false, 1_700_000_000_000, PLACE) } as Record<string, unknown>;
+  delete oldSnap.bubbles; delete oldSnap.liquidations;
+  const loaded = readModeState({ snapshot: oldSnap }).snapshot!;
+  assert.ok(loaded);
+  assert.equal(loaded.bubbles, undefined);
+  assert.equal(loaded.liquidations, undefined);
+  const junk = readModeState({ snapshot: { ...oldSnap, bubbles: 'yes', liquidations: 1 } }).snapshot!;
+  assert.equal(junk.bubbles, undefined, 'non-boolean Trades snapshot value ignored');
+  assert.equal(junk.liquidations, undefined, 'non-boolean Liquidations snapshot value ignored');
+  const entered = enter(defaultModeState(), loaded, { plotW: 412, tfMs: 300_000, phonePortrait: false, dpr: 1 });
+  assert.equal(entered.patch!.show.bubbles, false);
+  assert.deepEqual(entered.patch!.liquidations, { on: false });
+  const left = leave(entered.state, oldSnap.at as number + 1000);
+  assert.deepEqual(left.patch!.show, { footprint: false, stats: false }, 'older snapshots do not invent switch values to restore');
+  assert.equal(left.patch!.liquidations, undefined);
+});
 test('the stored mode state is validated field by field and never keeps a broken snapshot active', () => {
   assert.deepEqual(readModeState(undefined), defaultModeState());
   assert.deepEqual(readModeState('nonsense'), defaultModeState());
@@ -145,7 +177,8 @@ test('mode settings are validated; statistics can be left out of the entered pat
   assert.equal(updateModeSettings(defaultModeState(), { heatBehind: 'medium', candles: 'auto' }).heatBehind, 'medium');
   const { snapshot } = stateWith({ footprint: true, stats: false, barStats: ['oi'] });
   const entered = enter(s, snapshot, { plotW: 915, tfMs: 3_600_000, phonePortrait: false, dpr: 1 });
-  assert.deepEqual(entered.patch!.show, { footprint: true });
+  assert.deepEqual(entered.patch!.show, { footprint: true, bubbles: false });
+  assert.deepEqual(entered.patch!.liquidations, { on: false });
   assert.equal(entered.patch!.barStats, undefined);
   const left = leave(entered.state, snapshot.at + 1000);
   assert.deepEqual(left.patch, { show: { footprint: true, stats: false }, barStats: ['oi'], footprint: { candlePoc: false, candleValue: false, numberSize: null }, layer: 'liquidity' });
@@ -272,8 +305,8 @@ test('nothing the mode does writes any saved store key or layout key; its key li
   const entered = enter(defaultModeState(), snapshot, { plotW: 412, tfMs: 3_600_000, phonePortrait: true, dpr: 3 });
   const left = leave(entered.state, snapshot.at + 5000);
   for (const patch of [entered.patch!, left.patch!]) {
-    assert.ok(Object.keys(patch).every(key => key === 'show' || key === 'barStats' || key === 'footprint' || key === 'layer'), `patch keys: ${Object.keys(patch).join(',')}`);
-    assert.ok(Object.keys(patch.show).every(key => key === 'footprint' || key === 'stats'));
+    assert.ok(Object.keys(patch).every(key => key === 'show' || key === 'barStats' || key === 'footprint' || key === 'layer' || key === 'liquidations'), `patch keys: ${Object.keys(patch).join(',')}`);
+    assert.ok(Object.keys(patch.show).every(key => key === 'footprint' || key === 'stats' || key === 'bubbles'));
     if (patch.barStats) assert.ok(Array.isArray(patch.barStats));
     if (patch.footprint) assert.ok(Object.keys(patch.footprint).every(key => key === 'candlePoc' || key === 'candleValue' || key === 'numberSize'));
   }
@@ -295,7 +328,7 @@ test('nothing the mode does writes any saved store key or layout key; its key li
 });
 
 test('the pure packs carry every new mode text in all eleven languages, with placeholders and no asterisk in keys', () => {
-  const keys = ['Footprint mode', 'Enter footprint mode', 'Leave footprint mode', 'Leave', 'Heat behind', 'Candles across', 'Show statistics under the candles', 'The map fitted to readable footprint candles on both axes, with the statistics under the chart.', 'Zoom stays free in the mode. Leaving restores the zoom and price axis, the heatmap, the Footprint switch and the Bar stats rows you had.', "Applying a layout leaves the mode so the layout stands; saving a layout while in the mode records the mode's panels and rows, not those you had outside."];
+  const keys = ["Entering switches Trades and Liquidations (the chart marks, not the liquidation levels column) off so they do not cover the numbers. Inside the mode their usual buttons and keys can switch either on; leaving restores what you had, or keeps a switch you left different from the mode's setting, and entering again switches both off.", 'Footprint mode', 'Enter footprint mode', 'Leave footprint mode', 'Leave', 'Heat behind', 'Candles across', 'Show statistics under the candles', 'The map fitted to readable footprint candles on both axes, with the statistics under the chart.', 'Zoom stays free in the mode. Leaving restores the zoom and price axis, the heatmap, the Footprint switch and the Bar stats rows you had.', "Applying a layout leaves the mode so the layout stands; saving a layout while in the mode records the mode's panels and rows, not those you had outside."];
   const first = packOf(`src/rtb/i18n/${codes[0]!}.json`);
   for (const code of codes) {
     const pack = packOf(`src/rtb/i18n/${code}.json`);
@@ -316,8 +349,9 @@ test('source hooks are only our marked added lines: panel, main, heat-pane, help
   assert.match(panel, /\.\.\.footprintModeRows\(\), \/\/ RTB: footprint mode section/);
   const main = readText('src/app/main.ts');
   assert.match(main, /import \{ attachFootprintMode \} from '\.\.\/rtb\/mode\/footprint-mode-ui\.ts'; \/\/ RTB: footprint mode entry and phone tab/);
-  assert.match(main, /attachFootprintMode\(\{ store, dock, heat, refreshPanel: \(\) => toolbar\.refreshOpenPanel\(\) \}\); \/\/ RTB: footprint mode/);
-  assert.equal((main.match(/footprint-mode/g) ?? []).length, 1, 'only the import path mentions the module');
+  assert.match(main, /import \{ resizeBarStatsPaneOnRows, sizeBarStatsPaneAtBoot \} from '\.\.\/rtb\/mode\/footprint-mode-stats\.ts'; \/\/ RTB: footprint mode keeps its Bar stats height/);
+  assert.match(main, /attachFootprintMode\(\{ store, dock, heat, layout: arrange, refreshPanel: \(\) => toolbar\.refreshOpenPanel\(\) \}\); \/\/ RTB: footprint mode/);
+  assert.equal((main.match(/footprint-mode/g) ?? []).length, 2, 'only the two marked import paths mention the mode modules');
   const heat = readText('src/app/panes/heat-pane.ts');
   assert.match(heat, /setModeView\(v: Bounds, follow: boolean, liveMargin: number\): void \{/);
   assert.match(heat, /\/\/ RTB: footprint mode view and follow hook/);
@@ -330,7 +364,7 @@ test('source hooks are only our marked added lines: panel, main, heat-pane, help
 
 test('new Greek text keys appear through t() in a src/app file so the page pack scan sees them', () => {
   const src = readText('src/app/footprint/mode-panel.ts') + readText('src/app/help.ts');
-  for (const key of ['Footprint mode', 'Enter footprint mode', 'Leave footprint mode', 'Leave', 'Heat behind', 'Candles across', 'Show statistics under the candles', 'The map fitted to readable footprint candles on both axes, with the statistics under the chart.', 'Zoom stays free in the mode. Leaving restores the zoom and price axis, the heatmap, the Footprint switch and the Bar stats rows you had.', "Applying a layout leaves the mode so the layout stands; saving a layout while in the mode records the mode's panels and rows, not those you had outside."]) {
+  for (const key of ["Entering switches Trades and Liquidations (the chart marks, not the liquidation levels column) off so they do not cover the numbers. Inside the mode their usual buttons and keys can switch either on; leaving restores what you had, or keeps a switch you left different from the mode's setting, and entering again switches both off.", 'Footprint mode', 'Enter footprint mode', 'Leave footprint mode', 'Leave', 'Heat behind', 'Candles across', 'Show statistics under the candles', 'The map fitted to readable footprint candles on both axes, with the statistics under the chart.', 'Zoom stays free in the mode. Leaving restores the zoom and price axis, the heatmap, the Footprint switch and the Bar stats rows you had.', "Applying a layout leaves the mode so the layout stands; saving a layout while in the mode records the mode's panels and rows, not those you had outside."]) {
     const literal = key.replace(/'/g, "\\'");
     assert.ok(src.includes(`'${literal}'`), `keysInPage sees ${key}`);
   }

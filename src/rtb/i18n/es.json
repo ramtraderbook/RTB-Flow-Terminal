@@ -66,5 +66,6 @@
  "Turn the two candle-level switches on while in the mode (point of control and value area per candle); off turns them off. Leaving restores the candle-level switches you had.": "Enciende los dos interruptores de niveles de vela en el modo (punto de control y área de valor por vela); apagado los apaga. Al salir se restauran los interruptores de niveles de vela que tenías.",
  "Footprint mode: the footprint first, the heat map faint behind": "Modo footprint: primero el footprint, el mapa de calor tenue detrás",
  "Auto at this zoom": "Auto a este zoom",
- "Medium [number size]": "Mediano"
+ "Medium [number size]": "Mediano",
+ "Entering switches Trades and Liquidations (the chart marks, not the liquidation levels column) off so they do not cover the numbers. Inside the mode their usual buttons and keys can switch either on; leaving restores what you had, or keeps a switch you left different from the mode's setting, and entering again switches both off.": "Al entrar se apagan Operaciones y Liquidaciones (las marcas del gráfico, no la columna de niveles de liquidación) para que no tapen los números. Dentro del modo, sus botones y teclas de siempre permiten encender cualquiera de las dos; al salir se restaura lo que tenías, o se conserva un interruptor que dejas distinto del ajuste del modo, y al volver a entrar ambos se apagan de nuevo."
 }
