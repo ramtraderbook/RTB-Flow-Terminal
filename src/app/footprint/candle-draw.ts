@@ -42,8 +42,8 @@ function gutterPlace(x: number, bodyLeftDev: number, originCss: number, ratio: n
   return k === null ? null : { k, prevSafe: minK, freeLeft: Math.max(0, k - minK) };
 }
 
-interface BracketMark { kind: 'bracket'; segs: [number, number, number, number][]; dash: number[]; alpha: number }
-interface NotchMark { kind: 'notch'; xDev: number; yDev: number; wDev: number; hDev: number; haloLeftDev: number; haloRightDev: number; approx: boolean; alpha: number }
+interface BracketMark { kind: 'bracket'; segs: [number, number, number, number][]; dash: number[]; alpha: number; haloAlpha: number }
+interface NotchMark { kind: 'notch'; xDev: number; yDev: number; wDev: number; hDev: number; haloLeftDev: number; haloRightDev: number; approx: boolean; alpha: number; haloAlpha: number }
 type FrameMark = BracketMark | NotchMark;
 
 /** Trace a list of segments as subpaths. */
@@ -100,7 +100,7 @@ export function paintCandleLevels(ctx: CanvasRenderingContext2D, data: Footprint
             if (lo >= 0) { const yy = (Math.round(lo * ratio) + 0.5) / ratio; segs.push([bx, yy, bx + dx, yy]); }
             if (hi <= ph) { const yy = (Math.round(hi * ratio) + 0.5) / ratio; segs.push([bx, yy, bx + dx, yy]); }
           }
-          marks.push({ kind: 'bracket', segs, dash: dashFor(mark, ratio, approx), alpha: BRACKET_ALPHA * presence });
+          marks.push({ kind: 'bracket', segs, dash: dashFor(mark, ratio, approx), alpha: BRACKET_ALPHA * presence, haloAlpha: presence });
         }
       }
     }
@@ -113,7 +113,7 @@ export function paintCandleLevels(ctx: CanvasRenderingContext2D, data: Footprint
         const extraLeft = Math.min(2 * mark, Math.max(0, place.freeLeft - 1)), xDev = place.k - extraLeft, wDev = mark + extraLeft;
         const haloLeftDev = Math.min(xDev - 1, Math.max(place.prevSafe, xDev - mark));
         const haloRightDev = Math.max(xDev + wDev + 1, Math.min(bodyLeftDev, xDev + wDev + mark));
-        marks.push({ kind: 'notch', xDev, yDev, wDev, hDev, haloLeftDev, haloRightDev, approx, alpha: POC_ALPHA * presence });
+        marks.push({ kind: 'notch', xDev, yDev, wDev, hDev, haloLeftDev, haloRightDev, approx, alpha: POC_ALPHA * presence, haloAlpha: presence });
       }
     }
   }
@@ -121,7 +121,7 @@ export function paintCandleLevels(ctx: CanvasRenderingContext2D, data: Footprint
   // Pass 1: every halo of the frame first.
   for (const rec of marks) {
     ctx.setLineDash(rec.kind === 'bracket' ? rec.dash : []);
-    ctx.globalAlpha = 1;
+    ctx.globalAlpha = rec.haloAlpha;
     if (rec.kind === 'bracket') {
       ctx.strokeStyle = candleHalo(p); ctx.lineWidth = mark * HDPR / ratio; trace(ctx, rec.segs); ctx.stroke();
     } else {

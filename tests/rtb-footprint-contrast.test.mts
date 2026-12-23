@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PALETTES, contrastRatio, mixHex } from '../src/app/theme.ts';
 import { barAlpha } from '../src/app/footprint/ink.ts';
-import { BRACKET_ALPHA, POC_ALPHA, candleHalo, paintCandleLevels } from '../src/app/footprint/candle-draw.ts';
+import { BRACKET_ALPHA, MARK_FADE, POC_ALPHA, candleHalo, paintCandleLevels } from '../src/app/footprint/candle-draw.ts';
 import { CandleValueCache } from '../src/app/footprint/value-cache.ts';
 import { FootprintData, FootprintLod, footprintLayout, paintFootprint, type Bar } from '../src/app/panes/footprint.ts';
 import { paintAt } from '../src/app/pixel-ratio.ts';
@@ -69,6 +69,28 @@ function styledCtx(): { ctx: CanvasRenderingContext2D; segments: StrokeSeg[]; fi
   return { ctx, segments, fills };
 }
 
+
+function levelsAt(slot: number, elapsed: number, value: boolean) {
+  const T = 1_700_000_000_000, tf = 60_000, pw = slot * 5, ph = 140;
+  const data = new FootprintData();
+  data.step = 5;
+  data.bars.set(T, { t: T, minutes: 1, buyUsd: 90, sellUsd: 5, rows: [[110, 90, 5]] });
+  const view = new View({ t0: T - tf, t1: T + 4 * tf, p0: 90, p1: 140 });
+  const lodder = new FootprintLod();
+  const input = { enabled: true, hasData: true, widthCss: slot, rowHeightCss: 14, factor: (slot / 24 - 0.5) / 3 };
+  lodder.step(0, input);
+  const lod = lodder.step(elapsed, input);
+  const p = PALETTES.daylight!, g = styledCtx();
+  paintAt(3);
+  try {
+    paintCandleLevels(g.ctx, data, lod, tf, view, pw, ph, p, { ...FOOTPRINT_DEFAULTS, candlePoc: !value, candleValue: value }, new CandleValueCache(), T + 6 * tf);
+  } finally { paintAt(null); }
+  const ops = value ? g.segments : g.fills;
+  const halo = ops.find(op => op.style === candleHalo(p));
+  const mark = ops.find(op => op.style === p.poc);
+  assert.ok(halo && mark);
+  return { p, lod, halo, mark };
+}
 test('flagged candles keep their diagonal outline and get the gutter notch, with no POC outline inside the row', () => {
   const T = Date.UTC(2026, 9, 9, 12), bar: Bar = { t: T, minutes: 5, buyUsd: 0, sellUsd: 0, rows: [[100, 5, 90], [105, 20, 10], [110, 90, 5], [115, 100, 4], [120, 120, 4]] };
   const data = new FootprintData(); data.step = data.fine = 5; data.version = 1; data.bars = new Map([[T, bar]]);
@@ -108,7 +130,8 @@ test('a visible notch stays legible at the settled footprint opacity across ever
       assert.ok(marks.length > 0 && halo, `${id} ${mode}: notch and halo`);
       assert.equal(marks.length, mode === 'exact' ? 1 : 4, `${id} ${mode}: ${mode === 'exact' ? 'solid' : 'hollow'} notch form`);
       const mark = marks[0]!;
-      assert.equal(halo!.alpha, 1, `${id} ${mode}: halo full opacity`);
+      assert.equal(halo!.alpha, Math.min(1, lod.barAlpha / MARK_FADE), `${id} ${mode}: halo alpha follows presence`);
+      assert.equal(halo!.alpha, 1, `${id} ${mode}: full-presence halo is opaque`);
       for (const m of marks) assert.equal(m.alpha, 1, `${id} ${mode}: mark full presence at settled barAlpha`);
       const r = 3;
       // The halo wraps the whole notch: every border strip of the hollow form or the solid block sits inside it by >= 1 device px.
@@ -130,4 +153,43 @@ test('a visible notch stays legible at the settled footprint opacity across ever
     assert.equal(spine!.alpha, BRACKET_ALPHA, 'spine keeps its 0.95 opacity at full presence');
     assert.ok(spineHalo!.lineWidth * 3 >= spine!.lineWidth * 3 + 2, 'spine halo at least 1 device px wider on each side');
   } finally { paintAt(null); }
+});
+
+test('S4: the entering mark does not pave over a Highlights ring first', () => {
+  for (const value of [false, true]) {
+    const { p, lod, halo } = levelsAt(46, 3, value);
+    assert.ok(lod.barAlpha > 0.005 && lod.barAlpha < 0.025);
+    assert.ok(contrastRatio(mixHex(p.candleDown, halo.style, halo.alpha), p.candleDown) < 1.2);
+  }
+});
+
+test('S4: marks and halos follow footprint presence: settled 20 px candles are deliberately faint, full alpha from 30 px', () => {
+  const settledAt = (slot: number) => {
+    const lodder = new FootprintLod();
+    const input = { enabled: true, hasData: true, widthCss: slot, rowHeightCss: 14, factor: (slot / 24 - 0.5) / 3 };
+    lodder.step(0, input);
+    return lodder.step(1_000, input);
+  };
+  let first = 0;
+  for (let slot = 1; slot <= 120; slot++) if (settledAt(slot).barAlpha >= MARK_FADE) { first = slot; break; }
+  assert.equal(first, 30, 'first settled slot whose footprint barAlpha reaches 0.25');
+  const faint = settledAt(20);
+  assert.ok(Math.abs(faint.barAlpha - 1 / 9) < 0.005, `settled 20 px barAlpha ${faint.barAlpha}`);
+  for (const value of [false, true] as const) {
+    const at20 = levelsAt(20, 1_000, value);
+    const presence20 = Math.min(1, at20.lod.barAlpha / MARK_FADE);
+    assert.ok(presence20 > 0.4 && presence20 < 0.5, 'settled 20 px presence ~=0.44');
+    assert.equal(at20.mark.alpha, (value ? BRACKET_ALPHA : POC_ALPHA) * presence20);
+    assert.equal(at20.halo.alpha, presence20);
+    assert.ok(at20.mark.alpha < 1, 'deliberately faint at 20 px');
+  }
+  for (const slot of [...Array.from({ length: 31 }, (_, i) => first + i), 120]) {
+    const lod = settledAt(slot);
+    assert.ok(lod.barAlpha >= MARK_FADE, `${slot} px settled barAlpha >= 0.25`);
+    for (const value of [false, true] as const) {
+      const at = levelsAt(slot, 1_000, value);
+      assert.equal(at.mark.alpha, value ? BRACKET_ALPHA : POC_ALPHA, `${slot} px full mark alpha`);
+      assert.equal(at.halo.alpha, 1, `${slot} px opaque halo at full presence`);
+    }
+  }
 });
