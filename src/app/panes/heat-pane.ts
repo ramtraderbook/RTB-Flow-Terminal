@@ -109,7 +109,8 @@ import { vwapTargets, type VwapMarketState } from '../vwap/markets.ts';
 import { anchorsOf } from '../vwap/settings.ts';
 import { resolveRule, ruleCode, ruleKey, ruleSpan, searchBarMs, type Anchor, type AnchorRule, type Resolved } from '../anchors/anchors.ts';
 import { FootprintMarks } from '../footprint/marks.ts';
-import { valueApprox } from '../footprint/value.ts';
+import { paintCandleLevels } from '../footprint/candle-draw.ts'; // RTB: per-candle POC / value area overlay
+import { appendCandleLevelLines } from '../footprint/value-lines.ts'; // RTB: append POC / VAH / VAL hover lines
 import { FootprintRuns, paintRuns } from '../footprint/runs.ts';
 import { cutForReplay, paintVwap, type VwapLine } from '../vwap/paint.ts';
 import { DRAG_MIN_PX, MINUTE, selects, type RangeSelection } from '../range/selection.ts';
@@ -2421,8 +2422,8 @@ export class HeatPane {
         const drawn = this.candlesDrawn(state), own = drawn.indexOf(state.candles[0]!), whole = own <= 0 || drawn[own - 1]![0] >= drawn[own]![0] - tfMs;
         paintRuns(ctx, this.#footprintRuns.get(this.#footprintMarks.key, marks, drawn, tfMs, this.#footprint.step, pageNow(), { zones: fp.zones, pocs: fp.nakedPoc && whole }, v.t1), v, pw, ph, p, this.#lodFrame.barAlpha);
       }
-      paintFootprint(ctx, this.#footprint, this.#lodFrame, state.timeframe, v, pw, ph, p, this.#trapMarks(), { marks, settings: fp, ...(replaying() ? { until: pageNow() } : {}), // RTB: ≈ under way or partly recorded
-        approx: bar => valueApprox(bar, bar.t, TIMEFRAMES[state.timeframe] ?? 3_600_000, pageNow()) });
+      paintFootprint(ctx, this.#footprint, this.#lodFrame, state.timeframe, v, pw, ph, p, this.#trapMarks(), { marks, settings: fp, ...(replaying() ? { until: pageNow() } : {}) });
+      paintCandleLevels(ctx, this.#footprint, this.#lodFrame, TIMEFRAMES[state.timeframe] ?? 3_600_000, v, pw, ph, p, fp); // RTB: per-candle POC / value area overlay
     }
     this.#startPulse();
     this.#labels.clear(); // the frame's labels begin here: the profiles' captions first, then the lines'
@@ -6904,10 +6905,9 @@ export class HeatPane {
     const state = this.store.state, diagonal = state.footprint.diagonal ? this.#footprintMarks.get(this.#footprint, state.barStatOptions).get(hit.bar.t)?.flags.get(hit.cell.low) : undefined;
     // As many of the row's venues by name as the pane has room for (a short map, a phone with another pane open): the rest go together.
     const markets = this.footprintMarkets(state).length;
-    // RTB: per-candle POC / VAH / VAL hover lines from the marks cache (switches off by default).
-    const levels = { settings: state.footprint, value: this.#footprintMarks.get(this.#footprint, state.barStatOptions).get(hit.bar.t)?.value ?? null, approx: valueApprox(hit.bar, hit.bar.t, TIMEFRAMES[state.timeframe] ?? 3_600_000, pageNow()) };
-    let venueLines = VENUE_LINES, lines = rowCellLines(hit.cell, hit.bar, this.footprintData.step, state.timeframe, diagonal, markets, venueLines, levels);
-    while (venueLines >= 0 && layoutInfo(() => 0, lines).height > ph - 8) lines = rowCellLines(hit.cell, hit.bar, this.footprintData.step, state.timeframe, diagonal, markets, --venueLines, levels);
+    let venueLines = VENUE_LINES, lines = rowCellLines(hit.cell, hit.bar, this.footprintData.step, state.timeframe, diagonal, markets, venueLines);
+    while (venueLines >= 0 && layoutInfo(() => 0, lines).height > ph - 8) lines = rowCellLines(hit.cell, hit.bar, this.footprintData.step, state.timeframe, diagonal, markets, --venueLines);
+    appendCandleLevelLines(lines, n => rowCellLines(hit.cell, hit.bar, this.footprintData.step, state.timeframe, diagonal, markets, n), venueLines, hit.bar, this.footprintData, this.footprintData.step, TIMEFRAMES[state.timeframe] ?? 3_600_000, state.footprint, ph - 8); // RTB: append POC / VAH / VAL lines when on and refit
     paintInfoBox(ctx, lines, x, y, { x0: 0, y0: 0, x1: pw, y1: ph }, p, { placement: touch ? 'up' : 'center' });
   }
 

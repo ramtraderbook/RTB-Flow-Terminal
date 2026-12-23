@@ -25,13 +25,12 @@ export interface FootprintSettings {
   numbers: 'neutral' | 'sides';
   /** How strongly row bars show: strong is the original opacity, medium 60 % of it and soft 35 %. */
   bars: 'strong' | 'medium' | 'soft';
-  // RTB: per-candle point of control and value area, off by default; read on the rows as grouped now.
-  candlePoc: boolean;
-  candleValue: boolean;
+  candlePoc: boolean; // RTB: per-candle point of control, off by default
+  candleValue: boolean; // RTB: per-candle value area, off by default
 }
 
 /** Diagonal imbalances outlined, the numbers as before; zones and naked points of control off until chosen; every venue added together (2026-10-13). RTB: numbers by side and medium bars by default. */
-export const FOOTPRINT_DEFAULTS: Readonly<FootprintSettings> = { text: 'split', diagonal: true, zones: false, nakedPoc: false, markets: 'all', widths: 'sqrt', numbers: 'sides', bars: 'medium', candlePoc: false, candleValue: false };
+export const FOOTPRINT_DEFAULTS: Readonly<FootprintSettings> = { text: 'split', diagonal: true, zones: false, nakedPoc: false, markets: 'all', widths: 'sqrt', numbers: 'sides', bars: 'medium', candlePoc: false, candleValue: false }; // RTB: per-candle levels off by default
 
 const flag = (value: unknown, fallback: boolean): boolean => typeof value === 'boolean' ? value : fallback;
 
