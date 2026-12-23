@@ -3,8 +3,8 @@ import { heatmapSourceOf, inScope, kindOf } from '../../app/scope.ts';
 import type { AppState } from '../../app/store.ts';
 import { wrapText } from '../../app/text-fit.ts';
 
-import { localArchiveNotice, type ArchiveCoverage } from './notice-coverage.ts';
-export { watchArchiveNotice, orderflowArchiveCoverage, orderflowArchiveNotice } from './notice-coverage.ts';
+import { localArchiveNotice, orderflowArchiveNotice, type ArchiveCoverage, type OrderflowArchiveCoverage } from './notice-coverage.ts';
+export { watchArchiveNotice, orderflowArchiveCoverage, orderflowArchiveNotice, orderflowManifestCoverage, registerOrderflowArchive, orderflowArchiveManifestArrived } from './notice-coverage.ts'; // RTB: order-flow notice wiring
 
 export interface NoticeView { t0: number; t1: number }
 export interface NoticeOptions { lang: string; ids: readonly string[]; scopeControls?: { both: string; perp: string }; label?: (id: string) => string }
@@ -59,25 +59,39 @@ function useCutoff(coverage: readonly ArchiveCoverage[], span: ArchiveCoverage):
 type DepthRow = { lines: readonly string[]; width: number };
 type NoticeState = Pick<AppState, 'markets' | 'scope' | 'disabledVenues' | 'levels' | 'heatmapSource'> & { layer?: AppState['layer'] };
 /** Append to the ordinary legend row, or reserve its own row if the normal depth-start label is hidden. */
+function orderflowSpan(coverage: readonly OrderflowArchiveCoverage[], view: NoticeView): OrderflowArchiveCoverage | undefined {
+  if (!(view.t1 > view.t0)) return;
+  return coverage.find(span => span.to > view.t0 && span.from < view.t1 && span.perpOnly);
+}
+
 export function withArchiveNotice(source: object, state: NoticeState, view: NoticeView, enabled: () => readonly string[], measure: (text: string) => number,
   legendRoom: number, corner: () => number | undefined, depth: DepthRow | null): DepthRow | null {
   const archive = localArchiveNotice(source);
-  if (!archive || !state.levels || state.layer === 'liquidation') return depth;
-  const span = importedSpan(archive.coverage, view);
-  if (!span) return depth;
+  if (!archive || state.layer === 'liquidation') return depth;
+  const span = state.levels ? importedSpan(archive.coverage, view) : undefined;
+  const orderSpan = orderflowSpan(archive.orderflow, view); // RTB: order-flow days reconstructed from aggTrades
+  if (!span && !orderSpan) return depth;
   const active = enabled(), ids = active.join(','), lang = language();
-  const hint = state.scope === 'spot' && heatmapSourceOf(state) === 'aggregated' && state.levels.books.some(b => span.books.some(a => a.id === b.id) &&
+  const hint = !!span && state.scope === 'spot' && heatmapSourceOf(state) === 'aggregated' && state.levels!.books.some(b => span.books.some(a => a.id === b.id) &&
     !state.disabledVenues.includes(b.venue) && inScope('perp', state.markets, b.id));
   const x = corner(), room = Math.round(Math.max(40, Math.min(legendRoom, x === undefined ? Infinity : x - 20) - 12));
   let held = archive.held;
-  if (!held || held.span !== span || held.lang !== lang || held.markets !== state.markets || held.hint !== hint || held.ids !== ids || held.room !== room) {
-    const label = (id: string): string => {
-      const venue = state.markets.find(m => (m.instrumentId ?? m.id) === id)?.venue, kind = kindOf(state.markets, id);
-      return venue && kind ? `${venue.charAt(0).toUpperCase()}${venue.slice(1)} ${kind === 'perp' ? t('Perp').toLocaleLowerCase(lang) : t('Spot').toLocaleLowerCase(lang)}` : id;
-    };
-    const text = describe(span, useCutoff(archive.coverage, span), { ids: active, lang, label, scopeControls: hint ? { both: t('Both'), perp: t('Perp') } : undefined });
-    const lines = wrapText(measure, text, room, 5);
-    archive.held = held = { span, lang, markets: state.markets, ids, hint, room, lines, width: 12 + Math.max(...lines.map(measure)) };
+  if (!held || held.depth !== span || held.orderflow !== orderSpan || held.lang !== lang || held.markets !== state.markets || held.hint !== hint || held.ids !== ids || held.room !== room) {
+    const lines: string[] = [];
+    if (span && state.levels) {
+      const label = (id: string): string => {
+        const venue = state.markets.find(m => (m.instrumentId ?? m.id) === id)?.venue, kind = kindOf(state.markets, id);
+        return venue && kind ? `${venue.charAt(0).toUpperCase()}${venue.slice(1)} ${kind === 'perp' ? t('Perp').toLocaleLowerCase(lang) : t('Spot').toLocaleLowerCase(lang)}` : id;
+      };
+      const text = describe(span, useCutoff(archive.coverage, span), { ids: active, lang, label, scopeControls: hint ? { both: t('Both'), perp: t('Perp') } : undefined });
+      lines.push(...wrapText(measure, text, room, 5));
+    }
+    if (orderSpan) {
+      const text = orderflowArchiveNotice([orderSpan], view, { lang });
+      if (text) lines.push(...wrapText(measure, text, room, 5));
+    }
+    archive.held = held = { depth: span, orderflow: orderSpan, lang, markets: state.markets, ids, hint, room, lines,
+      width: 12 + Math.max(0, ...lines.map(measure)) };
   }
   return depth ? { lines: [...depth.lines, ...held.lines], width: Math.max(depth.width, held.width) } : held;
 }

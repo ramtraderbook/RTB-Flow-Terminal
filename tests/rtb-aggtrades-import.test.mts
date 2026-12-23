@@ -257,3 +257,9 @@ test('CLI --import-aggtrades dry-run writes nothing and normal import publishes 
   assert.ok(existsSync(join(base, 'logs')));
   assert.ok(pythonOk);
 });
+
+test('rtb.env.example documents RTB_FLOW_AGGTRADES_DIR without private paths', () => {
+  const example = readFileSync('rtb.env.example', 'utf8');
+  assert.ok(example.includes('RTB_FLOW_AGGTRADES_DIR='));
+  assert.ok(!/D:[\\/]RTB-Flow/i.test(example), 'no private source path is committed');
+});

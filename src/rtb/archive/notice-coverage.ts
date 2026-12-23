@@ -1,6 +1,7 @@
-import { AGGTRADES_INSTRUMENT, AGGTRADES_PROVENANCE } from './aggtrades-spec.ts';
+import { AGGTRADES_INSTRUMENT, AGGTRADES_PROVENANCE } from './aggtrades-spec.ts'; // RTB: aggTrades reconstruction provenance
 
-export interface ArchiveBook { id: string; step: number; provenance: readonly string[]; imported: boolean }/** UTC days with the same set of recorded book/grid/provider combinations. This is not a claim of minute coverage. */
+export interface ArchiveBook { id: string; step: number; provenance: readonly string[]; imported: boolean }
+/** UTC days with the same set of recorded book/grid/provider combinations. This is not a claim of minute coverage. */
 export interface ArchiveCoverage { from: number; to: number; books: readonly ArchiveBook[] }
 
 const DAY = 86_400_000;
@@ -30,43 +31,6 @@ export function archiveCoverage(manifest: unknown): readonly ArchiveCoverage[] {
   return spans;
 }
 
-export interface NoticeCache {
-  span: ArchiveCoverage; lang: string; markets: object; ids: string; hint: boolean; room: number; lines: string[]; width: number;
-}
-interface LocalArchive {
-  coverage: readonly ArchiveCoverage[];
-  listener?: () => void;
-  held?: NoticeCache;
-}
-const bySource = new WeakMap<object, LocalArchive>(), byHealer = new WeakMap<object, LocalArchive>();
-
-export const localArchiveNotice = (source: object): LocalArchive | undefined => bySource.get(source);
-
-/** Register only from attachLocalDepthArchive; hosted and browser archives never participate. */
-export function registerLocalArchive<T extends object>(source: object, healer: T): T {
-  const archive: LocalArchive = { coverage: [] };
-  bySource.set(source, archive);
-  byHealer.set(healer, archive);
-  return healer;
-}
-
-export function archiveManifestArrived(healer: object, manifest: unknown): void {
-  const archive = byHealer.get(healer);
-  if (!archive) return;
-  const coverage = archiveCoverage(manifest);
-  if (JSON.stringify(archive.coverage) === JSON.stringify(coverage)) return;
-  archive.coverage = coverage;
-  archive.held = undefined;
-  archive.listener?.();
-}
-
-export function watchArchiveNotice(source: object, repaint: () => void): void {
-  const archive = bySource.get(source);
-  if (archive) archive.listener = repaint;
-}
-
-
-
 /** One reconstructed order-flow day's archive coverage: the source provenance, markets and whether it is Binance perpetual only. */
 export interface OrderflowArchiveCoverage {
   from: number; to: number; markets: readonly string[]; provenance: readonly string[]; perpOnly: boolean;
@@ -80,14 +44,29 @@ export interface OrderflowCoverageDay {
 const provenanceTokens = (value: unknown): string[] =>
   typeof value === 'string' ? value.split(' + ').map(token => token.trim()).filter(Boolean) : [];
 
+/** Merge contiguous order-flow coverage spans that have the same provenance, markets and Binance-perp-only flag. */
+export function mergeOrderflowCoverage(spans: readonly OrderflowArchiveCoverage[]): readonly OrderflowArchiveCoverage[] {
+  const ordered = [...spans].sort((a, b) => a.from - b.from);
+  const out: { from: number; to: number; markets: string[]; provenance: string[]; perpOnly: boolean }[] = [];
+  for (const span of ordered) {
+    const last = out.at(-1);
+    if (last && last.to === span.from && last.perpOnly === span.perpOnly && last.markets.join() === span.markets.join() &&
+        last.provenance.join() === span.provenance.join()) {
+      last.to = span.to;
+    } else {
+      out.push({ from: span.from, to: span.to, markets: [...span.markets], provenance: [...span.provenance], perpOnly: span.perpOnly });
+    }
+  }
+  return out;
+}
+
 /**
  * Derive archive notice/coverage metadata from reconstructed order-flow days. Days whose provenance includes the
  * aggTrades reconstruction are marked Binance perpetual only and name the instrument actually present in the day.
  */
 export function orderflowArchiveCoverage(days: readonly OrderflowCoverageDay[]): readonly OrderflowArchiveCoverage[] {
-  const ordered = [...days].sort((a, b) => a.day - b.day);
-  const out: OrderflowArchiveCoverage[] = [];
-  for (const day of ordered) {
+  const spans: OrderflowArchiveCoverage[] = [];
+  for (const day of days) {
     if (!Number.isSafeInteger(day.day) || day.day < 0 || day.day % DAY !== 0) continue;
     const tokens = [...new Set([day.provenance, ...Object.values(day.provenanceBySection ?? {})].flatMap(provenanceTokens))];
     const perpOnly = tokens.includes(AGGTRADES_PROVENANCE);
@@ -97,30 +76,52 @@ export function orderflowArchiveCoverage(days: readonly OrderflowCoverageDay[]):
       ...(day.prints ?? []).map(row => row.id),
     ].filter(id => id))].sort();
     if (perpOnly) markets.splice(0, markets.length, ...markets.filter(id => id === AGGTRADES_INSTRUMENT));
-    const last = out.at(-1);
-    if (last && last.to === day.day && last.perpOnly === perpOnly && last.markets.join() === markets.join() &&
-        last.provenance.join() === tokens.join()) {
-      last.to = day.day + DAY;
-    } else {
-      out.push({ from: day.day, to: day.day + DAY, markets, provenance: tokens, perpOnly });
-    }
+    spans.push({ from: day.day, to: day.day + DAY, markets, provenance: tokens, perpOnly });
   }
-  return out;
+  return mergeOrderflowCoverage(spans);
+}
+
+/** Parse the order-flow latest.json coverage metadata (`coverage: [{from, to, markets, provenance, perpOnly}]`). Invalid metadata is ignored. */
+export function orderflowManifestCoverage(manifest: unknown): readonly OrderflowArchiveCoverage[] {
+  const root = record(manifest), nested = record(root?.orderflow);
+  const raw = Array.isArray(root?.coverage) ? root.coverage : Array.isArray(root?.provenance) ? root.provenance
+    : Array.isArray(root?.days) ? root.days : Array.isArray(nested?.coverage) ? nested.coverage : null;
+  const spans: OrderflowArchiveCoverage[] = [];
+  if (raw) {
+    for (const value of raw) {
+      const entry = record(value);
+      const from = entry && day(entry.from) ? entry.from : entry && day(entry.day) ? entry.day : null;
+      const to = entry && day(entry.to) ? entry.to : from !== null ? from + DAY : null;
+      if (!entry || from === null || to === null || to <= from) return [];
+      const provenance = Array.isArray(entry.provenance) && entry.provenance.every((p: unknown) => typeof p === 'string')
+        ? [...entry.provenance] : provenanceTokens(entry.provenance);
+      const perpOnly = typeof entry.perpOnly === 'boolean' ? entry.perpOnly : provenance.includes(AGGTRADES_PROVENANCE);
+      if (!provenance.length && typeof entry.perpOnly !== 'boolean') return [];
+      const markets = Array.isArray(entry.markets) && entry.markets.every((m: unknown) => typeof m === 'string')
+        ? [...entry.markets] : perpOnly ? [AGGTRADES_INSTRUMENT] : [];
+      spans.push({ from, to, markets, provenance, perpOnly });
+    }
+  } else if (root && day(root.first) && day(root.through) && root.through > root.first && typeof root.provenance === 'string') {
+    const provenance = provenanceTokens(root.provenance);
+    const perpOnly = provenance.includes(AGGTRADES_PROVENANCE);
+    spans.push({ from: root.first, to: root.through, markets: perpOnly ? [AGGTRADES_INSTRUMENT] : [], provenance, perpOnly });
+  }
+  return mergeOrderflowCoverage(spans);
 }
 
 const perpWords: Record<string, string> = {
-  en: 'Binance perpetual only, RTB Flow Data aggTrades.',
-  es: 'solo perpetuo de Binance, RTB Flow Data aggTrades.',
-  de: 'nur Binance-Perpetual, RTB Flow Data aggTrades.',
-  fr: 'perpétuel Binance uniquement, RTB Flow Data aggTrades.',
-  it: 'solo perpetuo Binance, RTB Flow Data aggTrades.',
-  ja: 'Binanceパーペチュアルのみ、RTB Flow Data aggTrades。',
-  ko: 'Binance 무기한만, RTB Flow Data aggTrades.',
-  pt: 'só perpétuo Binance, RTB Flow Data aggTrades.',
-  ru: 'только бессрочный Binance, RTB Flow Data aggTrades.',
-  tr: 'yalnızca Binance perpetual, RTB Flow Data aggTrades.',
-  uk: 'лише безстроковий Binance, RTB Flow Data aggTrades.',
-  zh: '仅 Binance 永续，RTB Flow Data aggTrades。',
+  en: 'footprint and flow from Binance perp only',
+  es: 'huella y flujo solo de Binance perpetuo',
+  de: 'Footprint und Flow nur von Binance Perpetual',
+  fr: 'empreinte et flux uniquement de Binance perpétuel',
+  it: 'footprint e flusso solo di Binance perpetual',
+  ja: 'フットプリントとフローはBinance無期限のみ',
+  ko: '풋프린트와 흐름은 Binance 무기한만',
+  pt: 'pegada e fluxo apenas da Binance perpétuo',
+  ru: 'футпринт и поток только с Binance бессрочного',
+  tr: 'footprint ve akış yalnızca Binance perpetual',
+  uk: 'футпринт і потік лише з Binance безстрокового',
+  zh: '足迹与流向仅来自 Binance 永续',
 };
 
 /** Localized archive notice for an order-flow span reconstructed from aggTrades (Binance perpetual only). */
@@ -131,4 +132,63 @@ export function orderflowArchiveNotice(coverage: readonly OrderflowArchiveCovera
   const lang = Object.hasOwn(perpWords, options.lang) ? options.lang : 'en';
   const date = new Intl.DateTimeFormat(lang, { month: 'short', day: 'numeric', timeZone: 'UTC' });
   return `${date.formatRange(span.from, span.to - DAY)}: ${perpWords[lang]}`;
+}
+
+export interface NoticeCache {
+  depth?: ArchiveCoverage; orderflow?: OrderflowArchiveCoverage;
+  lang: string; markets: object; ids: string; hint: boolean; room: number; lines: string[]; width: number;
+}
+interface LocalArchive {
+  coverage: readonly ArchiveCoverage[];
+  orderflow: readonly OrderflowArchiveCoverage[];
+  listener?: () => void;
+  held?: NoticeCache;
+}
+const bySource = new WeakMap<object, LocalArchive>(), byHealer = new WeakMap<object, LocalArchive>();
+
+export const localArchiveNotice = (source: object): LocalArchive | undefined => bySource.get(source);
+
+function archiveFor(source: object): LocalArchive {
+  let archive = bySource.get(source);
+  if (!archive) { archive = { coverage: [], orderflow: [] }; bySource.set(source, archive); }
+  return archive;
+}
+
+/** Register only from attachLocalDepthArchive; hosted and browser archives never participate. */
+export function registerLocalArchive<T extends object>(source: object, healer: T): T {
+  const archive = archiveFor(source);
+  archive.coverage = [];
+  archive.held = undefined;
+  byHealer.set(healer, archive);
+  return healer;
+}
+
+/** RTB: register the local order-flow archive source so its manifest coverage can reach the legend notice. */
+export function registerOrderflowArchive(source: object): void {
+  archiveFor(source);
+}
+
+export function archiveManifestArrived(healer: object, manifest: unknown): void {
+  const archive = byHealer.get(healer);
+  if (!archive) return;
+  const coverage = archiveCoverage(manifest);
+  if (JSON.stringify(archive.coverage) === JSON.stringify(coverage)) return;
+  archive.coverage = coverage;
+  archive.held = undefined;
+  archive.listener?.();
+}
+
+/** RTB: order-flow latest.json provenance/coverage arrived for a local archive source. */
+export function orderflowArchiveManifestArrived(source: object, manifest: unknown): void {
+  const archive = archiveFor(source);
+  const orderflow = orderflowManifestCoverage(manifest);
+  if (JSON.stringify(archive.orderflow) === JSON.stringify(orderflow)) return;
+  archive.orderflow = orderflow;
+  archive.held = undefined;
+  archive.listener?.();
+}
+
+export function watchArchiveNotice(source: object, repaint: () => void): void {
+  const archive = bySource.get(source);
+  if (archive) archive.listener = repaint;
 }

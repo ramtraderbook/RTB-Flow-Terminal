@@ -5,6 +5,7 @@ import { pipeline } from 'node:stream/promises';
 import { MAX_FILE_BYTES } from '../../app/archive/archive-source.ts';
 import { TILE_LEVELS } from '../../app/archive/tiles.ts';
 import { ARCHIVE_POINTER, GENERATION, missing, SNAPSHOTS } from './location.mts';
+import { readOrderflowManifestCoverage } from './orderflow-manifest.mts'; // RTB: order-flow coverage metadata in local latest.json
 
 const archivePrefix = '/rtb-archive';
 const asset = /^\/rtb-archive\/(btc\/(?:latest\.json|t\/(\d{1,4})\/(?:head|\d{13})\.bin))$/;
@@ -47,6 +48,14 @@ export async function serveHeatmapArchive(req: IncomingMessage, res: ServerRespo
       // The fixed URL can change when a historical import or retention updates it. Revalidate (304) rather than caching stale bytes.
       if (req.headers['if-none-match']?.split(',').some(tag => tag.trim() === etag)) {
         res.writeHead(304, headers); res.end(); return;
+      }
+      if (chart && match[1] === 'btc/latest.json') { // RTB: add selected days' provenance coverage to local order-flow manifest
+        const manifest = JSON.parse(await readFile(actual, 'utf8')) as Record<string, unknown>;
+        manifest.coverage = await readOrderflowManifestCoverage(dir, status.generation);
+        const bytes = Buffer.from(`${JSON.stringify(manifest)}\n`);
+        res.writeHead(200, { ...headers, 'content-length': bytes.byteLength });
+        if (req.method === 'HEAD') res.end(); else res.end(bytes);
+        return;
       }
       res.writeHead(200, { ...headers, 'content-length': info.size });
       if (req.method === 'HEAD') res.end();
