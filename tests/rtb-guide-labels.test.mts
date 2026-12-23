@@ -30,15 +30,28 @@ test('the first block names the panel and its controls in bold, in the label eac
   } finally { setGuideWords({}); }
 });
 
-test('the candle-levels section says any incomplete candle is marked ≈ with a dashed bracket', () => {
+test('the candle-levels section says any incomplete candle is marked ≈ with a dashed bracket, and its limit', () => {
   const section = SECTIONS.find(s => s.id === 'footprint-levels');
   assert.ok(section);
   const text = section.blocks.map(block => block.t === 'p' || block.t === 'note' ? block.text : '').join(' ');
   assert.match(text, /still forming/i);
-  assert.match(text, /not recorded in full/i);
-  assert.match(text, /one minute/i);
-  assert.match(text, /unknown coverage/i);
+  assert.match(text, /just ended/i);
+  assert.match(text, /any (of the )?markets? counted/i);
+  assert.match(text, /coverage is not known/i);
   assert.match(text, /≈/);
   assert.match(text, /dashed/i);
+  assert.match(text, /not proof/i);
+  assert.doesNotMatch(text, /even one minute missing/i, 'no false minute-missing promise');
   assert.doesNotMatch(text, /recorded only in part/i, 'no threshold wording');
+});
+
+test('every language translates the honesty paragraph', () => {
+  const section = SECTIONS.find(s => s.id === 'footprint-levels');
+  assert.ok(section);
+  const honesty = section.blocks.find(block => block.t === 'p' && block.text.includes('≈'));
+  assert.ok(honesty && honesty.t === 'p', 'the honesty paragraph is present');
+  for (const code of codes.filter(code => code !== 'en')) {
+    const pack = read(`src/rtb/guide/i18n/${code}.json`);
+    assert.ok(typeof pack[honesty.text] === 'string' && pack[honesty.text]!.trim().length > 0, `${code}: honesty paragraph translation`);
+  }
 });
