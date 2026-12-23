@@ -1,7 +1,9 @@
 import { copyFileSync, existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { basename, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { pathToFileURL } from 'node:url';
+import { assertSafeTempDirs, assertSafeWriteTarget, canonicalPath } from './read-only-guard.mts';
 import { HOUR_MS, type HistoryColumn } from '../../shared/history-hour.ts';
 import { LT_LENGTH } from '../../shared/lt-sample.ts';
 import { COLUMN_MS } from '../../shared/recorder.ts';
@@ -77,7 +79,7 @@ const READ_ONLY = { open: true, readOnly: true, timeout: 500 } as const;
 
 /** Path must be a verified nightly backup, never the active recorder store. */
 export function openTerminalBackup(path: string): SqliteDepthSource {
-  const db = new DatabaseSync(path, READ_ONLY);
+  const db = new DatabaseSync(`${pathToFileURL(path).href}?mode=ro&immutable=1`, READ_ONLY);
   try {
     const hasTracker = db.prepare("SELECT 1 FROM sqlite_schema WHERE name = 'depth_lt' AND type = 'table'").get() !== undefined;
     const findBooks = db.prepare('SELECT DISTINCT inst FROM depth_columns ORDER BY inst');
@@ -117,13 +119,21 @@ export function openTerminalBackup(path: string): SqliteDepthSource {
 }
 
 export function openFlowDepth(path: string): SqliteDepthSource {
+  const resolved = canonicalPath(path);
+  const sourceRoots = [path, dirname(path), resolved, dirname(resolved)];
+  assertSafeTempDirs(sourceRoots);
   const directory = mkdtempSync(join(tmpdir(), 'rtb-flow-depth-'));
+  assertSafeWriteTarget('Flow Data temp directory', directory, { roots: sourceRoots, directory: true });
   const copy = join(directory, basename(path) || 'flow.sqlite');
   const cleanup = (): void => { rmSync(directory, { recursive: true, force: true }); };
   let opened: DatabaseSync | undefined;
   try {
+    assertSafeWriteTarget('Flow Data temp copy', copy, { roots: sourceRoots });
     copyFileSync(path, copy);
-    if (existsSync(`${path}-wal`)) copyFileSync(`${path}-wal`, `${copy}-wal`);
+    if (existsSync(`${path}-wal`)) {
+      assertSafeWriteTarget('Flow Data temp WAL copy', `${copy}-wal`, { roots: sourceRoots });
+      copyFileSync(`${path}-wal`, `${copy}-wal`);
+    }
     const db = new DatabaseSync(copy);
     opened = db;
     const coverage = db.prepare(`SELECT COUNT(DISTINCT timestamp / ${FLOW_SAMPLE_SECONDS}) AS n FROM depth_snapshots WHERE timestamp >= ? AND timestamp < ?`);

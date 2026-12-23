@@ -123,3 +123,36 @@ test('same-origin order-flow latest.json publishes provenance coverage to the ap
   const manifest = await answer.json() as { coverage?: { from: number; to: number; perpOnly: boolean; markets: string[] }[] };
   assert.ok(manifest.coverage?.some(span => span.from === D10 && span.to === D10 + DAY && span.perpOnly && span.markets.includes('binance:BTCUSDT')));
 });
+
+test('order-flow notice and legend lines include every separate perp-only span the view overlaps', () => {
+  const makeDay = (day: number) => {
+    const value = emptyOrderDay(day, AGGTRADES_PROVENANCE);
+    value.footprint.push({ inst: 'binance:BTCUSDT', t: day, step: 0.25, bins: [[1, 1, 0, 1, 0]], stats: null });
+    return value;
+  };
+  const coverage = orderflowArchiveCoverage([makeDay(D10), makeDay(D10 + DAY), makeDay(D10 + 3 * DAY)]);
+  assert.equal(coverage.length, 2, 'a missing day separates the reconstructed spans');
+  const both = orderflowArchiveNotice(coverage, { t0: D10, t1: D10 + 4 * DAY }, { lang: 'en' });
+  assert.ok(both, 'notice is shown for the view');
+  assert.match(both!, /Dec 10.*11/);
+  assert.match(both!, /Dec 13/);
+  assert.equal((both!.match(/Binance perp only/gi) ?? []).length, 1, 'the notice names the source once for all spans');
+  const secondOnly = orderflowArchiveNotice(coverage, { t0: D10 + 3 * DAY, t1: D10 + 4 * DAY }, { lang: 'en' });
+  assert.ok(secondOnly);
+  assert.match(secondOnly!, /Dec 13/);
+  assert.doesNotMatch(secondOnly!, /Dec 10/);
+
+  const source = {};
+  registerOrderflowArchive(source);
+  orderflowArchiveManifestArrived(source, { coverage });
+  const reading: Pick<AppState, 'scope' | 'heatmapSource' | 'disabledVenues' | 'markets' | 'levels'> = {
+    scope: 'all', heatmapSource: 'aggregated', disabledVenues: [], markets: [], levels: { asOf: D10, books: [] },
+  };
+  const row = withArchiveNotice(source, reading, { t0: D10, t1: D10 + 4 * DAY }, () => ['binance:BTCUSDT'], measure, 320, () => undefined, original);
+  const text = row!.lines.join(' ');
+  assert.match(text, /Dec 10.*11/);
+  assert.match(text, /Dec 13/);
+  const onlySecond = withArchiveNotice(source, reading, { t0: D10 + 3 * DAY, t1: D10 + 4 * DAY }, () => ['binance:BTCUSDT'], measure, 320, () => undefined, original);
+  assert.match(onlySecond!.lines.join(' '), /Dec 13/);
+  assert.doesNotMatch(onlySecond!.lines.join(' '), /Dec 10/);
+});

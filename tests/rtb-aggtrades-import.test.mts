@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -8,11 +9,14 @@ import { fileURLToPath } from 'node:url';
 import { readArchiveStatus } from '../src/rtb/archive/location.mts';
 import {
   AGGTRADES_ALLOWED_DAYS, AGGTRADES_INSTRUMENT, AGGTRADES_PROVENANCE,
-  convertAggTradesDay, dryRunAggTradesDay, importAggTrades, mergeAggTradesDay,
+  convertAggTradesDay, dryRunAggTradesDay, importAggTrades, mergeAggTradesDay, verifyAggTradesPublication, type ExpectedPublication,
 } from '../src/rtb/archive/aggtrades-import.mts';
-import { emptyOrderDay, TERMINAL_ORDERFLOW_PROVENANCE, type OrderflowDay } from '../src/rtb/orderflow/day.mts';
+import { compareAggTradesDayToArchive, compareFootprintDays } from '../src/rtb/archive/aggtrades-fidelity.mts';
+import { emptyOrderDay, encodeOrderDay, TERMINAL_ORDERFLOW_PROVENANCE, type OrderflowDay } from '../src/rtb/orderflow/day.mts';
+import { writeOrderflowFiles } from '../src/rtb/orderflow/chart-writer.mts';
 import { publishOrderflow, readOrderDay, writeOrderDay } from '../src/rtb/orderflow/publish.mts';
 import { sectionSourceLabel } from '../src/rtb/server/archive-reader.mts';
+import { FootprintRecorder, type FootprintMinuteRow } from '../src/shared/footprint.ts';
 
 const PY = process.env.RTB_CRYPTOHFT_PYTHON?.trim() || 'python';
 const pythonOk = spawnSync(PY, ['-I', '-c', 'import pyarrow'], { encoding: 'utf8' }).status === 0;
@@ -34,6 +38,7 @@ const SAMPLE = [
   { id: 4, price: 49999.75, qty: 0.2, t: D10 + 10_000, maker: true },
   { id: 5, price: 50000.25, qty: 0.6, t: D10 + 75_000, maker: false },
   { id: 6, price: 49999.75, qty: 0.1, t: D10 + 90_000, maker: true },
+  { id: 7, price: 50000.0, qty: 0.1, t: D10 + DAY - 30_000, maker: false },
 ];
 
 function writeParquet(dir: string, date: string, rows: typeof SAMPLE): void {
@@ -70,13 +75,15 @@ test('aggTrades day converts to Terminal footprint, statistics, flow seconds and
   writeParquet(source, '2026-12-10', SAMPLE);
   assert.deepEqual([...AGGTRADES_ALLOWED_DAYS], [10, 11, 12, 13, 14].map(d => Date.UTC(2026, 11, d)));
   const converted = await convertAggTradesDay({ python: PY, aggTradesDir: source, day: D10 });
-  assert.equal(converted.trades, 6);
+  assert.equal(converted.trades, 7);
+  assert.deepEqual([converted.firstId, converted.lastId], [1, 7]);
+  assert.equal(converted.footprintStep, 0.25);
   const day = converted.day;
   assert.equal(day.day, D10);
   assert.equal(day.provenance, AGGTRADES_PROVENANCE);
   assert.equal(AGGTRADES_PROVENANCE, 'RTB Flow Data aggTrades (Binance perp only)');
 
-  assert.equal(day.footprint.length, 2);
+  assert.equal(day.footprint.length, 3);
   const [m0, m1] = day.footprint as [typeof day.footprint[number], typeof day.footprint[number]];
   assert.deepEqual([m0.inst, m0.t, m0.step], [ID, D10, 0.25]);
   assert.deepEqual(m0.bins, [
@@ -100,8 +107,8 @@ test('aggTrades day converts to Terminal footprint, statistics, flow seconds and
   assert.deepEqual([m1.stats!.buy[1], m1.stats!.sell[0]], [50000.25 * 0.6, 49999.75 * 0.1]);
   assert.deepEqual(m1.stats!.big, [50000.25 * 0.6]);
 
-  assert.equal(day.flow.length, 2);
-  assert.deepEqual(day.flow.map(r => [r.inst, r.t]), [[ID, D10], [ID, D10 + M]]);
+  assert.equal(day.flow.length, 3);
+  assert.deepEqual(day.flow.map(r => [r.inst, r.t]), [[ID, D10], [ID, D10 + M], [ID, D10 + DAY - M]]);
   const s0 = flowSecond(day.flow[0]!.seconds, 5), s10 = flowSecond(day.flow[0]!.seconds, 10);
   const buy0 = 50000 * 1 + 50000.5 * 0.5, sell0 = 49999.5 * 0.4 + 49999.75 * 0.2;
   near(s0.buy, buy0); assert.equal(s0.sell, 0); near(s0.px, buy0 / 1.5);
@@ -153,8 +160,8 @@ test('aggTrades composition keeps existing liquidations and every other section'
   assert.deepEqual(merged.liquidations, existing.liquidations);
   assert.deepEqual(merged.absorptionMinutes, existing.absorptionMinutes);
   assert.deepEqual(merged.oi, existing.oi);
-  assert.equal(merged.footprint.length, 2);
-  assert.equal(merged.flow.length, 2);
+  assert.equal(merged.footprint.length, 3);
+  assert.equal(merged.flow.length, 3);
   assert.equal(merged.prints.length, 3);
   assert.equal(merged.provenanceBySection?.footprint, AGGTRADES_PROVENANCE);
   assert.equal(merged.provenanceBySection?.flow, AGGTRADES_PROVENANCE);
@@ -208,7 +215,7 @@ test('aggTrades importer is idempotent and does not read the source again for an
   assert.match(second.skipped[0]!.reason, /already imported/i);
   assert.deepEqual(readFileSync(join(orders, 'current.json')), pointer);
   assert.deepEqual(readdirSync(join(orders, 'days')).sort(), names);
-  assert.equal(readOrderDay(orders, D10)!.footprint.length, 2);
+  assert.equal(readOrderDay(orders, D10)!.footprint.length, 3);
 });
 
 test('aggTrades importer refuses dates outside the explicit allow-list before writing', { skip }, async t => {
@@ -225,10 +232,11 @@ test('aggTrades dry run reports counts and size without writing anything', { ski
   writeParquet(source, '2026-12-10', SAMPLE);
   const before = readdirSync(source);
   const report = await dryRunAggTradesDay({ python: PY, aggTradesDir: source, day: D10 });
-  assert.equal(report.trades, 6);
-  assert.equal(report.footprintMinutes, 2);
-  assert.equal(report.footprintBins, 6);
-  assert.equal(report.flowMinutes, 2);
+  assert.equal(report.trades, 7);
+  assert.equal(report.footprintMinutes, 3);
+  assert.equal(report.footprintBins, 7);
+  assert.equal(report.footprintStep, 0.25);
+  assert.equal(report.flowMinutes, 3);
   assert.equal(report.prints, 3);
   assert.equal(report.coverageRows, 1);
   assert.ok(report.inputBytes > 0);
@@ -247,13 +255,14 @@ test('CLI --import-aggtrades dry-run writes nothing and normal import publishes 
     RTB_ORDERFLOW_ARCHIVE_DIR: join(base, 'orderflow'), RTB_ARCHIVE_DIR: join(base, 'heatmap'), RTB_LOG_DIR: join(base, 'logs') };
   const dry = spawnSync(process.execPath, [cli, 'archive', repo, '--import-aggtrades', '--from', '2026-12-10', '--to', '2026-12-10', '--dry-run'], { encoding: 'utf8', env });
   assert.equal(dry.status, 0, dry.stderr);
-  assert.match(dry.stdout, /trades=6/);
+  assert.match(dry.stdout, /trades=7/);
+  assert.match(dry.stdout, /footprintStep=0.25/);
   assert.equal(existsSync(join(base, 'orderflow')), false);
   assert.equal(existsSync(join(base, 'logs')), false);
   const run = spawnSync(process.execPath, [cli, 'archive', repo, '--import-aggtrades', '--from', '2026-12-10', '--to', '2026-12-10'], { encoding: 'utf8', env });
   assert.equal(run.status, 0, run.stderr);
   assert.match(run.stdout, /Order-flow archive/);
-  assert.equal(readOrderDay(join(base, 'orderflow'), D10)!.footprint.length, 2);
+  assert.equal(readOrderDay(join(base, 'orderflow'), D10)!.footprint.length, 3);
   assert.ok(existsSync(join(base, 'logs')));
   assert.ok(pythonOk);
 });
@@ -262,4 +271,135 @@ test('rtb.env.example documents RTB_FLOW_AGGTRADES_DIR without private paths', (
   const example = readFileSync('rtb.env.example', 'utf8');
   assert.ok(example.includes('RTB_FLOW_AGGTRADES_DIR='));
   assert.ok(!/D:[\\/]RTB-Flow/i.test(example), 'no private source path is committed');
+});
+
+test('aggTrades requires trades at both UTC day edges', { skip }, async t => {
+  const base = scratch(t), source = join(base, 'aggTrades');
+  writeParquet(source, '2026-12-10', SAMPLE.filter(row => row.id !== 7));
+  await assert.rejects(convertAggTradesDay({ python: PY, aggTradesDir: source, day: D10 }), /does not cover the end of the UTC day/i);
+  writeParquet(source, '2026-12-10', [
+    { id: 1, price: 50000, qty: 0.1, t: D10 + 61_000, maker: false },
+    { id: 2, price: 50000, qty: 0.1, t: D10 + DAY - 1_000, maker: false },
+  ]);
+  await assert.rejects(convertAggTradesDay({ python: PY, aggTradesDir: source, day: D10 }), /does not cover the start of the UTC day/i);
+});
+
+test('aggTrades footprint grid matches the Terminal footprint recorder grid', { skip }, async t => {
+  const base = scratch(t), source = join(base, 'aggTrades');
+  const rows = [
+    { id: 1, price: 90000.0, qty: 0.1, t: D10 + 1_000, maker: false },
+    { id: 2, price: 90000.5, qty: 0.1, t: D10 + DAY - 1_000, maker: true },
+  ];
+  writeParquet(source, '2026-12-10', rows);
+  const recorded: FootprintMinuteRow[] = [];
+  const store = { load: () => [], save: (items: FootprintMinuteRow[]) => { recorded.push(...items); }, close: () => {} };
+  const clock = D10 + DAY + 1_000;
+  const terminal = new FootprintRecorder(store, () => clock);
+  const accepted = terminal.ingest([{ instrumentId: ID, tradeId: `${ID}:1`, side: 'buy', price: rows[0]!.price, amount: rows[0]!.qty,
+    notionalUsd: rows[0]!.price * rows[0]!.qty, sourceTimestamp: rows[0]!.t, receivedAt: rows[0]!.t }]);
+  assert.equal(accepted, 1);
+  terminal.flush(true);
+  assert.ok(recorded.length > 0);
+  const converted = await convertAggTradesDay({ python: PY, aggTradesDir: source, day: D10 });
+  assert.equal(converted.footprintStep, recorded[0]!.step);
+  assert.equal(converted.footprintStep, 0.5);
+  assert.equal(converted.day.footprint[0]!.step, recorded[0]!.step);
+  const dry = await dryRunAggTradesDay({ python: PY, aggTradesDir: source, day: D10 });
+  assert.equal(dry.footprintStep, recorded[0]!.step);
+});
+
+test('aggTrades rejects aggregate id gaps and writes nothing', { skip }, async t => {
+  const base = scratch(t), source = join(base, 'aggTrades'), orders = join(base, 'orderflow');
+  writeParquet(source, '2026-12-10', [
+    { id: 1, price: 50000, qty: 0.1, t: D10 + 1_000, maker: false },
+    { id: 3, price: 50001, qty: 0.1, t: D10 + DAY - 1_000, maker: true },
+  ]);
+  await assert.rejects(convertAggTradesDay({ python: PY, aggTradesDir: source, day: D10 }),
+    /aggregate ids are not contiguous in 2026-12-10: expected 2 after 1, got 3/i);
+  const result = await importAggTrades({ orderflowRoot: orders, aggTradesDir: source, days: [D10], python: PY, now: () => D10 + 30 * DAY });
+  assert.equal(result.imported.length, 0);
+  assert.equal(result.failed.length, 1);
+  assert.match(result.failed[0]!.reason, /aggregate ids are not contiguous/i);
+  assert.equal(readArchiveStatus(orders), null);
+  assert.equal(existsSync(join(orders, 'days')), false);
+});
+
+test('aggTrades rejects aggregate id gaps against neighbouring day files', { skip }, async t => {
+  const base = scratch(t), previous = join(base, 'previous'), next = join(base, 'next');
+  const row = (id: number, t: number) => ({ id, price: 50000, qty: 0.1, t, maker: false });
+  writeParquet(previous, '2026-12-09', [row(100, Date.UTC(2026, 11, 9) + DAY - 1_000)]);
+  writeParquet(previous, '2026-12-10', [row(1, D10 + 1_000), row(2, D10 + DAY - 1_000)]);
+  await assert.rejects(convertAggTradesDay({ python: PY, aggTradesDir: previous, day: D10 }),
+    /not contiguous with the previous day for 2026-12-10: previous day ends at 100, day starts at 1/i);
+  writeParquet(next, '2026-12-10', [row(1, D10 + 1_000), row(2, D10 + DAY - 1_000)]);
+  writeParquet(next, '2026-12-11', [row(5, D11 + 1_000)]);
+  await assert.rejects(convertAggTradesDay({ python: PY, aggTradesDir: next, day: D10 }),
+    /not contiguous with the next day for 2026-12-10: day ends at 2, next day starts at 5/i);
+});
+
+test('aggTrades reports a clear error and non-zero exit when Python cannot start', async t => {
+  const base = scratch(t), source = join(base, 'aggTrades'), repo = join(base, 'repo');
+  mkdirSync(source, { recursive: true }); mkdirSync(repo);
+  writeFileSync(join(source, '2026-12-10.parquet'), '');
+  const missingPython = join(base, 'no-such-python.exe');
+  await assert.rejects(convertAggTradesDay({ python: missingPython, aggTradesDir: source, day: D10 }),
+    /Could not start aggTrades Python reader/i);
+  const cli = fileURLToPath(new URL('../scripts/rtb/archive/cli.mjs', import.meta.url));
+  const env = { ...process.env, RTB_FLOW_AGGTRADES_DIR: source, RTB_CRYPTOHFT_PYTHON: missingPython,
+    RTB_ORDERFLOW_ARCHIVE_DIR: join(base, 'orderflow'), RTB_ARCHIVE_DIR: join(base, 'heatmap'), RTB_LOG_DIR: join(base, 'logs'),
+    RTB_ARCHIVE_MAX_DAYS: '', RTB_DATA_DIR: '', HISTORY_DB: '', RTB_FLOW_LIQUIDATIONS_DIR: '', RTB_CRYPTOHFT_L2_ROOT: '', RTB_FLOW_DEPTH_DB: '' };
+  const result = spawnSync(process.execPath, [cli, 'archive', repo, '--import-aggtrades', '--from', '2026-12-10', '--to', '2026-12-10'], { encoding: 'utf8', env });
+  assert.notEqual(result.status, 0, 'CLI exits non-zero on Python spawn failure');
+  assert.match(result.stderr, /Could not start aggTrades Python reader/i);
+  assert.match(result.stderr, /2026-12-10/);
+  assert.equal(existsSync(join(base, 'orderflow', 'current.json')), false);
+});
+
+test('published aggTrades day is verified against the imported input', { skip }, async t => {
+  const base = scratch(t), source = join(base, 'aggTrades'), orders = join(base, 'orderflow');
+  writeParquet(source, '2026-12-10', SAMPLE);
+  const result = await importAggTrades({ orderflowRoot: orders, aggTradesDir: source, days: [D10], python: PY, now: () => D10 + 30 * DAY });
+  assert.equal(result.failed.length, 0);
+  const merged = readOrderDay(orders, D10)!;
+  const directories: string[] = [];
+  writeOrderflowFiles(merged, relative => { directories.push(relative); });
+  const expected: ExpectedPublication = { day: D10, date: '2026-12-10',
+    hash: createHash('sha256').update(encodeOrderDay(merged)).digest('hex'), merged, files: directories };
+  const published = readArchiveStatus(orders)!;
+  assert.doesNotThrow(() => verifyAggTradesPublication(orders, published, [expected]));
+  assert.throws(() => verifyAggTradesPublication(orders, published, [{ ...expected, hash: '0'.repeat(64) }]), /does not select the new input|verification failed/i);
+  assert.throws(() => verifyAggTradesPublication(orders, published, [{ ...expected, files: [...expected.files, 'btc/cbig/not-there.bin'] }]), /served asset missing/i);
+});
+
+test('fidelity comparison totals buy and sell USD, rows and minutes for each source', () => {
+  const aggTrades = emptyOrderDay(D10, AGGTRADES_PROVENANCE);
+  aggTrades.footprint.push({ inst: ID, t: D10, step: 0.25, bins: [[100, 10, 20, 1, 2], [101, 5, 0, 1, 0]], stats: null });
+  aggTrades.footprint.push({ inst: ID, t: D10 + M, step: 0.25, bins: [[100, 7, 3, 1, 1]], stats: null });
+  aggTrades.footprint.push({ inst: 'bybit:BTCUSDT', t: D10, step: 0.25, bins: [[100, 999, 999, 1, 1]], stats: null });
+  const terminal = emptyOrderDay(D10, TERMINAL_ORDERFLOW_PROVENANCE);
+  terminal.footprint.push({ inst: ID, t: D10, step: 0.25, bins: [[100, 12, 18, 1, 2], [101, 5, 0, 1, 0]], stats: null });
+  terminal.footprint.push({ inst: ID, t: D10 + M, step: 0.25, bins: [[100, 7, 3, 1, 1]], stats: null });
+  const fidelity = compareFootprintDays(aggTrades, terminal, ID);
+  assert.deepEqual([fidelity.aggTrades.buyUsd, fidelity.aggTrades.sellUsd], [22, 23]);
+  assert.deepEqual([fidelity.terminal.buyUsd, fidelity.terminal.sellUsd], [24, 21]);
+  assert.deepEqual([fidelity.aggTrades.footprintRows, fidelity.aggTrades.priceRows, fidelity.aggTrades.minutes], [2, 3, 2]);
+  assert.deepEqual([fidelity.terminal.footprintRows, fidelity.terminal.priceRows, fidelity.terminal.minutes], [2, 3, 2]);
+  assert.equal(fidelity.aggTrades.step, 0.25);
+  assert.deepEqual([fidelity.difference.buyUsd, fidelity.difference.sellUsd], [-2, 2]);
+  assert.equal(fidelity.date, '2026-12-10');
+});
+
+test('fidelity comparison reads aggTrades and a Terminal archive day without writing', { skip }, async t => {
+  const base = scratch(t), source = join(base, 'aggTrades'), archive = join(base, 'archive');
+  writeParquet(source, '2026-12-10', SAMPLE);
+  const converted = await convertAggTradesDay({ python: PY, aggTradesDir: source, day: D10 });
+  writeOrderDay(archive, converted.day);
+  publishOrderflow(archive);
+  const before = readdirSync(source).sort();
+  const fidelity = await compareAggTradesDayToArchive({ python: PY, aggTradesDir: source, day: D10, terminalArchiveRoot: archive });
+  assert.equal(fidelity.aggTrades.buyUsd, fidelity.terminal.buyUsd);
+  assert.equal(fidelity.aggTrades.sellUsd, fidelity.terminal.sellUsd);
+  assert.equal(fidelity.aggTrades.footprintRows, fidelity.terminal.footprintRows);
+  assert.equal(fidelity.aggTrades.minutes, fidelity.terminal.minutes);
+  assert.deepEqual(readdirSync(source).sort(), before);
 });

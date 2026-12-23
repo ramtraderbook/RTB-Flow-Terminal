@@ -3,7 +3,7 @@ import { heatmapSourceOf, inScope, kindOf } from '../../app/scope.ts';
 import type { AppState } from '../../app/store.ts';
 import { wrapText } from '../../app/text-fit.ts';
 
-import { localArchiveNotice, orderflowArchiveNotice, type ArchiveCoverage, type OrderflowArchiveCoverage } from './notice-coverage.ts';
+import { localArchiveNotice, orderflowArchiveNotice, orderflowNoticeSpans, type ArchiveCoverage } from './notice-coverage.ts';
 export { watchArchiveNotice, orderflowArchiveCoverage, orderflowArchiveNotice, orderflowManifestCoverage, registerOrderflowArchive, orderflowArchiveManifestArrived } from './notice-coverage.ts'; // RTB: order-flow notice wiring
 
 export interface NoticeView { t0: number; t1: number }
@@ -59,24 +59,20 @@ function useCutoff(coverage: readonly ArchiveCoverage[], span: ArchiveCoverage):
 type DepthRow = { lines: readonly string[]; width: number };
 type NoticeState = Pick<AppState, 'markets' | 'scope' | 'disabledVenues' | 'levels' | 'heatmapSource'> & { layer?: AppState['layer'] };
 /** Append to the ordinary legend row, or reserve its own row if the normal depth-start label is hidden. */
-function orderflowSpan(coverage: readonly OrderflowArchiveCoverage[], view: NoticeView): OrderflowArchiveCoverage | undefined {
-  if (!(view.t1 > view.t0)) return;
-  return coverage.find(span => span.to > view.t0 && span.from < view.t1 && span.perpOnly);
-}
-
 export function withArchiveNotice(source: object, state: NoticeState, view: NoticeView, enabled: () => readonly string[], measure: (text: string) => number,
   legendRoom: number, corner: () => number | undefined, depth: DepthRow | null): DepthRow | null {
   const archive = localArchiveNotice(source);
   if (!archive || state.layer === 'liquidation') return depth;
   const span = state.levels ? importedSpan(archive.coverage, view) : undefined;
-  const orderSpan = orderflowSpan(archive.orderflow, view); // RTB: order-flow days reconstructed from aggTrades
-  if (!span && !orderSpan) return depth;
+  const orderSpans = orderflowNoticeSpans(archive.orderflow, view); // RTB: order-flow days reconstructed from aggTrades
+  if (!span && !orderSpans.length) return depth;
   const active = enabled(), ids = active.join(','), lang = language();
   const hint = !!span && state.scope === 'spot' && heatmapSourceOf(state) === 'aggregated' && state.levels!.books.some(b => span.books.some(a => a.id === b.id) &&
     !state.disabledVenues.includes(b.venue) && inScope('perp', state.markets, b.id));
   const x = corner(), room = Math.round(Math.max(40, Math.min(legendRoom, x === undefined ? Infinity : x - 20) - 12));
+  const orderKey = orderSpans.map(item => `${item.from}:${item.to}:${item.provenance.join(' + ')}`).join('|');
   let held = archive.held;
-  if (!held || held.depth !== span || held.orderflow !== orderSpan || held.lang !== lang || held.markets !== state.markets || held.hint !== hint || held.ids !== ids || held.room !== room) {
+  if (!held || held.depth !== span || held.orderflow !== orderKey || held.lang !== lang || held.markets !== state.markets || held.hint !== hint || held.ids !== ids || held.room !== room) {
     const lines: string[] = [];
     if (span && state.levels) {
       const label = (id: string): string => {
@@ -86,11 +82,11 @@ export function withArchiveNotice(source: object, state: NoticeState, view: Noti
       const text = describe(span, useCutoff(archive.coverage, span), { ids: active, lang, label, scopeControls: hint ? { both: t('Both'), perp: t('Perp') } : undefined });
       lines.push(...wrapText(measure, text, room, 5));
     }
-    if (orderSpan) {
-      const text = orderflowArchiveNotice([orderSpan], view, { lang });
+    if (orderSpans.length) {
+      const text = orderflowArchiveNotice(archive.orderflow, view, { lang });
       if (text) lines.push(...wrapText(measure, text, room, 5));
     }
-    archive.held = held = { depth: span, orderflow: orderSpan, lang, markets: state.markets, ids, hint, room, lines,
+    archive.held = held = { depth: span, orderflow: orderKey, lang, markets: state.markets, ids, hint, room, lines,
       width: 12 + Math.max(0, ...lines.map(measure)) };
   }
   return depth ? { lines: [...depth.lines, ...held.lines], width: Math.max(depth.width, held.width) } : held;

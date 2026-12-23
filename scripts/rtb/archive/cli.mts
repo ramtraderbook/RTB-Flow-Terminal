@@ -8,12 +8,14 @@ import { AGGTRADES_ALLOWED_DATES, AGGTRADES_ALLOWED_DAYS, dryRunAggTradesDay, im
 import { openFlowDepth, openTerminalBackup, type SqliteDepthSource } from '../../../src/rtb/archive/depth-sources.mts';
 import { heatmapArchiveDir, orderflowArchiveDir, readArchiveStatus, type PublishedArchive } from '../../../src/rtb/archive/location.mts';
 import { archivedInputDays, assertSafeWriterRoot, publishArchive, utcDay, withArchiveLock, writeDaily, type DailyKind } from '../../../src/rtb/archive/publish.mts';
+import { assertOutsideReadOnly, assertSafeTempDirs, assertSafeWriteTarget, canonicalPath, containsPath, setReadOnlyRoots } from '../../../src/rtb/archive/read-only-guard.mts';
 import type { HistoryColumn } from '../../../src/shared/history-hour.ts';
 import { RETENTION_MS } from '../../../src/shared/recorder.ts';
 import { mergeTerminalDay, ORDER_SECTIONS, TERMINAL_ORDERFLOW_PROVENANCE } from '../../../src/rtb/orderflow/day.mts';
 import { orderDays, publishOrderflow, readOrderDay, writeOrderDay } from '../../../src/rtb/orderflow/publish.mts';
 import { openTerminalOrderflow } from '../../../src/rtb/orderflow/terminal.mts';
 
+process.env.PYTHONDONTWRITEBYTECODE = '1';
 const args = process.argv.slice(2);
 const command = args.shift(), repo = resolve(args.shift() ?? process.cwd());
 const root = heatmapArchiveDir(repo), orderRoot = orderflowArchiveDir(repo);
@@ -30,15 +32,12 @@ function isMissingPath(error: unknown): boolean {
   return error instanceof Error && 'code' in error && (error.code === 'ENOENT' || error.code === 'ENOTDIR');
 }
 function assertLogFileSafe(file: string, sourceRoots: readonly string[]): void {
-  assertOutsideReadOnly('RTB_LOG_DIR', logRoot, sourceRoots);
-  assertOutsideReadOnly('RTB_LOG_DIR log file', file, sourceRoots);
+  assertSafeWriteTarget('RTB_LOG_DIR', logRoot, { roots: sourceRoots, directory: true, allowSymlink: true });
+  assertSafeWriteTarget('RTB_LOG_DIR log file', file, { roots: sourceRoots });
   let info;
   try { info = lstatSync(file); }
   catch (error) { if (isMissingPath(error)) return; throw error; }
-  if (info.isSymbolicLink()) throw new Error('RTB_LOG_DIR log file must not be a symbolic link or junction');
   if (!info.isFile()) throw new Error('RTB_LOG_DIR log file must be a regular file');
-  if (info.nlink > 1) throw new Error('RTB_LOG_DIR log file must not be a hard link');
-  assertOutsideReadOnly('RTB_LOG_DIR log file', realpathSync(file), sourceRoots);
 }
 function appendLog(text: string): void {
   const now = new Date(), file = currentLogFile(now), line = `[${now.toISOString()}] rtb archive: ${text}\n`;
@@ -72,16 +71,6 @@ function log(text: string): void {
   }
 }
 
-function canonical(path: string): string {
-  if (existsSync(path)) return realpathSync(path);
-  const parent = dirname(path);
-  if (parent === path) throw new Error('Configured archive volume does not exist');
-  return join(canonical(parent), basename(path));
-}
-function containsPath(parent: string, child: string): boolean {
-  const path = relative(parent, child);
-  return path === '' || (!isAbsolute(path) && path !== '..' && !path.startsWith(`..${sep}`));
-}
 function configuredReadOnlyRoots(): string[] {
   const roots: string[] = [];
   const l2 = process.env.RTB_CRYPTOHFT_L2_ROOT?.trim(), liquidations = process.env.RTB_FLOW_LIQUIDATIONS_DIR?.trim();
@@ -93,36 +82,31 @@ function configuredReadOnlyRoots(): string[] {
   }
   if (aggTrades) roots.push(resolve(repo, aggTrades));
   if (flowDb && flowDb !== ':memory:') {
-    const configured = resolve(repo, flowDb), real = canonical(configured);
+    const configured = resolve(repo, flowDb), real = canonicalPath(configured);
     roots.push(dirname(configured), configured, real, dirname(real));
   }
   roots.push(resolve('D:/RTB-Flow'));
   return roots;
 }
-function assertOutsideReadOnly(label: string, path: string, sourceRoots: readonly string[]): void {
-  const target = canonical(path);
-  for (const source of sourceRoots) {
-    const root = canonical(source);
-    if (containsPath(root, target) || containsPath(target, root)) throw new Error(`${label} must not overlap the read-only source root ${source}`);
-  }
-}
 function assertSeparateArchive(path: string, other: string): void {
-  const archive = canonical(path);
+  const archive = canonicalPath(path);
   const history = process.env.HISTORY_DB?.trim(), data = process.env.RTB_DATA_DIR?.trim();
   const forbidden = [join(repo, 'data/runtime'), backupRoot, other, ...(history && history !== ':memory:' ? [dirname(resolve(repo, history))] : []),
     ...(data ? [resolve(repo, data)] : []), ...configuredReadOnlyRoots()];
-  for (const dir of forbidden.map(canonical)) {
+  for (const dir of forbidden.map(canonicalPath)) {
     if (containsPath(dir, archive) || containsPath(archive, dir)) throw new Error('RTB_ARCHIVE_DIR must be separate from the recorder, backup and read-only source directories');
   }
 }
 function validateWriteDestinations(): void {
   const sourceRoots = configuredReadOnlyRoots();
+  setReadOnlyRoots(sourceRoots);
+  assertSafeTempDirs(sourceRoots);
   const destinations: [string, string][] = [
     ['RTB_ARCHIVE_DIR', root], ['RTB_ARCHIVE_DIR days', join(root, 'days')], ['RTB_ARCHIVE_DIR snapshots', join(root, 'snapshots')],
     ['RTB_ORDERFLOW_ARCHIVE_DIR', orderRoot], ['RTB_ORDERFLOW_ARCHIVE_DIR days', join(orderRoot, 'days')],
     ['RTB_ORDERFLOW_ARCHIVE_DIR snapshots', join(orderRoot, 'snapshots')], ['RTB_LOG_DIR', logRoot],
   ];
-  for (const [label, path] of destinations) assertOutsideReadOnly(label, path, sourceRoots);
+  for (const [label, path] of destinations) assertSafeWriteTarget(label, path, { roots: sourceRoots, directory: true, allowSymlink: true });
   assertSeparateArchive(root, orderRoot);
   assertSeparateArchive(orderRoot, root);
   assertLogFileSafe(currentLogFile(), sourceRoots);
@@ -310,22 +294,35 @@ try {
       const now = Date.now();
       for (const day of days) if (day + DAY_MS > now) throw new Error(`Cannot import the active or future UTC day ${utcDay(day)}`);
       const python = process.env.RTB_CRYPTOHFT_PYTHON?.trim() || 'python';
-      lowerCurrentProcessPriority(python);
+      const timeoutRaw = process.env.RTB_AGGTRADES_TIMEOUT_MS?.trim();
+      const readTimeoutMs = timeoutRaw ? Number(timeoutRaw) : undefined;
+      if (readTimeoutMs !== undefined && (!(readTimeoutMs > 0) || !Number.isFinite(readTimeoutMs))) {
+        throw new Error('RTB_AGGTRADES_TIMEOUT_MS must be a positive number of milliseconds');
+      }
+      setReadOnlyRoots(readOnlyRoots);
+      assertSafeTempDirs(readOnlyRoots);
       if (dryRun) {
         for (const day of days) {
-          const r = await dryRunAggTradesDay({ python, aggTradesDir, day });
-          console.log(`aggTrades dry-run ${r.day}: trades=${r.trades} footprintMinutes=${r.footprintMinutes} footprintBins=${r.footprintBins} flowMinutes=${r.flowMinutes} prints=${r.prints} coverageRows=${r.coverageRows} sourceBytes=${r.sourceBytes} inputBytes=${r.inputBytes} deliveryFiles=${r.deliveryFiles} deliveryBytes=${r.deliveryBytes} elapsedMs=${r.elapsedMs}`);
+          const r = await dryRunAggTradesDay({ python, aggTradesDir, day, ...(readTimeoutMs !== undefined ? { timeoutMs: readTimeoutMs } : {}) });
+          console.log(`aggTrades dry-run ${r.day}: trades=${r.trades} footprintMinutes=${r.footprintMinutes} footprintBins=${r.footprintBins} footprintStep=${r.footprintStep} flowMinutes=${r.flowMinutes} prints=${r.prints} coverageRows=${r.coverageRows} sourceBytes=${r.sourceBytes} inputBytes=${r.inputBytes} deliveryFiles=${r.deliveryFiles} deliveryBytes=${r.deliveryBytes} elapsedMs=${r.elapsedMs}`);
         }
       } else {
         const writeLog = (line: string): void => { console.log(line); log(line); };
-        const result = await importAggTrades({ orderflowRoot: orderRoot, aggTradesDir, days, python, maxDays, log: writeLog, readOnlyRoots });
+        const result = await importAggTrades({ orderflowRoot: orderRoot, aggTradesDir, days, python, maxDays, log: writeLog, readOnlyRoots,
+          ...(readTimeoutMs !== undefined ? { readTimeoutMs } : {}) });
         const line = report(result.published, 'Order-flow archive');
         console.log(line); log(line);
+        const retentionSkipped = result.skipped.filter(item => /RTB_ARCHIVE_MAX_DAYS/.test(item.reason));
+        if (retentionSkipped.length) {
+          const retentionLine = `aggTrades retention: skipped ${retentionSkipped.map(item => item.day).join(', ')} (outside RTB_ARCHIVE_MAX_DAYS retention)`;
+          console.log(retentionLine); log(retentionLine);
+        }
         const hint = 'Hint: the live server must run the new build before and after the import (npm run build, then rtb restart).';
         console.log(hint); log(hint);
         if (result.failed.length) {
           process.exitCode = 1;
-          const failedLine = `aggTrades import: ${result.failed.length} failed day(s); rerun -ImportAggTrades to retry`;
+          const details = result.failed.map(item => `${item.day}: ${item.reason}`).join('; ');
+          const failedLine = `aggTrades import: ${result.failed.length} failed day(s) (${details}); rerun -ImportAggTrades to retry`;
           console.error(failedLine); log(failedLine);
         }
       }

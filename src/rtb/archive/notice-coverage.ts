@@ -124,18 +124,30 @@ const perpWords: Record<string, string> = {
   zh: '足迹与流向仅来自 Binance 永续',
 };
 
-/** Localized archive notice for an order-flow span reconstructed from aggTrades (Binance perpetual only). */
+/** Every reconstructed Binance-perp-only span the view overlaps, in date order. */
+export function orderflowNoticeSpans(coverage: readonly OrderflowArchiveCoverage[], view: { t0: number; t1: number }): readonly OrderflowArchiveCoverage[] {
+  if (!(view.t1 > view.t0)) return [];
+  return coverage.filter(item => item.perpOnly && item.to > view.t0 && item.from < view.t1).sort((a, b) => a.from - b.from);
+}
+
+/** Localized archive notice for the order-flow spans reconstructed from aggTrades (Binance perpetual only). */
 export function orderflowArchiveNotice(coverage: readonly OrderflowArchiveCoverage[], view: { t0: number; t1: number }, options: { lang: string }): string | null {
-  if (!(view.t1 > view.t0)) return null;
-  const span = coverage.find(item => item.to > view.t0 && item.from < view.t1 && item.perpOnly);
-  if (!span) return null;
+  const spans = orderflowNoticeSpans(coverage, view);
+  if (!spans.length) return null;
   const lang = Object.hasOwn(perpWords, options.lang) ? options.lang : 'en';
   const date = new Intl.DateTimeFormat(lang, { month: 'short', day: 'numeric', timeZone: 'UTC' });
-  return `${date.formatRange(span.from, span.to - DAY)}: ${perpWords[lang]}`;
+  const ranges: { from: number; to: number }[] = [];
+  for (const span of spans) {
+    const last = ranges.at(-1);
+    if (last && last.to === span.from) last.to = span.to;
+    else ranges.push({ from: span.from, to: span.to });
+  }
+  const when = ranges.map(range => date.formatRange(range.from, range.to - DAY)).join(', ');
+  return `${when}: ${perpWords[lang]}`;
 }
 
 export interface NoticeCache {
-  depth?: ArchiveCoverage; orderflow?: OrderflowArchiveCoverage;
+  depth?: ArchiveCoverage; orderflow?: string;
   lang: string; markets: object; ids: string; hint: boolean; room: number; lines: string[]; width: number;
 }
 interface LocalArchive {
