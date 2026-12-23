@@ -11,6 +11,9 @@ import { t, tn } from '../i18n.ts';
 import { venueLabel } from '../venues.ts';
 import { venueOfInstrument } from '../cvd/families.ts';
 import type { BarMarks } from '../footprint/marks.ts';
+import type { CandleValue } from '../footprint/value.ts';
+import { paintCandleValues } from '../footprint/candle-draw.ts';
+import { candleValueLines } from '../footprint/value-lines.ts';
 import type { FootprintSettings } from '../footprint/settings.ts';
 import { barPieces } from './ladder-pieces.ts';
 import { drawVenueMark } from '../venue-marks.ts';
@@ -485,7 +488,8 @@ export function barVwap(bar: Bar, step: number): number {
 export interface RowMarks { wants(barT: number, mid: number, side: 'buy' | 'sell'): boolean; add(x: number, y: number, w: number, h: number, barT: number): void }
 
 /** What the footprint draws besides its rows' bars: each candle's imbalance marks, and how it is set (what a row prints, whether diagonal imbalances are outlined). */
-export interface FootprintLook { marks: ReadonlyMap<number, BarMarks> | null; settings: FootprintSettings; /** Replay: only candles that ended by then. */ until?: number }
+export interface FootprintLook { marks: ReadonlyMap<number, BarMarks> | null; settings: FootprintSettings; /** Replay: only candles that ended by then. */ until?: number; // RTB: whether a bar's candle levels are approximate
+  approx?: (bar: Bar) => boolean }
 
 const FONT = '10.5px ui-monospace, SFMono-Regular, Menlo, monospace', BOLD = `600 ${FONT}`;
 /** RTB: the thin contour width behind each printed number, in CSS px. */
@@ -571,6 +575,8 @@ export function paintFootprint(ctx: CanvasRenderingContext2D, data: FootprintDat
       }
     }
   }
+  // RTB: per-candle point of control and value area (no canvas work at all while both switches are off).
+  paintCandleValues(ctx, data, lod, tfMs, view, pw, ph, p, look, layout);
   ctx.globalAlpha = 1; ctx.font = '11px ui-sans-serif, system-ui, sans-serif'; ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; ctx.lineWidth = 1; ctx.lineJoin = 'miter'; // RTB: restore stroke state for later map paint
 }
 
@@ -645,7 +651,7 @@ const ratioText = (ratio: number): string => Number.isFinite(ratio) ? `${ratio.t
  * `markets`: how many markets the footprint adds together (1: the chart market's own); `venueLines`: how many of the row's venues are named one
  * by one (the rest together), fewer where the pane is too short for the box, and none (below zero) where even their summary does not fit.
  */
-export function rowCellLines(cell: RowCell, bar: Bar, step: number, tf: string, diagonal?: { sell?: number; buy?: number }, markets = 1, venueLines = VENUE_LINES): InfoLine[] {
+export function rowCellLines(cell: RowCell, bar: Bar, step: number, tf: string, diagonal?: { sell?: number; buy?: number }, markets = 1, venueLines = VENUE_LINES, levels?: { settings: Pick<FootprintSettings, 'candlePoc' | 'candleValue'>; value: CandleValue | null; approx: boolean }): InfoLine[] {
   const side = imbalance(cell.buy, cell.sell), delta = cell.buy - cell.sell, big = Math.max(cell.buy, cell.sell), small = Math.min(cell.buy, cell.sell);
   const lines: InfoLine[] = [
     { text: `${fmtPrice(cell.low, step)} – ${fmtPrice(cell.low + step, step)}`, bold: true },
@@ -673,5 +679,7 @@ export function rowCellLines(cell: RowCell, bar: Bar, step: number, tf: string, 
   }
   lines.push({ label: t('Candle volume'), text: sized(cell.barBuy + cell.barSell), rule: true });
   lines.push({ label: t('Candle delta'), text: signed(cell.barBuy - cell.barSell), color: cell.barBuy > cell.barSell ? 'buy' : cell.barBuy < cell.barSell ? 'sell' : 'text' });
+  // RTB: the candle's POC / VAH / VAL, marked ≈ when approximate, when either switch is on.
+  if (levels) lines.push(...candleValueLines(levels.settings, levels.value, levels.approx, step));
   return lines;
 }

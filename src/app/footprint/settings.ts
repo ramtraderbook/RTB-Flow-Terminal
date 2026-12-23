@@ -25,10 +25,13 @@ export interface FootprintSettings {
   numbers: 'neutral' | 'sides';
   /** How strongly row bars show: strong is the original opacity, medium 60 % of it and soft 35 %. */
   bars: 'strong' | 'medium' | 'soft';
+  // RTB: per-candle point of control and value area, off by default; read on the rows as grouped now.
+  candlePoc: boolean;
+  candleValue: boolean;
 }
 
 /** Diagonal imbalances outlined, the numbers as before; zones and naked points of control off until chosen; every venue added together (2026-10-13). RTB: numbers by side and medium bars by default. */
-export const FOOTPRINT_DEFAULTS: Readonly<FootprintSettings> = { text: 'split', diagonal: true, zones: false, nakedPoc: false, markets: 'all', widths: 'sqrt', numbers: 'sides', bars: 'medium' };
+export const FOOTPRINT_DEFAULTS: Readonly<FootprintSettings> = { text: 'split', diagonal: true, zones: false, nakedPoc: false, markets: 'all', widths: 'sqrt', numbers: 'sides', bars: 'medium', candlePoc: false, candleValue: false };
 
 const flag = (value: unknown, fallback: boolean): boolean => typeof value === 'boolean' ? value : fallback;
 
@@ -41,5 +44,6 @@ export function readFootprint(saved: unknown): FootprintSettings {
     widths: s.widths === 'linear' || s.widths === 'log' ? s.widths : d.widths,
     numbers: s.numbers === 'neutral' ? 'neutral' : d.numbers, // RTB: missing or invalid reads as sides
     bars: s.bars === 'strong' || s.bars === 'soft' ? s.bars : d.bars, // RTB: missing or invalid reads as medium
+    candlePoc: flag(s.candlePoc, d.candlePoc), candleValue: flag(s.candleValue, d.candleValue), // RTB: old saves/layouts read as off
   };
 }

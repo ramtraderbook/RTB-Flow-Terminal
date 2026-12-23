@@ -8,7 +8,14 @@
  "Neutral": "ニュートラル",
  "By side": "側ごと",
  "Bar intensity": "バーの強さ",
- "Controls how strongly a row's bar stands out over the chart: Strong is the full opacity, Medium and Soft let the numbers read clearly while the imbalance keeps its colour.": "チャート上で行のバーがどれだけ目立つかを調整します。強は最大の不透明度、中と弱は数字を読みやすく保ちながら偏りに色を残します。",
+ "Controls how strongly a row's bar stands out over the chart: Strong is the full opacity, Medium and Soft let the numbers read clearly while the imbalance keeps its colour.": "チャート上で行のバーがどれだけ目立つかを調整します。強は最大の不透明度、中とソフトは数字を読みやすく保ちながら偏りに色を残します。",
  "Medium": "中",
- "Every printed number has a thin contour in the background colour so it reads over any bar. Number colours keeps sold and bought neutral or sets each side in its own colour (By side), and Bar intensity sets how strongly row bars show: Strong, Medium or Soft.": "印刷される各数字には背景色の細い縁取りがあり、どんなバーの上でも読めます。数値の色は売りと買いをニュートラルのままにするか、各側をそれぞれの色（側ごと）にし、バーの強さは行のバーの目立ち方を強・中・弱で設定します。"
+ "Every printed number has a thin contour in the background colour so it reads over any bar. Number colours keeps sold and bought neutral or sets each side in its own colour (By side), and Bar intensity sets how strongly row bars show: Strong, Medium or Soft.": "印刷される各数字には背景色の細い縁取りがあり、どんなバーの上でも読めます。数値の色は売りと買いをニュートラルのままにするか、各側をそれぞれの色（側ごと）にし、バーの強さは行のバーの目立ち方を強・中・ソフトで設定します。",
+ "Candle levels": "ローソク足のレベル",
+ "Point of control per candle": "ローソク足ごとのポイント・オブ・コントロール",
+ "Outline the busiest row of each candle, in the profile colour.": "各ローソク足で最も活発な行をプロフィール色で枠取りします。",
+ "Value area per candle": "ローソク足ごとのバリューエリア",
+ "Bracket the rows that hold 70% of each candle's volume around its point of control.": "各ローソク足の出来高の70%をポイント・オブ・コントロールの周囲で持つ行を括弧で囲みます。",
+ "Read from the rows as they are grouped now: with automatic grouping, zooming regroups the rows and the levels move with them. A candle still forming, or recorded only in part, is marked ≈ in its hover figures.": "現在の行のまとまりから計算します。自動グルーピングではズームで行がまとめ直され、レベルもそれに合わせて動きます。形成中のローソク足や一部しか記録されていないローソク足は、ホバー表示の数値の前に ≈ が付きます。",
+ "In its panel, Point of control per candle outlines each candle's busiest row and Value area per candle brackets the rows holding 70% of its volume (VAH and VAL), read from the rows as grouped now, so automatic grouping moves them as zooming regroups the rows. A candle still forming, or recorded only in part, is marked ≈.": "パネルの「ローソク足ごとのポイント・オブ・コントロール」は各ローソク足で最も活発な行を枠取りし、「ローソク足ごとのバリューエリア」はその出来高の70%を持つ行を括弧で囲みます（VAHとVAL）。どちらも現在の行のまとまりから読むため、自動グルーピングではズームで行がまとめ直されると一緒に動きます。形成中のローソク足や一部しか記録されていないローソク足には ≈ が付きます。"
 }

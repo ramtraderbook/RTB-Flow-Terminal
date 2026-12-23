@@ -10,5 +10,12 @@
  "Bar intensity": "柱条强度",
  "Controls how strongly a row's bar stands out over the chart: Strong is the full opacity, Medium and Soft let the numbers read clearly while the imbalance keeps its colour.": "控制某行柱条在图表上有多醒目：强为完全不透明，中和柔和让数字清晰可读，同时失衡仍保留其颜色。",
  "Medium": "中",
- "Every printed number has a thin contour in the background colour so it reads over any bar. Number colours keeps sold and bought neutral or sets each side in its own colour (By side), and Bar intensity sets how strongly row bars show: Strong, Medium or Soft.": "每个打印出的数字都有背景色的细轮廓，因此在任何柱条上都清晰可读。数字颜色让卖出和买入保持中性，或让各方向使用自己的颜色（按方向）；柱条强度决定每行柱条有多醒目：强、中或柔和。"
+ "Every printed number has a thin contour in the background colour so it reads over any bar. Number colours keeps sold and bought neutral or sets each side in its own colour (By side), and Bar intensity sets how strongly row bars show: Strong, Medium or Soft.": "每个打印出的数字都有背景色的细轮廓，因此在任何柱条上都清晰可读。数字颜色让卖出和买入保持中性，或让各方向使用自己的颜色（按方向）；柱条强度决定每行柱条有多醒目：强、中或柔和。",
+ "Candle levels": "蜡烛水平位",
+ "Point of control per candle": "每根蜡烛的控制点",
+ "Outline the busiest row of each candle, in the profile colour.": "用分布轮廓色框出每根蜡烛最活跃的一行。",
+ "Value area per candle": "每根蜡烛的价值区域",
+ "Bracket the rows that hold 70% of each candle's volume around its point of control.": "用括号框出在每根蜡烛控制点周围占其成交量70%的行。",
+ "Read from the rows as they are grouped now: with automatic grouping, zooming regroups the rows and the levels move with them. A candle still forming, or recorded only in part, is marked ≈ in its hover figures.": "按当前分组的行读取：使用自动分组时，缩放会重新分组行，水平位也随之移动。仍在形成或只记录了部分的蜡烛，其悬停数值前会标上 ≈。",
+ "In its panel, Point of control per candle outlines each candle's busiest row and Value area per candle brackets the rows holding 70% of its volume (VAH and VAL), read from the rows as grouped now, so automatic grouping moves them as zooming regroups the rows. A candle still forming, or recorded only in part, is marked ≈.": "在其面板中，「每根蜡烛的控制点」用轮廓框出每根蜡烛最活跃的一行，「每根蜡烛的价值区域」用括号框出占其成交量70%的行（VAH 和 VAL）。它们按当前分组的行读取，因此使用自动分组时，缩放重新分组行会让这些水平位随之移动。仍在形成或只记录了部分的蜡烛会标上 ≈。"
 }

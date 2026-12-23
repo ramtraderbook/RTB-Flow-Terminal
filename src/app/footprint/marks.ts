@@ -1,6 +1,7 @@
 import { diagonalImbalances, stackedZones, type StackedZone } from '../panes/bar-stats.ts';
 import type { Bar, FootprintData } from '../panes/footprint.ts';
 import type { StatOptions } from '../stat-options.ts';
+import { valueOf, type CandleValue } from './value.ts';
 
 /**
  * What the footprint marks in each candle, worked out once from the rows loaded (never per frame): the diagonal imbalances by row (the ratio
@@ -12,14 +13,15 @@ export interface BarMarks {
   zones: StackedZone[];
   /** The low price of the busiest row (sold plus bought), or null for a candle with none. */
   poc: number | null;
+  /** RTB: the candle's point of control and value area on its rows at the loaded step, worked out once per load. */
+  value: CandleValue | null;
 }
 
 export function marksOf(bar: Bar, step: number, options: StatOptions): BarMarks {
   const found = diagonalImbalances(bar.rows, step, options), flags = new Map<number, { sell?: number; buy?: number }>();
   for (const f of found) { const entry = flags.get(f.low) ?? {}; entry[f.side] = f.ratio; flags.set(f.low, entry); }
-  let poc: number | null = null, busiest = 0;
-  for (const [low, buy, sell] of bar.rows) if (buy + sell > busiest) { busiest = buy + sell; poc = low; }
-  return { flags, zones: stackedZones(found, step, options.stackedN), poc };
+  const value = valueOf(bar, step);
+  return { flags, zones: stackedZones(found, step, options.stackedN), poc: value?.pocLow ?? null, value };
 }
 
 /** The marks of every candle loaded, worked out again only when the rows (a new load) or the options change. */
