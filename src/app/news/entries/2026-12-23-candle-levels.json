@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-23-candle-levels",
+ "date": "2026-12-23",
+ "kind": "new",
+ "text": {
+  "en": "Candle levels in the Footprint panel adds Point of control per candle, a block beside the candle with a line under its row, and Value area per candle, a bracket from VAL to VAH. Candle levels colour sets their colour; approximate candles draw them hollow or dashed.",
+  "de": "Kerzen-Level im Footprint-Panel ergänzt Point of Control je Kerze, einen Block neben der Kerze mit einer Linie unter ihrer Zeile, und Value Area je Kerze, einen Rahmen von VAL bis VAH. Farbe der Kerzen-Level setzt ihre Farbe; ungenaue Kerzen zeichnen sie hohl oder gestrichelt.",
+  "es": "Niveles de vela en el panel Footprint añade Punto de control por vela, un bloque junto a la vela con una línea bajo su fila, y Área de valor por vela, un corchete de VAL a VAH. Color de niveles de vela fija su color; las velas aproximadas los dibujan huecos o discontinuos.",
+  "fr": "Niveaux de bougie dans le panneau Footprint ajoute Point de contrôle par bougie, un bloc près de la bougie avec un trait sous sa rangée, et Zone de valeur par bougie, un crochet de VAL à VAH. Couleur des niveaux de bougie règle leur couleur ; les bougies approximatives les dessinent creux ou en pointillés.",
+  "it": "Livelli della candela nel pannello Footprint aggiunge Punto di controllo per candela, un blocco vicino alla candela con una linea sotto la sua riga, e Area di valore per candela, una parentesi da VAL a VAH. Colore dei livelli della candela imposta il colore; le candele approssimative li mostrano vuoti o tratteggiati.",
+  "ja": "Footprint パネルのローソク足のレベルに、ローソク足ごとのポイント・オブ・コントロール（ローソク足の横のブロックとその行の下の線）と、ローソク足ごとのバリューエリア（VAL から VAH への括弧）が加わります。ローソク足のレベルの色で色を選べ、概算のローソク足では中抜きまたは破線になります。",
+  "ko": "Footprint 패널의 캔들 레벨에 캔들별 포인트 오브 컨트롤(캔들 옆 블록과 그 행 아래 선)과 캔들별 밸류 에어리어(VAL부터 VAH까지 괄호)가 추가됩니다. 캔들 레벨 색으로 색을 정하며, 근사 캔들은 속이 빈 블록이나 점선으로 그립니다.",
+  "pt": "Níveis da vela no painel Footprint adiciona Ponto de controle por vela, um bloco ao lado da vela com um traço sob sua fileira, e Área de valor por vela, um colchete de VAL a VAH. Cor do nível da vela define a cor; velas aproximadas os mostram vazios ou tracejados.",
+  "ru": "Уровни свечи в панели Footprint добавляет Точка контроля по свече (блок рядом со свечой и линия под её строкой) и Зона стоимости по свече (скобка от VAL до VAH). Цвет уровней свечи задаёт цвет; приблизительные свечи рисуют их полыми или пунктиром.",
+  "tr": "Footprint panelindeki Mum seviyeleri, Mum başına kontrol noktası (mumun yanında blok ve satırının altında çizgi) ile Mum başına değer alanı (VAL'den VAH'a köşeli parantez) ekler. Mum seviyeleri rengi rengi belirler; yaklaşık mumlar bunları içi boş veya kesik çizgiyle çizer.",
+  "uk": "Рівні свічки в панелі Footprint додає Точка контролю на свічку (блок біля свічки й лінія під її рядком) і Зона вартості на свічку (дужка від VAL до VAH). Колір рівнів свічки задає колір; наближені свічки малюють їх порожніми або пунктиром.",
+  "zh": "Footprint 面板的蜡烛水平位新增每根蜡烛的控制点（蜡烛旁的色块及其行下的线）和每根蜡烛的价值区域（从 VAL 到 VAH 的括号）。蜡烛水平位颜色可设置颜色；近似蜡烛以空心块或虚线绘制。"
+ }
+}

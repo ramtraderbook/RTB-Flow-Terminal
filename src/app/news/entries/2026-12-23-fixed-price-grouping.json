@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-23-fixed-price-grouping",
+ "date": "2026-12-23",
+ "kind": "new",
+ "text": {
+  "en": "Price grouping in the Footprint panel can fix the row price step to a multiple of the coin's grid step instead of Auto regrouping with zoom. When a fixed size would be too fine or hold too many rows, the map says so and falls back to Auto at this zoom.",
+  "de": "Preisgruppierung im Footprint-Panel kann den Preisschritt der Zeilen auf ein Vielfaches des Rasterschritts der Münze festlegen, statt Auto beim Zoomen neu zu gruppieren. Wäre eine feste Größe zu fein oder hätte sie zu viele Zeilen, sagt es die Karte und fällt auf Auto bei diesem Zoom zurück.",
+  "es": "Agrupación de precios en el panel Footprint puede fijar el paso de precio de las filas en un múltiplo del paso de la cuadrícula de la moneda en lugar de que Auto reagrupe con el zoom. Si un tamaño fijo sería demasiado fino o tendría demasiadas filas, el mapa lo dice y vuelve a Auto a este zoom.",
+  "fr": "Groupement des prix dans le panneau Footprint peut fixer le pas de prix des lignes à un multiple du pas de grille de la pièce au lieu que Auto regroupe au zoom. Si une taille fixe était trop fine ou aurait trop de lignes, la carte le dit et revient à Auto à ce zoom.",
+  "it": "Raggruppamento prezzi nel pannello Footprint può fissare il passo di prezzo delle righe a un multiplo del passo della griglia della moneta invece di lasciare che Auto raggruppi con lo zoom. Se una dimensione fissa sarebbe troppo fine o avrebbe troppe righe, la mappa lo dice e torna ad Auto a questo zoom.",
+  "ja": "Footprint パネルの価格のグループ化で、行の価格ステップを銘柄グリッドのステップの倍数に固定できます（ズームで Auto が再グループ化する代わり）。固定サイズが細すぎる、または行が多すぎる場合はマップが告げ、このズームでは自動に戻ります。",
+  "ko": "Footprint 패널의 가격 그룹화는 확대 시 자동 재그룹화 대신 행의 가격 단계를 코인 그리드 단계의 배수로 고정할 수 있습니다. 고정 크기가 너무 세밀하거나 행이 너무 많으면 지도가 알리고 이 배율에서 자동으로 돌아갑니다.",
+  "pt": "Agrupamento de preços no painel Footprint pode fixar o passo de preço das linhas em um múltiplo do passo da grade da moeda em vez de Auto reagrupar com o zoom. Se um tamanho fixo for fino demais ou tiver linhas demais, o mapa avisa e volta para Auto neste zoom.",
+  "ru": "Группировка цен в панели Footprint может закрепить шаг цены строк на кратном шагу сетки монеты вместо Авто с перегруппировкой при масштабе. Если фиксированный размер слишком мелкий или строк слишком много, карта сообщает и возвращается к Авто при этом масштабе.",
+  "tr": "Footprint panelindeki Fiyat gruplama, satır fiyat adımını yakınlaştırmayla Auto yeniden gruplaması yerine madeni paranın ızgara adımının katına sabitleyebilir. Sabit boyut çok ince olur ya da çok satır tutarsa harita söyler ve Bu yakınlaştırmada Otomatik'e döner.",
+  "uk": "Групування цін у панелі Footprint може закріпити крок ціни рядків на кратному кроці сітки монети замість Авто з перегрупуванням під час масштабу. Якщо фіксований розмір занадто дрібний або рядків забагато, карта повідомляє й повертається до Авто при цьому масштабі.",
+  "zh": "Footprint 面板的价格分组可把每行价格步长固定为币种网格步长的倍数，而不是随缩放由自动重新分组。固定尺寸过细或行数过多时，地图会提示并回到此缩放下的自动。"
+ }
+}

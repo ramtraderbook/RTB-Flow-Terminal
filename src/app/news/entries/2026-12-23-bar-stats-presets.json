@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-23-bar-stats-presets",
+ "date": "2026-12-23",
+ "kind": "new",
+ "text": {
+  "en": "Show footprint statistics in the Footprint panel switches Bar stats on with the Footprint preset, and Bar stats settings offers Footprint and Buy / sell detail presets. One press applies a preset, and Back to my rows restores the rows you had.",
+  "de": "Footprint-Statistiken anzeigen im Footprint-Panel schaltet Balken-Stats mit dem Preset Footprint ein, und die Einstellungen von Balken-Stats bieten Footprint und Kauf- / Verkaufsdetail. Ein Druck wendet ein Preset an, und Zurück zu meinen Zeilen stellt deine Zeilen wieder her.",
+  "es": "Mostrar estadísticas de footprint en el panel Footprint enciende Estadísticas de barra con el preajuste Footprint, y los ajustes de Estadísticas de barra ofrecen los preajustes Footprint y Detalle de compra / venta. Una pulsación aplica un preajuste y Volver a mis filas restaura tus filas.",
+  "fr": "Afficher les statistiques de footprint dans le panneau Footprint allume Stats des barres avec le préréglage Footprint, et les réglages de Stats des barres offrent Footprint et Détail achat / vente. Une pression applique un préréglage et Revenir à mes lignes rétablit vos lignes.",
+  "it": "Mostra statistiche footprint nel pannello Footprint accende Statistiche barre con il predefinito Footprint, e le impostazioni di Statistiche barre offrono Footprint e Dettaglio acquisti / vendite. Una pressione applica un predefinito e Torna alle mie righe ripristina le tue righe.",
+  "ja": "フットプリント統計を表示は Footprint パネルでバー統計をフットプリントのプリセット付きでオンにし、バー統計の設定にはフットプリントと買い / 売りの詳細のプリセットがあります。1 回押すと適用され、自分の行に戻るで元の行に戻ります。",
+  "ko": "풋프린트 통계 표시는 Footprint 패널에서 풋프린트 프리셋과 함께 바 통계를 켜며, 바 통계 설정에는 풋프린트와 매수 / 매도 상세 프리셋이 있습니다. 한 번 누르면 적용되고 내 행으로 돌아가기로 원래 행을 되돌립니다.",
+  "pt": "Mostrar estatísticas de footprint no painel Footprint liga Estatísticas de barra com a predefinição Footprint, e as configurações de Estatísticas de barra oferecem as predefinições Footprint e Detalhe de compra / venda. Um toque aplica uma predefinição e Voltar às minhas linhas restaura suas linhas.",
+  "ru": "Показать статистику футпринта в панели Футпринт включает Статистика баров с набором Футпринт, а в настройках Статистика баров есть Футпринт и Детали покупок / продаж. Одно нажатие применяет набор, а Вернуть мои строки возвращает ваши строки.",
+  "tr": "Footprint panelindeki Footprint istatistiklerini göster, Çubuk istatistikleri Footprint ön ayarıyla açar ve Çubuk istatistikleri ayarları Footprint ile Alım / satım ayrıntısı ön ayarlarını sunar. Bir basış ön ayarı uygular ve Satırlarıma geri dön önceki satırlarınızı geri getirir.",
+  "uk": "Показати статистику футпринту в панелі Футпринт вмикає Статистика барів із набором Футпринт, а в налаштуваннях Статистика барів є Футпринт і Деталі купівель / продажів. Одне натискання застосовує набір, а Повернути мої рядки повертає ваші рядки.",
+  "zh": "Footprint 面板中的显示足迹统计会以 Footprint 预设打开柱统计，柱统计设置提供 Footprint 和 买入 / 卖出明细预设。按一下即可应用预设，返回我的行会恢复你原来的行。"
+ }
+}

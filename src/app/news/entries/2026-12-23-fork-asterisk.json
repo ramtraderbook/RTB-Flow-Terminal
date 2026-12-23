@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-23-fork-asterisk",
+ "date": "2026-12-23",
+ "kind": "better",
+ "text": {
+  "en": "Control names added by this fork end with an asterisk (*), such as Number size*, Style* and FP*, so they stand apart from the original page; option values stay plain. A foot line reads * added by RTB Flow Terminal.",
+  "de": "Von diesem Fork hinzugefügte Bediennamen enden auf einen Stern (*), etwa Zahlengröße*, Stil* und FP*, damit sie sich von der ursprünglichen Seite unterscheiden; Optionswerte bleiben schlicht. Eine Fußzeile lautet * von RTB Flow Terminal hinzugefügt.",
+  "es": "Los nombres de controles añadidos por este fork terminan en un asterisco (*), como Tamaño de números*, Estilo* y FP*, para distinguirse de la página original; los valores de las opciones quedan simples. Una nota al pie dice * agregado por RTB Flow Terminal.",
+  "fr": "Les noms des contrôles ajoutés par ce fork finissent par un astérisque (*), comme Taille des nombres*, Style* et FP*, pour se distinguer de la page d'origine ; les valeurs des options restent simples. Une ligne au pied indique * ajouté par RTB Flow Terminal.",
+  "it": "I nomi dei controlli aggiunti da questo fork terminano con un asterisco (*), come Dimensione numeri*, Stile* e FP*, per distinguersi dalla pagina originale; i valori delle opzioni restano semplici. Una nota a piè di pagina recita * aggiunto da RTB Flow Terminal.",
+  "ja": "このフォークが追加したコントロール名の末尾にはアスタリスク（*）が付き、数字サイズ* や スタイル*、FP* のように元のページと区別できます。オプションの値には付けません。脚注に * RTB Flow Terminal が追加 と表示されます。",
+  "ko": "이 포크가 추가한 컨트롤 이름은 숫자 크기*, 스타일*, FP*처럼 끝에 별표(*)가 붙어 원래 페이지와 구분되며, 옵션 값에는 붙지 않습니다. 각주에 * RTB Flow Terminal에서 추가됨 이 표시됩니다.",
+  "pt": "Nomes de controles adicionados por este fork terminam com um asterisco (*), como Tamanho dos números*, Estilo* e FP*, para se distinguirem da página original; os valores das opções ficam simples. Uma nota de rodapé diz * adicionado por RTB Flow Terminal.",
+  "ru": "Названия элементов управления, добавленных этим форком, заканчиваются звёздочкой (*), например Размер цифр*, Стиль* и FP*, чтобы отличаться от исходной страницы; значения параметров остаются простыми. Сноска гласит * добавлено RTB Flow Terminal.",
+  "tr": "Bu forkun eklediği denetim adları, özgün sayfadan ayrılmak için yıldızla (*) biter; örneğin Sayı boyutu*, Stil* ve FP*. Seçenek değerleri düz kalır. Alt satırda * RTB Flow Terminal tarafından eklendi yazar.",
+  "uk": "Назви елементів керування, доданих цим форком, закінчуються зірочкою (*), як-от Розмір цифр*, Стиль* і FP*, щоб відрізнятися від початкової сторінки; значення параметрів лишаються простими. Примітка внизу каже * додано RTB Flow Terminal.",
+  "zh": "此分支新增的控件名称以星号（*）结尾，例如数字大小*、样式*和 FP*，以便与原页面区分；选项值保持普通。脚注写着 * 由 RTB Flow Terminal 添加。"
+ }
+}

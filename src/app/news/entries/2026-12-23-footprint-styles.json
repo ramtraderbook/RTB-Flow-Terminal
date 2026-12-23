@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-23-footprint-styles",
+ "date": "2026-12-23",
+ "kind": "new",
+ "text": {
+  "en": "Style in the Footprint panel draws each price row as Delta profile, Volume profile per candle, Cells by intensity or the original Bars · sold × bought. Number size sets the printed numbers to Normal, Medium or Large outside Footprint mode.",
+  "de": "Stil im Footprint-Panel zeichnet jede Preiszeile als Delta-Profil, Volumenprofil pro Kerze, Zellen nach Intensität oder die ursprünglichen Balken · verkauft × gekauft. Zahlengröße stellt die gedruckten Zahlen außerhalb des Footprint-Modus auf Normal, Mittel oder Groß.",
+  "es": "Estilo en el panel Footprint dibuja cada fila de precio como Perfil de delta, Perfil de volumen por vela, Celdas por intensidad o las Barras · vendido × comprado originales. Tamaño de números ajusta los números impresos a Normal, Mediano o Grande fuera del modo footprint.",
+  "fr": "Style dans le panneau Footprint dessine chaque ligne de prix en Profil de delta, Profil de volume par bougie, Cellules par intensité ou les Barres · vendu × acheté d'origine. Taille des nombres règle les nombres imprimés sur Normal, Moyen ou Grande hors du mode footprint.",
+  "it": "Stile nel pannello Footprint disegna ogni riga di prezzo come Profilo del delta, Profilo di volume per candela, Celle per intensità o le Barre · venduto × comprato originali. Dimensione numeri imposta i numeri stampati su Normale, Medio o Grande fuori dalla modalità footprint.",
+  "ja": "Footprint パネルのスタイルで、各価格行をデルタプロファイル、ローソク足ごとの出来高プロファイル、強度別セル、または元のバー · 売り × 買いとして描けます。数字サイズは Footprint モード外の印刷数字を標準、中、大に設定します。",
+  "ko": "Footprint 패널의 스타일은 각 가격 행을 델타 프로파일, 캔들별 거래량 프로파일, 강도별 셀 또는 원래 바 · 매도 × 매수로 그립니다. 숫자 크기는 Footprint 모드 밖에서 인쇄 숫자를 보통, 중간, 크게로 설정합니다.",
+  "pt": "Estilo no painel Footprint desenha cada linha de preço como Perfil de delta, Perfil de volume por vela, Células por intensidade ou as Barras · vendido × comprado originais. Tamanho dos números ajusta os números impressos para Normal, Médio ou Grande fora do modo footprint.",
+  "ru": "Стиль в панели Footprint рисует каждую строку цены как Профиль дельты, Профиль объёма по свече, Ячейки по интенсивности или исходные Бары · продано × куплено. Размер цифр задаёт печатные цифры вне режима footprint: Обычно, Средний или Крупный.",
+  "tr": "Footprint panelindeki Stil her fiyat satırını Delta profili, Mum başına hacim profili, Yoğunluğa göre hücreler ya da özgün Çubuklar · satılan × alınan olarak çizer. Sayı boyutu, Footprint modu dışında basılı sayıları Normal, Orta veya Büyük yapar.",
+  "uk": "Стиль у панелі Footprint малює кожен рядок ціни як Профіль дельти, Профіль обсягу за свічкою, Клітинки за інтенсивністю або початкові Бари · продано × куплено. Розмір цифр задає друковані цифри поза режимом footprint: Звичайно, Середній або Великий.",
+  "zh": "Footprint 面板的样式可将每个价格行绘成 Delta 分布、每根K线的成交量分布、按强度着色的单元格或原版柱形 · 卖出 × 买入。数字大小在 Footprint 模式外把打印数字设为标准、中或大。"
+ }
+}
