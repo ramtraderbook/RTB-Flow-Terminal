@@ -139,3 +139,104 @@ test('J: a 1m chart keeps the whole live candle slot across a candle change', ()
     assert.ok(crossed, 'the loop crosses at least one 1m candle change');
   } finally { setFootprintModeHeat(null); resetFootprintModeLiveFollow(); }
 });
+
+test('R: vertical pan wobble, price drag/wheel and drawing drag rewrite the margin without a time pan; follow continues and candles stay whole', () => {
+  setFootprintModeHeat(0.34);
+  try {
+    for (const plotW of [218, 322]) {
+      const tf = TF5, now0 = Math.floor(NOW / tf) * tf + tf * 0.4;
+      const e = entry(plotW, 'medium', tf, now0);
+      for (const kind of ['vertical 1px', 'vertical 2px', 'price-scale drag', 'price wheel', 'drawing drag'] as const) {
+        const v = { ...e.view };
+        resetFootprintModeLiveFollow();
+        footprintModeLiveFollow(v, now0, tf, false, e.liveMargin, plotW, 1);
+        const pxMs = e.span / plotW, wobble = kind === 'vertical 1px' ? pxMs : kind === 'vertical 2px' ? 2 * pxMs : 0;
+        const releaseNow = now0 + 500;
+        v.t0 += wobble; v.t1 += wobble;
+        const newMargin = v.t1 - releaseNow;
+        footprintModeLiveFollow(v, releaseNow, tf, false, newMargin, plotW, 1);
+        const end0 = (Math.floor(releaseNow / tf) + 1) * tf;
+        assert.ok(Math.abs(v.t1 - (end0 + tf * 0.04)) < 1e-3, `${plotW} ${kind}: accepted the rewritten margin and restored the fresh edge (t1 ${v.t1} vs ${end0 + tf * 0.04})`);
+        for (let t = releaseNow + 250; t <= releaseNow + 2 * tf; t += 250) {
+          const up = t + newMargin - v.t1; v.t0 += up; v.t1 += up;
+          footprintModeLiveFollow(v, t, tf, false, newMargin, plotW, 1);
+          const cStart = Math.floor(t / tf) * tf, cEnd = cStart + tf;
+          assert.ok(v.t0 <= cStart + 1e-6 && v.t1 >= cEnd - 1e-6, `${plotW} ${kind}: live candle whole at ${t}`);
+        }
+      }
+    }
+  } finally { setFootprintModeHeat(null); resetFootprintModeLiveFollow(); }
+});
+
+test('R: adding liquidation lanes inside the mode changes the margin/gutter but keeps following without a jump', () => {
+  setFootprintModeHeat(0.34);
+  try {
+    for (const plotW of [218, 322]) {
+      const tf = TF5, now0 = Math.floor(NOW / tf) * tf + tf * 0.9;
+      const e = entry(plotW, 'medium', tf, now0), v = { ...e.view };
+      resetFootprintModeLiveFollow();
+      footprintModeLiveFollow(v, now0, tf, false, e.liveMargin, plotW, 1);
+      const t = now0 + 500, share = Math.max(0.08, Math.min(0.25, 2 * 44 / plotW)), newMargin = Math.max(e.liveMargin, e.span * share);
+      assert.ok(newMargin > e.liveMargin + 1, 'lane share is bigger than the early candle margin');
+      const up = t + newMargin - v.t1; v.t0 += up; v.t1 += up;
+      footprintModeLiveFollow(v, t, tf, false, newMargin, plotW, 2);
+      const end0 = (Math.floor(t / tf) + 1) * tf;
+      assert.ok(Math.abs(v.t1 - (end0 + tf * 0.04)) < 1e-3, `${plotW}: lanes added, follow stays and no jump`);
+      for (let at = t + 250; at <= t + 2 * tf; at += 250) {
+        const step = at + newMargin - v.t1; v.t0 += step; v.t1 += step;
+        footprintModeLiveFollow(v, at, tf, false, newMargin, plotW, 2);
+        const cStart = Math.floor(at / tf) * tf, cEnd = cStart + tf;
+        assert.ok(v.t0 <= cStart + 1e-6 && v.t1 >= cEnd - 1e-6, `${plotW}: lanes added, candle whole at ${at}`);
+      }
+    }
+  } finally { setFootprintModeHeat(null); resetFootprintModeLiveFollow(); }
+});
+
+test('R: entering mode from history and dragging the live edge back does not snap on the first release', () => {
+  setFootprintModeHeat(0.34);
+  try {
+    const tf = TF5, e = entry(322, 'medium', tf, NOW), releaseNow = NOW + 1_000;
+    resetFootprintModeLiveFollow(false);
+    const v = { t0: NOW - 10 * tf, t1: NOW - 10 * tf + e.span };
+    const ownMargin = v.t1 - releaseNow, before = { ...v };
+    footprintModeLiveFollow(v, releaseNow, tf, false, ownMargin, 322, 1);
+    assert.deepEqual(v, before, 'no snap on first release from history');
+    const t2 = releaseNow + 250, up = t2 + ownMargin - v.t1; v.t0 += up; v.t1 += up;
+    const afterUpstream = { ...v };
+    footprintModeLiveFollow(v, t2, tf, false, ownMargin, 322, 1);
+    assert.deepEqual(v, afterUpstream, 'first manual follow stays with the person\'s margin, not the mode edge');
+  } finally { setFootprintModeHeat(null); resetFootprintModeLiveFollow(); }
+});
+
+test('R: a 20 px time pan and a pinch are still respected', () => {
+  setFootprintModeHeat(0.34);
+  try {
+    const tf = TF5, now0 = Math.floor(NOW / tf) * tf + tf * 0.4;
+    for (const plotW of [218, 322]) {
+      const e = entry(plotW, 'medium', tf, now0);
+      // 20 px time pan.
+      resetFootprintModeLiveFollow();
+      const panned = { ...e.view };
+      footprintModeLiveFollow(panned, now0, tf, false, e.liveMargin, plotW, 1);
+      const panMs = 20 * e.span / plotW, panAt = now0 + 500;
+      panned.t0 -= panMs; panned.t1 -= panMs;
+      const panMargin = panned.t1 - panAt, held = { ...panned };
+      footprintModeLiveFollow(panned, panAt, tf, false, panMargin, plotW, 1);
+      assert.deepEqual(panned, held, `${plotW}: 20 px time pan respected`);
+      const next = panAt + tf;
+      const up = next + panMargin - panned.t1; panned.t0 += up; panned.t1 += up;
+      const before = { ...panned };
+      footprintModeLiveFollow(panned, next, tf, false, panMargin, plotW, 1);
+      assert.deepEqual(panned, before, `${plotW}: pan stays respected on the next candle`);
+      // Pinch zoom (span changes) is respected.
+      resetFootprintModeLiveFollow();
+      const pinched = { ...e.view };
+      footprintModeLiveFollow(pinched, now0, tf, false, e.liveMargin, plotW, 1);
+      const mid = (pinched.t0 + pinched.t1) / 2, newSpan = e.span * 0.8;
+      pinched.t0 = mid - newSpan / 2; pinched.t1 = mid + newSpan / 2;
+      const pinchMargin = pinched.t1 - (now0 + 500), pinchHeld = { ...pinched };
+      footprintModeLiveFollow(pinched, now0 + 500, tf, false, pinchMargin, plotW, 1);
+      assert.deepEqual(pinched, pinchHeld, `${plotW}: pinch zoom respected`);
+    }
+  } finally { setFootprintModeHeat(null); resetFootprintModeLiveFollow(); }
+});

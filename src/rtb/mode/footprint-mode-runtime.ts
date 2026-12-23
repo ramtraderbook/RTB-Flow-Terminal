@@ -552,10 +552,10 @@ export function createFootprintModeRuntime(deps: FootprintModeDeps, env: Footpri
     if (!state.active) return;
     if (!plotReady()) { pendingFit = true; schedulePendingFit(); return; }
     pendingFit = false;
-    resetFootprintModeLiveFollow();
     const tfMs = currentTfMs();
     const target = zoomTarget({ plotW: heat.plotW, tfMs, setting: state.candles, phonePortrait: layoutMode() === 'phone', dpr: dprOf(), numberSize: state.numberSize });
     const follow = store.state.followLive;
+    resetFootprintModeLiveFollow(follow);
     const next = targetView(heat.view, follow, pageNow(), target.spanMs, currentTfMs());
     heat.setModeView(fittedView(next.view), follow, next.liveMargin);
     viewApplied = true;
@@ -609,7 +609,7 @@ export function createFootprintModeRuntime(deps: FootprintModeDeps, env: Footpri
     if (!entered.patch || !entered.zoom) return;
     if (showMap && typeof dock.show === 'function' && dock.tab !== 'map') dock.show('map');
     state = entered.state;
-    resetFootprintModeLiveFollow();
+    resetFootprintModeLiveFollow(snapshot.follow);
     // The snapshot is written before the patch: a reload inside the mode restores it first and stays outside.
     persist();
     applyPatch(entered.patch);

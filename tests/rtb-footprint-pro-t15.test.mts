@@ -222,7 +222,7 @@ test('B: footprintRowStep applies auto coarsening only in Auto, resetting hyster
   assert.equal(footprintRowStep(o, 8, ctx(undefined, { rowPxAtFine: 1.5 })), 8, 'Normal identity');
   // Medium: auto step 8 => rows 1.5*8=12 px < 17.48 => step 16 (rows 24).
   assert.equal(footprintRowStep(o, 8, ctx('medium', { rowPxAtFine: 1.5 })), 16);
-  // Same owner, same setting, higher rows: hysteresis holds level 1 until 12*? Wait rowPxAtFine 2.2 => auto rows 17.6 < min+2? 
+  // Same owner and setting at 2.2 px: hysteresis keeps level 1 while 2.2*8 = 17.6 px stays below the 19.48 px recovery threshold.
   assert.equal(footprintRowStep(o, 8, ctx('medium', { rowPxAtFine: 2.2 })), 16, 'held coarser until recovery');
   assert.equal(footprintRowStep(o, 8, ctx('medium', { rowPxAtFine: 2.45 })), 8, '2.45*8=19.6 >= min+2 recovers');
   assert.equal(footprintRowStep(o, 8, ctx('medium', { rowPxAtFine: 1.5 })), 16);

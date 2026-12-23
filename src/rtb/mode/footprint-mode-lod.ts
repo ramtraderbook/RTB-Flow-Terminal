@@ -25,19 +25,37 @@ interface LiveFollowState {
   initialized: boolean;
   lastSpan: number;
   baselineMargin: number | null;
+  lastRightEdge: number | null;
+  lastPlotW: number | null;
+  lastLanes: number | null;
+  alignFirst: boolean;
 }
-const liveFollow: LiveFollowState = { manual: false, initialized: false, lastSpan: 0, baselineMargin: null };
-function clearLiveFollow(): void { liveFollow.manual = false; liveFollow.initialized = false; liveFollow.lastSpan = 0; liveFollow.baselineMargin = null; }
+const liveFollow: LiveFollowState = { manual: false, initialized: false, lastSpan: 0, baselineMargin: null, lastRightEdge: null, lastPlotW: null, lastLanes: null, alignFirst: true };
+function clearLiveFollow(alignFirst = true): void {
+  liveFollow.manual = false;
+  liveFollow.initialized = false;
+  liveFollow.lastSpan = 0;
+  liveFollow.baselineMargin = null;
+  liveFollow.lastRightEdge = null;
+  liveFollow.lastPlotW = null;
+  liveFollow.lastLanes = null;
+  liveFollow.alignFirst = alignFirst;
+}
 
-/** Clear the live-follow manual suppression (entering/leaving/refitting the mode, timeframe changes, recentre or jumpToNow). */
-export function resetFootprintModeLiveFollow(): void { clearLiveFollow(); }
+/**
+ * Clear the live-follow manual suppression (entering/leaving/refitting the mode, timeframe changes, recentre or jumpToNow).
+ * `alignFirst` says whether the first following frame may move the view to the mode's fresh candle edge (true for a follow
+ * entry or a recentre; false when entering/refitting from a static historical view, so the first manual release does not snap).
+ */
+export function resetFootprintModeLiveFollow(alignFirst = true): void { clearLiveFollow(alignFirst); }
 
 /**
  * Mode live-follow decision: keep the whole slot of the candle under way (plus its right padding) inside the plot by working out
  * the right edge fresh each frame from the current candle's slot, never by accumulating a margin. It does nothing outside the mode,
- * in replay, with a span under one candle plus its padding, or after a manual pan/zoom until the runtime/user recentres, changes
- * timeframe or re-enters. A real pan is seen by the map's live margin differing from its value at the last reset (small taps,
- * Range drags, hold-and-slide and selections do not change it); manual zooms are seen by a span change. Returns the signed shift.
+ * in replay, with a span under one candle plus its padding, or after a real manual time pan/zoom until the runtime/user recentres,
+ * changes timeframe or re-enters. A rewritten `#liveMargin` that still implies the right edge the hook last set (within 2.5 px
+ * worth of time: vertical panned wobble, price drag/wheel, drawing drag) or that follows a layout change (plot width/lanes count
+ * changed: gutter/lanes added) is adopted as the new baseline and following continues. Manual zooms are seen by a span change.
  */
 export function footprintModeLiveFollow(
   view: { t0: number; t1: number },
@@ -45,17 +63,36 @@ export function footprintModeLiveFollow(
   tfMs: number,
   replaying = false,
   liveMargin?: number,
+  plotW?: number,
+  lanes?: number,
 ): number {
   if (activeHeat === null) { clearLiveFollow(); return 0; }
   if (replaying) {
     liveFollow.initialized = false; liveFollow.lastSpan = 0; liveFollow.baselineMargin = null;
+    liveFollow.lastRightEdge = null; liveFollow.lastPlotW = null; liveFollow.lastLanes = null;
     return 0;
   }
   const span = view.t1 - view.t0;
   if (!(tfMs > 0) || !(span > 0) || !Number.isFinite(now) || !Number.isFinite(view.t0) || !Number.isFinite(view.t1)) return 0;
+  const width = typeof plotW === 'number' && Number.isFinite(plotW) && plotW > 0 ? plotW : 200;
+  const tol = 2.5 * span / width;
+  let layoutChanged = false;
+  if (typeof plotW === 'number' && Number.isFinite(plotW) && plotW > 0) {
+    if (liveFollow.lastPlotW !== null && Math.abs(plotW - liveFollow.lastPlotW) > 0.5) layoutChanged = true;
+    liveFollow.lastPlotW = plotW;
+  }
+  if (typeof lanes === 'number' && Number.isFinite(lanes)) {
+    const n = Math.round(lanes);
+    if (liveFollow.lastLanes !== null && n !== liveFollow.lastLanes) layoutChanged = true;
+    liveFollow.lastLanes = n;
+  }
   if (typeof liveMargin === 'number' && Number.isFinite(liveMargin)) {
     if (liveFollow.baselineMargin === null) liveFollow.baselineMargin = liveMargin;
-    else if (Math.abs(liveMargin - liveFollow.baselineMargin) > 1e-3) liveFollow.manual = true;
+    else if (Math.abs(liveMargin - liveFollow.baselineMargin) > 1e-3) {
+      if (layoutChanged) liveFollow.baselineMargin = liveMargin;
+      else if (liveFollow.lastRightEdge !== null && Math.abs((now + liveMargin) - liveFollow.lastRightEdge) <= tol) liveFollow.baselineMargin = liveMargin;
+      else liveFollow.manual = true;
+    }
   }
   if (liveFollow.initialized && liveFollow.lastSpan > 0 && Math.abs(span - liveFollow.lastSpan) > Math.max(0.5, span * 1e-6)) liveFollow.manual = true;
   liveFollow.lastSpan = span;
@@ -64,8 +101,15 @@ export function footprintModeLiveFollow(
   if (span < tfMs + pad) { liveFollow.initialized = true; return 0; }
   const end = (Math.floor(now / tfMs) + 1) * tfMs;
   const want = end + pad;
+  if (!liveFollow.initialized && liveFollow.lastRightEdge === null && !liveFollow.alignFirst && Math.abs(view.t1 - want) > tol) {
+    liveFollow.manual = true;
+    liveFollow.initialized = true;
+    return 0;
+  }
   const shift = want - view.t1;
   if (Math.abs(shift) > 1e-9) { view.t0 += shift; view.t1 += shift; }
   liveFollow.initialized = true;
+  liveFollow.lastRightEdge = want;
+  liveFollow.alignFirst = true;
   return shift;
 }

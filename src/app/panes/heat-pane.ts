@@ -2186,7 +2186,7 @@ export class HeatPane {
       else {
         const shift = pageNow() + this.#liveMargin - this.view.t1;
         if (Math.abs(shift) > 0) { this.view.t0 += shift; this.view.t1 += shift; }
-        footprintModeLiveFollow(this.view, pageNow(), TIMEFRAMES[state.timeframe] ?? 3_600_000, replaying(), this.#liveMargin); // RTB: keep the live candle's whole slot in the mode
+        footprintModeLiveFollow(this.view, pageNow(), TIMEFRAMES[state.timeframe] ?? 3_600_000, replaying(), this.#liveMargin, this.plotW, lanes); // RTB: keep the live candle's whole slot in the mode
         // And the price (`followPrice`): the live candle stays on the map however far the market runs, unless a hand put it at an edge or off the map.
         const price = followPrice({ p0: this.view.p0, p1: this.view.p1, mark: state.mark.price, held: this.#priceHeld });
         if (price.p0 !== this.view.p0) { this.view.p0 = price.p0; this.view.p1 = price.p1; this.#rasteredKey = ''; }
