@@ -26,9 +26,9 @@ as the original bars; a valid value travels in layouts like the other footprint 
 | id | Panel label | Draws | Numbers (Text mode) | Leaves out |
 | --- | --- | --- | --- | --- |
 | *(absent)* | Bars · sold × bought | Upstream's bar per row by total volume in the leading side's colour, with the two-number layout. | Sold × bought, Delta, Total or None, as upstream. | Nothing: default drawing is untouched. |
-| `delta` | Delta profile | One signed bar per row from the column's centre line; right in the buy colour when bought > sold, left in the sell colour when sold > bought; length by `barFraction` of `\|delta\|` against the largest `\|delta\|` row in view; a tied/zero row draws no bar. A faint muted centre line spans the candle's rows. | Signed delta (`+` / `-` sign and `rowText`), in side colours or neutral per **Number colours**; every choice except **None** prints the signed delta. | Bar intensity, diagonal imbalance outlines, trap marks, venue badges and pieces, and the sold / bought halves. |
-| `volume` | Volume profile per candle | One bar per row from the column's left edge, length by `barFraction` of total volume against the busiest row in view, split into sold share then bought share in the sell and buy colours at the chosen **Bar intensity**. The candle's point-of-control row is outlined in the profile colour (`p.poc`, neutral). | Neutral ink: row total (`split` and `total`), or signed delta when **Numbers** is **Delta**; **None** prints nothing. | Diagonal imbalance outlines, trap marks, venue badges and pieces. |
-| `cells` | Cells by intensity | One full-width cell per row in the leading side's colour (`imbalance()` 1.15× rule; `p.muted` grey when balanced), opacity from total volume against the busiest row in view on a square-root ramp. The point-of-control cell is outlined in the profile colour. Drawn as split halves only in the sense that diagonal outlines/traps appear when **Numbers** is **Sold × bought**. | Neutral ink with the background contour: `split` → sold \| bought; `delta` → signed delta; `total` → total; `none` → none. | Venue badges and pieces; **Bar width**, **Bar intensity** and **Number colours** are ignored. Diagonal imbalance outlines and trap marks are drawn only in `split` mode (the two-number layout keeps fixed halves); in `delta`/`total`/`none` there are no halves and they are omitted. |
+| `delta` | Delta profile | One signed bar per row from the column's centre line; right in the buy colour when bought > sold, left in the sell colour when sold > bought; length by `barFraction` of `\|delta\|` against the largest `\|delta\|` row in view; a tied/zero row draws no bar. The axis is a faint muted centre line spanning the candle's rows, one device pixel thick at any DPR and never a side colour. | Signed delta (`+` / `-` sign and `rowText`), in side colours or neutral per **Number colours**; every choice except **None** prints the signed delta. | Bar intensity, diagonal imbalance outlines, trap marks, venue badges and pieces, and the sold / bought halves. |
+| `volume` | Volume profile per candle | One bar per row from the column's left edge, length by `barFraction` of total volume against the busiest row in view, always two tones when both sides have volume: sold share then bought share in the sell and buy colours at the chosen **Bar intensity**, also on an exact tie (two equal halves). No outline of its own: the point of control is marked only by the **Candle levels** switches (block in the gutter and thin line under the row), when the person switches them on; here the POC is evident as the longest bar. | Neutral ink: row total (`split` and `total`), or signed delta when **Numbers** is **Delta**; **None** prints nothing. | Diagonal imbalance outlines, trap marks, venue badges and pieces. |
+| `cells` | Cells by intensity | One full-width cell per row in the leading side's colour (`imbalance()` 1.15× rule; `p.muted` grey when balanced), opacity from total volume against the busiest row in view on a square-root ramp. No point-of-control outline of its own: the point of control is marked only by the **Candle levels** switches (block in the gutter and thin line under the row), when the person switches them on. Drawn as split halves only in the sense that diagonal outlines/traps appear when **Numbers** is **Sold × bought**. | Neutral ink with the background contour: `split` → sold \| bought; `delta` → signed delta; `total` → total; `none` → none. | Venue badges and pieces; **Bar width**, **Bar intensity** and **Number colours** are ignored. Diagonal imbalance outlines and trap marks are drawn only in `split` mode (the two-number layout keeps fixed halves); in `delta`/`total`/`none` there are no halves and they are omitted. |
 
 All three styles use the same row geometry as upstream (`footprintLayout`, `view.yOf(low + step)`, `h = max(1, rowPx - 1)`,
 the 1 px gap), the same visibility gates (`barAlpha <= 0.005` draws nothing), the same replay cut (`until`), the same
@@ -37,6 +37,27 @@ dollars or coins), and no blur or shadow. Fills are batched per colour; numbers 
 2.5 px background-tone contour (`footprint/ink.ts` `numberContour`/`footprintText`). Because row geometry is upstream's,
 the hover hit test (`rowCellAt`, independent of the painter), our POC block/line and bracket (`candle-draw.ts`), and
 upstream diagonal outlines stay aligned.
+
+**The point of control is marked only by the Candle levels switches**, never by a style's own outline: the styles draw no
+point-of-control stroke, rect or block. When the person turns **Point of control per candle** on, the block in the left
+gutter and the thin line under the row mark the POC row the same way in every style; in the volume profile the POC is
+already evident as the longest bar. A style paints only inside its candle's column rows (the painted row rects, never the
+gutter left of the body and never the row gaps); the one axis line is the delta profile's muted centre guide.
+
+### Volume profile: two tones always
+
+A volume profile row's bar is the identity of its parts, not a lean: when both sides have volume it is always two tones —
+the sold share in the sell colour (`candleDown`) from the left, then the bought share in the buy colour (`candleUp`) — also
+when the two are equal. A 60/60 row draws two equal halves in the two side colours; there is no single-colour "leading
+side" encoding in this style (unlike the default bars, where the whole bar is one colour for the leading side and grey
+when neither leads). The default bars claim a lead with one colour; the volume profile never does, it only shows each
+part's share.
+
+### Delta profile: the centre guide
+
+The delta profile's centre line is the axis. It passes through zero and tied rows, drawn in the theme's muted tone
+(`p.muted`) and one device pixel thick at every DPR (`1 / pixelRatio()`), never in a side colour. A row whose delta is
+zero or an exact tie draws no bar and adds no fill and no side-coloured pixel; only the muted guide crosses its slot.
 
 Delta and volume profiles have no fixed sold | bought halves, so diagonal imbalance outlines, trap marks and venue
 badges/pieces are omitted there: an outline would mark no half and a badge would cover the layout. Cells keeps the
@@ -82,6 +103,8 @@ The column geometry is always laid out from the row dollars, so the picture does
 
 - The new styles omit venue pieces/badges; the row popup still lists each market's part (it reads `rowCellAt`, not the
   painter).
+- POC/VAH/VAL are never outlined by a style: the point of control is shown by the **Candle levels** switches (block and
+  row line), and in the volume profile as the longest bar.
 - Delta and volume styles omit diagonal imbalance outlines and trap marks by design (no fixed halves).
 - Approved mockup: `D:/RTB-Flow-Terminal/design/footprint-pro/10-styles.html` (dark and daylight, phone and desktop
   crops), kept outside the repository as a visual reference.

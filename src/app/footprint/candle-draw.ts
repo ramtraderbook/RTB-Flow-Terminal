@@ -62,8 +62,9 @@ function trace(ctx: CanvasRenderingContext2D, segs: readonly [number, number, nu
  *   the spine column (never under the spine's own mark width, shrunk to the free gutter less 1 device px); height is the row's height less
  *   1 device px top and bottom (no 10-mark cap). Solid when exact; approximate is hollow (outline `mark`, panel interior) or, where the block
  *   is too narrow for a hollow interior, split by a centred horizontal gap of 2 mark widths. Plus a thin LINE along the row's bottom edge,
- *   in the 1 CSS px gap upstream leaves between rows (row height `Math.max(1, rowPx - 1)`), spanning the candle's bar/number column on
- *   whole device pixels, `wickMost` thick but never past the gap (1 device px at DPR 1) and omitted under 2 CSS px rows; alpha 0.66
+ *   in the 1 CSS px gap upstream leaves between rows (row height `Math.max(1, rowPx - 1)`), wholly inside that gap on the device grid
+ *   (only whole device pixels that fit are used; omitted where none fits, while the block remains), spanning the candle's bar/number column on
+ *   whole device pixels, `wickMost` thick at most and omitted under 2 CSS px rows; alpha 0.66
  *   (quieter second channel of the same fact), no halo (it would spill onto the numbers above); dashed when approximate with the
  *   bracket's dash rule. Same gutter placement as the bracket (so with the bracket on the spine passes through the block). Drawn in every
  *   text mode and units identically.
@@ -121,15 +122,16 @@ export function paintCandleLevels(ctx: CanvasRenderingContext2D, data: Footprint
         const haloLeftDev = Math.min(xDev - 1, Math.max(place.prevSafe, xDev - mark));
         const haloRightDev = Math.max(xDev + wDev + 1, Math.min(bodyLeftDev, xDev + wDev + mark));
         marks.push({ kind: 'block', xDev, yDev, wDev, hDev, haloLeftDev, haloRightDev, approx, alpha: POC_ALPHA * presence, haloAlpha: presence });
-        // Thin line along the row's bottom edge, inside the 1 CSS px gap upstream leaves between rows (row height rowPx - 1).
+        // Thin line along the row's bottom edge, wholly inside the 1 CSS px gap upstream leaves between rows (row height rowPx - 1)
+        // on the device grid: never above the painted bar's bottom edge and never past the next row's slot top. Only whole device
+        // pixels that fit in the gap are used; where none fits (a fractional 1 px gap at DPR 1) the line is omitted and the block alone marks the row.
         if (rowPx >= 2) {
-          const paintedH = Math.max(1, rowPx - 1), gapTopDev = (rowTop + paintedH) * ratio, gapBotDev = (rowTop + rowPx) * ratio, gapDev = gapBotDev - gapTopDev;
+          const paintedH = Math.max(1, rowPx - 1);
+          const topDev = Math.ceil((rowTop + paintedH) * ratio - 1e-9), bottomDev = Math.floor(rowBottom * ratio + 1e-9);
+          const wholeDev = bottomDev - topDev, lineDev = Math.min(mark, wholeDev);
           const x0Dev = Math.ceil((originCss + x + layout.colLeft) * ratio - 1e-9);
           const x1Dev = Math.floor((originCss + x + layout.colLeft + layout.colWidth) * ratio + 1e-9);
-          const lineDev = Math.min(mark, Math.floor(gapDev + 1e-6));
-          if (lineDev >= 1 && gapDev >= 1 - 1e-9 && x1Dev > x0Dev) {
-            // Entirely below the row's own painted edge (never over its bottom outline stroke); whole device pixels.
-            const topDev = Math.ceil(gapTopDev - 1e-9);
+          if (lineDev >= 1 && x1Dev > x0Dev) {
             marks.push({ kind: 'line', x0Dev, x1Dev, topDev, lineDev, approx, alpha: LINE_ALPHA * presence });
           }
         }

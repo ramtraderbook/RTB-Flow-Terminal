@@ -2,7 +2,7 @@
 import { imbalance } from '../../panes/footprint.ts';
 import {
   STYLE_COLUMN_PAD, STYLE_FONT, STYLE_NUMBER_GAP, columnLeft, countedBar, drawnBar,
-  fillRects, neutralInk, numberOutline, paintedHeight, pocLow, printedRows, rowText, rowTop, sideColor, signedText,
+  fillRects, neutralInk, numberOutline, paintedHeight, printedRows, rowText, rowTop, sideColor, signedText,
   styleFrame, writeNumbers, type FootprintPainter, type PendingFill,
 } from './shared.ts';
 
@@ -33,7 +33,7 @@ export const paintCells: FootprintPainter = (ctx, data, lod, tf, view, pw, ph, p
   const splitMode = f.mode === 'split';
   const contour = numberOutline(p), neutral = neutralInk(p);
   const width = f.layout.colWidth, half = width / 2, h = paintedHeight(f);
-  const fills: PendingFill[] = [], pocOutlines: PendingFill[] = [], texts: PendingText[] = [];
+  const fills: PendingFill[] = [], texts: PendingText[] = [];
   const flagsFor = splitMode && look?.settings.diagonal !== false ? look?.marks ?? null : null;
   const outlines: { x: number; y: number; w: number; h: number; color: string }[] = [];
 
@@ -46,7 +46,7 @@ export const paintCells: FootprintPainter = (ctx, data, lod, tf, view, pw, ph, p
   for (const bar of data.bars.values()) {
     if (!drawnBar(bar, view, f)) continue;
     const left = columnLeft(bar, view, pw, f), center = left + half;
-    const said = printedRows(bar, f), poc = pocLow(bar), flags = flagsFor?.get(bar.t)?.flags;
+    const said = printedRows(bar, f), flags = flagsFor?.get(bar.t)?.flags;
     for (let r = 0; r < bar.rows.length; r++) {
       const own = bar.rows[r]!, [low, buy, sell] = own, [printedBuy, printedSell] = [said[r]![1], said[r]![2]];
       const total = buy + sell;
@@ -57,7 +57,6 @@ export const paintCells: FootprintPainter = (ctx, data, lod, tf, view, pw, ph, p
       const alpha = cellAlpha(total / busiest) * lod.barAlpha;
       if (alpha > 0) {
         fills.push({ x: left, y: yTop, w: width, h, color, alpha });
-        if (poc !== null && low === poc) pocOutlines.push({ x: left, y: yTop, w: width, h, color: p.poc, alpha: lod.barAlpha });
       }
       if (splitMode) {
         const flag = flags?.get(low);
@@ -82,11 +81,6 @@ export const paintCells: FootprintPainter = (ctx, data, lod, tf, view, pw, ph, p
   }
 
   fillRects(ctx, fills);
-  if (pocOutlines.length) {
-    ctx.strokeStyle = p.poc;
-    ctx.lineWidth = 1.6;
-    for (const o of pocOutlines) { ctx.globalAlpha = o.alpha; ctx.strokeRect(o.x, o.y, o.w, o.h); }
-  }
   if (outlines.length) {
     ctx.globalAlpha = lod.barAlpha;
     for (const o of outlines) {

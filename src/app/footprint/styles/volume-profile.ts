@@ -2,7 +2,7 @@
 import { barFraction, imbalance } from '../../panes/footprint.ts';
 import {
   STYLE_COLUMN_PAD, STYLE_FONT, columnLeft, countedBar, drawnBar, fillRects, neutralInk, numberOutline,
-  paintedHeight, pocLow, printedRows, rowOpacity, rowText, rowTop, signedText, styleFrame, writeNumbers,
+  paintedHeight, printedRows, rowOpacity, rowText, rowTop, signedText, styleFrame, writeNumbers,
   type FootprintPainter, type PendingFill,
 } from './shared.ts';
 
@@ -20,7 +20,7 @@ export const paintVolumeProfile: FootprintPainter = (ctx, data, lod, tf, view, p
 
   const width = f.layout.colWidth, pad = STYLE_COLUMN_PAD;
   const ink = neutralInk(p), contour = numberOutline(p), h = paintedHeight(f);
-  const fills: PendingFill[] = [], texts: PendingText[] = [], outlines: PendingFill[] = [];
+  const fills: PendingFill[] = [], texts: PendingText[] = [];
 
   ctx.save();
   ctx.font = STYLE_FONT;
@@ -30,7 +30,7 @@ export const paintVolumeProfile: FootprintPainter = (ctx, data, lod, tf, view, p
   for (const bar of data.bars.values()) {
     if (!drawnBar(bar, view, f)) continue;
     const left = columnLeft(bar, view, pw, f), right = left + width;
-    const said = printedRows(bar, f), poc = pocLow(bar);
+    const said = printedRows(bar, f);
     for (let r = 0; r < bar.rows.length; r++) {
       const own = bar.rows[r]!, [low, buy, sell] = own, [printedBuy, printedSell] = [said[r]![1], said[r]![2]];
       const total = buy + sell;
@@ -42,7 +42,6 @@ export const paintVolumeProfile: FootprintPainter = (ctx, data, lod, tf, view, p
       const soldW = barWidth * (sell / total), boughtW = barWidth - soldW;
       if (soldW > 0) fills.push({ x: left, y: yTop, w: soldW, h, color: p.candleDown, alpha });
       if (boughtW > 0) fills.push({ x: left + soldW, y: yTop, w: boughtW, h, color: p.candleUp, alpha });
-      if (poc !== null && low === poc) outlines.push({ x: left, y: yTop, w: barWidth, h, color: p.poc, alpha: lod.barAlpha });
       if (f.prints) {
         const delta = printedBuy - printedSell;
         const text = f.mode === 'delta' ? signedText(delta) : rowText(printedBuy + printedSell);
@@ -60,12 +59,6 @@ export const paintVolumeProfile: FootprintPainter = (ctx, data, lod, tf, view, p
   }
 
   fillRects(ctx, fills);
-  // Profile-colour outline on each candle's point-of-control row (neutral, never a side colour).
-  if (outlines.length) {
-    ctx.strokeStyle = p.poc;
-    ctx.lineWidth = 1.6;
-    for (const o of outlines) { ctx.globalAlpha = o.alpha; ctx.strokeRect(o.x, o.y, o.w, o.h); }
-  }
   writeNumbers(ctx, texts, contour, f.textAlpha);
   ctx.restore();
 };

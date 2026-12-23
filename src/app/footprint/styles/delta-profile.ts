@@ -1,5 +1,6 @@
 // RTB: Delta profile footprint style (S6): one signed bar per row from the column's centre line.
 import { barFraction } from '../../panes/footprint.ts';
+import { pixelRatio } from '../../pixel-ratio.ts';
 import {
   STYLE_COLUMN_PAD, STYLE_FONT, STYLE_NUMBER_GAP, columnLeft, countedBar, drawnBar, fillRects, neutralInk,
   numberOutline, paintedHeight, printedRows, rowOpacity, rowTop, signedText, styleFrame, writeNumbers,
@@ -66,11 +67,11 @@ export const paintDeltaProfile: FootprintPainter = (ctx, data, lod, tf, view, pw
     if (lineTop < lineBottom) lines.push({ x: center, y0: lineTop, y1: lineBottom });
   }
 
-  // Centre lines first, then bars, then numbers.
+  // Centre lines first, then bars, then numbers. The guide is the axis: muted tone, one device pixel, never a side colour.
   if (lines.length) {
     ctx.globalAlpha = 0.55 * lod.barAlpha;
     ctx.strokeStyle = p.muted;
-    ctx.lineWidth = 1;
+    ctx.lineWidth = 1 / pixelRatio();
     ctx.beginPath();
     for (const line of lines) { ctx.moveTo(line.x, line.y0); ctx.lineTo(line.x, line.y1); }
     ctx.stroke();

@@ -76,9 +76,9 @@ function dataOf(bars: Bar[]): FootprintData {
   return d;
 }
 
-function viewNow(slot: number, pw: number, ph = 420, pan = 0.31): View {
+function viewNow(slot: number, pw: number, ph = 420, pan = 0.31, p0 = 98): View {
   const span = pw * M5 / slot, t0 = T - (0.5 + pan) * M5;
-  return new View({ t0, t1: t0 + span, p0: 98, p1: 98 + ph / 14 * 5 });
+  return new View({ t0, t1: t0 + span, p0, p1: p0 + ph / 14 * 5 });
 }
 
 function lodFor(view: View, pw: number, ph: number, slot: number, barAlpha = 1): ReturnType<FootprintLod['step']> {
@@ -106,7 +106,7 @@ test('one POC block and one thin line per candle with volume, in every text mode
   const bar = rowBar(T);
   withVenueDocument(() => {
     for (const ratio of ratios) for (const slot of slots) for (const pan of pans) {
-      const pw = slot * 3, ph = 420, view = viewNow(slot, pw, ph, pan), lod = lodFor(view, pw, ph, slot), data = dataOf([bar]);
+      const pw = slot * 3, ph = 420, view = viewNow(slot, pw, ph, pan, 100), lod = lodFor(view, pw, ph, slot), data = dataOf([bar]);
       const marks = new Map([[T, marksOf(bar, 5, DEFAULT_STAT_OPTIONS)]]);
       const rowPx = Math.abs(view.yOf(0, ph) - view.yOf(5, ph));
       const yTop = view.yOf(110 + 5, ph), h = Math.max(1, rowPx - 1), gapTop = yTop + h, gapBottom = yTop + rowPx;
@@ -150,7 +150,7 @@ test('one POC block and one thin line per candle with volume, in every text mode
 });
 
 test('the line spans the candle column only, never the previous or next column; exact solid, approximate dashed with the bracket dash rule', () => {
-  const slot = 120, pw = slot * 3, ph = 420, view = viewNow(slot, pw, ph), lod = lodFor(view, pw, ph, slot);
+  const slot = 120, pw = slot * 3, ph = 420, view = viewNow(slot, pw, ph, 0.31, 100), lod = lodFor(view, pw, ph, slot);
   const layout = footprintLayout(slot), x = view.xOf(T, pw), colLeft = x + layout.colLeft, colRight = colLeft + layout.colWidth;
   for (const ratio of [1, 2, 3]) {
     paintAt(ratio);
@@ -197,6 +197,90 @@ test('rows under 2 CSS px have no line; the block remains; both switches off mak
     paintCandleLevels(off.ctx, data, lodFor(viewNow(slot, pw, ph), pw, ph, slot), M5, viewNow(slot, pw, ph), pw, ph, p, { ...FOOTPRINT_DEFAULTS }, new CandleValueCache());
     assert.equal(off.ops.length, 0, 'both switches off: zero canvas calls');
   } finally { paintAt(null); }
+});
+
+test('a fractionally positioned underline stays wholly above the next row', () => {
+  const pw = 498, ph = 420, slot = 166;
+  const fractional = viewNow(slot, pw, ph); // row bottom at 386.4 CSS px: fractional on the device grid
+  const rowTop = fractional.yOf(110 + 5, ph), rowBottom = fractional.yOf(110, ph);
+  const h = Math.max(1, Math.abs(fractional.yOf(0, ph) - fractional.yOf(5, ph)) - 1);
+  for (const ratio of [1, 1.25, 2, 2.625, 3]) {
+    paintAt(ratio);
+    try {
+      const drawn = recorder();
+      paintCandleLevels(drawn.ctx, dataOf([rowBar(T)]), lodFor(fractional, pw, ph, slot), M5, fractional, pw, ph, p,
+        { ...FOOTPRINT_DEFAULTS, candlePoc: true }, new CandleValueCache(), T + M5 + FOOTPRINT_SETTLE_MS + 1);
+      const lines = drawn.ops.filter((o): o is Extract<Op, { kind: 'stroke' }> => o.kind === 'stroke' && o.style === p.poc && hline(o));
+      assert.ok(drawn.ops.some(o => o.kind === 'fill' && o.style === p.poc), 'the block still marks the row');
+      const topDev = Math.ceil((rowTop + h) * ratio - 1e-9), bottomDev = Math.floor(rowBottom * ratio + 1e-9);
+      const expected = Math.min(wickMost(ratio), bottomDev - topDev);
+      assert.equal(lines.length, expected >= 1 ? 1 : 0, `DPR ${ratio}: ${expected} whole device pixels in the gap`);
+      if (lines.length) {
+        const box = lineBox(lines[0]!);
+        assert.ok(box.y0 >= rowTop + h - 1e-6, `DPR ${ratio}: starts at the painted bar's bottom`);
+        assert.ok(box.y1 <= rowBottom + 1e-6, `DPR ${ratio}: stays above the next row's slot (${box.y1} <= ${rowBottom})`);
+        assert.ok(Math.abs(lines[0]!.width * ratio - expected) < 1e-6, `DPR ${ratio}: thickness uses the whole pixels available`);
+      }
+      if (ratio === 2) { assert.equal(lines.length, 1); assert.ok(Math.abs(lines[0]!.width * ratio - 1) < 1e-6, 'old code drew two device pixels into the next row'); }
+      if (ratio === 1) assert.equal(lines.length, 0, 'a fractional 1 px gap at DPR 1 holds no whole device pixel');
+    } finally { paintAt(null); }
+  }
+  // Aligned DPR 1 (the row bottom falls on the device grid): the line is present and wholly inside the gap.
+  const aligned = viewNow(slot, pw, ph, 0.31, 100);
+  paintAt(1);
+  try {
+    const drawn = recorder();
+    paintCandleLevels(drawn.ctx, dataOf([rowBar(T)]), lodFor(aligned, pw, ph, slot), M5, aligned, pw, ph, p,
+      { ...FOOTPRINT_DEFAULTS, candlePoc: true }, new CandleValueCache(), T + M5 + FOOTPRINT_SETTLE_MS + 1);
+    const lines = drawn.ops.filter((o): o is Extract<Op, { kind: 'stroke' }> => o.kind === 'stroke' && o.style === p.poc && hline(o));
+    const line = lines[0];
+    assert.ok(line, 'line drawn when the gap aligns');
+    assert.ok(lineBox(line).y1 <= aligned.yOf(110, ph) + 1e-6);
+  } finally { paintAt(null); }
+});
+
+test('underline sweep: rows 3-20 px, DPR 1 to 3, fractional vertical offsets; the line is wholly in the POC row gap or absent', (t) => {
+  const pw = 498, ph = 420, slot = 166, ratios = [1, 1.25, 2, 2.625, 3];
+  const offsets = [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9];
+  const summary: string[] = [];
+  for (const ratio of ratios) {
+    let total = 0, absent = 0;
+    const byRow: string[] = [];
+    for (let rowPx = 3; rowPx <= 20; rowPx++) {
+      let rowAbsent = 0, rowTotal = 0;
+      for (const offset of offsets) {
+        const priceSpan = 5 * ph / rowPx, shift = offset * priceSpan / ph;
+        const span = pw * M5 / slot, t0 = T - (0.5 + 0.31) * M5;
+        const view = new View({ t0, t1: t0 + span, p0: 98 + shift, p1: 98 + priceSpan + shift });
+        const h = Math.max(1, Math.abs(view.yOf(0, ph) - view.yOf(5, ph)) - 1);
+        const rowTop = view.yOf(110 + 5, ph), rowBottom = view.yOf(110, ph);
+        const layout = footprintLayout(slot), x = view.xOf(T, pw);
+        const colLeft = x + layout.colLeft, colRight = colLeft + layout.colWidth;
+        paintAt(ratio);
+        try {
+          const drawn = recorder();
+          paintCandleLevels(drawn.ctx, dataOf([rowBar(T)]), lodFor(view, pw, ph, slot), M5, view, pw, ph, p,
+            { ...FOOTPRINT_DEFAULTS, candlePoc: true }, new CandleValueCache(), T + M5 + FOOTPRINT_SETTLE_MS + 1);
+          assert.ok(drawn.ops.some(o => o.kind === 'fill' && o.style === p.poc), `block drawn at ${rowPx}px DPR ${ratio} offset ${offset}`);
+          const lines = drawn.ops.filter((o): o is Extract<Op, { kind: 'stroke' }> => o.kind === 'stroke' && o.style === p.poc && hline(o));
+          assert.ok(lines.length <= 1, `at most one line at ${rowPx}px DPR ${ratio}`);
+          total++; rowTotal++;
+          if (!lines.length) { absent++; rowAbsent++; }
+          else {
+            const line = lines[0]!, box = lineBox(line);
+            assert.ok(box.y0 >= rowTop + h - 1e-6, `line top ${box.y0} inside gap start ${rowTop + h} at ${rowPx}px DPR ${ratio}`);
+            assert.ok(box.y1 <= rowBottom + 1e-6, `line bottom ${box.y1} <= next row slot ${rowBottom} at ${rowPx}px DPR ${ratio}`);
+            for (const v of [box.y0, box.y1, line.width]) assert.ok(Math.abs(v * ratio - Math.round(v * ratio)) < 1e-5, `whole device pixels at ${rowPx}px DPR ${ratio}: ${v}`);
+            assert.ok(line.width * ratio <= wickMost(ratio) + 1e-6, 'never wider than a wick');
+            assert.ok(box.x0 >= colLeft - 1 / ratio - 1e-6 && box.x1 <= colRight + 1e-6, 'stays in its candle column');
+          }
+        } finally { paintAt(null); }
+      }
+      byRow.push(`${rowPx}px:${rowAbsent}/${rowTotal}`);
+    }
+    summary.push(`DPR ${ratio}: absent ${absent}/${total} (rows ${byRow.join(' ')})`);
+  }
+  t.diagnostic(summary.join('\n'));
 });
 
 test('halo and mark presence, block size: no 10-mark cap, target 6 marks wide where the gutter allows', () => {

@@ -6,7 +6,8 @@ import { PALETTES } from '../src/app/theme.ts';
 import { View } from '../src/app/view.ts';
 import { setUnits } from '../src/app/units.ts';
 import { paintAt } from '../src/app/pixel-ratio.ts';
-import { FootprintData, barFraction, barCoins, footprintLayout, paintFootprint, rowText, type Bar } from '../src/app/panes/footprint.ts';
+import { FootprintData, barFraction, barCoins, footprintLayout, paintFootprint, rowText, type Bar, type RowMarks } from '../src/app/panes/footprint.ts';
+import type { BarMarks } from '../src/app/footprint/marks.ts';
 import type { Row } from '../src/app/footprint/types.ts';
 import { FOOTPRINT_DEFAULTS, readFootprint, type FootprintSettings } from '../src/app/footprint/settings.ts';
 import { FOOTPRINT_STYLES, footprintPainter } from '../src/app/footprint/styles/index.ts';
@@ -39,22 +40,24 @@ const lodOf = (barAlpha = 1, sellBuyAlpha = 1) => ({ barAlpha, sellBuyAlpha, nee
 
 interface Fill { x: number; y: number; w: number; h: number; style: string; alpha: number }
 interface StrokeBox { x: number; y: number; w: number; h: number; style: string; alpha: number; width: number }
+interface PathLine { x0: number; y0: number; x1: number; y1: number; style: string; alpha: number; width: number }
 interface Glyph { text: string; x0: number; x1: number; y0: number; y1: number; style: string; stroke: boolean; alpha: number }
 interface Rec {
   fills: Fill[];
   strokes: StrokeBox[];
+  lines: PathLine[];
   glyphs: Glyph[];
   order: string[];
   badges: number;
 }
 function recorder(): { ctx: CanvasRenderingContext2D; rec: Rec } {
-  const rec: Rec = { fills: [], strokes: [], glyphs: [], order: [], badges: 0 };
+  const rec: Rec = { fills: [], strokes: [], lines: [], glyphs: [], order: [], badges: 0 };
   const state: Record<string, unknown> = {
     strokeStyle: '#000', fillStyle: '#000', lineWidth: 1, globalAlpha: 1, font: '10px sans-serif',
     textAlign: 'left', textBaseline: 'middle', lineJoin: 'miter', lineCap: 'butt',
   };
   const widthOf = (text: string): number => text.length * 6.32;
-  let cur: [number, number] = [0, 0];
+  let cur: [number, number] = [0, 0], path: { x0: number; y0: number; x1: number; y1: number }[] = [];
   const addText = (text: string, x: number, y: number, stroke: boolean): void => {
     const size = Number.parseFloat(/([0-9.]+)px/.exec(String(state.font))?.[1] ?? '10.5') || 10.5;
     const w = widthOf(text), align = String(state.textAlign);
@@ -64,9 +67,16 @@ function recorder(): { ctx: CanvasRenderingContext2D; rec: Rec } {
   };
   const methods: Record<string, (...a: never[]) => unknown> = {
     measureText: (s: string) => ({ width: widthOf(s) }),
-    save: () => undefined, restore: () => undefined, beginPath: () => undefined, moveTo: (x: number, y: number) => { cur = [x, y]; },
-    lineTo: (x: number, y: number) => { cur = [x, y]; }, setLineDash: () => undefined, rect: () => undefined, clip: () => undefined,
-    fill: () => undefined, stroke: () => undefined, fillRect: (x: number, y: number, w: number, h: number) => rec.fills.push({ x, y, w, h, style: String(state.fillStyle), alpha: Number(state.globalAlpha) }),
+    save: () => undefined, restore: () => undefined, beginPath: () => { path = []; }, moveTo: (x: number, y: number) => { cur = [x, y]; },
+    lineTo: (x: number, y: number) => { path.push({ x0: cur[0], y0: cur[1], x1: x, y1: y }); cur = [x, y]; },
+    setLineDash: () => undefined, rect: () => undefined, clip: () => undefined,
+    fill: () => undefined,
+    stroke: () => {
+      if (!path.length) return;
+      for (const seg of path) rec.lines.push({ ...seg, style: String(state.strokeStyle), alpha: Number(state.globalAlpha), width: Number(state.lineWidth) });
+      path = [];
+    },
+    fillRect: (x: number, y: number, w: number, h: number) => rec.fills.push({ x, y, w, h, style: String(state.fillStyle), alpha: Number(state.globalAlpha) }),
     strokeRect: (x: number, y: number, w: number, h: number) => rec.strokes.push({ x, y, w, h, style: String(state.strokeStyle), alpha: Number(state.globalAlpha), width: Number(state.lineWidth) }),
     fillText: (s: string, x: number, y: number) => addText(s, x, y, false),
     strokeText: (s: string, x: number, y: number) => addText(s, x, y, true),
@@ -79,12 +89,12 @@ function recorder(): { ctx: CanvasRenderingContext2D; rec: Rec } {
   return { ctx, rec };
 }
 
-function paintStyle(style: 'delta' | 'volume' | 'cells', settings: Partial<FootprintSettings> = {}, opts: { palette?: typeof pDay; slot?: number; ratio?: number; lod?: ReturnType<typeof lodOf>; view?: View; data?: FootprintData; until?: number } = {}) {
+function paintStyle(style: 'delta' | 'volume' | 'cells', settings: Partial<FootprintSettings> = {}, opts: { palette?: typeof pDay; slot?: number; ratio?: number; lod?: ReturnType<typeof lodOf>; view?: View; data?: FootprintData; until?: number; marks?: ReadonlyMap<number, BarMarks>; trapMarks?: RowMarks } = {}) {
   const palette = opts.palette ?? pDay, slot = opts.slot ?? 180, ph = 420, view = opts.view ?? viewOf(slot, ph), pw = slot * 3;
   const { ctx, rec } = recorder(), painter = footprintPainter({ style })!;
   paintAt(opts.ratio ?? 1);
   try {
-    painter(ctx, opts.data ?? dataOf(), opts.lod ?? lodOf(), '5m', view, pw, ph, palette, undefined, { marks: null, settings: { ...FOOTPRINT_DEFAULTS, style, ...settings }, ...(opts.until !== undefined ? { until: opts.until } : {}) });
+    painter(ctx, opts.data ?? dataOf(), opts.lod ?? lodOf(), '5m', view, pw, ph, palette, opts.trapMarks, { marks: opts.marks ?? null, settings: { ...FOOTPRINT_DEFAULTS, style, ...settings }, ...(opts.until !== undefined ? { until: opts.until } : {}) });
   } finally { paintAt(null); }
   return { rec, view, pw, ph, slot, palette };
 }
@@ -231,6 +241,92 @@ test('bar lengths follow the chosen width law and never leave the column', () =>
       const hit = xs.find(x => f.x >= x - 1e-6 && f.x + f.w <= x + lay.colWidth + 1e-6);
       assert.ok(hit !== undefined, `${style} slot ${slotN}: fill ${JSON.stringify(f)} inside a candle column`);
     }
+  }
+});
+
+test('volume profile draws sold and bought tones as part identity, also on an exact tie (no leading-side single colour)', () => {
+  const tieRows: Row[] = [[100, 60, 60], [105, 90, 10], [110, 10, 90]];
+  const tieBar: Bar = { t: T, minutes: 5, buyUsd: 0, sellUsd: 0, rows: tieRows };
+  const slot = 260, ph = 420, view = viewOf(slot, ph);
+  const rowPx = Math.abs(view.yOf(0, ph) - view.yOf(5, ph)), h = Math.max(1, rowPx - 1);
+  const rowY = (low: number): number => view.yOf(low + 5, ph);
+  for (const p of [pDay, pDark]) {
+    const { rec } = paintStyle('volume', { text: 'none' }, { view, slot, palette: p, data: dataOf([tieBar]) });
+    const atTie = rec.fills.filter(f => near(f.y, rowY(100), 0.01) && near(f.h, h, 0.01));
+    assert.equal(atTie.length, 2, 'an exact tie shows two tones, never one colour');
+    const sell = atTie.find(f => f.style === p.candleDown), buy = atTie.find(f => f.style === p.candleUp);
+    assert.ok(sell && buy, 'sold tone in the sell colour and bought tone in the buy colour');
+    assert.ok(near(sell.w, buy.w, 1e-6), 'a 60/60 tie draws two equal halves');
+    assert.ok(near(sell.alpha, buy.alpha, 1e-9) && sell.alpha > 0, 'both halves share the row opacity');
+    assert.ok(near(sell.x + sell.w, buy.x, 1e-6), 'sold share then bought share from the left');
+    for (const low of [100, 105, 110]) {
+      const fills = rec.fills.filter(f => near(f.y, rowY(low), 0.01));
+      assert.ok(fills.some(f => f.style === p.candleDown) && fills.some(f => f.style === p.candleUp), `row ${low}: two tones, no single leading-side colour`);
+    }
+    for (const f of rec.fills) assert.ok(f.style === p.candleDown || f.style === p.candleUp, 'volume style only splits into the two part colours');
+  }
+});
+
+test('styles draw no point-of-control outline of their own and nothing outside their candle column rows', () => {
+  const slot = 180, ph = 420, pw = slot * 3, view = viewOf(slot, ph), layout = footprintLayout(slot);
+  const rowPx = Math.abs(view.yOf(0, ph) - view.yOf(5, ph)), h = Math.max(1, rowPx - 1);
+  const lows = [100, 105, 110, 115, 120, 125];
+  const cols = [T, T + M5].map(t => { const left = view.xOf(t, pw) + layout.colLeft; return { left, right: left + layout.colWidth }; });
+  const marks = new Map([[T, { flags: new Map([[115, { buy: 5 }], [120, { sell: 4 }]]), zones: [], poc: 115 }]]) as ReadonlyMap<number, BarMarks>;
+  const trapMarks: RowMarks = { wants: () => true, add: () => undefined };
+  for (const style of ['volume', 'cells', 'delta'] as const) for (const ratio of [1, 2, 3]) for (const p of [pDay, pDark]) {
+    const { rec } = paintStyle(style, { text: 'split', diagonal: true }, { view, slot, palette: p, ratio, marks, trapMarks });
+    assert.equal(rec.strokes.filter(s => s.style === p.poc).length, 0, `${style}: no point-of-control outline of its own`);
+    if (style === 'volume') assert.equal(rec.strokes.length, 0, 'volume profile draws no stroke at all');
+    for (const f of rec.fills) {
+      const col = cols.find(c => f.x >= c.left - 1e-6 && f.x + f.w <= c.right + 1e-6);
+      assert.ok(col, `${style} DPR ${ratio}: fill ${JSON.stringify(f)} inside a candle column`);
+      const inRow = lows.some(low => { const yTop = view.yOf(low + 5, ph); return f.y >= yTop - 1e-6 && f.y + f.h <= yTop + h + 1e-6; });
+      assert.ok(inRow, `${style} DPR ${ratio}: fill ${JSON.stringify(f)} inside a painted row, never a row gap`);
+    }
+    for (const s of rec.strokes) {
+      const half = s.width / 2;
+      const col = cols.find(c => s.x - half >= c.left - 1e-6 && s.x + s.w + half <= c.right + 1e-6);
+      assert.ok(col, `${style}: stroke box inside a candle column ${JSON.stringify(s)}`);
+      const inRow = lows.some(low => { const yTop = view.yOf(low + 5, ph); return s.y - half >= yTop - 1e-6 && s.y + s.h + half <= yTop + h + 1e-6; });
+      assert.ok(inRow, `${style}: stroke inside a painted row ${JSON.stringify(s)}`);
+    }
+    for (const l of rec.lines) {
+      const half = l.width / 2;
+      const col = cols.find(c => l.x0 - half >= c.left - 1e-6 && l.x1 + half <= c.right + 1e-6);
+      assert.ok(col, `${style}: line inside a candle column ${JSON.stringify(l)}`);
+      const y0 = Math.min(l.y0, l.y1), y1 = Math.max(l.y0, l.y1);
+      const top = Math.min(...lows.map(low => view.yOf(low + 5, ph))), bottom = Math.max(...lows.map(low => view.yOf(low + 5, ph) + h));
+      assert.ok(y0 >= top - 1e-6 && y1 <= bottom + 1e-6, `${style}: line within the candle's rows`);
+      const inRow = lows.some(low => { const yTop = view.yOf(low + 5, ph); return y0 >= yTop - 1e-6 && y1 <= yTop + h + 1e-6; });
+      if (!inRow) {
+        assert.equal(style, 'delta', `${style}: only delta's centre guide may cross row gaps`);
+        assert.ok(near(l.x0, l.x1, 1e-6) && l.width * ratio <= 1 + 1e-6, 'delta guide is vertical and one device pixel');
+      }
+    }
+  }
+});
+
+test('delta profile centre guide is the muted axis, one device pixel, and a zero or tied row adds no fill and no side-coloured pixel', () => {
+  const tieRows: Row[] = [[100, 30, 10], [105, 20, 20], [110, 10, 30], [115, 0, 0]];
+  const tieData = dataOf([{ t: T, minutes: 5, buyUsd: 0, sellUsd: 0, rows: tieRows }]);
+  for (const p of [pDay, pDark]) for (const ratio of [1, 2, 3]) {
+    const slot = 180, ph = 420, view = viewOf(slot, ph);
+    const { rec } = paintStyle('delta', { text: 'none' }, { view, slot, palette: p, ratio, data: tieData });
+    assert.ok(rec.lines.length > 0, 'centre guide is drawn (the axis)');
+    for (const l of rec.lines) {
+      assert.equal(l.style, p.muted, 'guide in the muted tone, never a side colour');
+      assert.ok(near(l.width * ratio, 1, 1e-6), `guide one device pixel at DPR ${ratio}`);
+    }
+    assert.equal(rec.strokes.filter(s => s.style === p.candleUp || s.style === p.candleDown).length, 0, 'no side-coloured stroke');
+    const h = Math.max(1, Math.abs(view.yOf(0, ph) - view.yOf(5, ph)) - 1);
+    const inRow = (y: number, hh: number, low: number): boolean => { const yTop = view.yOf(low + 5, ph); return y < yTop + h - 1e-6 && y + hh > yTop + 1e-6; };
+    assert.equal(rec.fills.filter(f => inRow(f.y, f.h, 115)).length, 0, 'zero row draws no fill');
+    assert.equal(rec.fills.filter(f => inRow(f.y, f.h, 105)).length, 0, 'tied row draws no fill');
+    for (const f of rec.fills) assert.ok(f.style === p.candleUp || f.style === p.candleDown, 'only side-coloured bars');
+    const zeroTop = view.yOf(115 + 5, ph), zeroStrokes = rec.lines.filter(l => Math.min(l.y0, l.y1) < zeroTop + h && Math.max(l.y0, l.y1) > zeroTop);
+    assert.ok(zeroStrokes.length > 0, 'guide spans the zero row');
+    for (const l of zeroStrokes) assert.equal(l.style, p.muted, 'zero row has no side-coloured pixel');
   }
 });
 
@@ -428,6 +524,8 @@ test('golden drawing per style stays stable', () => {
     const out = paintStyle(style, { text: 'delta' }, { data: dataOf([bars()[0]!]), slot: 180, palette: pDay });
     const summary = {
       fills: out.rec.fills.map(f => [Math.round(f.x * 1e4) / 1e4, Math.round(f.y * 1e4) / 1e4, Math.round(f.w * 1e4) / 1e4, Math.round(f.h * 1e4) / 1e4, f.style, Math.round(f.alpha * 1e4) / 1e4]),
+      strokes: out.rec.strokes.map(s => [Math.round(s.x * 1e4) / 1e4, Math.round(s.y * 1e4) / 1e4, Math.round(s.w * 1e4) / 1e4, Math.round(s.h * 1e4) / 1e4, s.style, Math.round(s.alpha * 1e4) / 1e4, Math.round(s.width * 1e4) / 1e4]),
+      lines: out.rec.lines.map(l => [Math.round(l.x0 * 1e4) / 1e4, Math.round(l.y0 * 1e4) / 1e4, Math.round(l.x1 * 1e4) / 1e4, Math.round(l.y1 * 1e4) / 1e4, l.style, Math.round(l.alpha * 1e4) / 1e4, Math.round(l.width * 1e4) / 1e4]),
       glyphs: out.rec.glyphs.map(g => [g.text, Math.round(g.x0 * 1e4) / 1e4, Math.round(g.x1 * 1e4) / 1e4, Math.round(g.y0 * 1e4) / 1e4, g.style]),
     };
     const file = path.resolve('tests/fixtures', `rtb-footprint-style-${style}.json`);
