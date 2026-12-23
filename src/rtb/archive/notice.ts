@@ -4,7 +4,7 @@ import type { AppState } from '../../app/store.ts';
 import { wrapText } from '../../app/text-fit.ts';
 
 import { localArchiveNotice, type ArchiveCoverage } from './notice-coverage.ts';
-export { watchArchiveNotice } from './notice-coverage.ts';
+export { watchArchiveNotice, orderflowArchiveCoverage, orderflowArchiveNotice } from './notice-coverage.ts';
 
 export interface NoticeView { t0: number; t1: number }
 export interface NoticeOptions { lang: string; ids: readonly string[]; scopeControls?: { both: string; perp: string }; label?: (id: string) => string }

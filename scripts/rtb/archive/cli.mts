@@ -4,6 +4,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'nod
 import { DAY_MS } from '../../../src/rtb/archive/build-tiles.mts';
 import { createCryptoHftReaders, listDepthDays, listLiquidationDays, lowerCurrentProcessPriority } from '../../../src/rtb/archive/cryptohft-reader.mts';
 import { importCryptoHft } from '../../../src/rtb/archive/cryptohft-import.mts';
+import { AGGTRADES_ALLOWED_DATES, AGGTRADES_ALLOWED_DAYS, dryRunAggTradesDay, importAggTrades } from '../../../src/rtb/archive/aggtrades-import.mts';
 import { openFlowDepth, openTerminalBackup, type SqliteDepthSource } from '../../../src/rtb/archive/depth-sources.mts';
 import { heatmapArchiveDir, orderflowArchiveDir, readArchiveStatus, type PublishedArchive } from '../../../src/rtb/archive/location.mts';
 import { archivedInputDays, publishArchive, utcDay, withArchiveLock, writeDaily, type DailyKind } from '../../../src/rtb/archive/publish.mts';
@@ -19,6 +20,7 @@ const root = heatmapArchiveDir(repo), orderRoot = orderflowArchiveDir(repo);
 const backupRoot = resolve(repo, process.env.RTB_BACKUP_DIR || 'data/backups');
 const logRoot = resolve(repo, process.env.RTB_LOG_DIR || 'data/logs');
 const NAME = /^\d{4}-\d{2}-\d{2}_\d{4}$/;
+let dryRunOnly = false;
 
 function log(text: string): void {
   const now = new Date(), date = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
@@ -148,12 +150,14 @@ try {
     console.log(report(readArchiveStatus(orderRoot), 'Order-flow archive'));
   }
   else if (command === 'archive') {
-    let backupName: string | undefined, flow = false, crypto = false, fromValue: string | undefined, toValue: string | undefined;
+    let backupName: string | undefined, flow = false, crypto = false, aggtrades = false, dryRun = false, fromValue: string | undefined, toValue: string | undefined;
     while (args.length) {
       const arg = args.shift()!;
       if (arg === '--backup') { if (backupName !== undefined || !args.length) throw new Error('Invalid archive arguments'); backupName = args.shift()!; }
       else if (arg === '--import-flow-data') { if (flow) throw new Error('Invalid archive arguments'); flow = true; }
       else if (arg === '--import-cryptohft') { if (crypto) throw new Error('Invalid archive arguments'); crypto = true; }
+      else if (arg === '--import-aggtrades') { if (aggtrades) throw new Error('Invalid archive arguments'); aggtrades = true; }
+      else if (arg === '--dry-run') { if (dryRun) throw new Error('Invalid archive arguments'); dryRun = true; }
       else if (arg === '--from' || arg === '--to') {
         if (!args.length) throw new Error('Invalid archive arguments');
         const value = args.shift()!;
@@ -167,8 +171,11 @@ try {
     }
     const configured = process.env.RTB_ARCHIVE_MAX_DAYS?.trim(), maxDays = configured ? Number(configured) : undefined;
     if (maxDays !== undefined && (!Number.isSafeInteger(maxDays) || maxDays < 1)) throw new Error('RTB_ARCHIVE_MAX_DAYS must be a positive whole number');
-    if ((flow && crypto) || (backupName !== undefined && (flow || crypto))) throw new Error('Use -ImportCryptoHft on its own');
-    if ((fromValue !== undefined || toValue !== undefined) && !crypto) throw new Error('Use -From/-To with -ImportCryptoHft');
+    const modes = [flow, crypto, aggtrades].filter(Boolean).length;
+    if (modes > 1 || (backupName !== undefined && modes > 0)) throw new Error('Use one archive import option on its own');
+    if (dryRun && !aggtrades) throw new Error('Use --dry-run only with --import-aggtrades');
+    if (dryRun) dryRunOnly = true;
+    if ((fromValue !== undefined || toValue !== undefined) && !crypto && !aggtrades) throw new Error('Use -From/-To with -ImportCryptoHft or -ImportAggTrades');
     if (crypto) {
       const l2Raw = process.env.RTB_CRYPTOHFT_L2_ROOT?.trim(), liquidationsRaw = process.env.RTB_FLOW_LIQUIDATIONS_DIR?.trim();
       if (!l2Raw || !liquidationsRaw) throw new Error('Set RTB_CRYPTOHFT_L2_ROOT and RTB_FLOW_LIQUIDATIONS_DIR before using -ImportCryptoHft');
@@ -206,6 +213,54 @@ try {
         const line = `CryptoHFT import: ${result.failed} failed day(s); rerun -ImportCryptoHft to retry`;
         console.error(line); log(line);
       }
+    } else if (aggtrades) {
+      const aggRaw = process.env.RTB_FLOW_AGGTRADES_DIR?.trim(), liqRaw = process.env.RTB_FLOW_LIQUIDATIONS_DIR?.trim();
+      let aggTradesDir: string;
+      if (aggRaw) aggTradesDir = resolve(repo, aggRaw);
+      else if (liqRaw) aggTradesDir = join(dirname(resolve(repo, liqRaw)), 'aggTrades');
+      else throw new Error('Set RTB_FLOW_AGGTRADES_DIR (or RTB_FLOW_LIQUIDATIONS_DIR for the sibling aggTrades directory) before using -ImportAggTrades');
+      if (!existsSync(aggTradesDir)) throw new Error('RTB_FLOW_AGGTRADES_DIR does not exist');
+      const readOnlyRoots = [...configuredReadOnlyRoots(), aggTradesDir];
+      for (const [label, path] of [['RTB_ORDERFLOW_ARCHIVE_DIR', orderRoot], ['RTB_ARCHIVE_DIR', root], ['RTB_LOG_DIR', logRoot]] as const) {
+        assertOutsideReadOnly(label, path, readOnlyRoots);
+      }
+      assertSeparateArchive(orderRoot, root);
+      assertSeparateArchive(root, orderRoot);
+      const parseDate = (value: string, label: string): number => {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) throw new Error(`Invalid ${label} date: ${value}`);
+        const ms = Date.parse(`${value}T00:00:00Z`);
+        if (!Number.isFinite(ms) || utcDay(ms) !== value) throw new Error(`Invalid ${label} date: ${value}`);
+        return ms;
+      };
+      const fromMs = fromValue === undefined ? undefined : parseDate(fromValue, '-From');
+      const toMs = toValue === undefined ? undefined : parseDate(toValue, '-To');
+      if (fromMs !== undefined && toMs !== undefined && fromMs > toMs) throw new Error('-From must not be after -To');
+      if ((fromMs !== undefined && !AGGTRADES_ALLOWED_DAYS.includes(fromMs)) || (toMs !== undefined && !AGGTRADES_ALLOWED_DAYS.includes(toMs))) {
+        throw new Error(`AggTrades import refuses dates outside the explicit allow-list (${AGGTRADES_ALLOWED_DATES.join(', ')})`);
+      }
+      const days = AGGTRADES_ALLOWED_DAYS.filter(day => (fromMs === undefined || day >= fromMs) && (toMs === undefined || day <= toMs));
+      const now = Date.now();
+      for (const day of days) if (day + DAY_MS > now) throw new Error(`Cannot import the active or future UTC day ${utcDay(day)}`);
+      const python = process.env.RTB_CRYPTOHFT_PYTHON?.trim() || 'python';
+      lowerCurrentProcessPriority(python);
+      if (dryRun) {
+        for (const day of days) {
+          const r = await dryRunAggTradesDay({ python, aggTradesDir, day });
+          console.log(`aggTrades dry-run ${r.day}: trades=${r.trades} footprintMinutes=${r.footprintMinutes} footprintBins=${r.footprintBins} flowMinutes=${r.flowMinutes} prints=${r.prints} coverageRows=${r.coverageRows} sourceBytes=${r.sourceBytes} inputBytes=${r.inputBytes} deliveryFiles=${r.deliveryFiles} deliveryBytes=${r.deliveryBytes} elapsedMs=${r.elapsedMs}`);
+        }
+      } else {
+        const writeLog = (line: string): void => { console.log(line); log(line); };
+        const result = await importAggTrades({ orderflowRoot: orderRoot, aggTradesDir, days, python, maxDays, log: writeLog, readOnlyRoots });
+        const line = report(result.published, 'Order-flow archive');
+        console.log(line); log(line);
+        const hint = 'Hint: the live server must run the new build before and after the import (npm run build, then rtb restart).';
+        console.log(hint); log(hint);
+        if (result.failed.length) {
+          process.exitCode = 1;
+          const failedLine = `aggTrades import: ${result.failed.length} failed day(s); rerun -ImportAggTrades to retry`;
+          console.error(failedLine); log(failedLine);
+        }
+      }
     } else {
       const flowPath = process.env.RTB_FLOW_DEPTH_DB?.trim();
       if (flow && !flowPath) throw new Error('Set RTB_FLOW_DEPTH_DB before using -ImportFlowData');
@@ -238,10 +293,10 @@ try {
       }));
       attempt('Order-flow archive', () => ingestOrderflow(backup, maxDays));
     }
-  } else throw new Error('Usage: archive CLI <archive|status> <repo> [--backup name|--import-flow-data|--import-cryptohft --from YYYY-MM-DD --to YYYY-MM-DD]');
+  } else throw new Error('Usage: archive CLI <archive|status> <repo> [--backup name|--import-flow-data|--import-cryptohft|--import-aggtrades [--dry-run]]');
 } catch (error) {
   const text = error instanceof Error ? error.message : String(error);
-  if (command === 'archive') { try { log(`failed: ${text}`); } catch { /* retain the original failure */ } }
+  if (command === 'archive' && !dryRunOnly) { try { log(`failed: ${text}`); } catch { /* retain the original failure */ } }
   console.error(`rtb archive: ${text}`);
   process.exitCode = 1;
 }

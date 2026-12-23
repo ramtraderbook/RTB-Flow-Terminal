@@ -11,6 +11,8 @@ param(
     [switch]$Force,
     [switch]$ImportFlowData,
     [switch]$ImportCryptoHft,
+    [switch]$ImportAggTrades,
+    [switch]$DryRun,
     [switch]$NoArchive,
     [string]$From,
     [string]$To,
@@ -105,13 +107,19 @@ Commands:
                            the heatmap/order-flow archive.
   rtb backups              List daily backups.
   rtb restore <name|latest> [-Yes]  Stop, preserve current files and restore a backup.
-  rtb archive [-ImportFlowData | -ImportCryptoHft [-From YYYY-MM-DD] [-To YYYY-MM-DD]]
+  rtb archive [-ImportFlowData | -ImportCryptoHft | -ImportAggTrades] [-From YYYY-MM-DD] [-To YYYY-MM-DD] [-DryRun]
                            Publish heatmap and order-flow UTC days from the newest verified backup;
                            -ImportFlowData imports Flow Data depth using RTB_FLOW_DEPTH_DB (read-only).
                            -ImportCryptoHft imports CryptoHFT raw L2 (RTB_CRYPTOHFT_L2_ROOT) and
                            liquidations (RTB_FLOW_LIQUIDATIONS_DIR) read-only, completed UTC days
                            only, resumable, at below-normal priority (about 2 h and 2.7 GB for
                            180 days; run off-hours).
+                           -ImportAggTrades rebuilds the order-flow footprint, flow, large prints and
+                           trade coverage for only 2026-12-10..2026-12-14 from RTB Flow Data's
+                           Binance BTCUSDT perpetual aggTrades (RTB_FLOW_AGGTRADES_DIR, or the
+                           aggTrades directory beside RTB_FLOW_LIQUIDATIONS_DIR) read-only, composed
+                           over each day's archived input keeping existing liquidations; provenance says
+                           Binance perp only. -DryRun with -ImportAggTrades prints counts/sizes only.
   rtb export <dataset> -From <UTC> -To <UTC> [-Instrument id[,id]] [-Gzip]
                            Export from the local recorder and archives. Depth also takes -PriceFrom, -PriceTo and -PriceStep.
   rtb exports [-Prune <days> | -Remove <name>]  List or remove completed CSV exports.
@@ -1151,11 +1159,15 @@ if ($NoArchive -and $cmd -ne 'backup') {
     Write-RtbInfo ("-NoArchive is only valid for 'rtb backup' (got '" + $cmd + "').") 'Red'
     exit 1
 }
+if ($DryRun -and -not $ImportAggTrades) {
+    Write-RtbInfo "-DryRun is only valid with -ImportAggTrades." 'Red'
+    exit 1
+}
 switch ($cmd) {
     'export' { exit (Invoke-RtbCsv -Action export -Dataset $PSBoundParameters['Dataset']) }
     'exports' { exit (Invoke-RtbCsv -Action list) }
     'backup' { exit (Invoke-RtbBackup -NoArchive:$NoArchive) }
-    'archive' { exit (Invoke-RtbHeatmapArchive -Flow:$ImportFlowData -CryptoHft:$ImportCryptoHft -RangeFrom $From -RangeTo $To) }
+    'archive' { exit (Invoke-RtbHeatmapArchive -Flow:$ImportFlowData -CryptoHft:$ImportCryptoHft -AggTrades:$ImportAggTrades -DryRun:$DryRun -RangeFrom $From -RangeTo $To) }
     'backups' { exit (Show-RtbBackups) }
     'restore' { exit (Restore-RtbBackup -Name $BackupName -Confirmed:$Yes -WithoutServer:$NoServer) }
     'install-backup' { exit (Install-RtbBackupTask -DryRun:$WhatIf) }

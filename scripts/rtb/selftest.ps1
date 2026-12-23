@@ -111,11 +111,16 @@ Assert-Equal ($backupTaskOutput.Contains('backup -NodePath')) $true 'backup task
 
 $helpOutput = (& powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'rtb.ps1') help | Out-String)
 Assert-Equal ($helpOutput.Contains('rtb backup [-NoArchive]')) $true 'help: backup documents -NoArchive'
+Assert-Equal ($helpOutput.Contains('-ImportAggTrades')) $true 'help: archive documents -ImportAggTrades'
 
 $helpNoArchive = (& powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'rtb.ps1') help -NoArchive 2>&1 | Out-String)
 $helpNoArchiveCode = $LASTEXITCODE
 Assert-Equal $helpNoArchiveCode 1 'backup: -NoArchive rejected for help command'
 Assert-Equal ($helpNoArchive -match 'NoArchive') $true 'backup: help rejection names -NoArchive'
+
+$dryRunAlone = (& powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'rtb.ps1') archive -DryRun 2>&1 | Out-String)
+Assert-Equal $LASTEXITCODE 1 'archive: -DryRun without -ImportAggTrades rejected'
+Assert-Equal ($dryRunAlone -match 'ImportAggTrades') $true 'archive: -DryRun rejection names -ImportAggTrades'
 
 $archiveNoArchive = (& powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'rtb.ps1') archive -NoArchive 2>&1 | Out-String)
 $archiveNoArchiveCode = $LASTEXITCODE
@@ -127,6 +132,8 @@ $rtbSource = [System.IO.File]::ReadAllText((Join-Path $PSScriptRoot 'rtb.ps1'))
 $hasSwitch = $rtbSource -match '(?s)\[switch\]\$NoArchive'
 $hasForward = $rtbSource.Contains("'backup' { exit (Invoke-RtbBackup -NoArchive:`$NoArchive) }")
 Assert-Equal ($hasSwitch -and $hasForward) $true 'backup: command forwards -NoArchive'
+Assert-Equal ($rtbSource -match '\[switch\]\$ImportAggTrades') $true 'archive: -ImportAggTrades switch exists'
+Assert-Equal ($rtbSource.Contains('-AggTrades:$ImportAggTrades -DryRun:$DryRun')) $true 'archive: forwards -ImportAggTrades and -DryRun'
 
 & {
     . (Join-Path $PSScriptRoot 'Backup.ps1')
