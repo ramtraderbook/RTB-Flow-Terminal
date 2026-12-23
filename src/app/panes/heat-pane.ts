@@ -2423,7 +2423,6 @@ export class HeatPane {
         paintRuns(ctx, this.#footprintRuns.get(this.#footprintMarks.key, marks, drawn, tfMs, this.#footprint.step, pageNow(), { zones: fp.zones, pocs: fp.nakedPoc && whole }, v.t1), v, pw, ph, p, this.#lodFrame.barAlpha);
       }
       paintFootprint(ctx, this.#footprint, this.#lodFrame, state.timeframe, v, pw, ph, p, this.#trapMarks(), { marks, settings: fp, ...(replaying() ? { until: pageNow() } : {}) });
-      paintCandleLevels(ctx, this.#footprint, this.#lodFrame, TIMEFRAMES[state.timeframe] ?? 3_600_000, v, pw, ph, p, fp, undefined, this.hub.sourceNow(), this.#left, marks); // RTB: per-candle POC / value area overlay
     }
     this.#startPulse();
     this.#labels.clear(); // the frame's labels begin here: the profiles' captions first, then the lines'
@@ -2439,6 +2438,7 @@ export class HeatPane {
     this.#seeDrawn(state);
     if (pricePainted) this.#paintOverview(ctx, state, pw, ph);
     if (pricePainted) this.#paintCandles(ctx, state, pw, ph, this.#lodFrame.narrowing);
+    if (state.show.footprint) paintCandleLevels(ctx, this.#footprint, this.#lodFrame, TIMEFRAMES[state.timeframe] ?? 3_600_000, v, pw, ph, p, state.footprint, undefined, this.hub.sourceNow(), this.#left, this.#footprintMarks.get(this.#footprint, state.barStatOptions)); // RTB: per-candle POC / value area overlay, after candles/ring so the ring cannot cover the bracket
     if (pricePainted) this.#paintDivergences(ctx, state, pw, ph); // joined swings need the candles they join
     this.#paintTrace(ctx, state, pw, ph); // over the candles (hollow while the dust shows), under the bubbles
     this.#paintBubbles(ctx, state, pw, ph); // above the candles, so a large trade is never hidden behind one

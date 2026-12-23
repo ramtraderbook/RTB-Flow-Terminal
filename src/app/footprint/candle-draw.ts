@@ -3,7 +3,7 @@ import type { Palette } from '../theme.ts';
 import type { View } from '../view.ts';
 import type { FootprintData, LodFrame } from '../panes/footprint.ts';
 import { barCoins, footprintLayout, rowText } from '../panes/footprint.ts';
-import { candleBody, candleLeft, candleShape } from '../candle-shape.ts';
+import { candleBody, candleLeft, candleShape, wickMost } from '../candle-shape.ts';
 import { pixelRatio } from '../pixel-ratio.ts';
 import { inCoins } from '../units.ts';
 import { pageNow, replaying } from '../replay/clock.ts';
@@ -16,6 +16,9 @@ import { valueApprox } from './value.ts';
 const FONT = '10.5px ui-monospace, SFMono-Regular, Menlo, monospace', BOLD = `600 ${FONT}`;
 const signed = (value: number): string => (value < 0 ? '-' : value > 0 ? '+' : '') + rowText(Math.abs(value));
 const HALOS = new WeakMap<Palette, string>();
+/** Line opacities actually drawn (times lod.barAlpha): POC full, bracket slightly quieter; both over the halo so 3:1 against the map. */
+export const POC_ALPHA = 1, BRACKET_ALPHA = 0.95;
+const HDPR = 3;
 
 /** The outline halo tone, in the palette's panel colour, computed once per palette (no blur/shadow). */
 export function candleHalo(p: Palette): string {
@@ -62,22 +65,25 @@ function outsideSpans(x1: number, x2: number, spans: readonly (readonly [number,
   return parts.filter(([s, e]) => e - s > 0.5);
 }
 
-/** Stroke the current path once as a thin panel-tone halo and once as the 1-device-pixel POC line (no blur/shadow). */
-function strokeWithHalo(ctx: CanvasRenderingContext2D, p: Palette, ratio: number, alpha: number, dash: number[]): void {
+/** Stroke the current path once as a panel-tone halo scaled to the mark and once as the POC mark (no blur/shadow). */
+function strokeWithHalo(ctx: CanvasRenderingContext2D, p: Palette, ratio: number, widthDev: number, alpha: number, dash: number[]): void {
   ctx.setLineDash(dash);
   ctx.globalAlpha = alpha;
-  ctx.strokeStyle = candleHalo(p); ctx.lineWidth = 3 / ratio; ctx.stroke();
+  ctx.strokeStyle = candleHalo(p); ctx.lineWidth = widthDev * HDPR / ratio; ctx.stroke();
   ctx.globalAlpha = alpha;
-  ctx.strokeStyle = p.poc; ctx.lineWidth = 1 / ratio; ctx.stroke();
+  ctx.strokeStyle = p.poc; ctx.lineWidth = widthDev / ratio; ctx.stroke();
 }
+/** Dash rule in device pixels scaled by ratio: dash = 3 mark widths, gap = 2 mark widths (clearly dashed at DPR 3 on a 46 px slot). */
+const dashFor = (widthDev: number, ratio: number, approx: boolean): number[] => approx ? [3 * widthDev / ratio, 2 * widthDev / ratio] : [];
 
 /**
  * Thin outline around each candle's busiest row (POC: its row middle is the price) and a quiet bracket in the free slot gap beside the
  * candle from VAL to VAH, dashed when approximate, in the palette's neutral profile colour over a thin panel-tone halo. The bracket
  * mirrors `HeatPane.#candlePlace`/`CandleBatch` (candleShape/candleLeft, pixelRatio, the loader's narrowing) on whole device pixels:
- * one device pixel gap left of the body, or right of it when left has no free pixel against the previous candle's column; where no free
- * pixel exists either side it is omitted rather than overdrawing the body or a column. On a row with a diagonal-imbalance flag the POC
- * outline is always inset inside the row/column (clearing the flag stroke, which sits at the row/half edges) so both outlines stay readable. The POC outline skips the printed numbers' glyph spans.
+ * marks are `wickMost(ratio)` device pixels wide with a gap of the same size left of the body (shrunk first, never under 1 device pixel)
+ * when room is short; there is no right fallback: when no room remains left the bracket is omitted. Dash rule in device pixels: dash =
+ * 3 mark widths, gap = 2 mark widths. The POC outline is inset inside the row/column (clearing diagonal-imbalance outlines and always
+ * clipped right of the candle body when drawn after the candles) and skips the printed numbers' glyph spans.
  * Drawn only while footprint bars are drawn (barAlpha), and does nothing at all when both switches are off (no value work, no canvas).
  */
 export function paintCandleLevels(ctx: CanvasRenderingContext2D, data: FootprintData, lod: LodFrame, tfMs: number, view: View, pw: number, ph: number,
@@ -89,17 +95,23 @@ export function paintCandleLevels(ctx: CanvasRenderingContext2D, data: Footprint
   const step = data.step, slot = pw * tfMs / (view.t1 - view.t0), layout = footprintLayout(slot), ratio = pixelRatio();
   const rowPx = Math.abs(view.yOf(0, ph) - view.yOf(step, ph)), now = pageNow(), settleNow = replaying() ? Infinity : sourceNow;
   const printNumbers = lod.sellBuyAlpha > 0.01 && settings.text !== 'none', narrow = Math.max(0, Math.min(1, lod.narrowing));
+  const mark = wickMost(ratio);
   ctx.save();
   for (const bar of data.bars.values()) {
     if (bar.t + tfMs > (replaying() ? now : Infinity) || bar.t + tfMs < view.t0 || bar.t > view.t1) continue;
     const v = values.get(bar.t);
     if (!v) continue;
     const approx = valueApprox(bar, bar.t, tfMs, now, settleNow), x = view.xOf(bar.t, pw), left = x + layout.colLeft;
+    // Mirror the candle's exact body placement (HeatPane.#candlePlace/CandleBatch) on whole device pixels.
+    const normal = candleBody(slot), bodyPx = normal + (Math.max(1, layout.body) - normal) * narrow;
+    const shape = candleShape(slot, ratio, bodyPx), midX = view.xOf(bar.t + tfMs / 2, pw), footX = x + layout.candleCenter;
+    const centre = narrow > 0 ? midX + (footX - midX) * narrow : midX;
+    const bodyLeftDev = candleLeft((originCss + centre) * ratio, shape), bodyRightDev = bodyLeftDev + shape.body;
     if (settings.candlePoc) {
       const yTop = view.yOf(v.pocLow + step, ph), h = Math.max(1, rowPx - 1);
       if (yTop + h >= 0 && yTop <= ph) {
         // Inset inside the row and column so any diagonal-imbalance outline (which sits at the row/half edges) stays readable.
-        const flagW = h >= 8 ? 1.5 : 1, inset = 0.75 + flagW / 2 + 1 / ratio;
+        const flagW = h >= 8 ? 1.5 : 1, inset = 0.75 + flagW / 2 + mark / ratio;
         const xLc = left + inset, xRc = left + layout.colWidth - inset, yTc = yTop + inset, yBc = yTop + h - inset;
         const xL = (Math.ceil((originCss + xLc) * ratio - 0.5) + 0.5) / ratio - originCss;
         const xR = (Math.floor((originCss + xRc) * ratio - 0.5) + 0.5) / ratio - originCss;
@@ -110,39 +122,37 @@ export function paintCandleLevels(ctx: CanvasRenderingContext2D, data: Footprint
           let drew = false;
           const hLine = (y: number): void => { for (const [s, e] of outsideSpans(xL, xR, spans)) { ctx.moveTo(s, y); ctx.lineTo(e, y); drew = true; } };
           const vLine = (lx: number): void => { if (!spans.some(([a, b]) => lx >= a && lx <= b)) { ctx.moveTo(lx, yT); ctx.lineTo(lx, yB); drew = true; } };
-          ctx.beginPath(); hLine(yT); hLine(yB); vLine(xL); vLine(xR);
-          if (drew) strokeWithHalo(ctx, p, ratio, 0.9 * lod.barAlpha, approx ? [3, 2] : []);
+          // After the candles this must still not cover the candle body: clip to the right of the body (the footprint column's side).
+          const bodyRightCss = bodyRightDev / ratio - originCss;
+          if (bodyRightCss < pw) {
+            ctx.save(); ctx.beginPath(); ctx.rect(Math.max(0, bodyRightCss), 0, pw - Math.max(0, bodyRightCss), ph); ctx.clip();
+            ctx.beginPath(); hLine(yT); hLine(yB); vLine(xL); vLine(xR);
+            if (drew) strokeWithHalo(ctx, p, ratio, mark, POC_ALPHA * lod.barAlpha, dashFor(mark, ratio, approx));
+            ctx.restore();
+          }
         }
       }
     }
     if (settings.candleValue && v.val !== null && v.vah !== null) {
       const top = view.yOf(v.vah, ph), bottom = view.yOf(v.val, ph), lo = Math.min(top, bottom), hi = Math.max(top, bottom);
       if (hi >= 0 && lo <= ph) {
-        // Mirror the candle's exact body placement on whole device pixels and pick a free 1-device-pixel column beside it.
-        const normal = candleBody(slot), bodyPx = normal + (Math.max(1, layout.body) - normal) * narrow;
-        const shape = candleShape(slot, ratio, bodyPx);
-        const midX = view.xOf(bar.t + tfMs / 2, pw), footX = x + layout.candleCenter;
-        const centre = narrow > 0 ? midX + (footX - midX) * narrow : midX;
-        const bodyLeftDev = candleLeft((originCss + centre) * ratio, shape), bodyRightDev = bodyLeftDev + shape.body;
-        const prevRightDev = (originCss + x - slot * 0.02) * ratio, colLeftDev = (originCss + x + layout.colLeft) * ratio;
-        const leftMarginMax = Math.floor(bodyLeftDev - 0.5 - 0.5 * ratio), leftPref = Math.min(bodyLeftDev - 2, leftMarginMax), leftMin = Math.ceil(prevRightDev);
-        const rightMarginMin = Math.ceil(bodyRightDev + 0.5 * ratio - 0.5), rightPref = Math.max(bodyRightDev + 1, rightMarginMin), rightMax = Math.ceil(colLeftDev) - 1;
-        let k: number | null = null, side: 'left' | 'right' = 'left';
-        if (leftPref >= leftMin) k = leftPref;
-        else if (leftMarginMax >= leftMin) k = leftMarginMax;
-        else if (rightPref <= rightMax) { k = rightPref; side = 'right'; }
-        else if (rightMarginMin <= rightMax) { k = rightMarginMin; side = 'right'; }
-        if (k !== null) {
-          const bx = (k + 0.5) / ratio - originCss, y0 = Math.max(0.5 / ratio, lo), y1 = Math.min(ph - 0.5 / ratio, hi);
+        // Always left of the body (no right fallback): mark widths of gap preferred, shrunk to 1 device px where room is short; omit if none.
+        const prevRightDev = (originCss + x - slot * 0.02) * ratio, minK = Math.ceil(prevRightDev), maxK = bodyLeftDev - mark - 1;
+        let chosen: number | null = null;
+        if (maxK >= minK) chosen = Math.min(Math.max(minK, bodyLeftDev - 2 * mark), maxK);
+        else if (maxK >= prevRightDev - 1) chosen = maxK; // short by under one device pixel: keep the 1-px gap, line pixel only touches the column's antialias edge
+        if (chosen !== null) {
+          const k = chosen;
+          const bx = (k + mark / 2) / ratio - originCss, y0 = Math.max(0.5 / ratio, lo), y1 = Math.min(ph - 0.5 / ratio, hi);
           if (y1 > y0) {
-            const available = side === 'left' ? k - leftMin : rightMax - k, tickPixels = Math.min(Math.max(1, Math.round(3 * ratio)), Math.max(0, available));
+            const tickDev = Math.min(3 * mark, Math.max(0, k - minK));
             ctx.beginPath(); ctx.moveTo(bx, y0); ctx.lineTo(bx, y1);
-            if (tickPixels > 0) {
-              const dx = (side === 'left' ? -tickPixels : tickPixels) / ratio;
+            if (tickDev > 0) {
+              const dx = -tickDev / ratio;
               if (lo >= 0) { const yy = (Math.round(lo * ratio) + 0.5) / ratio; ctx.moveTo(bx, yy); ctx.lineTo(bx + dx, yy); }
               if (hi <= ph) { const yy = (Math.round(hi * ratio) + 0.5) / ratio; ctx.moveTo(bx, yy); ctx.lineTo(bx + dx, yy); }
             }
-            strokeWithHalo(ctx, p, ratio, 0.55 * lod.barAlpha, approx ? [3, 2] : []);
+            strokeWithHalo(ctx, p, ratio, mark, BRACKET_ALPHA * lod.barAlpha, dashFor(mark, ratio, approx));
           }
         }
       }

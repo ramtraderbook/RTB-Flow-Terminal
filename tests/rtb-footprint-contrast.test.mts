@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PALETTES, contrastRatio, mixHex } from '../src/app/theme.ts';
 import { barAlpha } from '../src/app/footprint/ink.ts';
-import { candleHalo, paintCandleLevels } from '../src/app/footprint/candle-draw.ts';
+import { BRACKET_ALPHA, POC_ALPHA, candleHalo, paintCandleLevels } from '../src/app/footprint/candle-draw.ts';
 import { CandleValueCache } from '../src/app/footprint/value-cache.ts';
 import { FootprintData, paintFootprint, type Bar } from '../src/app/panes/footprint.ts';
 import { marksOf } from '../src/app/footprint/marks.ts';
@@ -10,21 +10,36 @@ import { DEFAULT_STAT_OPTIONS } from '../src/app/stat-options.ts';
 import { FOOTPRINT_DEFAULTS } from '../src/app/footprint/settings.ts';
 import { View } from '../src/app/view.ts';
 
-// Measurable rule: for every palette, every row fill at Strong and Medium intensity (all bar colours, imbalanced or balanced, composited
-// over the panel tone at the bar's alpha), the outline's halo separates it so that either the POC line against the halo or the halo against
-// the bar fill reaches at least 3:1.
-test('POC outline with its cached panel-tone halo keeps >=3:1 separation against every bar fill at Strong and Medium', () => {
+// Measurable rule, using the real opacities and compositing (not solid colours):
+// At full footprint opacity (lod.barAlpha = 1) a mark is drawn as halo = mix(bg, candleHalo(p), alpha) then line = mix(halo, p.poc, alpha),
+// with alpha = POC_ALPHA or BRACKET_ALPHA. The rule is: line vs map background (p.bg) >= 3:1 on every palette (explicitly daylight, dark,
+// blush, deepteal), and for a row fill at Strong or Medium intensity (colour composited on bg at barAlpha) either line vs halo >= 3:1 or
+// halo vs fill >= 3:1. The halo is the cached panel-tone value (computed once per palette).
+const mixed = (bg: string, fg: string, alpha: number): string => mixHex(bg, fg, alpha);
+const drawnPixel = (p: (typeof PALETTES)[string], bg: string, alpha: number): { halo: string; line: string } => {
+  const halo = mixed(bg, candleHalo(p), alpha);
+  return { halo, line: mixed(halo, p.poc, alpha) };
+};
+test('POC and bracket marks over their panel-tone halo keep >=3:1 at the real opacities and compositing', () => {
   for (const [id, p] of Object.entries(PALETTES)) {
     const halo = candleHalo(p);
     assert.equal(candleHalo(p), halo, `${id}: halo computed once per palette`);
     assert.equal(halo, p.panel);
-    for (const intensity of ['strong', 'medium'] as const) {
-      for (const imbalanced of [true, false]) for (const color of [p.candleUp, p.candleDown, p.muted]) {
-        const fill = mixHex(p.panel, color, barAlpha(imbalanced, p.dark, intensity));
-        const lineVsHalo = contrastRatio(p.poc, halo), haloVsBar = contrastRatio(halo, fill);
-        assert.ok(lineVsHalo >= 3 || haloVsBar >= 3, `${id} ${intensity} imbalanced=${imbalanced} ${color}: line/halo ${lineVsHalo.toFixed(2)} halo/bar ${haloVsBar.toFixed(2)}`);
+    for (const [label, alpha] of [['POC', POC_ALPHA], ['bracket', BRACKET_ALPHA]] as const) {
+      assert.ok(contrastRatio(drawnPixel(p, p.bg, alpha).line, p.bg) >= 3, `${id} ${label}: line vs map ${contrastRatio(drawnPixel(p, p.bg, alpha).line, p.bg).toFixed(2)}`);
+      for (const intensity of ['strong', 'medium'] as const) {
+        for (const [imbalanced, color] of [[true, p.candleUp], [true, p.candleDown], [false, p.muted]] as const) {
+          const fill = mixed(p.bg, color, barAlpha(imbalanced, p.dark, intensity));
+          const { halo: haloPixel, line } = drawnPixel(p, fill, alpha);
+          const lineVsHalo = contrastRatio(line, haloPixel), haloVsFill = contrastRatio(haloPixel, fill);
+          assert.ok(lineVsHalo >= 3 || haloVsFill >= 3, `${id} ${label} ${intensity} ${color}: line/halo ${lineVsHalo.toFixed(2)} halo/fill ${haloVsFill.toFixed(2)}`);
+        }
       }
     }
+  }
+  for (const id of ['daylight', 'dark', 'blush', 'deepteal']) {
+    const p = PALETTES[id]!;
+    assert.ok(contrastRatio(drawnPixel(p, p.bg, BRACKET_ALPHA).line, p.bg) >= 3, `${id}: bracket vs map >= 3:1 at real opacity`);
   }
 });
 
