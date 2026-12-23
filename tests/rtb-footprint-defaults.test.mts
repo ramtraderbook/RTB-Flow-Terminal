@@ -115,8 +115,10 @@ test('default footprint drawing keeps its exact canvas calls and style assignmen
   const kinds = new Set(actual.map(entry => String((entry as unknown[])[0])));
   for (const kind of ['fillRect', 'strokeRect', 'fillText', 'strokeText', 'set', 'lineTo']) assert.ok(kinds.has(kind), `scenario missed ${kind}`);
   assert.ok(actual.length > 100, `only ${actual.length} recorded operations`);
-  assert.equal(FOOTPRINT_DEFAULTS.candlePoc, false);
-  assert.equal(FOOTPRINT_DEFAULTS.candleValue, false);
+  assert.equal('candlePoc' in FOOTPRINT_DEFAULTS, false, 'FOOTPRINT_DEFAULTS literal untouched (optional RTB fields)');
+  assert.equal('candleValue' in FOOTPRINT_DEFAULTS, false);
+  assert.equal(Boolean(FOOTPRINT_DEFAULTS.candlePoc), false);
+  assert.equal(Boolean(FOOTPRINT_DEFAULTS.candleValue), false);
   assert.ok(footprintLayout(120).colWidth > 0);
   // Keep TypeScript honest about the fixture's shape.
   assert.ok(Array.isArray(JSON.parse(fs.readFileSync(fixturePath, 'utf8'))));

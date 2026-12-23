@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { candleValueOf, valueApprox, valueOf, VALUE_AREA_SHARE, type CandleValue } from '../src/app/footprint/value.ts';
+import { levelsOf, pointOfControl } from '../src/shared/profile.ts';
 import { CandleValueCache } from '../src/app/footprint/value-cache.ts';
 import { appendCandleLevelLines, candleValueLines } from '../src/app/footprint/value-lines.ts';
 import { paintCandleLevels } from '../src/app/footprint/candle-draw.ts';
@@ -48,7 +49,9 @@ test('value of a candle: hand-computed POC, VAH and VAL from the rows on their s
   assert.equal(valueOf(bar([[100, 0, 0], [105, 0, 0]]), 5), null);
 });
 
-test('the value area starts at the legacy POC and includes it on separated tied peaks (verifier witness)', () => {
+test('the value area starts at the legacy POC and includes it on separated tied peaks (verifier witnesses)', () => {
+  // Sentinel-beats-empty-row witness: step 1 rows 100:2, 102:3, 103:1 -> POC 102.5, VAL 100, VAH 104.
+  assert.deepEqual(valueOf(bar([[100, 2, 0], [102, 3, 0], [103, 1, 0]]), 1), { poc: 102.5, pocLow: 102, val: 100, vah: 104 });
   // step 1, rows keyed 100:10, 102:10, 103:9, 104:10 -> legacy POC 100.5 (first busiest row); the old tie-to-middle walk picked 102.5.
   const rows: Bar['rows'] = [[100, 10, 0], [102, 10, 0], [103, 9, 0], [104, 10, 0]];
   const v = valueOf(bar(rows), 1)!;
@@ -59,48 +62,61 @@ test('the value area starts at the legacy POC and includes it on separated tied 
   assert.ok(v.val <= 100 && v.vah >= 101, 'the POC row is inside the value area');
 });
 
-test('value area equals profile.ts\'s walk seeded at the legacy POC on random bars, with VAL < POC < VAH', () => {
-  const same = (a: number, b: number): boolean => Math.abs(a - b) <= 1e-9 * Math.max(Math.abs(a), Math.abs(b));
-  const seeded = (volumes: number[], poc: number): { lo: number; hi: number } => {
-    let total = 0; for (const v of volumes) total += v;
-    const target = total * Math.min(1, Math.max(0, VALUE_AREA_SHARE));
-    let lo = poc, hi = poc, sum = volumes[poc]!;
-    while (sum < target && !same(sum, target)) {
-      const below = lo > 0 ? volumes[lo - 1]! : -1, above = hi < volumes.length - 1 ? volumes[hi + 1]! : -1;
-      if (below < 0 && above < 0) break;
-      if (same(above, below)) { hi++; lo--; sum += above + below; } else if (above > below) { hi++; sum += above; } else { lo--; sum += below; }
+test('exhaustive-small and random bars: parity with profile.ts when its POC row agrees, VAL < POC < VAH and the share is held', () => {
+  const rowsOf = (volumes: number[]): Bar['rows'] => volumes.map((v, i) => [100 + i, v, 0]);
+  let profileChecks = 0;
+  const check = (volumes: number[], compareProfile: boolean): void => {
+    const total = volumes.reduce((a, b) => a + b, 0);
+    if (!(total > 0)) return;
+    let best = -1, legacy = -1;
+    for (let i = 0; i < volumes.length; i++) if (volumes[i]! > best) { best = volumes[i]!; legacy = i; }
+    const v = valueOf(bar(rowsOf(volumes)), 1)!;
+    assert.ok(v, 'value');
+    assert.ok(v.val !== null && v.vah !== null, 'value area');
+    assert.ok(v.val < v.poc && v.poc < v.vah, `VAL ${v.val} < POC ${v.poc} < VAH ${v.vah}`);
+    assert.equal(v.pocLow, 100 + legacy);
+    const lo = v.val! - 100, hi = v.vah! - 100 - 1;
+    assert.ok(lo <= legacy && legacy <= hi, 'POC row inside area');
+    let held = 0; for (let i = lo; i <= hi; i++) held += volumes[i] ?? 0;
+    assert.ok(held >= total * VALUE_AREA_SHARE - 1e-9 * Math.max(total, 1), `held ${held} of ${total}`);
+    if (compareProfile && pointOfControl(volumes) === legacy) {
+      const map = new Map<number, number>(); volumes.forEach((volume, i) => { if (volume > 0) map.set(100 + i, volume); });
+      const oracle = levelsOf(map, 1, VALUE_AREA_SHARE)!;
+      assert.equal(v.poc, oracle.poc, 'profile POC');
+      assert.equal(v.val, oracle.val, 'profile VAL');
+      assert.equal(v.vah, oracle.vah, 'profile VAH');
+      profileChecks++;
     }
-    return { lo, hi };
   };
-  let seed = 123456789;
-  const rnd = (n: number): number => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed % n; };
-  for (let run = 0; run < 300; run++) {
-    const count = 1 + rnd(12), rows: Bar['rows'] = [];
-    let any = false;
-    for (let i = 0; i < count; i++) {
-      const volume = rnd(60);
-      if (volume > 0) any = true;
-      rows.push([100 + i, volume, 0]);
-    }
-    if (!any) rows[0]![1] = 1 + rnd(20);
-    // Shuffle a little so the first busiest is not necessarily the leftmost.
-    if (rows.length > 1 && rnd(2) === 0) { const i = rnd(rows.length), j = rnd(rows.length); [rows[i], rows[j]] = [rows[j]!, rows[i]!]; }
-    const v = valueOf(bar(rows), 1);
-    assert.ok(v, `run ${run}: some volume`);
-    assert.ok(v.val !== null && v.vah !== null, `run ${run}: value area`);
-    assert.ok(v.val < v.poc && v.poc < v.vah, `run ${run}: VAL ${v.val} < POC ${v.poc} < VAH ${v.vah}`);
-    const byKey = new Map<number, number>(), lows: number[] = [];
-    for (const [low, buy, sell] of rows) { const vol = buy + sell; if (vol > 0) { byKey.set(low, (byKey.get(low) ?? 0) + vol); lows.push(low); } }
-    const min = Math.min(...byKey.keys()), max = Math.max(...byKey.keys());
-    const dense = Array.from({ length: max - min + 1 }, (_, i) => byKey.get(min + i) ?? 0);
-    let maxVol = 0, pocLow = 0;
-    for (const [low, buy, sell] of rows) if (buy + sell > maxVol) { maxVol = buy + sell; pocLow = low; }
-    const expected = seeded(dense, pocLow - min);
-    assert.equal(v.pocLow, pocLow);
-    assert.equal(v.poc, pocLow + 0.5);
-    assert.equal(v.val, min + expected.lo, `run ${run}: VAL`);
-    assert.equal(v.vah, min + expected.hi + 1, `run ${run}: VAH`);
+  // Exhaustive: all volumes in {0..3} for lengths 1..8 (4^1 + ... + 4^8 = 87,380 bars).
+  for (let len = 1; len <= 8; len++) {
+    const vols = new Array<number>(len).fill(0);
+    const rec = (i: number): void => {
+      if (i === len) { check([...vols], true); return; }
+      for (let v = 0; v <= 3; v++) { vols[i] = v; rec(i + 1); }
+    };
+    rec(0);
   }
+  assert.ok(profileChecks > 10000, `thousands compared to profile.ts (${profileChecks})`);
+  // Random bars up to 8 rows, including ties and zeros.
+  let seed = 987654321;
+  const rnd = (n: number): number => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed % n; };
+  for (let run = 0; run < 4000; run++) {
+    const len = 1 + rnd(8), vols = Array.from({ length: len }, () => rnd(15));
+    if (!vols.some(v => v > 0)) vols[rnd(len)] = 1 + rnd(10);
+    check(vols, true);
+  }
+});
+
+test('tiny and huge volumes behave like profile.ts with no collapse', () => {
+  const small = valueOf(bar([[100, Number.MIN_VALUE, 0], [101, Number.MIN_VALUE, 0]]), 1)!;
+  assert.ok(small && small.val !== null && small.vah !== null);
+  assert.ok(small.val < small.poc && small.poc < small.vah);
+  assert.deepEqual([small.pocLow, small.poc], [100, 100.5]);
+  assert.deepEqual([valueOf(bar([[100, 7, 0], [101, 3, 0]]), 1), valueOf(bar([[100, 7, 0], [101, 3.0000001, 0]]), 1)], [
+    { poc: 100.5, pocLow: 100, val: 100, vah: 101 },
+    { poc: 100.5, pocLow: 100, val: 100, vah: 102 },
+  ]);
 });
 
 test('the POC agrees with the existing footprint POC on ties; sparse rows keep marks POC and an unavailable value area keeps the POC', () => {
@@ -123,22 +139,39 @@ test('the POC agrees with the existing footprint POC on ties; sparse rows keep m
   assert.ok(onlyVa.some(l => l.label === 'POC'), 'POC still shown when only value area is on');
 });
 
-test('approximate: forming, partly recorded, or unknown coverage (minutes absent); closed fully recorded is exact', () => {
-  const b = bar([[100, 10, 20]], 5);
-  assert.equal(valueApprox(b, T, M5, T + 60_000), true, 'still forming');
-  assert.equal(valueApprox(b, T, M5, T + M5), false, 'closed and fully recorded');
-  assert.equal(valueApprox(bar([[100, 10, 20]], 3), T, M5, T + M5), true, '3 of 5 minutes');
-  assert.equal(valueApprox(bar([[100, 10, 20]], 4), T, M5, T + M5), true, '4 of 5 is under 95%');
-  assert.equal(valueApprox(bar([[100, 10, 20]]), T, M5, T + M5), true, 'closed with no coverage metadata: unknown, marked approximate');
-  assert.equal(valueApprox(bar([[100, 10, 20]]), T, M5, T + 60_000), true, 'forming with no metadata');
-  const combined = candleValueOf(b, 5, T, M5, T + 60_000)!;
+test('approximate: any candle not fully recorded (minutes < its minute slots), unknown coverage, or forming', () => {
+  const min = 60_000, hour = 3_600_000, T0 = Date.UTC(2026, 9, 9, 12);
+  const closed = (minutes: number | undefined, tfMs: number, start = T0): Bar => ({ t: start, rows: [[100, 10, 20]], buyUsd: 0, sellUsd: 0, ...(minutes === undefined ? {} : { minutes }) });
+  // One-hour candle: 59 or 57 recorded minutes are partial; 60 is full.
+  assert.equal(valueApprox(closed(59, hour), T0, hour, T0 + 2 * hour), true, '59 of 60 minutes');
+  assert.equal(valueApprox(closed(57, hour), T0, hour, T0 + 2 * hour), true, '57 of 60 minutes');
+  assert.equal(valueApprox(closed(60, hour), T0, hour, T0 + 2 * hour), false, '60 of 60 minutes');
+  assert.equal(valueApprox(closed(60, hour), T0, hour, T0 + hour), false, 'at the close boundary');
+  assert.equal(valueApprox(closed(undefined, hour), T0, hour, T0 + 2 * hour), true, 'missing minutes: unknown');
+  assert.equal(valueApprox(closed(60, hour), T0, hour, T0 + 60_000), true, 'forming');
+  assert.equal(valueApprox(closed(undefined, hour), T0, hour, T0 + 60_000), true, 'forming without metadata');
+  // Every standard timeframe: 1m, 4h, 1d full counts.
+  assert.equal(valueApprox(closed(1, min), T0, min, T0 + min), false, '1m full');
+  assert.equal(valueApprox(closed(0, min), T0, min, T0 + min), true, '1m empty');
+  assert.equal(valueApprox(closed(240, 4 * hour), T0, 4 * hour, T0 + 5 * hour), false, '4h full');
+  assert.equal(valueApprox(closed(239, 4 * hour), T0, 4 * hour, T0 + 5 * hour), true, '4h partial');
+  assert.equal(valueApprox(closed(1440, 24 * hour), T0, 24 * hour, T0 + 25 * hour), false, '1d full');
+  assert.equal(valueApprox(closed(1439, 24 * hour), T0, 24 * hour, T0 + 25 * hour), true, '1d partial');
+  // A bar whose timeframe is not a whole number of minutes: minute slots inside [start, start + tfMs).
+  assert.equal(valueApprox(closed(2, 90_000, 0), 0, 90_000, 180_000), false, '90s bar at 0 has minute slots 0 and 60');
+  assert.equal(valueApprox(closed(1, 90_000, 0), 0, 90_000, 180_000), true, '90s bar partial');
+  assert.equal(valueApprox(closed(1, 90_000, 90_000), 90_000, 90_000, 180_000), false, '90s bar at 90s has only minute slot 120');
+  assert.equal(valueApprox(closed(0, 90_000, 90_000), 90_000, 90_000, 180_000), true, '90s bar at 90s missing its minute');
+  const combined = candleValueOf(closed(5, 5 * min), 5, T0, 5 * min, T0 + 60_000)!;
   assert.equal(combined.approx, true);
   assert.deepEqual([combined.poc, combined.val, combined.vah], [102.5, 100, 105]);
-  assert.equal(candleValueOf(bar([]), 5, T, M5, T + M5), null);
+  assert.equal(candleValueOf(bar([]), 5, T0, 5 * min, T0 + 5 * min), null);
 });
 
 test('new footprint options are off by default and old saves or layouts read them as off', () => {
-  assert.deepEqual([FOOTPRINT_DEFAULTS.candlePoc, FOOTPRINT_DEFAULTS.candleValue], [false, false]);
+  assert.equal('candlePoc' in FOOTPRINT_DEFAULTS, false, 'FOOTPRINT_DEFAULTS literal stays additive');
+  assert.equal('candleValue' in FOOTPRINT_DEFAULTS, false);
+  assert.deepEqual([readFootprint(undefined).candlePoc, readFootprint(undefined).candleValue], [false, false]);
   assert.deepEqual([readFootprint(undefined).candlePoc, readFootprint(undefined).candleValue], [false, false]);
   const old = readFootprint({ text: 'delta', diagonal: false, zones: true, nakedPoc: true, markets: 'all', widths: 'log', numbers: 'neutral', bars: 'strong' });
   assert.deepEqual([old.candlePoc, old.candleValue], [false, false]);
@@ -162,6 +195,12 @@ test('hover precision: POC is the row middle (half step decimals), VAH/VAL are r
   assert.deepEqual(step5.map(l => [l.label, l.text]), [['POC', '102.5'], ['VAH', '105'], ['VAL', '100']]);
   assert.deepEqual(candleValueLines(settings(), v, false, 1), [], 'both off: nothing');
   assert.deepEqual(candleValueLines(settings({ candlePoc: true }), null, false, 1), [], 'no rows: nothing');
+  // Advisory: at absurd steps the formatter cap can collapse POC and VAH; the POC line falls back to the row's low–high text.
+  const tinyStep = valueOf(bar([[100, 10, 20]]), 1e-12)!;
+  const tinyLines = candleValueLines(settings({ candlePoc: true }), tinyStep, false, 1e-12);
+  const pocLine = tinyLines.find(l => l.label === 'POC')!, vahLine = tinyLines.find(l => l.label === 'VAH')!;
+  assert.ok(pocLine.text.includes('–'), `fallback range: ${pocLine.text}`);
+  assert.notEqual(pocLine.text, vahLine.text);
 });
 
 test('the value cache computes lazily; with both switches off nothing is computed by cache, paint or hover', () => {
@@ -179,7 +218,7 @@ test('the value cache computes lazily; with both switches off nothing is compute
   assert.equal(calls, 0);
   const lines = rowCellLines(rowCellAt(b, 1, 100)!, b, 1, '5m');
   const copy = [...lines];
-  appendCandleLevelLines(lines, n => rowCellLines(rowCellAt(b, 1, 100)!, b, 1, '5m', undefined, 1, n), 8, b, data, 1, M5, settings(), 1000, cache);
+  appendCandleLevelLines(lines, rowCellAt(b, 1, 100)!, b, 8, undefined, 1, 1, '5m', data, M5, settings(), 1000, cache);
   assert.equal(calls, 0);
   assert.deepEqual(lines, copy);
   // On: computed once per load, then cached; a new version recomputes.
@@ -195,8 +234,6 @@ test('the value cache computes lazily; with both switches off nothing is compute
 
 test('the hover helper appends POC/VAH/VAL lines and refits by reducing venue lines', () => {
   const b = bar([[100, 10, 20], [105, 5, 5]], 5, Date.now() - 3_600_000);
-  b.parts = [[['binance:BTCUSDT:perp', 10, 20]], [['bybit:BTCUSDT', 5, 5]], [['okx:BTCUSDT:swap', 0, 0]]];
-  // Give three rows three venues each so rowCellLines has venue lines to reduce.
   b.rows = [[100, 10, 20], [105, 5, 5], [110, 2, 2]];
   b.parts = b.rows.map((_, i) => [['binance:BTCUSDT:perp', 10 + i, 20], ['bybit:BTCUSDT', 5, 5], ['okx:BTCUSDT:swap', 1, 1]]);
   const data = dataOf([b], 1), cell = rowCellAt(b, 1, 100)!, cache = new CandleValueCache();
@@ -206,7 +243,7 @@ test('the hover helper appends POC/VAH/VAL lines and refits by reducing venue li
   const height1 = layoutInfo(() => 0, [...base(1), ...extra]).height;
   assert.ok(layoutInfo(() => 0, [...base(3), ...extra]).height > height1, 'reducing venues makes room');
   const lines = base(3);
-  appendCandleLevelLines(lines, base, 3, b, data, 1, M5, settings({ candlePoc: true }), height1, cache);
+  appendCandleLevelLines(lines, cell, b, 3, undefined, 1, 1, '5m', data, M5, settings({ candlePoc: true }), height1, cache);
   assert.ok(lines.some(l => l.label === 'POC' && l.text === '100.5'));
   assert.ok(lines.some(l => l.label === 'VAH') && lines.some(l => l.label === 'VAL'));
   assert.deepEqual(lines.map(l => l.label ?? ''), [...base(1), ...extra].map(l => l.label ?? ''));
@@ -321,7 +358,8 @@ test('the footprint help and panel expose the per-candle levels with their hones
   assert.match(hp, /let venueLines = VENUE_LINES, lines = rowCellLines\(hit\.cell, hit\.bar, this\.footprintData\.step, state\.timeframe, diagonal, markets, venueLines\);/);
   assert.match(hp, /while \(venueLines >= 0 && layoutInfo\(\(\) => 0, lines\)\.height > ph - 8\) lines = rowCellLines\(hit\.cell, hit\.bar, this\.footprintData\.step, state\.timeframe, diagonal, markets, --venueLines\);/);
   assert.match(hp, /paintCandleLevels\([^\n]*\/\/ RTB:/);
-  assert.match(hp, /appendCandleLevelLines\([^\n]*\/\/ RTB:/);
+  assert.match(hp, /appendCandleLevelLines\(lines, hit\.cell, hit\.bar, venueLines, diagonal, markets, this\.footprintData\.step, state\.timeframe, this\.footprintData, TIMEFRAMES\[state\.timeframe\] \?\? 3_600_000, state\.footprint, ph - 8\); \/\/ RTB:/);
+  assert.ok(!/appendCandleLevelLines\([^\n]*=>/.test(hp), 'no closure built in the off state');
   const fp = fs.readFileSync('src/app/panes/footprint.ts', 'utf8');
   assert.ok(!fp.includes('paintCandleValues') && !fp.includes('candleValueLines') && !fp.includes('approx?: (bar'), 'panes/footprint.ts back to baseline');
 });

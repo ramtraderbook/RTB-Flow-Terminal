@@ -57,7 +57,8 @@ test('a zone runs from its candle until a later one trades into it; a point of c
 });
 
 test('footprint settings are read field by field', () => {
-  assert.deepEqual(readFootprint(undefined), FOOTPRINT_DEFAULTS);
+  assert.deepEqual(readFootprint(undefined), { ...FOOTPRINT_DEFAULTS, candlePoc: false, candleValue: false });
+  assert.equal('candlePoc' in FOOTPRINT_DEFAULTS, false, 'RTB candle fields are optional additions, absent from baseline defaults');
   assert.deepEqual([FOOTPRINT_DEFAULTS.text, FOOTPRINT_DEFAULTS.diagonal, FOOTPRINT_DEFAULTS.zones, FOOTPRINT_DEFAULTS.nakedPoc], ['split', true, false, false]);
   assert.deepEqual(readFootprint({ text: 'delta', diagonal: false, zones: true, nakedPoc: 'yes', markets: 'all' }), { text: 'delta', diagonal: false, zones: true, nakedPoc: false, markets: 'all', widths: 'sqrt', numbers: 'sides', bars: 'medium', candlePoc: false, candleValue: false });
   assert.equal(readFootprint({ widths: 'log' }).widths, 'log');
@@ -76,7 +77,7 @@ test('footprint settings are read field by field', () => {
   assert.equal(readFootprint({ bars: 'extreme' }).bars, 'medium');
   assert.deepEqual([readFootprint({ numbers: 'neutral', bars: 'strong' }).numbers, readFootprint({ numbers: 'neutral', bars: 'strong' }).bars], ['neutral', 'strong']);
   // RTB: per-candle value levels off by default; old saves read them off and a broken value falls back to off.
-  assert.deepEqual([FOOTPRINT_DEFAULTS.candlePoc, FOOTPRINT_DEFAULTS.candleValue], [false, false]);
+  assert.deepEqual([Boolean(FOOTPRINT_DEFAULTS.candlePoc), Boolean(FOOTPRINT_DEFAULTS.candleValue)], [false, false]);
   assert.deepEqual([readFootprint({}).candlePoc, readFootprint({}).candleValue], [false, false]);
   assert.deepEqual([readFootprint({ candlePoc: true, candleValue: true }).candlePoc, readFootprint({ candlePoc: true, candleValue: true }).candleValue], [true, true]);
   assert.deepEqual([readFootprint({ candlePoc: 'yes', candleValue: 1 }).candlePoc, readFootprint({ candlePoc: 'yes', candleValue: 1 }).candleValue], [false, false]);

@@ -25,12 +25,12 @@ export interface FootprintSettings {
   numbers: 'neutral' | 'sides';
   /** How strongly row bars show: strong is the original opacity, medium 60 % of it and soft 35 %. */
   bars: 'strong' | 'medium' | 'soft';
-  candlePoc: boolean; // RTB: per-candle point of control, off by default
-  candleValue: boolean; // RTB: per-candle value area, off by default
+  candlePoc?: boolean; // RTB: per-candle point of control, optional so the baseline defaults literal stays untouched
+  candleValue?: boolean; // RTB: per-candle value area, optional so the baseline defaults literal stays untouched
 }
 
 /** Diagonal imbalances outlined, the numbers as before; zones and naked points of control off until chosen; every venue added together (2026-10-13). RTB: numbers by side and medium bars by default. */
-export const FOOTPRINT_DEFAULTS: Readonly<FootprintSettings> = { text: 'split', diagonal: true, zones: false, nakedPoc: false, markets: 'all', widths: 'sqrt', numbers: 'sides', bars: 'medium', candlePoc: false, candleValue: false }; // RTB: per-candle levels off by default
+export const FOOTPRINT_DEFAULTS: Readonly<FootprintSettings> = { text: 'split', diagonal: true, zones: false, nakedPoc: false, markets: 'all', widths: 'sqrt', numbers: 'sides', bars: 'medium' };
 
 const flag = (value: unknown, fallback: boolean): boolean => typeof value === 'boolean' ? value : fallback;
 
@@ -43,6 +43,6 @@ export function readFootprint(saved: unknown): FootprintSettings {
     widths: s.widths === 'linear' || s.widths === 'log' ? s.widths : d.widths,
     numbers: s.numbers === 'neutral' ? 'neutral' : d.numbers, // RTB: missing or invalid reads as sides
     bars: s.bars === 'strong' || s.bars === 'soft' ? s.bars : d.bars, // RTB: missing or invalid reads as medium
-    candlePoc: flag(s.candlePoc, d.candlePoc), candleValue: flag(s.candleValue, d.candleValue), // RTB: old saves/layouts read as off
+    candlePoc: flag(s.candlePoc, false), candleValue: flag(s.candleValue, false), // RTB: old saves/layouts and defaults read as off (explicit false normalizes layouts)
   };
 }

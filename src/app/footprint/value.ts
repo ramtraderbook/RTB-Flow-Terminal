@@ -1,14 +1,11 @@
-// RTB: per-candle point of control and value area, read from the footprint rows on their step through shared/profile.ts.
-import { valueArea } from '../../shared/profile.ts';
-import { coverageOf } from '../panes/bar-stats.ts';
-// The Bar stats' recorded threshold (95 %) and minute share are reused, not thresholded anew.
-import { PARTIAL_SHARE } from '../size-history/model.ts';
+// RTB: per-candle point of control and value area, read from the footprint rows on their step.
 import type { Bar } from './types.ts';
 
 /** The value area convention shared with the volume profile: the rows around the POC that hold 70 % of the volume. */
 export const VALUE_AREA_SHARE = 0.7;
-/** The span `levelsOf` in shared/profile.ts refuses (one million rows); wider sparse rows keep their POC without a value area. */
+/** The span cap `levelsOf` in shared/profile.ts uses; wider sparse rows keep their POC without a value area. */
 const MAX_VALUE_ROWS = 1_000_000;
+const MINUTE = 60_000;
 
 /** A candle's price levels on its rows at `step`: POC at the row middle, its low row price, and the value area's low and high edges. */
 export interface CandleValue {
@@ -22,17 +19,41 @@ export interface CandleValue {
   vah: number | null;
 }
 
-/** A reading with whether it is approximate (candle still forming, partly recorded, or with no coverage metadata). */
+/** A reading with whether it is approximate (candle still forming, any minute slot not recorded, or with no coverage metadata). */
 export interface CandleValueReading extends CandleValue { approx: boolean; }
+
+/** Same volumes to a part in 10^9, the comparison `valueArea` in shared/profile.ts uses on its sums. */
+const same = (a: number, b: number): boolean => Math.abs(a - b) <= 1e-9 * Math.max(Math.abs(a), Math.abs(b));
+
+/**
+ * The value area walk, seeded at the legacy POC row. Deliberate documented exception to "no duplicated calculation": shared/profile.ts
+ * exposes only `valueArea(volumes, share)` / `levelsOf(rows, step, share)` and has no start-row parameter (and we do not edit it), so
+ * this mirrors `valueArea`'s expansion exactly — next row above or below whichever holds more (both on a tie, `same` to 1e-9), until the
+ * share of the total is reached (`sum < target && !same(sum, target)`, 70 % share) — but starts from the footprint's first-busiest row.
+ * `tests/rtb-footprint-value.test.mts` pins it to profile.ts's own result wherever that POC row agrees and checks the witnesses.
+ */
+function seededValueArea(volumes: ArrayLike<number>, poc: number): { lo: number; hi: number } | null {
+  if (poc < 0) return null;
+  let total = 0;
+  for (let i = 0; i < volumes.length; i++) total += volumes[i]!;
+  const target = total * Math.min(1, Math.max(0, VALUE_AREA_SHARE));
+  let lo = poc, hi = poc, sum = volumes[poc]!;
+  while (sum < target && !same(sum, target)) {
+    const below = lo > 0 ? volumes[lo - 1]! : -1, above = hi < volumes.length - 1 ? volumes[hi + 1]! : -1;
+    if (below < 0 && above < 0) break;
+    if (same(above, below)) { hi++; lo--; sum += above + below; }
+    else if (above > below) { hi++; sum += above; }
+    else { lo--; sum += below; }
+  }
+  return { lo, hi };
+}
 
 /**
  * The point of control and value area of one bar's rows, at the row step they are held at. The POC keeps the footprint's own rule (the
- * first row with the largest sold + bought, as `footprint/marks.ts` and `pocOf` in bar-stats.ts), and the value-area walk is `valueArea` in
- * shared/profile.ts. profile.ts's `valueArea` chooses its starting row by a tie-break nearest the middle of the traded range; to make that
- * shared walk start at the legacy POC row without duplicating it, the dense volume rows are reversed when the POC lies left of the middle
- * and a subnormal positive sentinel is appended just past the far end (weight-neutral in arithmetic, it only moves the tie-break's middle
- * to the POC row; its own volume never enters the expanded area). Null when no row has volume. A bar whose traded range exceeds the
- * shared profile guard keeps a POC with `val`/`vah` null, so the legacy POC is never suppressed.
+ * first row with the largest sold + bought, as `footprint/marks.ts` and `pocOf` in bar-stats.ts). The dense volume rows run from the
+ * lowest to the highest traded row, with real empty rows inside counted as zero rows; the walk starts at the POC row and expands by
+ * profile.ts's exact rule. Null when no row has volume. A bar whose traded range exceeds the shared profile guard keeps a POC with
+ * `val`/`vah` null, so the legacy POC is never suppressed.
  */
 export function valueOf(bar: Pick<Bar, 'rows'>, step: number): CandleValue | null {
   if (!(step > 0) || !bar.rows.length) return null;
@@ -49,33 +70,27 @@ export function valueOf(bar: Pick<Bar, 'rows'>, step: number): CandleValue | nul
   for (const key of byKey.keys()) { if (key < loKey) loKey = key; if (key > hiKey) hiKey = key; }
   const n = hiKey - loKey + 1;
   if (n > MAX_VALUE_ROWS + 1) return { poc, pocLow, val: null, vah: null };
-  const dense = new Float64Array(n);
+  const dense = new Array<number>(n).fill(0);
   for (const [key, volume] of byKey) dense[key - loKey] = volume;
-  const pIndex = pocKey - loKey, middle = (n - 1) / 2, pOr = pIndex < middle ? n - 1 - pIndex : pIndex;
-  const reverse = pIndex < middle;
-  const volumes: number[] = [];
-  for (let i = 0; i < n; i++) volumes.push(reverse ? dense[n - 1 - i]! : dense[i]!);
-  if (pOr > middle) {
-    const target = 2 * pOr; // first positive index is 0; shifting last positive to 2*pOr puts the tie-break middle on pOr
-    while (volumes.length < target) volumes.push(0);
-    volumes.push(Number.MIN_VALUE);
-  }
-  const area = valueArea(volumes, VALUE_AREA_SHARE), sentinel = pOr > middle ? volumes.length - 1 : -1;
-  if (!area || area.poc !== pOr || (sentinel >= 0 && (area.lo >= sentinel || area.hi >= sentinel))) return { poc, pocLow, val: null, vah: null };
-  const paddedLo = Math.max(0, Math.min(n - 1, area.lo)), paddedHi = Math.max(0, Math.min(n - 1, area.hi));
-  const origLo = reverse ? n - 1 - paddedHi : paddedLo, origHi = reverse ? n - 1 - paddedLo : paddedHi;
-  return { poc, pocLow, val: (loKey + origLo) * step, vah: (loKey + origHi + 1) * step };
+  const area = seededValueArea(dense, pocKey - loKey);
+  if (!area) return { poc, pocLow, val: null, vah: null };
+  return { poc, pocLow, val: (loKey + area.lo) * step, vah: (loKey + area.hi + 1) * step };
+}
+
+/** Minute slots (starts) inside [start, start + tfMs): for standard timeframes this is tfMs / 60000. */
+function minuteSlots(start: number, tfMs: number): number {
+  return Math.max(0, Math.ceil((start + tfMs) / MINUTE) - Math.ceil(start / MINUTE));
 }
 
 /**
- * Whether a candle's levels are approximate: it is still forming, its coverage is unknown (the bar has no `minutes` metadata at all,
- * including a closed bar from an older source), or the recording holds under 95 % of its minutes (the Bar stats' "Recorded" rule:
- * `coverageOf` and `PARTIAL_SHARE`).
+ * Whether a candle's levels are approximate: it is still forming; its coverage is unknown (the bar has no `minutes` metadata at all,
+ * including a closed bar from an older source); or fewer minute slots were recorded than the bar holds. `minutes` counts the distinct
+ * minute starts recorded for any counted market (not their sum across markets), so a fully recorded bar is exact at every timeframe,
+ * including a timeframe that is not a whole number of minutes (the slots in its interval are counted from its start).
  */
 export function valueApprox(bar: Pick<Bar, 'minutes'>, start: number, tfMs: number, now: number): boolean {
   if (bar.minutes === undefined || now < start + tfMs) return true;
-  const share = coverageOf(bar as Bar, start, tfMs, now);
-  return share === null || share < PARTIAL_SHARE;
+  return !(bar.minutes >= minuteSlots(start, tfMs));
 }
 
 /** The full reading for one bar at one moment: geometry plus the approximate flag. */

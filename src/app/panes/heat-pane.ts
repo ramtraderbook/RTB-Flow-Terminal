@@ -6907,7 +6907,7 @@ export class HeatPane {
     const markets = this.footprintMarkets(state).length;
     let venueLines = VENUE_LINES, lines = rowCellLines(hit.cell, hit.bar, this.footprintData.step, state.timeframe, diagonal, markets, venueLines);
     while (venueLines >= 0 && layoutInfo(() => 0, lines).height > ph - 8) lines = rowCellLines(hit.cell, hit.bar, this.footprintData.step, state.timeframe, diagonal, markets, --venueLines);
-    appendCandleLevelLines(lines, n => rowCellLines(hit.cell, hit.bar, this.footprintData.step, state.timeframe, diagonal, markets, n), venueLines, hit.bar, this.footprintData, this.footprintData.step, TIMEFRAMES[state.timeframe] ?? 3_600_000, state.footprint, ph - 8); // RTB: append POC / VAH / VAL lines when on and refit
+    appendCandleLevelLines(lines, hit.cell, hit.bar, venueLines, diagonal, markets, this.footprintData.step, state.timeframe, this.footprintData, TIMEFRAMES[state.timeframe] ?? 3_600_000, state.footprint, ph - 8); // RTB: append POC / VAH / VAL lines when on and refit
     paintInfoBox(ctx, lines, x, y, { x0: 0, y0: 0, x1: pw, y1: ph }, p, { placement: touch ? 'up' : 'center' });
   }
 

@@ -145,6 +145,9 @@ test('the footprint\'s number colours and bar intensity travel in a layout and a
   // RTB: per-candle value levels travel in layouts and an older layout reads them off.
   const old = readSettings({ footprint: { numbers: 'sides', bars: 'medium' } });
   assert.deepEqual([old.footprint.candlePoc, old.footprint.candleValue], [false, false]);
+  assert.deepEqual(old.footprint, defaults.footprint, 'old saves and new defaults normalize candle fields identically');
+  const oldState = state({ footprint: old.footprint });
+  assert.deepEqual(changedSettings(settingsToApply(settingsOf(oldState), oldState), oldState), {}, 'applying a layout with the same default candle fields keeps them equal');
 });
 
 test('the Bar stats table keeps showing for a save from before its own switch where the footprint was on, and an explicit choice stands', () => {
