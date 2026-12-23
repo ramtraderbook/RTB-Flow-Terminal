@@ -112,6 +112,7 @@ Assert-Equal ($backupTaskOutput.Contains('backup -NodePath')) $true 'backup task
 $helpOutput = (& powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'rtb.ps1') help | Out-String)
 Assert-Equal ($helpOutput.Contains('rtb backup [-NoArchive]')) $true 'help: backup documents -NoArchive'
 Assert-Equal ($helpOutput.Contains('-ImportAggTrades')) $true 'help: archive documents -ImportAggTrades'
+Assert-Equal ($helpOutput.Contains('-WhatIf works only with -ImportAggTrades')) $true 'help: archive documents -WhatIf scope'
 
 $helpNoArchive = (& powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'rtb.ps1') help -NoArchive 2>&1 | Out-String)
 $helpNoArchiveCode = $LASTEXITCODE
@@ -128,12 +129,39 @@ Assert-Equal $archiveNoArchiveCode 1 'backup: -NoArchive rejected for archive co
 Assert-Equal ($archiveNoArchive -match 'NoArchive') $true 'backup: archive rejection names -NoArchive'
 Assert-Equal ($archiveNoArchive -match 'Heatmap archive') $false 'backup: archive rejection skips archive path'
 
+# -WhatIf must never write: only -ImportAggTrades has a CLI dry-run; other archive modes reject it before starting.
+$archiveWhatIf = (& powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'rtb.ps1') archive -WhatIf 2>&1 | Out-String)
+$archiveWhatIfCode = $LASTEXITCODE
+Assert-Equal $archiveWhatIfCode 1 'archive: -WhatIf without -ImportAggTrades rejected'
+Assert-Equal ($archiveWhatIf -match 'WhatIf' -and $archiveWhatIf -match 'ImportAggTrades') $true 'archive: -WhatIf rejection names the supported mode'
+Assert-Equal ($archiveWhatIf -match 'Heatmap archive') $false 'archive: -WhatIf rejection skips archive path'
+
+$archiveFlowWhatIf = (& powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'rtb.ps1') archive -ImportFlowData -WhatIf 2>&1 | Out-String)
+$archiveFlowWhatIfCode = $LASTEXITCODE
+Assert-Equal $archiveFlowWhatIfCode 1 'archive: -ImportFlowData -WhatIf rejected'
+Assert-Equal ($archiveFlowWhatIf -match 'WhatIf' -and $archiveFlowWhatIf -match 'ImportAggTrades') $true 'archive: -ImportFlowData -WhatIf rejection names the supported mode'
+Assert-Equal ($archiveFlowWhatIf -match 'Heatmap archive') $false 'archive: -ImportFlowData -WhatIf rejection skips archive path'
+
+$archiveCryptoWhatIf = (& powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'rtb.ps1') archive -ImportCryptoHft -WhatIf 2>&1 | Out-String)
+$archiveCryptoWhatIfCode = $LASTEXITCODE
+Assert-Equal $archiveCryptoWhatIfCode 1 'archive: -ImportCryptoHft -WhatIf rejected'
+Assert-Equal ($archiveCryptoWhatIf -match 'WhatIf' -and $archiveCryptoWhatIf -match 'ImportAggTrades') $true 'archive: -ImportCryptoHft -WhatIf rejection names the supported mode'
+Assert-Equal ($archiveCryptoWhatIf -match 'Heatmap archive') $false 'archive: -ImportCryptoHft -WhatIf rejection skips archive path'
+
+$archiveMixedWhatIf = (& powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'rtb.ps1') archive -ImportAggTrades -ImportFlowData -WhatIf 2>&1 | Out-String)
+$archiveMixedWhatIfCode = $LASTEXITCODE
+Assert-Equal $archiveMixedWhatIfCode 1 'archive: mixed modes with -WhatIf rejected'
+Assert-Equal ($archiveMixedWhatIf -match 'WhatIf' -and $archiveMixedWhatIf -match 'ImportAggTrades') $true 'archive: mixed -WhatIf rejection names the supported mode'
+Assert-Equal ($archiveMixedWhatIf -match 'Heatmap archive') $false 'archive: mixed -WhatIf rejection skips archive path'
+
 $rtbSource = [System.IO.File]::ReadAllText((Join-Path $PSScriptRoot 'rtb.ps1'))
 $hasSwitch = $rtbSource -match '(?s)\[switch\]\$NoArchive'
 $hasForward = $rtbSource.Contains("'backup' { exit (Invoke-RtbBackup -NoArchive:`$NoArchive) }")
 Assert-Equal ($hasSwitch -and $hasForward) $true 'backup: command forwards -NoArchive'
 Assert-Equal ($rtbSource -match '\[switch\]\$ImportAggTrades') $true 'archive: -ImportAggTrades switch exists'
-Assert-Equal ($rtbSource.Contains('-AggTrades:$ImportAggTrades -DryRun:$DryRun')) $true 'archive: forwards -ImportAggTrades and -DryRun'
+Assert-Equal ($rtbSource.Contains("if (`$WhatIf -and `$cmd -eq 'archive')")) $true 'archive: -WhatIf guard runs before dispatch'
+Assert-Equal ($rtbSource.Contains('$archiveDryRun = $true')) $true 'archive: -WhatIf becomes a dry run for -ImportAggTrades'
+Assert-Equal ($rtbSource.Contains('-AggTrades:$ImportAggTrades -DryRun:$archiveDryRun')) $true 'archive: forwards -ImportAggTrades and effective dry-run'
 
 & {
     . (Join-Path $PSScriptRoot 'Backup.ps1')

@@ -120,6 +120,8 @@ Commands:
                            aggTrades directory beside RTB_FLOW_LIQUIDATIONS_DIR) read-only, composed
                            over each day's archived input keeping existing liquidations; provenance says
                            Binance perp only. -DryRun with -ImportAggTrades prints counts/sizes only.
+                           -WhatIf works only with -ImportAggTrades (same read-only dry run);
+                           other archive modes have no dry run and reject -WhatIf before starting.
   rtb export <dataset> -From <UTC> -To <UTC> [-Instrument id[,id]] [-Gzip]
                            Export from the local recorder and archives. Depth also takes -PriceFrom, -PriceTo and -PriceStep.
   rtb exports [-Prune <days> | -Remove <name>]  List or remove completed CSV exports.
@@ -1159,6 +1161,14 @@ if ($NoArchive -and $cmd -ne 'backup') {
     Write-RtbInfo ("-NoArchive is only valid for 'rtb backup' (got '" + $cmd + "').") 'Red'
     exit 1
 }
+$archiveDryRun = $DryRun
+if ($WhatIf -and $cmd -eq 'archive') {
+    if (-not $ImportAggTrades -or $ImportFlowData -or $ImportCryptoHft) {
+        Write-RtbInfo "-WhatIf is only supported with 'rtb archive -ImportAggTrades' (other archive modes have no dry run). Nothing was started." 'Red'
+        exit 1
+    }
+    $archiveDryRun = $true
+}
 if ($DryRun -and -not $ImportAggTrades) {
     Write-RtbInfo "-DryRun is only valid with -ImportAggTrades." 'Red'
     exit 1
@@ -1167,7 +1177,7 @@ switch ($cmd) {
     'export' { exit (Invoke-RtbCsv -Action export -Dataset $PSBoundParameters['Dataset']) }
     'exports' { exit (Invoke-RtbCsv -Action list) }
     'backup' { exit (Invoke-RtbBackup -NoArchive:$NoArchive) }
-    'archive' { exit (Invoke-RtbHeatmapArchive -Flow:$ImportFlowData -CryptoHft:$ImportCryptoHft -AggTrades:$ImportAggTrades -DryRun:$DryRun -RangeFrom $From -RangeTo $To) }
+    'archive' { exit (Invoke-RtbHeatmapArchive -Flow:$ImportFlowData -CryptoHft:$ImportCryptoHft -AggTrades:$ImportAggTrades -DryRun:$archiveDryRun -RangeFrom $From -RangeTo $To) }
     'backups' { exit (Show-RtbBackups) }
     'restore' { exit (Restore-RtbBackup -Name $BackupName -Confirmed:$Yes -WithoutServer:$NoServer) }
     'install-backup' { exit (Install-RtbBackupTask -DryRun:$WhatIf) }
