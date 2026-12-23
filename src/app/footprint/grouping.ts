@@ -1,6 +1,6 @@
 // RTB: fixed price grouping for the footprint's rows, a pure decision: the recorded fine step times a chosen multiple, or Auto.
 // Auto returns the automatic step untouched; a fixed multiple falls back to the automatic step (and says why) when its rows would be
-// too short to read or too many for the view, with hysteresis so zooming near either limit does not flap.
+// too fine to draw or too many for the view, with hysteresis so zooming near either limit does not flap.
 import { fixedFormat, stepDecimals } from '../format.ts';
 import { gridStepFor } from '../../shared/grid.ts';
 
@@ -10,20 +10,26 @@ export type GroupingMultiple = (typeof GROUPING_MULTIPLES)[number];
 /** Saved coin-free: `auto`, or the multiplier of the recorded fine step (never a price). */
 export type PriceGrouping = 'auto' | GroupingMultiple;
 export type GroupingMode = 'auto' | 'fixed' | 'fallback';
-export type GroupingWhy = 'illegible' | 'crowded';
+export type GroupingWhy = 'tooFine' | 'crowded';
 
 /** Previous fallback state, kept by the caller so `footprintStep` stays pure and zooms near a limit do not flap. */
-export interface GroupingState { readonly illegible: boolean; readonly crowded: boolean }
-export const GROUPING_IDLE: Readonly<GroupingState> = Object.freeze({ illegible: false, crowded: false });
+export interface GroupingState { readonly tooFine: boolean; readonly crowded: boolean }
+export const GROUPING_IDLE: Readonly<GroupingState> = Object.freeze({ tooFine: false, crowded: false });
 
-/** The smallest row height drawn fixed: the automatic policy's own `coarsenHeight` (FOOTPRINT_POLICY, 12 CSS px). */
-export const GROUPING_MIN_ROW_PX = 12;
-/** A fallen-back fixed step returns only at `refineHeight` (16 CSS px): the hysteresis band automatic grouping already has. */
-export const GROUPING_RECOVER_ROW_PX = 16;
 /**
- * The most rows a view may hold (rows per bar × bars in view), the figure of `FOOTPRINT_BUDGET` (5,000). Measured at the footprint's
- * usual visibility (a slot of 14 px on a 900 px plot is about 64 bars; a 420 px plot with 12 px rows holds 35 rows a bar) it is about
- * 2,240 rows, so the cap leaves room for taller plots while keeping a fine fixed step zoomed out from multiplying them.
+ * The smallest row height a fixed step draws: 3 CSS px. `paintFootprint` draws a row `rowPx - 1` tall with a 1 px gap; at 2 px that leaves
+ * a 1 px bar and 1 px gap (a single device pixel each at DPR 1, smeared by fractional edges), and below 2 px the `Math.max(1, ...)` floor
+ * makes rows overlap. At 3 px every DPR keeps a 2 px bar and 1 px gap at DPR 1, and our candle POC notch keeps `rowDev - 2 >= 1` without
+ * the painter's 1-px clamp. Numbers do not print here: the LOD shows them only from 14 px (12 to stay), on the actual row height.
+ */
+export const GROUPING_MIN_ROW_PX = 3;
+/** Once fallen back as too fine, fixed grouping returns only at 4 CSS px (one CSS px of hysteresis above the 3 px minimum). */
+export const GROUPING_RECOVER_ROW_PX = 4;
+/**
+ * The most rows a view may hold (rows per bar × bars in view): 5,000 rows, the figure of `FOOTPRINT_BUDGET`. A Node no-op-context paint
+ * of `paintFootprint` measured about 0.4–0.5 ms at 1,000 rows, 0.7–1.7 ms at 5,000 and about 2 ms at 20,000 rows in view, and a source
+ * answer carries at most `FOOTPRINT_BUDGET` instrument-minutes, so 5,000 keeps a fine fixed step zoomed out from multiplying both the
+ * load and the paint. The cap is checked only when the fixed step is finer than the automatic one (the only case that adds rows).
  */
 export const GROUPING_MAX_ROWS = 5_000;
 /** Once crowded, the fixed step returns at 4,000 rows (a fifth of hysteresis below the cap). */
@@ -77,13 +83,13 @@ export function footprintStep(input: GroupingStepInput): GroupingStep {
     return { step: input.autoStep > 0 ? input.autoStep : 0, mode: 'auto', state: GROUPING_IDLE, fallback: false };
   }
   const step = input.fine * setting, rowPx = input.rowPxAtFine * setting, was = input.state ?? GROUPING_IDLE;
-  const illegible = was.illegible ? rowPx < GROUPING_RECOVER_ROW_PX : rowPx < GROUPING_MIN_ROW_PX;
+  const tooFine = was.tooFine ? rowPx < GROUPING_RECOVER_ROW_PX : rowPx < GROUPING_MIN_ROW_PX;
   // Only a fixed step finer than the automatic one can add rows over today's grouping: falling back to Auto then helps.
   const rows = step < input.autoStep && input.view && input.tfMs ? rowsInView(step, input.view, input.tfMs) : 0;
   const crowded = rows > 0 && (was.crowded ? rows > GROUPING_RECOVER_ROWS : rows > GROUPING_MAX_ROWS);
-  const state: Readonly<GroupingState> = { illegible, crowded };
-  if (illegible || crowded) {
-    return { step: input.autoStep, mode: 'fallback', why: illegible ? 'illegible' : 'crowded', state, fallback: true, multiple: setting };
+  const state: Readonly<GroupingState> = { tooFine, crowded };
+  if (tooFine || crowded) {
+    return { step: input.autoStep, mode: 'fallback', why: tooFine ? 'tooFine' : 'crowded', state, fallback: true, multiple: setting };
   }
   return { step, mode: 'fixed', state, fallback: false, multiple: setting };
 }

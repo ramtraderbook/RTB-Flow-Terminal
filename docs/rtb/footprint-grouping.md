@@ -11,19 +11,23 @@ step of its rows:
 
 ## Fallback and notice
 
-A fixed multiple is used when its rows are legible and affordable; otherwise the frame falls back to the automatic step and says so:
+A fixed multiple is used when its rows can be drawn and fit the view; otherwise the frame falls back to automatic grouping and says so:
 
-- **Legibility**: a row must be at least **12 CSS px** tall. That is the automatic policy's own `coarsenHeight` (`FOOTPRINT_POLICY` in
-  `src/app/panes/footprint.ts`): below it automatic grouping itself already coarsens. Once fallen back, a fixed step returns only when rows reach
-  **16 CSS px** (`refineHeight`), the same 12–16 px band automatic grouping uses, so zooming across the limit does not flap.
-- **Rows in view**: at most **5,000 rows** (rows per bar × bars in view, `FOOTPRINT_BUDGET`'s figure), with recovery at **4,000 rows**.
-  Measured at the footprint's normal visibility (a 14 px slot on a 900 px plot is about 64 bars; a 420 px plot with 12 px rows holds 35 rows a
-  bar), that is about 2,240 rows. The cap is counted only when the fixed step is finer than the automatic step (only then can it add rows over
-  today's grouping; falling back to Auto would otherwise draw at least as many rows).
+- **Row height**: fixed rows apply from **3 CSS px** and recover only at **4 CSS px** (one pixel of hysteresis). `paintFootprint` draws each
+  row `rowPx - 1` tall with a 1 px gap: below 3 px a 1–2 px bar and its gap blur together at DPR 1 (below 2 px the `Math.max(1, …)` floor
+  makes rows overlap). At 3 px a DPR 1 bar is 2 CSS px with a 1 px gap and the per-candle POC notch keeps `rowDev - 2 >= 1` device px
+  without hitting the painter's clamp; diagonal imbalance outlines are skipped by the painter below `h >= 3` (rowPx 4) and return there.
+  Tall rows (a coarse fixed step zoomed in, 40–200 px) draw normally. The existing number LOD keys on the actual row height
+  (`rowHeightCss`), hiding numbers below 14 px (12 to stay) and drawing them from there, so nothing prints over small fixed rows.
+- **Rows in view**: at most **5,000 rows** (rows per bar × bars in view), recovery at **4,000 rows** (20 % hysteresis), matching
+  `FOOTPRINT_BUDGET`'s 5,000 instrument-minutes per answer. Measured in Node with a no-op canvas context, `paintFootprint` cost about
+  0.4–0.5 ms for 1,000 rows in view, 0.7–1.7 ms for 5,000 and about 2 ms for 20,000; the cap bounds both the paint and the number of
+  rows an answer can produce for a fine fixed step. It is counted only when the fixed step is finer than the automatic step (only then
+  can it add rows over today's grouping).
 
-While a fallback is active the map shows a short note in its existing `.map-said` notice (once on entering the fallback or when the reason
-changes, not on every frame), the Footprint panel row shows the same state under the select, and the raw saved multiple stays selected so zooming
-back in restores it.
+While a fallback is active the map shows a short `.map-said` notice on the transition into the fallback (or a change of reason), never
+every frame and never during replay; the Footprint panel row shows the same state under the select, and the saved multiple stays selected
+so zooming back in restores it.
 
 ## No backend change
 
@@ -34,9 +38,13 @@ The recording and its questions already accept any whole multiple of the recorde
   and merges each market's recorded bins onto that step (`whole` when the factor is an integer, line 1234 and 1251). Any positive `rowStep`
   is accepted and rounded to a multiple of `fine`; the HTTP route only rejects negative `rows` (`src/server/v2/api.mts:907-908`).
 
-The chosen multiple is applied at the single existing step point in `HeatPane.#footprintAsk` (`src/app/panes/heat-pane.ts:2235-2238`), through
-the pure `footprintStep` in `src/app/footprint/grouping.ts`. Because the fixed step does not depend on zoom, `FootprintData`'s grid key
-(`src/app/panes/footprint.ts:325`) stays the same across zooming and does not ask for the bars again; only a fallback changes the grid.
+The chosen multiple is applied at the single existing step point in `HeatPane.#footprintAsk`, as one explicit modified line that wraps the
+unchanged upstream automatic expression in a call to our `footprintRowStep` (`src/app/panes/heat-pane.ts`, `#footprintAsk`):
+`fine > 0 ? fine * 2 ** this.#lod.level(fineRowPx) : 0` is still evaluated, so `FootprintLod.level` runs exactly as in Auto and keeps
+its hysteresis for number visibility, fades and `heatmapShare`. Everything else (hysteresis state per pane in a `WeakMap`, the live
+status and the notice) is in `src/app/footprint/grouping-status.ts`; no upstream object is patched. Because the fixed step does not
+depend on zoom, `FootprintData`'s grid key (`src/app/panes/footprint.ts:325`) stays the same while zooming and does not ask for the
+bars again; changing the setting or crossing a fallback changes the grid and asks for the view again while old bars stay drawn.
 
 ## Shared with the rest of the footprint
 

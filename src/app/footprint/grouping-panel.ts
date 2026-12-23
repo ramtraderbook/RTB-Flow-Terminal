@@ -12,7 +12,7 @@ export function priceGroupingRows(store: Store, onChange: (grouping: PriceGroupi
   const labels = (): [string, string][] => [['auto', t('Auto')], ...GROUPING_MULTIPLES.map((m): [string, string] => [String(m), groupingPriceLabel(fine, m)])];
   const row = selectRow(
     t('Price grouping'),
-    t('With Auto the rows regroup as you zoom. A fixed size keeps the same price rows at every zoom, and falls back to Auto with a note when they would be too short or too many to read. Bar stats, imbalances, zones and candle levels read the same rows.'),
+    t('With Auto the rows regroup as you zoom. A fixed size keeps the same price rows at every zoom, and falls back to Auto with a note when they would be too fine to draw or too many to fit. Bar stats, imbalances, zones and candle levels read the same rows.'),
     labels(), String(current), value => { resetGroupingStatus(); onChange(value === 'auto' ? 'auto' : readGrouping(Number(value))); },
   );
   const select = row.querySelector('select')!;

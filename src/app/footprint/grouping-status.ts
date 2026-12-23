@@ -1,6 +1,8 @@
-// RTB: live fixed price grouping status for the map's notice and the Footprint panel's row (the decision itself is pure in grouping.ts).
+// RTB: live fixed price grouping status for the map's notice and the Footprint panel's row, plus the per-pane hysteresis and step seam.
+// The decision itself is pure in grouping.ts.
 import { t } from '../i18n.ts';
-import type { GroupingStep, GroupingWhy } from './grouping.ts';
+import { replaying } from '../replay/clock.ts';
+import { footprintStep, type GroupingState, type GroupingStep, type GroupingWhy } from './grouping.ts';
 
 export interface GroupingStatus { result: GroupingStep | null; fine: number }
 let status: GroupingStatus = { result: null, fine: 0 };
@@ -18,8 +20,8 @@ export function onGroupingStatus(listener: () => void): () => void {
 
 /** A fallback reason as the map notice and the panel's row say it. */
 export function groupingFallbackText(why: GroupingWhy): string {
-  return why === 'illegible'
-    ? t('Fixed price grouping is not readable at this zoom: the rows fall back to Auto.')
+  return why === 'tooFine'
+    ? t('Fixed price grouping is too fine for this zoom: the rows fall back to Auto.')
     : t('Fixed price grouping has too many rows at this zoom: the rows fall back to Auto.');
 }
 
@@ -29,8 +31,33 @@ export function groupingFallbackText(why: GroupingWhy): string {
  */
 export function reportGrouping(result: GroupingStep, fine: number): string | null {
   const before = status.result, changed = before?.mode !== result.mode || before?.why !== result.why || status.fine !== fine;
-  status = { result, fine };
-  if (changed) for (const listener of [...listeners]) listener();
+  if (changed) { status = { result, fine }; for (const listener of [...listeners]) listener(); }
   return result.mode === 'fallback' && result.why && (before?.mode !== 'fallback' || before.why !== result.why)
     ? groupingFallbackText(result.why) : null;
+}
+
+export interface RowStepContext {
+  fine: number;
+  rowPxAtFine: number;
+  setting?: unknown;
+  view: { readonly t0: number; readonly t1: number; readonly p0: number; readonly p1: number };
+  tfMs: number;
+  /** Called only on a fallback transition (entering it, or its reason changing), and never while replaying. */
+  say?: (text: string) => void;
+}
+const hysteresis = new WeakMap<object, Readonly<GroupingState>>();
+
+/**
+ * The explicit seam `HeatPane.#footprintAsk` calls around the unchanged automatic step expression: pure decision through `footprintStep`,
+ * hysteresis kept per pane object, the panel's live status updated, and the map's notice only on a transition (and not in replay).
+ */
+export function footprintRowStep(owner: object, autoStep: number, input: RowStepContext): number {
+  const result = footprintStep({
+    fine: input.fine, autoStep, rowPxAtFine: input.rowPxAtFine, setting: input.setting,
+    state: hysteresis.get(owner), view: input.view, tfMs: input.tfMs,
+  });
+  hysteresis.set(owner, result.state);
+  const said = reportGrouping(result, input.fine);
+  if (said && !replaying()) input.say?.(said);
+  return result.step;
 }
