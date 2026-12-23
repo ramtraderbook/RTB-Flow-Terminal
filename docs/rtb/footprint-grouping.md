@@ -3,11 +3,16 @@
 The Footprint's **Price grouping** setting (`state.footprint.grouping`, optional; absent reads as `auto`) chooses the price
 step of its rows:
 
-- `auto` (the default and every old save or layout) uses the existing automatic regional grouping unchanged: `fine * 2 ** lod.level(fineRowPx)`,
-  with rows kept 12–16 CSS px tall and the same hysteresis (`FootprintLod`).
+- `auto` (the default and every old save or layout) uses the existing automatic regional grouping `fine * 2 ** lod.level(fineRowPx)`
+  (12–16 CSS px rows, the same `FootprintLod` hysteresis). When the Footprint's Number size is Medium or Large it also coarsens the result by extra powers of two
+  (`2 ** numberLevel`) so rows reach the size's minimum height (font + scaled halo + 2 px: 17.48 px Medium, 19.95 px Large):
+  `numberAutoRowLevel` (`src/app/footprint/number-size.ts`) raises the level while the Auto rows are under that minimum and recovers only at minimum + 2 px
+  (hysteresis), up to `NUMBER_AUTO_MAX_LEVEL`; `footprintRowStep` (`grouping-status.ts`) keeps the level per pane and resets it when the number size, grouping or
+  context changes. Normal number size is the identity (level 0, the original step).
 - a fixed multiple `1, 2, 4, 8, 16, 32, 64` of the recorded fine step (`fine * multiple`). It is saved coin-free as the multiplier, so a
   layout made on BTC means the same rows on ETH; the panel shows the resulting price size for the coin on screen (for example `$4`, `$0.10`,
-  `$0.000002`).
+  `$0.000002`). Its step is not changed by Number size; if its rows are too short or narrow for the chosen size, painting falls back to the
+  largest smaller size that fits (Normal at worst; see `docs/rtb/footprint-mode.md`).
 
 ## Fallback and notice
 
@@ -41,13 +46,14 @@ switched on and its bars are actually shown (`state.show.footprint` and the prev
 shared `.map-said` box is free (no candle-length note on screen; a pending notice waits and says once it is free). It is never said while
 replaying; a fallback that starts (or changes reason) in replay is said once when live and visible again. `fine = 0` is treated as
 undecided, not as a return to Auto, and a fresh context's fallback on load/coin/timeframe change is its initial state, not a transition:
-nothing is announced there and no status toggles across a load. The per-pane hysteresis and notice state is keyed by setting, fine step,
-timeframe, coin, market id and the markets counted, and starts fresh when any of them changes (a chosen multiple that qualifies at 3.5 px
+nothing is announced there and no status toggles across a load. The per-pane hysteresis and notice state is keyed by setting, fine step, number size, timeframe, coin, market id and the markets counted, and starts fresh when any of them changes (a chosen multiple that qualifies at 3.5 px
 is not held back by an old 1.75 px fallback).
 
-The panel row uses the live status only when it belongs to the current coin, timeline, market set, setting and fine step, the footprint
+The panel row uses the live status only when it belongs to the current coin, timeline, market set, setting, number size and fine step, the footprint
 is switched on and producing, and the status is fresh (within 1.5 s). Otherwise it shows price sizes from the current mark price's grid
-and no fallback note; this fixes stale notes with the footprint off and stale prices after a coin switch.
+and no fallback note; this fixes stale notes with the footprint off and stale prices after a coin switch. While a saved fixed choice is in fallback,
+its selected option label is shown with ` → Auto at this zoom` (`groupingShownLabel`), so the saved choice still names its price size while saying what is drawn;
+the fallback note below explains why. Option values (Auto and the fixed price sizes) stay plain; only the `Price grouping` name is starred.
 
 ## No backend change
 
@@ -56,14 +62,15 @@ The recording and its questions already accept any whole multiple of the recorde
 - `FootprintRecorder` sets a market's `fine` step from `gridStepFor(price) / 40` on its first fill (`src/shared/footprint.ts:722`).
 - `queryMany` (and `query`, which calls it) computes `step = fine * max(1, round(rowStep / fine))` (`src/shared/footprint.ts:1226`)
   and merges each market's recorded bins onto that step (`whole` when the factor is an integer, line 1234 and 1251). Any positive `rowStep`
-  is accepted and rounded to a multiple of `fine`; the HTTP route only rejects negative `rows` (`src/server/v2/api.mts:907-908`).
+  is accepted and rounded to a multiple of `fine`; the HTTP route only rejects negative `rows` (`src/server/v2/api.mts:909`).
 
 The chosen multiple is applied at the single existing step point in `HeatPane.#footprintAsk`, as one explicit modified line that wraps the
 unchanged upstream automatic expression in a call to our `footprintRowStep` (`src/app/panes/heat-pane.ts`, `#footprintAsk`):
 `fine > 0 ? fine * 2 ** this.#lod.level(fineRowPx) : 0` is still evaluated, so `FootprintLod.level` runs exactly as in Auto and keeps
-its hysteresis for number visibility, fades and `heatmapShare`. Everything else (hysteresis state per pane in a `WeakMap`, the rows memo,
+its hysteresis for number visibility, fades and `heatmapShare`. `footprintRowStep` returns that step under Auto with any number-size row coarsening
+(`autoStep * 2 ** numberLevel`), and the fixed step otherwise. Everything else (hysteresis state per pane in a `WeakMap`, the rows memo,
 the live status and the notice) is in `src/app/footprint/grouping-status.ts`; no upstream object is patched. Because the fixed step does
-not depend on zoom, `FootprintData`'s grid key (`src/app/panes/footprint.ts:325`) stays the same while zooming and does not ask for the
+not depend on zoom, `FootprintData`'s grid key (`src/app/panes/footprint.ts:326`) stays the same while zooming and does not ask for the
 bars again; changing the setting or crossing a fallback changes the grid and asks for the view again while old bars stay drawn.
 
 ## Older history (Plus archive) and finer grouping

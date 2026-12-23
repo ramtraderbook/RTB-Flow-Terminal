@@ -3,13 +3,14 @@
 import { t } from '../i18n.ts';
 import { replaying } from '../replay/clock.ts';
 import { footprintFineAt, footprintStep, readGrouping, rowsInView, type GroupingCandle, type GroupingState, type GroupingStep, type GroupingWhy } from './grouping.ts';
+import { numberAutoRowLevel, readNumberSize } from './number-size.ts';
 
 /** The parts of the page state the grouping decision and panel status depend on (a subset of AppState). */
 export interface GroupingStateSource {
   show: { readonly footprint: boolean };
   marketId: string;
   timeframe: string;
-  footprint: { readonly markets: string; readonly grouping?: unknown };
+  footprint: { readonly markets: string; readonly grouping?: unknown; readonly numberSize?: unknown };
   customMarkets?: { readonly footprint: readonly string[] };
   scope?: string;
   disabledVenues?: readonly string[];
@@ -18,7 +19,7 @@ export interface GroupingStateSource {
 /** What the status is of: coin, market id, timeframe, grouping setting, markets counted and recorded fine step. */
 export function groupingContextKey(state: GroupingStateSource, coin: string, fine: number, setting?: unknown): string {
   const markets = [state.footprint.markets, ...(state.customMarkets?.footprint ?? []), state.scope ?? '', ...(state.disabledVenues ?? [])].join(',');
-  return `${coin}|${state.marketId}|${state.timeframe}|${readGrouping(setting !== undefined ? setting : state.footprint.grouping)}|${markets}|${fine}`;
+  return `${coin}|${state.marketId}|${state.timeframe}|${readGrouping(setting !== undefined ? setting : state.footprint.grouping)}|${readNumberSize(state.footprint.numberSize)}|${markets}|${fine}`;
 }
 
 export interface GroupingStatus { result: GroupingStep | null; fine: number; context: string; producing: boolean; at: number }
@@ -43,6 +44,11 @@ export function groupingFallbackText(why: GroupingWhy): string {
   return why === 'tooFine'
     ? t('Fixed price grouping is too fine for this zoom: the rows fall back to Auto.')
     : t('Fixed price grouping has too many rows at this zoom: the rows fall back to Auto.');
+}
+
+/** The visible label of a grouping choice: the saved fixed choice still says it is drawing on Auto at this zoom. */
+export function groupingShownLabel(label: string, fallback: GroupingWhy | null): string {
+  return fallback === null ? label : `${label} → ${t('Auto at this zoom')}`;
 }
 
 export interface GroupingPanelView { fine: number; fallback: GroupingWhy | null; fromStatus: boolean }
@@ -88,6 +94,7 @@ interface OwnerState {
   pending: GroupingWhy | null;
   announced: GroupingWhy | null;
   cap: CapMemo | null;
+  numberLevel: number;
 }
 const owners = new WeakMap<object, OwnerState>();
 
@@ -109,7 +116,7 @@ export function footprintRowStep(owner: object, autoStep: number, input: RowStep
   const setting = readGrouping(input.setting), key = groupingContextKey(input.state, input.coin, input.fine, setting);
   let st = owners.get(owner);
   if (!st || st.key !== key) {
-    st = { key, hysteresis: { tooFine: false, crowded: false }, lastMode: null, pending: null, announced: null, cap: null };
+    st = { key, hysteresis: { tooFine: false, crowded: false }, lastMode: null, pending: null, announced: null, cap: null, numberLevel: 0 };
     owners.set(owner, st);
   }
   // Fine unknown yet is undecided: no Auto transition, no status/notice toggling across a load or coin switch.
@@ -122,6 +129,18 @@ export function footprintRowStep(owner: object, autoStep: number, input: RowStep
       if (st.cap && st.cap.candles === input.candles && st.cap.length === length && st.cap.step === candidate && st.cap.viewKey === viewKey) rows = st.cap.rows;
       else { rows = input.candles ? rowsInView(candidate, input.view, input.tfMs, input.candles) : null; st.cap = { candles: input.candles, length, step: candidate, viewKey, rows }; }
     } else rows = null;
+  }
+  let effectiveAuto = autoStep;
+  if (setting === 'auto') {
+    const size = readNumberSize(input.state.footprint.numberSize);
+    if (size === 'normal' || !(input.fine > 0) || !(input.rowPxAtFine > 0)) st.numberLevel = 0;
+    else {
+      const autoRowPx = input.rowPxAtFine * (autoStep / input.fine);
+      st.numberLevel = numberAutoRowLevel(autoRowPx, size, st.numberLevel);
+      if (st.numberLevel > 0) effectiveAuto = autoStep * 2 ** st.numberLevel;
+    }
+  } else {
+    st.numberLevel = 0;
   }
   const result = footprintStep({
     fine: input.fine, autoStep, rowPxAtFine: input.rowPxAtFine, setting, state: st.hysteresis,
@@ -139,5 +158,5 @@ export function footprintRowStep(owner: object, autoStep: number, input: RowStep
     input.say(groupingFallbackText(st.pending));
     st.announced = st.pending; st.pending = null;
   }
-  return result.step;
+  return setting === 'auto' ? effectiveAuto : result.step;
 }

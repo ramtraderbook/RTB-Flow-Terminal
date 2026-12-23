@@ -2,6 +2,8 @@
 import { FOOTPRINT_POLICY } from '../../app/panes/footprint.ts';
 import { TIME_SPAN_MS } from '../../app/panes/heat-zoom.ts';
 import { footprintFineAt, readGrouping } from '../../app/footprint/grouping.ts';
+import { numberSlotWidth, numberSizeFromSetting, numberSizeSetting, readNumberSize, type FootprintNumberSize } from '../../app/footprint/number-size.ts';
+import { HEAT_FACTORS, type HeatBehind } from './footprint-mode-heat.ts';
 import { gridStepFor } from '../../shared/grid.ts';
 import type { CandleRow } from '../../app/types.ts';
 
@@ -20,12 +22,12 @@ export const AUTO_WIDTH_MARGIN_PX = 1;
 /** The rows the mode shows under the candles at first: delta, CVD and volume (owner, L14). */
 export const DEFAULT_MODE_ROWS: readonly string[] = Object.freeze(['delta', 'cvd', 'vol']);
 
-export type HeatBehind = 'off' | 'faint' | 'normal';
 export type CandleFit = 'auto' | 2 | 3 | 5 | 8;
+export type ModeNumberSize = FootprintNumberSize;
+export type ModeLayer = 'liquidity' | 'liquidation';
 export type ModeChange = 'timeframe' | 'market' | 'replay' | 'goTo' | 'bars';
 
-/** The extra dimming applied to the heatmap behind the footprint while the mode is on. Normal is no extra dimming (1). */
-export const HEAT_FACTORS: Readonly<Record<HeatBehind, number>> = Object.freeze({ off: 0, faint: 0.25, normal: 1 });
+export { HEAT_FACTORS, type HeatBehind } from './footprint-mode-heat.ts';
 export const CANDLE_CHOICES: readonly CandleFit[] = Object.freeze(['auto', 2, 3, 5, 8]);
 
 export interface BoundsView { t0: number; t1: number; p0: number; p1: number }
@@ -48,10 +50,21 @@ export interface ModeSnapshot {
   coin: string;
   /** The market on screen when the snapshot was taken; empty for a snapshot written before this field existed. */
   marketId: string;
+  /** The person's candle-level switches before entering; absent in snapshots from before the mode touched them. */
+  candlePoc?: boolean;
+  candleValue?: boolean;
+  /** The person's number size before entering; absent in older snapshots. */
+  numberSize?: FootprintNumberSize;
+  /** The map layer before entering; absent in older snapshots. */
+  layer?: ModeLayer;
 }
 export interface FootprintModeState {
   heatBehind: HeatBehind;
   candles: CandleFit;
+  /** Whether the mode switches the two candle-level switches on (true) or off (false). */
+  candleLevels: boolean;
+  /** The number size used inside the mode (Medium by default); outside the person's own footprint.numberSize applies. */
+  numberSize: ModeNumberSize;
   /** Whether entering the mode switches Bar stats on. */
   showStats: boolean;
   /** The rows remembered for the mode (default delta, CVD, volume; picked rows update this, never the outside rows). */
@@ -60,26 +73,41 @@ export interface FootprintModeState {
   active: boolean;
   snapshot: ModeSnapshot | null;
 }
+export interface ModeFootprintPatch {
+  candlePoc?: boolean;
+  candleValue?: boolean;
+  /** null restores Normal (the setting's absence). */
+  numberSize?: 'medium' | 'large' | null;
+}
 export interface ModePatch {
   show: { footprint: boolean; stats?: boolean };
   barStats?: string[];
+  footprint?: ModeFootprintPatch;
+  layer?: ModeLayer;
 }
 export interface ZoomTarget { candles: number; slotPx: number; spanMs: number; dpr: number }
-export interface EnterOptions { plotW: number; tfMs: number; phonePortrait: boolean; dpr?: number }
+export interface EnterOptions { plotW: number; tfMs: number; phonePortrait: boolean; dpr?: number; numberSize?: unknown }
 export interface EnterResult { state: FootprintModeState; patch: ModePatch | null; zoom: ZoomTarget | null; heatFactor: number }
 export interface LeaveResult { state: FootprintModeState; patch: ModePatch | null; view: BoundsView | null; follow: boolean; liveMargin: number }
 export interface ViewTarget { view: BoundsView; liveMargin: number }
 
 export function defaultModeState(): FootprintModeState {
-  return { heatBehind: 'faint', candles: 'auto', showStats: true, rows: [...DEFAULT_MODE_ROWS], active: false, snapshot: null };
+  return { heatBehind: 'soft', candles: 'auto', candleLevels: true, numberSize: 'medium', showStats: true, rows: [...DEFAULT_MODE_ROWS], active: false, snapshot: null };
 }
 
 export function parseHeatBehind(value: unknown): HeatBehind {
-  return value === 'off' || value === 'normal' || value === 'faint' ? value : 'faint';
+  if (value === 'off' || value === 'faint' || value === 'soft' || value === 'medium') return value;
+  if (value === 'normal') return 'medium';
+  return 'soft';
 }
 
 export function parseCandleFit(value: unknown): CandleFit {
   return value === 2 || value === 3 || value === 5 || value === 8 || value === 'auto' ? value : 'auto';
+}
+
+/** Mode number size: absent or invalid reads as the mode's default Medium. */
+export function parseModeNumberSize(value: unknown): ModeNumberSize {
+  return value === 'normal' || value === 'medium' || value === 'large' ? value : 'medium';
 }
 
 const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
@@ -96,6 +124,10 @@ const readSnapshot = (value: unknown): ModeSnapshot | null => {
   return {
     footprint: s.footprint, stats: s.stats, barStats: [...s.barStats], view, follow: s.follow, at: s.at,
     coin: typeof s.coin === 'string' ? s.coin : '', marketId: typeof s.marketId === 'string' ? s.marketId : '',
+    ...(typeof s.candlePoc === 'boolean' ? { candlePoc: s.candlePoc } : {}),
+    ...(typeof s.candleValue === 'boolean' ? { candleValue: s.candleValue } : {}),
+    ...(s.numberSize !== undefined ? { numberSize: readNumberSize(s.numberSize) } : {}),
+    ...(s.layer === 'liquidity' || s.layer === 'liquidation' ? { layer: s.layer } : {}),
   };
 };
 const cloneSnapshot = (snapshot: ModeSnapshot): ModeSnapshot => ({ ...snapshot, barStats: [...snapshot.barStats], view: { ...snapshot.view } });
@@ -107,6 +139,8 @@ export function readModeState(raw: unknown): FootprintModeState {
   return {
     heatBehind: parseHeatBehind(s.heatBehind),
     candles: parseCandleFit(s.candles),
+    candleLevels: typeof s.candleLevels === 'boolean' ? s.candleLevels : true,
+    numberSize: parseModeNumberSize(s.numberSize),
     showStats: typeof s.showStats === 'boolean' ? s.showStats : true,
     rows: Array.isArray(s.rows) ? s.rows.filter((row): row is string => typeof row === 'string').slice(0, 64) : [...DEFAULT_MODE_ROWS],
     active: s.active === true && snapshot !== null,
@@ -118,6 +152,8 @@ export function modeStateToJson(state: FootprintModeState): unknown {
   return {
     heatBehind: state.heatBehind,
     candles: state.candles,
+    candleLevels: state.candleLevels,
+    numberSize: state.numberSize,
     showStats: state.showStats,
     rows: [...state.rows],
     active: state.active,
@@ -126,8 +162,14 @@ export function modeStateToJson(state: FootprintModeState): unknown {
 }
 
 /** What entering saves from the page state and the map view. */
-export function modeSnapshotOf(state: { show: { footprint: boolean; stats: boolean }; barStats: readonly string[] }, view: BoundsView, follow: boolean, at: number, place: ModePlace): ModeSnapshot {
-  return { footprint: state.show.footprint, stats: state.show.stats, barStats: [...state.barStats], view: { t0: view.t0, t1: view.t1, p0: view.p0, p1: view.p1 }, follow, at, coin: place.coin, marketId: place.marketId };
+export function modeSnapshotOf(state: { show: { footprint: boolean; stats: boolean }; barStats: readonly string[]; footprint?: { candlePoc?: unknown; candleValue?: unknown; numberSize?: unknown }; layer?: unknown }, view: BoundsView, follow: boolean, at: number, place: ModePlace): ModeSnapshot {
+  const fp = state.footprint ?? {};
+  return {
+    footprint: state.show.footprint, stats: state.show.stats, barStats: [...state.barStats],
+    view: { t0: view.t0, t1: view.t1, p0: view.p0, p1: view.p1 }, follow, at, coin: place.coin, marketId: place.marketId,
+    candlePoc: fp.candlePoc === true, candleValue: fp.candleValue === true, numberSize: numberSizeFromSetting(fp.numberSize),
+    ...(state.layer === 'liquidity' || state.layer === 'liquidation' ? { layer: state.layer } : {}),
+  };
 }
 
 /** Whether a snapshot was taken on this coin and market: only then is its stored view put back on boot. */
@@ -141,16 +183,16 @@ export function heatFactor(state: Pick<FootprintModeState, 'heatBehind'>): numbe
 
 /**
  * The time span to frame when entering (or refitting) the mode. Auto aims a slot `AUTO_WIDTH_MARGIN_PX` above the width at which the footprint
- * prints its numbers (`FOOTPRINT_POLICY.sellBuyEnterWidth`), and at least two candles always fit in the plot (the slot is never wider than half the plot).
- * A phone portrait uses the same readable-width rule, which is about three candles at 360-412 px. Explicit choices fit 2, 3, 5 or 8.
+ * prints its numbers (`numberSlotWidth`), and when the plot is too narrow for two such slots it fits one candle whose numbers show rather than two
+ * narrower slots with none. A phone portrait uses the same readable-width rule. Explicit choices fit 2, 3, 5 or 8.
  * The result is in CSS pixels; DPR is carried only for callers and never changes the layout.
  */
-export function zoomTarget(o: { plotW: number; tfMs: number; setting: CandleFit; phonePortrait: boolean; dpr?: number }): ZoomTarget {
+export function zoomTarget(o: { plotW: number; tfMs: number; setting: CandleFit; phonePortrait: boolean; dpr?: number; numberSize?: unknown }): ZoomTarget {
   const plotW = finite(o.plotW) && o.plotW > 0 ? o.plotW : 360;
   const tfMs = finite(o.tfMs) && o.tfMs > 0 ? o.tfMs : 3_600_000;
-  const readable = FOOTPRINT_POLICY.sellBuyEnterWidth;
+  const readable = numberSlotWidth(readNumberSize(o.numberSize));
   // A small margin above the readable width keeps the slot strictly above the threshold after span/count arithmetic (1000/120 used to land at 119.99999999999999).
-  let count = o.setting === 'auto' ? Math.max(2, plotW / (readable + AUTO_WIDTH_MARGIN_PX)) : Math.max(2, o.setting);
+  let count = o.setting === 'auto' ? Math.max(1, plotW / (readable + AUTO_WIDTH_MARGIN_PX)) : Math.max(1, o.setting);
   const spanMs = Math.max(TIME_SPAN_MS.min, Math.min(TIME_SPAN_MS.max, count * tfMs));
   count = spanMs / tfMs;
   return { candles: count, slotPx: plotW / count, spanMs, dpr: finite(o.dpr) && o.dpr > 0 ? o.dpr : 1 };
@@ -161,10 +203,12 @@ export function enter(state: FootprintModeState, snapshot: ModeSnapshot, options
   if (state.active) return { state, patch: null, zoom: null, heatFactor: heatFactor(state) };
   const saved = cloneSnapshot(snapshot);
   const next: FootprintModeState = { ...state, active: true, snapshot: saved, rows: [...state.rows] };
-  const zoom = zoomTarget({ plotW: options.plotW, tfMs: options.tfMs, setting: state.candles, phonePortrait: options.phonePortrait, ...(options.dpr !== undefined ? { dpr: options.dpr } : {}) });
+  const zoom = zoomTarget({ plotW: options.plotW, tfMs: options.tfMs, setting: state.candles, phonePortrait: options.phonePortrait, ...(options.dpr !== undefined ? { dpr: options.dpr } : {}), numberSize: state.numberSize });
   const patch: ModePatch = {
     show: { footprint: true, ...(state.showStats ? { stats: true } : {}) },
     ...(state.showStats ? { barStats: [...state.rows] } : {}),
+    footprint: { candlePoc: state.candleLevels, candleValue: state.candleLevels, numberSize: numberSizeSetting(state.numberSize) ?? null },
+    layer: 'liquidity',
   };
   return { state: next, patch, zoom, heatFactor: heatFactor(next) };
 }
@@ -177,9 +221,13 @@ export function leave(state: FootprintModeState, now: number): LeaveResult {
   const shift = snapshot.follow ? now - snapshot.at : 0;
   const view: BoundsView = { t0: snapshot.view.t0 + shift, t1: snapshot.view.t1 + shift, p0: snapshot.view.p0, p1: snapshot.view.p1 };
   const liveMargin = snapshot.follow ? snapshot.view.t1 - snapshot.at : view.t1 - now;
+  const fpPatch: ModeFootprintPatch = {};
+  if (snapshot.candlePoc !== undefined) fpPatch.candlePoc = snapshot.candlePoc;
+  if (snapshot.candleValue !== undefined) fpPatch.candleValue = snapshot.candleValue;
+  if (snapshot.numberSize !== undefined) fpPatch.numberSize = numberSizeSetting(snapshot.numberSize) ?? null;
   return {
     state: next,
-    patch: { show: { footprint: snapshot.footprint, stats: snapshot.stats }, barStats: [...snapshot.barStats] },
+    patch: { show: { footprint: snapshot.footprint, stats: snapshot.stats }, barStats: [...snapshot.barStats], ...(Object.keys(fpPatch).length ? { footprint: fpPatch } : {}), ...(snapshot.layer !== undefined ? { layer: snapshot.layer } : {}) },
     view, follow: snapshot.follow, liveMargin,
   };
 }
@@ -195,25 +243,35 @@ export function rememberModeRows(state: FootprintModeState, rows: readonly strin
 }
 
 /** Apply validated preference changes, keeping active and snapshot as they are. */
-export function updateModeSettings(state: FootprintModeState, patch: Partial<Pick<FootprintModeState, 'heatBehind' | 'candles' | 'showStats'>>): FootprintModeState {
+export function updateModeSettings(state: FootprintModeState, patch: Partial<Pick<FootprintModeState, 'heatBehind' | 'candles' | 'showStats' | 'candleLevels' | 'numberSize'>>): FootprintModeState {
   return {
     ...state,
     heatBehind: patch.heatBehind !== undefined ? parseHeatBehind(patch.heatBehind) : state.heatBehind,
     candles: patch.candles !== undefined ? parseCandleFit(patch.candles) : state.candles,
+    candleLevels: typeof patch.candleLevels === 'boolean' ? patch.candleLevels : state.candleLevels,
+    numberSize: patch.numberSize !== undefined ? parseModeNumberSize(patch.numberSize) : state.numberSize,
     showStats: typeof patch.showStats === 'boolean' ? patch.showStats : state.showStats,
   };
 }
 
 /**
- * The view for a zoom target: following the live edge keeps the live edge's share of the span; a static map keeps its centre. The price
- * window is untouched so the mode changes only the time zoom. `liveMargin` is what the map needs to follow from the new view.
+ * The view for a zoom target: a static map keeps its centre. Following live with a timeframe `tfMs` keeps the whole
+ * slot of the candle under way inside the plot (its candle body and printed numbers), with a small pad inside the span;
+ * without `tfMs` it keeps the live edge's share of the span as before. The price window is untouched.
  */
-export function targetView(current: BoundsView, follow: boolean, now: number, spanMs: number): ViewTarget {
+export function targetView(current: BoundsView, follow: boolean, now: number, spanMs: number, tfMs?: number): ViewTarget {
   const span = spanMs > 0 ? spanMs : 1;
   if (follow) {
-    const oldSpan = current.t1 - current.t0;
-    const frac = oldSpan > 0 && Number.isFinite(oldSpan) ? Math.max(0, Math.min(1, (current.t1 - now) / oldSpan)) : 0.08;
-    const margin = Math.max(0, Math.min(span, frac * span));
+    const tf = finite(tfMs) && tfMs > 0 ? tfMs : 0;
+    let margin: number;
+    if (tf > 0) {
+      const end = (Math.floor(now / tf) + 1) * tf, pad = Math.min(tf * 0.04, Math.max(0, span - tf));
+      margin = Math.max(0, Math.min(span, end + pad - now));
+    } else {
+      const oldSpan = current.t1 - current.t0;
+      const frac = oldSpan > 0 && Number.isFinite(oldSpan) ? Math.max(0, Math.min(1, (current.t1 - now) / oldSpan)) : 0.08;
+      margin = Math.max(0, Math.min(span, frac * span));
+    }
     const t1 = now + margin;
     return { view: { t0: t1 - span, t1, p0: current.p0, p1: current.p1 }, liveMargin: margin };
   }
@@ -238,6 +296,8 @@ export interface PriceFitInput {
   plotH: number;
   /** The footprint's Price grouping setting: a fixed multiple uses that row step for the row-height cap. */
   grouping?: unknown;
+  /** The minimum row height kept where the range allows (defaults to PRICE_FIT_MIN_ROW_PX). */
+  minRowPx?: number;
 }
 
 /**
@@ -269,8 +329,9 @@ export function fitPriceRange(o: PriceFitInput): { p0: number; p1: number } | nu
   const range = hi - lo;
   let span = range * (1 + 2 * PRICE_FIT_PAD);
   let minSpan = grid * PRICE_FIT_MIN_GRID_STEPS;
+  const minRowPx = finite(o.minRowPx) && o.minRowPx > 0 ? o.minRowPx : PRICE_FIT_MIN_ROW_PX;
   if (finite(o.plotH) && o.plotH > 0) {
-    const cap = o.plotH * rowStep / PRICE_FIT_MIN_ROW_PX;
+    const cap = o.plotH * rowStep / minRowPx;
     if (cap > 0) minSpan = Math.min(minSpan, cap);
   }
   if (minSpan > 0) span = Math.max(span, minSpan);

@@ -3,11 +3,12 @@ import { TIMEFRAMES } from '../../hub.ts';
 import type { FootprintData, FootprintLook, LodFrame, RowMarks, Bar } from '../../panes/footprint.ts';
 import type { Row } from '../types.ts';
 import { barCoins, footprintLayout, rowText } from '../../panes/footprint.ts';
+import { footprintModeHeat } from '../../../rtb/mode/footprint-mode-lod.ts';
 import type { Palette } from '../../theme.ts';
 import type { View } from '../../view.ts';
 import { inCoins } from '../../units.ts';
 import type { FootprintSettings } from '../settings.ts';
-import { barAlpha, footprintText, numberContour } from '../ink.ts';
+import { barAlpha, footprintText, MODE_NUMBER_BACKING_ALPHA, MODE_NUMBER_HALO_PX, numberContour } from '../ink.ts';
 
 /** The same signature as upstream `paintFootprint`, so the heat-pane seam is one call whichever style is chosen. */
 export type FootprintPainter = (
@@ -145,7 +146,7 @@ export function writeNumbers(ctx: CanvasRenderingContext2D, jobs: readonly Numbe
   ctx.font = STYLE_FONT;
   ctx.textBaseline = 'middle';
   ctx.lineJoin = 'round';
-  ctx.lineWidth = STYLE_NUMBER_HALO_PX;
+  ctx.lineWidth = footprintModeHeat() !== null ? MODE_NUMBER_HALO_PX : STYLE_NUMBER_HALO_PX;
   ctx.strokeStyle = contour;
   let align = '', ink = '';
   for (const job of jobs) {
@@ -154,6 +155,26 @@ export function writeNumbers(ctx: CanvasRenderingContext2D, jobs: readonly Numbe
     if (job.ink !== ink) { ctx.fillStyle = job.ink; ink = job.ink; }
     ctx.fillText(job.text, job.x, job.y);
   }
+}
+
+/** Soft panel backing behind printed numbers while the mode is active, only where each label sits. */
+export function drawNumberBackings(
+  ctx: CanvasRenderingContext2D,
+  texts: readonly { text: string; x: number; y: number; align: 'left' | 'right' | 'center' }[],
+  panel: string,
+  height: number,
+  alpha = 1,
+): void {
+  if (footprintModeHeat() === null || !texts.length || !(alpha > 0.01)) return;
+  ctx.save();
+  ctx.globalAlpha = MODE_NUMBER_BACKING_ALPHA * alpha;
+  ctx.fillStyle = panel;
+  for (const t of texts) {
+    const w = ctx.measureText(t.text).width;
+    const x0 = t.align === 'right' ? t.x - w : t.align === 'center' ? t.x - w / 2 : t.x;
+    if (w > 0) ctx.fillRect(x0 - 4, t.y - height / 2, w + 8, height);
+  }
+  ctx.restore();
 }
 
 /** Neutral number ink (volume profile and cells), high enough contrast over fills with the contour. */

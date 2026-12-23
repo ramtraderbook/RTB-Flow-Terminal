@@ -5,17 +5,22 @@ import type { Dock } from '../../app/dock.ts';
 import type { HeatPane } from '../../app/panes/heat-pane.ts';
 import { LayoutActions } from '../../app/layouts/actions.ts';
 import { TIMEFRAMES } from '../../app/hub.ts';
-import { layoutMode, onLayoutMode } from '../../app/device.ts';
+import { compactBar, layoutMode, onLayoutMode } from '../../app/device.ts';
 import { pageNow } from '../../app/replay/clock.ts';
 import { currentCoin } from '../../app/coin.ts';
 import { el } from '../../app/dom.ts';
+import { setTip } from '../../app/tip.ts';
 import { t } from '../../app/i18n.ts';
+import { paletteOf } from '../../app/theme.ts';
 import { ours } from '../ui/ours.ts';
+import { resetFootprintModeLiveFollow, setFootprintModeHeat } from './footprint-mode-lod.ts';
+import { modeHeatStrength } from './footprint-mode-heat.ts';
+import { numberMinRowPx, numberSizeSetting, readNumberSize } from '../../app/footprint/number-size.ts';
 import {
   FOOTPRINT_MODE_KEY, FOOTPRINT_MODE_TAB, MIN_MODE_PLOT_W, MODE_HEARTBEAT_MS, MODE_OWNER_STALE_MS,
   defaultModeState, enter, fitPriceRange, heatFactor, leave, modeChangeAction, modeSnapshotOf, modeStateToJson, modeTabAction,
   readModeState, rememberModeRows, restoreAfterBoot, sameSnapshotPlace, targetView, updateModeSettings, zoomTarget,
-  type BoundsView, type CandleFit, type FootprintModeState, type HeatBehind, type ModePlace, type ModeSnapshot,
+  type BoundsView, type CandleFit, type FootprintModeState, type HeatBehind, type ModeFootprintPatch, type ModeLayer, type ModeNumberSize, type ModePlace, type ModeSnapshot,
 } from './footprint-mode.ts';
 
 export interface FootprintModeDeps {
@@ -38,20 +43,26 @@ export interface FootprintModeController {
   enter(): void;
   leave(): void;
   toggle(): void;
-  setSettings(patch: Partial<Pick<FootprintModeState, 'heatBehind' | 'candles' | 'showStats'>>): void;
+  setSettings(patch: Partial<Pick<FootprintModeState, 'heatBehind' | 'candles' | 'showStats' | 'candleLevels' | 'numberSize'>>): void;
   destroy(): void;
 }
 
 interface Runtime {
   deps: FootprintModeDeps;
   fpBtn: HTMLButtonElement | null;
-  chip: HTMLElement | null;
-  leaveBtn: HTMLButtonElement | null;
+  fpTool: HTMLButtonElement | null;
+  fpBar: HTMLButtonElement | null;
+  toolsObserver: MutationObserver | null;
+  observedTools: HTMLElement | null;
+  barObserver: MutationObserver | null;
+  observedToolbar: HTMLElement | null;
+  rootObserver: MutationObserver | null;
 }
 
-interface PartialModePatch { show?: Partial<{ footprint: boolean; stats: boolean }>; barStats?: string[] }
-interface SettingsPatch { heatBehind?: HeatBehind; candles?: CandleFit; showStats?: boolean; rows?: string[] }
-interface LayoutSetKeys { footprint: boolean; stats: boolean; barStats: boolean }
+type PartialModePatch = { show?: Partial<{ footprint: boolean; stats: boolean }>; barStats?: string[]; footprint?: ModeFootprintPatch; layer?: ModeLayer };
+interface SettingsPatch { heatBehind?: HeatBehind; candles?: CandleFit; showStats?: boolean; rows?: string[]; candleLevels?: boolean; numberSize?: ModeNumberSize }
+interface LayoutSetKeys { footprint: boolean; stats: boolean; barStats: boolean; footprintSettings: boolean; layer: boolean }
+const activeOwners = new WeakMap<object, { active: () => boolean; setNumberSize: (size: ModeNumberSize) => void }>();
 
 const PAGE_KEY = 'hlm-footprint-mode-page';
 
@@ -89,9 +100,9 @@ function ownerIsLive(owner: string, beat: number, pageId: string, now: number): 
   return owner !== '' && owner !== pageId && finiteNumber(beat) && now - beat < MODE_OWNER_STALE_MS;
 }
 
-function readSettingsFromRaw(raw: Record<string, unknown> | null): Pick<FootprintModeState, 'heatBehind' | 'candles' | 'showStats' | 'rows'> {
+function readSettingsFromRaw(raw: Record<string, unknown> | null): Pick<FootprintModeState, 'heatBehind' | 'candles' | 'showStats' | 'rows' | 'candleLevels' | 'numberSize'> {
   const s = readModeState(raw ?? undefined);
-  return { heatBehind: s.heatBehind, candles: s.candles, showStats: s.showStats, rows: [...s.rows] };
+  return { heatBehind: s.heatBehind, candles: s.candles, showStats: s.showStats, rows: [...s.rows], candleLevels: s.candleLevels, numberSize: s.numberSize };
 }
 
 function cloneSnapshot(snapshot: ModeSnapshot): ModeSnapshot {
@@ -110,14 +121,17 @@ function layoutKeysOfSaved(layout: unknown): LayoutSetKeys {
   // A layout from before Bar stats had its own switch derives show.stats from show.footprint (store.ts `readSettings`).
   const stats = !!show && (typeof show.stats === 'boolean' || typeof show.footprint === 'boolean');
   const barStats = !!settings && Object.prototype.hasOwnProperty.call(settings, 'barStats');
-  return { footprint, stats, barStats };
+  // A saved layout carrying footprint settings replaces the whole footprint object, including its explicit candle levels and number size.
+  const footprintSettings = !!settings && isObject(settings.footprint);
+  const layer = !!settings && Object.prototype.hasOwnProperty.call(settings, 'layer');
+  return { footprint, stats, barStats, footprintSettings, layer };
 }
 
 function layoutKeysOfPreset(def: unknown): LayoutSetKeys {
   const overlays = isObject(def) && isObject(def.overlays) ? def.overlays : null;
   const footprint = !!overlays && typeof overlays.footprint === 'boolean';
-  // Every preset names the Bar stats pane switch (`bars` in STRIP_PANES) and never the rows.
-  return { footprint, stats: true, barStats: false };
+  // Every preset names the Bar stats pane switch (`bars` in STRIP_PANES) and never the rows or the layer.
+  return { footprint, stats: true, barStats: false, footprintSettings: false, layer: false };
 }
 
 function notifyLayoutAppliers(store: object, keys: LayoutSetKeys): void {
@@ -193,6 +207,8 @@ export function createFootprintModeRuntime(deps: FootprintModeDeps, env: Footpri
   let pendingRaf = 0;
   let heartbeat = 0;
   let inkOnFp = false;
+  let appliedHeat: number | null = null;
+  let toolFocus = false, barFocus = false;
   let destroyed = false;
 
   // Load the stored state; only our own page id (a reload) or a crashed/stale owner's leftover may be restored.
@@ -212,7 +228,7 @@ export function createFootprintModeRuntime(deps: FootprintModeDeps, env: Footpri
     const raw = readRaw(storage);
     if (!raw) return;
     const s = readSettingsFromRaw(raw);
-    state = { ...state, heatBehind: s.heatBehind, candles: s.candles, showStats: s.showStats, rows: s.rows };
+    state = { ...state, heatBehind: s.heatBehind, candles: s.candles, showStats: s.showStats, rows: s.rows, candleLevels: s.candleLevels, numberSize: s.numberSize };
   }
 
   /** Write our settings (only those in `patch`, merging the rest from storage) and our active session (or preserve another page's). */
@@ -224,10 +240,13 @@ export function createFootprintModeRuntime(deps: FootprintModeDeps, env: Footpri
       candles: patch?.candles ?? base.candles,
       showStats: patch?.showStats ?? base.showStats,
       rows: patch?.rows ? [...patch.rows] : [...base.rows],
+      candleLevels: patch?.candleLevels ?? base.candleLevels,
+      numberSize: patch?.numberSize ?? base.numberSize,
     };
     state = { ...state, ...next };
     const out: Record<string, unknown> = {
       heatBehind: next.heatBehind, candles: next.candles, showStats: next.showStats, rows: [...next.rows],
+      candleLevels: next.candleLevels, numberSize: next.numberSize,
       active: false, snapshot: null,
     };
     if (state.active && !options.clearActive) {
@@ -260,10 +279,22 @@ export function createFootprintModeRuntime(deps: FootprintModeDeps, env: Footpri
     heartbeat = 0;
   }
 
+  function footprintPatchOf(patch: ModeFootprintPatch): Record<string, unknown> {
+    const next = { ...(store.state.footprint as unknown as Record<string, unknown>) };
+    if (patch.candlePoc !== undefined) next.candlePoc = patch.candlePoc;
+    if (patch.candleValue !== undefined) next.candleValue = patch.candleValue;
+    if ('numberSize' in patch) {
+      if (patch.numberSize === null || patch.numberSize === undefined) delete next.numberSize;
+      else next.numberSize = patch.numberSize;
+    }
+    return next;
+  }
   function applyPatch(patch: PartialModePatch): void {
     const next: Partial<AppState> = {};
     if (patch.show && Object.keys(patch.show).length) next.show = { ...store.state.show, ...patch.show };
     if (patch.barStats) next.barStats = [...patch.barStats];
+    if (patch.footprint && Object.keys(patch.footprint).length) next.footprint = footprintPatchOf(patch.footprint) as unknown as AppState['footprint'];
+    if (patch.layer !== undefined) next.layer = patch.layer;
     if (Object.keys(next).length) store.set(next);
   }
 
@@ -343,12 +374,116 @@ export function createFootprintModeRuntime(deps: FootprintModeDeps, env: Footpri
     if (placeInkNow) placeInkOnFp();
   }
 
+  function toolTip(active: boolean): string {
+    return active ? t('Leave footprint mode') : t('Footprint mode: the footprint first, the heat map faint behind');
+  }
+  function updateMapTool(): void {
+    const rt = runtime, tool = rt?.fpTool;
+    if (!rt || !tool) return;
+    const active = state.active, tip = toolTip(active), next = active ? 'on' : 'off';
+    if (tool.dataset.state !== next) tool.dataset.state = next;
+    tool.setAttribute('aria-pressed', String(active));
+    if (tool.dataset.tip !== tip) setTip(tool, tip);
+    // Stable accessible name: aria-pressed carries the state, never the name.
+    if (tool.getAttribute('aria-label') !== t('Footprint mode')) tool.setAttribute('aria-label', t('Footprint mode'));
+  }
+  function updateBarTool(): void {
+    const rt = runtime, bar = rt?.fpBar;
+    if (!rt || !bar) return;
+    const active = state.active, tip = toolTip(active), next = active ? 'on' : 'off';
+    if (bar.dataset.state !== next) bar.dataset.state = next;
+    bar.setAttribute('aria-pressed', String(active));
+    if (bar.dataset.tip !== tip) setTip(bar, tip);
+    if (bar.getAttribute('aria-label') !== t('Footprint mode')) bar.setAttribute('aria-label', t('Footprint mode'));
+  }
+
+  /** On a desktop compact bar (a wide touch tablet) the map corner tools are removed: mount our own FP* key in the toolbar. */
+  function ensureBarControl(): void {
+    const rt = runtime, barBtn = rt?.fpBar;
+    if (!rt || !barBtn) return;
+    const doc = typeof document !== 'undefined' ? document : null;
+    const bar = doc?.querySelector<HTMLElement>('.toolbar .tb-bar') ?? null;
+    if (!bar) {
+      if (barBtn.parentElement) barBtn.remove();
+      if (rt.observedToolbar !== null) { rt.barObserver?.disconnect(); rt.barObserver = null; rt.observedToolbar = null; }
+      return;
+    }
+    if (barBtn.parentElement !== bar) {
+      const spacer = bar.querySelector<HTMLElement>('.spacer');
+      if (spacer && spacer.parentElement === bar) spacer.before(barBtn);
+      else bar.append(barBtn);
+    }
+    updateBarTool();
+    if (barFocus && doc && doc.activeElement !== barBtn) barBtn.focus();
+    const toolbar = bar.parentElement ?? bar;
+    if (rt.observedToolbar !== toolbar && typeof MutationObserver === 'function') {
+      rt.barObserver?.disconnect();
+      const observer = new MutationObserver(() => { if (runtime?.fpBar) ensureMapTool(); });
+      observer.observe(toolbar, { childList: true });
+      rt.barObserver = observer;
+      rt.observedToolbar = toolbar;
+    }
+  }
+
+  /** Put the FP control where a person can see it without covering map text: corner tools (desktop) or compact toolbar. */
+  function ensureMapTool(): void {
+    const rt = runtime, tool = rt?.fpTool, bar = rt?.fpBar;
+    if (!rt || !tool || !bar) return;
+    if (isPhoneLayout()) {
+      if (tool.parentElement) tool.remove();
+      toolFocus = false;
+      if (bar.parentElement) bar.remove();
+      if (rt.observedTools !== null) { rt.toolsObserver?.disconnect(); rt.toolsObserver = null; rt.observedTools = null; }
+      if (rt.observedToolbar !== null) { rt.barObserver?.disconnect(); rt.barObserver = null; rt.observedToolbar = null; }
+      return;
+    }
+    const tools = heat.root.querySelector<HTMLElement>('.map-tools');
+    if (compactBar() || !tools) {
+      if (tool.parentElement) tool.remove();
+      toolFocus = false;
+      if (rt.observedTools !== null) { rt.toolsObserver?.disconnect(); rt.toolsObserver = null; rt.observedTools = null; }
+      ensureBarControl();
+      return;
+    }
+    if (bar.parentElement) bar.remove();
+    if (rt.observedToolbar !== null) { rt.barObserver?.disconnect(); rt.barObserver = null; rt.observedToolbar = null; }
+    if (tool.parentElement !== tools) {
+      const layout = tools.querySelector<HTMLElement>('.map-layout');
+      if (layout && layout.parentElement === tools) layout.after(tool);
+      else tools.prepend(tool);
+    }
+    updateMapTool();
+    if (toolFocus && typeof document !== 'undefined' && document.activeElement !== tool) tool.focus();
+    if (rt.observedTools !== tools && typeof MutationObserver === 'function') {
+      rt.toolsObserver?.disconnect();
+      const observer = new MutationObserver(() => { if (runtime?.fpTool) ensureMapTool(); });
+      observer.observe(tools, { childList: true });
+      rt.toolsObserver = observer;
+      rt.observedTools = tools;
+    }
+  }
+
+  /** Mark the heat renderer's current canvas (WebGL or its 2D fallback) with our class; called here and on DOM replacement. */
+  function markHeatCanvas(): void {
+    const rt = runtime;
+    if (!rt) return;
+    const gl = (rt.deps.heat as unknown as { gl?: { canvas?: HTMLElement } }).gl;
+    const canvas = gl?.canvas;
+    if (canvas && typeof canvas.classList !== 'undefined' && !canvas.classList.contains('rtb-fp-heat-canvas')) canvas.classList.add('rtb-fp-heat-canvas');
+  }
+
   function updateVisuals(placeInkNow = true): void {
     const rt = runtime;
     if (!rt) return;
-    const factor = state.active ? heatFactor(state) : 1;
-    if (factor === 1) heat.root.style.removeProperty('--rtb-footprint-heat');
-    else heat.root.style.setProperty('--rtb-footprint-heat', String(factor));
+    const nextHeat = state.active ? modeHeatStrength(paletteOf(store.state.theme), state.heatBehind) : null, heatChanged = nextHeat !== appliedHeat;
+    appliedHeat = nextHeat;
+    setFootprintModeHeat(nextHeat);
+    if (state.active && nextHeat !== null) {
+      const css = String(nextHeat);
+      if (heat.root.style.getPropertyValue('--rtb-fp-heat') !== css) heat.root.style.setProperty('--rtb-fp-heat', css);
+    } else if (heat.root.style.getPropertyValue('--rtb-fp-heat') !== '') heat.root.style.removeProperty('--rtb-fp-heat');
+    if (heatChanged) heat.invalidate();
+    markHeatCanvas();
     heat.root.classList.toggle('rtb-fp-active', state.active);
     // Our phone stylesheet keys the Bar stats pane under the map on these markers, written only while the mode is active.
     if (typeof document !== 'undefined' && document.documentElement) {
@@ -356,8 +491,12 @@ export function createFootprintModeRuntime(deps: FootprintModeDeps, env: Footpri
       else delete document.documentElement.dataset.rtbFp;
       if (state.active && state.showStats) document.documentElement.dataset.rtbFpStats = 'on';
       else delete document.documentElement.dataset.rtbFpStats;
+      const showSizes = (store.state.show as unknown as Record<string, unknown>).sizes === true;
+      if (state.active && state.showStats && showSizes) document.documentElement.dataset.rtbFpSizes = 'on';
+      else delete document.documentElement.dataset.rtbFpSizes;
     }
-    if (rt.chip) rt.chip.hidden = !state.active || layoutMode() !== 'desktop';
+    updateMapTool();
+    ensureMapTool();
     const phone = isPhoneLayout();
     if (!phone) {
       // Desktop: the dock is not laid out; never read offsets or touch its ink.
@@ -396,9 +535,11 @@ export function createFootprintModeRuntime(deps: FootprintModeDeps, env: Footpri
   function priceFitFor(view: BoundsView): { p0: number; p1: number } | null {
     const s = store.state;
     if (s.seriesInstrument !== s.marketId) return null;
+    const size = state.numberSize;
     return fitPriceRange({
       candles: s.candles, tfMs: currentTfMs(), view, plotH: plotHeight(),
       ...(s.footprint ? { grouping: s.footprint.grouping } : {}),
+      ...(size !== 'normal' ? { minRowPx: numberMinRowPx(size) } : {}),
     });
   }
   /** The time view with its price span fitted to the candles of that window when the chart's own candles are held. */
@@ -411,10 +552,11 @@ export function createFootprintModeRuntime(deps: FootprintModeDeps, env: Footpri
     if (!state.active) return;
     if (!plotReady()) { pendingFit = true; schedulePendingFit(); return; }
     pendingFit = false;
+    resetFootprintModeLiveFollow();
     const tfMs = currentTfMs();
-    const target = zoomTarget({ plotW: heat.plotW, tfMs, setting: state.candles, phonePortrait: layoutMode() === 'phone', dpr: dprOf() });
+    const target = zoomTarget({ plotW: heat.plotW, tfMs, setting: state.candles, phonePortrait: layoutMode() === 'phone', dpr: dprOf(), numberSize: state.numberSize });
     const follow = store.state.followLive;
-    const next = targetView(heat.view, follow, pageNow(), target.spanMs);
+    const next = targetView(heat.view, follow, pageNow(), target.spanMs, currentTfMs());
     heat.setModeView(fittedView(next.view), follow, next.liveMargin);
     viewApplied = true;
     modeLiveMargin = next.liveMargin;
@@ -462,15 +604,17 @@ export function createFootprintModeRuntime(deps: FootprintModeDeps, env: Footpri
       tfMs: currentTfMs(),
       phonePortrait: layoutMode() === 'phone',
       dpr: dprOf(),
+      numberSize: state.numberSize,
     });
     if (!entered.patch || !entered.zoom) return;
     if (showMap && typeof dock.show === 'function' && dock.tab !== 'map') dock.show('map');
     state = entered.state;
+    resetFootprintModeLiveFollow();
     // The snapshot is written before the patch: a reload inside the mode restores it first and stays outside.
     persist();
     applyPatch(entered.patch);
     if (ready) {
-      const view = targetView(snapshot.view, snapshot.follow, now, entered.zoom.spanMs);
+      const view = targetView(snapshot.view, snapshot.follow, now, entered.zoom.spanMs, currentTfMs());
       heat.setModeView(fittedView(view.view), snapshot.follow, view.liveMargin);
       viewApplied = true;
       pendingFit = false;
@@ -497,12 +641,30 @@ export function createFootprintModeRuntime(deps: FootprintModeDeps, env: Footpri
     const left = leave(state, now);
     if (!left.patch || !left.view) return;
     const drop = options.drop ?? {};
+    const activeState = state;
     const showPatch: Partial<{ footprint: boolean; stats: boolean }> = {};
     if (!drop.footprint && !options.keepFootprintOff) showPatch.footprint = left.patch.show.footprint;
     if (!drop.stats) showPatch.stats = options.keepStats ? true : left.patch.show.stats;
     const patch: PartialModePatch = {};
     if (showPatch.footprint !== undefined || showPatch.stats !== undefined) patch.show = showPatch;
     if (!drop.barStats && left.patch.barStats) patch.barStats = [...left.patch.barStats];
+    // Restore only the footprint keys still equal to what the mode applied; a person's own edit inside the mode stands.
+    // A layout carrying footprint settings names them explicitly and stands even when equal to the mode's values.
+    if (!drop.footprintSettings && left.patch.footprint) {
+      const cur = store.state.footprint as unknown as Record<string, unknown> | undefined;
+      const fp: ModeFootprintPatch = {};
+      if (left.patch.footprint.candlePoc !== undefined && cur?.candlePoc === activeState.candleLevels) fp.candlePoc = left.patch.footprint.candlePoc;
+      if (left.patch.footprint.candleValue !== undefined && cur?.candleValue === activeState.candleLevels) fp.candleValue = left.patch.footprint.candleValue;
+      if ('numberSize' in left.patch.footprint) {
+        const applied = numberSizeSetting(activeState.numberSize) ?? null;
+        const currentSize = readNumberSize(cur?.numberSize);
+        if (currentSize === activeState.numberSize && applied === (currentSize === 'normal' ? null : cur?.numberSize)) {
+          fp.numberSize = left.patch.footprint.numberSize;
+        }
+      }
+      if (Object.keys(fp).length) patch.footprint = fp;
+    }
+    if (!drop.layer && left.patch.layer !== undefined && store.state.layer === 'liquidity') patch.layer = left.patch.layer;
     // State goes inactive before the store patch so no subscriber sees the old active session.
     state = left.state;
     const restoreView = options.restoreView !== false && viewApplied;
@@ -513,6 +675,7 @@ export function createFootprintModeRuntime(deps: FootprintModeDeps, env: Footpri
     if (pendingRaf && typeof cancelAnimationFrame === 'function') { cancelAnimationFrame(pendingRaf); pendingRaf = 0; }
     stopHeartbeat();
     applyPatch(patch);
+    resetFootprintModeLiveFollow();
     if (restoreView) heat.setModeView(left.view, left.follow, left.liveMargin);
     updateVisuals();
     persist();
@@ -526,19 +689,28 @@ export function createFootprintModeRuntime(deps: FootprintModeDeps, env: Footpri
     leaveMode({ showMap: false, restoreView: true, drop: keys });
   }
 
-  function setSettings(patch: Partial<Pick<FootprintModeState, 'heatBehind' | 'candles' | 'showStats'>>): void {
+  function setSettings(patch: Partial<Pick<FootprintModeState, 'heatBehind' | 'candles' | 'showStats' | 'candleLevels' | 'numberSize'>>): void {
     const before = state;
     state = updateModeSettings(state, patch);
     const settingsPatch: SettingsPatch = {};
     if (patch.heatBehind !== undefined) settingsPatch.heatBehind = state.heatBehind;
     if (patch.candles !== undefined) settingsPatch.candles = state.candles;
     if (patch.showStats !== undefined) settingsPatch.showStats = state.showStats;
+    if (patch.candleLevels !== undefined) settingsPatch.candleLevels = state.candleLevels;
+    if (patch.numberSize !== undefined) settingsPatch.numberSize = state.numberSize;
     persist(settingsPatch);
     const rt = runtime;
     if (!rt) return;
     if (state.active) {
       if (patch.heatBehind !== undefined) updateVisuals(false);
       if (patch.candles !== undefined && state.candles !== before.candles) refitMode();
+      if (patch.numberSize !== undefined && state.numberSize !== before.numberSize) {
+        applyPatch({ footprint: { numberSize: numberSizeSetting(state.numberSize) ?? null } });
+        refitMode();
+      }
+      if (patch.candleLevels !== undefined && state.candleLevels !== before.candleLevels) {
+        applyPatch({ footprint: { candlePoc: state.candleLevels, candleValue: state.candleLevels } });
+      }
       if (patch.showStats !== undefined && state.showStats !== before.showStats) {
         applyPatch({ show: { footprint: true, stats: state.showStats }, ...(state.showStats ? { barStats: [...state.rows] } : {}) });
         updateVisuals(false);
@@ -552,28 +724,46 @@ export function createFootprintModeRuntime(deps: FootprintModeDeps, env: Footpri
   }
 
   // Build our DOM before hooks and visuals.
+  const FP_ICON = '<svg class="rtb-fp-glyph" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="3.4" height="14" rx=".6" fill="currentColor" fill-opacity=".35"/><path d="M9.5 7h10M9.5 11h7M9.5 15h11M9.5 19h5" stroke-width="2"/></svg>';
   const fpBtn = el('button', { type: 'button', class: 'dock-tab rtb-fp-tab', role: 'tab', tip: t('The map fitted to readable footprint candles on both axes, with the statistics under the chart.') });
   fpBtn.dataset.tab = FOOTPRINT_MODE_TAB;
   fpBtn.setAttribute('aria-selected', 'false');
-  fpBtn.insertAdjacentHTML('afterbegin', '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="3.4" height="14" rx=".6" fill="currentColor" fill-opacity=".35"/><path d="M9.5 7h10M9.5 11h7M9.5 15h11M9.5 19h5" stroke-width="2"/></svg>');
+  fpBtn.insertAdjacentHTML('afterbegin', FP_ICON.replace(' class="rtb-fp-glyph"', ''));
   fpBtn.append(el('span', { textContent: ours('FP') }));
   const mapButton = dock.root.querySelector<HTMLButtonElement>('button[data-tab="map"]');
   if (mapButton) mapButton.after(fpBtn); else dock.root.prepend(fpBtn);
 
-  const chip = el('div', { class: 'rtb-fp-chip', role: 'status', hidden: true });
-  const leaveBtn = el('button', {
-    type: 'button', class: 'rtb-fp-chip-leave', textContent: ours(t('Leave')),
-    tip: t('Zoom stays free in the mode. Leaving restores the zoom and price axis, the heatmap, the Footprint switch and the Bar stats rows you had.'),
+  const fpTool = el('button', {
+    type: 'button', class: 'rtb-fp-tool',
+    tip: t('Footprint mode: the footprint first, the heat map faint behind'),
   });
-  chip.append(
-    el('span', { class: 'rtb-fp-chip-name', textContent: ours(t('Footprint mode')) }),
-    el('span', { class: 'rtb-fp-chip-sep', ariaHidden: 'true', textContent: '·' }),
-    leaveBtn,
-  );
-  heat.root.append(chip);
+  fpTool.setAttribute('aria-pressed', 'false');
+  fpTool.setAttribute('aria-label', t('Footprint mode'));
+  fpTool.dataset.state = 'off';
+  fpTool.insertAdjacentHTML('afterbegin', FP_ICON);
+  fpTool.append(el('span', { class: 'rtb-fp-label', textContent: ours('FP') }));
+  const fpBar = el('button', { type: 'button', class: 'rtb-fp-bar', textContent: ours('FP') });
+  fpBar.setAttribute('aria-pressed', 'false');
+  fpBar.setAttribute('aria-label', t('Footprint mode'));
+  fpBar.dataset.state = 'off';
+  setTip(fpBar, t('Footprint mode: the footprint first, the heat map faint behind'));
 
-  runtime = { deps, fpBtn, chip, leaveBtn };
+  runtime = { deps, fpBtn, fpTool, fpBar, toolsObserver: null, observedTools: null, barObserver: null, observedToolbar: null, rootObserver: null };
 
+  fpTool.addEventListener('focus', () => { toolFocus = true; });
+  fpTool.addEventListener('blur', () => { if (fpTool.isConnected) toolFocus = false; });
+  fpBar.addEventListener('focus', () => { barFocus = true; });
+  fpBar.addEventListener('blur', () => { if (fpBar.isConnected) barFocus = false; });
+  fpTool.addEventListener('click', event => {
+    event.preventDefault(); event.stopPropagation();
+    if (state.active) leaveMode({ showMap: false, restoreView: true });
+    else enterMode(false);
+  });
+  fpBar.addEventListener('click', event => {
+    event.preventDefault(); event.stopPropagation();
+    if (state.active) leaveMode({ showMap: false, restoreView: true });
+    else enterMode(false);
+  });
   fpBtn.addEventListener('click', event => {
     event.preventDefault();
     event.stopPropagation();
@@ -581,7 +771,12 @@ export function createFootprintModeRuntime(deps: FootprintModeDeps, env: Footpri
     if (action.leave) leaveMode({ showMap: action.showMap, restoreView: true });
     else if (action.enter) enterMode(action.showMap);
   });
-  leaveBtn.addEventListener('click', () => leaveMode({ showMap: isPhoneLayout(), restoreView: true }));
+
+  if (typeof MutationObserver === 'function') {
+    const rootObserver = new MutationObserver(() => { if (runtime) { markHeatCanvas(); ensureMapTool(); } });
+    rootObserver.observe(heat.root, { childList: true });
+    runtime.rootObserver = rootObserver;
+  }
 
   // Tapping Map while FP is active leaves the mode before the Map button's own handler runs (the dock tab is already Map).
   dock.root.addEventListener('click', event => {
@@ -629,9 +824,14 @@ export function createFootprintModeRuntime(deps: FootprintModeDeps, env: Footpri
   // A recentring or reframing while active keeps the readable footprint zoom; it does nothing once the mode is left or not applied.
   const originalFit = heat.fit.bind(heat);
   heat.fit = () => {
+    resetFootprintModeLiveFollow();
     originalFit();
     if (state.active && viewApplied && !pendingFit) refitMode();
   };
+  if (typeof heat.jumpToNow === 'function') {
+    const originalJump = heat.jumpToNow.bind(heat);
+    heat.jumpToNow = () => { resetFootprintModeLiveFollow(); originalJump(); };
+  }
 
   // Layout applies leave the mode first without restoring over what the layout set.
   patchLayoutActions();
@@ -646,6 +846,7 @@ export function createFootprintModeRuntime(deps: FootprintModeDeps, env: Footpri
 
   const unsubscribe = store.subscribe((current, changed) => {
     if (destroyed) return;
+    if (changed.has('theme')) updateVisuals(false);
     if (state.active) {
       if (changed.has('show') && !current.show.footprint) {
         leaveMode({ showMap: false, restoreView: true, keepFootprintOff: true });
@@ -655,6 +856,7 @@ export function createFootprintModeRuntime(deps: FootprintModeDeps, env: Footpri
         const next = rememberModeRows(state, current.barStats);
         if (next !== state) { state = next; persist({ rows: state.rows }); }
       }
+      if (changed.has('show')) updateVisuals(false);
       if (changed.has('marketId')) {
         // A market change on the same coin (marketId) stays in the mode and keeps the view: no late fit is applied afterwards.
         priceFitPending = false;
@@ -681,7 +883,7 @@ export function createFootprintModeRuntime(deps: FootprintModeDeps, env: Footpri
 
   const onStorage = (event: StorageEvent): void => {
     if (event.key !== null && event.key !== FOOTPRINT_MODE_KEY) return;
-    const before = { heatBehind: state.heatBehind, candles: state.candles, showStats: state.showStats };
+    const before = { heatBehind: state.heatBehind, candles: state.candles, showStats: state.showStats, candleLevels: state.candleLevels, numberSize: state.numberSize };
     const rowsBefore = state.rows.join('\u0000');
     syncSettingsFromStorage();
     if (!runtime || destroyed) return;
@@ -689,11 +891,13 @@ export function createFootprintModeRuntime(deps: FootprintModeDeps, env: Footpri
     if (state.active && state.heatBehind !== before.heatBehind) updateVisuals(false);
     if (state.active && state.candles !== before.candles) refitMode();
     if (state.active && state.showStats !== before.showStats) updateVisuals(false);
+    if (state.active && state.numberSize !== before.numberSize) { applyPatch({ footprint: { numberSize: numberSizeSetting(state.numberSize) ?? null } }); refitMode(); }
+    if (state.active && state.candleLevels !== before.candleLevels) applyPatch({ footprint: { candlePoc: state.candleLevels, candleValue: state.candleLevels } });
   };
   if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') window.addEventListener('storage', onStorage);
 
+  activeOwners.set(store, { active: () => state.active, setNumberSize: size => setSettings({ numberSize: size }) });
   updateVisuals();
-
   return {
     state: () => state,
     active: () => state.active,
@@ -709,6 +913,12 @@ export function createFootprintModeRuntime(deps: FootprintModeDeps, env: Footpri
       stopHeartbeat();
       plotObserver?.disconnect();
       dockObserver?.disconnect();
+      runtime?.toolsObserver?.disconnect();
+      runtime?.barObserver?.disconnect();
+      runtime?.rootObserver?.disconnect();
+      activeOwners.delete(store);
+      appliedHeat = null;
+      setFootprintModeHeat(null);
       if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') window.removeEventListener('storage', onStorage);
       if (pendingRaf && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(pendingRaf);
       runtime = null;
@@ -757,7 +967,7 @@ export function leaveFootprintMode(): void {
 }
 
 /** Change the mode's own settings (heat behind, candles across, statistics under the candles). */
-export function setFootprintModeSettings(patch: Partial<Pick<FootprintModeState, 'heatBehind' | 'candles' | 'showStats'>>): void {
+export function setFootprintModeSettings(patch: Partial<Pick<FootprintModeState, 'heatBehind' | 'candles' | 'showStats' | 'candleLevels' | 'numberSize'>>): void {
   if (!singleton) return;
   singleton.setSettings(patch);
 }
@@ -789,13 +999,45 @@ export function restoreModeAfterBoot(deps: Pick<FootprintModeDeps, 'store' | 'he
     const patch: PartialModePatch = {};
     if (show.footprint !== undefined || show.stats !== undefined) patch.show = show;
     if (sameRows && restored.patch.barStats) patch.barStats = [...restored.patch.barStats];
-    if (patch.show || patch.barStats) {
+    if (restored.patch.layer !== undefined && current.layer === 'liquidity') patch.layer = restored.patch.layer;
+    if (restored.patch.footprint) {
+      const cur = current.footprint as unknown as Record<string, unknown> | undefined;
+      const fp: ModeFootprintPatch = {};
+      if (restored.patch.footprint.candlePoc !== undefined && cur?.candlePoc === loaded.candleLevels) fp.candlePoc = restored.patch.footprint.candlePoc;
+      if (restored.patch.footprint.candleValue !== undefined && cur?.candleValue === loaded.candleLevels) fp.candleValue = restored.patch.footprint.candleValue;
+      if ('numberSize' in restored.patch.footprint && readNumberSize(cur?.numberSize) === loaded.numberSize) {
+        fp.numberSize = restored.patch.footprint.numberSize;
+      }
+      if (Object.keys(fp).length) patch.footprint = fp;
+    }
+    if (patch.show || patch.barStats || patch.footprint || patch.layer !== undefined) {
       const next: Partial<AppState> = {};
       if (patch.show && Object.keys(patch.show).length) next.show = { ...current.show, ...patch.show };
       if (patch.barStats) next.barStats = [...patch.barStats];
+      if (patch.layer !== undefined) next.layer = patch.layer;
+      if (patch.footprint) {
+        const nextFp = { ...(current.footprint as unknown as Record<string, unknown>) };
+        if (patch.footprint.candlePoc !== undefined) nextFp.candlePoc = patch.footprint.candlePoc;
+        if (patch.footprint.candleValue !== undefined) nextFp.candleValue = patch.footprint.candleValue;
+        if ('numberSize' in patch.footprint) {
+          if (patch.footprint.numberSize === null || patch.footprint.numberSize === undefined) delete nextFp.numberSize;
+          else nextFp.numberSize = patch.footprint.numberSize;
+        }
+        next.footprint = nextFp as unknown as AppState['footprint'];
+      }
       if (Object.keys(next).length) deps.store.set(next);
     }
-    if (restored.view && samePlace) deps.heat.setModeView(restored.view, restored.follow, restored.liveMargin);
+    if (restored.view && samePlace) { resetFootprintModeLiveFollow(); deps.heat.setModeView(restored.view, restored.follow, restored.liveMargin); }
   }
   return restored.state;
+}
+
+/** The Footprint panel's Number size control: inside the mode it edits the mode's own preference; outside it edits the person's setting. */
+export function applyFootprintNumberSize(store: Store, value: unknown): boolean {
+  const next: ModeNumberSize = value === 'medium' || value === 'large' ? value : 'normal';
+  const owner = activeOwners.get(store);
+  if (owner?.active()) { owner.setNumberSize(next); return true; }
+  const { numberSize: _old, ...rest } = store.state.footprint as unknown as Record<string, unknown>;
+  store.set({ footprint: next === 'medium' || next === 'large' ? { ...rest, numberSize: next } : rest } as unknown as Partial<AppState>);
+  return false;
 }

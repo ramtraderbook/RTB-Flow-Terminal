@@ -1,29 +1,43 @@
-/* RTB: Footprint mode styles (S8, S14). Kept out of upstream's mobile.css and styles.css. */
-/* Only the heatmap canvas (the first child: WebGL or 2D fallback) dims; the overlay with candles, price line, footprint, levels and the
-   dust canvas keep their contrast. The factor is one CSS variable written when entering, leaving or changing the setting. */
-.pane.heat > canvas:first-child { opacity: var(--rtb-footprint-heat, 1); transition: opacity .15s ease-out; }
-@media (prefers-reduced-motion: reduce) { .pane.heat > canvas:first-child { transition: none; } }
+/* RTB: Footprint mode styles (S8, S14, T15). Kept out of upstream's mobile.css and styles.css. */
 
-/* The chip says the mode is active and leaves in one press. Desktop only: a phone's FP tab is the control and shows the state there.
-   It is a small tag at the plot's bottom-left, above the time axis and the replay controls, so it covers neither the legend and corner
-   tools at the top nor the plot's figure line; left and max-width follow the plot's gutters as upstream's .map-said does. */
-.pane.heat .rtb-fp-chip { position: absolute; z-index: 6; left: calc(var(--gutter-left, 0px) + 8px); bottom: calc(var(--draw-foot, 30px) + 38px); transform: none; display: flex; align-items: center; gap: 5px; max-width: calc(100% - var(--gutter-left, 0px) - var(--gutter, 192px) - 16px); padding: 3px 4px 3px 9px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); color: var(--text); font: 600 11px/1.2 ui-sans-serif, system-ui, sans-serif; box-shadow: 2px 2px 0 var(--shadow); }
-.pane.heat .rtb-fp-chip[hidden] { display: none; }
-.pane.heat .rtb-fp-chip-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.pane.heat .rtb-fp-chip-sep { color: var(--muted); }
-.pane.heat .rtb-fp-chip-leave { min-height: 22px; padding: 0 7px; font: inherit; white-space: nowrap; }
-/* On a phone layout the chip never shows: FP in the dock tab bar is the control. */
-html[data-layout^="phone"] .pane.heat .rtb-fp-chip { display: none !important; }
+/* The heat stays at full strength inside its canvas in the mode (preserving the theme's own ramp hue) and this
+   theme-derived opacity dims the marked heat canvas alone, never the overlay, candles, footprint, levels or other canvases.
+   The runtime adds the class to the heat renderer's canvas and re-adds it when WebGL falls back to the 2D canvas. */
+.pane.heat.rtb-fp-active .rtb-fp-heat-canvas { opacity: var(--rtb-fp-heat, 1); }
+
+/* The desktop map's FP corner tool (S8, T15): the mode's one-click entry and visible state, built like the map's other corner buttons
+   (.map-tools). Our DOM is mounted into upstream's .map-tools by the runtime; this only draws it, icon enclosed by the drawn glyph. */
+.pane.heat .rtb-fp-tool { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 10px 0 7px; border-radius: var(--radius); border: 1px solid var(--line); background: color-mix(in srgb, var(--panel) 86%, transparent); font-size: 11px; color: var(--text); box-shadow: 3px 3px 0 var(--shadow); cursor: pointer; }
+.pane.heat .rtb-fp-tool:hover { background: var(--panel); border-color: var(--text); }
+.pane.heat .rtb-fp-tool[data-state="on"] { color: var(--ui); box-shadow: inset 0 0 0 1px var(--ui), 3px 3px 0 var(--shadow); }
+.pane.heat .rtb-fp-tool .rtb-fp-glyph { width: 14px; height: 14px; flex: 0 0 auto; display: block; }
+/* Compact corner tools keep the letters FP* where the other buttons keep their drawings, about as wide as its neighbours. */
+html[data-layout="desktop"] .pane.heat .map-tools.compact .rtb-fp-tool { font-size: 9.5px; gap: 0; padding: 0 4px; letter-spacing: -.02em; }
+html[data-layout="desktop"] .pane.heat .map-tools.compact .rtb-fp-tool .rtb-fp-glyph { display: none; }
+html[data-layout="desktop"] .pane.heat .map-tools.compact .rtb-fp-tool .rtb-fp-label { display: inline; font-size: 9.5px; line-height: 1; }
+/* The shipped Machined Cockpit look and the Classic 95 bevel, matching the map's other corner keys. */
+:where([data-design="machined"][data-frame="editor"]) .pane.heat .rtb-fp-tool { background: linear-gradient(180deg, color-mix(in srgb, var(--hi) 12%, var(--face)), var(--face)); border-color: var(--edge); box-shadow: inset 0 1px 0 color-mix(in srgb, var(--hi) 42%, transparent), inset 0 -1px 0 color-mix(in srgb, var(--lo) 48%, transparent), 0 3px 8px var(--shadow); }
+:where([data-design="machined"][data-frame="editor"]) .pane.heat .rtb-fp-tool:hover { background: color-mix(in srgb, var(--text) 6%, var(--face)); border-color: var(--text); }
+:where([data-design="machined"][data-frame="editor"]) .pane.heat .rtb-fp-tool[data-state="on"] { background: color-mix(in srgb, var(--ui) 16%, var(--face)); border-color: var(--ui); color: var(--text); box-shadow: inset 0 1px 0 color-mix(in srgb, var(--ui) 34%, transparent), 0 2px 6px var(--shadow); }
+:root[data-frame="bevel"] .pane.heat .rtb-fp-tool { height: 23px; border-radius: 0; border-color: var(--bv-c-sunken, var(--line)); background: var(--face); box-shadow: none; }
+:root[data-frame="bevel"] .pane.heat .rtb-fp-tool[data-state="on"] { border-width: 2px 0 0 2px; border-color: var(--bv-c-pressed, var(--edge)); border-image: var(--bv-pressed) 2 / 2px; background: var(--bv-dither-pressed, var(--bv-dither)) 0 0 / 2px 2px fixed, var(--bv-pressed-well, var(--face)); color: var(--text); box-shadow: none; }
+
+/* On a desktop compact bar (a wide touch tablet) the map corner tools are removed: our own FP* toolbar key is the visible entry. */
+html[data-bar="compact"] .toolbar .rtb-fp-bar { order: 3; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-height: 38px; padding: 0 12px; font-size: 13px; font-weight: 600; white-space: nowrap; border-color: var(--line); }
+html[data-bar="compact"] .toolbar .rtb-fp-bar:hover { border-color: var(--text); }
+html[data-bar="compact"] .toolbar .rtb-fp-bar[data-state="on"] { color: var(--ui); border-color: var(--ui); background: color-mix(in srgb, var(--ui) 16%, var(--panel)); box-shadow: inset 0 0 0 1px var(--ui); }
+@media (max-width: 819px) { html[data-bar="compact"] .toolbar .rtb-fp-bar { padding: 0 8px; } }
 
 /* No restyling of upstream's dock tabs here: with twelve tabs at 360-430 px upstream lays the bar out as equal flex tabs whose labels
    shorten with the bar's own font size; our short FP label fits in the same box without touching the other tabs' spans. */
 
 /* Footprint mode on a phone: Bar stats sits under the map on the FP tab (main[data-tab="map"]) while the mode's statistics setting is on.
    Upstream hides .chart-col > .pane:not(.heat) unless the pane's own tab is open; this rule is scoped by html[data-rtb-fp-stats], written
-   only while the mode is active with showStats on, and lets .pane.bars through on the FP tab alone. Upright it takes 30% of the area
-   (about 240 px at 412x915, matching upstream's Stats tab portrait share); held sideways it takes 38% of the width beside the map
-   (about 320 px at 844x390, matching upstream's Stats tab landscape share), leaving the map room to draw and resize. */
+   only while the mode is active with showStats on, and lets .pane.bars through on the FP tab alone, always under the map (full width, so
+   its columns stand under the map's candles as on a computer). Upright it takes 30% of the area (about 240 px at 412x915, matching
+   upstream's Stats tab portrait share); held sideways 38% of the height under the map leaves the map 62% of the area. */
 html[data-rtb-fp-stats][data-layout^="phone"] main[data-tab="map"] .pane.bars:not([hidden]) { display: flex; flex: 0 0 30% !important; min-height: 0 !important; }
-html[data-rtb-fp-stats][data-layout="phone-landscape"] main[data-tab="map"] { display: grid; grid-template-columns: minmax(0, 1fr) var(--dock-size, 38%); grid-template-rows: minmax(0, 1fr); }
-html[data-rtb-fp-stats][data-layout="phone-landscape"] main[data-tab="map"] .pane.heat { grid-column: 1; grid-row: 1; }
-html[data-rtb-fp-stats][data-layout="phone-landscape"] main[data-tab="map"] .pane.bars:not([hidden]) { display: flex; grid-column: 2; grid-row: 1; flex: none !important; min-height: 0 !important; }
+html[data-rtb-fp-stats][data-layout="phone-landscape"] main[data-tab="map"] .pane.bars:not([hidden]) { flex-basis: 38% !important; }
+/* One general rule for the phone stack, upright or sideways: every visible pane under the map keeps its own basis while there is room
+   and gives way together when the stack would push the map below its 140 px minimum (Bar stats with LT, Funding and Flow history, or any combination). */
+html[data-rtb-fp-stats][data-layout^="phone"] main[data-tab="map"] .chart-col > .pane:not(.heat):not([hidden]) { flex-shrink: 1 !important; min-height: 0 !important; }

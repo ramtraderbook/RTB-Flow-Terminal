@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-23-footprint-mode",
+ "date": "2026-12-23",
+ "kind": "new",
+ "text": {
+  "en": "Footprint mode (FP* in the map's corner or compact bar, and the FP tab on a phone) shows large readable numbers set with Number size in the mode, full-strength bars and the resting-order heat faint behind. Heat behind in the Footprint panel sets how much heat stays visible.",
+  "de": "Der Footprint-Modus (FP* in Kartecke oder kompakter Leiste, am Handy FP-Registerkarte) zeigt große lesbare Zahlen, gesetzt mit Zahlengröße im Modus, Balken in voller Stärke und die Heatmap ruhender Order schwach dahinter. Wärmekarte dahinter im Footprint-Panel bestimmt, wie viel Heatmap sichtbar bleibt.",
+  "es": "El Modo footprint (FP* en la esquina o barra compacta, y la pestaña FP en el teléfono) muestra números grandes y legibles con Tamaño de números en el modo, barras a toda su fuerza y el mapa de calor de órdenes en reposo tenue detrás. Mapa de calor detrás en el panel Footprint decide cuánto queda visible.",
+  "fr": "Le Mode footprint (FP* dans le coin ou la barre compacte, l’onglet FP sur mobile) montre de grands nombres lisibles réglés avec Taille des nombres dans le mode, des barres à pleine force et la carte de chaleur des ordres au repos en faible fond. Carte de chaleur derrière dans le panneau Footprint règle la part visible.",
+  "it": "La Modalità footprint (FP* nell'angolo o nella barra compatta, e la scheda FP sul telefono) mostra numeri grandi e leggibili con Dimensione numeri nella modalità, barre a piena forza e la mappa di calore degli ordini a riposo tenue dietro. Mappa di calore dietro nel pannello Footprint decide quanta ne resta visibile.",
+  "ja": "Footprint モード（マップの隅またはコンパクトバーの FP*、スマホでは FP タブ）は、モード内の数字サイズで設定した大きく読みやすい数字、全力のバー、そして休んでいる注文のヒートマップを背後に淡く表示します。Footprint パネルの背後のヒートマップで、ヒートマップをどれだけ見せるか設定できます。",
+  "ko": "Footprint 모드(지도의 모서리 또는 간결한 막대의 FP*, 휴대폰에서는 FP 탭)는 모드 내 숫자 크기로 설정한 크고 읽기 쉬운 숫자, 원래 강도의 막대, 그리고 쉬고 있는 주문의 히트맵을 뒤에 흐리게 보여 줍니다. Footprint 패널의 뒤의 히트맵에서 히트맵을 얼마나 보여 줄지 정합니다.",
+  "pt": "O Modo footprint (FP* no canto do mapa ou na barra compacta, e a aba FP no celular) mostra números grandes e legíveis definidos com Tamanho dos números no modo, barras na força total e o mapa de calor das ordens em repouso tênue atrás. Mapa de calor atrás no painel Footprint define quanto do mapa de calor fica visível.",
+  "ru": "Режим footprint (FP* в углу карты или на компактной панели, а на телефоне вкладка FP) показывает крупные читаемые цифры, заданные параметром Размер цифр в режиме, полосы полной силы и тепловую карту отдыхающих заявок слабо позади. Тепловая карта позади в панели Footprint задаёт, сколько тепловой карты остаётся видно.",
+  "tr": "Footprint modu (haritanın köşesinde veya kompakt çubuktaki FP*, telefonda FP sekmesi) Modda sayı boyutu ile ayarlanan büyük okunaklı sayılar, tam güçte çubuklar ve bekleyen emirlerin ısı haritasını arkada soluk gösterir. Footprint panelindeki Arkadaki ısı haritası, ısı haritasının ne kadarının görüneceğini belirler.",
+  "uk": "Режим footprint (FP* у куті карти або на компактній панелі, а на телефоні вкладка FP) показує великі читабельні цифри, задані у Розмір цифр у режимі, смуги повної сили й теплову карту заявок, що відпочивають, тьмяно позаду. Теплова карта позаду в панелі Footprint задає, скільки теплової карти лишається видно.",
+  "zh": "Footprint 模式（地图角落或紧凑栏中的 FP*，手机上的 FP 标签页）用模式内数字大小设定大而清晰易读的数字，显示满强度的条形，并将挂单热力图淡淡留在后方。Footprint 面板中的后方热力图可设置热力图显示多少。"
+ }
+}

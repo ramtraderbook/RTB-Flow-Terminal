@@ -54,8 +54,17 @@
  "The map fitted to readable footprint candles on both axes, with the statistics under the chart.": "地图在两个轴上都适应可读的 Footprint 蜡烛，统计显示在图表下方。",
  "Zoom stays free in the mode. Leaving restores the zoom and price axis, the heatmap, the Footprint switch and the Bar stats rows you had.": "模式中缩放保持自由。退出时会恢复你原来的缩放和价格轴、热力图、Footprint 开关和 Bar stats 行。",
  "How much of the heatmap stays visible behind the footprint while the mode is active.": "模式开启时 Footprint 后方的热力图保留多少可见度。",
- "How many candles fit on screen when the mode starts. Auto fits as many as print numbers, at least two.": "进入模式时屏幕上放多少根蜡烛。Auto 按能打印数字的宽度显示，至少两根。",
+ "How many candles fit on screen when the mode starts. Auto fits as many as print numbers, at least one.": "进入模式时屏幕上放多少根蜡烛。Auto 按能打印数字的宽度显示，至少一根。",
  "Show the Bar stats table under the candles while in the mode, with the rows kept for the mode.": "在模式中于蜡烛下方显示 Bar stats 表格，其中的行专为该模式保留。",
  "Footprint mode (in the Footprint panel, or the FP tab on a phone) zooms the map to readable candles, dims the heatmap behind and shows the statistics under the chart; leaving restores the zoom, heatmap, Footprint switch and Bar stats rows you had.": "Footprint 模式（在 Footprint 面板中，或手机上的 FP 标签页）会把地图缩放到可读的蜡烛、调暗后方热力图并在图表下方显示统计；退出时会恢复你原来的缩放、热力图、Footprint 开关和 Bar stats 行。",
- "Applying a layout leaves the mode so the layout stands; saving a layout while in the mode records the mode's panels and rows, not those you had outside.": "应用布局会离开模式以让布局生效；在模式中保存布局记录的是模式的各面板和行，而不是你在外面原来的。"
+ "Applying a layout leaves the mode so the layout stands; saving a layout while in the mode records the mode's panels and rows, not those you had outside.": "应用布局会离开模式以让布局生效；在模式中保存布局记录的是模式的各面板和行，而不是你在外面原来的。",
+ "Number size": "数字大小",
+ "How large the footprint's printed numbers are: Normal is the original 10.5 px, Medium 12.5 px and Large 14.5 px. With a fixed Price grouping whose rows are too short or too narrow for the chosen size, numbers draw at the largest smaller size that fits (Normal at worst); Auto grouping coarsens rows to keep them tall enough. Outside Footprint mode this is your own setting; inside the mode the mode's Number size setting applies.": "Footprint 打印数字的大小：标准为原来的 10.5 px，中为 12.5 px，大为 14.5 px。固定价格分组下，若行高太小或行太窄放不下所选大小，数字会按能放下的最大较小尺寸绘制（最差为标准）；自动分组会加粗行距以保持足够高度。在 Footprint 模式外使用您自己的设置，在模式内使用模式的数字大小设置。",
+ "Number size in the mode": "模式内数字大小",
+ "How large the footprint's numbers print while in the mode. Medium by default; outside the mode your own Number size setting applies.": "模式内 Footprint 数字打印的大小。默认中；模式外使用您自己的数字大小设置。",
+ "Candle levels in the mode": "模式内蜡烛价位",
+ "Turn the two candle-level switches on while in the mode (point of control and value area per candle); off turns them off. Leaving restores the candle-level switches you had.": "在模式内打开两个蜡烛价位开关（每根蜡烛的控制点和价值区）；关闭则关闭。离开时恢复您原来的蜡烛价位开关。",
+ "Footprint mode: the footprint first, the heat map faint behind": "Footprint 模式：Footprint 在前，热力图淡淡留在后面",
+ "Auto at this zoom": "此缩放下的自动",
+ "Medium [number size]": "中"
 }

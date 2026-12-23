@@ -21,20 +21,19 @@ const packOf = (file: string): Record<string, unknown> => JSON.parse(readText(fi
 const view = (t0 = 1_700_000_000_000, minutes = 60) => ({ t0, t1: t0 + minutes * 60_000, p0: 100, p1: 120 });
 const PLACE = { coin: 'BTC', marketId: 'binance:BTCUSDT:perp' } as const;
 const stateWith = (patch: Partial<{ footprint: boolean; stats: boolean; barStats: string[]; view: ReturnType<typeof view>; follow: boolean; at: number; coin: string; marketId: string }> = {}): { snapshot: ReturnType<typeof modeSnapshotOf>; state: { show: { footprint: boolean; stats: boolean }; barStats: string[] } } => {
-  const s = { show: { footprint: patch.footprint ?? false, stats: patch.stats ?? false }, barStats: [...(patch.barStats ?? ['vol', 'oi'])] };
+  const s = { show: { footprint: patch.footprint ?? false, stats: patch.stats ?? false }, barStats: [...(patch.barStats ?? ['vol', 'oi'])], layer: 'liquidity' as const };
   return { snapshot: modeSnapshotOf(s, patch.view ?? view(), patch.follow ?? false, patch.at ?? 1_700_000_000_000, { coin: patch.coin ?? PLACE.coin, marketId: patch.marketId ?? PLACE.marketId }), state: s };
 };
 
-test('defaults: inside off, rows delta/CVD/volume, faint heat (0.25), Auto candles, statistics on', () => {
+test('defaults: inside off, rows delta/CVD/volume, soft heat, Auto candles, statistics on', () => {
   const d = defaultModeState();
-  assert.deepEqual(d, { heatBehind: 'faint', candles: 'auto', showStats: true, rows: [...DEFAULT_MODE_ROWS], active: false, snapshot: null });
+  assert.deepEqual(d, { heatBehind: 'soft', candles: 'auto', candleLevels: true, numberSize: 'medium', showStats: true, rows: [...DEFAULT_MODE_ROWS], active: false, snapshot: null });
   assert.deepEqual([...DEFAULT_MODE_ROWS], ['delta', 'cvd', 'vol']);
   assert.equal(HEAT_FACTORS.off, 0);
-  assert.equal(HEAT_FACTORS.faint, 0.25);
-  assert.equal(HEAT_FACTORS.normal, 1);
-  assert.equal(heatFactor(d), 0.25);
+  assert.ok(HEAT_FACTORS.faint < HEAT_FACTORS.soft && HEAT_FACTORS.soft < HEAT_FACTORS.medium && HEAT_FACTORS.medium < 1);
+  assert.equal(heatFactor(d), HEAT_FACTORS.soft);
   assert.equal(heatFactor({ ...d, heatBehind: 'off' }), 0);
-  assert.equal(heatFactor({ ...d, heatBehind: 'normal' }), 1);
+  assert.equal(heatFactor({ ...d, heatBehind: 'medium' }), HEAT_FACTORS.medium);
   assert.notEqual(FOOTPRINT_MODE_KEY, 'hlm-app-v2');
   assert.notEqual(FOOTPRINT_MODE_KEY, 'hlm-dock-tab-v4');
 });
@@ -43,10 +42,11 @@ test('the stored mode state is validated field by field and never keeps a broken
   assert.deepEqual(readModeState(undefined), defaultModeState());
   assert.deepEqual(readModeState('nonsense'), defaultModeState());
   assert.deepEqual(readModeState({ heatBehind: 'solid', candles: 7, showStats: 'yes', rows: [1, 'vol', 'vol', 'delta'], active: 'yes', snapshot: { nope: true } }), {
-    heatBehind: 'faint', candles: 'auto', showStats: true, rows: ['vol', 'vol', 'delta'], active: false, snapshot: null,
+    heatBehind: 'soft', candles: 'auto', candleLevels: true, numberSize: 'medium', showStats: true, rows: ['vol', 'vol', 'delta'], active: false, snapshot: null,
   });
   const snap = stateWith({ footprint: true, stats: false, barStats: ['delta', 'cvd'], follow: true }).snapshot;
-  for (const heatBehind of ['off', 'faint', 'normal'] as const) assert.equal(readModeState({ heatBehind }).heatBehind, heatBehind);
+  for (const heatBehind of ['off', 'faint', 'soft', 'medium'] as const) assert.equal(readModeState({ heatBehind }).heatBehind, heatBehind);
+  assert.equal(readModeState({ heatBehind: 'normal' }).heatBehind, 'medium', 'old normal reads as medium');
   for (const candles of ['auto', 2, 3, 5, 8] as const) assert.equal(readModeState({ candles }).candles, candles);
   const kept = readModeState({ heatBehind: 'off', candles: 5, showStats: false, rows: ['vol'], active: true, snapshot: snap });
   assert.equal(kept.active, true);
@@ -71,7 +71,7 @@ test('enter and leave are exact inverses over 500 random states, mutating neithe
     const v = view(at - Math.floor(rand() * 3_600_000), 15 + Math.floor(rand() * 180));
     const { snapshot } = stateWith({ footprint, stats, barStats, view: v, follow, at });
     const snapCopy = JSON.parse(JSON.stringify(snapshot)) as typeof snapshot;
-    let state: FootprintModeState = { ...defaultModeState(), heatBehind: (['off', 'faint', 'normal'] as const)[Math.floor(rand() * 3)]!, candles: (['auto', 2, 3, 5, 8] as const)[Math.floor(rand() * 5)]!, showStats: rand() < 0.8, rows: Array.from({ length: 1 + Math.floor(rand() * 3) }, () => ROW_IDS[Math.floor(rand() * ROW_IDS.length)]!) };
+    let state: FootprintModeState = { ...defaultModeState(), heatBehind: (['off', 'faint', 'soft', 'medium'] as const)[Math.floor(rand() * 4)]!, candles: (['auto', 2, 3, 5, 8] as const)[Math.floor(rand() * 5)]!, showStats: rand() < 0.8, rows: Array.from({ length: 1 + Math.floor(rand() * 3) }, () => ROW_IDS[Math.floor(rand() * ROW_IDS.length)]!) };
     const stateCopy = JSON.parse(JSON.stringify(state)) as FootprintModeState;
     const tfMs = TIMEFRAMES[Object.keys(TIMEFRAMES)[Math.floor(rand() * Object.keys(TIMEFRAMES).length)]!] ?? 3_600_000;
     const plotW = 232 + Math.floor(rand() * 1300), dpr = [1, 1.5, 2, 3][Math.floor(rand() * 4)]!;
@@ -82,12 +82,14 @@ test('enter and leave are exact inverses over 500 random states, mutating neithe
     assert.equal(entered.patch.show.footprint, true);
     if (state.showStats) { assert.equal(entered.patch.show.stats, true); assert.deepEqual(entered.patch.barStats, state.rows); }
     else { assert.equal(entered.patch.show.stats, undefined); assert.equal(entered.patch.barStats, undefined); }
+    assert.equal(entered.patch.layer, 'liquidity');
     assert.equal(entered.heatFactor, HEAT_FACTORS[state.heatBehind]);
     const now = at + Math.floor(rand() * 10 * 3_600_000);
     const left = leave(entered.state, now);
     assert.ok(left.patch && left.view);
     assert.deepEqual(left.patch.show, { footprint, stats });
     assert.deepEqual(left.patch.barStats, barStats);
+    assert.equal(left.patch.layer, snapshot.layer);
     assert.equal(left.state.active, false);
     assert.equal(left.state.snapshot, null);
     assert.deepEqual(left.state.rows, state.rows, 'the mode remembers its rows after leaving');
@@ -140,13 +142,13 @@ test('rows picked inside the mode are remembered for the mode only, never the ou
 test('mode settings are validated; statistics can be left out of the entered patch', () => {
   const s = updateModeSettings(defaultModeState(), { heatBehind: 'off', candles: 3, showStats: false });
   assert.equal(s.heatBehind, 'off'); assert.equal(s.candles, 3); assert.equal(s.showStats, false);
-  assert.equal(updateModeSettings(defaultModeState(), { heatBehind: 'normal', candles: 'auto' }).heatBehind, 'normal');
+  assert.equal(updateModeSettings(defaultModeState(), { heatBehind: 'medium', candles: 'auto' }).heatBehind, 'medium');
   const { snapshot } = stateWith({ footprint: true, stats: false, barStats: ['oi'] });
   const entered = enter(s, snapshot, { plotW: 915, tfMs: 3_600_000, phonePortrait: false, dpr: 1 });
   assert.deepEqual(entered.patch!.show, { footprint: true });
   assert.equal(entered.patch!.barStats, undefined);
   const left = leave(entered.state, snapshot.at + 1000);
-  assert.deepEqual(left.patch, { show: { footprint: true, stats: false }, barStats: ['oi'] });
+  assert.deepEqual(left.patch, { show: { footprint: true, stats: false }, barStats: ['oi'], footprint: { candlePoc: false, candleValue: false, numberSize: null }, layer: 'liquidity' });
 });
 
 test('a reload inside the mode restores the snapshot first and stays outside', () => {
@@ -160,7 +162,7 @@ test('a reload inside the mode restores the snapshot first and stays outside', (
   assert.ok(restored.patch && restored.view);
   assert.equal(restored.state.active, false);
   assert.equal(restored.state.snapshot, null);
-  assert.deepEqual(restored.patch, { show: { footprint: true, stats: true }, barStats: ['vol', 'delta'] });
+  assert.deepEqual(restored.patch, { show: { footprint: true, stats: true }, barStats: ['vol', 'delta'], footprint: { candlePoc: false, candleValue: false, numberSize: null }, layer: 'liquidity' });
   assert.deepEqual(restored.view, { t0: snapshot.view.t0 + 3_600_000, t1: snapshot.view.t1 + 3_600_000, p0: snapshot.view.p0, p1: snapshot.view.p1 });
   assert.equal(restored.follow, true);
   // Nothing active: returning the state as it is, no patch.
@@ -186,7 +188,7 @@ test('the snapshot carries its coin and market; old snapshots still restore swit
   assert.equal(old.snapshot.marketId, '');
   assert.equal(sameSnapshotPlace(old.snapshot, PLACE), false, 'a snapshot from before the fields never applies its view');
   const restored = restoreAfterBoot(old, snapshot.at + 1000);
-  assert.deepEqual(restored.patch, { show: { footprint: false, stats: false }, barStats: ['vol', 'oi'] }, 'its switches and rows still restore');
+  assert.deepEqual(restored.patch, { show: { footprint: false, stats: false }, barStats: ['vol', 'oi'], footprint: { candlePoc: false, candleValue: false, numberSize: null }, layer: 'liquidity' }, 'its switches and rows still restore');
   assert.equal(restored.state.active, false);
 });
 
@@ -225,13 +227,10 @@ test('Auto zoom slots stay safely above the readable width for every integer plo
     for (let plotW = 232; plotW <= 2000; plotW++) {
       const z = zoomTarget({ plotW, tfMs: tf, setting: 'auto', phonePortrait: true, dpr });
       assert.equal(z.dpr, dpr);
-      assert.ok(z.candles >= 2, `at least two candles at ${plotW}px`);
-      assert.ok(z.slotPx <= plotW / 2 + 1e-9, `slot ${z.slotPx} never wider than half a ${plotW}px plot`);
+      assert.ok(z.candles >= 1, `at least one candle at ${plotW}px`);
       assert.ok(Math.abs(z.slotPx - plotW / z.candles) < 1e-9);
       assert.ok(Math.abs(z.spanMs - z.candles * tf) < 1e-6, `span matches candles at ${plotW}px`);
-      if (plotW >= 242) assert.ok(z.slotPx >= readable + 0.5, `Auto slot ${z.slotPx} safely above ${readable} at ${plotW}px`);
-      else if (plotW >= 240) assert.ok(z.slotPx >= readable, `Auto slot ${z.slotPx} reaches ${readable} at ${plotW}px`);
-      else assert.equal(z.slotPx, plotW / 2, `under 240px two candles cap the slot at ${plotW / 2}px`);
+      assert.ok(z.slotPx >= readable, `Auto slot ${z.slotPx} shows numbers at ${plotW}px`);
       // DPR never changes the layout in CSS pixels.
       const other = zoomTarget({ plotW, tfMs: tf, setting: 'auto', phonePortrait: false, dpr: dpr === 3 ? 1 : 3 });
       assert.equal(other.candles, z.candles, `DPR independence at ${plotW}px`);
@@ -249,7 +248,8 @@ test('Auto zoom slots stay safely above the readable width for every integer plo
     assert.ok(Math.abs(z.slotPx - 412 / setting) < 1e-9);
   }
   const tiny = zoomTarget({ plotW: 100, tfMs: 60_000, setting: 'auto', phonePortrait: false, dpr: 1 });
-  assert.ok(tiny.spanMs >= 120_000);
+  assert.equal(tiny.candles, 1, 'narrow Auto keeps one candle');
+  assert.ok(tiny.spanMs >= 60_000);
   assert.ok(tiny.slotPx > 0);
 });
 
@@ -272,9 +272,10 @@ test('nothing the mode does writes any saved store key or layout key; its key li
   const entered = enter(defaultModeState(), snapshot, { plotW: 412, tfMs: 3_600_000, phonePortrait: true, dpr: 3 });
   const left = leave(entered.state, snapshot.at + 5000);
   for (const patch of [entered.patch!, left.patch!]) {
-    assert.ok(Object.keys(patch).every(key => key === 'show' || key === 'barStats'), `patch keys: ${Object.keys(patch).join(',')}`);
+    assert.ok(Object.keys(patch).every(key => key === 'show' || key === 'barStats' || key === 'footprint' || key === 'layer'), `patch keys: ${Object.keys(patch).join(',')}`);
     assert.ok(Object.keys(patch.show).every(key => key === 'footprint' || key === 'stats'));
     if (patch.barStats) assert.ok(Array.isArray(patch.barStats));
+    if (patch.footprint) assert.ok(Object.keys(patch.footprint).every(key => key === 'candlePoc' || key === 'candleValue' || key === 'numberSize'));
   }
   // Our own state's fields are not LAYOUT_KEYS and not fields of the saved page settings.
   for (const key of Object.keys(defaultModeState())) {
@@ -283,13 +284,14 @@ test('nothing the mode does writes any saved store key or layout key; its key li
   }
   // Applying the patches to a read settings state changes nothing but show/barStats, and a layout carries only its fields.
   const before = { ...base, show: { ...base.show, footprint: false, stats: false }, barStats: ['vol'] } as AppState;
-  const patchEnter = { ...before, show: { ...before.show, ...entered.patch!.show }, barStats: [...entered.patch!.barStats!] } as AppState;
+  const patchEnter = { ...before, show: { ...before.show, ...entered.patch!.show }, barStats: [...entered.patch!.barStats!], footprint: { ...before.footprint, candlePoc: entered.patch!.footprint!.candlePoc, candleValue: entered.patch!.footprint!.candleValue, numberSize: entered.patch!.footprint!.numberSize === null ? undefined : entered.patch!.footprint!.numberSize } } as AppState;
   const enteredSettings = settingsOf(patchEnter), beforeSettings = settingsOf(before);
   const enteredKeys = (Object.keys(enteredSettings) as (keyof typeof enteredSettings)[]).filter(key => JSON.stringify(enteredSettings[key]) !== JSON.stringify(beforeSettings[key]));
-  assert.deepEqual(enteredKeys.sort(), ['barStats', 'show']);
+  assert.deepEqual(enteredKeys.sort(), ['barStats', 'footprint', 'show']);
   const back = settingsToApply(settingsOf(before), patchEnter);
   assert.deepEqual(back.show, before.show);
   assert.deepEqual(back.barStats, before.barStats);
+  assert.deepEqual([back.footprint.candlePoc, back.footprint.candleValue], [before.footprint.candlePoc, before.footprint.candleValue]);
 });
 
 test('the pure packs carry every new mode text in all eleven languages, with placeholders and no asterisk in keys', () => {

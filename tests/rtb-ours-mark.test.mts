@@ -13,7 +13,7 @@ import { OURS_MARK, ours, oursNote } from '../src/rtb/ui/ours.ts';
 const codes = LANGUAGES.map(l => l.code).filter(code => code !== 'en');
 const read = (file: string): string => fs.readFileSync(path.resolve(file), 'utf8');
 const packOf = (file: string): Record<string, string> => JSON.parse(read(file)) as Record<string, string>;
-const GUIDE_SENTENCE = 'The asterisk (*) marks controls added by RTB Flow Terminal: they are not part of the original page.';
+const GUIDE_SENTENCE = 'The asterisk (*) marks names of controls and buttons added by RTB Flow Terminal: they are not part of the original page.';
 
 test('ours appends the mark once with no space, is idempotent, and an empty mark leaves labels and the note off', () => {
   assert.equal(OURS_MARK, '*');
@@ -74,14 +74,17 @@ test('every fork-added control label goes through ours() at its own call site', 
   }
   const panel = read('src/app/footprint/panel.ts');
   assert.match(panel, /import \{[^}]*\bours\b[^}]*\} from '\.\.\/\.\.\/rtb\/ui\/ours\.ts'/);
-  for (const key of ['Number colours', 'Neutral', 'By side', 'Bar intensity', 'Strong', 'Medium', 'Soft']) {
+  for (const key of ['Number colours', 'Bar intensity', 'Number size']) {
     assert.ok(panel.includes(`ours(t('${key}'))`), `panel.ts labels ${key}`);
+  }
+  for (const key of ['Neutral', 'By side', 'Strong', 'Medium', 'Soft', 'Normal', 'Large']) {
+    assert.ok(!panel.includes(`ours(t('${key}'))`), `panel.ts option value ${key} stays plain`);
   }
   const grouping = read('src/app/footprint/grouping-panel.ts');
   assert.match(grouping, /import \{ ours \} from '\.\.\/\.\.\/rtb\/ui\/ours\.ts'/);
   assert.ok(grouping.includes("ours(t('Price grouping'))"), 'price grouping row label');
-  assert.ok(grouping.includes("ours(t('Auto'))"), 'Auto option label');
-  assert.ok(grouping.includes('ours(groupingPriceLabel(fine, m))'), 'fixed price-size option labels');
+  assert.ok(!grouping.includes("ours(t('Auto'))"), 'Auto option value stays plain');
+  assert.ok(!grouping.includes('ours(groupingPriceLabel(fine, m))'), 'fixed price-size option values stay plain');
   const preset = read('src/app/footprint/stats-preset-panel.ts');
   const presetTable = read('src/app/footprint/stats-preset.ts');
   assert.match(preset, /import \{[^}]*\bours\b[^}]*\} from '\.\.\/\.\.\/rtb\/ui\/ours\.ts'/);
@@ -89,8 +92,8 @@ test('every fork-added control label goes through ours() at its own call site', 
   const stylePanel = read('src/app/footprint/style-panel.ts');
   assert.match(stylePanel, /import \{ ours \} from '\.\.\/\.\.\/rtb\/ui\/ours\.ts'/);
   assert.ok(stylePanel.includes("ours(t('Style'))"), 'style-panel.ts labels the Style row through ours()');
-  assert.ok(stylePanel.includes("ours(t('Bars · sold × bought'))"), 'style-panel.ts labels the default option through ours()');
-  assert.ok(stylePanel.includes('ours(style.labelKey)'), 'style-panel.ts labels every style option through ours()');
+  assert.ok(!stylePanel.includes("ours(t('Bars · sold × bought'))"), 'style-panel.ts default option value stays plain');
+  assert.ok(!stylePanel.includes('ours(style.labelKey)'), 'style-panel.ts style option values stay plain');
   for (const key of ['Delta profile', 'Volume profile per candle', 'Cells by intensity']) {
     assert.ok(read('src/app/footprint/styles/index.ts').includes(`t('${key}')`), `styles/index.ts label ${key} through t()`);
   }
@@ -132,7 +135,8 @@ test('the foot note is appended once to the Footprint panel and once to Bar stat
     assert.match(source, /import \{[^}]*\boursNote\b[^}]*\} from '\.\.\/\.\.\/rtb\/ui\/ours\.ts'/, `${name} imports oursNote`);
     assert.equal((source.match(/oursNote\(\)/g) ?? []).length, 1, `${name} calls oursNote once`);
   }
-  assert.match(panel, /const foot = oursNote\(\); if \(foot\) body\.append\(note\(t\('\* added by RTB Flow Terminal'\)\)\);/, 'panel.ts appends the foot note conditionally and requests its key in src/app');
+  assert.match(panel, /const foot = oursNote\(\);/, 'panel.ts reads the foot note once');
+  assert.match(panel, /\.\.\.\(foot \? \[note\(t\('\* added by RTB Flow Terminal'\)\)\] : \[\]\), \/\/ RTB: foot line/, 'panel.ts appends the foot note additively and requests its key in src/app');
   assert.match(preset, /const foot = oursNote\(\); if \(foot\) body\.append\(note\(foot\)\);/, 'stats-preset-panel.ts appends the foot note conditionally');
 });
 

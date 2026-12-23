@@ -59,7 +59,7 @@ test('the page overlay packs carry every mode text in all eleven languages', () 
     'Zoom stays free in the mode. Leaving restores the zoom and price axis, the heatmap, the Footprint switch and the Bar stats rows you had.',
     "Applying a layout leaves the mode so the layout stands; saving a layout while in the mode records the mode's panels and rows, not those you had outside.",
     'How much of the heatmap stays visible behind the footprint while the mode is active.',
-    'How many candles fit on screen when the mode starts. Auto fits as many as print numbers, at least two.',
+    'How many candles fit on screen when the mode starts. Auto fits as many as print numbers, at least one.',
     'Show the Bar stats table under the candles while in the mode, with the rows kept for the mode.',
     'Footprint mode (in the Footprint panel, or the FP tab on a phone) zooms the map to readable candles, dims the heatmap behind and shows the statistics under the chart; leaving restores the zoom, heatmap, Footprint switch and Bar stats rows you had.',
   ];
@@ -129,12 +129,13 @@ test('the phone Bar stats share keeps the map usable and the three rows printabl
     assert.ok(map / area >= 0.55, `${height} px: map is ${(map / area * 100).toFixed(0)} % of the area`);
     assert.ok(rowH >= 20, `${height} px: rows are ${rowH.toFixed(1)} px each`);
   }
-  const landscape = /grid-template-columns: minmax\(0, 1fr\) var\(--dock-size, (\d+)%\)/.exec(css);
-  assert.ok(landscape, 'landscape share rule');
+  const landscape = /html\[data-rtb-fp-stats\]\[data-layout="phone-landscape"\] main\[data-tab="map"\] \.pane\.bars:not\(\[hidden\]\) \{ flex-basis: (\d+)% !important/.exec(css);
+  assert.ok(landscape, 'landscape share rule under the map');
+  assert.ok(!/main\[data-tab="map"\][^{]*grid-template-columns/.test(css), 'no side-by-side grid: Bar stats stands under the map in landscape too');
   const lshare = Number(landscape[1]) / 100;
-  // 844 x 390 held sideways: the 60 px dock rail leaves 784 px; the compact landscape toolbar is at most 92 px tall (46 + 46).
-  const width = 844 - 60, mapW = width * (1 - lshare), mapH = 390 - 92, rowH = (mapH - HEADER - TABLE_MARGIN) / ROWS;
-  assert.ok(mapW / width >= 0.55, `landscape: map is ${(mapW / width * 100).toFixed(0)} % of the width`);
+  // 844 x 390 held sideways: full width under the map, the compact landscape toolbar is at most 92 px tall (46 + 46).
+  const areaH = 390 - 92, statsH = areaH * lshare, mapH = areaH - statsH, rowH = (statsH - HEADER - TABLE_MARGIN) / ROWS;
+  assert.ok(mapH / areaH >= 0.55, `landscape: map is ${(mapH / areaH * 100).toFixed(0)} % of the height`);
   assert.ok(rowH >= 20, `landscape: rows are ${rowH.toFixed(1)} px each`);
 });
 

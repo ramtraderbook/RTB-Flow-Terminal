@@ -1,8 +1,9 @@
 // RTB: Delta profile footprint style (S6): one signed bar per row from the column's centre line.
 import { barFraction } from '../../panes/footprint.ts';
+import { numberInk } from '../ink.ts';
 import { pixelRatio } from '../../pixel-ratio.ts';
 import {
-  STYLE_COLUMN_PAD, STYLE_FONT, STYLE_NUMBER_GAP, columnLeft, countedBar, drawnBar, fillRects, neutralInk,
+  STYLE_COLUMN_PAD, STYLE_FONT, STYLE_NUMBER_GAP, columnLeft, countedBar, drawnBar, drawNumberBackings, fillRects, neutralInk,
   numberOutline, paintedHeight, printedRows, rowOpacity, rowTop, signedText, styleFrame, writeNumbers,
   type FootprintPainter, type PendingFill,
 } from './shared.ts';
@@ -31,12 +32,12 @@ export const paintDeltaProfile: FootprintPainter = (ctx, data, lod, tf, view, pw
   ctx.save();
   ctx.font = STYLE_FONT;
   ctx.textBaseline = 'middle';
-  const room = half - STYLE_NUMBER_GAP - STYLE_COLUMN_PAD;
+  const room = half - STYLE_NUMBER_GAP - STYLE_COLUMN_PAD, h = paintedHeight(f);
 
   for (const bar of data.bars.values()) {
     if (!drawnBar(bar, view, f)) continue;
     const left = columnLeft(bar, view, pw, f), center = left + half;
-    const said = printedRows(bar, f), h = paintedHeight(f);
+    const said = printedRows(bar, f);
     let lineTop = Infinity, lineBottom = -Infinity;
     for (let r = 0; r < bar.rows.length; r++) {
       const own = bar.rows[r]!, [low] = own, [printedBuy, printedSell] = [said[r]![1], said[r]![2]];
@@ -58,7 +59,7 @@ export const paintDeltaProfile: FootprintPainter = (ctx, data, lod, tf, view, pw
       if (f.prints) {
         const signed = printedBuy - printedSell, text = signedText(signed);
         if (ctx.measureText(text).width <= room + 1e-6) {
-          const ink = f.numbers === 'neutral' ? neutral : signed > 0 ? p.candleUp : signed < 0 ? p.candleDown : neutral;
+          const ink = f.numbers === 'neutral' ? neutral : signed > 0 ? numberInk('buy', 'sides', p) : signed < 0 ? numberInk('sell', 'sides', p) : neutral;
           if (delta > 0) texts.push({ text, x: center - STYLE_NUMBER_GAP, y: yTop + h / 2, align: 'right', ink });
           else texts.push({ text, x: center + STYLE_NUMBER_GAP, y: yTop + h / 2, align: 'left', ink });
         }
@@ -67,6 +68,7 @@ export const paintDeltaProfile: FootprintPainter = (ctx, data, lod, tf, view, pw
     if (lineTop < lineBottom) lines.push({ x: center, y0: lineTop, y1: lineBottom });
   }
 
+  drawNumberBackings(ctx, texts, p.panel, h, f.textAlpha);
   // Centre lines first, then bars, then numbers. The guide is the axis: muted tone, one device pixel, never a side colour.
   if (lines.length) {
     ctx.globalAlpha = 0.55 * lod.barAlpha;

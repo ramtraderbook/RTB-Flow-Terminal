@@ -35,6 +35,8 @@ export interface FootprintSettings {
   grouping?: PriceGrouping;
   /** RTB: how each price row is drawn: absent is the original sold | bought bars; our style table owns the others. */
   style?: FootprintStyle;
+  /** RTB: printed number size: absent is Normal (10.5 px), medium 12.5 px, large 14.5 px. */
+  numberSize?: 'medium' | 'large'; // RTB: absent is Normal
 }
 
 /** RTB: our footprint row styles, one per file under `styles/`; the original bars are the absence of this setting. */
@@ -51,6 +53,7 @@ export function readFootprint(saved: unknown): FootprintSettings {
   const s = (saved && typeof saved === 'object' ? saved : {}) as Partial<Record<keyof FootprintSettings, unknown>>, d = FOOTPRINT_DEFAULTS;
   const levelColor = readLevelColor(s.levelColor); // RTB: #rrggbb only; anything else reads as absent (the theme's profile colour)
   const style = readStyle(s.style); // RTB: footprint style, absent for the original bars
+  const numberSize = s.numberSize === 'medium' || s.numberSize === 'large' ? s.numberSize : undefined; // RTB: absent reads as Normal
   return {
     text: s.text === 'delta' || s.text === 'total' || s.text === 'none' ? s.text : 'split',
     diagonal: flag(s.diagonal, d.diagonal), zones: flag(s.zones, d.zones), nakedPoc: flag(s.nakedPoc, d.nakedPoc),
@@ -62,5 +65,6 @@ export function readFootprint(saved: unknown): FootprintSettings {
     grouping: readGrouping(s.grouping), // RTB: old saves/layouts and unknown values read as auto
     ...(style ? { style } : {}), // RTB: omitted while the original bars are used, so old saves and defaults stay identical
     ...(levelColor ? { levelColor } : {}), // RTB: omitted while the theme's profile colour is used, so old saves and defaults stay identical
+    ...(numberSize ? { numberSize } : {}), // RTB: omitted while Normal, so old saves and defaults stay identical
   };
 }

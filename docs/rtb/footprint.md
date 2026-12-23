@@ -2,7 +2,11 @@
 
 ## Per-candle point of control and value area
 
-The Footprint panel has two switches under **Candle levels**, both off by default:
+The Footprint panel has two switches under **Candle levels**, both off by default
+(in Footprint mode the mode's **Candle levels in the mode*** switch is on by default: entering turns both on while the
+mode is active and leaving restores the switches the person had; see `docs/rtb/footprint-mode.md`). In the mode the
+footprint numbers use derived inks, a 3.5 px halo and a soft panel backing (only where numbers print, fading with their alpha), and the bars keep full strength for the
+chosen Bar intensity; the candle-level marks keep their own neutral colour over the faint heat:
 
 - **Point of control per candle** marks each candle's busiest row with a **block in the left gutter** left of the candle, at its busiest row's height, plus a thin **line under that row** across the candle's bar/number column:
   - **Block.** It is drawn in the candle-levels colour (the palette's profile / POC colour by default) over a presence-faded panel-tone halo at least one device pixel wider than the block on every side (computed once per palette, no blur/shadow). Its target width is **6 mark widths** (`POC_WIDTH_MARKS = 6`; `mark = wickMost(ratio)` device pixels, so 6 CSS px at DPR 1, 2 and 3, about 5–7 CSS px at fractional ratios), extending left from the spine column: the spine is the block's rightmost mark width, plus up to 5 more mark widths to the left, capped by the free gutter before the previous candle's column less 1 device pixel, and never under the spine's own mark width. Its height is the row's height in device pixels (`floor(rowPx * ratio)`) less a **1 device-pixel margin top and bottom** (`rowDev - 2`, minimum 1), with **no 10-mark height cap**. Solid when exact; when the candle is approximate (`≈`) it is **hollow** (outline in the candle-levels colour, panel-tone halo inside, border = one mark width); where the block is too narrow or short for a hollow interior (width or height under `2 * mark + 1` device pixels) it is instead split by one centred horizontal gap of `2 * mark` device pixels (clamped to leave at least 1 pixel each side). The block shares the bracket's gutter placement (mirrors the candle body placement for the chart type actually drawn — including the slimmer OHLC-bar shape and line/Hidden where the body would be — on whole device pixels, always left of the body, omitted only when no room remains).

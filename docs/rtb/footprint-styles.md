@@ -2,7 +2,7 @@
 
 The Footprint's **Style** row (in the **Cells** section of the panel, marked with `*`) chooses how each price row is drawn.
 The original sold | bought bars stay the default and are still drawn by upstream's `paintFootprint`
-(`src/app/panes/footprint.ts`, not modified). The three new styles are opt-in and live in our own table.
+(`src/app/panes/footprint.ts`, with the fork's marked ink and `paint-mode.ts` hooks). The three new styles are opt-in and live in our own table.
 
 ## The style table
 
@@ -11,11 +11,10 @@ The original sold | bought bars stay the default and are still drawn by upstream
 unknown `style`), so the seam in `src/app/panes/heat-pane.ts` calls one line:
 
 ```ts
-(footprintPainter(fp) ?? paintFootprint)(ctx, this.#footprint, this.#lodFrame, state.timeframe, v, pw, ph, p, this.#trapMarks(), { marks, settings: fp, ...(replaying() ? { until: pageNow() } : {}) }); // RTB: footprint style
+(footprintPainter(fp) ?? paintFootprint)(numberCtxFor(ctx, fp, () => numberFrameGeometry(this.#footprint, state.timeframe, v, pw, ph)), this.#footprint, this.#lodFrame, state.timeframe, v, pw, ph, p, this.#trapMarks(), { marks, settings: fp, ...(replaying() ? { until: pageNow() } : {}) }); // RTB: footprint style
 ```
 
-One import line names `footprintPainter`. Nothing else in `heat-pane.ts` changes, so with no `style` the call is
-upstream's painter with identical arguments (S1/S3).
+The switch is one marked line in `heat-pane.ts`; with no `style` the default painter receives upstream's geometry through `paint-mode.ts` hooks (so the default drawing also stays aligned).
 
 The setting is `FootprintSettings.style?: 'delta' | 'volume' | 'cells'`, an optional additive field read field by field
 in `readFootprint` (`src/app/footprint/settings.ts`). An old save or layout without it, or with an unknown value, reads
@@ -34,7 +33,15 @@ All three styles use the same row geometry as upstream (`footprintLayout`, `view
 the 1 px gap), the same visibility gates (`barAlpha <= 0.005` draws nothing), the same replay cut (`until`), the same
 number LOD (`sellBuyAlpha`), the same units (`inCoins()` and `barCoins`, formatted through `rowText`, matching upstream
 dollars or coins), and no blur or shadow. Fills are batched per colour; numbers are written after the fills with a
-2.5 px background-tone contour (`footprint/ink.ts` `numberContour`/`footprintText`). Because row geometry is upstream's,
+background-tone contour (`footprint/ink.ts` `numberContour`/`footprintText`): 2.5 px wide at Normal, scaled with the
+**Number size*** setting (Normal 10.5 px, Medium 12.5 px, Large 14.5 px; in Footprint mode the mode's Medium default applies)
+and 3.5 px in the mode (`MODE_NUMBER_HALO_PX`). In Footprint mode the styles also draw the soft 0.7 panel-colour backing
+behind each printed number before the bars (`drawNumberBackings` with the numbers' `f.textAlpha`, only where numbers print and fading with their alpha),
+use the derived neutral/side inks from `footprint/ink.ts`, and keep bar fills at their full original strength for the chosen Bar intensity
+(`barAlpha` has no mode multiplier). All painters receive the scaled context
+from `numberCtx` at the `heat-pane.ts` seam; the fit fallback, Auto row coarsening, derived inks, halo and panel backing are
+described in `docs/rtb/footprint-mode.md`. Style option values (`Bars · sold × bought`, `Delta profile`,
+`Volume profile per candle`, `Cells by intensity`) stay plain; only the row name `Style*` is marked. Because row geometry is upstream's,
 the hover hit test (`rowCellAt`, independent of the painter), our POC block/line and bracket (`candle-draw.ts`), and
 upstream diagonal outlines stay aligned.
 

@@ -15,6 +15,7 @@ import type { FootprintSettings } from '../footprint/settings.ts';
 import { barPieces } from './ladder-pieces.ts';
 import { drawVenueMark } from '../venue-marks.ts';
 import { amount, coinText, inCoins } from '../units.ts';
+import { footprintNumberBacking, footprintNumberBar, footprintNumberHaloWidth } from '../footprint/paint-mode.ts'; // RTB: number-column fit, backing and mode halo
 import { barAlpha, deltaInk, footprintText, numberContour, numberInk } from '../footprint/ink.ts';
 
 export type { Bar, TradeStats, VenuePart };
@@ -517,16 +518,18 @@ export function paintFootprint(ctx: CanvasRenderingContext2D, data: FootprintDat
   for (const bar of data.bars.values()) {
     if (bar.t + tfMs > until) continue;
     if (bar.t + tfMs < view.t0 || bar.t > view.t1) continue;
-    const left = view.xOf(bar.t, pw) + layout.colLeft, split = left + Math.min(numberWidth + 5.5, layout.colWidth / 2), right = Math.min(left + layout.colWidth, split + numberWidth + 5.5);
     const flags = diagonal?.get(bar.t)?.flags;
     // Whether the numbers print: a venue mark is not drawn over them (their spans across, worked out per row below).
     const numbers = lod.sellBuyAlpha > 0.3 && mode !== 'none';
     const said = coins ? barCoins(bar, step).rows : bar.rows;
+    const geo = footprintNumberBar(ctx, bar, said, view, pw, layout, mode, numberWidth, look?.settings, lod.sellBuyAlpha); // RTB: number-column fit
+    const left = geo.left, split = geo.split, right = geo.right; // RTB: geometry from our helper
     for (let r = 0; r < bar.rows.length; r++) {
       // `own`: the row's dollars, which lay it out; `buy` and `sell`: what it prints.
       const own = bar.rows[r]!, [low, buy, sell] = said[r]!;
       const yTop = view.yOf(low + step, ph), h = Math.max(1, rowPx - 1);
       if (yTop + h < 0 || yTop > ph) continue;
+      footprintNumberBacking(ctx, geo, mode, yTop, h, p, lod.sellBuyAlpha); // RTB: soft backing under bars, only where numbers print
       // Every row with volume has a bar as long as its volume (sold and bought), in the colour of a side that traded at least
       // IMBALANCE_RATIO times the other, grey where neither did: a bar only on imbalanced rows left gaps that moved as the rows regrouped.
       const side = imbalance(own[1], own[2]), fraction = barFraction(own[1] + own[2], busiest, widths);
@@ -554,7 +557,7 @@ export function paintFootprint(ctx: CanvasRenderingContext2D, data: FootprintDat
       if (lod.sellBuyAlpha > 0.01 && mode !== 'none') {
         ctx.globalAlpha = lod.sellBuyAlpha;
         // RTB: every number gets a thin contour in the background tone, then its fill (no blur).
-        ctx.lineJoin = 'round'; ctx.lineWidth = NUMBER_HALO_PX; ctx.strokeStyle = contour;
+        ctx.lineJoin = 'round'; ctx.lineWidth = footprintNumberHaloWidth(NUMBER_HALO_PX); ctx.strokeStyle = contour; // RTB: mode halo width
         const y = yTop + h / 2;
         const writeNumber = (label: string, x: number, ink: string): void => { ctx.strokeText(label, x, y); ctx.fillStyle = ink; ctx.fillText(label, x, y); };
         if (mode === 'split') {

@@ -117,7 +117,9 @@ import { paintCandleUnderlay } from '../footprint/candle-underlay.ts'; // RTB: p
 import { appendCandleLevelLines } from '../footprint/value-lines.ts'; // RTB: append POC / VAH / VAL hover lines
 import { FootprintRuns, paintRuns } from '../footprint/runs.ts';
 import { footprintRowStep } from '../footprint/grouping-status.ts'; // RTB: fixed price grouping seam (pure decision, hysteresis and notice in our module)
+import { footprintModeLiveFollow, footprintModeLod } from '../../rtb/mode/footprint-mode-lod.ts'; // RTB: footprint mode keeps the heat map at its own strength
 import { footprintPainter } from '../footprint/styles/index.ts'; // RTB: footprint style table seam
+import { numberCtxFor, numberFrameGeometry } from '../footprint/number-size.ts'; // RTB: printed number size seam
 import { cutForReplay, paintVwap, type VwapLine } from '../vwap/paint.ts';
 import { DRAG_MIN_PX, MINUTE, selects, type RangeSelection } from '../range/selection.ts';
 import { distancePct } from './ladder-info.ts';
@@ -2184,6 +2186,7 @@ export class HeatPane {
       else {
         const shift = pageNow() + this.#liveMargin - this.view.t1;
         if (Math.abs(shift) > 0) { this.view.t0 += shift; this.view.t1 += shift; }
+        footprintModeLiveFollow(this.view, pageNow(), TIMEFRAMES[state.timeframe] ?? 3_600_000, replaying(), this.#liveMargin); // RTB: keep the live candle's whole slot in the mode
         // And the price (`followPrice`): the live candle stays on the map however far the market runs, unless a hand put it at an edge or off the map.
         const price = followPrice({ p0: this.view.p0, p1: this.view.p1, mark: state.mark.price, held: this.#priceHeld });
         if (price.p0 !== this.view.p0) { this.view.p0 = price.p0; this.view.p1 = price.p1; this.#rasteredKey = ''; }
@@ -2408,6 +2411,7 @@ export class HeatPane {
     const factor = visibilityFactor(this.candlesDrawn(state), tfMs, v, pw, ph, rowH || 1, rowStep || 1);
     // The table alone draws nothing on the map: the footprint's level of detail stays off, and with it the heatmap's dimming and the traps.
     this.#lodFrame = this.#lod.step(now, { enabled: drawn, hasData: this.#footprint.bars.size > 0, widthCss: pw * tfMs / (v.t1 - v.t0), rowHeightCss: rowH, factor });
+    this.#lodFrame = footprintModeLod(this.#lodFrame); // RTB: footprint mode keeps the heat map at its own strength
     // A trap needs the candles and the footprint to be the same market's; a chart showing a reference series instead says nothing about this market's flow.
     // Only while the footprint shows: switched off with the table still on, its fade must not start another scan.
     if (drawn && this.#lodFrame.barAlpha > 0.05 && state.seriesInstrument === state.marketId && !replaying()) {
@@ -2487,7 +2491,7 @@ export class HeatPane {
         const drawn = this.candlesDrawn(state), own = drawn.indexOf(state.candles[0]!), whole = own <= 0 || drawn[own - 1]![0] >= drawn[own]![0] - tfMs;
         paintRuns(ctx, this.#footprintRuns.get(this.#footprintMarks.key, marks, drawn, tfMs, this.#footprint.step, pageNow(), { zones: fp.zones, pocs: fp.nakedPoc && whole }, v.t1), v, pw, ph, p, this.#lodFrame.barAlpha);
       }
-      (footprintPainter(fp) ?? paintFootprint)(ctx, this.#footprint, this.#lodFrame, state.timeframe, v, pw, ph, p, this.#trapMarks(), { marks, settings: fp, ...(replaying() ? { until: pageNow() } : {}) }); // RTB: footprint style
+      (footprintPainter(fp) ?? paintFootprint)(numberCtxFor(ctx, fp, () => numberFrameGeometry(this.#footprint, state.timeframe, v, pw, ph)), this.#footprint, this.#lodFrame, state.timeframe, v, pw, ph, p, this.#trapMarks(), { marks, settings: fp, ...(replaying() ? { until: pageNow() } : {}) }); // RTB: footprint style
     }
     this.#startPulse();
     this.#labels.clear(); // the frame's labels begin here: the profiles' captions first, then the lines'

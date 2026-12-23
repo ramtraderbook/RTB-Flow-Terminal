@@ -17,8 +17,8 @@ export function styleRows(store: Store): HTMLElement[] {
   const current = store.state.footprint.style ?? 'bars';
   const note = el('p', { class: 'panel-note' });
   const options: [string, string][] = [
-    ['bars', ours(t('Bars · sold × bought'))],
-    ...FOOTPRINT_STYLES.map((style): [string, string] => [style.id, ours(style.labelKey)]),
+    ['bars', t('Bars · sold × bought')],
+    ...FOOTPRINT_STYLES.map((style): [string, string] => [style.id, style.labelKey]),
   ];
   const apply = (value: string): void => {
     const next = FOOTPRINT_STYLES.find(style => style.id === value)?.id;

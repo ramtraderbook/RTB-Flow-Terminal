@@ -138,8 +138,9 @@ test('style setting is additive, read field by field, absent by default and carr
 
 test('the heat-pane seam is one marked line and one import, with upstream arguments unchanged when default', () => {
   const src = fs.readFileSync(path.resolve('src/app/panes/heat-pane.ts'), 'utf8');
-  assert.match(src, /import \{ footprintPainter \} from '\.\.\/footprint\/styles\/index\.ts'; \/\/ RTB: footprint style/);
-  const seam = '(footprintPainter(fp) ?? paintFootprint)(ctx, this.#footprint, this.#lodFrame, state.timeframe, v, pw, ph, p, this.#trapMarks(), { marks, settings: fp, ...(replaying() ? { until: pageNow() } : {}) }); // RTB: footprint style';
+  assert.match(src, /import \{ footprintPainter \} from '\.\.\/footprint\/styles\/index\.ts'; \/\/ RTB: footprint style table seam/);
+  assert.match(src, /import \{ numberCtxFor, numberFrameGeometry \} from '\.\.\/footprint\/number-size\.ts'; \/\/ RTB: printed number size seam/);
+  const seam = '(footprintPainter(fp) ?? paintFootprint)(numberCtxFor(ctx, fp, () => numberFrameGeometry(this.#footprint, state.timeframe, v, pw, ph)), this.#footprint, this.#lodFrame, state.timeframe, v, pw, ph, p, this.#trapMarks(), { marks, settings: fp, ...(replaying() ? { until: pageNow() } : {}) }); // RTB: footprint style';
   assert.ok(src.includes(seam), 'seam line with exactly upstream paintFootprint arguments');
   assert.equal((src.match(/footprintPainter\(/g) ?? []).length, 1, 'one seam call');
 });
@@ -150,7 +151,8 @@ test('panel has one Style row built by our module, starred like every fork-added
   assert.match(panel, /\.\.\.styleRows\(store\), \/\/ RTB:/);
   const stylePanel = fs.readFileSync(path.resolve('src/app/footprint/style-panel.ts'), 'utf8');
   assert.ok(stylePanel.includes("ours(t('Style'))"), 'row label starred');
-  assert.ok(stylePanel.includes("ours(t('Bars · sold × bought'))"), 'default option starred');
+  assert.ok(stylePanel.includes("t('Bars · sold × bought')"), 'default option plain (C1: values are not starred)');
+  assert.ok(!stylePanel.includes("ours(t('Bars · sold × bought'))"));
   assert.ok(stylePanel.includes('FOOTPRINT_STYLES'), 'options come from the style table');
   assert.ok(stylePanel.includes('styleNote') || stylePanel.includes('note'), 'notes exist');
   const help = HELP.footprint.body.join(' ');

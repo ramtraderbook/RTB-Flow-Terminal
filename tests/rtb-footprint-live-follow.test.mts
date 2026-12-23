@@ -1,0 +1,141 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { targetView, zoomTarget } from '../src/rtb/mode/footprint-mode.ts';
+import {
+  footprintModeLiveFollow, resetFootprintModeLiveFollow, setFootprintModeHeat,
+} from '../src/rtb/mode/footprint-mode-lod.ts';
+
+const TF5 = 300_000, TF1 = 60_000, PAD_SHARE = 0.04;
+const NOW = 1_700_000_000_000;
+
+function entry(plotW: number, numberSize: 'medium' | 'large', tfMs: number, now = NOW): { view: { t0: number; t1: number }; liveMargin: number; span: number } {
+  const z = zoomTarget({ plotW, tfMs, setting: 'auto', phonePortrait: false, dpr: 1, numberSize });
+  const tv = targetView({ t0: now - z.spanMs, t1: now, p0: 100, p1: 120 }, true, now, z.spanMs, tfMs);
+  return { view: { t0: tv.view.t0, t1: tv.view.t1 }, liveMargin: tv.liveMargin, span: z.spanMs };
+}
+
+test('J: live follow keeps the whole live candle slot inside the view for 45 minutes on narrow plots, Medium and Large, never accumulating margin', () => {
+  setFootprintModeHeat(0.34);
+  try {
+    for (const plotW of [218, 270, 322]) for (const numberSize of ['medium', 'large'] as const) {
+      const e = entry(plotW, numberSize, TF5);
+      resetFootprintModeLiveFollow();
+      const v = { ...e.view };
+      const liveMargin = e.liveMargin;
+      for (let t = NOW; t <= NOW + 45 * 60_000 + 1e-6; t += 250) {
+        // What heat-pane's own follow edge does before our marked line runs.
+        const upstream = t + liveMargin - v.t1;
+        if (Math.abs(upstream) > 1e-9) { v.t0 += upstream; v.t1 += upstream; }
+        footprintModeLiveFollow(v, t, TF5, false, liveMargin);
+        const start = Math.floor(t / TF5) * TF5, end = start + TF5, pad = TF5 * PAD_SHARE;
+        assert.ok(v.t0 <= start + 1e-6, `${plotW}/${numberSize} at ${(t - NOW) / 60_000}m: t0 ${v.t0} passes candle start ${start}`);
+        assert.ok(v.t1 >= end - 1e-6, `${plotW}/${numberSize} at ${(t - NOW) / 60_000}m: t1 ${v.t1} cuts candle end ${end}`);
+        assert.ok(Math.abs(v.t1 - (end + pad)) < 1e-6, `${plotW}/${numberSize} at ${(t - NOW) / 60_000}m: right edge fresh from the candle slot (${v.t1} vs ${end + pad})`);
+      }
+    }
+  } finally { setFootprintModeHeat(null); resetFootprintModeLiveFollow(); }
+});
+
+test('J: no action with a span under one candle plus its padding', () => {
+  setFootprintModeHeat(0.34);
+  try {
+    for (const spanShare of [0.6, 0.99, 1.03]) {
+      resetFootprintModeLiveFollow();
+      const span = TF5 * spanShare;
+      const v = { t0: NOW - span / 2, t1: NOW + span / 2 };
+      const before = { ...v };
+      footprintModeLiveFollow(v, NOW + 1_000, TF5, false);
+      assert.deepEqual(v, before, `span ${spanShare} candles is left to the user's zoom`);
+      // Even past a candle change the under-one-candle view is never moved by our helper.
+      footprintModeLiveFollow(v, NOW + TF5 + 500, TF5, false);
+      assert.deepEqual(v, before, `span ${spanShare} candles stays untouched at the next candle`);
+    }
+  } finally { setFootprintModeHeat(null); resetFootprintModeLiveFollow(); }
+});
+
+test('J: a manual pan suppresses our follow until a recentre, and recentring resets it', () => {
+  setFootprintModeHeat(0.34);
+  try {
+    const e = entry(322, 'medium', TF5);
+    resetFootprintModeLiveFollow();
+    const v = { ...e.view };
+    footprintModeLiveFollow(v, NOW, TF5, false, e.liveMargin);
+    const panned = { t0: v.t0 + 8_000, t1: v.t1 + 8_000 }, ownMargin = panned.t1 - (NOW + 250);
+    Object.assign(v, panned);
+    footprintModeLiveFollow(v, NOW + 250, TF5, false, ownMargin);
+    assert.deepEqual(v, panned, 'a small manual pan is never snapped back');
+    footprintModeLiveFollow(v, NOW + TF5, TF5, false, ownMargin);
+    assert.deepEqual(v, panned, 'still suppressed at the next candle until recentred');
+    // A recentre clears the suppression and restores the fresh right edge.
+    resetFootprintModeLiveFollow();
+    footprintModeLiveFollow(v, NOW + TF5, TF5, false, ownMargin);
+    const end = (Math.floor((NOW + TF5) / TF5) + 1) * TF5;
+    assert.ok(Math.abs(v.t1 - (end + TF5 * PAD_SHARE)) < 1e-6, 'recentring restores the fresh right edge');
+    // Even a margin change with the time view unchanged also suppresses until recentre.
+    resetFootprintModeLiveFollow();
+    footprintModeLiveFollow(v, NOW + TF5, TF5, false, e.liveMargin);
+    const held = { ...v };
+    footprintModeLiveFollow(held, NOW + TF5 + 250, TF5, false, e.liveMargin + 5_000);
+    assert.deepEqual(held, v, 'a changed live margin suppresses follow without moving the view');
+  } finally { setFootprintModeHeat(null); resetFootprintModeLiveFollow(); }
+});
+
+test('J: a manual zoom suppresses our follow until a recentre, keeping the user\'s zoom span', () => {
+  setFootprintModeHeat(0.34);
+  try {
+    const e = entry(322, 'medium', TF5);
+    resetFootprintModeLiveFollow();
+    const v = { ...e.view };
+    footprintModeLiveFollow(v, NOW, TF5, false, e.liveMargin);
+    const mid = (v.t0 + v.t1) / 2, zoomedSpan = (v.t1 - v.t0) * 1.8;
+    const zoomed = { t0: mid - zoomedSpan / 2, t1: mid + zoomedSpan / 2 };
+    Object.assign(v, zoomed);
+    footprintModeLiveFollow(v, NOW + 250, TF5, false, e.liveMargin);
+    assert.deepEqual(v, zoomed, 'manual zoom is not snapped back');
+    footprintModeLiveFollow(v, NOW + TF5, TF5, false, e.liveMargin);
+    assert.deepEqual(v, zoomed, 'manual zoom stays until recentred');
+    resetFootprintModeLiveFollow();
+    footprintModeLiveFollow(v, NOW + TF5, TF5, false, e.liveMargin);
+    const end = (Math.floor((NOW + TF5) / TF5) + 1) * TF5;
+    assert.ok(Math.abs(v.t1 - (end + TF5 * PAD_SHARE)) < 1e-6, 'recentre sets the right edge fresh at the user\'s zoom');
+    assert.ok(Math.abs((v.t1 - v.t0) - zoomedSpan) < 1e-3, 'zoomed span is preserved');
+  } finally { setFootprintModeHeat(null); resetFootprintModeLiveFollow(); }
+});
+
+test('J: no action in replay, including replay placeAt-like following', () => {
+  setFootprintModeHeat(0.34);
+  try {
+    const e = entry(322, 'medium', TF5);
+    resetFootprintModeLiveFollow();
+    const v = { ...e.view };
+    const before = { ...v };
+    for (let t = NOW; t <= NOW + 15 * 60_000; t += 250) footprintModeLiveFollow(v, t, TF5, true);
+    assert.deepEqual(v, before, 'replay never shifts the view');
+    // After replay a fresh call without the replay flag works normally.
+    footprintModeLiveFollow(v, NOW + 15 * 60_000, TF5, false, e.liveMargin);
+    const end = (Math.floor((NOW + 15 * 60_000) / TF5) + 1) * TF5;
+    assert.ok(Math.abs(v.t1 - (end + TF5 * PAD_SHARE)) < 1e-6);
+  } finally { setFootprintModeHeat(null); resetFootprintModeLiveFollow(); }
+});
+
+test('J: a 1m chart keeps the whole live candle slot across a candle change', () => {
+  setFootprintModeHeat(0.34);
+  try {
+    const e = entry(270, 'medium', TF1, NOW);
+    resetFootprintModeLiveFollow();
+    const v = { ...e.view };
+    const liveMargin = e.liveMargin;
+    const startBefore = Math.floor(NOW / TF1) * TF1;
+    let crossed = false;
+    for (let t = NOW; t <= NOW + 5 * TF1; t += 250) {
+      const upstream = t + liveMargin - v.t1;
+      if (Math.abs(upstream) > 1e-9) { v.t0 += upstream; v.t1 += upstream; }
+      footprintModeLiveFollow(v, t, TF1, false, liveMargin);
+      const start = Math.floor(t / TF1) * TF1, end = start + TF1;
+      assert.ok(v.t0 <= start + 1e-6 && v.t1 >= end - 1e-6, `1m at ${t}: slot ${start}..${end} inside ${v.t0}..${v.t1}`);
+      assert.ok(Math.abs(v.t1 - (end + TF1 * PAD_SHARE)) < 1e-6);
+      if (start > startBefore) crossed = true;
+    }
+    assert.ok(crossed, 'the loop crosses at least one 1m candle change');
+  } finally { setFootprintModeHeat(null); resetFootprintModeLiveFollow(); }
+});

@@ -368,7 +368,7 @@ test('the footprint help and panel expose the per-candle levels with their hones
   assert.match(helper, /no trade recorded on any of the markets counted/);
   assert.match(helper, /does not prove every market was recorded for every minute/);
   const hp = fs.readFileSync('src/app/panes/heat-pane.ts', 'utf8');
-  assert.match(hp, /\(footprintPainter\(fp\) \?\? paintFootprint\)\(ctx, this\.#footprint, this\.#lodFrame, state\.timeframe, v, pw, ph, p, this\.#trapMarks\(\), \{ marks, settings: fp, \.\.\.\(replaying\(\) \? \{ until: pageNow\(\) \} : \{\}\) \}\);/);
+  assert.match(hp, /\(footprintPainter\(fp\) \?\? paintFootprint\)\(numberCtxFor\(ctx, fp, \(\) => numberFrameGeometry\(this\.#footprint, state\.timeframe, v, pw, ph\)\), this\.#footprint, this\.#lodFrame, state\.timeframe, v, pw, ph, p, this\.#trapMarks\(\), \{ marks, settings: fp, \.\.\.\(replaying\(\) \? \{ until: pageNow\(\) \} : \{\}\) \}\);/);
   assert.ok(hp.indexOf('paintCandleLevels(') > hp.indexOf('this.#paintCandles('), 'paintCandleLevels comes after the candles are painted');
   assert.match(hp, /let venueLines = VENUE_LINES, lines = rowCellLines\(hit\.cell, hit\.bar, this\.footprintData\.step, state\.timeframe, diagonal, markets, venueLines\);/);
   assert.match(hp, /while \(venueLines >= 0 && layoutInfo\(\(\) => 0, lines\)\.height > ph - 8\) lines = rowCellLines\(hit\.cell, hit\.bar, this\.footprintData\.step, state\.timeframe, diagonal, markets, --venueLines\);/);

@@ -1,0 +1,71 @@
+// RTB: footprint mode heat strength at the map's LOD seam (S8, T15): one pure pass-through, identity outside the mode.
+import type { LodFrame } from '../../app/panes/footprint.ts';
+
+/** Active mode heat strength, or null outside the mode; set by the runtime on enter/leave/setting/theme changes. */
+let activeHeat: number | null = null;
+
+export function setFootprintModeHeat(factor: number | null): void {
+  activeHeat = typeof factor === 'number' && Number.isFinite(factor) ? factor : null;
+}
+
+export function footprintModeHeat(): number | null { return activeHeat; }
+
+/**
+ * While the mode is active the heat map stays at full strength inside its canvas (so the shader and the 2D fallback
+ * keep the ramps colour, not a washed grey), and our stylesheet applies the theme-derived strength to that canvas
+ * alone. Off clears it. Outside the mode the frame is the very object upstream produced, untouched (S3).
+ */
+export function footprintModeLod<T extends Pick<LodFrame, 'heatmapOpacity'>>(frame: T): T {
+  if (activeHeat === null) return frame;
+  return { ...frame, heatmapOpacity: activeHeat > 0 ? 1 : 0 };
+}
+
+interface LiveFollowState {
+  manual: boolean;
+  initialized: boolean;
+  lastSpan: number;
+  baselineMargin: number | null;
+}
+const liveFollow: LiveFollowState = { manual: false, initialized: false, lastSpan: 0, baselineMargin: null };
+function clearLiveFollow(): void { liveFollow.manual = false; liveFollow.initialized = false; liveFollow.lastSpan = 0; liveFollow.baselineMargin = null; }
+
+/** Clear the live-follow manual suppression (entering/leaving/refitting the mode, timeframe changes, recentre or jumpToNow). */
+export function resetFootprintModeLiveFollow(): void { clearLiveFollow(); }
+
+/**
+ * Mode live-follow decision: keep the whole slot of the candle under way (plus its right padding) inside the plot by working out
+ * the right edge fresh each frame from the current candle's slot, never by accumulating a margin. It does nothing outside the mode,
+ * in replay, with a span under one candle plus its padding, or after a manual pan/zoom until the runtime/user recentres, changes
+ * timeframe or re-enters. A real pan is seen by the map's live margin differing from its value at the last reset (small taps,
+ * Range drags, hold-and-slide and selections do not change it); manual zooms are seen by a span change. Returns the signed shift.
+ */
+export function footprintModeLiveFollow(
+  view: { t0: number; t1: number },
+  now: number,
+  tfMs: number,
+  replaying = false,
+  liveMargin?: number,
+): number {
+  if (activeHeat === null) { clearLiveFollow(); return 0; }
+  if (replaying) {
+    liveFollow.initialized = false; liveFollow.lastSpan = 0; liveFollow.baselineMargin = null;
+    return 0;
+  }
+  const span = view.t1 - view.t0;
+  if (!(tfMs > 0) || !(span > 0) || !Number.isFinite(now) || !Number.isFinite(view.t0) || !Number.isFinite(view.t1)) return 0;
+  if (typeof liveMargin === 'number' && Number.isFinite(liveMargin)) {
+    if (liveFollow.baselineMargin === null) liveFollow.baselineMargin = liveMargin;
+    else if (Math.abs(liveMargin - liveFollow.baselineMargin) > 1e-3) liveFollow.manual = true;
+  }
+  if (liveFollow.initialized && liveFollow.lastSpan > 0 && Math.abs(span - liveFollow.lastSpan) > Math.max(0.5, span * 1e-6)) liveFollow.manual = true;
+  liveFollow.lastSpan = span;
+  if (liveFollow.manual) return 0;
+  const pad = tfMs * 0.04;
+  if (span < tfMs + pad) { liveFollow.initialized = true; return 0; }
+  const end = (Math.floor(now / tfMs) + 1) * tfMs;
+  const want = end + pad;
+  const shift = want - view.t1;
+  if (Math.abs(shift) > 1e-9) { view.t0 += shift; view.t1 += shift; }
+  liveFollow.initialized = true;
+  return shift;
+}

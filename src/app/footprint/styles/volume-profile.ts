@@ -1,7 +1,7 @@
 // RTB: Volume profile per candle footprint style (S6): one bar per row from the column's left edge, split into sold then bought shares.
 import { barFraction, imbalance } from '../../panes/footprint.ts';
 import {
-  STYLE_COLUMN_PAD, STYLE_FONT, columnLeft, countedBar, drawnBar, fillRects, neutralInk, numberOutline,
+  STYLE_COLUMN_PAD, STYLE_FONT, columnLeft, countedBar, drawnBar, drawNumberBackings, fillRects, neutralInk, numberOutline,
   paintedHeight, printedRows, rowOpacity, rowText, rowTop, signedText, styleFrame, writeNumbers,
   type FootprintPainter, type PendingFill,
 } from './shared.ts';
@@ -58,6 +58,7 @@ export const paintVolumeProfile: FootprintPainter = (ctx, data, lod, tf, view, p
     }
   }
 
+  drawNumberBackings(ctx, texts, p.panel, h, f.textAlpha);
   fillRects(ctx, fills);
   writeNumbers(ctx, texts, contour, f.textAlpha);
   ctx.restore();
