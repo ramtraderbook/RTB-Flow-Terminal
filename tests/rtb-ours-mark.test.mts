@@ -83,8 +83,13 @@ test('every fork-added control label goes through ours() at its own call site', 
   assert.ok(grouping.includes("ours(t('Auto'))"), 'Auto option label');
   assert.ok(grouping.includes('ours(groupingPriceLabel(fine, m))'), 'fixed price-size option labels');
   const preset = read('src/app/footprint/stats-preset-panel.ts');
+  const presetTable = read('src/app/footprint/stats-preset.ts');
   assert.match(preset, /import \{[^}]*\bours\b[^}]*\} from '\.\.\/\.\.\/rtb\/ui\/ours\.ts'/);
-  for (const key of ['Footprint', 'Back to my rows', 'Show footprint statistics']) {
+  assert.ok(preset.includes('ours(preset.labelKey)'), 'stats-preset-panel.ts labels every preset through ours()');
+  for (const key of ['Footprint', 'Buy / sell detail']) {
+    assert.ok(presetTable.includes(`t('${key}')`), `stats-preset.ts labels ${key}`);
+  }
+  for (const key of ['Back to my rows', 'Show footprint statistics']) {
     assert.ok(preset.includes(`ours(t('${key}'))`), `stats-preset-panel.ts labels ${key}`);
   }
 });
@@ -105,6 +110,8 @@ test('long notes, descriptions, tips and help texts are not wrapped in ours()', 
     'Show the Footprint preset: volume, delta, point of control, its move and position, imbalances and stacked rows.',
     "Reads the footprint's price rows for the point of control and imbalances, so Bar stats loads them even with the Footprint off; with it on, it reads the rows already drawn.",
     'Switches Bar stats on and applies the Footprint preset.',
+    'Show the ten rows: buy and sell volume, total volume, delta and delta %, buy and sell trade counts, liquidations, net liquidations and open-interest change.',
+    'Ten rows are many on a phone held upright: the rows get short.',
   ];
   for (const text of notes) assert.ok(!files.includes(`ours(t('${text}'))`), `not wrapped: ${text.slice(0, 48)}`);
   assert.ok(!files.includes('ours(t(\'Fixed price grouping'), 'fallback notices stay plain');
