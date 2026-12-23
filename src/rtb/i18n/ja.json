@@ -26,5 +26,6 @@
  "Show footprint statistics": "フットプリント統計を表示",
  "Show the Footprint preset: volume, delta, point of control, its move and position, imbalances and stacked rows.": "フットプリントプリセットを表示します：出来高、デルタ、コントロールポイント、その移動と位置、インバランス、スタック行。",
  "Reads the footprint's price rows for the point of control and imbalances, so Bar stats loads them even with the Footprint off; with it on, it reads the rows already drawn.": "コントロールポイントとインバランスのためにフットプリントの価格行を読むため、フットプリントがオフでもバー統計が行を読み込みます。オンなら描画済みの行を読みます。",
- "Switches Bar stats on and applies the Footprint preset.": "バー統計をオンにしてフットプリントプリセットを適用します。"
+ "Switches Bar stats on and applies the Footprint preset.": "バー統計をオンにしてフットプリントプリセットを適用します。",
+ "* added by RTB Flow Terminal": "* RTB Flow Terminal が追加"
 }

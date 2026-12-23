@@ -26,5 +26,6 @@
  "Show footprint statistics": "Показать статистику футпринта",
  "Show the Footprint preset: volume, delta, point of control, its move and position, imbalances and stacked rows.": "Показывает предустановку «Футпринт»: объём, дельта, точка контроля, её сдвиг и положение, дисбалансы и сложенные строки.",
  "Reads the footprint's price rows for the point of control and imbalances, so Bar stats loads them even with the Footprint off; with it on, it reads the rows already drawn.": "Читает ценовые строки футпринта для точки контроля и дисбалансов, поэтому «Статистика баров» загружает их даже при выключенном футпринте; при включённом читает уже нарисованные строки.",
- "Switches Bar stats on and applies the Footprint preset.": "Включает «Статистику баров» и применяет предустановку «Футпринт»."
+ "Switches Bar stats on and applies the Footprint preset.": "Включает «Статистику баров» и применяет предустановку «Футпринт».",
+ "* added by RTB Flow Terminal": "* добавлено RTB Flow Terminal"
 }

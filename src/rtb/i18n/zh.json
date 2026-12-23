@@ -26,5 +26,6 @@
  "Show footprint statistics": "显示足迹统计",
  "Show the Footprint preset: volume, delta, point of control, its move and position, imbalances and stacked rows.": "显示足迹预设：成交量、差值、控制点及其移动和位置、失衡和堆叠行。",
  "Reads the footprint's price rows for the point of control and imbalances, so Bar stats loads them even with the Footprint off; with it on, it reads the rows already drawn.": "为控制点和失衡读取足迹的价格行，因此即使足迹关闭，柱统计也会加载这些行；开启时读取已绘制的行。",
- "Switches Bar stats on and applies the Footprint preset.": "打开柱统计并应用足迹预设。"
+ "Switches Bar stats on and applies the Footprint preset.": "打开柱统计并应用足迹预设。",
+ "* added by RTB Flow Terminal": "* 由 RTB Flow Terminal 添加"
 }

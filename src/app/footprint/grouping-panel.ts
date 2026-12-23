@@ -4,15 +4,16 @@ import { el } from '../dom.ts';
 import { selectRow } from '../ui.ts';
 import { t } from '../i18n.ts';
 import { currentCoin } from '../coin.ts';
+import { ours } from '../../rtb/ui/ours.ts'; // RTB: mark fork-added control labels
 import { GROUPING_MULTIPLES, groupingPriceLabel, readGrouping, type PriceGrouping } from './grouping.ts';
 import { groupingFallbackText, groupingPanelView, onGroupingStatus, resetGroupingStatus } from './grouping-status.ts';
 
 export function priceGroupingRows(store: Store, onChange: (grouping: PriceGrouping) => void): HTMLElement[] {
   let fine = groupingPanelView(store.state, currentCoin().coin, store.state.mark.price, Date.now()).fine;
   const current = readGrouping(store.state.footprint.grouping);
-  const labels = (): [string, string][] => [['auto', t('Auto')], ...GROUPING_MULTIPLES.map((m): [string, string] => [String(m), groupingPriceLabel(fine, m)])];
+  const labels = (): [string, string][] => [['auto', ours(t('Auto'))], ...GROUPING_MULTIPLES.map((m): [string, string] => [String(m), ours(groupingPriceLabel(fine, m))])];
   const row = selectRow(
-    t('Price grouping'),
+    ours(t('Price grouping')),
     t('With Auto the rows regroup as you zoom. A fixed size keeps the same price rows at every zoom, and falls back to Auto with a note when they would be too fine to draw or too many to fit. Bar stats, imbalances, zones and candle levels read the same rows. Older history may be recorded on coarser rows; a finer grouping then spreads it.'),
     labels(), String(current), value => { resetGroupingStatus(); onChange(value === 'auto' ? 'auto' : readGrouping(Number(value))); },
   );

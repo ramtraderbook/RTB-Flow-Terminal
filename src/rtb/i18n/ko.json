@@ -26,5 +26,6 @@
  "Show footprint statistics": "풋프린트 통계 표시",
  "Show the Footprint preset: volume, delta, point of control, its move and position, imbalances and stacked rows.": "풋프린트 프리셋 표시: 거래량, 델타, 컨트롤 포인트, 그 이동과 위치, 불균형 및 누적 행.",
  "Reads the footprint's price rows for the point of control and imbalances, so Bar stats loads them even with the Footprint off; with it on, it reads the rows already drawn.": "컨트롤 포인트와 불균형을 위해 풋프린트의 가격 행을 읽으므로 풋프린트가 꺼져 있어도 바 통계가 그 행을 불러옵니다. 켜져 있으면 이미 그린 행을 읽습니다.",
- "Switches Bar stats on and applies the Footprint preset.": "바 통계를 켜고 풋프린트 프리셋을 적용합니다."
+ "Switches Bar stats on and applies the Footprint preset.": "바 통계를 켜고 풋프린트 프리셋을 적용합니다.",
+ "* added by RTB Flow Terminal": "* RTB Flow Terminal에서 추가됨"
 }

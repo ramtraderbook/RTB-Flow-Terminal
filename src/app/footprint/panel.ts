@@ -10,6 +10,7 @@ import { marketPicker } from '../market-picker.ts';
 import { candleLevelRows } from './candle-levels.ts'; // RTB: per-candle POC / value area setting rows
 import { priceGroupingRows } from './grouping-panel.ts'; // RTB: fixed price grouping setting row
 import { footprintStatsRows } from './stats-preset-panel.ts'; // RTB: Footprint statistics row
+import { ours, oursNote } from '../../rtb/ui/ours.ts'; // RTB: mark fork-added control labels and foot note
 
 /**
  * The Footprint panel: its first row shows or hides the footprint (the Bar stats table has its own switch); then what each row prints, and the
@@ -31,9 +32,9 @@ export function buildFootprintPanel(store: Store, flow: FlowBook | null, tools: 
     heading(t('Cells')),
     selectRow(t('Numbers'), t('What each row prints once the candles are wide enough.'), [['split', t('Sold × bought')], ['delta', t('Delta')], ['total', t('Total')], ['none', t('None')]], fp.text, v => set({ text: v === 'delta' || v === 'total' || v === 'none' ? v : 'split' })),
     // RTB: number colours and bar intensity (both validated like every footprint setting).
-    selectRow(t('Number colours'), t('Colour the numbers by side: sold in the falling colour and bought in the rising colour, or keep them all neutral in the text colour. Every number has a thin contour in the background colour so it reads over any bar.'), [['neutral', t('Neutral')], ['sides', t('By side')]], fp.numbers, v => set({ numbers: v === 'neutral' ? 'neutral' : 'sides' })),
+    selectRow(ours(t('Number colours')), t('Colour the numbers by side: sold in the falling colour and bought in the rising colour, or keep them all neutral in the text colour. Every number has a thin contour in the background colour so it reads over any bar.'), [['neutral', ours(t('Neutral'))], ['sides', ours(t('By side'))]], fp.numbers, v => set({ numbers: v === 'neutral' ? 'neutral' : 'sides' })), // RTB: fork-added row
     selectRow(t('Bar width'), t('Every row has a bar as long as its volume against the busiest row in view: in proportion, by the square root (small rows show, the busiest is not far longer) or by the logarithm (small rows show most).'), [['linear', t('In proportion')], ['sqrt', t('Square root')], ['log', t('Logarithmic')]], fp.widths, v => set({ widths: v === 'linear' || v === 'log' ? v : 'sqrt' })),
-    selectRow(t('Bar intensity'), t('Controls how strongly a row\'s bar stands out over the chart: Strong is the full opacity, Medium and Soft let the numbers read clearly while the imbalance keeps its colour.'), [['strong', t('Strong')], ['medium', t('Medium')], ['soft', t('Soft')]], fp.bars, v => set({ bars: v === 'strong' || v === 'soft' ? v : 'medium' })),
+    selectRow(ours(t('Bar intensity')), t('Controls how strongly a row\'s bar stands out over the chart: Strong is the full opacity, Medium and Soft let the numbers read clearly while the imbalance keeps its colour.'), [['strong', ours(t('Strong'))], ['medium', ours(t('Medium'))], ['soft', ours(t('Soft'))]], fp.bars, v => set({ bars: v === 'strong' || v === 'soft' ? v : 'medium' })), // RTB: fork-added row
     ...priceGroupingRows(store, grouping => set({ grouping })), // RTB: fixed price grouping row + live fallback note
     heading(t('Imbalances')),
     switchRow(t('Mark diagonal imbalances'), t('Outline a row\'s sells where they are at least the ratio times the buys one row up, and its buys against the sells one row down.'), fp.diagonal, diagonal => set({ diagonal })),
@@ -48,4 +49,5 @@ export function buildFootprintPanel(store: Store, flow: FlowBook | null, tools: 
     switchRow(t('Untouched points of control'), t('Each closed candle\'s busiest row, dotted to the right edge while no later candle has traded through it.'), fp.nakedPoc, nakedPoc => set({ nakedPoc })),
     note(t('Both show while the footprint does, and whether a later candle reached them is read from the candles of the market on the chart.')),
   );
+  const foot = oursNote(); if (foot) body.append(note(t('* added by RTB Flow Terminal'))); // RTB: foot line for fork-added labels (key requested here for the src/app text scan)
 }

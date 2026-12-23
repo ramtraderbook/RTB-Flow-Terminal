@@ -26,5 +26,6 @@
  "Show footprint statistics": "Mostra statistiche footprint",
  "Show the Footprint preset: volume, delta, point of control, its move and position, imbalances and stacked rows.": "Mostra il preset Footprint: volume, delta, punto di controllo, il suo spostamento e posizione, squilibri e righe impilate.",
  "Reads the footprint's price rows for the point of control and imbalances, so Bar stats loads them even with the Footprint off; with it on, it reads the rows already drawn.": "Legge le righe di prezzo del footprint per il punto di controllo e gli squilibri, quindi Statistiche barre le carica anche con il Footprint spento; acceso, legge le righe già disegnate.",
- "Switches Bar stats on and applies the Footprint preset.": "Accende Statistiche barre e applica il preset Footprint."
+ "Switches Bar stats on and applies the Footprint preset.": "Accende Statistiche barre e applica il preset Footprint.",
+ "* added by RTB Flow Terminal": "* aggiunto da RTB Flow Terminal"
 }

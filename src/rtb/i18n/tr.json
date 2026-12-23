@@ -26,5 +26,6 @@
  "Show footprint statistics": "Footprint istatistiklerini göster",
  "Show the Footprint preset: volume, delta, point of control, its move and position, imbalances and stacked rows.": "Footprint ön ayarını gösterir: hacim, delta, kontrol noktası, kayması ve konumu, dengesizlikler ve yığılmış satırlar.",
  "Reads the footprint's price rows for the point of control and imbalances, so Bar stats loads them even with the Footprint off; with it on, it reads the rows already drawn.": "Kontrol noktası ve dengesizlikler için footprintin fiyat satırlarını okur, bu yüzden Çubuk istatistikleri Footprint kapalıyken bile bu satırları yükler; açıkken zaten çizilmiş satırları okur.",
- "Switches Bar stats on and applies the Footprint preset.": "Çubuk istatistiklerini açar ve Footprint ön ayarını uygular."
+ "Switches Bar stats on and applies the Footprint preset.": "Çubuk istatistiklerini açar ve Footprint ön ayarını uygular.",
+ "* added by RTB Flow Terminal": "* RTB Flow Terminal tarafından eklendi"
 }

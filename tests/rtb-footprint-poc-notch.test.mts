@@ -159,8 +159,8 @@ test('notch is thicker than a bracket tick by the stated factor and >= wickMost 
 
 test('panel switch hints and Help say left, hollow and dashed; translations carry the same keys', () => {
   const panel = fs.readFileSync('src/app/footprint/candle-levels.ts', 'utf8'), help = fs.readFileSync('src/app/help.ts', 'utf8');
-  const poc = panel.split('\n').find(l => l.includes("switchRow(t('Point of control per candle')"))!;
-  const va = panel.split('\n').find(l => l.includes("switchRow(t('Value area per candle')"))!;
+  const poc = panel.split('\n').find(l => l.includes("switchRow(ours(t('Point of control per candle')"))!;
+  const va = panel.split('\n').find(l => l.includes("switchRow(ours(t('Value area per candle')"))!;
   assert.match(poc, /\bleft\b/i); assert.match(poc, /\bhollow\b/i);
   assert.match(va, /\bleft\b/i); assert.match(va, /\bdashed\b/i);
   const hline = help.split('\n').find(l => l.includes("t('In its panel, Point of control per candle"))!;
