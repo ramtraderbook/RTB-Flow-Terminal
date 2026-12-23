@@ -1,3 +1,4 @@
+import { readGrouping, type PriceGrouping } from './grouping.ts'; // RTB: fixed price grouping (coin-free multiple)
 /**
  * The footprint's own settings (whether it shows is `show.footprint`; the imbalance ratio, minimum and stacked rows are the bar statistics'
  * `barStatOptions`, shared so the strip and the cells agree): what each row prints, whether diagonal imbalances are outlined, and whether
@@ -27,6 +28,8 @@ export interface FootprintSettings {
   bars: 'strong' | 'medium' | 'soft';
   candlePoc?: boolean; // RTB: per-candle point of control, optional so the baseline defaults literal stays untouched
   candleValue?: boolean; // RTB: per-candle value area, optional so the baseline defaults literal stays untouched
+  /** RTB: fixed price grouping as a multiple of the recorded fine step, or `auto` (optional: absent reads as auto). */
+  grouping?: PriceGrouping;
 }
 
 /** Diagonal imbalances outlined, the numbers as before; zones and naked points of control off until chosen; every venue added together (2026-10-13). RTB: numbers by side and medium bars by default. */
@@ -44,5 +47,6 @@ export function readFootprint(saved: unknown): FootprintSettings {
     numbers: s.numbers === 'neutral' ? 'neutral' : d.numbers, // RTB: missing or invalid reads as sides
     bars: s.bars === 'strong' || s.bars === 'soft' ? s.bars : d.bars, // RTB: missing or invalid reads as medium
     candlePoc: flag(s.candlePoc, false), candleValue: flag(s.candleValue, false), // RTB: old saves/layouts and defaults read as off (explicit false normalizes layouts)
+    grouping: readGrouping(s.grouping), // RTB: old saves/layouts and unknown values read as auto
   };
 }

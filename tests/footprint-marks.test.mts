@@ -57,10 +57,10 @@ test('a zone runs from its candle until a later one trades into it; a point of c
 });
 
 test('footprint settings are read field by field', () => {
-  assert.deepEqual(readFootprint(undefined), { ...FOOTPRINT_DEFAULTS, candlePoc: false, candleValue: false });
+  assert.deepEqual(readFootprint(undefined), { ...FOOTPRINT_DEFAULTS, candlePoc: false, candleValue: false, grouping: 'auto' });
   assert.equal('candlePoc' in FOOTPRINT_DEFAULTS, false, 'RTB candle fields are optional additions, absent from baseline defaults');
   assert.deepEqual([FOOTPRINT_DEFAULTS.text, FOOTPRINT_DEFAULTS.diagonal, FOOTPRINT_DEFAULTS.zones, FOOTPRINT_DEFAULTS.nakedPoc], ['split', true, false, false]);
-  assert.deepEqual(readFootprint({ text: 'delta', diagonal: false, zones: true, nakedPoc: 'yes', markets: 'all' }), { text: 'delta', diagonal: false, zones: true, nakedPoc: false, markets: 'all', widths: 'sqrt', numbers: 'sides', bars: 'medium', candlePoc: false, candleValue: false });
+  assert.deepEqual(readFootprint({ text: 'delta', diagonal: false, zones: true, nakedPoc: 'yes', markets: 'all' }), { text: 'delta', diagonal: false, zones: true, nakedPoc: false, markets: 'all', widths: 'sqrt', numbers: 'sides', bars: 'medium', candlePoc: false, candleValue: false, grouping: 'auto' });
   assert.equal(readFootprint({ widths: 'log' }).widths, 'log');
   assert.equal(readFootprint({ widths: 'cubic' }).widths, 'sqrt', 'square root until chosen');
   assert.equal(FOOTPRINT_DEFAULTS.markets, 'all', 'every venue added together until the chart market is chosen');

@@ -8,6 +8,7 @@ import type { FootprintSettings } from './settings.ts';
 import type { FlowBook } from '../flow-book.ts';
 import { marketPicker } from '../market-picker.ts';
 import { candleLevelRows } from './candle-levels.ts'; // RTB: per-candle POC / value area setting rows
+import { priceGroupingRows } from './grouping-panel.ts'; // RTB: fixed price grouping setting row
 
 /**
  * The Footprint panel: its first row shows or hides the footprint (the Bar stats table has its own switch); then what each row prints, and the
@@ -31,6 +32,7 @@ export function buildFootprintPanel(store: Store, flow: FlowBook | null, tools: 
     selectRow(t('Number colours'), t('Colour the numbers by side: sold in the falling colour and bought in the rising colour, or keep them all neutral in the text colour. Every number has a thin contour in the background colour so it reads over any bar.'), [['neutral', t('Neutral')], ['sides', t('By side')]], fp.numbers, v => set({ numbers: v === 'neutral' ? 'neutral' : 'sides' })),
     selectRow(t('Bar width'), t('Every row has a bar as long as its volume against the busiest row in view: in proportion, by the square root (small rows show, the busiest is not far longer) or by the logarithm (small rows show most).'), [['linear', t('In proportion')], ['sqrt', t('Square root')], ['log', t('Logarithmic')]], fp.widths, v => set({ widths: v === 'linear' || v === 'log' ? v : 'sqrt' })),
     selectRow(t('Bar intensity'), t('Controls how strongly a row\'s bar stands out over the chart: Strong is the full opacity, Medium and Soft let the numbers read clearly while the imbalance keeps its colour.'), [['strong', t('Strong')], ['medium', t('Medium')], ['soft', t('Soft')]], fp.bars, v => set({ bars: v === 'strong' || v === 'soft' ? v : 'medium' })),
+    ...priceGroupingRows(store, grouping => set({ grouping })), // RTB: fixed price grouping row + live fallback note
     heading(t('Imbalances')),
     switchRow(t('Mark diagonal imbalances'), t('Outline a row\'s sells where they are at least the ratio times the buys one row up, and its buys against the sells one row down.'), fp.diagonal, diagonal => set({ diagonal })),
     numberRow(t('Imbalance ratio'), t('A level counts as imbalanced when its volume is at least this many times the opposite volume one row away'), { min: 1, step: 0.5, value: o.imbRatio }, v => setOptions({ imbRatio: Math.max(1, v) })),

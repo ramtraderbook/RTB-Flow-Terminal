@@ -112,6 +112,8 @@ import { FootprintMarks } from '../footprint/marks.ts';
 import { paintCandleLevels } from '../footprint/candle-draw.ts'; // RTB: per-candle POC / value area overlay
 import { appendCandleLevelLines } from '../footprint/value-lines.ts'; // RTB: append POC / VAH / VAL hover lines
 import { FootprintRuns, paintRuns } from '../footprint/runs.ts';
+import { GROUPING_IDLE, footprintStep, type GroupingState } from '../footprint/grouping.ts'; // RTB: fixed price grouping
+import { reportGrouping } from '../footprint/grouping-status.ts'; // RTB: fallback notice and panel status
 import { cutForReplay, paintVwap, type VwapLine } from '../vwap/paint.ts';
 import { DRAG_MIN_PX, MINUTE, selects, type RangeSelection } from '../range/selection.ts';
 import { distancePct } from './ladder-info.ts';
@@ -1097,6 +1099,7 @@ export class HeatPane {
   #zoomDrag: { x: number; y: number; view: Bounds; moved: boolean; travelled: boolean } | null = null;
   #wasLoaded = false;
   #footprint = new FootprintData();
+  #grouping: Readonly<GroupingState> = GROUPING_IDLE; // RTB: fixed price grouping fallback hysteresis
   /** The Flow history's bars: their statistics and minutes alone, without rows (FootprintData `sumsOnly`), loaded apart from the footprint's. */
   #sizes = new FootprintData(true);
   /**
@@ -1213,6 +1216,7 @@ export class HeatPane {
 
   constructor(host: HTMLElement, private store: Store, private hub: Hub, private kernels: Kernels) {
     watchArchiveNotice(hub.source, () => this.invalidate()); // RTB: repaint when manifest coverage changes.
+    this.#lod.level = fineRowPx => this.#groupingLevel(fineRowPx); // RTB: fixed price grouping wrapper, upstream step expression untouched
     this.root.className = 'pane heat';
     this.#pulse.className = 'pulse';
     this.#dustCanvas.className = 'dust';
@@ -2224,6 +2228,18 @@ export class HeatPane {
 
   /** The source's question for the footprint's bars. */
   readonly #footprintLoad: FootprintLoad = (inst, tf, from, to, rows, lines, budget, venues, sums, priority) => this.hub.footprint(inst, tf, from, to, rows, lines, budget, venues, sums, priority);
+
+  /**
+   * RTB: fixed price grouping wrapper for `#lod.level` (`heat-pane.ts`'s automatic step expression calls it), so no upstream line changes:
+   * Auto returns the automatic level untouched; a fixed multiple returns its power-of-two level unless it falls back (and says why).
+   */
+  #groupingLevel(fineRowPx: number): number {
+    const auto = FootprintLod.prototype.level.call(this.#lod, fineRowPx), fine = this.#footprint.fine, state = this.store.state, v = this.view;
+    const grouping = footprintStep({ fine, autoStep: fine > 0 ? fine * 2 ** auto : 0, rowPxAtFine: fineRowPx, setting: state.footprint.grouping, state: this.#grouping, view: v, tfMs: TIMEFRAMES[state.timeframe] ?? 3_600_000 });
+    this.#grouping = grouping.state;
+    const said = reportGrouping(grouping, fine); if (said) this.#say(said);
+    return grouping.mode === 'fixed' && grouping.multiple ? Math.log2(grouping.multiple) : auto;
+  }
 
   /**
    * What the footprint's bars are asked for while the footprint shows or a Bar stats statistic reads rows (`statsReadRows`): the markets, the
