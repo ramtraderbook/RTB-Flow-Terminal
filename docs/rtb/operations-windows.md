@@ -21,11 +21,12 @@ Run from a terminal in the repository folder (`rtb ...` in `cmd.exe` or
 | `rtb start -Visible` | Starts the server in a new visible console window; output is also appended to the daily log. |
 | `rtb stop [-Force]` | Requests graceful shutdown. `-Force` terminates the recorded server tree only after a timeout and an identity check; without it a timeout refuses to kill. |
 | `rtb restart` | Stops, then starts again (`-Visible` also works). |
-| `rtb status` | One-command summary: running or not, PID, uptime, port listening + owning PID, `GET /api/health`, venues from `/api/orderbooks/venues` (live highlighted), `data/runtime` size and free disk, log path + last 5 lines, startup task installed/state, current git commit and ahead/behind vs its upstream. No fetch unless `-Fetch` is passed. |
+| `rtb status` | One-command summary: running or not, PID, uptime, port listening + owning PID, `GET /api/health`, venues from `/api/orderbooks/venues` (live highlighted), `data/runtime` size and free disk, log path + last 5 lines, startup task installed/state, automatic restart count and last restart (time and exit code), current git commit and ahead/behind vs its upstream. No fetch unless `-Fetch` is passed. |
 | `rtb logs [-Follow]` | Shows the latest daily log (last 100 lines); `-Follow` tails it live. |
-| `rtb run` | Reserved for the startup task and internal use. Direct use refuses with exit 2; use `rtb start` or `rtb start -Visible`. The managed run loads `rtb.env` and starts the same server command as `npm run live`, logging its output. |
-| `rtb install [-WhatIf]` | Registers the Windows startup task `RTB Flow Terminal`. Requires an elevated (Administrator) PowerShell. `-WhatIf` prints the exact task definition without registering. |
-| `rtb uninstall [-WhatIf]` | Removes the startup task. Requires an elevated PowerShell. |
+| `rtb run` | Reserved for the startup task and internal use. Direct use refuses with exit 2; use `rtb start` or `rtb start -Visible`. The managed run loads `rtb.env` and starts the same server command as `npm run live`, logging its output. When launched by the installed task with `-Supervise`, it supervises the server and restarts it after an abnormal exit (see below). |
+| `rtb watch` | Reserved for the watchdog task. Checks the startup task, deliberate-stop marker, launcher/server presence, port listener and health, and starts the startup task if it should be running. It never kills or touches a process and never undoes a deliberate stop or a disabled task. |
+| `rtb install [-WhatIf]` | Registers the Windows startup task `RTB Flow Terminal` and the periodic watchdog task `RTB Flow Terminal Watchdog`. Requires an elevated (Administrator) PowerShell. `-WhatIf` prints the exact task definitions without registering. |
+| `rtb uninstall [-WhatIf]` | Removes the startup task and the watchdog task. Requires an elevated PowerShell. |
 | `rtb upstream` | Fetches upstream and writes a review report; never merges. |
 | `rtb install-upstream-check [-WhatIf]` / `rtb uninstall-upstream-check [-WhatIf]` | Installs or removes the separate weekly report task; requires elevation except for `-WhatIf`. |
 | `rtb help` | Prints usage. |
@@ -54,7 +55,7 @@ Run `.\rtb install` from **PowerShell as Administrator**. It registers a Task
 Scheduler task named `RTB Flow Terminal` that:
 
 - starts at boot (`AtStartup`, 30 s delay to let the network come up);
-- runs the action `powershell -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File <repo>\scripts\rtb\rtb.ps1 run -Managed`;
+- runs the action `powershell -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File <repo>\scripts\rtb\rtb.ps1 run -Managed -Supervise`;
 - runs whether the user is logged on or not without storing a password
   (`LogonType S4U`, `RunLevel Highest`, user = the installing user); the action
   records the absolute Node executable path found at install time;
@@ -62,10 +63,85 @@ Scheduler task named `RTB Flow Terminal` that:
   limit (`PT0S`), ignores duplicate starts (`MultipleInstances IgnoreNew`), and
   starts when available / on batteries, with normal task priority (4).
 
-`rtb install -WhatIf` is a safe dry run that works without elevation; it prints
-the exact definition. Re-run `rtb install` as Administrator to update an older
-installed task to the managed action. `rtb uninstall` removes the task (it does not stop a
-running server; use `rtb stop` first).
+It also registers `RTB Flow Terminal Watchdog`, which runs `rtb watch` every
+minute under the same S4U/Highest user, priority 4, `MultipleInstances IgnoreNew`
+and a 5 minute execution limit. `rtb install -WhatIf` is a safe dry run that works
+without elevation; it prints both exact definitions. Re-run `rtb install` as
+Administrator to update older installed tasks to the managed action and watchdog.
+Installing or updating tasks does not stop or restart a running server. A server
+started by an older installed action (`run -Managed` without `-Supervise`, an
+old-style task) keeps running without the supervision loop until its next start;
+the watchdog uses the updated task definition and will restart it with the loop
+at once if it exits or the old task is lost.
+`rtb uninstall` removes both tasks (it does not stop a running server; use
+`rtb stop` first).
+
+## Automatic restart and watchdog
+
+The startup task supervises the live server in `run -Managed -Supervise`:
+
+- After an abnormal server exit it logs the time, exit code and restart count to
+the daily log, records the restart in `data/rtb/restarts.json`, and waits before
+starting the launcher again. The first retry waits about 15 s; repeated crashes
+double the delay up to 5 minutes (15 s, 30 s, 60 s, 120 s, 240 s, 300 s). After a
+healthy stretch of at least 5 minutes the backoff resets to 15 s. `rtb status`
+reports the total restarts, the last one (time and exit code), and any next retry
+time while the supervisor is waiting in backoff. `rtb start` during a long
+backoff requests an immediate retry (the supervisor polls a wake-request file
+while waiting) and waits for the port; it no longer just reports the next retry
+and leaves the server down. A clean exit with code 0 (including Ctrl+C in the
+supervised or `-Visible` unsupervised managed run) is recorded as a deliberate
+stop so the watchdog does not undo it.
+- The separate periodic watchdog task covers the supervisor itself being killed
+(for example by the same out-of-memory event that killed the server). It starts
+the startup task again only when the task is installed, enabled, not deliberately
+stopped, not already running/queued, no rtb launcher or server PID is alive, and
+nothing is listening on the port. It rechecks the deliberate-stop marker right
+before starting the task, and a run started by the watchdog never clears that
+marker (the marker itself is the only signal; there is no start-source file).
+The startup task keeps `MultipleInstances
+IgnoreNew`, and the launcher keeps its named-pipe instance lock and port
+preflight, so two servers never run at once. A failed task-query is reported,
+not treated as an uninstalled task.
+- A port that is open but does not answer `/api/health` is reported in the log
+only and is never restarted by the watchdog: a server may still be reading its
+recordings for up to about 30 s after a start. A foreign process on the port is
+left completely alone. The unhealthy-port message and the low-memory warning are
+throttled: they log on change and at most every 30 minutes while the same
+condition persists. The low-memory throttle compares the largest process's name
+and PID, not the changing free-memory figure.
+- Each watchdog run also logs a warning when free commit memory is low (below
+2048 MB), naming the largest process by private memory with its PID and size.
+This check is read-only and never terminates or pauses any process.
+- Deliberate stops win. `rtb stop` writes the `deliberate-stop` marker with its
+UTC time before requesting shutdown; the supervisor and watchdog both refuse to
+restart while it exists. If the stop fails while the server is still running,
+the marker is rolled back only when it is still the exact marker that same stop
+wrote (restoring any marker that was present before). If writing the marker
+fails, `rtb stop` reports the error, still performs the stop, and returns
+non-zero. Every accepted explicit start (`rtb start`, `rtb restart`, `rtb
+restore`'s start, and `rtb start -Visible`) deletes the marker first, before the
+backoff check, port wait or any early return. A manual unmanaged `rtb run` in a
+terminal is explicit and also deletes the marker. A disabled startup task
+(`State: Disabled` or Settings disabled) is never started. `rtb uninstall`
+removes both tasks. `rtb status` shows whether the marker is present and whether
+it is active, stale before boot, future-dated or unreadable.
+- `run -Managed` never deletes a marker except one written before the last
+Windows boot (`LastBootUpTime`): that marker is stale and is cleared before
+preflight. With a marker from this boot it logs and does not launch, which closes
+the watchdog race without a start-source file. A marker up to 5 minutes in the future is still honoured (clock
+tolerance); a marker more than 5 minutes ahead, or an unreadable/corrupt marker,
+is treated as stale: it is logged, cleared and the boot run proceeds, so a bad
+marker can never leave production down after a boot.
+- Reboot: the startup task runs at boot; a previous deliberate-stop marker is
+stale (before `LastBootUpTime`) and is cleared before preflight, so a normal
+reboot starts the server again. A marker written during the current boot makes
+`run -Managed` log and not launch, and `rtb status` reports it as PRESENT; remove
+it with an explicit `rtb start` (or wait for the marker to become pre-boot
+stale on the next reboot).
+- Task Scheduler's End (or `Stop-ScheduledTask`) is treated as a crash: the
+watchdog restarts the server within a minute. Use `.\rtb stop` to stop
+deliberately.
 
 ## Configuration (`rtb.env`)
 
@@ -101,20 +177,25 @@ to loopback. Add the tailnet/proxy host name to `HLM_ALLOWED_HOSTS` in
   at local-date rollover, when the running launcher switches files. `data/logs/`
   and `data/rtb/` are git-ignored.
 - Runtime state: `data/rtb/` (`launcher.pid`, `server.pid`, `server.json` with
-  the server's PID, creation time and executable, and transient `stop.request`).
+  the server's PID, creation time and executable, transient `stop.request`,
+  `deliberate-stop` marker, `wake-request` used by an explicit start to wake a
+  supervisor in backoff, `log-throttle.json`, and `restarts.json` with restart
+  count and last restart time/exit code).
 - `data/runtime/` holds the SQLite recordings and is never touched by the `rtb`
   scripts.
 
 ## How shutdown works
 
-The server closes its SQLite stores on `SIGINT`/`SIGTERM`
+`rtb stop` first records the deliberate-stop marker, then uses the normal stop
+request; the supervisor and watchdog will not undo it until a later start clears
+the marker. The server closes its SQLite stores on `SIGINT`/`SIGTERM`
 (`src/server/main.mts`). On Windows, terminating a process from outside is not
 a signal, so `rtb run` starts the server under a small Node launcher
 (`scripts/rtb/launch.mjs`) and a tiny PowerShell host (`host-server.ps1`).
 `rtb stop` writes `data/rtb/stop.request`; the launcher broadcasts a console
 `CTRL_C_EVENT`, which becomes Node `SIGINT` and runs the server's normal graceful shutdown (stop serving, flush/close v2
 recorders and SQLite stores, stop feeds). The launcher returns 0 on a requested
-stop so Task Scheduler does not restart it. Hidden and visible starts use a new
+stop so the supervisor stops and Task Scheduler does not restart it. Hidden and visible starts use a new
 console; the managed run refuses to start if its console is shared, and creates
 one if it has none. The non-interactive startup task is subject to the same
 check; if Windows cannot provide a private console, it refuses to start.
@@ -130,8 +211,11 @@ can lose the unflushed in-memory minute; committed SQLite data remains in its WA
 
 Before rebooting Windows or updating, run `.\rtb stop`: Windows shutdown,
 `Stop-ScheduledTask` and Task Scheduler's End action can terminate the process
-without closing SQLite stores. Never close the `-Visible` window with its X;
-use `.\rtb stop` or Ctrl+C.
+without closing SQLite stores. Because Task Scheduler's End does not write the
+deliberate-stop marker, the watchdog treats it as a crash and restarts the server
+within a minute even though the old process was killed uncleanly; use
+`.\rtb stop` for a deliberate stop. Never close the `-Visible` window with its X;
+use `.\rtb stop` (or Ctrl+C, which is recorded as a deliberate stop) instead.
 
 ## Daily backup
 
@@ -226,6 +310,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/rtb/selftest.ps1
 node scripts/rtb/selftest-launch.mjs
 ```
 
-The first checks env parsing, port resolution and retention math. The second
+The first checks env parsing, port resolution, retention math,
+watchdog restart/backoff policy (crash, repeated crash backoff, healthy reset,
+deliberate stop, disabled task, already running/queued/listening, unhealthy port,
+foreign port owner, low memory warning and status formatting). The second
 uses throwaway dummy processes to check locking, console isolation, graceful
 and verified forced stops, abnormal exits, and simulated midnight rotation.

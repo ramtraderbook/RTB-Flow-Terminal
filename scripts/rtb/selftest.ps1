@@ -104,6 +104,9 @@ $taskOutput = (& powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-P
 Assert-Equal ($taskOutput -match 'Priority:\s+4') $true 'task: normal priority shown'
 $nodePath = (Get-Command node -ErrorAction Stop).Source
 Assert-Equal ($taskOutput.Contains($nodePath)) $true 'task: absolute Node path shown'
+Assert-Equal ($taskOutput.Contains('-Supervise')) $true 'task: managed action runs the supervisor'
+Assert-Equal ($taskOutput -match 'RTB Flow Terminal Watchdog') $true 'install: -WhatIf previews the watchdog task'
+Assert-Equal ($taskOutput.Contains(' watch')) $true 'install: watchdog action runs the watch command'
 
 $backupTaskOutput = (& powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'rtb.ps1') install-backup -WhatIf | Out-String)
 Assert-Equal ($backupTaskOutput.Contains('backup -NoArchive')) $false 'backup task: scheduled action omits -NoArchive'
@@ -302,6 +305,77 @@ else {
         if (Test-Path -LiteralPath $realBase) { Remove-Item -LiteralPath $realBase -Recurse -Force }
     }
 }
+
+# --- supervision and watchdog policy (pure helpers) -------------------------
+$day = [datetime]::new(2026, 12, 23, 13, 46, 0, [DateTimeKind]::Utc)
+$first = Get-RtbRestartPlan -State $null -ExitCode 134 -RunDurationMs 120000 -Now $day
+Assert-Equal $first.ShouldRestart $true 'watchdog: crash triggers a restart'
+Assert-Equal $first.DelayMs 15000 'watchdog: first crash retry is 15 s'
+Assert-Equal $first.State.count 1 'watchdog: first crash counted as restart 1'
+Assert-Equal $first.State.lastExitCode 134 'watchdog: crash exit code saved'
+$firstLine = Format-RtbRestartLogLine -State $first.State -DelayMs $first.DelayMs
+Assert-Equal ($firstLine -match '134') $true 'watchdog: restart log line names exit code'
+Assert-Equal ($firstLine -match '2026-12-23 13:46:00') $true 'watchdog: restart log line names time'
+Assert-Equal ($firstLine -match 'restart #1') $true 'watchdog: restart log line names count'
+
+$state = $null
+$delays = @()
+for ($i = 1; $i -le 8; $i++) {
+    $plan = Get-RtbRestartPlan -State $state -ExitCode 134 -RunDurationMs 1000 -Now $day.AddMinutes($i)
+    $delays += [string]$plan.DelayMs
+    $state = $plan.State
+}
+Assert-Equal ($delays -join ',') '15000,30000,60000,120000,240000,300000,300000,300000' 'watchdog: repeated crashes back off to 5 minutes'
+Assert-Equal $state.count 8 'watchdog: repeated crashes keep counting restarts'
+$recovered = Get-RtbRestartPlan -State $state -ExitCode 134 -RunDurationMs 300001 -Now $day.AddHours(1)
+Assert-Equal $recovered.DelayMs 15000 'watchdog: healthy stretch resets backoff to 15 s'
+Assert-Equal $recovered.State.consecutive 1 'watchdog: healthy stretch resets consecutive attempts'
+
+$stoppedDecision = Get-RtbWatchdogDecision -TaskInstalled $true -TaskState 'Ready' -TaskEnabled $true -DeliberateStop $true -PortListening $false -PortIsRtb $false -HealthOk $true -Now $day
+Assert-Equal $stoppedDecision.Action 'none' 'watchdog: deliberate stop is never undone'
+Assert-Equal $stoppedDecision.Reason 'deliberate-stop' 'watchdog: deliberate stop decision reason'
+$disabledDecision = Get-RtbWatchdogDecision -TaskInstalled $true -TaskState 'Disabled' -TaskEnabled $false -DeliberateStop $false -PortListening $false -PortIsRtb $false -HealthOk $true -Now $day
+Assert-Equal $disabledDecision.Action 'none' 'watchdog: disabled task is never started'
+Assert-Equal $disabledDecision.Reason 'task-disabled' 'watchdog: disabled task decision reason'
+$disabledFlagDecision = Get-RtbWatchdogDecision -TaskInstalled $true -TaskState 'Ready' -TaskEnabled $false -DeliberateStop $false -PortListening $false -PortIsRtb $false -HealthOk $true -Now $day
+Assert-Equal $disabledFlagDecision.Action 'none' 'watchdog: task with enabled flag off is never started'
+Assert-Equal (Test-RtbTaskDisabled -State 'Ready' -Enabled $false) $true 'watchdog: disabled flag detected'
+$runningDecision = Get-RtbWatchdogDecision -TaskInstalled $true -TaskState 'Running' -TaskEnabled $true -DeliberateStop $false -PortListening $false -PortIsRtb $false -HealthOk $true -Now $day
+Assert-Equal $runningDecision.Action 'none' 'watchdog: already-running task is left alone'
+$queuedDecision = Get-RtbWatchdogDecision -TaskInstalled $true -TaskState 'Queued' -TaskEnabled $true -DeliberateStop $false -PortListening $false -PortIsRtb $false -HealthOk $true -Now $day
+Assert-Equal $queuedDecision.Action 'none' 'watchdog: queued task is left alone'
+$launcherDecision = Get-RtbWatchdogDecision -TaskInstalled $true -TaskState 'Ready' -TaskEnabled $true -DeliberateStop $false -LauncherAlive $true -PortListening $false -PortIsRtb $false -HealthOk $true -Now $day
+Assert-Equal $launcherDecision.Action 'none' 'watchdog: already-starting launcher is left alone'
+$listeningDecision = Get-RtbWatchdogDecision -TaskInstalled $true -TaskState 'Ready' -TaskEnabled $true -DeliberateStop $false -PortListening $true -PortIsRtb $true -HealthOk $true -Now $day
+Assert-Equal $listeningDecision.Action 'none' 'watchdog: already-listening server is left alone'
+$unhealthyDecision = Get-RtbWatchdogDecision -TaskInstalled $true -TaskState 'Ready' -TaskEnabled $true -DeliberateStop $false -PortListening $true -PortIsRtb $true -HealthOk $false -Now $day
+Assert-Equal $unhealthyDecision.Action 'report-unhealthy' 'watchdog: port open but not answering is reported only'
+$otherPortDecision = Get-RtbWatchdogDecision -TaskInstalled $true -TaskState 'Ready' -TaskEnabled $true -DeliberateStop $false -PortListening $true -PortIsRtb $false -HealthOk $false -Now $day
+Assert-Equal $otherPortDecision.Action 'none' 'watchdog: foreign port owner is never disturbed'
+$missingDecision = Get-RtbWatchdogDecision -TaskInstalled $false -TaskState '' -TaskEnabled $false -DeliberateStop $false -PortListening $false -PortIsRtb $false -HealthOk $true -Now $day
+Assert-Equal $missingDecision.Action 'none' 'watchdog: uninstalled task is not recreated'
+$backoffDecision = Get-RtbWatchdogDecision -TaskInstalled $true -TaskState 'Ready' -TaskEnabled $true -DeliberateStop $false -PortListening $false -PortIsRtb $false -HealthOk $true -NextAttemptAt $day.AddSeconds(30).ToString('o') -Now $day
+Assert-Equal $backoffDecision.Action 'none' 'watchdog: future retry is left to backoff'
+Assert-Equal $backoffDecision.Reason 'backoff' 'watchdog: backoff decision reason'
+$readyDecision = Get-RtbWatchdogDecision -TaskInstalled $true -TaskState 'Ready' -TaskEnabled $true -DeliberateStop $false -PortListening $false -PortIsRtb $false -HealthOk $true -Now $day
+Assert-Equal $readyDecision.Action 'start' 'watchdog: stopped eligible task is started'
+
+$fakeProcesses = @(
+    [pscustomobject]@{ Name = 'node'; Id = 4321; PrivateMemorySize64 = [int64]2GB },
+    [pscustomobject]@{ Name = 'python'; Id = 1234; PrivateMemorySize64 = [int64]57GB }
+)
+$largest = Select-RtbLargestProcess -Processes $fakeProcesses
+Assert-Equal $largest.Name 'python' 'memory: largest process selected by commit'
+Assert-Equal $largest.Pid 1234 'memory: largest process pid selected'
+$lowLine = Get-RtbLowMemoryWarning -FreeCommitMB 400 -ThresholdMB 2048 -LargestProcess $largest
+Assert-Equal ($lowLine -match 'python') $true 'memory: low commit warning names largest process'
+Assert-Equal ($lowLine -match '1234') $true 'memory: low commit warning names largest pid'
+Assert-Equal ($lowLine -match 'read-only') $true 'memory: low commit warning is read-only'
+Assert-Equal ($null -eq (Get-RtbLowMemoryWarning -FreeCommitMB 4096 -ThresholdMB 2048 -LargestProcess $largest)) $true 'memory: no warning when commit is free'
+$statusLine = Format-RtbRestartStatus -State ([pscustomobject]@{ count = 2; lastAt = '2026-12-23T13:46:00.0000000Z'; lastExitCode = 134 })
+Assert-Equal ($statusLine -match '2') $true 'status: reports restart count'
+Assert-Equal ($statusLine -match '134') $true 'status: reports last restart exit code'
+Assert-Equal (Format-RtbRestartStatus -State $null) 'Automatic restarts: 0' 'status: reports zero restarts'
 
 if ($script:Failures -gt 0) {
     Write-Host "SELFTEST FAILED: $($script:Failures) failed, $($script:Passed) passed"

@@ -8,6 +8,7 @@ param(
     [switch]$Fetch,
     [switch]$WhatIf,
     [switch]$Managed,
+    [switch]$Supervise,
     [switch]$Force,
     [switch]$ImportFlowData,
     [switch]$ImportCryptoHft,
@@ -55,21 +56,39 @@ $script:RtbRepoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $script:RtbScript = Join-Path $PSScriptRoot 'rtb.ps1'
 $script:LauncherScript = Join-Path $PSScriptRoot 'launch.mjs'
 $script:TaskName = 'RTB Flow Terminal'
+$script:WatchdogTaskName = 'RTB Flow Terminal Watchdog'
 $script:LogDir = Join-Path (Join-Path $script:RtbRepoRoot 'data') 'logs'
 $script:StateDir = if ([string]::IsNullOrWhiteSpace($env:RTB_STATE_DIR)) { Join-Path (Join-Path $script:RtbRepoRoot 'data') 'rtb' } else { [System.IO.Path]::GetFullPath($env:RTB_STATE_DIR) }
 $script:EnvFile = if ([string]::IsNullOrWhiteSpace($env:RTB_ENV_FILE)) { Join-Path $script:RtbRepoRoot 'rtb.env' } else { [System.IO.Path]::GetFullPath($env:RTB_ENV_FILE) }
 $script:LauncherPidFile = Join-Path $script:StateDir 'launcher.pid'
 $script:ServerPidFile = Join-Path $script:StateDir 'server.pid'
 $script:StopRequestFile = Join-Path $script:StateDir 'stop.request'
+$script:StoppedMarkerFile = Join-Path $script:StateDir 'deliberate-stop'
+$script:RestartStateFile = Join-Path $script:StateDir 'restarts.json'
+$script:WakeRequestFile = Join-Path $script:StateDir 'wake-request'
+$script:LogThrottleFile = Join-Path $script:StateDir 'log-throttle.json'
+$script:RestartInitialDelayMs = 15000
+$script:RestartMaxDelayMs = 300000
+$script:RestartHealthyMs = 300000
+$script:LowCommitThresholdMB = 2048
 
 function Write-RtbInfo {
     param([string]$Text, [string]$Color = '', [switch]$Log)
     if ($Log -or $script:LogManagedPreflight) {
+        $stream = $null
         try {
             [void][System.IO.Directory]::CreateDirectory($script:LogDir)
             $path = Join-Path $script:LogDir (Get-RtbLogFileName -Date (Get-Date))
-            [System.IO.File]::AppendAllText($path, ('[' + (Get-Date).ToString('o') + '] ' + $Text + [Environment]::NewLine))
-        } catch { try { [Console]::Error.WriteLine('Could not write preflight log: ' + $_.Exception.Message) } catch { } }
+            $line = '[' + (Get-Date).ToString('o') + '] ' + $Text + [Environment]::NewLine
+            $bytes = [System.Text.Encoding]::UTF8.GetBytes($line)
+            $stream = [System.IO.File]::Open($path, [System.IO.FileMode]::Append, [System.IO.FileAccess]::Write, [System.IO.FileShare]::ReadWrite)
+            $stream.Write($bytes, 0, $bytes.Length)
+            $stream.Flush()
+        } catch {
+            try { [Console]::Error.WriteLine('Could not write preflight log: ' + $_.Exception.Message) } catch { }
+        } finally {
+            if ($null -ne $stream) { try { $stream.Dispose() } catch { } }
+        }
     }
     try {
         if ([string]::IsNullOrEmpty($Color)) { Write-Host $Text } else { Write-Host $Text -ForegroundColor $Color }
@@ -97,10 +116,17 @@ Commands:
                            -Fetch runs `git fetch --prune` before the git comparison.
   rtb logs [-Follow]       Show the latest log (last 100 lines); -Follow tails it live.
   rtb run                  Reserved for the startup task; use rtb start instead.
-  rtb install [-WhatIf]    Register the Windows startup task "RTB Flow Terminal".
+                           Managed runs launched by the task supervise the server and restart
+                           it after an abnormal exit with a bounded 15 s to 5 min backoff.
+  rtb watch                Reserved for the watchdog task; starts the startup task if the
+                           server exited or the supervisor died, unless deliberately
+                           stopped or disabled. Logs a low-commit-memory warning read-only.
+  rtb install [-WhatIf]    Register the Windows startup task "RTB Flow Terminal" and its
+                           periodic watchdog task "RTB Flow Terminal Watchdog".
                            Requires an elevated (Administrator) PowerShell.
-                           -WhatIf prints the exact task definition without registering.
-  rtb uninstall [-WhatIf]  Remove the startup task. Requires an elevated PowerShell.
+                           -WhatIf prints the exact task definitions without registering.
+  rtb uninstall [-WhatIf]  Remove the startup task and watchdog task. Requires an elevated
+                           PowerShell.
   rtb upstream             Fetch upstream and write a review report; never merge.
   rtb install-upstream-check [-WhatIf]  Install the weekly report task (Administrator).
   rtb uninstall-upstream-check [-WhatIf]  Remove the weekly report task.
@@ -295,6 +321,200 @@ function Get-RtbManagedServerFromPidFile {
     return $null
 }
 
+function Get-RtbLastBootTimeUtc {
+    try {
+        $os = Get-CimInstance Win32_OperatingSystem -ErrorAction Stop
+        if ($null -ne $os -and $null -ne $os.LastBootUpTime) {
+            if ($os.LastBootUpTime -is [datetime]) { return $os.LastBootUpTime.ToUniversalTime() }
+            return [datetimeoffset]::Parse([string]$os.LastBootUpTime).UtcDateTime
+        }
+    } catch { }
+    return $null
+}
+
+function Get-RtbMarkerInfo {
+    $info = [pscustomobject]@{ Exists = $false; Valid = $false; Future = $false; TimeUtc = $null; Raw = $null; Reason = 'absent' }
+    try {
+        if (-not (Test-Path -LiteralPath $script:StoppedMarkerFile -PathType Leaf)) { return $info }
+        $info.Exists = $true
+        $raw = [System.IO.File]::ReadAllText($script:StoppedMarkerFile)
+        $info.Raw = $raw
+        $text = $raw.Trim()
+        if ([string]::IsNullOrWhiteSpace($text)) { $info.Reason = 'empty marker'; return $info }
+        $dto = [datetimeoffset]::MinValue
+        if (-not [datetimeoffset]::TryParse($text, [System.Globalization.CultureInfo]::InvariantCulture, [System.Globalization.DateTimeStyles]::AssumeUniversal, [ref]$dto)) {
+            $info.Reason = 'unreadable marker time'
+            return $info
+        }
+        $info.TimeUtc = $dto.UtcDateTime
+        if ($info.TimeUtc -gt [datetime]::UtcNow.AddMinutes(5)) {
+            $info.Future = $true
+            $info.Reason = 'future-dated marker'
+            return $info
+        }
+        $info.Valid = $true
+        $info.Reason = 'valid'
+        return $info
+    } catch {
+        $info.Reason = 'unreadable marker: ' + $_.Exception.Message
+        return $info
+    }
+}
+
+function Set-RtbDeliberateStop {
+    if (-not (Test-Path -LiteralPath $script:StateDir -PathType Container)) {
+        New-Item -ItemType Directory -Path $script:StateDir -Force -ErrorAction Stop | Out-Null
+    }
+    $token = [datetime]::UtcNow.ToString('o')
+    [System.IO.File]::WriteAllText($script:StoppedMarkerFile, $token)
+    return $token
+}
+
+function Clear-RtbDeliberateStop {
+    if (Test-Path -LiteralPath $script:StoppedMarkerFile -PathType Leaf) {
+        Remove-Item -LiteralPath $script:StoppedMarkerFile -Force -ErrorAction Stop
+    }
+}
+
+function Test-RtbDeliberateStop {
+    $marker = Get-RtbMarkerInfo
+    if (-not $marker.Exists -or -not $marker.Valid) { return $false }
+    $bootUtc = Get-RtbLastBootTimeUtc
+    if ($null -ne $bootUtc -and $marker.TimeUtc -lt $bootUtc) { return $false }
+    return $true
+}
+
+function ConvertTo-RtbExitCodeValue {
+    param($Value)
+    if ($null -eq $Value) { return $null }
+    $text = ([string]$Value).Trim()
+    if ([string]::IsNullOrWhiteSpace($text)) { return $null }
+    $n = [int64]0
+    if ([int64]::TryParse($text, [ref]$n)) { return $n }
+    try { return [int64]$Value } catch { return $null }
+}
+
+function Read-RtbRestartState {
+    try {
+        if (-not (Test-Path -LiteralPath $script:RestartStateFile -PathType Leaf)) { return $null }
+        $text = [System.IO.File]::ReadAllText($script:RestartStateFile)
+        if ([string]::IsNullOrWhiteSpace($text)) { return $null }
+        return ($text | ConvertFrom-Json)
+    } catch { return $null }
+}
+
+function Write-RtbRestartState {
+    param($State)
+    $temp = $null
+    try {
+        if (-not (Test-Path -LiteralPath $script:StateDir -PathType Container)) {
+            New-Item -ItemType Directory -Path $script:StateDir -Force -ErrorAction Stop | Out-Null
+        }
+        $temp = Join-Path $script:StateDir ('restarts.json.' + $PID + '.' + [guid]::NewGuid().ToString('N') + '.tmp')
+        [System.IO.File]::WriteAllText($temp, ($State | ConvertTo-Json -Compress))
+        if (Test-Path -LiteralPath $script:RestartStateFile -PathType Leaf) {
+            try {
+                [System.IO.File]::Replace($temp, $script:RestartStateFile, $null)
+            } catch {
+                Move-Item -LiteralPath $temp -Destination $script:RestartStateFile -Force -ErrorAction Stop
+            }
+        } else {
+            Move-Item -LiteralPath $temp -Destination $script:RestartStateFile -Force -ErrorAction Stop
+        }
+        $temp = $null
+    } catch { }
+    finally {
+        if ($null -ne $temp -and (Test-Path -LiteralPath $temp)) {
+            try { Remove-Item -LiteralPath $temp -Force -ErrorAction SilentlyContinue } catch { }
+        }
+    }
+}
+
+function Read-RtbLogThrottle {
+    $map = [ordered]@{}
+    try {
+        if (Test-Path -LiteralPath $script:LogThrottleFile -PathType Leaf) {
+            $text = [System.IO.File]::ReadAllText($script:LogThrottleFile)
+            if (-not [string]::IsNullOrWhiteSpace($text)) {
+                $obj = $text | ConvertFrom-Json
+                if ($null -ne $obj) {
+                    foreach ($prop in $obj.PSObject.Properties) { $map[$prop.Name] = $prop.Value }
+                }
+            }
+        }
+    } catch { }
+    return $map
+}
+
+function Write-RtbLogThrottle {
+    param($Map)
+    try {
+        if (-not (Test-Path -LiteralPath $script:StateDir -PathType Container)) {
+            New-Item -ItemType Directory -Path $script:StateDir -Force -ErrorAction Stop | Out-Null
+        }
+        $out = [ordered]@{}
+        foreach ($key in @($Map.Keys)) { $out[$key] = $Map[$key] }
+        [System.IO.File]::WriteAllText($script:LogThrottleFile, ($out | ConvertTo-Json -Compress -Depth 6))
+    } catch { }
+}
+
+function Test-RtbLogThrottleAllow {
+    param([string]$Key, [string]$Text, [int]$IntervalMinutes = 30)
+    try {
+        $now = [datetime]::UtcNow
+        $map = Read-RtbLogThrottle
+        if ($map.Contains($Key)) {
+            $entry = $map[$Key]
+            $lastText = ''
+            $lastAt = $null
+            if ($null -ne $entry) {
+                try { $lastText = [string]$entry.text } catch { }
+                try { $lastAt = [datetimeoffset]::Parse([string]$entry.lastAt).UtcDateTime } catch { }
+            }
+            if ($lastText -ceq $Text -and $null -ne $lastAt -and ($now - $lastAt).TotalMinutes -lt $IntervalMinutes) { return $false }
+        }
+        $map[$Key] = [pscustomobject]@{ text = $Text; lastAt = $now.ToString('o') }
+        Write-RtbLogThrottle -Map $map
+        return $true
+    } catch { return $true }
+}
+
+function Clear-RtbLogThrottleKey {
+    param([string]$Key)
+    try {
+        $map = Read-RtbLogThrottle
+        if ($map.Contains($Key)) {
+            $map.Remove($Key)
+            Write-RtbLogThrottle -Map $map
+        }
+    } catch { }
+}
+
+function Get-RtbScheduledTaskEnabled {
+    param($Task)
+    if ($null -eq $Task) { return $false }
+    try {
+        if ($null -ne $Task.Settings -and $null -ne $Task.Settings.Enabled) { return [bool]$Task.Settings.Enabled }
+    } catch { }
+    return ([string]$Task.State -ine 'Disabled')
+}
+
+function Write-RtbMemoryWarning {
+    try {
+        $os = Get-CimInstance Win32_OperatingSystem -ErrorAction Stop
+        if ($null -eq $os -or $null -eq $os.FreeVirtualMemory) { Clear-RtbLogThrottleKey -Key 'memory'; return }
+        $freeMB = [double]$os.FreeVirtualMemory / 1024.0
+        if ($freeMB -ge [double]$script:LowCommitThresholdMB) { Clear-RtbLogThrottleKey -Key 'memory'; return }
+        $processes = @(Get-Process -ErrorAction SilentlyContinue)
+        $largest = Select-RtbLargestProcess -Processes $processes
+        $line = Get-RtbLowMemoryWarning -FreeCommitMB $freeMB -ThresholdMB $script:LowCommitThresholdMB -LargestProcess $largest
+        if (-not [string]::IsNullOrWhiteSpace($line)) {
+            $signature = if ($null -ne $largest) { [string]$largest.Name + '|' + [string]$largest.Pid } else { 'unknown' }
+            if (Test-RtbLogThrottleAllow -Key 'memory' -Text $signature -IntervalMinutes 30) { Write-RtbInfo $line 'Yellow' -Log }
+        }
+    } catch { }
+}
+
 function Assert-PortFreeAndNoInstance {
     param([int]$Port)
 
@@ -342,12 +562,28 @@ function Show-LogTail {
     Write-Host "  (no log lines yet)"
 }
 
-function Get-ScheduledTaskSafe {
+function Get-RtbScheduledTaskQuery {
+    param([string]$Name = $script:TaskName)
     try {
-        return (Get-ScheduledTask -TaskName $script:TaskName -ErrorAction SilentlyContinue)
+        $task = Get-ScheduledTask -TaskName $Name -ErrorAction Stop
+        if ($null -eq $task) {
+            return [pscustomobject]@{ Ok = $true; Installed = $false; Task = $null; Error = $null }
+        }
+        return [pscustomobject]@{ Ok = $true; Installed = $true; Task = $task; Error = $null }
     } catch {
-        return $null
+        $category = $null
+        try { $category = $_.CategoryInfo.Category } catch { }
+        if ($category -eq [System.Management.Automation.ErrorCategory]::ObjectNotFound) {
+            return [pscustomobject]@{ Ok = $true; Installed = $false; Task = $null; Error = $null }
+        }
+        return [pscustomobject]@{ Ok = $false; Installed = $false; Task = $null; Error = $_.Exception.Message }
     }
+}
+
+function Get-ScheduledTaskSafe {
+    $query = Get-RtbScheduledTaskQuery -Name $script:TaskName
+    if ($query.Ok -and $query.Installed) { return $query.Task }
+    return $null
 }
 
 function Get-ScheduledTaskInfoSafe {
@@ -541,8 +777,11 @@ function Show-RtbStatus {
         Write-Host "  (no log file yet)"
     }
 
-    $task = Get-ScheduledTaskSafe
-    if ($null -ne $task) {
+    $taskQuery = Get-RtbScheduledTaskQuery -Name $script:TaskName
+    if (-not $taskQuery.Ok) {
+        Write-RtbInfo ("Startup task '" + $script:TaskName + "': QUERY FAILED (" + $taskQuery.Error + ")") 'Yellow'
+    } elseif ($taskQuery.Installed) {
+        $task = $taskQuery.Task
         $taskInfo = Get-ScheduledTaskInfoSafe
         $state = [string]$task.State
         $extra = ''
@@ -554,6 +793,35 @@ function Show-RtbStatus {
         Write-RtbInfo ("Startup task '" + $script:TaskName + "': INSTALLED, State: " + $state + $extra) 'Green'
     } else {
         Write-RtbInfo ("Startup task '" + $script:TaskName + "': NOT INSTALLED ('rtb install' registers it)") 'Yellow'
+    }
+    $markerInfo = Get-RtbMarkerInfo
+    if ($markerInfo.Exists) {
+        if (-not $markerInfo.Valid -or $markerInfo.Future) {
+            Write-RtbInfo ("Deliberate stop marker: PRESENT (" + $markerInfo.Reason + "; treated as stale and cleared by the next managed run).") 'Yellow'
+        } else {
+            $bootUtc = Get-RtbLastBootTimeUtc
+            if ($null -ne $bootUtc -and $markerInfo.TimeUtc -lt $bootUtc) {
+                Write-RtbInfo ("Deliberate stop marker: PRESENT (stale from before the last boot, " + $markerInfo.TimeUtc.ToString('o') + ").") 'Yellow'
+            } else {
+                Write-RtbInfo ("Deliberate stop marker: PRESENT (" + $script:StoppedMarkerFile + "); automatic restart is blocked until 'rtb start' clears it.") 'Yellow'
+            }
+        }
+    } else {
+        Write-Host 'Deliberate stop marker: absent'
+    }
+    $restartState = Read-RtbRestartState
+    Write-Host (Format-RtbRestartStatus -State $restartState)
+    $nextAttemptRaw = Get-RtbStateField -State $restartState -Name 'nextAttemptAt'
+    if (-not [string]::IsNullOrWhiteSpace([string]$nextAttemptRaw)) {
+        try {
+            $nextAt = [datetimeoffset]::Parse([string]$nextAttemptRaw).UtcDateTime
+            $nowUtc = (Get-Date).ToUniversalTime()
+            if ($nextAt -gt $nowUtc) {
+                $remaining = [int][math]::Ceiling(($nextAt - $nowUtc).TotalSeconds)
+                if ($remaining -lt 0) { $remaining = 0 }
+                Write-Host ("Restart backoff: next retry at " + $nextAt.ToLocalTime().ToString('yyyy-MM-dd HH:mm:ss') + " (in " + $remaining + " s)")
+            }
+        } catch { }
     }
 
     Write-Host ("Git: " + (Get-GitSummary -DoFetch:$DoFetch))
@@ -602,6 +870,7 @@ function Start-RtbServer {
 
     $config = Get-RtbConfigOrExit
     $port = Get-RtbEffectivePort -Config $config
+    try { Clear-RtbDeliberateStop } catch { Write-RtbInfo ("Could not clear deliberate-stop marker: " + $_.Exception.Message) 'Red'; return 1 }
     if (-not (Assert-PortFreeAndNoInstance -Port $port)) { return 1 }
 
     $logPath = Initialize-RtbLogs
@@ -612,6 +881,7 @@ function Start-RtbServer {
         $argString = '-NoProfile -ExecutionPolicy Bypass -File "' + $script:RtbScript + '" run -Managed'
         $oldEcho = $env:RTB_ECHO
         $env:RTB_ECHO = '1'
+        try { Clear-RtbDeliberateStop } catch { Write-RtbInfo ("Could not clear deliberate-stop marker: " + $_.Exception.Message) 'Red'; return 1 }
         try {
             $proc = Start-Process -FilePath 'powershell.exe' -ArgumentList $argString -WorkingDirectory $script:RtbRepoRoot -WindowStyle Normal -PassThru
         } finally {
@@ -624,6 +894,26 @@ function Start-RtbServer {
     if ($null -ne $task) {
         Write-Host ("Starting via startup task '" + $script:TaskName + "' (log: " + $logPath + ")...")
         if ([string]$task.State -eq 'Running') {
+            $restartState = Read-RtbRestartState
+            $nextAttemptRaw = Get-RtbStateField -State $restartState -Name 'nextAttemptAt'
+            if (-not [string]::IsNullOrWhiteSpace([string]$nextAttemptRaw)) {
+                try {
+                    $nextAt = [datetimeoffset]::Parse([string]$nextAttemptRaw).UtcDateTime
+                    $nowUtc = (Get-Date).ToUniversalTime()
+                    if ($nextAt -gt $nowUtc) {
+                        $remaining = [int][math]::Ceiling(($nextAt - $nowUtc).TotalSeconds)
+                        Write-RtbInfo ("Server is waiting in restart backoff; requesting an immediate retry (next retry was at " + $nextAt.ToLocalTime().ToString('yyyy-MM-dd HH:mm:ss') + ", in " + $remaining + " s).") 'Yellow'
+                        try {
+                            [System.IO.File]::WriteAllText($script:WakeRequestFile, [datetime]::UtcNow.ToString('o'))
+                        } catch {
+                            Write-RtbInfo ("Could not write wake request: " + $_.Exception.Message) 'Red'
+                            return 1
+                        }
+                        if (-not (Wait-RtbStartup -Port $port -TimeoutSeconds 120 -LogPath $logPath)) { return 1 }
+                        return 0
+                    }
+                } catch { }
+            }
             # A previous task run may be finishing (e.g. right after `rtb restart`).
             # Give it a moment to settle into Ready or start listening before deciding.
             $settleUntil = (Get-Date).AddSeconds(60)
@@ -637,6 +927,7 @@ function Start-RtbServer {
         $taskNow = Get-ScheduledTaskSafe
         $listeningNow = (Get-ListenerInfo -Port $port).Listening
         if (-not $listeningNow -and ($null -eq $taskNow -or [string]$taskNow.State -ne 'Running')) {
+            try { Clear-RtbDeliberateStop } catch { Write-RtbInfo ("Could not clear deliberate-stop marker: " + $_.Exception.Message) 'Red'; return 1 }
             try {
                 Start-ScheduledTask -TaskName $script:TaskName -ErrorAction Stop
             } catch {
@@ -710,10 +1001,9 @@ function Stop-RtbVerifiedServer {
     }
 }
 
-function Stop-RtbServer {
-    param([switch]$ForceStop)
-    $config = Get-RtbConfigOrExit
-    $port = Get-RtbEffectivePort -Config $config
+function Invoke-RtbStopCore {
+    param([int]$Port, [switch]$ForceStop)
+    $port = $Port
     $listener = Get-ListenerInfo -Port $port
     $launcher = Get-RtbManagedLauncher
 
@@ -794,6 +1084,49 @@ function Stop-RtbServer {
     return 1
 }
 
+function Stop-RtbServer {
+    param([switch]$ForceStop)
+    $config = Get-RtbConfigOrExit
+    $port = Get-RtbEffectivePort -Config $config
+    $priorMarkerExisted = $false
+    $priorMarkerText = $null
+    try {
+        if (Test-Path -LiteralPath $script:StoppedMarkerFile -PathType Leaf) {
+            $priorMarkerExisted = $true
+            $priorMarkerText = [System.IO.File]::ReadAllText($script:StoppedMarkerFile)
+        }
+    } catch { }
+    $markerError = $null
+    $markerToken = $null
+    try {
+        $markerToken = Set-RtbDeliberateStop
+    } catch {
+        $markerError = $_.Exception.Message
+        Write-RtbInfo ("Could not write deliberate-stop marker: " + $markerError) 'Red'
+    }
+    $code = Invoke-RtbStopCore -Port $port -ForceStop:$ForceStop
+    if ($code -ne 0 -and $null -ne $markerToken) {
+        $stillListening = (Get-ListenerInfo -Port $port).Listening
+        $stillLauncher = Get-RtbManagedLauncher
+        if ($stillListening -or $null -ne $stillLauncher) {
+            try {
+                if (Test-Path -LiteralPath $script:StoppedMarkerFile -PathType Leaf) {
+                    $currentMarker = [System.IO.File]::ReadAllText($script:StoppedMarkerFile)
+                    if ($currentMarker -ceq $markerToken) {
+                        if ($priorMarkerExisted -and $null -ne $priorMarkerText) {
+                            [System.IO.File]::WriteAllText($script:StoppedMarkerFile, $priorMarkerText)
+                        } else {
+                            Clear-RtbDeliberateStop
+                        }
+                    }
+                }
+            } catch { Write-RtbInfo ("Could not clear deliberate-stop marker: " + $_.Exception.Message) 'Yellow' }
+        }
+    }
+    if ($null -ne $markerError) { return 1 }
+    return $code
+}
+
 function Restart-RtbServer {
     param([switch]$StartVisible)
     $stopCode = Stop-RtbServer
@@ -844,12 +1177,57 @@ public static class RtbConsoleOwnership {
     } catch { return $false }
 }
 
+function Get-RtbSupervisionBlockReason {
+    if (Test-RtbDeliberateStop) { return 'deliberate stop recorded' }
+    $taskQuery = Get-RtbScheduledTaskQuery -Name $script:TaskName
+    if (-not $taskQuery.Ok) { return $null }
+    if (-not $taskQuery.Installed) { return 'startup task is not installed' }
+    $task = $taskQuery.Task
+    if (Test-RtbTaskDisabled -State ([string]$task.State) -Enabled (Get-RtbScheduledTaskEnabled -Task $task)) { return 'startup task is disabled' }
+    return $null
+}
+
+function Wait-RtbBackoff {
+    param([int]$DelayMs)
+    $remaining = $DelayMs
+    while ($remaining -gt 0) {
+        if (Test-Path -LiteralPath $script:WakeRequestFile -PathType Leaf) {
+            try { Remove-Item -LiteralPath $script:WakeRequestFile -Force -ErrorAction SilentlyContinue } catch { }
+            return $true
+        }
+        $slice = [math]::Min(1000, $remaining)
+        Start-Sleep -Milliseconds $slice
+        $remaining -= $slice
+    }
+    if (Test-Path -LiteralPath $script:WakeRequestFile -PathType Leaf) {
+        try { Remove-Item -LiteralPath $script:WakeRequestFile -Force -ErrorAction SilentlyContinue } catch { }
+        return $true
+    }
+    return $false
+}
+
 function Run-RtbForeground {
     if (-not $Managed) {
         Write-RtbInfo "rtb run is reserved for the startup task; use 'rtb start' (hidden) or 'rtb start -Visible'" 'Red'
         return 2
     }
     $script:LogManagedPreflight = $true
+    $marker = Get-RtbMarkerInfo
+    if ($marker.Exists) {
+        if (-not $marker.Valid -or $marker.Future) {
+            Write-RtbInfo ("Run: clearing stale deliberate-stop marker (" + $marker.Reason + ").") 'Yellow' -Log
+            try { Clear-RtbDeliberateStop } catch { Write-RtbInfo ("Could not clear deliberate-stop marker: " + $_.Exception.Message) 'Yellow' -Log }
+        } else {
+            $bootUtc = Get-RtbLastBootTimeUtc
+            if ($null -ne $bootUtc -and $marker.TimeUtc -lt $bootUtc) {
+                Write-RtbInfo ("Run: clearing stale deliberate-stop marker from before the last boot (" + $marker.TimeUtc.ToString('o') + ").") 'Yellow' -Log
+                try { Clear-RtbDeliberateStop } catch { Write-RtbInfo ("Could not clear deliberate-stop marker: " + $_.Exception.Message) 'Yellow' -Log }
+            } else {
+                Write-RtbInfo ("Run: deliberate-stop marker from this boot is present (" + $marker.TimeUtc.ToString('o') + "); not launching. Use 'rtb start' to start explicitly.") 'Yellow' -Log
+                return 0
+            }
+        }
+    }
     if (-not (Test-RtbOwnConsole)) {
         Write-RtbInfo 'rtb run requires its own console; use rtb start.' 'Red'
         return 2
@@ -884,25 +1262,67 @@ function Run-RtbForeground {
     $env:RTB_STOP_FILE = $script:StopRequestFile
     $env:RTB_REPO_ROOT = $script:RtbRepoRoot
     Disable-RtbRunCtrlC
+    try { if (Test-Path -LiteralPath $script:WakeRequestFile -PathType Leaf) { Remove-Item -LiteralPath $script:WakeRequestFile -Force -ErrorAction SilentlyContinue } } catch { }
 
-    $exitCode = 1
-    Push-Location $script:RtbRepoRoot
-    try {
-        & $nodeExecutable $script:LauncherScript | ForEach-Object { Write-Host $_ }
-        if ($null -ne $LASTEXITCODE) { $exitCode = [int]$LASTEXITCODE } else { $exitCode = 0 }
-    } catch {
-        Write-RtbInfo ("Failed to run launcher: " + $_.Exception.Message) 'Red'
+    $firstLaunch = $true
+    while ($true) {
+        if (-not $firstLaunch) {
+            if (-not (Assert-PortFreeAndNoInstance -Port $port)) {
+                if ($script:RtbDuplicate) { return 0 }
+                return 1
+            }
+        }
+        $startedAt = Get-Date
         $exitCode = 1
-    } finally {
-        Pop-Location
+        Push-Location $script:RtbRepoRoot
+        try {
+            & $nodeExecutable $script:LauncherScript | ForEach-Object { Write-Host $_ }
+            if ($null -ne $LASTEXITCODE) {
+                $convertedExit = ConvertTo-RtbExitCodeValue -Value $LASTEXITCODE
+                if ($null -ne $convertedExit) { $exitCode = $convertedExit } else { $exitCode = 1 }
+            } else { $exitCode = 0 }
+        } catch {
+            Write-RtbInfo ("Failed to run launcher: " + $_.Exception.Message) 'Red'
+            $exitCode = 1
+        } finally {
+            Pop-Location
+        }
+        $firstLaunch = $false
+        # The launcher has already printed the lock owner's data directory to stderr.
+        # A duplicate task must not be restarted indefinitely by Task Scheduler.
+        if ($exitCode -eq 75) {
+            Write-RtbInfo 'Launcher refused a duplicate instance (lock exit 75).' 'Yellow'
+            return 0
+        }
+        if ($exitCode -eq 0) {
+            try { Set-RtbDeliberateStop } catch { Write-RtbInfo ("Could not write deliberate-stop marker: " + $_.Exception.Message) 'Yellow' -Log }
+            Write-RtbInfo 'Managed server exited cleanly (code 0); recorded deliberate stop.' 'Yellow' -Log
+            return 0
+        }
+        if (-not $Supervise) {
+            if ($exitCode -le [int]::MaxValue -and $exitCode -ge [int]::MinValue) { return [int]$exitCode }
+            return [int]([BitConverter]::ToInt32([BitConverter]::GetBytes([uint32]$exitCode), 0))
+        }
+        $blockReason = Get-RtbSupervisionBlockReason
+        if ($null -ne $blockReason) {
+            Write-RtbInfo ('Watchdog: not restarting (' + $blockReason + ').') 'Yellow' -Log
+            return 0
+        }
+        $runMs = ((Get-Date) - $startedAt).TotalMilliseconds
+        $state = Read-RtbRestartState
+        $plan = Get-RtbRestartPlan -State $state -ExitCode $exitCode -RunDurationMs $runMs -HealthyAfterMs $script:RestartHealthyMs -InitialDelayMs $script:RestartInitialDelayMs -MaxDelayMs $script:RestartMaxDelayMs -Now (Get-Date)
+        Write-RtbRestartState -State $plan.State
+        Write-RtbMemoryWarning
+        $restartLine = Format-RtbRestartLogLine -State $plan.State -DelayMs $plan.DelayMs
+        Write-RtbInfo $restartLine 'Yellow' -Log
+        $woke = Wait-RtbBackoff -DelayMs $plan.DelayMs
+        if ($woke) { Write-RtbInfo 'Watchdog: wake request received; retrying now.' 'Yellow' -Log }
+        $blockReason = Get-RtbSupervisionBlockReason
+        if ($null -ne $blockReason) {
+            Write-RtbInfo ('Watchdog: not restarting (' + $blockReason + ').') 'Yellow' -Log
+            return 0
+        }
     }
-    # The launcher has already printed the lock owner's data directory to stderr.
-    # A duplicate task must not be restarted indefinitely by Task Scheduler.
-    if ($exitCode -eq 75) {
-        Write-RtbInfo 'Launcher refused a duplicate instance (lock exit 75).' 'Yellow'
-        return 0
-    }
-    return $exitCode
 }
 
 function Get-RtbLogToday {
@@ -974,7 +1394,7 @@ function New-RtbTaskDefinition {
     $node = Get-Command node -ErrorAction Stop
     $nodePath = [System.IO.Path]::GetFullPath($node.Source)
     if (-not (Test-Path -LiteralPath $nodePath -PathType Leaf)) { throw "Node.js executable not found: $nodePath" }
-    $actionArgs = '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + $script:RtbScript + '" run -Managed -NodePath "' + $nodePath + '"'
+    $actionArgs = '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + $script:RtbScript + '" run -Managed -Supervise -NodePath "' + $nodePath + '"'
     $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument $actionArgs -WorkingDirectory $script:RtbRepoRoot
     $trigger = New-ScheduledTaskTrigger -AtStartup
     $trigger.Delay = 'PT30S'
@@ -1036,6 +1456,56 @@ function Show-RtbTaskDefinition {
     }
 }
 
+function New-RtbWatchdogTaskDefinition {
+    $currentUser = [Security.Principal.WindowsIdentity]::GetCurrent().Name
+    $actionArgs = '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + $script:RtbScript + '" watch'
+    $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument $actionArgs -WorkingDirectory $script:RtbRepoRoot
+    $trigger = New-ScheduledTaskTrigger -Once -At ((Get-Date).AddMinutes(1)) -RepetitionInterval (New-TimeSpan -Minutes 1)
+    $principal = New-ScheduledTaskPrincipal -UserId $currentUser -LogonType S4U -RunLevel Highest
+    $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit (New-TimeSpan -Minutes 5) -MultipleInstances IgnoreNew -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable
+    $settings.Priority = 4
+    $description = 'RTB Flow Terminal watchdog: starts the startup task again after an abnormal exit or supervisor loss; never undoes a deliberate stop, never touches processes.'
+    $task = New-ScheduledTask -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Description $description
+    return [pscustomobject]@{
+        TaskName = $script:WatchdogTaskName
+        Description = $description
+        Execute = $action.Execute
+        Arguments = $action.Arguments
+        WorkingDirectory = $action.WorkingDirectory
+        RepetitionInterval = (New-TimeSpan -Minutes 1)
+        UserId = $principal.UserId
+        LogonType = $principal.LogonType
+        RunLevel = $principal.RunLevel
+        Priority = $settings.Priority
+        ExecutionTimeLimit = $settings.ExecutionTimeLimit
+        MultipleInstances = $settings.MultipleInstances
+        AllowStartIfOnBatteries = (-not [bool]$settings.DisallowStartIfOnBatteries)
+        DontStopIfGoingOnBatteries = (-not [bool]$settings.StopIfGoingOnBatteries)
+        Task = $task
+    }
+}
+
+function Show-RtbWatchdogTaskDefinition {
+    param($Definition)
+    Write-Host ("Watchdog task name: " + $Definition.TaskName)
+    Write-Host ("Description: " + $Definition.Description)
+    Write-Host "Action:"
+    Write-Host ("  Execute: " + $Definition.Execute)
+    Write-Host ("  Arguments: " + $Definition.Arguments)
+    Write-Host ("  WorkingDirectory: " + $Definition.WorkingDirectory)
+    Write-Host ("Trigger: repeating every " + $Definition.RepetitionInterval)
+    Write-Host "Principal:"
+    Write-Host ("  UserId: " + $Definition.UserId)
+    Write-Host ("  LogonType: " + $Definition.LogonType)
+    Write-Host ("  RunLevel: " + $Definition.RunLevel)
+    Write-Host "Settings:"
+    Write-Host ("  Priority: " + $Definition.Priority)
+    Write-Host ("  ExecutionTimeLimit: " + $Definition.ExecutionTimeLimit)
+    Write-Host ("  MultipleInstances: " + $Definition.MultipleInstances)
+    Write-Host ("  AllowStartIfOnBatteries: " + $Definition.AllowStartIfOnBatteries)
+    Write-Host ("  DontStopIfGoingOnBatteries: " + $Definition.DontStopIfGoingOnBatteries)
+}
+
 function Install-RtbTask {
     param([switch]$DryRun)
 
@@ -1044,7 +1514,15 @@ function Install-RtbTask {
         return 1
     }
     if ($DryRun) {
-        Show-RtbTaskDefinition -Definition $definition -DryRun
+        Show-RtbTaskDefinition -Definition $definition
+        try {
+            $watchdog = New-RtbWatchdogTaskDefinition
+            Show-RtbWatchdogTaskDefinition -Definition $watchdog
+        } catch {
+            Write-RtbInfo ("Cannot prepare watchdog task: " + $_.Exception.Message) 'Red'
+            return 1
+        }
+        Write-RtbInfo "-WhatIf: task was NOT registered." 'Yellow'
         return 0
     }
     if (-not (Test-RtbElevated)) {
@@ -1055,16 +1533,25 @@ function Install-RtbTask {
     try {
         $existing = Get-ScheduledTaskSafe
         Register-ScheduledTask -TaskName $definition.TaskName -InputObject $definition.Task -Force -ErrorAction Stop | Out-Null
+        $watchdog = New-RtbWatchdogTaskDefinition
+        $existingWatchdog = Get-ScheduledTask -TaskName $script:WatchdogTaskName -ErrorAction SilentlyContinue
+        Register-ScheduledTask -TaskName $watchdog.TaskName -InputObject $watchdog.Task -Force -ErrorAction Stop | Out-Null
         if ($null -ne $existing) {
             Write-RtbInfo ("Updated startup task '" + $definition.TaskName + "'.") 'Green'
         } else {
             Write-RtbInfo ("Installed startup task '" + $definition.TaskName + "'.") 'Green'
         }
+        if ($null -ne $existingWatchdog) {
+            Write-RtbInfo ("Updated watchdog task '" + $watchdog.TaskName + "'.") 'Green'
+        } else {
+            Write-RtbInfo ("Installed watchdog task '" + $watchdog.TaskName + "'.") 'Green'
+        }
         Show-RtbTaskDefinition -Definition $definition
+        Show-RtbWatchdogTaskDefinition -Definition $watchdog
         Write-Host "The task starts at boot (30 s delay) and runs as $($definition.UserId) whether logged on or not."
         return 0
     } catch {
-        Write-RtbInfo ("Could not register startup task: " + $_.Exception.Message) 'Red'
+        Write-RtbInfo ("Could not register tasks: " + $_.Exception.Message) 'Red'
         return 1
     }
 }
@@ -1073,11 +1560,15 @@ function Uninstall-RtbTask {
     param([switch]$DryRun)
 
     $existing = Get-ScheduledTaskSafe
+    $existingWatchdog = $null
+    try { $existingWatchdog = Get-ScheduledTask -TaskName $script:WatchdogTaskName -ErrorAction SilentlyContinue } catch { }
     if ($DryRun) {
-        if ($null -eq $existing) {
+        if ($null -eq $existing -and $null -eq $existingWatchdog) {
             Write-Host ("Startup task '" + $script:TaskName + "' is not installed.")
         } else {
-            Write-Host ("Would remove startup task '" + $script:TaskName + "' (current state: " + [string]$existing.State + ").")
+            $stateText = if ($null -ne $existing) { [string]$existing.State } else { 'not installed' }
+            $watchdogText = if ($null -ne $existingWatchdog) { [string]$existingWatchdog.State } else { 'not installed' }
+            Write-Host ("Would remove startup task '" + $script:TaskName + "' (current state: " + $stateText + ") and watchdog task '" + $script:WatchdogTaskName + "' (current state: " + $watchdogText + ").")
         }
         Write-RtbInfo "-WhatIf: task was NOT removed." 'Yellow'
         return 0
@@ -1087,16 +1578,22 @@ function Uninstall-RtbTask {
         Write-Host "Open PowerShell as Administrator (right-click > Run as administrator), then run: rtb uninstall"
         return 1
     }
-    if ($null -eq $existing) {
+    if ($null -eq $existing -and $null -eq $existingWatchdog) {
         Write-RtbInfo ("Startup task '" + $script:TaskName + "' is not installed.") 'Yellow'
         return 0
     }
     try {
-        Unregister-ScheduledTask -TaskName $script:TaskName -Confirm:$false -ErrorAction Stop
-        Write-RtbInfo ("Removed startup task '" + $script:TaskName + "'.") 'Green'
+        if ($null -ne $existing) {
+            Unregister-ScheduledTask -TaskName $script:TaskName -Confirm:$false -ErrorAction Stop
+            Write-RtbInfo ("Removed startup task '" + $script:TaskName + "'.") 'Green'
+        }
+        if ($null -ne $existingWatchdog) {
+            Unregister-ScheduledTask -TaskName $script:WatchdogTaskName -Confirm:$false -ErrorAction Stop
+            Write-RtbInfo ("Removed watchdog task '" + $script:WatchdogTaskName + "'.") 'Green'
+        }
         return 0
     } catch {
-        Write-RtbInfo ("Could not remove startup task: " + $_.Exception.Message) 'Red'
+        Write-RtbInfo ("Could not remove tasks: " + $_.Exception.Message) 'Red'
         return 1
     }
 }
@@ -1134,6 +1631,95 @@ function Uninstall-RtbUpstreamTask {
         if ($null -ne $task) { Unregister-ScheduledTask -TaskName 'RTB Upstream Check' -Confirm:$false -ErrorAction Stop }
         Write-Host 'RTB Upstream Check is not installed.'; return 0
     } catch { Write-RtbInfo ("Cannot remove upstream check: " + $_.Exception.Message) 'Red'; return 1 }
+}
+
+function Invoke-RtbWatchdog {
+    $null = Initialize-RtbLogs
+    Write-RtbMemoryWarning
+    $config = $null
+    $port = 0
+    try {
+        $config = Select-RtbEnv -Config (Read-RtbEnvFile -Path $script:EnvFile) -WarningAction SilentlyContinue
+        $port = Resolve-RtbPort -Config $config -ProcessPort $env:PORT
+    } catch {
+        Write-RtbInfo ("Watchdog: configuration error: " + $_.Exception.Message) 'Red' -Log
+        return 1
+    }
+    $taskQuery = Get-RtbScheduledTaskQuery -Name $script:TaskName
+    $taskQueryFailed = (-not $taskQuery.Ok)
+    $taskInstalled = ($taskQuery.Ok -and $taskQuery.Installed)
+    $task = if ($taskInstalled) { $taskQuery.Task } else { $null }
+    $taskState = if ($taskInstalled) { [string]$task.State } else { '' }
+    $taskEnabled = if ($taskInstalled) { Get-RtbScheduledTaskEnabled -Task $task } else { $false }
+    $deliberateStop = Test-RtbDeliberateStop
+    $launcher = Get-RtbManagedLauncher
+    $serverFromPid = Get-RtbManagedServerFromPidFile
+    $launcherAlive = ($null -ne $launcher -or $null -ne $serverFromPid)
+    $listener = Get-ListenerInfo -Port $port
+    $portListening = [bool]$listener.Listening
+    $portIsRtb = ($portListening -and (Test-IsRtbServerCommandLine -CommandLine $listener.CommandLine))
+    $healthOk = $true
+    $healthError = ''
+    if ($portListening -and $portIsRtb) {
+        try {
+            $null = Invoke-RestMethod -UseBasicParsing -Uri ("http://127.0.0.1:" + $port + "/api/health") -TimeoutSec 5
+            $healthOk = $true
+        } catch {
+            $healthOk = $false
+            $healthError = $_.Exception.Message
+        }
+    }
+    $unhealthyMessage = $null
+    if ($portListening -and $portIsRtb -and -not $healthOk) {
+        $unhealthyMessage = "Watchdog: port " + $port + " is open but /api/health did not answer (" + $healthError + "); reported only, not restarting (a server may still be reading its recordings)."
+    } else {
+        Clear-RtbLogThrottleKey -Key 'unhealthy'
+    }
+    $restartState = Read-RtbRestartState
+    $nextAttemptAt = Get-RtbStateField -State $restartState -Name 'nextAttemptAt'
+    $decision = Get-RtbWatchdogDecision -TaskInstalled $taskInstalled -TaskState $taskState -TaskEnabled $taskEnabled -DeliberateStop $deliberateStop -LauncherAlive $launcherAlive -PortListening $portListening -PortIsRtb $portIsRtb -HealthOk $healthOk -NextAttemptAt $nextAttemptAt -TaskQueryFailed $taskQueryFailed -Now (Get-Date)
+    if ($decision.Reason -eq 'task-query-failed') {
+        Write-RtbInfo ("Watchdog: could not query startup task '" + $script:TaskName + "': " + $taskQuery.Error + "; not starting.") 'Yellow' -Log
+        return 1
+    }
+    if ($decision.Action -eq 'report-unhealthy') {
+        if (-not [string]::IsNullOrWhiteSpace($unhealthyMessage) -and -not $deliberateStop) {
+            if (Test-RtbLogThrottleAllow -Key 'unhealthy' -Text $unhealthyMessage -IntervalMinutes 30) {
+                Write-RtbInfo $unhealthyMessage 'Yellow' -Log
+            }
+        }
+        return 0
+    }
+    if ($decision.Action -ne 'start') {
+        if (-not [string]::IsNullOrWhiteSpace($unhealthyMessage) -and -not $deliberateStop) {
+            if (Test-RtbLogThrottleAllow -Key 'unhealthy' -Text $unhealthyMessage -IntervalMinutes 30) {
+                Write-RtbInfo $unhealthyMessage 'Yellow' -Log
+            }
+        }
+        return 0
+    }
+    if (Test-RtbDeliberateStop) {
+        Write-RtbInfo 'Watchdog: deliberate stop appeared before starting startup task; not starting.' 'Yellow' -Log
+        return 0
+    }
+    $lastExitPath = Join-Path $script:StateDir 'last-exit.json'
+    $lastExit = $null
+    if (Test-Path -LiteralPath $lastExitPath -PathType Leaf) {
+        try {
+            $exitRecord = [System.IO.File]::ReadAllText($lastExitPath) | ConvertFrom-Json
+            if ($null -ne $exitRecord.exitCode) { $lastExit = ConvertTo-RtbExitCodeValue -Value $exitRecord.exitCode }
+        } catch { }
+    }
+    $plan = Get-RtbRestartPlan -State $restartState -ExitCode $lastExit -RunDurationMs 0 -HealthyAfterMs $script:RestartHealthyMs -InitialDelayMs $script:RestartInitialDelayMs -MaxDelayMs $script:RestartMaxDelayMs -Now (Get-Date)
+    try {
+        Start-ScheduledTask -TaskName $script:TaskName -ErrorAction Stop
+    } catch {
+        Write-RtbInfo ("Watchdog: could not start startup task '" + $script:TaskName + "': " + $_.Exception.Message) 'Red' -Log
+        return 1
+    }
+    Write-RtbRestartState -State $plan.State
+    Write-RtbInfo (Format-RtbWatchdogStartLogLine -State $plan.State) 'Yellow' -Log
+    return 0
 }
 
 function Invoke-RtbCsv {
@@ -1217,6 +1803,7 @@ switch ($cmd) {
     'start' { exit (Start-RtbServer -StartVisible:$Visible) }
     'stop' { exit (Stop-RtbServer -ForceStop:$Force) }
     'restart' { exit (Restart-RtbServer -StartVisible:$Visible) }
+    'watch' { exit (Invoke-RtbWatchdog) }
     'logs' { exit (Show-RtbLogs -DoFollow:$Follow -TailLines $Lines) }
     'run' { exit (Run-RtbForeground) }
     'install' { exit (Install-RtbTask -DryRun:$WhatIf) }
