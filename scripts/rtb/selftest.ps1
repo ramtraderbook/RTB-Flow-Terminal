@@ -155,6 +155,14 @@ Assert-Equal $archiveMixedWhatIfCode 1 'archive: mixed modes with -WhatIf reject
 Assert-Equal ($archiveMixedWhatIf -match 'WhatIf' -and $archiveMixedWhatIf -match 'ImportAggTrades') $true 'archive: mixed -WhatIf rejection names the supported mode'
 Assert-Equal ($archiveMixedWhatIf -match 'Heatmap archive') $false 'archive: mixed -WhatIf rejection skips archive path'
 
+$previousErrorAction = $ErrorActionPreference
+$ErrorActionPreference = 'Continue'
+$checkEmptyFrom = (& powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "& '$(Join-Path $PSScriptRoot 'rtb.ps1')' archive -Check -From ''" 2>&1 | Out-String)
+$checkEmptyFromCode = $LASTEXITCODE
+$ErrorActionPreference = $previousErrorAction
+Assert-Equal $checkEmptyFromCode 1 'archive: -Check rejects a supplied empty -From'
+Assert-Equal ($checkEmptyFrom -match 'combines') $true 'archive: -Check empty -From rejection names the combination'
+
 $rtbSource = [System.IO.File]::ReadAllText((Join-Path $PSScriptRoot 'rtb.ps1'))
 $hasSwitch = $rtbSource -match '(?s)\[switch\]\$NoArchive'
 $hasForward = $rtbSource.Contains("'backup' { exit (Invoke-RtbBackup -NoArchive:`$NoArchive) }")
@@ -224,6 +232,74 @@ Assert-Equal ($rtbSource.Contains('-AggTrades:$ImportAggTrades -DryRun:$archiveD
         $archiveStatus.Clear()
         Assert-Equal (Invoke-RtbBackup) 0 ('backup: ' + $case.Name + ' check leaves exit 0')
         Assert-Equal (($archiveStatus -join '; ').Contains($case.Expected)) $true ('backup: ' + $case.Name + ' check logs a clear line')
+    }
+}
+
+& {
+    . (Join-Path $PSScriptRoot 'Backup.ps1')
+    $nodeExe = (Get-Command node -ErrorAction Stop).Source
+    $realBase = Join-Path ([IO.Path]::GetTempPath()) ('rtb check real ' + [guid]::NewGuid().ToString('N'))
+    $oldRepoRoot = $script:RtbRepoRoot
+    $oldTimeout = $script:RtbOrderflowCheckTimeoutMs
+    $checkLogs = [Collections.Generic.List[string]]::new()
+    function Write-RtbInfo { param($Message, $Color, [switch]$Log) $checkLogs.Add([string]$Message) }
+    try {
+        $one = Join-Path $realBase 'one spaced root'
+        $dirOne = Join-Path $one 'build/tools/scripts/rtb/archive'
+        New-Item -ItemType Directory -Path $dirOne -Force | Out-Null
+        $entryOne = Join-Path $dirOne 'cli.mjs'
+        $scriptOne = @'
+import { writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+const dir = dirname(fileURLToPath(import.meta.url));
+writeFileSync(join(dir, 'argv.txt'), JSON.stringify(process.argv.slice(2)));
+process.stdout.write('Order-flow check: INCOMPLETE, 1 day(s)\n');
+process.exit(5);
+'@
+        [IO.File]::WriteAllText($entryOne, $scriptOne)
+        $script:RtbRepoRoot = $one
+        $result = Invoke-RtbOrderflowCheckProcess -Node $nodeExe -TimeoutMs 5000
+        $argv = (Get-Content -LiteralPath (Join-Path $dirOne 'argv.txt') -Raw) | ConvertFrom-Json
+        Assert-Equal ($argv -join '|') (@('archive', $one, '--check-orderflow') -join '|') 'backup check: real node gets built entry, spaced repo and check flag'
+        Assert-Equal $result.ExitCode 5 'backup check: real script exit code propagated'
+        Assert-Equal ($result.Output -join '|') 'Order-flow check: INCOMPLETE, 1 day(s)' 'backup check: real script output captured'
+        $checkLogs.Clear()
+        Invoke-RtbOrderflowCheck -Node $nodeExe
+        Assert-Equal ($checkLogs -join '; ') 'Order-flow check: INCOMPLETE, 1 day(s)' 'backup check: real script result logged exactly'
+
+        $two = Join-Path $realBase 'two spaced root'
+        $dirTwo = Join-Path $two 'build/tools/scripts/rtb/archive'
+        New-Item -ItemType Directory -Path $dirTwo -Force | Out-Null
+        $entryTwo = Join-Path $dirTwo 'cli.mjs'
+        $scriptTwo = @'
+import { spawn } from 'node:child_process';
+import { writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+const self = fileURLToPath(import.meta.url), dir = dirname(self);
+if (process.argv[2] === 'child') { setInterval(() => {}, 1000); }
+else {
+  const child = spawn(process.execPath, [self, 'child'], { stdio: 'ignore' });
+  writeFileSync(join(dir, 'pids.txt'), process.pid + ' ' + child.pid);
+  setInterval(() => {}, 1000);
+}
+'@
+        [IO.File]::WriteAllText($entryTwo, $scriptTwo)
+        $script:RtbRepoRoot = $two
+        $script:RtbOrderflowCheckTimeoutMs = 2000
+        $checkLogs.Clear()
+        Invoke-RtbOrderflowCheck -Node $nodeExe
+        Assert-Equal ($checkLogs -join '; ') 'Order-flow check: timed out after 5 minutes.' 'backup check: real timeout logs its line'
+        $pids = (Get-Content -LiteralPath (Join-Path $dirTwo 'pids.txt') -Raw).Trim() -split '\s+'
+        Start-Sleep -Milliseconds 500
+        Assert-Equal ($null -eq (Get-Process -Id ([int]$pids[0]) -ErrorAction SilentlyContinue)) $true 'backup check: timed out parent process ended'
+        Assert-Equal ($null -eq (Get-Process -Id ([int]$pids[1]) -ErrorAction SilentlyContinue)) $true 'backup check: timed out descendant process ended'
+    } finally {
+        if ($null -ne $pids) { foreach ($pidText in $pids) { Stop-Process -Id ([int]$pidText) -Force -ErrorAction SilentlyContinue } }
+        $script:RtbRepoRoot = $oldRepoRoot
+        $script:RtbOrderflowCheckTimeoutMs = $oldTimeout
+        if (Test-Path -LiteralPath $realBase) { Remove-Item -LiteralPath $realBase -Recurse -Force }
     }
 }
 

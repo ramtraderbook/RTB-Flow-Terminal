@@ -134,6 +134,35 @@ test('a generation replaced while the check runs is reported as changed meanwhil
     assert.deepEqual(formatOrderflowCheck(report), ['Order-flow check: could not check, changed meanwhile']);
   } finally { mock.mock.restore(); syncBuiltinESMExports(); }
 });
+test('S18: missing or malformed delivery manifest cannot report complete', t => {
+  const { root, snapshot } = setup(t);
+  const manifest = join(snapshot, 'btc', 'latest.json');
+  rmSync(manifest);
+  unchanged(t, root, () => assert.notEqual(checkOrderflowArchive(root).status, 'complete'));
+  writeFileSync(manifest, '{');
+  unchanged(t, root, () => assert.notEqual(checkOrderflowArchive(root).status, 'complete'));
+});
+test('delivery manifest bounds, sets, range and generation must match the generation; notice fields are accepted', t => {
+  const { root, snapshot } = setup(t, 2);
+  const manifestPath = join(snapshot, 'btc', 'latest.json');
+  const original = JSON.parse(readFileSync(manifestPath, 'utf8')) as Record<string, any>;
+  writeFileSync(manifestPath, `${JSON.stringify({ ...original, coverage: [{ from: 1, to: 2 }], provenance: 'notice fields' })}\n`);
+  unchanged(t, root, () => assert.equal(checkOrderflowArchive(root).status, 'complete'));
+  const wrong = [
+    { ...original, first: original.first + D },
+    { ...original, through: original.through + D },
+    { ...original, generation: 'c'.repeat(64) },
+    { ...original, sets: { ...original.sets, cbars: 1 } },
+    { ...original, bounds: { ...original.bounds, cbars: { first: original.bounds.cbars.first + D, last: original.bounds.cbars.last + D } } },
+    { ...original, bounds: { ...original.bounds, cbars: { first: 0, last: 0 } } },
+  ];
+  for (const bad of wrong) {
+    writeFileSync(manifestPath, `${JSON.stringify(bad)}\n`);
+    let report: ReturnType<typeof checkOrderflowArchive> | undefined;
+    unchanged(t, root, () => { report = checkOrderflowArchive(root); });
+    assert.notEqual(report!.status, 'complete', JSON.stringify(bad));
+  }
+});
 test('CLI check has exact complete/incomplete lines, exit codes and no log writes', t => {
   const { root, snapshot } = setup(t, 1), logsBase = mkdtempSync(join(tmpdir(), 'rtb-check-logs-'));
   t.after(() => rmSync(logsBase, { recursive: true, force: true }));

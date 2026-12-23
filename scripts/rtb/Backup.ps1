@@ -105,14 +105,24 @@ function Invoke-RtbOrderflowCheckProcess {
     try {
         $psi = New-Object System.Diagnostics.ProcessStartInfo
         $psi.FileName = $Node
-        $psi.Arguments = 'archive "' + $script:RtbRepoRoot.Replace('"', '\"') + '" --check-orderflow'
+        $psi.Arguments = '"' + $entry.Replace('"', '\"') + '" archive "' + $script:RtbRepoRoot.Replace('"', '\"') + '" --check-orderflow'
         $psi.WorkingDirectory = $script:RtbRepoRoot
         $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true; $psi.RedirectStandardOutput = $true; $psi.RedirectStandardError = $true
         $proc = New-Object System.Diagnostics.Process; $proc.StartInfo = $psi; [void]$proc.Start()
         try { $proc.PriorityClass = [System.Diagnostics.ProcessPriorityClass]::BelowNormal } catch { }
         $outTask = $proc.StandardOutput.ReadToEndAsync(); $errTask = $proc.StandardError.ReadToEndAsync()
         $exited = $proc.WaitForExit($TimeoutMs)
-        if (-not $exited) { try { $proc.Kill() } catch { }; try { [void]$proc.WaitForExit(500) } catch { } }
+        if (-not $exited) {
+            try {
+                $killInfo = New-Object System.Diagnostics.ProcessStartInfo
+                $killInfo.FileName = 'taskkill.exe'; $killInfo.Arguments = '/PID ' + $proc.Id + ' /T /F'
+                $killInfo.UseShellExecute = $false; $killInfo.CreateNoWindow = $true
+                $killer = [System.Diagnostics.Process]::Start($killInfo)
+                if ($null -ne $killer) { [void]$killer.WaitForExit(3000); $killer.Dispose() }
+            } catch { }
+            try { if (-not $proc.HasExited) { $proc.Kill() } } catch { }
+            try { [void]$proc.WaitForExit(500) } catch { }
+        }
         $stdout = if ($outTask.Wait(500)) { $outTask.Result } else { '' }; $stderr = if ($errTask.Wait(500)) { $errTask.Result } else { '' }
         $code = if ($exited) { $proc.ExitCode } else { 1 }; $lines = @()
         foreach ($text in @($stdout, $stderr)) {

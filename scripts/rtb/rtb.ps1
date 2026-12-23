@@ -1170,8 +1170,10 @@ if ($NoArchive -and $cmd -ne 'backup') {
 $archiveDryRun = $DryRun
 if ($Check) {
     if ($cmd -ne 'archive') { Write-RtbInfo "-Check is only valid for 'rtb archive'." 'Red'; exit 1 }
-    if ($ImportFlowData -or $ImportCryptoHft -or $ImportAggTrades -or $DryRun -or $From -or $To) {
-        Write-RtbInfo "'rtb archive -Check' combines with no import option, -DryRun, -From or -To." 'Red'
+    $checkConflicts = @('ImportFlowData', 'ImportCryptoHft', 'ImportAggTrades', 'DryRun', 'From', 'To') |
+        Where-Object { $PSBoundParameters.ContainsKey($_) }
+    if (@($checkConflicts).Count -gt 0) {
+        Write-RtbInfo ("'rtb archive -Check' combines with no import option, -DryRun, -From or -To (supplied: " + (($checkConflicts | ForEach-Object { '-' + $_ }) -join ', ') + ').') 'Red'
         exit 1
     }
 }

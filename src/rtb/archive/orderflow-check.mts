@@ -4,7 +4,8 @@ import { join } from 'node:path';
 import { DAY_MS } from './build-tiles.mts';
 import { ARCHIVE_POINTER, missing, readArchiveStatus, SNAPSHOTS, type PublishedArchive } from './location.mts';
 import { utcDay } from './publish.mts';
-import { writeOrderflowFiles } from '../orderflow/chart-writer.mts';
+import { parseOrderflowBounds } from './orderflow-bounds.ts';
+import { ORDER_SETS, writeOrderflowFiles } from '../orderflow/chart-writer.mts';
 import { decodeOrderDay, type OrderflowDay } from '../orderflow/day.mts';
 import { ORDER_INPUT, orderDays, readOrderDay } from '../orderflow/publish.mts';
 
@@ -45,10 +46,17 @@ function selectedOrderDay(root: string, day: number): OrderflowDay | null {
   try { return readOrderDay(root, day); } catch { return null; } finally { console.warn = warn; }
 }
 const assetFailure = (error: unknown): string => missing(error) ? 'missing' : `unreadable (${errorText(error)})`;
-function checkAssets(root: string, generation: string, input: OrderflowDay, compare: boolean, issues: Set<string>): void {
+function checkAssets(root: string, generation: string, input: OrderflowDay, compare: boolean, issues: Set<string>,
+  setDays: Map<string, { first: number; last: number }>): void {
   const base = join(root, SNAPSHOTS, generation);
   try {
     writeOrderflowFiles(input, (relative, bytes) => {
+      const set = relative.split('/')[1]!;
+      if (Object.hasOwn(ORDER_SETS, set)) {
+        const held = setDays.get(set);
+        if (held) { if (input.day < held.first) held.first = input.day; if (input.day > held.last) held.last = input.day; }
+        else setDays.set(set, { first: input.day, last: input.day });
+      }
       const full = join(base, relative);
       if (compare) {
         let served: Buffer;
@@ -85,6 +93,28 @@ export function checkOrderflowArchive(root: string, options: OrderflowCheckOptio
   const finish = (report: OrderflowCheckReport): OrderflowCheckReport => {
     try { return readFileSync(pointerPath, 'utf8') === startRaw ? report : changed(); } catch { return changed(); }
   };
+  let manifest: Record<string, unknown>;
+  try {
+    const parsed: unknown = JSON.parse(readFileSync(join(root, SNAPSHOTS, status.generation, 'btc', 'latest.json'), 'utf8'));
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('not an object');
+    manifest = parsed as Record<string, unknown>;
+  } catch (error) {
+    return finish(unable(missing(error) ? 'delivery manifest missing' : `delivery manifest unreadable or malformed: ${errorText(error)}`));
+  }
+  if (manifest.v !== 1 || manifest.coin !== 'BTC' || manifest.generation !== status.generation) {
+    return finish(unable('delivery manifest invalid: version, coin or generation'));
+  }
+  const manifestSets = manifest.sets as Record<string, unknown> | undefined;
+  if (!manifestSets || typeof manifestSets !== 'object' || Array.isArray(manifestSets) ||
+    Object.keys(manifestSets).length !== Object.keys(ORDER_SETS).length ||
+    Object.entries(ORDER_SETS).some(([set, span]) => manifestSets[set] !== span)) {
+    return finish(unable('delivery manifest invalid: sets'));
+  }
+  const manifestBounds = parseOrderflowBounds(manifest.bounds);
+  if (!manifestBounds || Object.keys(manifestBounds).length !== Object.keys(ORDER_SETS).length ||
+    Object.keys(ORDER_SETS).some(set => !Object.hasOwn(manifestBounds, set))) {
+    return finish(unable('delivery manifest invalid: bounds'));
+  }
   const pointerByDay = new Map<number, string[]>();
   for (const name of status.inputs) {
     const match = ORDER_INPUT.exec(name), date = match?.[1], day = date ? Date.parse(`${date}T00:00:00Z`) : NaN;
@@ -96,7 +126,8 @@ export function checkOrderflowArchive(root: string, options: OrderflowCheckOptio
   try { candidates = [...new Set([...orderDays(root), ...pointerByDay.keys()])].sort((a, b) => a - b); }
   catch (error) { return finish(unable(`cannot read exact inputs: ${errorText(error)}`)); }
   const publishedDays = [...pointerByDay.keys()].sort((a, b) => a - b), newest = new Set(publishedDays.slice(-8));
-  const selectedDays = new Set<number>(), dayIssues = new Map<number, Set<string>>();
+  const selectedDays = new Set<number>(), dayIssues = new Map<number, Set<string>>(), setDays = new Map<string, { first: number; last: number }>();
+  let boundsComplete = true;
   const addIssue = (day: number, issue: string): void => {
     let list = dayIssues.get(day);
     if (!list) { list = new Set(); dayIssues.set(day, list); }
@@ -117,11 +148,11 @@ export function checkOrderflowArchive(root: string, options: OrderflowCheckOptio
     if (!selected) addIssue(day, 'selected input missing or unreadable');
     else if (pointerDay && JSON.stringify(pointerDay) !== JSON.stringify(selected)) addIssue(day, `pointer input ${names[0]} is not the selected input`);
     const source = selected ?? pointerDay;
-    if (!source) continue;
+    if (!source) { boundsComplete = false; continue; }
     let issues = dayIssues.get(day);
     if (!issues) { issues = new Set(); dayIssues.set(day, issues); }
     const compare = newest.has(day);
-    checkAssets(root, status.generation, source, compare, issues);
+    checkAssets(root, status.generation, source, compare, issues, setDays);
     if (compare) compared++;
   }
   let maxAnchor: number | undefined;
@@ -130,6 +161,26 @@ export function checkOrderflowArchive(root: string, options: OrderflowCheckOptio
   for (const day of candidates) {
     if (selectedDays.has(day) && !pointerByDay.has(day) && retained(day)) addIssue(day, 'not in the generation');
     if (!selectedDays.has(day) && !pointerByDay.has(day) && retained(day)) addIssue(day, 'selected input missing or unreadable');
+  }
+  const hasDayIssues = [...dayIssues.values()].some(issues => issues.size > 0);
+  const expectedBounds: Record<string, { first: number; last: number }> = {};
+  let chartFirst: number | undefined, allFirst: number | undefined, allLast: number | undefined;
+  for (const set of Object.keys(ORDER_SETS)) {
+    const held = setDays.get(set);
+    expectedBounds[set] = held ? { first: held.first, last: held.last + DAY_MS } : { first: 0, last: 0 };
+    if (held) {
+      if (set !== 'cliq' && (chartFirst === undefined || held.first < chartFirst)) chartFirst = held.first;
+      if (allFirst === undefined || held.first < allFirst) allFirst = held.first;
+      if (allLast === undefined || held.last > allLast) allLast = held.last;
+    }
+  }
+  const expectedFirst = chartFirst ?? allFirst ?? null;
+  const expectedThrough = allLast === undefined ? null : allLast + DAY_MS;
+  const boundsMatch = Object.keys(ORDER_SETS).every(set => manifestBounds[set]!.first === expectedBounds[set]!.first &&
+    manifestBounds[set]!.last === expectedBounds[set]!.last);
+  const manifestMismatch = !boundsMatch || manifest.first !== expectedFirst || manifest.through !== expectedThrough;
+  if (manifestMismatch && boundsComplete && !hasDayIssues) {
+    return finish(unable('delivery manifest bounds or range do not match the generation'));
   }
   const incomplete: OrderflowCheckDay[] = [...dayIssues.entries()].filter(([, issues]) => issues.size > 0)
     .sort(([a], [b]) => a - b).map(([day, issues]) => ({ day: utcDay(day), issues: [...issues] }));
