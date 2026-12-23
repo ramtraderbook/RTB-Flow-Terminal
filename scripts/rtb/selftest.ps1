@@ -112,6 +112,7 @@ Assert-Equal ($backupTaskOutput.Contains('backup -NodePath')) $true 'backup task
 $helpOutput = (& powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'rtb.ps1') help | Out-String)
 Assert-Equal ($helpOutput.Contains('rtb backup [-NoArchive]')) $true 'help: backup documents -NoArchive'
 Assert-Equal ($helpOutput.Contains('-ImportAggTrades')) $true 'help: archive documents -ImportAggTrades'
+Assert-Equal ($helpOutput.Contains('-Check')) $true 'help: archive documents -Check'
 Assert-Equal ($helpOutput.Contains('-WhatIf works only with -ImportAggTrades')) $true 'help: archive documents -WhatIf scope'
 
 $helpNoArchive = (& powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'rtb.ps1') help -NoArchive 2>&1 | Out-String)
@@ -170,7 +171,7 @@ Assert-Equal ($rtbSource.Contains('-AggTrades:$ImportAggTrades -DryRun:$archiveD
     function Get-RtbConfigOrExit { return @{} }
     function Apply-RtbConfigToProcess { param($Config) }
     function Get-RtbBackupRoot { return $PSScriptRoot }
-    function Write-RtbInfo { param($Message, $Color) $archiveStatus.Add($Message) }
+    function Write-RtbInfo { param($Message, $Color, [switch]$Log) $archiveStatus.Add($Message) }
     function MockBackupNode {
         $global:LASTEXITCODE = $backupExit
         if ($backupExit -eq 0) { 'verified 2026-01-01_0300: fixture' }
@@ -178,25 +179,52 @@ Assert-Equal ($rtbSource.Contains('-AggTrades:$ImportAggTrades -DryRun:$archiveD
     function Invoke-RtbHeatmapArchive {
         param($BackupName, $ArchiveNode, [switch]$Configured)
         $archiveCalls.Add($BackupName)
-        return 2
+        return $archiveExit
+    }
+    function Invoke-RtbOrderflowCheckProcess {
+        param($Node, $TimeoutMs)
+        $checkCalls.Add($Node)
+        return $checkResult
     }
     $archiveCalls = [Collections.Generic.List[string]]::new()
+    $checkCalls = [Collections.Generic.List[string]]::new()
     $archiveStatus = [Collections.Generic.List[string]]::new()
     $backupExit = 0
+    $archiveExit = 2
+    $checkResult = [pscustomobject]@{ Missing = $false; TimedOut = $false; ExitCode = 0; Output = @('Order-flow check: complete, 1 days (2026-01-01 -> 2026-01-01), 1 compared in full') }
     Assert-Equal (Invoke-RtbBackup) 0 'backup: archive failure does not fail a verified backup'
-    Assert-Equal ($archiveStatus -join '; ') 'Archive: failed (exit 2); verified backup kept.' 'backup: archive failure reported separately'
+    Assert-Equal ($archiveStatus -join '; ') 'Archive: failed (exit 2); verified backup kept.; Order-flow check: complete, 1 days (2026-01-01 -> 2026-01-01), 1 compared in full' 'backup: archive failure reported separately and check runs after failed archive'
+    Assert-Equal $checkCalls.Count 1 'backup: check runs after failed archive'
     $backupExit = 3
     Assert-Equal (Invoke-RtbBackup) 3 'backup: original failure retained'
     Assert-Equal ($archiveCalls -join ',') '2026-01-01_0300' 'backup: archive only called for a verified backup'
+    Assert-Equal $checkCalls.Count 1 'backup: failed backup skips check'
     $backupExit = 0
     Assert-Equal (Invoke-RtbBackup -NoArchive) 0 'backup: -NoArchive succeeds without archive'
     Assert-Equal ($archiveStatus[$archiveStatus.Count - 1]) 'Archive: skipped (-NoArchive)' 'backup: -NoArchive logged'
     Assert-Equal ($archiveCalls -join ',') '2026-01-01_0300' 'backup: -NoArchive does not call archive'
+    Assert-Equal $checkCalls.Count 1 'backup: -NoArchive does not call check'
     $statusCountBefore = $archiveStatus.Count
     $backupExit = 3
     Assert-Equal (Invoke-RtbBackup -NoArchive) 3 'backup: -NoArchive retains backup failure code'
     Assert-Equal $archiveStatus.Count $statusCountBefore 'backup: -NoArchive failure logs no skip'
     Assert-Equal ($archiveCalls -join ',') '2026-01-01_0300' 'backup: -NoArchive failure calls no archive'
+    $backupExit = 0; $archiveExit = 0
+    $archiveStatus.Clear()
+    Assert-Equal (Invoke-RtbBackup) 0 'backup: success returns 0'
+    Assert-Equal $checkCalls.Count 2 'backup: check runs after successful archive'
+    Assert-Equal ($archiveStatus -join '; ') 'Archive: completed.; Order-flow check: complete, 1 days (2026-01-01 -> 2026-01-01), 1 compared in full' 'backup: successful archive logs check result'
+    foreach ($case in @(
+        @{ Name = 'failing'; Result = [pscustomobject]@{ Missing = $false; TimedOut = $false; ExitCode = 1; Output = @('Order-flow check: INCOMPLETE, 1 day(s)') }; Expected = 'Order-flow check: INCOMPLETE, 1 day(s)' },
+        @{ Name = 'hanging'; Result = [pscustomobject]@{ Missing = $false; TimedOut = $true; ExitCode = 1; Output = @() }; Expected = 'Order-flow check: timed out after 5 minutes.' },
+        @{ Name = 'missing'; Result = [pscustomobject]@{ Missing = $true; TimedOut = $false; ExitCode = 1; Output = @(); Reason = 'archive CLI not built' }; Expected = 'Order-flow check: not run (archive CLI not built).' },
+        @{ Name = 'crashing'; Result = [pscustomobject]@{ Missing = $false; TimedOut = $false; ExitCode = 2; Output = @() }; Expected = 'Order-flow check: failed (exit 2).' }
+    )) {
+        $checkResult = $case.Result
+        $archiveStatus.Clear()
+        Assert-Equal (Invoke-RtbBackup) 0 ('backup: ' + $case.Name + ' check leaves exit 0')
+        Assert-Equal (($archiveStatus -join '; ').Contains($case.Expected)) $true ('backup: ' + $case.Name + ' check logs a clear line')
+    }
 }
 
 if ($script:Failures -gt 0) {

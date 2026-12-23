@@ -12,6 +12,7 @@ param(
     [switch]$ImportFlowData,
     [switch]$ImportCryptoHft,
     [switch]$ImportAggTrades,
+    [switch]$Check,
     [switch]$DryRun,
     [switch]$NoArchive,
     [string]$From,
@@ -107,8 +108,13 @@ Commands:
                            the heatmap/order-flow archive.
   rtb backups              List daily backups.
   rtb restore <name|latest> [-Yes]  Stop, preserve current files and restore a backup.
-  rtb archive [-ImportFlowData | -ImportCryptoHft | -ImportAggTrades] [-From YYYY-MM-DD] [-To YYYY-MM-DD] [-DryRun]
+  rtb archive [-ImportFlowData | -ImportCryptoHft | -ImportAggTrades | -Check] [-From YYYY-MM-DD] [-To YYYY-MM-DD] [-DryRun]
                            Publish heatmap and order-flow UTC days from the newest verified backup;
+                           -Check reads only (no writer lock, writes or log): compares published order-flow
+                           days with exact inputs in days/ and prints one line per incomplete day; the
+                           newest 8 days are rendered in memory and compared, older days checked for
+                           presence. Combines with no import option. -Check is already read-only, so
+                           -WhatIf is unnecessary with it and does not change it.
                            -ImportFlowData imports Flow Data depth using RTB_FLOW_DEPTH_DB (read-only).
                            -ImportCryptoHft imports CryptoHFT raw L2 (RTB_CRYPTOHFT_L2_ROOT) and
                            liquidations (RTB_FLOW_LIQUIDATIONS_DIR) read-only, completed UTC days
@@ -1162,12 +1168,21 @@ if ($NoArchive -and $cmd -ne 'backup') {
     exit 1
 }
 $archiveDryRun = $DryRun
+if ($Check) {
+    if ($cmd -ne 'archive') { Write-RtbInfo "-Check is only valid for 'rtb archive'." 'Red'; exit 1 }
+    if ($ImportFlowData -or $ImportCryptoHft -or $ImportAggTrades -or $DryRun -or $From -or $To) {
+        Write-RtbInfo "'rtb archive -Check' combines with no import option, -DryRun, -From or -To." 'Red'
+        exit 1
+    }
+}
 if ($WhatIf -and $cmd -eq 'archive') {
+    if ($Check) { } else {
     if (-not $ImportAggTrades -or $ImportFlowData -or $ImportCryptoHft) {
         Write-RtbInfo "-WhatIf is only supported with 'rtb archive -ImportAggTrades' (other archive modes have no dry run). Nothing was started." 'Red'
         exit 1
     }
     $archiveDryRun = $true
+    }
 }
 if ($DryRun -and -not $ImportAggTrades) {
     Write-RtbInfo "-DryRun is only valid with -ImportAggTrades." 'Red'
@@ -1177,7 +1192,7 @@ switch ($cmd) {
     'export' { exit (Invoke-RtbCsv -Action export -Dataset $PSBoundParameters['Dataset']) }
     'exports' { exit (Invoke-RtbCsv -Action list) }
     'backup' { exit (Invoke-RtbBackup -NoArchive:$NoArchive) }
-    'archive' { exit (Invoke-RtbHeatmapArchive -Flow:$ImportFlowData -CryptoHft:$ImportCryptoHft -AggTrades:$ImportAggTrades -DryRun:$archiveDryRun -RangeFrom $From -RangeTo $To) }
+    'archive' { exit (Invoke-RtbHeatmapArchive -Flow:$ImportFlowData -CryptoHft:$ImportCryptoHft -AggTrades:$ImportAggTrades -DryRun:$archiveDryRun -Check:$Check -RangeFrom $From -RangeTo $To) }
     'backups' { exit (Show-RtbBackups) }
     'restore' { exit (Restore-RtbBackup -Name $BackupName -Confirmed:$Yes -WithoutServer:$NoServer) }
     'install-backup' { exit (Install-RtbBackupTask -DryRun:$WhatIf) }

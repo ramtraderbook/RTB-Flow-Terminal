@@ -4,6 +4,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'nod
 import { DAY_MS } from '../../../src/rtb/archive/build-tiles.mts';
 import { createCryptoHftReaders, listDepthDays, listLiquidationDays, lowerCurrentProcessPriority } from '../../../src/rtb/archive/cryptohft-reader.mts';
 import { importCryptoHft } from '../../../src/rtb/archive/cryptohft-import.mts';
+import { checkOrderflowArchive, formatOrderflowCheck } from '../../../src/rtb/archive/orderflow-check.mts';
 import { AGGTRADES_ALLOWED_DATES, AGGTRADES_ALLOWED_DAYS, dryRunAggTradesDay, importAggTrades } from '../../../src/rtb/archive/aggtrades-import.mts';
 import { openFlowDepth, openTerminalBackup, type SqliteDepthSource } from '../../../src/rtb/archive/depth-sources.mts';
 import { heatmapArchiveDir, orderflowArchiveDir, readArchiveStatus, type PublishedArchive } from '../../../src/rtb/archive/location.mts';
@@ -210,13 +211,14 @@ try {
     console.log(report(readArchiveStatus(orderRoot), 'Order-flow archive'));
   }
   else if (command === 'archive') {
-    let backupName: string | undefined, flow = false, crypto = false, aggtrades = false, dryRun = false, fromValue: string | undefined, toValue: string | undefined;
+    let backupName: string | undefined, flow = false, crypto = false, aggtrades = false, dryRun = false, checkOrderflow = false, fromValue: string | undefined, toValue: string | undefined;
     while (args.length) {
       const arg = args.shift()!;
       if (arg === '--backup') { if (backupName !== undefined || !args.length) throw new Error('Invalid archive arguments'); backupName = args.shift()!; }
       else if (arg === '--import-flow-data') { if (flow) throw new Error('Invalid archive arguments'); flow = true; }
       else if (arg === '--import-cryptohft') { if (crypto) throw new Error('Invalid archive arguments'); crypto = true; }
       else if (arg === '--import-aggtrades') { if (aggtrades) throw new Error('Invalid archive arguments'); aggtrades = true; }
+      else if (arg === '--check-orderflow') { if (checkOrderflow) throw new Error('Invalid archive arguments'); checkOrderflow = true; }
       else if (arg === '--dry-run') { if (dryRun) throw new Error('Invalid archive arguments'); dryRun = true; }
       else if (arg === '--from' || arg === '--to') {
         if (!args.length) throw new Error('Invalid archive arguments');
@@ -232,6 +234,16 @@ try {
     const configured = process.env.RTB_ARCHIVE_MAX_DAYS?.trim(), maxDays = configured ? Number(configured) : undefined;
     if (maxDays !== undefined && (!Number.isSafeInteger(maxDays) || maxDays < 1)) throw new Error('RTB_ARCHIVE_MAX_DAYS must be a positive whole number');
     const modes = [flow, crypto, aggtrades].filter(Boolean).length;
+    if (checkOrderflow) {
+      if (modes > 0 || backupName !== undefined || dryRun || fromValue !== undefined || toValue !== undefined) {
+        throw new Error('Use --check-orderflow on its own');
+      }
+      const python = process.env.RTB_CRYPTOHFT_PYTHON?.trim() || 'python';
+      try { lowerCurrentProcessPriority(python); } catch { /* best effort: read-only check needs no Python */ }
+      const result = checkOrderflowArchive(orderRoot, maxDays === undefined ? {} : { maxDays });
+      for (const line of formatOrderflowCheck(result)) console.log(line);
+      if (result.status !== 'complete') process.exitCode = 1;
+    } else {
     if (modes > 1 || (backupName !== undefined && modes > 0)) throw new Error('Use one archive import option on its own');
     if (dryRun && !aggtrades) throw new Error('Use --dry-run only with --import-aggtrades');
     if (dryRun) dryRunOnly = true;
@@ -378,7 +390,8 @@ try {
       }, { readOnlyRoots: configuredReadOnlyRoots() }));
       attempt('Order-flow archive', () => validateArchiveDestination('RTB_ORDERFLOW_ARCHIVE_DIR', orderRoot, root, sourceRoots), () => ingestOrderflow(backup, maxDays));
     }
-  } else throw new Error('Usage: archive CLI <archive|status> <repo> [--backup name|--import-flow-data|--import-cryptohft|--import-aggtrades [--dry-run]]');
+    }
+  } else throw new Error('Usage: archive CLI <archive|status> <repo> [--backup name|--check-orderflow|--import-flow-data|--import-cryptohft|--import-aggtrades [--dry-run]]');
 } catch (error) {
   const text = error instanceof Error ? error.message : String(error);
   if (writesAllowed && command === 'archive' && !dryRunOnly) { try { log(`failed: ${text}`); } catch { /* retain the original failure */ } }
