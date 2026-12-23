@@ -2,7 +2,7 @@
 import { price as fmtPrice } from '../format.ts';
 import { t } from '../i18n.ts';
 import { layoutInfo, type InfoLine } from '../infobox.ts';
-import { pageNow } from '../replay/clock.ts';
+import { pageNow, replaying } from '../replay/clock.ts';
 import { rowCellLines, type FootprintData, type RowCell } from '../panes/footprint.ts';
 import type { Bar } from './types.ts';
 import type { FootprintSettings } from './settings.ts';
@@ -34,10 +34,10 @@ export function candleValueLines(settings: Pick<FootprintSettings, 'candlePoc' |
  * computed or built and `lines` is left untouched. The pieces (not a closure) are passed so the off state allocates nothing.
  */
 export function appendCandleLevelLines(lines: InfoLine[], cell: RowCell, bar: Bar, venueLines: number, diagonal: { sell?: number; buy?: number } | undefined,
-  markets: number, step: number, tf: string, data: FootprintData, tfMs: number, settings: FootprintSettings, maxHeight: number, cache: CandleValueCache = candleValueCache): void {
+  markets: number, step: number, tf: string, data: FootprintData, tfMs: number, settings: FootprintSettings, maxHeight: number, cache: CandleValueCache = candleValueCache, sourceNow = pageNow()): void {
   if (!(settings.candlePoc || settings.candleValue)) return;
   const value = cache.get(data, settings).get(bar.t) ?? null;
-  const extra = candleValueLines(settings, value, valueApprox(bar, bar.t, tfMs, pageNow()), step);
+  const extra = candleValueLines(settings, value, valueApprox(bar, bar.t, tfMs, pageNow(), replaying() ? Infinity : sourceNow), step);
   if (!extra.length) return;
   const base = (n: number): InfoLine[] => rowCellLines(cell, bar, step, tf, diagonal, markets, n);
   let n = venueLines, candidate = [...base(n), ...extra], height = layoutInfo(() => 0, candidate).height;

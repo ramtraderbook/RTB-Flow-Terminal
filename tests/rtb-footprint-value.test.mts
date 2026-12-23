@@ -8,7 +8,7 @@ import { appendCandleLevelLines, candleValueLines } from '../src/app/footprint/v
 import { paintCandleLevels } from '../src/app/footprint/candle-draw.ts';
 import { FootprintMarks, marksOf } from '../src/app/footprint/marks.ts';
 import { FOOTPRINT_DEFAULTS, readFootprint, type FootprintSettings } from '../src/app/footprint/settings.ts';
-import { FootprintData, paintFootprint, rowCellAt, rowCellLines, type Bar } from '../src/app/panes/footprint.ts';
+import { FOOTPRINT_SETTLE_MS, FootprintData, paintFootprint, rowCellAt, rowCellLines, type Bar } from '../src/app/panes/footprint.ts';
 import { pocOf } from '../src/app/panes/bar-stats.ts';
 import { DEFAULT_STAT_OPTIONS } from '../src/app/stat-options.ts';
 import { readSettings } from '../src/app/store.ts';
@@ -139,28 +139,39 @@ test('the POC agrees with the existing footprint POC on ties; sparse rows keep m
   assert.ok(onlyVa.some(l => l.label === 'POC'), 'POC still shown when only value area is on');
 });
 
-test('approximate: any candle not fully recorded (minutes < its minute slots), unknown coverage, or forming', () => {
+test('approximate: forming, settling (FOOTPRINT_SETTLE_MS past close), any minute slot not recorded, or unknown coverage', () => {
   const min = 60_000, hour = 3_600_000, T0 = Date.UTC(2026, 9, 9, 12);
   const closed = (minutes: number | undefined, tfMs: number, start = T0): Bar => ({ t: start, rows: [[100, 10, 20]], buyUsd: 0, sellUsd: 0, ...(minutes === undefined ? {} : { minutes }) });
   // One-hour candle: 59 or 57 recorded minutes are partial; 60 is full.
   assert.equal(valueApprox(closed(59, hour), T0, hour, T0 + 2 * hour), true, '59 of 60 minutes');
   assert.equal(valueApprox(closed(57, hour), T0, hour, T0 + 2 * hour), true, '57 of 60 minutes');
   assert.equal(valueApprox(closed(60, hour), T0, hour, T0 + 2 * hour), false, '60 of 60 minutes');
-  assert.equal(valueApprox(closed(60, hour), T0, hour, T0 + hour), false, 'at the close boundary');
+  assert.equal(valueApprox(closed(60, hour), T0, hour, T0 + hour), true, 'at the close: not settled yet');
+  assert.equal(valueApprox(closed(60, hour), T0, hour, T0 + hour + FOOTPRINT_SETTLE_MS - 1), true, '1 ms before settled');
+  assert.equal(valueApprox(closed(60, hour), T0, hour, T0 + hour + FOOTPRINT_SETTLE_MS), false, 'settled after FOOTPRINT_SETTLE_MS past its end');
+  assert.equal(valueApprox(closed(60, hour), T0, hour, T0 + hour, T0 + hour + FOOTPRINT_SETTLE_MS), false, 'source clock settles it while page clock shows the close');
+  assert.equal(valueApprox(closed(60, hour), T0, hour, T0 + hour, T0 + hour + FOOTPRINT_SETTLE_MS - 1), true, 'source clock not settled yet');
+  // A1 witness: a 5m bar closed 1s ago is still approximate until two minutes past its close.
+  assert.equal(valueApprox(closed(5, 5 * min), T0, 5 * min, T0 + 5 * min + 1_000), true, '5m bar 1s past close');
+  assert.equal(valueApprox(closed(5, 5 * min), T0, 5 * min, T0 + 5 * min + FOOTPRINT_SETTLE_MS - 1), true, '5m bar 1ms before settled');
+  assert.equal(valueApprox(closed(5, 5 * min), T0, 5 * min, T0 + 5 * min + 1_000, T0 + 5 * min + FOOTPRINT_SETTLE_MS), false, 'settled by source clock even while page clock is 1s past close');
+  assert.equal(valueApprox(closed(5, 5 * min), T0, 5 * min, T0 + 5 * min - 1_000, T0 + 5 * min + 10_000), true, 'still forming on the page clock');
   assert.equal(valueApprox(closed(undefined, hour), T0, hour, T0 + 2 * hour), true, 'missing minutes: unknown');
   assert.equal(valueApprox(closed(60, hour), T0, hour, T0 + 60_000), true, 'forming');
   assert.equal(valueApprox(closed(undefined, hour), T0, hour, T0 + 60_000), true, 'forming without metadata');
   // Every standard timeframe: 1m, 4h, 1d full counts.
-  assert.equal(valueApprox(closed(1, min), T0, min, T0 + min), false, '1m full');
+  assert.equal(valueApprox(closed(1, min), T0, min, T0 + min), true, '1m at close is settling');
+  assert.equal(valueApprox(closed(1, min), T0, min, T0 + min + FOOTPRINT_SETTLE_MS), false, '1m full');
   assert.equal(valueApprox(closed(0, min), T0, min, T0 + min), true, '1m empty');
   assert.equal(valueApprox(closed(240, 4 * hour), T0, 4 * hour, T0 + 5 * hour), false, '4h full');
   assert.equal(valueApprox(closed(239, 4 * hour), T0, 4 * hour, T0 + 5 * hour), true, '4h partial');
   assert.equal(valueApprox(closed(1440, 24 * hour), T0, 24 * hour, T0 + 25 * hour), false, '1d full');
   assert.equal(valueApprox(closed(1439, 24 * hour), T0, 24 * hour, T0 + 25 * hour), true, '1d partial');
   // A bar whose timeframe is not a whole number of minutes: minute slots inside [start, start + tfMs).
-  assert.equal(valueApprox(closed(2, 90_000, 0), 0, 90_000, 180_000), false, '90s bar at 0 has minute slots 0 and 60');
+  assert.equal(valueApprox(closed(2, 90_000, 0), 0, 90_000, 180_000), true, '90s bar at 0 is settling at close');
+  assert.equal(valueApprox(closed(2, 90_000, 0), 0, 90_000, 180_000 + FOOTPRINT_SETTLE_MS), false, '90s bar at 0 has minute slots 0 and 60');
   assert.equal(valueApprox(closed(1, 90_000, 0), 0, 90_000, 180_000), true, '90s bar partial');
-  assert.equal(valueApprox(closed(1, 90_000, 90_000), 90_000, 90_000, 180_000), false, '90s bar at 90s has only minute slot 120');
+  assert.equal(valueApprox(closed(1, 90_000, 90_000), 90_000, 90_000, 180_000 + FOOTPRINT_SETTLE_MS), false, '90s bar at 90s has only minute slot 120');
   assert.equal(valueApprox(closed(0, 90_000, 90_000), 90_000, 90_000, 180_000), true, '90s bar at 90s missing its minute');
   const combined = candleValueOf(closed(5, 5 * min), 5, T0, 5 * min, T0 + 60_000)!;
   assert.equal(combined.approx, true);
@@ -344,7 +355,7 @@ test('drawing the candle levels only with switches on, neutral POC colour, dashe
 
 test('the footprint help and panel expose the per-candle levels with their honesty note, and upstream hooks stay additive', () => {
   const help = HELP.footprint.body.find(s => s.includes('Point of control per candle'))!;
-  assert.ok(help.includes('Value area per candle') && help.includes('middle price') && help.includes('does not report coverage') && help.includes('≈'));
+  assert.ok(help.includes('Value area per candle') && help.includes('middle price') && help.includes('no trade recorded on any of the markets counted') && help.includes('does not prove every market was recorded for every minute') && help.includes('≈'));
   const panel = fs.readFileSync('src/app/footprint/panel.ts', 'utf8');
   assert.match(panel, /import \{ candleLevelRows \} from '\.\/candle-levels\.ts'; \/\/ RTB:/);
   assert.match(panel, /\.\.\.candleLevelRows\(fp, set\), \/\/ RTB:/);
@@ -352,13 +363,14 @@ test('the footprint help and panel expose the per-candle levels with their hones
   assert.match(helper, /fp\.candlePoc/);
   assert.match(helper, /fp\.candleValue/);
   assert.match(helper, /Read from the rows as they are grouped now/);
-  assert.match(helper, /does not report coverage/);
+  assert.match(helper, /no trade recorded on any of the markets counted/);
+  assert.match(helper, /does not prove every market was recorded for every minute/);
   const hp = fs.readFileSync('src/app/panes/heat-pane.ts', 'utf8');
   assert.match(hp, /paintFootprint\(ctx, this\.#footprint, this\.#lodFrame, state\.timeframe, v, pw, ph, p, this\.#trapMarks\(\), \{ marks, settings: fp, \.\.\.\(replaying\(\) \? \{ until: pageNow\(\) \} : \{\}\) \}\);/);
   assert.match(hp, /let venueLines = VENUE_LINES, lines = rowCellLines\(hit\.cell, hit\.bar, this\.footprintData\.step, state\.timeframe, diagonal, markets, venueLines\);/);
   assert.match(hp, /while \(venueLines >= 0 && layoutInfo\(\(\) => 0, lines\)\.height > ph - 8\) lines = rowCellLines\(hit\.cell, hit\.bar, this\.footprintData\.step, state\.timeframe, diagonal, markets, --venueLines\);/);
   assert.match(hp, /paintCandleLevels\([^\n]*\/\/ RTB:/);
-  assert.match(hp, /appendCandleLevelLines\(lines, hit\.cell, hit\.bar, venueLines, diagonal, markets, this\.footprintData\.step, state\.timeframe, this\.footprintData, TIMEFRAMES\[state\.timeframe\] \?\? 3_600_000, state\.footprint, ph - 8\); \/\/ RTB:/);
+  assert.match(hp, /appendCandleLevelLines\(lines, hit\.cell, hit\.bar, venueLines, diagonal, markets, this\.footprintData\.step, state\.timeframe, this\.footprintData, TIMEFRAMES\[state\.timeframe\] \?\? 3_600_000, state\.footprint, ph - 8, undefined, this\.hub\.sourceNow\(\)\); \/\/ RTB:/);
   assert.ok(!/appendCandleLevelLines\([^\n]*=>/.test(hp), 'no closure built in the off state');
   const fp = fs.readFileSync('src/app/panes/footprint.ts', 'utf8');
   assert.ok(!fp.includes('paintCandleValues') && !fp.includes('candleValueLines') && !fp.includes('approx?: (bar'), 'panes/footprint.ts back to baseline');

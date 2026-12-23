@@ -1,4 +1,5 @@
 // RTB: per-candle point of control and value area, read from the footprint rows on their step.
+import { FOOTPRINT_SETTLE_MS } from '../panes/footprint.ts';
 import type { Bar } from './types.ts';
 
 /** The value area convention shared with the volume profile: the rows around the POC that hold 70 % of the volume. */
@@ -83,18 +84,20 @@ function minuteSlots(start: number, tfMs: number): number {
 }
 
 /**
- * Whether a candle's levels are approximate: it is still forming; its coverage is unknown (the bar has no `minutes` metadata at all,
- * including a closed bar from an older source); or fewer minute slots were recorded than the bar holds. `minutes` counts the distinct
- * minute starts recorded for any counted market (not their sum across markets), so a fully recorded bar is exact at every timeframe,
- * including a timeframe that is not a whole number of minutes (the slots in its interval are counted from its start).
+ * Whether a candle's levels are approximate: it is still forming on the page clock (`now`); the loader has not settled the bar yet
+ * (`sourceNow` before its end plus `FOOTPRINT_SETTLE_MS`, the rule `FootprintData` uses with the source clock); its coverage is unknown
+ * (no `minutes` metadata at all, including a closed bar from an older source); or fewer minute slots were recorded than the bar holds.
+ * `minutes` counts the distinct minute starts recorded for any counted market (not their sum across markets), so a quiet minute with no
+ * trades on any market marks the candle ≈ conservatively, and no ≈ does not prove every market was recorded for every minute.
  */
-export function valueApprox(bar: Pick<Bar, 'minutes'>, start: number, tfMs: number, now: number): boolean {
+export function valueApprox(bar: Pick<Bar, 'minutes'>, start: number, tfMs: number, now: number, sourceNow = now): boolean {
   if (bar.minutes === undefined || now < start + tfMs) return true;
+  if (sourceNow < start + tfMs + FOOTPRINT_SETTLE_MS) return true;
   return !(bar.minutes >= minuteSlots(start, tfMs));
 }
 
 /** The full reading for one bar at one moment: geometry plus the approximate flag. */
-export function candleValueOf(bar: Pick<Bar, 'rows' | 'minutes'>, step: number, start: number, tfMs: number, now: number): CandleValueReading | null {
+export function candleValueOf(bar: Pick<Bar, 'rows' | 'minutes'>, step: number, start: number, tfMs: number, now: number, sourceNow = now): CandleValueReading | null {
   const value = valueOf(bar, step);
-  return value ? { ...value, approx: valueApprox(bar, start, tfMs, now) } : null;
+  return value ? { ...value, approx: valueApprox(bar, start, tfMs, now, sourceNow) } : null;
 }

@@ -2423,7 +2423,7 @@ export class HeatPane {
         paintRuns(ctx, this.#footprintRuns.get(this.#footprintMarks.key, marks, drawn, tfMs, this.#footprint.step, pageNow(), { zones: fp.zones, pocs: fp.nakedPoc && whole }, v.t1), v, pw, ph, p, this.#lodFrame.barAlpha);
       }
       paintFootprint(ctx, this.#footprint, this.#lodFrame, state.timeframe, v, pw, ph, p, this.#trapMarks(), { marks, settings: fp, ...(replaying() ? { until: pageNow() } : {}) });
-      paintCandleLevels(ctx, this.#footprint, this.#lodFrame, TIMEFRAMES[state.timeframe] ?? 3_600_000, v, pw, ph, p, fp); // RTB: per-candle POC / value area overlay
+      paintCandleLevels(ctx, this.#footprint, this.#lodFrame, TIMEFRAMES[state.timeframe] ?? 3_600_000, v, pw, ph, p, fp, undefined, this.hub.sourceNow(), this.#left, marks); // RTB: per-candle POC / value area overlay
     }
     this.#startPulse();
     this.#labels.clear(); // the frame's labels begin here: the profiles' captions first, then the lines'
@@ -6907,7 +6907,7 @@ export class HeatPane {
     const markets = this.footprintMarkets(state).length;
     let venueLines = VENUE_LINES, lines = rowCellLines(hit.cell, hit.bar, this.footprintData.step, state.timeframe, diagonal, markets, venueLines);
     while (venueLines >= 0 && layoutInfo(() => 0, lines).height > ph - 8) lines = rowCellLines(hit.cell, hit.bar, this.footprintData.step, state.timeframe, diagonal, markets, --venueLines);
-    appendCandleLevelLines(lines, hit.cell, hit.bar, venueLines, diagonal, markets, this.footprintData.step, state.timeframe, this.footprintData, TIMEFRAMES[state.timeframe] ?? 3_600_000, state.footprint, ph - 8); // RTB: append POC / VAH / VAL lines when on and refit
+    appendCandleLevelLines(lines, hit.cell, hit.bar, venueLines, diagonal, markets, this.footprintData.step, state.timeframe, this.footprintData, TIMEFRAMES[state.timeframe] ?? 3_600_000, state.footprint, ph - 8, undefined, this.hub.sourceNow()); // RTB: append POC / VAH / VAL lines when on and refit
     paintInfoBox(ctx, lines, x, y, { x0: 0, y0: 0, x1: pw, y1: ph }, p, { placement: touch ? 'up' : 'center' });
   }
 
