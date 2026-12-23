@@ -150,10 +150,10 @@ test('Out of date stands under the names it belongs to: once for a group whose l
   assert.ok(short.filter(p => p.says === 'old').every(p => p.h === OLD_W) && short.every(p => p.y + p.h <= TOP + 120));
 });
 
-test('the map names the lanes so on a desktop alone, under the corner tools\' row, from each lane\'s own view', () => {
+test('the map names the lanes so on a desktop, a phone\'s always upright, under the corner tools\' row, from each lane\'s own view', () => {
   const pane = fs.readFileSync('src/app/panes/heat-pane.ts', 'utf8'), stripePainter = fs.readFileSync('src/app/liq-stripe.ts', 'utf8');
-  assert.match(pane, /const own = narrow \|\| isPhone\(\) \|\| items\.filter\(item => item\.words && !item\.dashed\)\.length < 3,/);
-  assert.match(pane, /this\.#liqPinned = narrow \|\| isPhone\(\) \|\| step === 'row';/);
+  assert.match(pane, /own = small \? !said : items\.filter\(item => item\.words && !item\.dashed\)\.length < 3,/);
+  assert.match(pane, /this\.#liqPinned = small \|\| step === 'row';/);
   assert.match(pane, /top: Math\.max\(plateTop\([^)]*\), corner \? corner\.y1 \+ 4 : 0\), right: pw,/);
   assert.match(pane, /const held = this\.#followHeld\(\), note = this\.#liqNoteBox, \{ y, plates, brackets \} = laneNames\(step, items, \{ held,/);
   assert.match(stripePainter, /group: view \? groupName\(view\.group\) : '', kind: view \? shortKindName\(curveOf\(view\)\) : ''/);

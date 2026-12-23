@@ -217,6 +217,8 @@ export interface LiqCard {
   bandSplit: { long: string; short: string } | null;
   /** The take profits on the way from the price to the pointer, on its side, where the column draws their curve (2026-11-30); else none. */
   takes?: number | null;
+  /** The traders waiting to take profit in the band under the pointer (take-breadth.ts), where the column draws them; `top` in the page's units. */
+  traders?: { lo: number; hi: number; wallets: number; together: number; top: number } | null;
 }
 
 export function liqCardLines(f: LiqCard): InfoLine[] {
@@ -250,6 +252,12 @@ export function liqCardLines(f: LiqCard): InfoLine[] {
   }
   // The take profits on the way there, in the colour of what they do: the shorts' buys below the price, the longs' sells above it.
   if (typeof f.takes === 'number') lines.push({ label: t('Take profits'), text: dollars(f.takes), color: f.side === 'long' ? 'buy' : 'sell' });
+  if (f.traders) {
+    const b = f.traders, prices = `${fmtPrice(b.lo, b.hi - b.lo)}–${fmtPrice(b.hi, b.hi - b.lo)}`;
+    lines.push({ label: t('Traders taking profit, {prices}', { prices }), text: String(b.wallets), rule: true });
+    if (b.together > 0) lines.push({ label: t('Same order, placed together'), text: String(b.together), color: 'muted' });
+    lines.push({ label: t('Largest wallet'), text: dollars(b.top) });
+  }
   return lines;
 }
 

@@ -174,11 +174,13 @@ export class Positions {
     return splitOf(group) !== 'pnl' ? [] : this.sets().filter(d => !d.banded && d.dayStart < t1 && d.dayStart + DAY_MS > t0).map(d => d.dayStart);
   }
 
-  get switchState(): PositionsSwitch { return positionsSwitch({ tiers: this.env.tiers(), service: this.env.service(), phone: this.env.phone(), ent: this.env.ent(), on: this.prefs.value.on }); }
+  get switchState(): PositionsSwitch { return positionsSwitch({ tiers: this.env.tiers(), service: this.env.service(), ent: this.env.ent(), on: this.prefs.value.on }); }
   /** Whether the layer stands (`positionsStand`): switched on, on BTC, wherever the button is offered (a locked one's pane says why it draws nothing). */
   get shown(): boolean { return positionsStand({ state: this.switchState, on: this.prefs.value.on, absent: this.absent }); }
-  /** Whether its pane stands under the map: the layer does, and the visitor has not closed the pane alone (the circles stay without it). */
-  get paneShown(): boolean { return this.shown && this.prefs.value.pane; }
+  /** Whether its pane stands under the map: the layer does, and the visitor has not closed the pane alone (the circles stay without it), and the page is not laid out as a phone's. */
+  get paneShown(): boolean { return this.shown && this.prefs.value.pane && !this.env.phone(); }
+  /** Whether the page has a place for the pane at all: a phone has not. */
+  get paneOffered(): boolean { return !this.env.phone(); }
   /** Whether a member could have them here or on BTC: what the coin picker says is BTC's alone. */
   get offered(): boolean { const state = this.switchState; return state === 'on' || state === 'off'; }
   /** Why nothing is drawn although shown, or null. */
@@ -255,6 +257,12 @@ export class Positions {
     if (id === undefined) return false;
     // Taken only where the card opened (main.ts says no without Plus or off BTC): a click it does not take goes on to the map's own (Neon, 2026-12-18).
     return this.onTrader({ key: { day: dayText(life.t), id }, life, group: traderOf(hit.dots, hit.i), box });
+  }
+  /** Whether a click on the circle pointed at has a trader to show (`click`): a finger's box then says that a tap on it does. */
+  #opens(hit: PointedDot): boolean {
+    if (!this.onTrader) return false;
+    const { dots, i } = hit, id = dots.lifeId?.[i];
+    return dots.live ? (id !== undefined && id > 0 && (dots.lifeDay?.[i] ?? 0) > 0) || !!this.#livePosition(dots, i)?.address : id !== undefined;
   }
   /** Where a circle's click goes (main.ts: the trader card), and whether it was taken; null: a click on a circle does nothing of its own. */
   onTrader: ((c: Clicked) => boolean) | null = null;
@@ -724,7 +732,7 @@ export class Positions {
   /** The map legend's hook (HeatPane `positionsLegend`): the rows while dots are drawn, in the legend's `room`. */
   legend(ctx: CanvasRenderingContext2D, room: number): LegendBlock | null {
     if (!this.drawn || !this.drawnSets().length) return null;
-    const o = { room, palette: this.#palette, minUsd: this.prefs.value.minUsd, ...(this.#followed ? { followed: true as const } : {}) }, rest = positionsLegend(ctx, { ...o, group: this.group, note: this.#noteOf(this.group) }), lane = this.#lane, blank = this.#blank;
+    const o = { room, palette: this.#palette, minUsd: this.prefs.value.minUsd, brief: this.env.phone(), ...(this.#followed ? { followed: true as const } : {}) }, rest = positionsLegend(ctx, { ...o, group: this.group, note: this.#noteOf(this.group) }), lane = this.#lane, blank = this.#blank;
     if (!lane && !blank) return rest;
     // As tall as at rest, so what stands under the legend keeps its place as lanes are pointed at; taller only where the words need it.
     // Named with no circle in view: the map is as at rest, so its rows are too, and the sentence says why nothing lit.
@@ -838,7 +846,7 @@ export class Positions {
     const ms = this.#run.on(dotKey(hit), performance.now());
     if (life) {
       const ring = { x: hit.x, y: hit.y, r: hit.r, ink }, { run, price } = this.#follow(life, ring, view, pw, ph), end = run.px[run.px.length - 1];
-      return { lines: [...lifeLines(life, { now: pageNow(), price, trader: traderOf(hit.dots, hit.i), held: this.lives?.held ?? null }), ...othersLines(hit)], edge: ink, x: hit.x, y: hit.y, r: hit.r, line: run.px, over: !end || end[1] >= hit.y, ...this.#veiled(this.#running(ring, run, ms, pw, ph), pw, ph) };
+      return { lines: [...lifeLines(life, { now: pageNow(), price, trader: traderOf(hit.dots, hit.i), held: this.lives?.held ?? null }), ...othersLines(hit), ...(touch && this.#opens(hit) ? [{ text: t('Tap this box for the trader\'s card.'), color: 'muted' as const }] : [])], edge: ink, x: hit.x, y: hit.y, r: hit.r, line: run.px, over: !end || end[1] >= hit.y, ...this.#veiled(this.#running(ring, run, ms, pw, ph), pw, ph) };
     }
     const at = this.priceAt(hit.dots.anchor.asOf), rests = still(), end = { x: (hit.dots.anchor.asOf - view.t0) / (view.t1 - view.t0) * pw, y: at === null ? null : (view.p1 - at) / (view.p1 - view.p0) * ph };
     return {

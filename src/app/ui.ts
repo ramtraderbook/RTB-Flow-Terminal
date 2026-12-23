@@ -143,6 +143,8 @@ export function openPanel(anchor: HTMLElement, options: PanelOptions, build: (to
 
   const reposition = (rechoose = false): void => {
     syncReading();
+    // The place the scrollbar takes (none where it floats over the page): inside the rows' margin, so they end under the title's × (styles.css).
+    body.style.setProperty('--sb', `${Math.max(0, body.offsetWidth - body.clientWidth)}px`);
     // On a phone the stylesheet makes every panel a bottom sheet, so no inline position or size may be left behind to fight it.
     if (compactBar()) { drag.reset(); side = null; root.style.top = ''; root.style.left = ''; root.style.width = ''; root.style.height = ''; root.style.maxHeight = ''; root.classList.remove('sized'); return; }
     const view = panelView();
@@ -178,6 +180,8 @@ export function openPanel(anchor: HTMLElement, options: PanelOptions, build: (to
     // A menu or a dropdown's list opened from a control inside the panel takes its own Escape first, and the panel stays (as the desktop's
     // dropdown did): this listener was added before the menu's, so it would run first and close both.
     if (document.querySelector('.menu')) return;
+    // So does a field that Escape leaves (`data-escape`): the name of a look being saved.
+    if (event.target instanceof HTMLElement && event.target.dataset.escape !== undefined && root.contains(event.target)) return;
     event.preventDefault(); panel.close();
   };
   const onResize = (): void => { scrim.sync(); reposition(true); };

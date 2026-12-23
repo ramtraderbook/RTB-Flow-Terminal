@@ -128,13 +128,12 @@ test('a dots file: fields by the names its row gives, rows that cannot be placed
 test('the switch: hidden without the tiers (the page before the launch), the Plus mark below level 10, a member\'s on and off', () => {
   assert.equal(PLUS_TIERS, true, 'the tiers are on since the launch');
   assert.equal(plusTiers(), true);
-  for (const ent of [0, 10, 100]) for (const on of [false, true]) assert.equal(positionsSwitch({ tiers: false, service: true, phone: false, ent, on }), 'hidden');
-  assert.equal(positionsSwitch({ tiers: true, service: false, phone: false, ent: 10, on: true }), 'hidden', 'no levels service to read from');
-  assert.equal(positionsSwitch({ tiers: true, service: true, phone: true, ent: 10, on: true }), 'hidden', 'a phone leaves the layer out');
-  assert.equal(positionsSwitch({ tiers: true, service: true, phone: false, ent: 0, on: true }), 'locked', 'a saved switch does not open it without Plus');
-  assert.equal(positionsSwitch({ tiers: true, service: true, phone: false, ent: 9, on: false }), 'locked');
-  assert.equal(positionsSwitch({ tiers: true, service: true, phone: false, ent: 10, on: false }), 'off');
-  assert.equal(positionsSwitch({ tiers: true, service: true, phone: false, ent: 100, on: true }), 'on');
+  for (const ent of [0, 10, 100]) for (const on of [false, true]) assert.equal(positionsSwitch({ tiers: false, service: true, ent, on }), 'hidden');
+  assert.equal(positionsSwitch({ tiers: true, service: false, ent: 10, on: true }), 'hidden', 'no levels service to read from');
+  assert.equal(positionsSwitch({ tiers: true, service: true, ent: 0, on: true }), 'locked', 'a saved switch does not open it without Plus');
+  assert.equal(positionsSwitch({ tiers: true, service: true, ent: 9, on: false }), 'locked');
+  assert.equal(positionsSwitch({ tiers: true, service: true, ent: 10, on: false }), 'off');
+  assert.equal(positionsSwitch({ tiers: true, service: true, ent: 100, on: true }), 'on');
   assert.deepEqual((['hidden', 'locked', 'off', 'on'] as const).map(s => pressPositions(s, false)), ['none', 'plus', 'switch', 'switch']);
   assert.deepEqual((['hidden', 'locked', 'off', 'on'] as const).map(s => pressPositions(s, true)), ['none', 'plus', 'say', 'say'], 'on another coin the press of a member says BTC only and leaves the switch as it is');
   // The pane stands while switched on, except on another coin (owner, 2026-12-08); a replay or Plus gone leaves it, saying why.
@@ -195,7 +194,10 @@ test('while the dots are drawn the candles are hollow, as under the trade dust, 
   assert.equal(drawn({ coin: 'ETH' }), false, 'another coin draws no dots: filled');
   assert.equal(drawn({ replay: true }), false, 'a replay draws no dots: filled');
   assert.equal(drawn({ ent: 0 }), false, 'locked: filled');
-  assert.equal(drawn({ phone: true }), false, 'a phone has no dots: filled');
+  assert.equal(drawn({ phone: true }), true, 'a phone draws them too (Karl, 2026-12-22)');
+  const onPhone = new Positions(env({ phone: true }), new PositionsPrefs(memory(JSON.stringify({ v: 1, on: true, group: 'all', pane: true }))), source);
+  assert.equal(onPhone.paneShown, false, 'without the pane under the chart, which has no room there'); assert.equal(onPhone.paneOffered, false);
+  assert.equal(new Positions(env({}), new PositionsPrefs(memory(JSON.stringify({ v: 1, on: true, group: 'all', pane: true }))), source).paneShown, true);
 });
 
 /** A page's surroundings for the positions, as the tests set them. */
@@ -1195,7 +1197,7 @@ test('the card\'s program is built beside the page and its limits are checked; a
   const layer = fs.readFileSync('src/app/positions/layer.ts', 'utf8');
   assert.match(layer, /if \(this\.#drawCard\(c, placed, looks, o\.palette, ratio, MARGIN, w, h, at\)\) return \{ path: 'gl'[^}]*\};\s+\}[\s\S]{0,700}?const placed = o\.items && !many \? placePicked\(o\.items, plot, MARGIN\) : placeDots\(o\.sets, plot, \{ margin: MARGIN, group: o\.group, \.\.\.span, /);
   const toolbar = fs.readFileSync('src/app/toolbar.ts', 'utf8');
-  assert.match(toolbar, /\.\.\.\(this\.#positions && !isPhone\(\) \? \[this\.#positions\] : \[\]\)/, 'in the Settings sheet\'s Chart tiles where the panes keep the desktop\'s arrangement');
+  assert.match(toolbar, /\.\.\.\(this\.#positions \? \[this\.#positions\] : \[\]\)/, 'in the Settings sheet\'s Chart tiles, on a phone too');
 });
 
 test('the pane\'s days: each held day\'s bars for the chosen traders, today\'s provisional, a largely unlabelled day said', async () => {
@@ -1297,6 +1299,10 @@ test('the map legend: one whole phrase and sentence a group, the sentence saying
   assert.ok(narrow.height > wide.height, 'wrapped to the room the legend has');
   assert.ok(wide.height >= 2 * dotRadius(1e6) + 14, 'room for the $1M ring and the sentence');
   assert.equal(positionsLegend(ctx, { room: 300, palette, group: 'profitable' }), narrow, 'laid out once, then only drawn');
+  // A phone's map is small: the sides, whose positions and the size key stay, the explanation goes; what is said of the view stays.
+  const brief = positionsLegend(ctx, { room: 300, palette, group: 'profitable', brief: true });
+  assert.ok(brief.height < narrow.height, 'shorter on a phone');
+  assert.ok(positionsLegend(ctx, { room: 300, palette, group: 'profitable', brief: true, note: 'None of its positions is in this view.' }).height > brief.height);
 });
 
 test('the help topic and the guide section: the pane and the panel have a "?", and the guide shows the section only under the tiers', () => {
@@ -1309,7 +1315,7 @@ test('the help topic and the guide section: the pane and the panel have a "?", a
   const on = sectionsShown(true), off = sectionsShown(false);
   assert.ok(on.some(s => s.id === 'positions') && !off.some(s => s.id === 'positions'));
   assert.deepEqual(off.map(s => s.id), SECTIONS.filter(s => !s.tiers).map(s => s.id), 'without the tiers, the guide it showed before them');
-  assert.deepEqual(SECTIONS.filter(s => s.tiers).map(s => s.id), ['positions', 'trader-card', 'market-orders']);
+  assert.deepEqual(SECTIONS.filter(s => s.tiers).map(s => s.id), ['flow-traders', 'positions', 'trader-card', 'market-orders']);
   // Market orders, the pane's second view, has its own topic, picture and chapter, and the pane its own "?" for that view.
   assert.equal(HELP.marketOrders.guide, 'market-orders');
   assert.ok(HELP.marketOrders.sections?.find(s => s.id === 'net')?.figure, 'the topic shows the animation of the guide');

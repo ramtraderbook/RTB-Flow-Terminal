@@ -107,27 +107,31 @@ export function splitLanes(x0: number, right: number, takes: boolean, n = 2): { 
 /** The least width (px) of a lane among three or more groups', and of one of a group's two under side by side: with less, fewer lanes are drawn. */
 export const GROUP_LANE_W = 10;
 export const PAIR_LANE_W = 40;
+/** The same for groups on a compact map (a phone's stripe is about 24 px wide by default): all three show, each thin (2026-12-22). */
+export const COMPACT_LANE_W = 4;
+/** The width of a compact map's liquidation strips under a split of `n` columns: 12 px each, 10 from four on (side by side of several groups). */
+export const stripsWidth = (n: number): number => n * (n > 3 ? 10 : 12);
 /**
  * The views a split's lanes draw on a stripe `width` px wide, left to right (2026-12-07; Karl: all three groups chosen drew three profiles
  * and one lane). Liquidations beside stops: the two, whatever the width. A split of traders: a lane a group, as the column's; under side by
  * side each group's liquidations and stops a lane each where every one has `PAIR_LANE_W`, else the groups added up. Two groups have their
  * lanes whatever the width; all three where each has `GROUP_LANE_W`, else the two parts everyone is made of, else everyone's alone. No width
- * (a compact map): everyone's alone.
+ * (the live edge off the map): everyone's alone. A compact map's groups need `least` px a lane (`COMPACT_LANE_W`).
  */
-export function laneViews(pair: LiqPair, width: number): LiqView[] {
+export function laneViews(pair: LiqPair, width: number, least: number = GROUP_LANE_W): LiqView[] {
   if (pair.split === 'kinds') return pair.cols;
   const fits = (n: number, each: number): boolean => width >= n * each + 2 * (n - 1), cols = (pair.whole ?? pair).cols;
   if (!(width > 0)) return [narrowView(pair)];
   if (pair.whole && fits(pair.cols.length, PAIR_LANE_W)) return pair.cols;
-  if (cols.length === 2 || fits(cols.length, GROUP_LANE_W)) return cols;
+  if (cols.length === 2 || fits(cols.length, least)) return cols;
   const parts = cols.filter(v => v.group !== 'all');
-  return fits(parts.length, GROUP_LANE_W) ? parts : [narrowView(pair)];
+  return fits(parts.length, least) ? parts : [narrowView(pair)];
 }
 
 /** One lane of levels: what it draws (null: the source's own one series), its caption ('' for none) and the group its reading names, or null. */
 export interface StripeLane { view: LiqView | null; caption: string; whose: string | null }
 /**
- * What the stripe draws for a split (`pair`, null for none) on a stripe `width` px wide (0 on a compact map): its lanes of levels
+ * What the stripe draws for a split (`pair`, null for none) on a stripe `width` px wide: its lanes of levels
  * (`laneViews`), each with its caption and the group its reading names, and the take profits' caption.
  * - Liquidations beside stops: two lanes wherever the split is chosen (liquidations, then stops, of the chosen traders), captioned by kind
  *   and, where they are not everyone's, whose; the stops' lane is captioned once it draws, and only beside a drawn left lane.
@@ -149,7 +153,7 @@ export interface StripePlan {
   /** Each lane draws on its own set's readiness, though the first has nothing to draw. */
   standalone: boolean;
 }
-export function stripePlan(pair: LiqPair | null, width: number, o: { alone?: LiqView | null; takesGroup?: LiqGroup } = {}): StripePlan {
+export function stripePlan(pair: LiqPair | null, width: number, o: { alone?: LiqView | null; takesGroup?: LiqGroup; least?: number | undefined } = {}): StripePlan {
   const caption = (v: LiqView): string => `${kindName(curveOf(v))} · ${groupName(v.group)}`;
   if (!pair) {
     if (!o.alone) return { lanes: [{ view: null, caption: '', whose: null }], takes: null, takesWhose: null, standalone: false };
@@ -162,7 +166,7 @@ export function stripePlan(pair: LiqPair | null, width: number, o: { alone?: Liq
       takesWhose: null, standalone: false };
   }
   // A split of traders: the take profits' lane is the source's own, everyone's (its one series, `narrowView`), whatever groups stand beside it.
-  const views = laneViews(pair, width), group = o.takesGroup ?? 'all', takes = takesOf(group);
+  const views = laneViews(pair, width, o.least), group = o.takesGroup ?? 'all', takes = takesOf(group);
   if (views.length === 1) return { lanes: [{ view: views[0]!, caption: caption(views[0]!), whose: null }], takes, takesWhose: null, standalone: false };
   const captions = pair.whole && views === pair.cols ? views.map(v => `${groupName(v.group)} · ${shortKindName(curveOf(v))}`) : views.length > 2 || (pair.whole ?? pair).cols.length > 2 ? views.map(v => groupName(v.group)) : views.map(caption);
   return { lanes: views.map((view, i) => ({ view, caption: captions[i]!, whose: groupName(view.group) })), takes, takesWhose: groupName(group), standalone: true };
@@ -277,7 +281,8 @@ export function pinnedCaptions(items: readonly { w: number; row?: boolean }[], k
  *   lane, the group's name alone;
  * - `upright`: where a row's words are wider than what they stand over, a plate turned a quarter in each lane, read from bottom to top, with the
  *   whole name (from top to bottom, its characters standing, in Chinese, Japanese and Korean: vertical-text.ts);
- * - `row`: lanes thinner than such a plate, one row at the plot's edge in the lanes' order (`pinnedCaptions`), as on a phone.
+ * - `row`: lanes thinner than such a plate, one row at the plot's edge in the lanes' order (`pinnedCaptions`).
+ * A phone's names are always `upright` (Karl, 2026-12-22), one lane or many, but where the plot is too low for them (held sideways).
  * `own` is everything else, as it always was: two lanes, or plates that fit inside their lanes (`captionPlace`, `placeCaptions`).
  */
 export type NamesStep = 'own' | 'rows' | 'upright' | 'row';
@@ -310,6 +315,19 @@ export function laneNamesStep(items: readonly LaneName[], was: NamesStep | null 
     && (!two || groupRuns(items).every(([a, b]) => items[a]!.groupW + room <= items[b]!.lane.x1 - items[a]!.lane.x0))) return 'rows';
   return items.every(item => wide(item) >= UPRIGHT_MIN_W + spare('upright', 2)) ? 'upright' : 'row';
 }
+/** Where a phone's upright names stand across: each over the middle of what shows of its lane, moved left only as far as the plot's edge and the next name ask. */
+export function packUpright(items: readonly { lane: Lane }[], right: number, h: number): { x0: number; x1: number }[] {
+  const spots = items.map(({ lane }) => {
+    const x0 = Math.max(0, lane.x0), x1 = Math.min(right, lane.x1), w = Math.max(UPRIGHT_MIN_W, Math.min(h, Math.floor(x1 - x0) - 1)), x = Math.round((x0 + x1 - w) / 2);
+    return { x0: x, x1: x + w };
+  });
+  let edge = right;
+  for (let i = spots.length - 1; i >= 0; i--) {
+    const s = spots[i]!, over = Math.max(0, s.x1 - edge);
+    s.x0 -= over; s.x1 -= over; edge = s.x0 - 1;
+  }
+  return spots;
+}
 /** A plate over the lanes: which lane's it is (the first of its group's), what it says, where it stands; an upright one is `h` tall and read from its foot. */
 export interface NamePlate { item: number; says: 'group' | 'kind' | 'whole' | 'old'; x: number; y: number; w: number; h: number }
 /**
@@ -320,15 +338,18 @@ export interface NamePlate { item: number; says: 'group' | 'kind' | 'whole' | 'o
  * over, as the corner tools and the legend keep their places, and go where they belong once it lets go. Upright names with no place for the whole of
  * them anywhere on the plot are cut to the room under `top`, and left out where that is too little to read.
  * Lanes out of date (`old`) say so under their names, `oldW` px of words: once under a group's where all of its lanes are, else each in its lane.
+ * `packed` (a phone, whose lanes are often thinner than a line of words): an upright plate its lane cannot hold is as wide as a line of words and
+ * stands as near its lane as its neighbours and the plot's edge let it (`packUpright`), so every lane keeps its name, in the lanes' order.
  */
-export function laneNames(step: 'rows' | 'upright', items: readonly LaneName[], o: { keepOut: readonly Rect[]; top: number; right: number; bottom: number; h: number; oldW: number; wasY?: number | null; held?: boolean }):
+export function laneNames(step: 'rows' | 'upright', items: readonly LaneName[], o: { keepOut: readonly Rect[]; top: number; right: number; bottom: number; h: number; oldW: number; wasY?: number | null; held?: boolean; packed?: boolean }):
   { y: number; plates: NamePlate[]; brackets: { x0: number; x1: number; y: number }[] } {
   const { h, right, oldW } = o, plates: NamePlate[] = [], brackets: { x0: number; x1: number; y: number }[] = [];
   if (!items.length) return { y: o.top, plates, brackets };
   const two = step === 'rows' && namesInTwo(items), old = items.some(item => item.old);
   const whole = step === 'upright' ? Math.max(...items.map(item => item.tall + (item.old ? oldW + 2 : 0))) : h + (two ? h + BRACKET_GAP : 0) + (old ? h + 2 : 0);
   // The block of names, from its first lane to its last: the highest place with the room it needs, and how far down it is free from there.
-  const x0 = items[0]!.lane.x0, under = (a: number): Rect[] => o.keepOut.filter(r => a < r.x1 && right > r.x0), from = (a: number, need = whole): number => {
+  const spots = o.packed && step === 'upright' ? packUpright(items, right, h) : null;
+  const x0 = Math.min(items[0]!.lane.x0, spots?.[0]?.x0 ?? Infinity), under = (a: number): Rect[] => o.keepOut.filter(r => a < r.x1 && right > r.x0), from = (a: number, need = whole): number => {
     const over = under(a);
     let y = o.top;
     for (let moves = 0; moves <= over.length; moves++) {
@@ -347,7 +368,8 @@ export function laneNames(step: 'rows' | 'upright', items: readonly LaneName[], 
   };
   if (step === 'upright') {
     const room = foot - y;
-    items.forEach(({ lane, tall, old }, i) => {
+    items.forEach(({ lane: own, tall, old }, i) => {
+      const lane = spots ? spots[i]! : own;
       const name = Math.min(tall, old ? Math.max(UPRIGHT_LEAST, room - oldW - 2) : room);
       if (name < Math.min(tall, UPRIGHT_LEAST)) return;
       put(i, 'whole', lane.x0, lane.x1, h, UPRIGHT_MIN_W, y, name);

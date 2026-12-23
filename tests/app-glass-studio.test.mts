@@ -6,6 +6,7 @@ import {
   GLASS_DEFAULTS, GLASS_OWN, SURFACE_GLASSES, lightOf, readGlass,
   type GlassSettings, type SurfaceGlass,
 } from '../src/app/glass/surface.ts';
+import { HAND_DEFAULTS } from '../src/app/glass/hand.ts';
 import { DEFAULT_LOOK, resolveLook, type LookSnapshot } from '../src/app/look.ts';
 import {
   CUSTOM_THEMES_KEY, exportThemes, importThemes, loadCustomThemes, mergeThemes,
@@ -19,6 +20,10 @@ import { createLookPreview } from '../src/app/look-preview.ts';
 import { previewPricePoint } from '../src/app/look-preview-map.ts';
 import { createPreviewWaves, previewGlassParams, type PreviewGlassRect } from '../src/app/look-preview-waves.ts';
 import { closeLookStudio, glassSwatchVars, isLookStudioOpen, openLookStudio } from '../src/app/look-studio.ts';
+import { TAKE_MS, createStudioGlass, sheetOf } from '../src/app/studio-glass.ts';
+import { LIFE_MS, createSheetWaves, ringAt } from '../src/app/glass/sheet-waves.ts';
+import { feedTape, setOrderSink, sheetTakes } from '../src/app/glass/sheet-feed.ts';
+import { STRIDE, type TapeRing } from '../src/app/tape/ring.ts';
 
 interface RecordingCtx {
   ctx: CanvasRenderingContext2D;
@@ -272,7 +277,7 @@ test('Design Studio Glass tab: every glass listed whatever Waves is, hover previ
     assert.equal(tileOf('satin').getAttribute('aria-pressed'), 'false');
     tileOf('fluted').click();
     assert.equal(wavesBtns()[1]!.getAttribute('aria-pressed'), 'true', 'picking a glass switches Waves on');
-    assert.equal(h.pg.body.querySelectorAll('.ls-glass-slider').length, 4, 'the four sliders are in sight, not folded');
+    assert.equal(h.pg.body.querySelectorAll('.ls-glass-tune .ls-glass-slider').length, 4, 'the four sliders are in sight, not folded');
 
     // 2. Close without Apply writes nothing to store.state.glass or store.state.material.
     h.pg.body.querySelector('.ls-glass-tile[data-glass-kind="frosted"]')!.click();
@@ -639,6 +644,28 @@ test('glassSwatchVars mirrors lightOf signatures and Studio CSS honors no backdr
   assert.ok(studioCss.includes('@media (prefers-reduced-motion: reduce)'), 'studio.css honours prefers-reduced-motion');
 });
 
+test('Pointer ripples: Rings first, sliders only for them, seen before it is chosen, kept by Apply alone, and Off leaves Waves as it is', () => {
+  const h = installStudioHarness(false);
+  try {
+    const anchor = document.createElement('button');
+    const store = new Store(initialState());
+    store.set({ material: 'solid', hand: { ...HAND_DEFAULTS } });
+    const open = (): void => openLookStudio(anchor, store, { onEditCustomTheme() {}, onApplied() {} });
+    const btn = (s: string): FakeElement => h.pg.body.querySelector(`.ls-hand-seg button[data-hand="${s}"]`)!;
+    const tune = (): FakeElement => h.pg.body.querySelector('.ls-hand-block .ls-glass-tune-body')!, dirty = (): string | undefined => h.pg.body.querySelector('.ls-dirty-pip')!.dataset.dirty;
+    open();
+    assert.deepEqual(h.pg.body.querySelectorAll('.ls-hand-seg button').map(b => b.dataset.hand), ['rings', 'wake', 'off']);
+    btn('off').click(); assert.equal(dirty(), '1'); assert.equal(tune().hidden, true);
+    assert.equal(h.pg.body.querySelector('.ls-waves-desc')!.hidden, false);
+    btn('rings').click(); assert.equal(tune().hidden, false); assert.equal(btn('rings').getAttribute('aria-pressed'), 'true', 'rings asked for are glass asked for');
+    const reach = h.pg.body.querySelector('[data-hand-slider="reach"]')! as unknown as FakeElement & { oninput(): void };
+    reach.value = '80'; reach.oninput();
+    closeLookStudio(); assert.deepEqual(store.state.hand, HAND_DEFAULTS, 'Close keeps nothing'); assert.equal(store.state.material, 'solid');
+    open(); btn('wake').click(); h.pg.body.querySelectorAll('button').find(b => b.textContent === 'Apply')!.click();
+    assert.equal(store.state.hand.style, 'wake'); assert.equal(store.state.material, 'glass');
+  } finally { closeLookStudio(); h.teardown(); }
+});
+
 test('the miniature\'s waves start at the price and at the flow rows\' ends, and the pointer lays its own only where it is', () => {
   const h = installStudioHarness(false);
   try {
@@ -648,7 +675,7 @@ test('the miniature\'s waves start at the price and at the flow rows\' ends, and
       (rec.ctx as unknown as { arc: (x: number, y: number, r: number) => void }).arc = (x, y) => { seen.add(`${Math.round(x)},${Math.round(y)}`); };
       (waves.canvas as unknown as { getContext: () => unknown }).getContext = () => rec.ctx;
       waves.resetClock(0);
-      if (touch) waves.touch(touch.x, touch.y, 0.7, elapsed);
+      if (touch) waves.hand.press(touch.x, touch.y, elapsed);
       waves.draw({
         now: elapsed, width: 768, height: 450, dpr: 1, mapRect: { x: 155, y: 48, w: 480, h: 360 }, rects: [],
         palette: PALETTES.nightfall!, chrome: resolveChrome(PALETTES.nightfall!, resolveLook(PALETTES.nightfall!, DEFAULT_LOOK), 'glass'), reducedMotion: false, flowEnds,
@@ -665,4 +692,142 @@ test('the miniature\'s waves start at the price and at the flow rows\' ends, and
   } finally {
     h.teardown();
   }
+});
+
+test('the sheet behind the Studio: every glass keeps the page recognisable, each slider moves its own share one way', () => {
+  const own = (kind: SurfaceGlass): GlassSettings => ({ kind, rim: null, calm: null, frost: null, split: null });
+  for (const dark of [true, false]) {
+    for (const kind of SURFACE_GLASSES) {
+      const s = sheetOf(own(kind), dark);
+      assert.equal(s.clear, kind === 'clear', 'only Clear shows the page itself');
+      assert.equal(s.ribs, kind === 'fluted');
+      if (kind !== 'clear') assert.ok(s.picture >= 0.24 && s.picture <= 0.85, `${kind} shows the page, and never all of it (${s.picture})`);
+      if (kind !== 'clear') assert.ok(sheetOf({ ...own(kind), frost: 0 }, dark).picture > 0.2, `${kind} without Frost is no flat wall`);
+      let last = sheetOf({ kind, rim: 0, calm: 100, frost: 0, split: 0 }, dark);
+      for (const v of [25, 50, 75, 100]) {
+        const next = sheetOf({ kind, rim: v, calm: 100 - v, frost: v, split: v }, dark);
+        for (const k of ['picture', 'rim', 'inside', 'split'] as const) assert.ok(next[k] > last[k] && next[k] <= 1, `${kind} ${k} grows with its slider`);
+        last = next;
+      }
+    }
+    assert.equal(sheetOf(own('clear'), dark).picture, 0, 'Clear at rest draws no picture');
+    assert.ok(sheetOf(own('smoked'), dark).dark > sheetOf(own('satin'), dark).dark, 'Smoked is the darkest');
+  }
+});
+
+test('the sheet follows the glass on trial, goes with Solid and on a narrow screen, and leaves nothing running', () => {
+  const h = installStudioHarness(false);
+  const timers = new Map<number, number>(), origSet = globalThis.setTimeout, origClear = globalThis.clearTimeout;
+  let id = 0;
+  globalThis.setTimeout = ((_fn: () => void, ms: number) => { timers.set(++id, ms); return id; }) as unknown as typeof setTimeout;
+  globalThis.clearTimeout = ((n: number) => { timers.delete(n); }) as unknown as typeof clearTimeout;
+  try {
+    const backdrop = document.createElement('div');
+    document.body.append(backdrop);
+    const sheet = createStudioGlass(backdrop, { bg: '#101418', dark: true, bid: '#22cc88', ask: '#ee5566' }), fake = backdrop as unknown as FakeElement;
+    const satin: GlassSettings = { ...GLASS_DEFAULTS };
+    sheet.place(false);
+    sheet.show('solid', satin);
+    assert.equal(fake.dataset.glass, undefined, 'Solid is the plain dim');
+    assert.equal(timers.size, 0, 'and takes no picture');
+    sheet.show('glass', satin);
+    assert.equal(fake.dataset.glass, 'matte');
+    assert.deepEqual([...timers.values()], [TAKE_MS], 'one picture waits, a fixed time away');
+    const before = fake.style['--sg-picture'];
+    sheet.show('glass', { ...satin, frost: 90 });
+    assert.ok(Number(fake.style['--sg-picture']) > Number(before), 'a slider shows at once');
+    assert.equal(timers.size, 1, 'and never doubles the clock');
+    sheet.show('glass', { ...satin, kind: 'fluted' });
+    assert.equal(fake.dataset.ribs, '1');
+    sheet.show('glass', { ...satin, kind: 'clear' });
+    assert.equal(fake.dataset.glass, 'clear');
+    assert.equal(timers.size, 0, 'Clear shows the page itself, so no picture is taken');
+    sheet.show('glass', satin);
+    sheet.place(true);
+    assert.equal(fake.dataset.glass, undefined, 'a Studio that covers the screen has nothing behind it');
+    assert.equal(timers.size, 0);
+    sheet.place(false);
+    assert.equal(fake.dataset.glass, 'matte');
+    sheet.destroy();
+    assert.equal(timers.size, 0, 'closed, nothing is left running');
+  } finally {
+    globalThis.setTimeout = origSet; globalThis.clearTimeout = origClear;
+    h.teardown();
+  }
+});
+
+test('the open Studio dresses the page behind it: hover, Hold to compare, Solid, then Escape gives the focus back', () => {
+  const h = installStudioHarness(false);
+  try {
+    const anchor = document.createElement('button');
+    document.body.append(anchor);
+    const state = initialState();
+    state.theme = 'nightfall'; state.themePicked = true; state.material = 'glass'; state.glass = { ...GLASS_DEFAULTS };
+    const store = new Store(state);
+    openLookStudio(anchor, store, { onApplied: () => {}, onEditCustomTheme: () => {} });
+    const backdrop = h.pg.body.querySelector('.look-studio-backdrop')!;
+    const tile = (kind: SurfaceGlass) => h.pg.body.querySelector(`.ls-glass-tile[data-glass-kind="${kind}"]`)! as unknown as FakeElement & { onpointerenter?: (e: { pointerType: string }) => void };
+    assert.equal(backdrop.dataset.glass, 'matte', 'opens in the glass that is on');
+    tile('fluted').onpointerenter?.({ pointerType: 'mouse' });
+    h.flushRaf();
+    assert.equal(backdrop.dataset.ribs, '1', 'a glass pointed at shows behind');
+    tile('clear').click();
+    assert.equal(backdrop.dataset.glass, 'clear');
+    const compare = h.pg.body.querySelector('.ls-compare-btn')! as unknown as FakeElement & { onpointerdown?: (e: object) => void };
+    compare.onpointerdown?.({ pointerType: 'mouse', button: 0, pointerId: 1, preventDefault() {}, currentTarget: compare });
+    h.flushRaf();
+    assert.equal(backdrop.dataset.glass, 'matte', 'Hold to compare shows the glass one came with');
+    h.fns.dispatchEvent(new Event('pointerup'));
+    h.flushRaf();
+    h.pg.body.querySelectorAll('.ls-pane-glass .ls-seg button')[0]!.click();
+    assert.equal(backdrop.dataset.glass, undefined, 'Solid is the plain dim');
+    h.pg.key('Escape');
+    assert.equal(isLookStudioOpen(), false);
+    assert.equal(document.activeElement, anchor, 'the keyboard goes back to the button that opened it');
+    assert.equal(store.state.material, 'glass', 'and nothing was applied');
+  } finally {
+    h.teardown();
+  }
+  const css = fs.readFileSync('src/app/chrome/studio.css', 'utf8');
+  assert.doesNotMatch(css.slice(css.indexOf('.look-studio-backdrop'), css.indexOf('.look-studio {')), /backdrop-filter\s*:|blur\(/, 'the sheet is never a live blur');
+});
+
+test('a ring behind the Studio grows, thins and is gone at the end of its life, and crosses a larger screen in the same time', () => {
+  const ring = { x: 0, y: 0, amp: 1, side: 0 as const, at: 1_000 };
+  assert.equal(ringAt(ring, 1_000, 1080).amp, 0, 'it comes up from nothing');
+  let last = ringAt(ring, 1_100, 1080);
+  for (let t = 1_300; t < 1_000 + LIFE_MS; t += 200) {
+    const next = ringAt(ring, t, 1080);
+    assert.ok(next.reach > last.reach && next.width > last.width && next.amp < last.amp && next.amp > 0, `at ${t}`);
+    last = next;
+  }
+  assert.equal(ringAt(ring, 1_000 + LIFE_MS, 1080).amp, 0);
+  assert.equal(ringAt(ring, 2_000, 2160).reach, 2 * ringAt(ring, 2_000, 1080).reach);
+  assert.ok(ringAt({ ...ring, amp: 1.3 }, 2_000, 1080).width > ringAt({ ...ring, amp: 0.6 }, 2_000, 1080).width, 'a larger order, a longer wave');
+  const h = installStudioHarness(false);
+  try {
+    assert.equal(createSheetWaves(document.createElement('canvas'), { dark: true, buy: [0, 1, 0], sell: [1, 0, 0] }, { studio: () => ({ x: 0, y: 0, w: 1, h: 1 }), gain: () => 1, changed: () => {} }), null, 'no WebGL2: no waves, and the calm sheet stays');
+  } finally { h.teardown(); }
+});
+
+test('the sheet is fed each large order once, only while it takes them', () => {
+  const h = installStudioHarness(false);
+  try {
+    const data = new Float32Array(8 * STRIDE), ring = { data, written: 0, first: 0, capacity: 8, t0: 0, p0: 100 } as unknown as { -readonly [K in keyof TapeRing]: TapeRing[K] };
+    const add = (price: number, usd: number): void => { data.set([ring.written, price, usd, 0, 0, 0], (ring.written % 8) * STRIDE); ring.written++; };
+    const spot = (price: number): { x: number; y: number } | null => price > 150 ? null : { x: price, y: 1 }, got: [number, number, number][] = [];
+    add(1, 90_000);
+    feedTape(ring as TapeRing, spot, 50_000);
+    assert.equal(sheetTakes(), false);
+    setOrderSink((x, _y, usd, _min, side) => { got.push([x, usd, side]); });
+    assert.equal(sheetTakes(), true);
+    add(2, 60_000); add(3, -70_000); add(4, 10_000); add(99, 80_000);
+    feedTape(ring as TapeRing, spot, 50_000);
+    feedTape(ring as TapeRing, spot, 50_000);
+    assert.deepEqual(got, [[102, 60_000, 0], [103, -70_000, 1]], 'nothing from before it opened, nothing small, nothing off the map, nothing twice');
+    setOrderSink(null);
+    add(5, 60_000);
+    feedTape(ring as TapeRing, spot, 50_000);
+    assert.equal(got.length, 2);
+  } finally { setOrderSink(null); h.teardown(); }
 });

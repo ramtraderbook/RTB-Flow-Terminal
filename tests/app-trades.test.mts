@@ -274,9 +274,10 @@ test('sizes, clocks and settings as the list writes and reads them', () => {
   assert.equal(TRADES_DEFAULTS.minUsd, 0, 'any size at first: every trade');
   assert.equal(TRADES_DEFAULTS.unit, 0, 'each order at first (Karl, 2026-11-14)');
   assert.equal(TRADES_DEFAULTS.group, true, 'a burst one row at first (Karl, 2026-11-14)');
-  assert.deepEqual(readTrades({ minUsd: 5_000, side: 'buy', group: true }), { unit: 0, mode: 'trades', minUsd: 5_000, liqMinUsd: 1_000, side: 'buy', group: true, pinLiq: false });
-  assert.deepEqual(readTrades({ unit: 1, group: false }), { unit: 1, mode: 'trades', minUsd: 0, liqMinUsd: 1_000, side: 'both', group: false, pinLiq: false }, 'a choice of a second, grouping off, is read as it is');
-  assert.deepEqual(readTrades({ mode: 'liquidations', liqMinUsd: 10_000, pinLiq: true }), { unit: 0, mode: 'liquidations', minUsd: 0, liqMinUsd: 10_000, side: 'both', group: true, pinLiq: true });
+  assert.deepEqual(readTrades({ minUsd: 5_000, side: 'buy', group: true }), { unit: 0, mode: 'trades', minUsd: 5_000, liqMinUsd: 1_000, side: 'buy', group: true, pinLiq: false, byPnl: false });
+  assert.deepEqual(readTrades({ unit: 1, group: false }), { unit: 1, mode: 'trades', minUsd: 0, liqMinUsd: 1_000, side: 'both', group: false, pinLiq: false, byPnl: false }, 'a choice of a second, grouping off, is read as it is');
+  assert.deepEqual(readTrades({ mode: 'liquidations', liqMinUsd: 10_000, pinLiq: true }), { unit: 0, mode: 'liquidations', minUsd: 0, liqMinUsd: 10_000, side: 'both', group: true, pinLiq: true, byPnl: false });
+  assert.equal(readTrades({ byPnl: true }).byPnl, true); assert.equal(readTrades({ byPnl: 'yes' }).byPnl, false);
   assert.deepEqual(readTrades({ minUsd: -1, liqMinUsd: -5, mode: 'nope', side: 'x', group: 1, pinLiq: 'yes' }), TRADES_DEFAULTS);
   assert.ok((LAYOUT_KEYS as readonly string[]).includes('trades'));
   assert.equal(readSettings({ flowView: 'all' }).flowView, 'trades');

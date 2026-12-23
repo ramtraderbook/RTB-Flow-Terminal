@@ -6,8 +6,10 @@ import { CELL, ENERGY_MAX, WAVE_GLSL, WAVE_STRENGTH_DEFAULT, WaveField, pulseFor
 import { RIM_PX, rimPieces, rimStarts, type Box, type RimLight } from './liq-rim.ts';
 import { PRESS, PUSH_WIDTH, WAKE_BREAK_MS, WAKE_WIDTH, pushAmp, wakeAmp } from './touch.ts';
 import { GLASS_DEFAULTS, GLASS_OWN, READ_DOWN_MS, READ_UP_MS, lightOf, orderStrength, panelOrderStrength, placePanelSpark, readGlass, sparkPointOn, strengthShare, textLimit, type GlassSettings, type PanelSparkSpec, type RectBox, type SurfaceLight } from './surface.ts';
+import { HAND_GLSL, HAND_MAX, HandRings, type HandRing, type HandSettings } from './hand.ts';
 import { built, startProgram, uniforms, type Building } from '../gl-build.ts';
 import { liveCanvas } from '../live-canvas.ts';
+import { sheetTakes } from './sheet-feed.ts';
 import { pixelRatio, sharpens } from '../pixel-ratio.ts';
 import { compactBar, isCoarse, isPhone, onLayoutMode } from '../device.ts';
 
@@ -265,8 +267,9 @@ uniform vec4 surfParams;   // frost, tintSmoke, ribWidth, ribBend
 uniform vec4 limitParams;  // ribShade, yLimit, useLimit, hasFrost
 uniform float yFrostLimit; // stricter WCAG luminance limit applied to frost + base before any light is added
 uniform vec4 frostBox;     // x, y, w, h of the heatmap canvas in window CSS px
-uniform sampler2D frostTex;
+uniform sampler2D frostTex; uniform vec3 handC;
 ${WAVE_GLSL}
+${HAND_GLSL}
 out vec4 color;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 // Match colour.ts WCAG relative luminance transfer function so the shader's interior contrast guard equals textLimit() exactly.
@@ -449,6 +452,17 @@ void main() {
   if (border > 0) rgb = mix(rgb, mix(ink / max(lit, 1e-3), vec3(1.0), dark ? 0.2 : 0.0), 1.0 - exp(-lit * 1.6));
   else if (dark) rgb += L;
   else { float a = clamp(max(L.r, max(L.g, L.b)), 0.0, 0.85); rgb = rgb * (1.0 - a * 0.55) + L * 0.55; }
+  // The rings of the person's pointer (glass/hand.ts), under the text and never so dense that it is hard to read; a matte pop-up shows them on
+  // its border alone, as it does the orders' light.
+  if (hands > 0 && border == 0) {
+    rgb = mix(rgb, handC, min(handInk(q, dark ? 1.33 : 1.0), 0.32) * mix(insideRing, 1.0, rim));
+    // The edge the rings cross catches them, as it catches an order's light: white on a dark page, dark on a light one, split at its sides.
+    vec3 edge = handEdge(p, (dark ? 0.88 : 0.62) * rimGain, rimSplit > 0.0005 ? clamp(rimSplit * 220.0, 1.5, 11.0) : 0.0) * rim;
+    vec3 warm = dark ? vec3(1.0, 0.56, 0.41) : vec3(0.43, 0.13, 0.08), cool = dark ? vec3(0.41, 0.83, 1.0) : vec3(0.05, 0.30, 0.44);
+    vec3 hot = dark ? mix(handC, vec3(1.0), 0.55) : mix(handC, vec3(0.0), 0.34);
+    if (dark) rgb += mix(handC, warm, 0.42) * edge.x * 0.5 + mix(handC, cool, 0.44) * edge.z * 0.5 + hot * edge.y;
+    else { rgb = mix(rgb, mix(handC, warm, 0.6), edge.x * 0.6); rgb = mix(rgb, mix(handC, cool, 0.6), edge.z * 0.6); rgb = mix(rgb, hot, edge.y); }
+  }
   rgb = clamp(rgb, 0.0, 1.0);
   // Second contrast guard: final interior colour after light is added stays within yLimit (4.6:1 minimum).
   if (inZone > 0.0) rgb = clampLum(rgb, safeTint, yLimit, inZone, dark);
@@ -476,6 +490,19 @@ void main() {
   color = dark ? vec4(c * a * 1.6, a) : vec4(mix(c, vec3(0.0), 0.55) * a * 1.45, a * 1.45);
 }`;
 
+// Over the open screen, the rings of the person's pointer (glass/hand.ts): a pass of its own over the part of the screen they are in, so the
+// waves' pass, the whole screen's, does not reckon sixteen distances a pixel (Astra).
+const RINGS = `#version 300 es
+precision highp float; precision highp int;
+uniform vec2 size; uniform float dpr; uniform bool dark; uniform vec3 handC;
+${HAND_GLSL}
+out vec4 color;
+void main() {
+  float a = min(handInk(vec2(gl_FragCoord.x, size.y - gl_FragCoord.y) / dpr, dark ? 1.33 : 1.0), 0.4);
+  if (a < 0.004) discard;
+  color = vec4(handC * a, a);
+}`;
+
 export class UiGlass {
   readonly canvas = el('canvas', { class: 'ui-glass', ariaHidden: 'true' });
   #gl: WebGL2RenderingContext | null = null;
@@ -485,7 +512,8 @@ export class UiGlass {
    * glass can draw (`showing`). `#broken` once one failed: the glass is not tried again. `#blurBuilding` links alongside them in its own
    * error boundary so a blur failure disables frost alone.
    */
-  #building: readonly [Building, Building] | null = null; #blurBuilding: Building | null = null; #broken = false;
+  #ringProg: WebGLProgram | null = null; #ringLoc = new Map<string, WebGLUniformLocation | null>();
+  #building: readonly [Building, Building, Building] | null = null; #blurBuilding: Building | null = null; #broken = false;
   /** What the page last asked for (`setOn`): glass asked for while the context could not build is turned on when it is given back. */
   #wanted = false;
   #loc = new Map<string, WebGLUniformLocation | null>(); #overLoc = new Map<string, WebGLUniformLocation | null>(); #blurLoc = new Map<string, WebGLUniformLocation | null>();
@@ -604,7 +632,7 @@ export class UiGlass {
     else { this.#checkReading(performance.now()); this.schedule(); }
   };
   /** The hand leaves the glass: what it did last is not laid later (a page hidden, a context lost, the glass off). */
-  #letGo(): void { this.#hand = null; this.#wakeFrom = null; this.#pushed = null; this.#hoveredPanel = null; }
+  #letGo(): void { this.#rings.clear(); this.#hand = null; this.#wakeFrom = null; this.#pushed = null; this.#hoveredPanel = null; }
   /**
    * The hand over the glass (glass/touch.ts): where the pointer is (window CSS px, its event's time), and where its wake was last laid to;
    * both null while it is away from the glass. The splitter being dragged, and where its middle line was a frame ago.
@@ -612,6 +640,10 @@ export class UiGlass {
   #hand: { x: number; y: number; at: number } | null = null;
   #wakeFrom: { x: number; y: number } | null = null; #laidAt = 0;
   #pushed: { node: HTMLElement; mid: number } | null = null;
+  /** The rings the pointer sends out (glass/hand.ts), and those of the frame being drawn. */
+  readonly #rings = new HandRings(); #ringsNow: HandRing[] = []; readonly #ringData = new Float32Array(HAND_MAX * 4);
+  setHand(settings: HandSettings): void { this.#rings.settings = settings; if (settings.style !== 'wake') { this.#hand = null; this.#wakeFrom = null; } this.schedule(); }
+  #ringing(): boolean { return this.#rings.settings.style === 'rings' && this.showing && !this.#reduced?.matches && !document.hidden; }
   #touching(): boolean { return this.showing && this.#field !== null && !this.#reduced?.matches && !document.hidden; }
   #onMove = (event: PointerEvent): void => {
     if (!this.showing || document.hidden) return;
@@ -619,8 +651,12 @@ export class UiGlass {
     const rawPanel = event.target instanceof Element ? event.target.closest<HTMLElement>(LIVE_PANELS) : null;
     const panel = rawPanel && !rawPanel.closest('.look-studio') ? rawPanel : null;
     if (panel !== this.#hoveredPanel) { this.#hoveredPanel = panel; this.#checkReading(performance.now()); }
-    if (!this.#touching()) return;
     const over = event.target instanceof Element && event.target.closest(HAND_GLASS) !== null;
+    if (this.#ringing()) {
+      if (!over || event.pointerType === 'touch') this.#rings.lift(); else if (this.#rings.move(event.clientX, event.clientY, performance.now())) this.schedule();
+      return;
+    }
+    if (this.#rings.settings.style === 'off' || !this.#touching()) return;
     if (!over) { this.#hand = null; this.#wakeFrom = null; return; }
     const was = this.#hand;
     this.#hand = { x: event.clientX, y: event.clientY, at: event.timeStamp };
@@ -629,14 +665,16 @@ export class UiGlass {
     this.schedule();
   };
   #onDown = (event: PointerEvent): void => {
-    if (!this.#touching() || !(event.target instanceof Element) || !event.target.closest(HAND_GLASS)) return;
+    if (!(event.target instanceof Element) || !event.target.closest(HAND_GLASS)) return;
+    if (this.#ringing()) { this.#rings.press(event.clientX, event.clientY, performance.now()); this.schedule(); return; }
+    if (this.#rings.settings.style === 'off' || !this.#touching()) return;
     this.#field!.add({ x: event.clientX, y: event.clientY, side: 2, ...PRESS }, performance.now());
     this.schedule();
   };
   #onLeave = (): void => {
     if (!this.#on) return;
     const hadPanel = this.#hoveredPanel !== null;
-    this.#hand = null; this.#wakeFrom = null; this.#hoveredPanel = null;
+    this.#hand = null; this.#wakeFrom = null; this.#rings.lift(); this.#hoveredPanel = null;
     if (hadPanel && this.showing) this.#checkReading(performance.now());
   };
   #onFocusIn = (): void => { if (this.showing && !document.hidden) this.#checkReading(performance.now()); };
@@ -653,7 +691,7 @@ export class UiGlass {
       if (this.#frame) cancelAnimationFrame(this.#frame); this.#frame = 0;
       this.#stopPoll();
       this.#clearFrostTimer();
-      this.#gl = null; this.#prog = null; this.#over = null; this.#blurProg = null;
+      this.#gl = null; this.#prog = null; this.#over = null; this.#blurProg = null; this.#ringProg = null; this.#ringLoc.clear();
       this.#building = null; this.#blurBuilding = null; this.#field = null; this.#mediumKey = ''; this.#key = '';
       this.#sizedW = 0; this.#sizedH = 0; this.#sizedDpr = 0;
       this.#frostTexA = null; this.#frostFboA = null; this.#frostTexB = null; this.#frostFboB = null;
@@ -693,7 +731,7 @@ export class UiGlass {
    * buy's or a sell's. Nothing without the field, with reduced motion, or while the glass is off.
    */
   pulse(x: number, y: number, usd: number, min: number, side: 0 | 1): void {
-    if (!this.#on || !this.#field || this.#reduced?.matches || document.hidden) return;
+    if (!this.#on || !this.#field || this.#reduced?.matches || document.hidden || sheetTakes()) return;
     this.#field.order(x, y, usd, min, side, performance.now());
     this.schedule();
   }
@@ -917,7 +955,7 @@ export class UiGlass {
    */
   tapeArrived(): void {
     const ring = this.ring();
-    if (!this.showing || !ring || document.hidden || this.#reduced?.matches) { if (ring) this.#seen = ring.written; return; }
+    if (!this.showing || !ring || document.hidden || this.#reduced?.matches || sheetTakes()) { if (ring) this.#seen = ring.written; return; }
     const p = this.#palette; if (!p) return;
     const min = scaledUsd(25_000), from = Math.max(this.#seen, ring.first, ring.written - 4000), now = performance.now();
     const buy = rgb(p.bid), sell = rgb(p.ask), beforeBar = this.#barSparks.length;
@@ -1002,7 +1040,7 @@ export class UiGlass {
     if (!this.#on || this.#frame || document.hidden) return;
     this.#frame = requestAnimationFrame(t => {
       this.#frame = 0;
-      const pace = this.#field?.alive(t) || this.#easing() ? WAVE_FRAME_MS : FRAME_MS;
+      const pace = this.#field?.alive(t) || this.#easing() || this.#rings.alive(t) ? WAVE_FRAME_MS : FRAME_MS;
       if (!this.#moved && t - this.#last < pace - 4 && this.#alive(t)) { this.schedule(); return; }
       this.#last = t; this.#moved = false; this.#draw(t);
       if (this.#alive(t)) this.schedule();
@@ -1028,6 +1066,7 @@ export class UiGlass {
       || this.#barSparks.some(s => now - s.at < LIFE_MS)
       || this.#hasPanelSparks(now)
       || this.#easing()
+      || this.#rings.alive(now)
       || (this.#field?.alive(now) ?? false);
   }
 
@@ -1091,7 +1130,7 @@ export class UiGlass {
    */
   #layHand(field: WaveField, now: number): void {
     const frameMs = this.#laidAt ? now - this.#laidAt : 0; this.#laidAt = now;
-    if (!this.#touching()) { this.#pushed = null; return; }
+    if (!this.#touching() || this.#rings.settings.style === 'off') { this.#pushed = null; return; }
     const hand = this.#hand, from = this.#wakeFrom;
     if (hand && from) {
       // A move older than a break (the page was hidden, the card lost its context, motion was reduced, between the move and this frame) is
@@ -1119,8 +1158,8 @@ export class UiGlass {
     if (!gl) { console.info('Glass: WebGL2 is not available here, so the page stays solid.'); return false; }
     // A context lost before its loss was announced throws here: the glass stays off until it is given back (`webglcontextrestored`
     // turns it on then, as `#wanted` says).
-    let building: readonly [Building, Building];
-    try { building = [startProgram(gl, VERT, FRAG), startProgram(gl, VERT, OVER)]; }
+    let building: readonly [Building, Building, Building];
+    try { building = [startProgram(gl, VERT, FRAG), startProgram(gl, VERT, OVER), startProgram(gl, VERT, RINGS)]; }
     catch (error) { console.info('Glass: the card is not drawing just now, so the page stays solid.', error); return false; }
     this.#gl = gl; this.#building = building;
     if (!this.#frostBroken) {
@@ -1148,8 +1187,10 @@ export class UiGlass {
     try { if (this.#field && !this.#field.built()) return false; }
     catch (error) { this.#field = null; console.info('Glass: this card cannot run the waves, so the glass takes the sparks\' light.', error); }
     if (this.#blurBuilding) this.#finishBlur(gl);
-    const [prog, over] = building;
-    for (const [name, at] of uniforms(gl, prog.program, [
+    const [prog, over, rings] = building;
+    for (const [name, at] of uniforms(gl, rings.program, ['size', 'dpr', 'dark', 'handC', 'hand', 'hands'])) this.#ringLoc.set(name, at);
+    this.#ringProg = rings.program;
+    for (const [name, at] of uniforms(gl, prog.program, ['handC', 'hand', 'hands',
       'rect', 'radius', 'size', 'dpr', 'now', 'cap', 'touchCap', 'tint', 'dark', 'n', 'spark', 'sparkC', 'buyC', 'sellC', 'touchC',
       'waves', 'wavesPrev', 'waveCells', 'waveCssH', 'waveGain', 'hasWaves', 'border', 'topRimOnly',
       'rimParams', 'inParams', 'inGlowParams', 'surfParams', 'limitParams', 'yFrostLimit', 'frostBox', 'frostTex',
@@ -1462,6 +1503,22 @@ export class UiGlass {
     gl.disable(gl.SCISSOR_TEST); gl.uniform1i(u('border'), 0);
   }
 
+  /** The pointer's rings over the open screen, on what the waves drew there, within the box that holds them. */
+  #drawRings(gl: WebGL2RenderingContext, ink: readonly [number, number, number], dark: boolean, dpr: number, W: number, H: number): void {
+    if (!this.#ringProg) return;
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const r of this.#ringsNow) { const m = r.r + 9; x0 = Math.min(x0, r.x - m); y0 = Math.min(y0, r.y - m); x1 = Math.max(x1, r.x + m); y1 = Math.max(y1, r.y + m); }
+    const l = Math.max(0, Math.floor(x0 * dpr)), r = Math.min(W, Math.ceil(x1 * dpr)), t = Math.max(0, Math.floor(y0 * dpr)), b = Math.min(H, Math.ceil(y1 * dpr));
+    if (r <= l || b <= t) return;
+    const loc = this.#ringLoc;
+    gl.useProgram(this.#ringProg);
+    gl.uniform2f(loc.get('size') ?? null, W, H); gl.uniform1f(loc.get('dpr') ?? null, dpr); gl.uniform1i(loc.get('dark') ?? null, dark ? 1 : 0);
+    gl.uniform3f(loc.get('handC') ?? null, ink[0], ink[1], ink[2]); gl.uniform1i(loc.get('hands') ?? null, this.#ringsNow.length); gl.uniform4fv(loc.get('hand') ?? null, this.#ringData);
+    gl.enable(gl.SCISSOR_TEST); gl.scissor(l, H - b, r - l, b - t); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.disable(gl.BLEND); gl.disable(gl.SCISSOR_TEST);
+  }
+
   #draw(now: number): void {
     const gl = this.#gl, p = this.#palette; if (!gl || !p) return;
     if (!this.#finish(gl)) { if (this.#building) this.schedule(); return; }
@@ -1492,6 +1549,9 @@ export class UiGlass {
     const field = this.#field;
     if (field) this.#layHand(field, now);
     const waving = field?.alive(now) ?? false;
+    this.#ringsNow = this.#rings.drawn(now);
+    this.#ringsNow.forEach((r, i) => this.#ringData.set([r.x, r.y, r.r, r.env], i * 4));
+    const ringing = this.#ringsNow.length > 0;
     if (field) {
       if (pieces !== this.#mediumKey) { field.setMedium(this.#surfaces.map((r): WaveRegion => ({ x: r.x, y: r.y, w: r.w, h: r.h, kind: r.medium }))); this.#mediumKey = pieces; }
       field.step(now);
@@ -1511,7 +1571,7 @@ export class UiGlass {
     }
     const hasFrost = wantFrost && this.#updateFrost(gl, p, now, waving || this.#barSparks.length > 0 || this.#panelSparks.size > 0 || this.#easing(), layoutChanged);
     const W = this.canvas.width, H = this.canvas.height, dpr = this.#dpr(), u = (n: string): WebGLUniformLocation | null => this.#loc.get(n) ?? null;
-    const buyC = rgb(p.bid), sellC = rgb(p.ask), touchC = rgb(p.ui);
+    const buyC = rgb(p.bid), sellC = rgb(p.ask), touchC = rgb(p.ui), handC = rgb(p.text);
     gl.viewport(0, 0, W, H); gl.disable(gl.SCISSOR_TEST); gl.disable(gl.BLEND); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
     const bindWaves = (loc: Map<string, WebGLUniformLocation | null>): void => {
       gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, field ? field.texture : null);
@@ -1520,6 +1580,8 @@ export class UiGlass {
       gl.uniform2f(loc.get('waveCells') ?? null, field?.cols ?? 1, field?.rows ?? 1); gl.uniform1f(loc.get('waveCssH') ?? null, window.innerHeight);
       gl.uniform1f(loc.get('waveGain') ?? null, this.#gain * roomGain(this.#room));
       gl.uniform3fv(loc.get('buyC') ?? null, buyC); gl.uniform3fv(loc.get('sellC') ?? null, sellC); gl.uniform3fv(loc.get('touchC') ?? null, touchC);
+      gl.uniform3fv(loc.get('handC') ?? null, handC); gl.uniform1i(loc.get('hands') ?? null, this.#ringsNow.length);
+      if (ringing) gl.uniform4fv(loc.get('hand') ?? null, this.#ringData);
     };
     // The open screen first, the whole of it, while waves run; the glass is drawn over it where the chrome is.
     if (waving && this.#over && !full) {
@@ -1529,8 +1591,9 @@ export class UiGlass {
       bindWaves(o);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     }
+    if (ringing && !full) this.#drawRings(gl, handC, p.dark, dpr, W, H);
     // Never over the levels on the Liq tab (Karl: light there would read as one of them): a wave passes behind the ladder.
-    if (box && waving) {
+    if (box && (waving || ringing)) {
       const x0 = Math.floor(box.x * dpr), y1 = Math.ceil((box.y + box.h) * dpr);
       gl.enable(gl.SCISSOR_TEST); gl.scissor(x0, H - y1, Math.ceil((box.x + box.w) * dpr) - x0, y1 - Math.floor(box.y * dpr));
       gl.clear(gl.COLOR_BUFFER_BIT); gl.disable(gl.SCISSOR_TEST);

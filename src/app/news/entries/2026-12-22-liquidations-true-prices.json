@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-22-liquidations-true-prices",
+ "date": "2026-12-22",
+ "kind": "better",
+ "text": {
+  "en": "Heatmap, Liquidations: levels are now drawn at their exact prices, from 16 December 2026 on. Two buttons at the start of the Heatmap menu switch between Order book and Liquidations, and the map redraws faster while you drag it.",
+  "de": "Heatmap, Liquidationen: Die Level werden jetzt an ihren genauen Preisen gezeichnet, ab dem 16. Dezember 2026. Zwei Schaltflächen am Anfang des Heatmap-Menüs wechseln zwischen Orderbuch und Liquidationen, und die Karte wird beim Ziehen schneller neu gezeichnet.",
+  "es": "Mapa de calor, Liquidaciones: los niveles se dibujan ahora en sus precios exactos, desde el 16 de diciembre de 2026. Dos botones al principio del menú Mapa de calor cambian entre Libro de órdenes y Liquidaciones, y el mapa se redibuja más rápido al arrastrarlo.",
+  "fr": "Heatmap, Liquidations : les niveaux sont maintenant dessinés à leurs prix exacts, à partir du 16 décembre 2026. Deux boutons au début du menu Heatmap passent du Carnet d'ordres aux Liquidations, et la carte se redessine plus vite quand vous la déplacez.",
+  "it": "Heatmap, Liquidazioni: i livelli sono ora disegnati ai loro prezzi esatti, dal 16 dicembre 2026. Due pulsanti all'inizio del menu Heatmap passano da Libro degli ordini a Liquidazioni, e la mappa si ridisegna più in fretta mentre la trascini.",
+  "ja": "ヒートマップの清算：2026年12月16日以降のレベルを正確な価格に描くようになりました。ヒートマップメニューの先頭にある2つのボタンでオーダーブックと清算を切り替えられ、ドラッグ中の再描画も速くなりました。",
+  "ko": "히트맵의 청산: 2026년 12월 16일부터의 레벨을 이제 정확한 가격에 그립니다. 히트맵 메뉴 맨 앞의 두 버튼으로 호가창과 청산을 전환하고, 지도를 끌 때 더 빨리 다시 그립니다.",
+  "pt": "Mapa de calor, Liquidações: os níveis agora são desenhados nos preços exatos, a partir de 16 de dezembro de 2026. Dois botões no início do menu Mapa de calor alternam entre Livro de ofertas e Liquidações, e o mapa é redesenhado mais rápido enquanto você o arrasta.",
+  "ru": "Тепловая карта, «Ликвидации»: уровни теперь рисуются по точным ценам, начиная с 16 декабря 2026 года. Две кнопки в начале меню тепловой карты переключают «Стакан заявок» и «Ликвидации», а при перетаскивании карта перерисовывается быстрее.",
+  "tr": "Isı haritası, Tasfiyeler: seviyeler artık tam fiyatlarında çiziliyor, 16 Aralık 2026'dan itibaren. Isı haritası menüsünün başındaki iki düğme Emir defteri ile Tasfiyeler arasında geçiş yapar ve harita sürüklenirken daha hızlı yeniden çizilir.",
+  "uk": "Теплова карта, «Ліквідації»: рівні тепер малюються за точними цінами, починаючи з 16 грудня 2026 року. Дві кнопки на початку меню теплової карти перемикають «Стакан заявок» і «Ліквідації», а під час перетягування карта перемальовується швидше.",
+  "zh": "热力图的强平：从 2026 年 12 月 16 日起，价位按其准确价格绘制。热力图菜单最前面的两个按钮可在订单簿和强平之间切换，拖动时地图的重绘也更快。"
+ }
+}

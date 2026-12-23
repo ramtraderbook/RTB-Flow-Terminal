@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-23-phone-book-walls",
+ "date": "2026-12-23",
+ "kind": "better",
+ "text": {
+  "en": "Zooming the order book now splits and joins its rows in small steps, so they stay about one height. On a phone, each bar is measured against what is usual that far from the price, so walls show when you zoom out.",
+  "de": "Beim Zoomen teilt und vereint das Orderbuch seine Zeilen jetzt in kleinen Schritten, sodass sie etwa gleich hoch bleiben. Auf dem Handy wird jeder Balken an dem gemessen, was so weit vom Preis üblich ist: Wände fallen auch beim Herauszoomen auf.",
+  "es": "Al hacer zoom, el libro de órdenes ahora divide y une sus filas en pasos pequeños, así mantienen casi la misma altura. En el teléfono, cada barra se mide con lo habitual a esa distancia del precio, y los muros se ven al alejar el zoom.",
+  "fr": "Quand vous zoomez, le carnet d’ordres divise et regroupe désormais ses lignes par petits pas : elles gardent à peu près la même hauteur. Sur téléphone, chaque barre est comparée à ce qui est habituel à cette distance du prix : les murs ressortent en dézoomant.",
+  "it": "Con lo zoom, il book ora divide e unisce le righe a piccoli passi, così restano alte quasi uguali. Sul telefono ogni barra è confrontata con ciò che è abituale a quella distanza dal prezzo, e i muri si vedono anche rimpicciolendo.",
+  "ja": "板を拡大・縮小すると、行が細かい段階で分かれたりまとまったりするようになり、行の高さがほぼ一定に保たれます。スマートフォンでは、各バーを価格から同じくらい離れた場所での通常の量と比べるので、縮小しても壁が見えます。",
+  "ko": "호가창을 확대·축소하면 이제 행이 작은 단계로 나뉘고 합쳐져 높이가 거의 일정하게 유지됩니다. 휴대폰에서는 각 막대를 가격에서 그만큼 떨어진 곳의 평소 물량과 비교하므로 축소해도 벽이 보입니다.",
+  "pt": "Ao dar zoom, o livro de ofertas agora divide e junta as linhas em passos pequenos, e elas ficam quase da mesma altura. No celular, cada barra é medida pelo que é comum àquela distância do preço, então os muros aparecem ao afastar o zoom.",
+  "ru": "При масштабировании стакан теперь делит и объединяет строки мелкими шагами, и их высота почти не меняется. На телефоне каждая полоса сравнивается с тем, что обычно на таком удалении от цены, поэтому стены видны и при отдалении.",
+  "tr": "Emir defteri artık yakınlaştırırken satırlarını küçük adımlarla bölüp birleştiriyor, böylece yükseklikleri neredeyse aynı kalıyor. Telefonda her çubuk, fiyattan o kadar uzakta olağan olanla karşılaştırılır; uzaklaştırınca da duvarlar görünür.",
+  "uk": "Під час масштабування стакан тепер ділить і об’єднує рядки дрібними кроками, тож їхня висота майже не змінюється. На телефоні кожна смуга порівнюється з тим, що звично на такій відстані від ціни, тому стіни видно й при віддаленні.",
+  "zh": "缩放订单簿时，各行现在以更小的步长拆分和合并，行高基本保持不变。在手机上，每个条形与离价格同样远处的常见数量相比，因此缩小后也能看到挂单墙。"
+ }
+}

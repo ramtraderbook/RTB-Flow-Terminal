@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { GROUPS, ROW_PX, STEP_SLACK, WheelZoom, bookFrame, holdsMark, offsetHolding, priceAtY, rowAtY, scaleRange, stepBy, stepForScale } from '../src/app/panes/ladder-zoom.ts';
+import { GROUPS, ROW_PX, STEP_SLACK, WheelZoom, ZOOM_STEPS, bookFrame, holdsMark, offsetHolding, priceAtY, rowAtY, scaleRange, stepBy, stepForScale } from '../src/app/panes/ladder-zoom.ts';
 import { View } from '../src/app/view.ts';
 
 test('the zoom steps are strictly increasing so that finer and coarser are unambiguous', () => {
@@ -46,6 +46,23 @@ test('the step for a scale: the finest whose rows are at least ROW_PX, kept with
     }
     assert.equal(changes, GROUPS.length - 1, 'one change per step boundary');
   }
+});
+
+test('a zoom has steps between the round ones, so its rows never grow by more than about a third (Karl, 2026-12-22)', () => {
+  for (const g of GROUPS) assert.ok(ZOOM_STEPS.includes(g), `the Group list's ${g} is a step of the zoom`);
+  for (let i = 1; i < ZOOM_STEPS.length; i++) {
+    const ratio = ZOOM_STEPS[i]! / ZOOM_STEPS[i - 1]!;
+    assert.ok(ratio > 1 && (ratio <= 1.34 || ZOOM_STEPS[i]! <= 2), `${ZOOM_STEPS[i - 1]} to ${ZOOM_STEPS[i]}: ${ratio.toFixed(2)}`);
+  }
+  // On the grids kept elsewhere: whole ticks of 0.1, and from 1 up whole halves (pull/stack's grid).
+  for (const s of ZOOM_STEPS) assert.ok(Math.abs(s * 10 - Math.round(s * 10)) < 1e-9 && (s < 1 || Number.isInteger(s * 2)), `${s}`);
+  // A sweep over the steps used for BTC: rows between 16 and 25 px, each step entered once.
+  let cur = 1000, changes = 0;
+  for (let i = 0; i <= 4000; i++) {
+    const scale = ROW_PX / 1000 * 550 ** (i / 4000), next = stepForScale(scale, cur, ZOOM_STEPS); if (next !== cur) changes++; cur = next;
+    assert.ok(cur * scale >= ROW_PX * (1 - STEP_SLACK) - 1e-9 && cur * scale <= ROW_PX * 1.34 * (1 + STEP_SLACK) + 1e-9, `rows ${(cur * scale).toFixed(1)} px at ${cur}`);
+  }
+  assert.equal(cur, 2); assert.equal(changes, ZOOM_STEPS.length - 1 - ZOOM_STEPS.indexOf(2));
 });
 
 test('at rest the rows are exactly the whole rows of ROW_PX from the header down, with the mark on the middle row', () => {

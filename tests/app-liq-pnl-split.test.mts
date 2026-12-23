@@ -197,7 +197,7 @@ test('the painters take the left column from its own set and each column\'s take
   // Each opener tells the control what it draws (Sol, review 2026-11-27): the column where too narrow, the Depth pane. The phone's Liq tab's
   // buttons are the control (2026-11-29); it opens the control only at Scales (2026-12-09), where its own note by the buttons already says
   // what does not fit.
-  assert.match(heat, /const pair = liveSplit\(this\.store\.state\.liqLevels\), drawn = drawnSplit\(this\.store\.state\);\n\s+return !pair \? null : !drawn \? narrowFor\(pair\) : pairKey\(drawn\) !== pairKey\(pair\) \? narrowFor\(pair, drawn\) : null;/);
+  assert.match(heat, /const pair = liveSplit\(this\.store\.state\.liqLevels\), drawn = drawnSplit\(this\.store\.state\);\n\s+return !pair \|\| COMPACT \? null : !drawn \? narrowFor\(pair\) : pairKey\(drawn\) !== pairKey\(pair\) \? narrowFor\(pair, drawn\) : null;/);
   assert.deepEqual(tab.match(/toggleLevels\([^\n]*/g), ['toggleLevels(scales, this.store, { depthFrom: null, scales: true }));']);
   assert.match(fs.readFileSync('src/app/panes/lower-panes.ts', 'utf8'), /\{ oneSeries: \(\) => \{ const under = this\.setup\.allUnder\(\); return under \? depthUnderSplit\(under\) : ''; \}, depthFrom: this\.setup\.id \}/);
 });

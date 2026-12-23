@@ -152,8 +152,8 @@ test('the border is drawn where it stands at once, and no wave is drawn over the
   assert.match(glass, /if \(!this\.#moved && t - this\.#last < pace - 4 && this\.#alive\(t\)\)/);
   for (const when of [/liqFull\.sync\(\); candle\.setShown[^\n]*glass\.moved\(\); \};/, /onLayoutMode\([^\n]*glass\.moved\(\); \}\);/, /liq\.setFull\(on\); coverPanes\(\); glass\.moved\(\);/, /liq\.onMoved = \(\) => glass\.moved\(\);/]) assert.match(main, when);
   assert.match(source('src/app/panes/liq-pane.ts'), /this\.onMoved\(\); \}\)\.observe\(this\.#body\)/);
-  const over = glass.indexOf('useProgram(this.#over)'), clear = glass.indexOf('if (box && waving)'), rim = glass.indexOf('if (box) this.#drawRim');
-  assert.ok(over > 0 && clear > over && rim > clear, 'the waves, then the ladder\'s place cleared, then its border');
+  const over = glass.indexOf('useProgram(this.#over)'), rings = glass.indexOf('if (ringing && !full) this.#drawRings('), clear = glass.indexOf('if (box && (waving || ringing))'), rim = glass.indexOf('if (box) this.#drawRim');
+  assert.ok(over > 0 && rings > over && clear > rings && rim > clear, 'the waves and the pointer\'s rings, then the ladder\'s place cleared, then its border');
   assert.match(glass, /for \(const r of ladderFull\(\) \? \[\] : this\.#surfaces\)/, 'no glass of a panel beside it over the full-screen ladder');
   assert.match(glass, /\n    this\.#base = now;\n/, 'a page open for days still counts a light\'s age in single milliseconds');
 });

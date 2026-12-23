@@ -203,6 +203,8 @@ test('on a phone Scales offers lane shading always and bar length while the colu
   const noColumn = { ...withColumn, column: false }, noLanes = { ...withColumn, laneGroups: [] };
   assert.deepEqual(lookChoices(withColumn, kinds, false), ['bars', 'lanes', 'takes'], 'a computer: all three');
   assert.deepEqual(lookChoices(withColumn, kinds, true), ['bars', 'lanes'], 'a phone: the take profits keep their own scale there');
+  assert.deepEqual(lookChoices(withColumn, kinds, true, true), ['lanes'], 'a phone whose map draws strips: they have no bars, so no bar length');
+  assert.deepEqual(lookChoices(withColumn, kinds, false, true), ['lanes'], 'a narrow window\'s strips: neither bars nor a take-profit curve');
   assert.deepEqual(lookChoices(noColumn, kinds, true), ['lanes'], 'a phone whose map draws no column: its Liq tab\'s bands still follow the shading');
   assert.deepEqual(lookChoices(noLanes, kinds, false), ['bars', 'takes'], 'a computer with no lanes: no shading to choose');
   assert.deepEqual(lookChoices(noLanes, kinds, true), ['bars', 'lanes'], 'a phone with no lanes: the Liq tab still draws bands');

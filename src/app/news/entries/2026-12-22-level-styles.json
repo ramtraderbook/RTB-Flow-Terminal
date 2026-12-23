@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-22-level-styles",
+ "date": "2026-12-22",
+ "kind": "new",
+ "text": {
+  "en": "Heatmap: a new Level style setting for the order book and the liquidations. Crisp, Soft and Bold draw each level as a sharp line and let the largest ones glow, so they stand out without a blur. Plain draws the lines alone.",
+  "de": "Heatmap: eine neue Einstellung, Stil der Level, für Orderbuch und Liquidationen. Klar, Weich und Kräftig zeichnen jedes Level als scharfe Linie und lassen die größten leuchten, damit sie ohne Unschärfe auffallen. Schlicht zeichnet nur die Linien.",
+  "es": "Mapa de calor: un nuevo ajuste, Estilo de los niveles, para el libro de órdenes y las liquidaciones. Nítido, Suave y Marcado dibujan cada nivel como una línea precisa y hacen brillar los mayores, que destacan sin desenfoque. Simple dibuja solo las líneas.",
+  "fr": "Heatmap : un nouveau réglage, Style des niveaux, pour le carnet d'ordres et les liquidations. Net, Doux et Marqué dessinent chaque niveau comme un trait précis et font briller les plus grands, qui ressortent sans flou. Simple ne dessine que les traits.",
+  "it": "Heatmap: una nuova impostazione, Stile dei livelli, per il libro degli ordini e le liquidazioni. Nitido, Morbido e Marcato disegnano ogni livello come una linea precisa e fanno brillare i più grandi, che risaltano senza sfocatura. Semplice disegna solo le linee.",
+  "ja": "ヒートマップ：オーダーブックと清算に「レベルの表示スタイル」の設定が加わりました。くっきり、ソフト、太めは各レベルをはっきりした線で描き、最も大きいものを光らせるので、ぼかさなくても目立ちます。シンプルは線だけを描きます。",
+  "ko": "히트맵: 호가창과 청산에 새 설정 ‘레벨 표시 스타일’이 생겼습니다. 선명하게, 부드럽게, 굵게는 각 레벨을 또렷한 선으로 그리고 가장 큰 레벨을 빛나게 해서 흐림 없이도 눈에 띕니다. 단순하게는 선만 그립니다.",
+  "pt": "Mapa de calor: uma nova configuração, Estilo dos níveis, para o livro de ofertas e as liquidações. Nítido, Suave e Forte desenham cada nível como um traço preciso e fazem os maiores brilhar, para que se destaquem sem desfoque. Simples desenha só os traços.",
+  "ru": "Тепловая карта: новая настройка «Стиль уровней» для стакана и ликвидаций. «Чёткий», «Мягкий» и «Яркий» рисуют каждый уровень точной линией, а самые крупные светятся и видны без размытия. «Простой» рисует только линии.",
+  "tr": "Isı haritası: emir defteri ve tasfiyeler için yeni bir ayar, Seviye stili. Net, Yumuşak ve Belirgin her seviyeyi keskin bir çizgi olarak çizer ve en büyüklerini parlatır; böylece bulanıklık olmadan öne çıkarlar. Sade yalnızca çizgileri çizer.",
+  "uk": "Теплова карта: нове налаштування «Стиль рівнів» для стакана й ліквідацій. «Чіткий», «М’який» і «Яскравий» малюють кожен рівень точною лінією, а найбільші світяться й помітні без розмиття. «Простий» малює лише лінії.",
+  "zh": "热力图：订单簿和强平新增“价位样式”设置。清晰、柔和和醒目把每个价位画成清楚的线，并让最大的价位发光，不用模糊也很显眼。简洁只画线条。"
+ }
+}

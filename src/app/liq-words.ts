@@ -159,6 +159,9 @@ export function readFailed(family: LiqFamily, view: Pick<LiqView, 'stops'>): str
  */
 export const takesLeftOut = (same = false): string => same ? t('Take profits are dashed, on the same scale as the levels.') : t('Take profits are dashed, on a scale of their own.');
 
+/** Said after it where the column draws how many traders wait at each price (take-breadth.ts). */
+export const takesCounted = (): string => t('Bars at the left edge: how many traders wait to take profit at each price, pale where they placed the same order together. A circle on the dashed curve: one trader makes that step.');
+
 /**
  * The lines the liquidation column's heading adds after its figures (map-top.ts), each in its role: that a split chosen has no room and what the
  * one column adds up instead (`narrow`, a note); whose levels, where a group is shown and the button had no room for it (`groupOnButton`
@@ -413,12 +416,12 @@ export function pairDescription(p: LiqPair, takes = true): string {
  * (`oneScaleWords`), how the take profits are drawn where they show (`takesLeftOut`), and what a press does. The heading said the two middle
  * lines under its figures until 2026-12-03.
  */
-export function splitTip(p: LiqPair, coins: boolean, shared: boolean, takesSame = false): string {
-  return [pairDescription(p, false), ...(shared ? [oneScaleWords(pairColumns(p).length, coins)] : []), ...(takesBeside(p.left) ? [takesLeftOut(takesSame)] : []),
+export function splitTip(p: LiqPair, coins: boolean, shared: boolean, takesSame = false, counted = false): string {
+  return [pairDescription(p, false), ...(shared ? [oneScaleWords(pairColumns(p).length, coins)] : []), ...(takesBeside(p.left) ? [takesLeftOut(takesSame)] : []), ...(counted ? [takesCounted()] : []),
     t('Press to choose what the levels show.')].join('\n');
 }
 /** The tip of the button over one column: what the column draws (`said`), how the take profits are drawn where they show beside it, and what a press does. */
-export const columnTip = (view: LiqView, said: string, takesSame = false): string => [said, ...(takesBeside(view) ? [takesLeftOut(takesSame)] : []), t('Press to choose what the levels show.')].join(' ');
+export const columnTip = (view: LiqView, said: string, takesSame = false, counted = false): string => [said, ...(takesBeside(view) ? [takesLeftOut(takesSame)] : []), ...(counted ? [takesCounted()] : []), t('Press to choose what the levels show.')].join(' ');
 /**
  * Said in the column's heading (or on the Liq tab) when a split has no room for its two columns: that, and what is drawn instead
  * ("Too narrow to split: Liq + stops"). Liquidations beside stops fall back to the two added up, as with no split; everyone beside the

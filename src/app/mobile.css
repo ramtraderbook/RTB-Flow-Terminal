@@ -165,11 +165,7 @@ html[data-bar="compact"] .tb-time > button { flex: none; width: 44px; padding: 0
 html { --icon-recenter: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='6.5'/%3E%3Cpath d='M12 2v4M12 18v4M2 12h4M18 12h4'/%3E%3C/svg%3E"); }
 html[data-bar="compact"] .tb-time > button::before { content: ""; width: 20px; height: 20px; background: currentColor;
   -webkit-mask: var(--icon-recenter) center / contain no-repeat; mask: var(--icon-recenter) center / contain no-repeat; }
-/* The name is "RTB Flow" where the room is short (an iPad mini held upright, 744 px, with Install offered, included). */
-@media (max-width: 760px) {
-  html[data-bar="compact"] .toolbar .brand { font-size: 0; margin: 0; }
-  html[data-bar="compact"] .toolbar .brand::before { content: "RTB Flow"; font-size: clamp(10px, 2.6vw, 15px); font-weight: 800; letter-spacing: .02em; white-space: nowrap; }
-}
+@media (max-width: 760px) { html[data-bar="compact"] .toolbar .brand { margin: 0; } }
 /* An upright phone has the width for two rows, not one: market and status above, timeframes below (to 680 px, where one row fits). Over
    680 px, where one row holds the timeframes too, they may close up to 200 px as they do held sideways: with the Waves key in the row an
    upright tablet with Install offered ended 7 px into the bar's margin at 820 px, and Plus 11 px past the screen at 768 px. */
@@ -198,6 +194,8 @@ html[data-layout="phone-landscape"] .toolbar .notice.tour-invite { position: fix
   html[data-layout="phone"][data-bar="compact"] .toolbar .plus-btn { width: 52px; }
   html[data-layout="phone"][data-bar="compact"] .toolbar .brand { display: flex; flex: 0 1 auto; flex-wrap: wrap; min-width: 0; height: 22px; overflow: hidden; line-height: 22px; }
   html[data-layout="phone"][data-bar="compact"] .toolbar .brand::after { content: ""; order: -1; width: .01px; height: 22px; }
+  /* The mark at the width the row has for it beside BTC, Install and Plus (35.8 px): a pixel more and it would wrap away. */
+  html[data-layout="phone"][data-bar="compact"] .toolbar .brand .lmf-plate { padding: 0 3px; font-size: 12px; letter-spacing: .04em; text-indent: .04em; }
 }
 @media (max-width: 389px) {
   html[data-layout="phone"][data-bar="compact"] .tb-main { padding: 0 8px; }
@@ -311,6 +309,9 @@ html[data-bar="compact"]:not([data-frame="bevel"]) .panel .field:has(> select:di
 .sheet-field > .heat-slot > .liq-traders { flex: 0 1 auto; min-width: 0; display: flex; }
 /* Each button as wide as its word ("Everyone" is the longest), the room left shared out. */
 .sheet-field > .heat-slot > .liq-traders button { flex: 1 1 auto; min-width: 0; min-height: 44px; padding: 0 10px; }
+/* The layer's two buttons: as wide as their words, never past the row's edge (a long language breaks a word pair over two lines). */
+.sheet-field > .map-layer { flex: 0 1 auto; max-width: 78%; display: flex; }
+.sheet-field > .map-layer button { flex: 1 1 auto; min-width: 0; min-height: 44px; padding: 2px 10px; white-space: normal; line-height: 1.2; }
 .sheet-field > button { flex: 0 0 auto; min-width: 96px; }
 .sheet-field.stack { flex-direction: column; align-items: stretch; justify-content: center; gap: 6px; padding: 10px 0 12px; }
 .sheet-field.stack > :not(.sheet-label) { flex: none; }
@@ -946,6 +947,7 @@ html[data-layout^="phone"] .pane.cvd .pane-head strong.cvd-views { display: none
 html[data-layout^="phone"] .pane.cvd:not([data-view="trades"]) .pane-head strong.cvd-views { display: flex; order: 0; flex: 1 1 0; min-width: 0; max-width: none; overflow: visible; font-size: 15px; }
 html[data-layout^="phone"] .pane.cvd .pane-head strong.cvd-views .cvd-view { flex: 1 1 0; min-width: 0; min-height: var(--ph-ctl-h); padding: 0 6px; font-size: 15px; font-weight: 700; }
 html[data-layout^="phone"] .pane.cvd .pane-head strong.cvd-views .cvd-view[data-view="trades"] { display: none; }
+html[data-layout^="phone"] .pane.cvd .pane-head strong.cvd-views .cvd-view[data-view="traders"] { display: none; }
 html[data-layout="phone"] .pane.cvd:not([data-view="trades"]) .cvd-seg { order: 3; flex: 1 0 100%; }
 /* Held sideways the two keys stand at the row's start at their words' width, the spans and the readout after them. */
 html[data-layout="phone-landscape"] .pane.cvd:not([data-view="trades"]) .pane-head strong.cvd-views { flex: 0 0 auto; }

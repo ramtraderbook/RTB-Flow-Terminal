@@ -21,6 +21,27 @@ export interface HeatStyle {
    * (grey edges on a light theme). Only cells under 0.06 of the ramp have an alpha under 1, so the rest of the picture is the same.
    */
   straight?: boolean;
+  /** Big levels light the rows beside them (`BOOK_GLOWS`): emphasis only, never an amount. Not on the 2D canvas, which draws the rows alone. */
+  glow?: BookGlow | null;
+}
+
+/**
+ * A glow in the picture alone: a cell from `from` of the ramp up (0 to 1) lights the rows above and below it, falling off with `sigma` rows
+ * from `peak` of its own place on the ramp; the cells under it are drawn at `ground` of their opacity, in their own colour. The grid, its amounts and what the pointer reads
+ * stay as they are.
+ */
+export interface BookGlow { from: number; sigma: number; peak: number; ground: number }
+/** How the order book's levels are drawn: 'auto' (smoothed when rows are thin), 'off' (each row as it is), or each row as it is with a glow. */
+export type BookLevels = 'auto' | 'crisp' | 'soft' | 'bold' | 'off';
+export const BOOK_LEVELS: readonly BookLevels[] = ['auto', 'crisp', 'soft', 'bold', 'off'];
+export const BOOK_GLOWS: Partial<Record<BookLevels, BookGlow>> = {
+  crisp: { from: 0.8, sigma: 2.2, peak: 0.8, ground: 0.7 }, soft: { from: 0.65, sigma: 2.6, peak: 0.85, ground: 0.9 }, bold: { from: 0.65, sigma: 4.5, peak: 0.95, ground: 0.8 },
+};
+export function readBookLevels(raw: unknown): BookLevels { return BOOK_LEVELS.includes(raw as BookLevels) ? raw as BookLevels : 'auto'; }
+/** The glow at a price row of `px` screen pixels: whole up to 4, gone by 15, where a level is a block of its own. */
+export function bookGlow(levels: BookLevels, px: number): BookGlow | null {
+  const g = BOOK_GLOWS[levels], k = Math.max(0, Math.min(1, (15 - px) / 11));
+  return g && k > 0 ? { ...g, peak: g.peak * k, ground: 1 - (1 - g.ground) * k } : null;
 }
 
 /** What draws the map's heatmap: WebGL2 (`HeatGL`), or a 2D canvas where the browser gives the page no WebGL2 (`HeatCanvas`, canvas.ts). */
@@ -69,6 +90,18 @@ uniform vec4 range;  // min, max, opacity, mode (0 = size ramp, 1 = two hues, 2 
 uniform float dollar;  // a dollar in the grid's units: 1, or a dollar's worth of coin (the floors below were written for dollars)
 uniform float shift;   // contrast shift added to pre-scored ramp positions
 uniform vec3 bidC, bidS, askC, askS;
+uniform vec4 glow;     // from, sigma in rows (0: none), peak, ground (BookGlow)
+// A cell's place on its ramp (0 or less where it is not drawn), and 1 where the asks hold it (two hues).
+vec2 place(ivec2 cell) {
+  if (range.w > 1.5) { float sc = texelFetch(scoreTex, cell, 0).r; return vec2(sc <= -1e8 ? -1.0 : sc + shift, 0.0); }
+  vec2 v = texelFetch(grid, cell, 0).rg;
+  float total = v.r + v.g;
+  if (total <= 0.0) return vec2(-1.0, 0.0);
+  if (range.w > 0.5) return vec2(clamp((max(v.r, v.g) - range.x) / max(range.y - range.x, 1e-6 * dollar), 0.0, 1.0), v.g > v.r ? 1.0 : 0.0);
+  // One ramp for size, log-scaled; cells below the window stay background so the ramp's zero colour never shows as a box.
+  float lo = log(max(range.x, dollar)), hi = log(max(range.y, range.x * 1.0001 + dollar));
+  return vec2((log(total) - lo) / max(hi - lo, 1e-6), 0.0);
+}
 void main() {
   float t = mix(view.x, view.y, uv.x);
   float p = mix(view.z, view.w, uv.y);
@@ -76,30 +109,29 @@ void main() {
   if (q.x < 0.0 || q.x >= 1.0 || q.y < 0.0 || q.y >= 1.0) discard;
   ivec2 size = textureSize(grid, 0);
   ivec2 cell = ivec2(q * vec2(size));
-  if (range.w > 1.5) {
-    float sc = texelFetch(scoreTex, cell, 0).r;
-    if (sc <= -1e8) discard;
-    float s = sc + shift;
-    if (s <= 0.0) discard;
-    color = vec4(texture(lut, vec2(clamp(s, 0.0, 1.0), 0.5)).rgb, smoothstep(0.0, 0.06, s) * range.z);
+  vec2 s = place(cell);
+  float faint = 1.0;
+  if (glow.y > 0.0) {
+    // The weak are drawn fainter, in their own colour (a colour is an amount); the light of a big level beside them goes over them.
+    if (s.x < glow.x) faint = glow.w;
+    int reach = min(16, int(ceil(glow.y * 3.0)));
+    for (int d = 1; d <= reach; d++) {
+      float fall = glow.z * exp(-0.5 * float(d * d) / (glow.y * glow.y));
+      for (int k = -1; k <= 1; k += 2) {
+        int y = cell.y + k * d;
+        if (y < 0 || y >= size.y) continue;
+        vec2 n = place(ivec2(cell.x, y));
+        if (n.x >= glow.x && min(n.x, 1.0) * fall > s.x) { s = vec2(min(n.x, 1.0) * fall, n.y); faint = 1.0; }
+      }
+    }
+  }
+  if (s.x <= 0.0) discard;
+  if (range.w > 0.5 && range.w < 1.5) {
+    bool isAsk = s.y > 0.5;
+    color = vec4(mix(isAsk ? askS : bidS, isAsk ? askC : bidC, s.x), pow(s.x, 0.75) * range.z * faint);
     return;
   }
-  vec2 v = texelFetch(grid, cell, 0).rg;
-  float total = v.r + v.g;
-  if (total <= 0.0) discard;
-  if (range.w < 0.5) {
-    // One ramp for size, log-scaled; cells below the window stay background so the ramp's zero colour never shows as a box.
-    float lo = log(max(range.x, dollar)), hi = log(max(range.y, range.x * 1.0001 + dollar));
-    float s = (log(total) - lo) / max(hi - lo, 1e-6);
-    if (s <= 0.0) discard;
-    color = vec4(texture(lut, vec2(clamp(s, 0.0, 1.0), 0.5)).rgb, smoothstep(0.0, 0.06, s) * range.z);
-    return;
-  }
-  bool isAsk = v.g > v.r;
-  float a = clamp((max(v.r, v.g) - range.x) / max(range.y - range.x, 1e-6 * dollar), 0.0, 1.0);
-  if (a <= 0.0) discard;
-  vec3 c = mix(isAsk ? askS : bidS, isAsk ? askC : bidC, a);
-  color = vec4(c, pow(a, 0.75) * range.z);
+  color = vec4(texture(lut, vec2(clamp(s.x, 0.0, 1.0), 0.5)).rgb, smoothstep(0.0, 0.06, s.x) * range.z * faint);
 }`;
 
 interface GlSlot {
@@ -110,7 +142,7 @@ interface GlSlot {
   hasScore: boolean;
 }
 
-const HEAT_UNIFORMS = ['grid', 'lut', 'scoreTex', 'view', 'tex', 'range', 'dollar', 'shift', 'bidC', 'bidS', 'askC', 'askS'] as const;
+const HEAT_UNIFORMS = ['grid', 'lut', 'scoreTex', 'view', 'tex', 'range', 'dollar', 'shift', 'glow', 'bidC', 'bidS', 'askC', 'askS'] as const;
 
 /** Draws a bid/ask USD grid texture as a colour-mapped heatmap. */
 export class HeatGL implements HeatRenderer {
@@ -316,6 +348,8 @@ export class HeatGL implements HeatRenderer {
     if (mode === 2 && style.straight) gl.blendFunc(gl.ONE, gl.ZERO); else gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     gl.uniform1f(l.dollar!, style.floor ?? 1);
     gl.uniform1f(l.shift!, style.shift ?? 0);
+    const g = style.glow;
+    gl.uniform4f(l.glow!, g ? g.from : 2, g ? g.sigma : 0, g ? g.peak : 0, g ? g.ground : 1);
     gl.uniform3fv(l.bidC!, style.bid); gl.uniform3fv(l.bidS!, style.bidSoft);
     gl.uniform3fv(l.askC!, style.ask); gl.uniform3fv(l.askS!, style.askSoft);
     gl.drawArrays(gl.TRIANGLES, 0, 3);

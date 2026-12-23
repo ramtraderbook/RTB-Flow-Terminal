@@ -14,10 +14,13 @@ import {
 } from './look.ts';
 import type { ResolvedChrome, SurfaceMaterial } from './chrome-profile.ts';
 import { GLASS_DEFAULTS, readGlass, type GlassSettings, type SurfaceLight } from './glass/surface.ts';
+import { sameHand, type HandSettings } from './glass/hand.ts';
+import { TIMEFRAMES } from '../shared/series.ts';
 import { LED_H, LED_W, drawLed, ledSprites, type LedSprites } from './fps/led.ts';
 import { StreamRing, drawStream } from './fps/stream.ts';
 import { drawScope } from './fps/scope.ts';
-import { createPreviewMap, previewRampCss } from './look-preview-map.ts';
+import { SAMPLE_SCENE, createPreviewMap, previewRampCss } from './look-preview-map.ts';
+import type { MiniBookRow, MiniFigures, MiniFlowRow, MiniLive } from './look-scene.ts';
 import { createPreviewWaves, type PreviewGlassRect, type PreviewWaveSource } from './look-preview-waves.ts';
 
 export type PreviewMode = 'app' | 'panel' | 'states';
@@ -31,6 +34,10 @@ export interface LookPreviewOptions {
   tokenResetCss: string;
   /** Initial narrow/phone compact recomposition flag. */
   initialCompact?: boolean;
+  /** The page's own chart and figures (look-live.ts), asked at once and every `LIVE_EVERY_MS`; null, or left out, shows the sample. */
+  live?: () => MiniLive | null;
+  /** Told once the page's own chart is on the miniature: until then it is a sample. */
+  onLive?: () => void;
 }
 
 export interface LookPreviewController {
@@ -40,6 +47,8 @@ export interface LookPreviewController {
   update(snapshot: LookSnapshot, material: SurfaceMaterial): void;
   /** Update pop-up glass settings (`glass/surface.ts`) for the miniature without redrawing the map. */
   setGlass(glass: GlassSettings, redraw?: boolean): void;
+  /** The pointer's rings as set (`glass/hand.ts`); `show`: one runs from the top bar, so a choice is seen without going there. */
+  setHand(hand: HandSettings, show?: boolean): void;
   /** Switch visible preview overlay mode (`app` default, `panel` floating settings, `states` open menu + 3x2 button matrix). */
   setMode(mode: PreviewMode): void;
   /** Show or hide a live simulated focus indicator on an authentic control in the active `app` or `panel` preview mode. */
@@ -95,42 +104,29 @@ ls-scope.ls-scope.ls-mini-scope {
 }
 `;
 
-const FLOW_VENUES: readonly { id: string; share: number; val: string }[] = [
-  { id: 'binance', share: 0.78, val: '+$2.4M' },
-  { id: 'coinbase', share: 0.56, val: '+$1.6M' },
-  { id: 'bybit', share: -0.34, val: '-$0.8M' },
-  { id: 'hyperliquid', share: 0.44, val: '+$1.1M' },
-  { id: 'okx', share: 0.24, val: '+$0.5M' },
-];
+/** The least time between two rings a moved slider shows (ms). */
+const SHOW_HAND_MS = 320;
 
-/** How far the pointer moves over the miniature's glass between two rings of its wake (CSS px). */
-const HAND_STEP = 12;
+/** How often the miniature follows the page behind it: often enough to be the live chart, seldom enough that trying a look stays smooth. */
+const LIVE_EVERY_MS = 2_000;
+const FLOW_ROWS = 5, BOOK_ROWS = 6;
 
-/** The flow by order size, as the Flow column's By size rows. */
-const FLOW_SIZES: readonly { label: string; share: number; val: string }[] = [
-  { label: '≥ $1M', share: 0.68, val: '+$2.9M' },
-  { label: '$100K–1M', share: 0.38, val: '+$1.4M' },
-  { label: '$10K–100K', share: -0.2, val: '-$0.4M' },
-  { label: '< $10K', share: 0.26, val: '+$0.9M' },
-];
-
-const BOOK_ASKS: readonly { price: string; size: string; width: number }[] = [
-  { price: '78,480', size: '24.8', width: 78 },
-  { price: '78,470', size: '13.2', width: 42 },
-  { price: '78,460', size: '31.4', width: 91 },
-  { price: '78,450', size: '18.6', width: 56 },
-  { price: '78,440', size: '9.5', width: 34 },
-  { price: '78,430', size: '21.0', width: 64 },
-];
-
-const BOOK_BIDS: readonly { price: string; size: string; width: number }[] = [
-  { price: '78,420', size: '22.4', width: 68 },
-  { price: '78,410', size: '14.1', width: 46 },
-  { price: '78,400', size: '28.9', width: 85 },
-  { price: '78,390', size: '16.3', width: 52 },
-  { price: '78,380', size: '34.2', width: 94 },
-  { price: '78,370', size: '11.8', width: 38 },
-];
+/** The figures beside the sample chart. */
+const SAMPLE_FIGURES: MiniFigures = {
+  symbol: 'BTCUSDT', coin: 'BTC', timeframe: '15m', connection: { text: t('Sample data'), live: false }, venues: '',
+  ramp: { lo: '$50K', hi: '$4M' }, price: '78,422.7',
+  book: {
+    asks: [['78,480', '24.8', 78], ['78,470', '13.2', 42], ['78,460', '31.4', 91], ['78,450', '18.6', 56], ['78,440', '9.5', 34], ['78,430', '21.0', 64]].map(([price, size, width]) => ({ price, size, width }) as MiniBookRow),
+    bids: [['78,420', '22.4', 68], ['78,410', '14.1', 46], ['78,400', '28.9', 85], ['78,390', '16.3', 52], ['78,380', '34.2', 94], ['78,370', '11.8', 38]].map(([price, size, width]) => ({ price, size, width }) as MiniBookRow),
+    spread: '0.1bp',
+  },
+  depth: { bids: '$14.8M', asks: '$9.2M', top: { venue: venueLabel('binance'), share: '44%' } },
+  flow: {
+    buyShare: 0.62, net: '+$4.8M', rising: true, volume: '$84.2M',
+    venues: ([['binance', 0.78, '+$2.4M'], ['coinbase', 0.56, '+$1.6M'], ['bybit', -0.34, '−$0.8M'], ['hyperliquid', 0.44, '+$1.1M'], ['okx', 0.24, '+$0.5M']] as const).map(([id, share, value]) => ({ label: venueLabel(id), share, value })),
+    sizes: [{ label: '≥ $1M', share: 0.68, value: '+$2.9M' }, { label: '$100K–$1M', share: 0.38, value: '+$1.4M' }, { label: '$10K–$100K', share: -0.2, value: '−$0.4M' }, { label: '< $10K', share: 0.26, value: '+$0.9M' }],
+  },
+};
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -198,23 +194,21 @@ export function createLookPreview(opts: LookPreviewOptions): LookPreviewControll
   }
 
   // ---- 1. Mini Cockpit Toolbar (authentic `.toolbar.cockpit` decks, decorative & non-tabbable) ----
-  const tfSeg = el('div', { class: 'seg plain' },
-    el('button', { type: 'button', textContent: '1m', tabIndex: -1, class: 'ls-mini-tf-extra' }),
-    el('button', { type: 'button', textContent: '5m', tabIndex: -1, class: 'ls-mini-tf-extra' }),
-    el('button', { type: 'button', textContent: '15m', tabIndex: -1, class: 'on' }),
-  );
+  // The chart's timeframe, lit, after the two before it (before the first ones, the two after it).
+  const tfExtra = [el('button', { type: 'button', textContent: '1m', tabIndex: -1, class: 'ls-mini-tf-extra' }), el('button', { type: 'button', textContent: '5m', tabIndex: -1, class: 'ls-mini-tf-extra' })];
+  const tfOn = el('button', { type: 'button', textContent: '15m', tabIndex: -1, class: 'on' });
+  const tfSeg = el('div', { class: 'seg plain' }, ...tfExtra, tfOn);
+  const coinBtn = el('button', { type: 'button', class: 'coin-btn', textContent: 'BTC', tabIndex: -1 });
   const marketDeck = el('fieldset', { class: 'deck deck-market tb-time ls-mini-deck-market' },
     el('legend', { textContent: t('Market') }),
     el('div', { class: 'deck-row' },
-      el('button', { type: 'button', class: 'coin-btn', textContent: 'BTC', tabIndex: -1 }),
+      coinBtn,
       tfSeg,
     ),
   );
 
-  const rampPill = el('div', { class: 'legend ls-mini-ramp' },
-    el('i', { textContent: '$50k' }),
-    el('i', { textContent: '$4M' }),
-  );
+  const rampLo = el('i'), rampHi = el('i');
+  const rampPill = el('div', { class: 'legend ls-mini-ramp' }, rampLo, rampHi);
   const heatDeck = el('fieldset', { class: 'deck deck-heat ls-mini-deck-heat' },
     el('legend', { textContent: t('Heatmap') }),
     el('div', { class: 'deck-row' },
@@ -253,54 +247,34 @@ export function createLookPreview(opts: LookPreviewOptions): LookPreviewControll
 
   // ---- 2. 3-Column Workspace (Flow & Range | Deterministic Heatmap | Order Book) ----
   const splitBar = el('div', { class: 'range-split-bar' }, el('i', { class: 'buy' }), el('i', { class: 'sell' }));
-  splitBar.style.setProperty('--share', '62%');
-  const flowSplit = el('div', { class: 'range-split ls-mini-flow-split' },
-    splitBar,
-    el('div', { class: 'range-split-labels' },
-      el('span', { class: 'buy', textContent: '62%' }),
-      el('span', { class: 'sell', textContent: '38%' }),
-    ),
-  );
+  const buyLabel = el('span', { class: 'buy' }), sellLabel = el('span', { class: 'sell' });
+  const flowSplit = el('div', { class: 'range-split ls-mini-flow-split' }, splitBar, el('div', { class: 'range-split-labels' }, buyLabel, sellLabel));
 
   /** The rows' bars, whose tips are where a large change of theirs starts its wave. */
-  const flowBars: { readonly node: HTMLElement; readonly share: number }[] = [];
-  const flowRow = (label: string, share: number, val: string): HTMLElement => {
-    const bars = el('span', { class: 'bars' }, el('i', { class: share >= 0 ? 'up' : 'down' }));
-    bars.style.setProperty('--v', `${(Math.abs(share) * 50).toFixed(1)}%`);
-    flowBars.push({ node: bars, share });
-    return el('div', { class: `range-signed ls-mini-signed${share < 0 ? ' less' : ''}` },
-      el('span', { class: 'label', textContent: label }),
-      bars,
-      el('span', { class: 'total', textContent: val }),
-    );
+  interface FlowRowParts { readonly root: HTMLElement; readonly label: HTMLElement; readonly bar: HTMLElement; readonly tip: HTMLElement; readonly total: HTMLElement; share: number; shown: boolean }
+  const flowRow = (): FlowRowParts => {
+    const tip = el('i'), bar = el('span', { class: 'bars' }, tip), label = el('span', { class: 'label' }), total = el('span', { class: 'total' });
+    return { root: el('div', { class: 'range-signed ls-mini-signed' }, label, bar, total), label, bar, tip, total, share: 0, shown: true };
   };
-  const venueRows = FLOW_VENUES.map(v => flowRow(venueLabel(v.id), v.share, v.val));
-  const sizeRows = FLOW_SIZES.map(v => flowRow(v.label, v.share, v.val));
-
+  const venueRows = Array.from({ length: FLOW_ROWS }, flowRow), sizeRows = Array.from({ length: FLOW_ROWS }, flowRow);
+  const shownRows = (): FlowRowParts[] => [...venueRows, ...sizeRows].filter(r => r.shown);
+  const deltaValue = el('span', { class: 'value' }), volumeValue = el('span', { class: 'value' }), flowReadout = el('span', { class: 'readout ls-mini-readout' });
+  const deltaStat = el('div', { class: 'range-stat buy ls-mini-stat' }, el('span', { class: 'label', textContent: t('Delta') }), deltaValue);
   const flowRangeSummary = el('div', { class: 'ls-mini-range-box' },
     el('div', { class: 'ls-mini-sec-k', textContent: t('Range') }),
-    el('div', { class: 'range-stat buy ls-mini-stat' },
-      el('span', { class: 'label', textContent: t('Delta') }),
-      el('span', { class: 'value', textContent: '+$4.8M' }),
-    ),
-    el('div', { class: 'range-stat ls-mini-stat' },
-      el('span', { class: 'label', textContent: t('Volume') }),
-      el('span', { class: 'value', textContent: '$84.2M' }),
-    ),
+    deltaStat,
+    el('div', { class: 'range-stat ls-mini-stat' }, el('span', { class: 'label', textContent: t('Volume') }), volumeValue),
   );
+  const venueBox = el('div', { class: 'ls-mini-flow-rows' }, el('div', { class: 'ls-mini-sec-k', textContent: t('By venue') }), ...venueRows.map(r => r.root));
+  const sizeBox = el('div', { class: 'ls-mini-flow-rows ls-mini-flow-sizes' }, el('div', { class: 'ls-mini-sec-k', textContent: t('By size') }), ...sizeRows.map(r => r.root));
 
   const flowPane = el('section', { class: 'pane cvd ls-mini-flow' },
     el('div', { class: 'pane-head ls-mini-pane-head' },
       el('span', { class: 'grip', ariaHidden: 'true' }),
       el('strong', { class: 'ls-mini-pane-title', textContent: t('Flow') }),
-      el('span', { class: 'readout ls-mini-readout', textContent: '+$4.8M' }),
+      flowReadout,
     ),
-    el('div', { class: 'ls-mini-flow-body' },
-      flowSplit,
-      el('div', { class: 'ls-mini-flow-rows' }, el('div', { class: 'ls-mini-sec-k', textContent: t('By venue') }), ...venueRows),
-      el('div', { class: 'ls-mini-flow-rows ls-mini-flow-sizes' }, el('div', { class: 'ls-mini-sec-k', textContent: t('By size') }), ...sizeRows),
-      flowRangeSummary,
-    ),
+    el('div', { class: 'ls-mini-flow-body' }, flowSplit, venueBox, sizeBox, flowRangeSummary),
   );
 
   const mapCanvas = el('canvas', { class: 'ls-mini-map-canvas' });
@@ -319,23 +293,18 @@ export function createLookPreview(opts: LookPreviewOptions): LookPreviewControll
   const recenterBtn = el('button', { type: 'button', class: 'map-recenter', textContent: t('Recenter'), tabIndex: -1 });
   const mapTools = el('div', { class: 'map-tools compact ls-mini-map-tools' }, selectBtn, drawBtn, recenterBtn);
 
-  const mapHud = el('div', { class: 'ls-mini-hud' },
-    el('span', { class: 'ls-mini-hud-sym', textContent: 'BTCUSDT' }),
-    el('span', { class: 'ls-mini-hud-dot', textContent: '·' }),
-    el('span', { class: 'ls-mini-hud-tf', textContent: '15m' }),
-  );
+  const hudSymbol = el('span', { class: 'ls-mini-hud-sym' }), hudTf = el('span', { class: 'ls-mini-hud-tf' });
+  const mapHud = el('div', { class: 'ls-mini-hud' }, hudSymbol, el('span', { class: 'ls-mini-hud-dot', textContent: '·' }), hudTf);
 
   const mapPane = el('section', { class: 'pane heat ls-mini-map' }, mapCanvas, mapHud, mapTools);
 
-  const makeBookRow = (row: { price: string; size: string; width: number }, side: 'ask' | 'bid'): HTMLElement => {
-    const bar = el('span', { class: `ls-mini-book-bar ${side}` });
-    bar.style.setProperty('--w', `${row.width}%`);
-    return el('div', { class: `ls-mini-book-row ${side}` },
-      bar,
-      el('span', { class: 'ls-mini-book-px', textContent: row.price }),
-      el('span', { class: 'ls-mini-book-sz', textContent: row.size }),
-    );
+  interface BookRowParts { readonly root: HTMLElement; readonly bar: HTMLElement; readonly price: HTMLElement; readonly size: HTMLElement }
+  const bookRow = (side: 'ask' | 'bid'): BookRowParts => {
+    const bar = el('span', { class: `ls-mini-book-bar ${side}` }), price = el('span', { class: 'ls-mini-book-px' }), size = el('span', { class: 'ls-mini-book-sz' });
+    return { root: el('div', { class: `ls-mini-book-row ${side}` }, bar, price, size), bar, price, size };
   };
+  const askRows = Array.from({ length: BOOK_ROWS }, () => bookRow('ask')), bidRows = Array.from({ length: BOOK_ROWS }, () => bookRow('bid'));
+  const spreadPrice = el('span', { class: 'ls-mini-spread-px' }), spreadBp = el('span', { class: 'ls-mini-spread-bp' });
 
   const bookPane = el('section', { class: 'pane ladder ls-mini-book' },
     el('div', { class: 'pane-head ls-mini-pane-head' },
@@ -343,30 +312,23 @@ export function createLookPreview(opts: LookPreviewOptions): LookPreviewControll
       el('strong', { class: 'ls-mini-pane-title', textContent: t('Order Book') }),
     ),
     el('div', { class: 'ls-mini-book-body' },
-      el('div', { class: 'ls-mini-book-side asks' }, ...BOOK_ASKS.map(r => makeBookRow(r, 'ask'))),
+      el('div', { class: 'ls-mini-book-side asks' }, ...askRows.map(r => r.root)),
       el('div', { class: 'ls-mini-book-spread' },
-        el('span', { class: 'ls-mini-spread-px', textContent: '78,422.7' }),
-        el('span', { class: 'ls-mini-spread-bp', textContent: '0.1bp' }),
+        spreadPrice,
+        spreadBp,
       ),
-      el('div', { class: 'ls-mini-book-side bids' }, ...BOOK_BIDS.map(r => makeBookRow(r, 'bid'))),
+      el('div', { class: 'ls-mini-book-side bids' }, ...bidRows.map(r => r.root)),
     ),
   );
 
   // ---- 3. Mode Overlays (absolutely positioned inside workspace — zero layout shift on mode switch) ----
+  const cardPrice = el('div', { class: 'hc-line bold' }), cardBids = el('span', { class: 'hc-value' }), cardAsks = el('span', { class: 'hc-value' });
+  const cardVenue = el('span', { class: 'hc-label' }), cardShare = el('span', { class: 'hc-value' });
   const hoverCard = el('div', { class: 'hovercard on ls-mini-hovercard' },
-    el('div', { class: 'hc-line bold', textContent: '78,422.7' }),
-    el('div', { class: 'hc-line hc-row c-below' },
-      el('span', { class: 'hc-label', textContent: t('Bids') }),
-      el('span', { class: 'hc-value', textContent: '$14.8M' }),
-    ),
-    el('div', { class: 'hc-line hc-row c-above' },
-      el('span', { class: 'hc-label', textContent: t('Asks') }),
-      el('span', { class: 'hc-value', textContent: '$9.2M' }),
-    ),
-    el('div', { class: 'hc-line hc-row rule ls-mini-hc-venue' },
-      el('span', { class: 'hc-label', textContent: venueLabel('binance') }),
-      el('span', { class: 'hc-value', textContent: '44%' }),
-    ),
+    cardPrice,
+    el('div', { class: 'hc-line hc-row c-below' }, el('span', { class: 'hc-label', textContent: t('Bids') }), cardBids),
+    el('div', { class: 'hc-line hc-row c-above' }, el('span', { class: 'hc-label', textContent: t('Asks') }), cardAsks),
+    el('div', { class: 'hc-line hc-row rule ls-mini-hc-venue' }, cardVenue, cardShare),
   );
 
   const panelSwitchInput = el('input', { type: 'checkbox', checked: true, tabIndex: -1 });
@@ -447,42 +409,75 @@ export function createLookPreview(opts: LookPreviewOptions): LookPreviewControll
     el('i', { class: 'buy' }),
     el('i', { class: 'sell' }),
   );
-  compactSplitBar.style.setProperty('--share', '62%');
+  const stripNet = el('span', { class: 'ls-mini-compact-val buy' }), stripBids = el('span', { class: 'ls-mini-compact-val buy' }), stripAsks = el('span', { class: 'ls-mini-compact-val sell' });
   const compactStrip = el('div', { class: 'ls-mini-compact-strip' },
     el('div', { class: 'ls-mini-compact-flow' },
       el('span', { class: 'ls-mini-compact-k', textContent: t('Flow') }),
       compactSplitBar,
-      el('span', { class: 'ls-mini-compact-val buy', textContent: '+$4.8M' }),
+      stripNet,
     ),
     el('div', { class: 'ls-mini-compact-book' },
       el('span', { class: 'ls-mini-compact-k', textContent: t('Book') }),
-      el('span', { class: 'ls-mini-compact-val buy', textContent: '$14.8M' }),
+      stripBids,
       el('span', { class: 'ls-mini-compact-sep', textContent: '/' }),
-      el('span', { class: 'ls-mini-compact-val sell', textContent: '$9.2M' }),
+      stripAsks,
     ),
   );
 
   // ---- 5. Mini Statusbar with Live Animated 106x20 FPS Canvas ----
   const fpsCanvas = el('canvas', { class: 'ls-fps-canvas', width: LED_W, height: LED_H });
   const connItem = el('span', { class: 'status-item status-conn' });
-  const syncConnItem = (): void => {
-    if (currentCompact) {
-      connItem.classList.remove('status-conn');
-      connItem.classList.add('ls-mini-sample');
-      delete connItem.dataset.state;
-      connItem.textContent = t('Sample data');
-    } else {
-      connItem.classList.remove('ls-mini-sample');
-      connItem.classList.add('status-conn');
-      connItem.dataset.state = 'live';
-      connItem.textContent = t('live');
-    }
+  const venuesItem = el('span', { class: 'status-item status-venues ls-mini-venues' });
+
+  const markCoin = el('span'), markPrice = el('span');
+
+  // ---- The figures: the page's own, or the sample's (written only where they changed) ----
+  let scene = SAMPLE_SCENE, figures: MiniFigures = SAMPLE_FIGURES;
+  const say = (node: HTMLElement, words: string): void => { if (node.textContent !== words) node.textContent = words; };
+  const show = (node: HTMLElement, on: boolean): void => { const want = on ? '' : 'none'; if (node.style.display !== want) node.style.display = want; };
+  const turn = (node: HTMLElement, buy: boolean): void => { node.classList.toggle('buy', buy); node.classList.toggle('sell', !buy); };
+  const writeFlow = (rows: readonly FlowRowParts[], from: readonly MiniFlowRow[]): void => rows.forEach((row, i) => {
+    const r = from[i];
+    row.shown = r !== undefined; show(row.root, row.shown);
+    if (!r) { say(row.label, ''); say(row.total, ''); return; }
+    row.share = r.share;
+    say(row.label, r.label); say(row.total, r.value);
+    row.tip.className = r.share >= 0 ? 'up' : 'down'; row.root.classList.toggle('less', r.share < 0);
+    row.bar.style.setProperty('--v', `${(Math.abs(r.share) * 50).toFixed(1)}%`);
+  });
+  const writeBook = (rows: readonly BookRowParts[], from: readonly MiniBookRow[] | undefined): void => rows.forEach((row, i) => {
+    const r = from?.[i];
+    say(row.price, r?.price ?? ''); say(row.size, r?.size ?? ''); row.bar.style.setProperty('--w', `${r?.width ?? 0}%`);
+  });
+  const writeFigures = (f: MiniFigures): void => {
+    const { flow, book, depth } = f, names = Object.keys(TIMEFRAMES), at = names.indexOf(f.timeframe), beside = at >= 2 ? [at - 2, at - 1] : at === 1 ? [0, 2] : [1, 2];
+    say(coinBtn, f.coin); say(tfOn, f.timeframe); tfExtra.forEach((node, i) => say(node, names[beside[i]!] ?? ''));
+    say(hudSymbol, f.symbol); say(hudTf, f.timeframe);
+    say(rampLo, f.ramp?.lo ?? ''); say(rampHi, f.ramp?.hi ?? '');
+    const buy = flow ? Math.round(flow.buyShare * 100) : 50, net = flow?.net ?? '–', up = flow?.rising ?? true;
+    splitBar.style.setProperty('--share', `${buy}%`); compactSplitBar.style.setProperty('--share', `${buy}%`);
+    say(buyLabel, flow ? `${buy}%` : '–'); say(sellLabel, flow ? `${100 - buy}%` : '–');
+    say(flowReadout, net); say(deltaValue, net); say(volumeValue, flow?.volume ?? '–'); say(stripNet, net);
+    turn(deltaStat, up); turn(stripNet, up);
+    writeFlow(venueRows, flow?.venues ?? []); writeFlow(sizeRows, flow?.sizes ?? []);
+    show(venueBox, !!flow?.venues.length); show(sizeBox, !!flow?.sizes.length);
+    writeBook(askRows, book?.asks); writeBook(bidRows, book?.bids);
+    say(spreadPrice, f.price); say(spreadBp, book?.spread ?? '');
+    say(cardPrice, f.price); say(cardBids, depth?.bids ?? '–'); say(cardAsks, depth?.asks ?? '–');
+    say(cardVenue, depth?.top?.venue ?? '–'); say(cardShare, depth?.top?.share ?? '');
+    say(stripBids, depth?.bids ?? '–'); say(stripAsks, depth?.asks ?? '–');
+    // Real figures wear the page's lamp; the sample says it is one, on every width.
+    const sample = f === SAMPLE_FIGURES;
+    connItem.classList.toggle('status-conn', !sample); connItem.classList.toggle('ls-mini-sample', sample);
+    if (sample) delete connItem.dataset.state; else connItem.dataset.state = f.connection.live ? 'live' : 'down';
+    say(connItem, f.connection.text);
+    say(markCoin, f.coin); say(markPrice, f.price);
+    say(venuesItem, f.venues); show(venuesItem, f.venues !== '');
   };
-  syncConnItem();
-  const venuesItem = el('span', { class: 'status-item status-venues ls-mini-venues', textContent: '26/28' });
+  writeFigures(figures);
   const markItem = el('span', { class: 'status-item status-mark ls-mini-mark' },
-    el('span', { textContent: 'BTC' }),
-    el('span', { textContent: '78,422' }),
+    markCoin,
+    markPrice,
   );
   const statusbar = el('footer', { class: 'statusbar ls-mini-status' },
     el('div', { class: 'fps-meter ls-mini-fps' }, fpsCanvas),
@@ -582,8 +577,8 @@ export function createLookPreview(opts: LookPreviewOptions): LookPreviewControll
         const b = relRect(node, rootRect);
         if (b && b.y + b.h <= shellH) cachedFlowEnds.push({ x: b.x + b.w * along, y: b.y + b.h / 2, buy });
       };
-      if (currentCompact) endOf(compactSplitBar, 0.62, true);
-      else for (const { node, share } of flowBars) endOf(node, 0.5 + share / 2, share >= 0);
+      if (currentCompact) endOf(compactSplitBar, figures.flow?.buyShare ?? 0.5, figures.flow?.rising ?? true);
+      else for (const { bar, share } of shownRows()) endOf(bar, 0.5 + share / 2, share >= 0);
       const rects: PreviewGlassRect[] = [];
       const barBox = relRect(toolbar, rootRect);
       if (barBox) rects.push({ ...barBox, kind: 'bar', radius: 0 });
@@ -615,7 +610,7 @@ export function createLookPreview(opts: LookPreviewOptions): LookPreviewControll
     const mapWidth = currentCompact ? shellW : Math.max(120, shellW - 290);
     const mapHeight = Math.max(60, shellH - barH - footH - (currentCompact ? 22 : 0));
     cachedMapRect = { x: mapX, y: barH, w: mapWidth, h: mapHeight };
-    cachedFlowEnds = currentCompact ? [] : flowBars.map(({ share }, i) => ({ x: 96 + share * 18, y: barH + 60 + i * 18, buy: share >= 0 }));
+    cachedFlowEnds = currentCompact ? [] : shownRows().map(({ share }, i) => ({ x: 96 + share * 18, y: barH + 60 + i * 18, buy: share >= 0 }));
     const fallbackRects: PreviewGlassRect[] = [
       { x: 0, y: 0, w: shellW, h: barH, kind: 'bar', radius: 0 },
       { x: 0, y: shellH - footH, w: shellW, h: footH, kind: 'bar', radius: 0 },
@@ -652,6 +647,7 @@ export function createLookPreview(opts: LookPreviewOptions): LookPreviewControll
       chrome: activeChrome,
       reducedMotion: Boolean(reducedMotionQuery?.matches),
       flowEnds: cachedFlowEnds,
+      scene,
       glass: activeGlass,
       mapCanvas,
       mapRevision,
@@ -662,7 +658,6 @@ export function createLookPreview(opts: LookPreviewOptions): LookPreviewControll
   };
 
   // The pointer over the miniature's bars, splitters and pop-ups leaves a wake, and a press a ring, as on the page's glass; its chart takes none.
-  let wakeAt: { x: number; y: number } | null = null;
   const handOn = (e: PointerEvent): { x: number; y: number } | null => {
     if (destroyed || activeMaterial !== 'glass' || reducedMotionQuery?.matches) return null;
     const r = shell.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
@@ -670,14 +665,19 @@ export function createLookPreview(opts: LookPreviewOptions): LookPreviewControll
   };
   host.onpointermove = e => {
     const at = handOn(e);
-    if (!at) { wakeAt = null; return; }
-    const px = wakeAt ? Math.hypot(at.x - wakeAt.x, at.y - wakeAt.y) : 0;
-    if (wakeAt && px < HAND_STEP) return;
-    if (wakeAt) waves.touch(at.x, at.y, Math.min(0.42, 0.2 + px * 0.006), performance.now());
-    wakeAt = at;
+    if (!at || e.pointerType === 'touch') waves.hand.lift(); else waves.hand.move(at.x, at.y, performance.now());
   };
-  host.onpointerleave = () => { wakeAt = null; };
-  host.onpointerdown = e => { const at = handOn(e); if (at) waves.touch(at.x, at.y, 0.7, performance.now()); };
+  host.onpointerleave = () => { waves.hand.lift(); };
+  host.onpointerdown = e => { const at = handOn(e); if (at) waves.hand.press(at.x, at.y, performance.now()); };
+  let handShownAt = -Infinity;
+  const setHand = (next: HandSettings, show = false): void => {
+    if (destroyed) return;
+    if (!sameHand(next, waves.hand.settings)) waves.hand.settings = next;
+    const now = performance.now(), bar = cachedGlassRects.find(g => g.kind === 'bar');
+    if (!show || !bar || activeMaterial !== 'glass' || reducedMotionQuery?.matches || now - handShownAt < SHOW_HAND_MS) return;
+    handShownAt = now;
+    waves.hand.press(bar.x + bar.w * 0.62, bar.y + bar.h / 2, now);
+  };
 
   if (fpsCtx) {
     sizeFpsCanvas();
@@ -725,7 +725,7 @@ export function createLookPreview(opts: LookPreviewOptions): LookPreviewControll
     const w = mapW > 0 ? mapW : (currentCompact ? 340 : 480);
     const h = mapH > 0 ? mapH : (currentCompact ? 116 : 360);
     mapRenderer.render(activeTheme, w, h, mapDpr);
-    mapRevision = `${lastThemeKey}|${w}|${h}|${mapDpr}`;
+    mapRevision = `${lastThemeKey}|${w}|${h}|${mapDpr}|${scene.version}`;
     syncMapStats();
   };
 
@@ -756,6 +756,21 @@ export function createLookPreview(opts: LookPreviewOptions): LookPreviewControll
     });
     ro.observe(mapPane);
   }
+
+  // The page behind goes on, and the miniature with it; a hidden page's stands still, and one that has nothing to give keeps the last there was.
+  const follow = (first = false): void => {
+    if (destroyed || (!first && document.hidden)) return;
+    const next = opts.live?.() ?? null;
+    if (!next) return;
+    if (figures === SAMPLE_FIGURES) opts.onLive?.();
+    scene = next.scene; figures = next.figures;
+    mapRenderer.setScene(scene);
+    writeFigures(figures);
+    glassRectsDirty = true;
+    renderMap();
+  };
+  follow(true);
+  const followTimer = opts.live ? window.setInterval(follow, LIVE_EVERY_MS) : 0;
 
   const update = (snapshot: LookSnapshot, material: SurfaceMaterial): void => {
     if (destroyed) return;
@@ -878,7 +893,6 @@ export function createLookPreview(opts: LookPreviewOptions): LookPreviewControll
     currentCompact = next;
     candidateScope.dataset.miniCompact = next ? '1' : '0';
     syncFocusTarget();
-    syncConnItem();
     measureAndRender();
   };
 
@@ -897,6 +911,7 @@ export function createLookPreview(opts: LookPreviewOptions): LookPreviewControll
   const destroy = (): void => {
     if (destroyed) return;
     destroyed = true;
+    if (followTimer) window.clearInterval(followTimer);
     if (fpsRaf) {
       cancelAnimationFrame(fpsRaf);
       fpsRaf = 0;
@@ -917,6 +932,7 @@ export function createLookPreview(opts: LookPreviewOptions): LookPreviewControll
     setFocusPreview,
     setGlassPreview,
     get glassLights() { return { bar: waves.lastBarLight, panel: waves.lastPanelLight }; },
+    setHand,
     setCompact,
     syncDocumentMeta,
     resize,

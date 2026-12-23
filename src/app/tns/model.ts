@@ -16,11 +16,11 @@ import type { Print } from '../prints.ts';
  * order, any size, bursts grouped): Karl, 2026-11-14, "a great default that showcases how fast the tape is". A save that holds 'flow' or
  * 'sizes' keeps it (a page from before the Sizes view opens one that holds 'sizes' on the Tape).
  */
-export type FlowView = 'flow' | 'trades' | 'sizes';
-export const FLOW_VIEWS: readonly FlowView[] = ['flow', 'sizes', 'trades'];
-export const readFlowView = (saved: unknown): FlowView => saved === 'flow' || saved === 'sizes' ? saved : 'trades';
+export type FlowView = 'flow' | 'trades' | 'sizes' | 'traders';
+export const FLOW_VIEWS: readonly FlowView[] = ['flow', 'sizes', 'traders', 'trades'];
+export const readFlowView = (saved: unknown): FlowView => saved === 'flow' || saved === 'sizes' || saved === 'traders' ? saved : 'trades';
 /** Whether a view draws the taker flow lines (the top row, the price strip and the span chips): by exchange or by order size. */
-export const linesView = (view: FlowView): boolean => view === 'flow' || view === 'sizes';
+export const linesView = (view: FlowView): boolean => view === 'flow' || view === 'sizes' || view === 'traders';
 
 export interface TnsSettings {
   /** The smallest order listed (BTC's dollars; scaled for a coin that trades less, as every size setting is). */

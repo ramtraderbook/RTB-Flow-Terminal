@@ -13,8 +13,10 @@
 import { lightness } from './colour.ts';
 import { mixHex, rgb, type Palette } from './theme.ts';
 import type { ResolvedChrome } from './chrome-profile.ts';
+import { HAND_SPEED, HandRings } from './glass/hand.ts';
 import { GLASS_DEFAULTS, lightOf, readGlass, textLimit, type GlassSettings, type SurfaceLight } from './glass/surface.ts';
 import { previewPricePoint } from './look-preview-map.ts';
+import type { MiniScene } from './look-scene.ts';
 
 export interface PreviewGlassRect {
   readonly x: number;
@@ -44,6 +46,8 @@ export interface PreviewWavesFrameInput {
   readonly reducedMotion: boolean;
   /** The flow rows' ends, by venue and by size. Waves start there and at the price, as on the page. */
   readonly flowEnds?: readonly PreviewWaveSource[];
+  /** What the miniature's map shows (the sample when left out): the price waves start at its price. */
+  scene?: MiniScene;
   /** Active pop-up glass settings (`glass/surface.ts`); defaults to `GLASS_DEFAULTS` when omitted. */
   readonly glass?: GlassSettings;
   /** Miniature map canvas sampled and blurred small whenever a panel rect has `frost > 0`. */
@@ -62,8 +66,8 @@ export interface PreviewWavesController {
   draw(input: PreviewWavesFrameInput): void;
   clear(): void;
   resetClock(now?: number): void;
-  /** The pointer over the glass: a small ring where it is (`glass/touch.ts` on the page), in neither side's colour. */
-  touch(x: number, y: number, amp: number, now: number): void;
+  /** The rings of the pointer over the miniature's glass (glass/hand.ts), the page's own numbers, in neither side's colour. */
+  readonly hand: HandRings;
 }
 
 const WAVE_PERIOD_MS = 840;
@@ -95,7 +99,8 @@ const PRICE_ORDERS: readonly { readonly buy: boolean; readonly strength: number 
 const FLOW_STRENGTH = 0.8;
 /** From one flow row to the next: shares no factor with any number of rows the column can hold (1 to 10), so each takes its turn. */
 const FLOW_STRIDE = 11;
-const HAND_LIFE_MS = 1100, HAND_MAX = 24;
+/** How much of a ring's height the miniature draws for the fine wake, which it has no water for. */
+const WAKE_SHARE = 0.35;
 
 /**
  * Resolve the exact optical parameters (`SurfaceLight`) the miniature uses for one piece of glass:
@@ -239,7 +244,7 @@ export function createPreviewWaves(existingCanvas?: HTMLCanvasElement): PreviewW
 
   let originMs: number | null = null;
   let frames = 0;
-  const hand: { x: number; y: number; amp: number; at: number }[] = [];
+  const hand = new HandRings();
   let lastPxW = 0;
   let lastPxH = 0;
   let lastBarLight: SurfaceLight | null = null;
@@ -342,7 +347,7 @@ export function createPreviewWaves(existingCanvas?: HTMLCanvasElement): PreviewW
   };
 
   const clear = (): void => {
-    hand.length = 0;
+    hand.clear();
     frostKey = '';
     frostCanvas = null;
     frostScratch = null;
@@ -388,7 +393,7 @@ export function createPreviewWaves(existingCanvas?: HTMLCanvasElement): PreviewW
     lastPanelLight = panelLight;
 
     // Waves start where the page's do: every other one at the price, the rest at the flow rows' ends in turn (by venue, by size).
-    const price = previewPricePoint(Math.max(80, mapRect.w), Math.max(40, mapRect.h));
+    const price = previewPricePoint(Math.max(80, mapRect.w), Math.max(40, mapRect.h), input.scene);
     const ends = input.flowEnds ?? [];
     const latestIdx = Math.floor(elapsed / WAVE_PERIOD_MS);
     const waves: ActiveWave[] = [];
@@ -409,10 +414,8 @@ export function createPreviewWaves(existingCanvas?: HTMLCanvasElement): PreviewW
         hand: false,
       });
     }
-    while (hand.length > 0 && input.now - hand[0]!.at > HAND_LIFE_MS) hand.shift();
-    for (const h of hand) {
-      const age = Math.max(0, input.now - h.at), env = h.amp * Math.exp(-age / 340);
-      if (env >= 0.02) waves.push({ cx: h.x, cy: h.y, r: 3 + age * WAVE_SPEED, age, env, hex: palette.text, hand: true });
+    for (const h of hand.drawn(input.now)) {
+      waves.push({ cx: h.x, cy: h.y, r: h.r, age: h.r / HAND_SPEED, env: h.env * (hand.settings.style === 'wake' ? WAKE_SHARE : 1), hex: palette.text, hand: true });
     }
 
     // Prepare blurred frost backdrop once only when at least one panel rect needs frost.
@@ -796,6 +799,6 @@ export function createPreviewWaves(existingCanvas?: HTMLCanvasElement): PreviewW
     draw,
     clear,
     resetClock,
-    touch: (x, y, amp, now) => { hand.push({ x, y, amp, at: now }); if (hand.length > HAND_MAX) hand.shift(); },
+    hand,
   };
 }

@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-22-map-compare",
+ "date": "2026-12-22",
+ "kind": "new",
+ "text": {
+  "en": "Heatmap, Liquidations: new in Plus, Compare colours every level by who holds it: gold where the +PnL traders hold at least twice as much as the −PnL traders, purple the other way round, grey where it is mixed. Point at a level for both amounts.",
+  "de": "Heatmap, Liquidationen: Neu in Plus färbt Vergleich jedes Niveau danach, wer es hält: gold, wo die +PnL-Trader mindestens doppelt so viel halten wie die −PnL-Trader, violett umgekehrt, grau, wo es gemischt ist. Zeige auf ein Niveau, um beide Beträge zu sehen.",
+  "es": "Mapa de calor, Liquidaciones: novedad en Plus, Comparar colorea cada nivel según quién lo tiene: dorado donde los traders +PnL tienen al menos el doble que los −PnL, morado al revés, gris donde es mixto. Apunta a un nivel para ver ambos importes.",
+  "fr": "Heatmap, Liquidations : nouveau dans Plus, Comparer colore chaque niveau selon qui le détient : or quand les traders +PnL détiennent au moins deux fois plus que les −PnL, violet dans l’autre sens, gris quand c’est mixte. Pointez un niveau pour voir les deux montants.",
+  "it": "Heatmap, Liquidazioni: novità in Plus, Confronta colora ogni livello in base a chi lo detiene: oro dove i trader +PnL detengono almeno il doppio dei −PnL, viola al contrario, grigio dove è misto. Punta un livello per vedere i due importi.",
+  "ja": "ヒートマップの清算：Plus の新機能「比較」は、各レベルを誰が持つかで色分けします。+PnL トレーダーが −PnL トレーダーの 2 倍以上なら金色、逆なら紫、混在なら灰色です。レベルにポインターを合わせると両方の金額が出ます。",
+  "ko": "히트맵의 청산: Plus의 새 기능 비교는 각 레벨을 누가 보유했는지에 따라 색칠합니다. +PnL 트레이더가 −PnL 트레이더의 두 배 이상이면 금색, 반대면 보라색, 혼재면 회색입니다. 레벨을 가리키면 두 금액이 모두 나옵니다.",
+  "pt": "Mapa de calor, Liquidações: novidade no Plus, Comparar colore cada nível por quem o detém: dourado onde os traders +PnL detêm pelo menos o dobro dos −PnL, roxo ao contrário, cinza onde é misto. Aponte para um nível para ver os dois valores.",
+  "ru": "Тепловая карта, «Ликвидации»: новое в Plus — «Сравнить» окрашивает каждый уровень по тому, кто его держит: золотой, где у трейдеров +PnL как минимум вдвое больше, чем у −PnL, фиолетовый — наоборот, серый — смешанно. Наведите на уровень, чтобы увидеть обе суммы.",
+  "tr": "Isı haritası, Tasfiyeler: Plus'ta yeni, Karşılaştır her seviyeyi kimin tuttuğuna göre renklendirir: +PnL trader'ları −PnL trader'larının en az iki katını tutuyorsa altın, tersi mor, karışıksa gri. İki tutarı görmek için bir seviyenin üzerine gelin.",
+  "uk": "Теплова карта, «Ліквідації»: нове в Plus — «Порівняти» забарвлює кожен рівень за тим, хто його тримає: золотий, де у трейдерів +PnL щонайменше вдвічі більше, ніж у −PnL, фіолетовий — навпаки, сірий — змішано. Наведіть на рівень, щоб побачити обидві суми.",
+  "zh": "热力图的强平图层：Plus 新增“对比”，按持有者为每个价位着色：+PnL 交易者持有至少是 −PnL 交易者两倍时为金色，反之为紫色，混合为灰色。指向某个价位可查看两组的金额。"
+ }
+}

@@ -51,18 +51,25 @@ export interface McpData {
   liquidations(from: number, to: number, minUsd: number, limit: number): Promise<Liquidation[]>;
   prints(from: number, to: number, minUsd: number, limit: number): Promise<Print[]>;
   books(): ValuedBook[];
+  /** Set where the site's server recorded the market, not this copy (hosted-markets.mts): no liquidations, and smaller orders to ask about. */
+  hosted?: { orders: { floor: number; usual: number } };
+  /** The markets the site's server records for this copy to ask about, and the thread that answers the same tools about them. */
+  others?: { coins: readonly string[]; hours: number; call(name: string, args: Args): Promise<McpToolResult> };
   /** The membership a page connected (member.mts): its tools, and windows older than the copy keeps. */
   member?: Pick<Membership, 'status' | 'call'>;
 }
 
+/** How long is kept, in words: whole days, or hours. */
+const spanText = (ms: number): string => ms % (24 * HOUR) ? `${ms / HOUR} hours` : `${ms / (24 * HOUR)} days`;
+
 /** The window asked: `from` and `to`, or `hours` back from `to` (from now), held to what the copy keeps. */
-function windowOf(args: Args, data: McpData, defaultHours: number): { from: number; to: number; clipped: boolean } {
+export function windowOf(args: Args, data: Pick<McpData, 'now' | 'keepMs'>, defaultHours: number): { from: number; to: number; clipped: boolean } {
   const now = data.now(), to = Math.min(timeOf(args.to, 'to') ?? now, now);
   const hours = args.hours === undefined ? null : Number(args.hours);
   if (hours !== null && !(hours > 0 && hours <= data.keepMs / HOUR)) throw new AskError(`hours must be more than 0 and at most ${data.keepMs / HOUR}`);
   const asked = timeOf(args.from, 'from') ?? to - (hours ?? defaultHours) * HOUR;
   const from = Math.max(asked, now - data.keepMs);
-  if (!(to > from)) throw new AskError('the window is empty: from must be before to, and within the last 7 days');
+  if (!(to > from)) throw new AskError(`the window is empty: from must be before to, and within the last ${spanText(data.keepMs)}`);
   return { from, to, clipped: from > asked };
 }
 // ---- What the copy records ---------------------------------------------------------------------------------------------------------
@@ -107,11 +114,19 @@ function getCoverage(data: McpData): McpToolResult {
   const markets = data.markets().map(m => {
     const first = data.firstMinute(m.id);
     return { id: m.id, kind: m.kind, live: m.live, since: first === null ? null : minuteTime(first),
-      recorded24h: share(data.recordedMinutes(m.id, day, now) / 1_440), recorded7d: share(data.recordedMinutes(m.id, week, now) / (data.keepMs / MINUTE)) };
+      recorded24h: share(data.recordedMinutes(m.id, day, now) / 1_440), [data.hosted ? 'recordedAll' : 'recorded7d']: share(data.recordedMinutes(m.id, week, now) / (data.keepMs / MINUTE)) };
   });
   const firsts = markets.map(m => m.since).filter((s): s is string => s !== null).sort();
+  if (data.hosted) return fit({
+    coin: data.coin, now: secondTime(now), keeps: spanText(data.keepMs), recordingSince: firsts[0] ?? null, recordedBy: 'the LiquidityMapperFast server, not this computer', markets, openInterest: data.oiMarkets(),
+    notes: [
+      `recorded24h and recordedAll: the share of the minutes of the last day, and of the last ${spanText(data.keepMs)}, in which the market's trades were being received.`,
+      'Trades, taker flow and open interest are up to about two minutes behind, so the newest bars can still be filling; the price is read from Hyperliquid when asked, and so is the order book, which Hyperliquid publishes every 20 seconds or so.',
+      'A perpetual on a US stock index that trades on Hyperliquid alone, around the clock. Hyperliquid publishes no liquidations, and the order book of a past moment cannot be asked for here.',
+    ],
+  }, 'markets');
   return fit({
-    coin: data.coin, now: secondTime(now), keeps: `${data.keepMs / (24 * HOUR)} days`, recordingSince: firsts[0] ?? null,
+    coin: data.coin, now: secondTime(now), keeps: spanText(data.keepMs), recordingSince: firsts[0] ?? null,
     markets,
     openInterest: data.oiMarkets(),
     ...(data.member ? { membership: membershipOf(data.member) } : {}),
@@ -184,7 +199,10 @@ async function getSnapshot(data: McpData, hours: (id: string, now: number) => Ca
     const f = flowTotals(counted, now - ms, now + MINUTE), spot = f.spot.buy - f.spot.sell, perp = f.perp.buy - f.perp.sell;
     return { spotDelta: usd(spot), perpDelta: usd(perp), delta: usd(spot + perp), bought: usd(f.spot.buy + f.perp.buy), sold: usd(f.spot.sell + f.perp.sell) };
   };
-  answer.takerFlowUsd = { markets: counted.lanes.map(l => l.id), last5m: flowOf(5 * MINUTE), last1h: flowOf(HOUR), last24h: flowOf(24 * HOUR) };
+  // The server's recording runs up to two minutes behind: until when its minutes reach, so a short window is read for what it holds.
+  let through = 0;
+  if (data.hosted) for (const s of counted.frame.instruments) for (let i = 0; i < s.buy.length; i++) if (s.buy[i]! > 0 || s.sell[i]! > 0) through = Math.max(through, s.t0 + (i + 1) * MINUTE);
+  answer.takerFlowUsd = { markets: counted.lanes.map(l => l.id), ...(through ? { recordedUntil: minuteTime(through) } : {}), last5m: flowOf(5 * MINUTE), last1h: flowOf(HOUR), last24h: flowOf(24 * HOUR) };
   // Open interest per market, with its own change: the newest reading and the last ones by an hour and by a day ago, each read from the
   // minutes before its moment (a day of every market's minutes at every call is some 8,600 rows of six markets, about 0.3 s on a store a
   // month deep with the PC busy, 2026-12-04).
@@ -195,6 +213,7 @@ async function getSnapshot(data: McpData, hours: (id: string, now: number) => Ca
     return [{ market: id, now: coins(last[4]), change1h: h1 === null ? null : coins(last[4] - h1), change24h: h24 === null ? null : coins(last[4] - h24), asOf: minuteTime(last[0]) }];
   });
   // Liquidations: the positions closed by force, by side.
+  if (!data.hosted) {
   const liquidationsOf = async (ms: number) => {
     const rows = await data.liquidations(now - ms, now + MINUTE, 0, LIQUIDATION_READ);
     const longs = rows.filter(r => r.side === 'long'), shorts = rows.filter(r => r.side === 'short'), largest = rows.reduce<Liquidation | null>((a, r) => !a || r.usd > a.usd ? r : a, null);
@@ -203,9 +222,11 @@ async function getSnapshot(data: McpData, hours: (id: string, now: number) => Ca
       ...(rows.length >= LIQUIDATION_READ ? { partial: `only the largest ${LIQUIDATION_READ} were added up` } : {}) };
   };
   answer.liquidations = { last1h: await liquidationsOf(HOUR), last24h: await liquidationsOf(24 * HOUR) };
-  answer.largestOrdersLastHour = (await data.prints(now - HOUR, now + MINUTE, MIN_ORDER_USD, 5)).sort((a, b) => b.usd - a.usd)
+  }
+  answer.largestOrdersLastHour = (await data.prints(now - HOUR, now + MINUTE, data.hosted?.orders.floor ?? MIN_ORDER_USD, 5)).sort((a, b) => b.usd - a.usd)
     .map(p => ({ at: secondTime(p.t), market: p.id, side: p.side, usd: usd(p.usd), price: sig(p.price) }));
-  answer.book = bookBands(data.books());
+  const books = data.books();
+  answer.book = data.hosted && !books.length ? 'Hyperliquid did not send its order book in time; ask again' : bookBands(books);
   return fit(answer);
 }
 
@@ -237,7 +258,7 @@ async function getSeries(data: McpData, args: Args): Promise<McpToolResult> {
   const to = win.to, cut = Math.ceil((to - from) / tfMs) > MAX_BARS;
   if (cut) from = (Math.ceil(to / tfMs) - MAX_BARS) * tfMs;
   const head: Record<string, unknown> = { metric, timeframe: tf, from: minuteTime(from), to: minuteTime(to),
-    ...(cut ? { note: `only the newest ${MAX_BARS} bars: ask for a longer timeframe to see further back` } : win.clipped ? { note: `the window was cut to what this copy keeps (7 days)${data.member ? '; a connected Plus membership reads BTC further back' : ''}` } : {}) };
+    ...(cut ? { note: `only the newest ${MAX_BARS} bars: ask for a longer timeframe to see further back` } : win.clipped ? { note: `the window was cut to what ${data.hosted ? 'the server answers for' : 'this copy keeps'} (${spanText(data.keepMs)})${data.member ? '; a connected Plus membership reads BTC further back' : ''}` } : {}) };
 
   if (metric === 'price') {
     const market = typeof args.market === 'string' && args.market ? args.market : priceMarket(data);
@@ -281,18 +302,22 @@ async function getSeries(data: McpData, args: Args): Promise<McpToolResult> {
     for (let t = from; t < to; t += tfMs) rows.push([minuteTime(t), ...series.map(s => { const v = s.bars.get(t); return v === undefined ? null : coins(v); })]);
     return fit({ ...head, columns: ['time', ...series.map(s => s.id)], unit: 'coins at the close of each bar, per market (not added across venues)', rows }, 'rows');
   }
+  if (data.hosted) throw new AskError(NO_LIQUIDATIONS);
   const found = await data.liquidations(from, to, 0, LIQUIDATION_READ), n = Math.ceil((to - from) / tfMs), bars = Array.from({ length: n }, () => [0, 0, 0]);
   for (const l of found) { const b = Math.floor((l.t - from) / tfMs); if (b >= 0 && b < n) { bars[b]![l.side === 'long' ? 0 : 1]! += l.usd; bars[b]![2]!++; } }
   return fit({ ...head, columns: ['time', 'longs liquidated (USD)', 'shorts liquidated (USD)', 'count'], rows: bars.map((b, i) => [minuteTime(from + i * tfMs), usd(b[0]!), usd(b[1]!), b[2]!]),
     ...(found.length >= LIQUIDATION_READ ? { partial: `only the largest ${LIQUIDATION_READ} liquidations of the window were counted` } : {}) }, 'rows');
 }
 
+const NO_LIQUIDATIONS = 'Hyperliquid publishes no liquidations, so there are none for this market';
+
 async function findEvents(data: McpData, args: Args): Promise<McpToolResult> {
-  const kind = choice(args.kind, 'kind', ['liquidations', 'large_orders'] as const, 'liquidations');
+  const kind = choice(args.kind, 'kind', ['liquidations', 'large_orders'] as const, data.hosted ? 'large_orders' : 'liquidations');
+  if (data.hosted && kind === 'liquidations') throw new AskError(NO_LIQUIDATIONS);
   const win = windowOf(args, data, 24), limit = count(args.limit, 'limit', 20, MAX_EVENTS);
   const sort = choice(args.sort, 'sort', ['size', 'time'] as const, 'size');
-  const floor = kind === 'large_orders' ? MIN_ORDER_USD : 0;
-  const min = smallest(args.min_usd, kind === 'large_orders' ? 1_000_000 : 50_000, floor);
+  const floor = kind === 'large_orders' ? data.hosted?.orders.floor ?? MIN_ORDER_USD : 0;
+  const min = smallest(args.min_usd, kind === 'large_orders' ? data.hosted?.orders.usual ?? 1_000_000 : 50_000, floor);
   const rows = kind === 'liquidations'
     ? (await data.liquidations(win.from, win.to, min, limit)).map(l => ({ at: secondTime(l.t), market: l.id, side: `${l.side}s closed`, usd: usd(l.usd), price: sig(l.price), t: l.t }))
     : (await data.prints(win.from, win.to, min, limit)).map(p => ({ at: secondTime(p.t), market: p.id, side: p.side === 'buy' ? 'bought' : 'sold', usd: usd(p.usd), price: sig(p.price), t: p.t }));
@@ -300,6 +325,15 @@ async function findEvents(data: McpData, args: Args): Promise<McpToolResult> {
   return fit({ kind, from: minuteTime(win.from), to: minuteTime(win.to), minUsd: min, sortedBy: sort,
     note: rows.length >= limit ? `the largest ${limit} of the window; there may be more` : `all ${rows.length} of the window from ${min} USD`,
     events: rows.map(({ t: _t, ...row }) => row) }, 'events');
+}
+
+/** One of the four questions, about a market the site's server recorded (hosted-markets.mts). */
+export async function answerFrom(data: McpData, name: string, args: Args): Promise<McpToolResult> {
+  if (name === 'get_coverage') return getCoverage(data);
+  if (name === 'get_market_snapshot') return getSnapshot(data, dayOfHours(data));
+  if (name === 'get_series') return getSeries(data, args);
+  if (name === 'find_events') return findEvents(data, args);
+  throw new AskError(`${name} answers about ${data.coin === 'BTC' ? 'another coin' : 'BTC'} only`);
 }
 
 // ---- The tools as an AI app sees them ----------------------------------------------------------------------------------------------
@@ -328,7 +362,16 @@ export function mcpTools(data: McpData): McpTool[] {
     lane: args => older(args) ? 'members' : 'recorder',
     run: guarded(args => { const win = older(args); return win ? data.member!.call(name, { ...args, ...win }, PLUS_LEVEL) : run(args); }),
   });
-  return [
+  // The coin asked about: this copy's own, or one the site's server records, whose answer waits on servers elsewhere, never on the recorder.
+  const others = data.others, known = [data.coin, ...others?.coins ?? []];
+  const other = (args: Args): boolean => typeof args.coin === 'string' && args.coin !== data.coin && others !== undefined && others.coins.includes(args.coin);
+  const ofCoin = (tool: McpTool): McpTool => !others ? tool : {
+    ...tool, annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+    inputSchema: { ...tool.inputSchema, properties: { coin: { type: 'string', enum: known, description: `Default ${data.coin}, which this copy records. ${others.coins.join(' and ')}: the US stock-index perpetuals on Hyperliquid, read from the site's server, the last ${others.hours} hours; no liquidations.` }, ...tool.inputSchema.properties as Record<string, unknown> } },
+    lane: args => other(args) ? 'members' : typeof tool.lane === 'function' ? tool.lane(args) : tool.lane ?? 'recorder',
+    run: guarded(args => { choice(args.coin, 'coin', known, data.coin); return other(args) ? others.call(tool.name, args) : tool.run(args); }),
+  };
+  return [...[
     { name: 'get_coverage', title: 'What this copy has recorded',
       description: 'Which markets this local copy records, since when, whether each is live now, and the share of the last day and week it recorded. Call this first: a copy that started recently holds little.',
       inputSchema: { type: 'object', properties: {}, additionalProperties: false },
@@ -356,18 +399,20 @@ export function mcpTools(data: McpData): McpTool[] {
         sort: { type: 'string', enum: ['size', 'time'], description: 'Default size, largest first.' },
       }, additionalProperties: false },
       ...orOlder('find_events', args => findEvents(data, args)) },
+  ].map(ofCoin),
     ...(data.member ? memberTools(data.member) : []),
   ];
 }
 
 /** What an AI should know before its first call (sent once, with the server's description). */
-export function mcpInstructions(data: Pick<McpData, 'coin' | 'keepMs' | 'member'>): string {
+export function mcpInstructions(data: Pick<McpData, 'coin' | 'keepMs' | 'member' | 'others'>): string {
   return [
     `LiquidityMapperFast's local recorder: ${data.coin} from many exchanges, recorded on this computer and kept ${data.keepMs / (24 * HOUR)} days.`,
     'Call get_coverage first for the live recorder. The RTB profile, session summary, wall and CSV export tools can also read published local archives without a membership; inspect sources and gaps before comparing markets or time ranges. rtb_export_csv returns a local folder, not file contents.',
     'Times are UTC. Taker flow is market orders in USD (bought minus sold), rebuilt from trades and added up over one spot and one perpetual market per exchange, as the page\'s ALL VENUES lines are.',
     'Open interest is per perpetual in coins, never added across venues here. Liquidations come only from Binance (at most one a second per market, so its counts run low), Bybit, OKX and Deribit.',
     'Book figures are the resting orders on the map now. The page itself (Range tool, footprint, profiles) shows more than these tools.',
+    ...(data.others ? [`The first four tools take a coin: ${data.others.coins.join(' and ')} are the Nasdaq-100 and S&P 500 perpetuals on Hyperliquid, which this computer does not record. They are read from the site's server when asked, for the last ${data.others.hours} hours, with the price and the order book from Hyperliquid itself; everything else here is about ${data.coin}.`] : []),
     ...(data.member ? ['Tools that begin "Plus members" or "Inner Circle members" read the site\'s servers with the membership the person connected on their local page; where none is connected they say so, and the other tools need none. Nothing here changes the page or the recording; download_data writes CSV files to one folder on this computer.'] : []),
   ].join(' ');
 }

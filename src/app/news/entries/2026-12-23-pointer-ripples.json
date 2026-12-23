@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-23-pointer-ripples",
+ "date": "2026-12-23",
+ "kind": "new",
+ "text": {
+  "en": "With Waves on, your pointer now sends rings across the glass of the bars, panels and menus, and their edges light up. Set how strong and how far under Appearance, Glass, Pointer ripples, or turn them off.",
+  "de": "Sind die Wellen an, sendet dein Zeiger jetzt Ringe über das Glas der Leisten, Fenster und Menüs, und ihre Kanten leuchten auf. Stärke und Reichweite stellst du unter Darstellung, Glas, Zeigerwellen ein, dort schaltest du sie auch aus.",
+  "es": "Con las ondas activadas, el puntero ahora envía anillos por el cristal de las barras, los paneles y los menús, y sus bordes se iluminan. Ajusta la fuerza y el alcance en Apariencia, Cristal, Ondas del puntero, o desactívalos.",
+  "fr": "Quand les ondes sont activées, votre pointeur envoie désormais des anneaux sur le verre des barres, des panneaux et des menus, et leurs bords s’illuminent. Réglez la force et la portée dans Apparence, Verre, Ondes du pointeur, ou désactivez-les.",
+  "it": "Con le onde attive, il puntatore ora invia anelli sul vetro di barre, pannelli e menu, e i bordi si illuminano. Regola intensità e portata in Aspetto, Vetro, Onde del puntatore, oppure disattivali.",
+  "ja": "ウェーブがオンのとき、ポインターを動かすとバー、パネル、メニューのガラスにリングが広がり、縁が光るようになりました。強さと届く範囲は「外観」の「ガラス」にある「ポインターの波紋」で変更でき、オフにもできます。",
+  "ko": "파동이 켜져 있으면 이제 포인터가 바, 패널, 메뉴의 유리 위로 고리를 퍼뜨리고 가장자리가 빛납니다. 세기와 도달 범위는 화면 모양의 유리 탭에 있는 포인터 파동에서 조절하거나 끌 수 있습니다.",
+  "pt": "Com as ondas ligadas, o cursor agora envia anéis pelo vidro das barras, painéis e menus, e as bordas se iluminam. Ajuste a força e o alcance em Aparência, Vidro, Ondas do cursor, ou desligue.",
+  "ru": "Когда волны включены, указатель теперь посылает кольца по стеклу панелей, окон и меню, а их края загораются. Силу и дальность можно настроить в разделе «Оформление», «Стекло», «Волны от указателя» или выключить их.",
+  "tr": "Dalgalar açıkken imleciniz artık çubukların, panellerin ve menülerin camına halkalar gönderiyor ve kenarları parlıyor. Gücünü ve erişimini Görünüm, Cam, İmleç dalgaları bölümünden ayarlayın ya da kapatın.",
+  "uk": "Коли хвилі ввімкнено, вказівник тепер посилає кільця по склу панелей, вікон і меню, а їхні краї засвічуються. Силу й дальність можна налаштувати в розділі «Оформлення», «Скло», «Хвилі від вказівника» або вимкнути їх.",
+  "zh": "开启波纹后，指针现在会在工具栏、面板和菜单的玻璃上荡开圆环，边缘也会亮起。可在外观的玻璃页“指针波纹”中调整强度和范围，也可以关闭。"
+ }
+}

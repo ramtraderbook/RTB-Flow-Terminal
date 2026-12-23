@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-23-take-profit-traders",
+ "date": "2026-12-23",
+ "kind": "new",
+ "text": {
+  "en": "Liquidation levels, on a computer: bars at the column's left edge now show how many traders wait to take profit at each price; the pale part is wallets that placed the same order together. A circle on the dashed curve marks a step made by one trader. Point at a price for the numbers.",
+  "de": "Liquidationsniveaus am Computer: Balken am linken Rand der Spalte zeigen, wie viele Trader bei jedem Preis auf ihren Take-Profit warten; blass sind Wallets, die dieselbe Order gemeinsam platziert haben. Ein Kreis auf der gestrichelten Kurve markiert die Stufe eines einzigen Traders. Zahlen: auf einen Preis zeigen.",
+  "es": "Niveles de liquidación, en un ordenador: barras en el borde izquierdo de la columna muestran cuántos traders esperan su take profit en cada precio; en pálido, carteras que pusieron la misma orden a la vez. Un círculo en la curva discontinua marca un escalón de un solo trader. Señala un precio para ver las cifras.",
+  "fr": "Niveaux de liquidation, sur ordinateur : des barres au bord gauche de la colonne montrent combien de traders attendent leur take profit à chaque prix ; en pâle, des portefeuilles qui ont placé le même ordre ensemble. Un cercle sur la courbe en tirets marque la marche d’un seul trader. Pointez un prix pour les chiffres.",
+  "it": "Livelli di liquidazione, da computer: le barre al bordo sinistro della colonna mostrano quanti trader aspettano il take profit a ogni prezzo; in pallido, i wallet che hanno piazzato insieme lo stesso ordine. Un cerchio sulla curva tratteggiata segna un gradino di un solo trader. Punta un prezzo per i numeri.",
+  "ja": "清算レベル(パソコン):列の左端のバーで、各価格で利益確定を待つトレーダーの数が分かるようになりました。淡い部分は、同じ注文をほぼ同時に出したウォレットです。破線の曲線上の丸は、1人のトレーダーによる段差の印です。価格にポインターを合わせると人数が表示されます。",
+  "ko": "청산 레벨(컴퓨터): 이제 열 왼쪽 가장자리의 막대가 각 가격에서 익절을 기다리는 트레이더 수를 보여 줍니다. 옅은 부분은 같은 주문을 함께 낸 지갑들입니다. 점선 곡선의 원은 트레이더 한 명이 만든 계단을 표시합니다. 가격을 가리키면 숫자가 나옵니다.",
+  "pt": "Níveis de liquidação, no computador: barras na borda esquerda da coluna mostram quantos traders esperam o take profit em cada preço; em tom pálido, carteiras que colocaram a mesma ordem juntas. Um círculo na curva tracejada marca um degrau de um só trader. Aponte para um preço para ver os números.",
+  "ru": "Уровни ликвидаций, на компьютере: столбики у левого края колонки теперь показывают, сколько трейдеров ждут тейк-профита на каждой цене; бледная часть — кошельки, выставившие одинаковый ордер одновременно. Кружок на пунктирной кривой отмечает ступень, которую создаёт один трейдер. Наведите на цену, чтобы увидеть числа.",
+  "tr": "Tasfiye seviyeleri, bilgisayarda: sütunun sol kenarındaki çubuklar artık her fiyatta kaç trader’ın kâr almayı beklediğini gösteriyor; soluk kısım, aynı emri birlikte vermiş cüzdanlardır. Kesik çizgili eğrideki daire, tek bir trader’a ait bir basamağı işaretler. Sayılar için bir fiyatın üzerine gelin.",
+  "uk": "Рівні ліквідацій, на комп'ютері: стовпчики біля лівого краю колонки тепер показують, скільки трейдерів чекають тейк-профіту на кожній ціні; бліда частина — гаманці, що виставили однаковий ордер одночасно. Кружок на пунктирній кривій позначає сходинку, яку створює один трейдер. Наведіть на ціну, щоб побачити числа.",
+  "zh": "强平价位（电脑端）：栏左侧边缘的条形现在显示每个价位有多少交易者在等待止盈；较浅的部分是几乎同时挂出同一订单的钱包。虚线曲线上的圆圈标出由单个交易者形成的台阶。将指针指向某个价位即可看到数字。"
+ }
+}

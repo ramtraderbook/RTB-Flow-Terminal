@@ -75,7 +75,7 @@ test('every column\'s heading draws on the grid: its name on the tools\' row, it
   assert.match(heat, /ctx\.fillRect\(-left, ph, w \+ left, TIME_H\);[\s\S]{0,900}?for \(const \{ x, text \} of this\.#barMax\) ctx\.fillText\(text, x, ph \+ TIME_H \/ 2\);/);
   assert.match(heat, /this\.#barMax = \[\];\r?\n\s+if \(liqColumnShown\(state\)\)/, 'made afresh each frame');
   // The split drawn (2026-12-03: under side by side without room for every column, the groups added up, said first).
-  assert.match(heat, /const tip = \[\.\.\.narrow, splitTip\(drawn, coins, sharedScale\(drawn\), sameScale\)\]\.join\('\\n'\);/);
+  assert.match(heat, /const tip = \[\.\.\.narrow, splitTip\(drawn, coins, sharedScale\(drawn\), sameScale, counted\)\]\.join\('\\n'\);/);
   // The take profits' scale is in what the button was last fitted for: choosing another says so in the tip at once.
   assert.match(heat, /const sameScale = s\.takesScale === 'same', fit = `[^`]*\|\$\{sameScale\}\|/);
   // History stands where the heading puts it, and the band covers it (the boxes and the readout keep below the band).

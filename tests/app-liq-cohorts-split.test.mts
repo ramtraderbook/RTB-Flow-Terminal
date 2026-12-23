@@ -9,7 +9,7 @@ import type { LiqAnswer } from '../src/app/liq-history.ts';
 import { plusUrls, readLiqLevels, splitFor, traderSplit, type LiqGroup, type LiqLevelSettings } from '../src/app/liq-url.ts';
 import { depthView, effectiveView, laneChoice, liveAsk, lockedChoice, narrowView, ownTakes, pairColumns, pairKey, sharedScale, splitPair, viewKey } from '../src/app/liq-view.ts';
 import { columnTitles, depthUnderSplit, narrowFor, oneScaleWords, pairDescription, pairSummary, shortKindName, splitChoiceName, splitName, splitTip } from '../src/app/liq-words.ts';
-import { SPLIT_COLUMN_W, liqColumnWidth, ownScalesOf, splitFits, splitHeadsOf, splitLanes, splitScalesOf, splitWidth, stripePlan, subColumns, subColumnsOf, subIndexAt } from '../src/app/liq-split.ts';
+import { COMPACT_LANE_W, SPLIT_COLUMN_W, liqColumnWidth, ownScalesOf, splitFits, splitHeadsOf, splitLanes, splitScalesOf, splitWidth, stripePlan, subColumns, subColumnsOf, subIndexAt } from '../src/app/liq-split.ts';
 import { MAP_PLOT_FLOOR } from '../src/app/layouts/dock-model.ts';
 import { PRESETS, createLevelsControl, gridSummary, groupsOn, presetOn, pressCell, pressGroup, pressPreset, pressSplit, pressSurface, type LevelsModel } from '../src/app/levels-control.ts';
 import { BTC } from '../src/shared/coins.ts';
@@ -102,11 +102,14 @@ test('its scales and heading: one shared scale over the three (each heading its 
   assert.equal(bare.across.length, 0); assert.equal(bare.rows, 2);
 });
 
-test('the stripe under it: a lane a group where each has room (Karl, 2026-12-07), the two parts everyone is made of where not, everyone\'s alone with less or on a compact map', () => {
+test('the stripe under it: a lane a group where each has room (Karl, 2026-12-07), the two parts everyone is made of where not, everyone\'s alone with less; a compact map keeps all three down to 16 px', () => {
   const pair = splitPair(cohorts({ takes: true }), true)!, captions = (w: number, p = pair): string[] => stripePlan(p, w).lanes.map(l => l.caption);
   for (const w of [34, 88, 300]) assert.deepEqual(captions(w), ['Everyone', '+PnL', '−PnL'], `${w} px`);
   for (const w of [22, 33]) assert.deepEqual(captions(w), ['+PnL', '−PnL'], `${w} px`);
   for (const w of [0, 9, 21]) assert.deepEqual(captions(w), ['Liq + stops · Everyone'], `${w} px`);
+  const phone = (w: number): string[] => stripePlan(pair, w, { least: COMPACT_LANE_W }).lanes.map(l => l.caption);
+  for (const w of [16, 24, 33]) assert.deepEqual(phone(w), ['Everyone', '+PnL', '−PnL'], `a phone, ${w} px`);
+  assert.deepEqual(phone(15), ['+PnL', '−PnL']);
   const three = stripePlan(pair, 88);
   assert.deepEqual([three.lanes.map(l => l.whose), three.takes, three.takesWhose, three.standalone], [['Everyone', '+PnL', '−PnL'], 'Take profits · Everyone', 'Everyone', true]);
   // Side by side: six lanes where each has 40 px, else the groups added up.

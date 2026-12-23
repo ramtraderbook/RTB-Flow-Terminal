@@ -45,13 +45,19 @@ export interface CvdSettings {
    * sizes of the two can be read against each other; `own` gives each its own range, as every row of the column does, so their shapes can.
    */
   scale: HeroScale;
+  /** The rows of the By trader view. */
+  traders: TraderSplit;
 }
+
+/** The By trader view's rows (cvd/traders.ts): +PnL and −PnL, the eight groups by all-time profit, or the eight by account size. */
+export const TRADER_SPLITS = ['sides', 'pnl', 'size'] as const;
+export type TraderSplit = typeof TRADER_SPLITS[number];
 
 export type HeroScale = 'shared' | 'own';
 export const HERO_SCALES: readonly HeroScale[] = ['shared', 'own'];
 
 export const CVD_DEFAULTS: Readonly<CvdSettings> = { span: 'map', rank: '1h', top: 0, v: 2, heights: 'golden', auto: true, refreshMin: 1, pinned: [], quietFlag: true, rebase: true, bursts: false,
-  strip: true, stripRetailUsd: DEFAULT_STAT_OPTIONS.retailUsd, stripWhaleUsd: DEFAULT_STAT_OPTIONS.whaleUsd, stripSmall: true, stripBlink: true, scale: 'shared' };
+  strip: true, stripRetailUsd: DEFAULT_STAT_OPTIONS.retailUsd, stripWhaleUsd: DEFAULT_STAT_OPTIONS.whaleUsd, stripSmall: true, stripBlink: true, scale: 'shared', traders: 'sides' };
 
 /** The settings that decide which exchanges are rows and in what order: when only the others change, the rows stay where they are. */
 export const rankingKey = (c: CvdSettings): string => [c.span, c.rank, c.top, c.heights, c.auto, c.refreshMin, c.pinned.join(','), c.quietFlag, c.rebase].join('|');
@@ -86,5 +92,6 @@ export function readCvd(saved: unknown): CvdSettings {
     strip: typeof s.strip === 'boolean' ? s.strip : d.strip, stripRetailUsd, stripWhaleUsd,
     stripSmall: typeof s.stripSmall === 'boolean' ? s.stripSmall : d.stripSmall, stripBlink: typeof s.stripBlink === 'boolean' ? s.stripBlink : d.stripBlink,
     scale: oneOf(HERO_SCALES, s.scale, d.scale),
+    traders: oneOf(TRADER_SPLITS, s.traders, d.traders),
   };
 }

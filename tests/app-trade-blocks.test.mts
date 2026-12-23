@@ -34,7 +34,7 @@ function reader(ring: TapeRing, filter: TallyFilter = all, markets = [B, BS, O])
 
 test('the unit and the settings read back: each order by default, a second is 1, a custom length up to fifteen minutes', () => {
   assert.equal(TRADES_DEFAULTS.unit, 0);
-  assert.deepEqual(readTrades(undefined), { unit: 0, mode: 'trades', minUsd: 0, liqMinUsd: 1_000, side: 'both', group: true, pinLiq: false });
+  assert.deepEqual(readTrades(undefined), { unit: 0, mode: 'trades', minUsd: 0, liqMinUsd: 1_000, side: 'both', group: true, pinLiq: false, byPnl: false });
   assert.equal(readTrades({ minUsd: 5_000, side: 'sell', group: true }).unit, 0, 'a save from before the unit opens on the default, each order');
   assert.equal(readTrades({ unit: 1 }).unit, 1);
   assert.equal(readTrades({ unit: 0 }).unit, 0);

@@ -71,7 +71,7 @@ export function createPositionsToggle(positions: Positions, status: () => string
     body.append(
       switchRow(t('Show PnL positions'), positionsTip(), v.on, on => { prefs.set({ on }); }),
       // The pane alone: its x closes it and leaves the circles, and this brings it back (with the layer, where that is off: there is nothing to see of it else).
-      switchRow(t('Pane under the chart'), t('The counts, the market orders and the trader groups. Without it, the positions stay on the chart.'), v.on && v.pane, pane => { prefs.set(pane ? { pane, on: true } : { pane }); }),
+      ...(positions.paneOffered ? [switchRow(t('Pane under the chart'), t('The counts, the market orders and the trader groups. Without it, the positions stay on the chart.'), v.on && v.pane, pane => { prefs.set(pane ? { pane, on: true } : { pane }); })] : []),
       heading(t('Traders')),
       (who = new GroupPick(() => positions, group => { prefs.set({ group }); })).root,
       note(t('+PnL: traders in profit. −PnL: traders at a loss.')),

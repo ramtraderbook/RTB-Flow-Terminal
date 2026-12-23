@@ -3,12 +3,17 @@
  * for a member's questions), checked and added up. Pure: nothing here asks for anything or knows the page.
  */
 
+/** Dollars by price cell, ascending: cell `k` is `[k * step, (k + 1) * step)`. */
+export interface PriceCells { k: Int32Array; usd: Float32Array }
+export interface CellPair { step: number; long: PriceCells; short: PriceCells }
 export interface LiqIndex { edges: readonly number[]; first: number | null; last: number | null }
 /**
  * One snapshot: `long[i]` and `short[i]` are the dollars within bucket `i`'s upper edge of the mark (each bucket holds the ones inside it),
  * `longCoin` / `shortCoin` the same in coins, each bucket's dollars over the price at its middle (below the mark for longs, above for shorts).
  */
-export interface LiqRow { asOf: number; createdAt: number; fetchedAt: number; mark: number; long: Float32Array; short: Float32Array; longCoin: Float32Array; shortCoin: Float32Array }
+export interface LiqRow { asOf: number; createdAt: number; fetchedAt: number; mark: number; long: Float32Array; short: Float32Array; longCoin: Float32Array; shortCoin: Float32Array;
+  /** The levels at their true prices (price-days.ts): then these are drawn and read, and the four lists above are empty. */
+  cells?: CellPair }
 
 /** One part of a history row as the service writes it: its dollars in each bucket (not added up), below the mark (long) and above (short). */
 export interface HistPart { long: Float64Array; short: Float64Array }

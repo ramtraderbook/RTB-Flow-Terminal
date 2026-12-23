@@ -41,7 +41,7 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 #app { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; height: 100vh; height: 100dvh; padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
 
 .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-height: 40px; padding: 4px 12px; border-bottom: 1px solid var(--line); background: var(--panel); }
-.toolbar .brand { font-weight: 700; letter-spacing: .02em; margin-right: 4px; }
+.toolbar .brand { margin-right: 4px; }
 .toolbar .spacer { flex: 1; min-width: 0; }
 /* The full top bar as a console of decks (toolbar.ts #arrange): framed groups of up to two rows, wrapping as whole decks, Tools at the right
    end. Their frames are the theme's (chrome.css). */
@@ -164,10 +164,12 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
    rule across the gap, and the fold-bar button at inline-end. Keeping both in flex flow guarantees zero overlap between LMF, the fold key,
    and the Guide/Plus row below across every browser, design preset, frame, and zoom level. */
 .toolbar .deck.deck-tools > legend { padding: 0; margin: 0; width: 100%; display: flex; align-items: center; gap: 4px; text-transform: none; }
-.toolbar .deck.deck-tools > legend.tools-legend .lmf-plate {
+.toolbar .brand .lmf-plate, .toolbar .deck.deck-tools > legend.tools-legend .lmf-plate {
   display: inline-block; flex: none; padding: 0 3px; font-size: 10px; line-height: 13px; font-weight: 800; letter-spacing: .16em; text-indent: .16em;
   color: var(--panel); background: var(--text); border-radius: 2px;
 }
+/* In the phone's and tablet's bar the mark stands beside full-size keys, so it is drawn larger. */
+.toolbar .brand .lmf-plate { padding: 0 5px; font-size: 13px; line-height: 20px; letter-spacing: .1em; text-indent: .1em; }
 .toolbar .deck.deck-tools > legend.tools-legend .tools-legend-rule {
   flex: 1; min-width: 6px; height: 1px; background: color-mix(in srgb, var(--edge) 55%, var(--line));
 }
@@ -250,6 +252,8 @@ html[data-frame="textmode"] .toolbar.cockpit .led-btn::before { left: 5px; }
 .heat-slot[hidden] { display: none; }
 /* The Liquidations layer's Traders in the Source slot (toolbar.ts `#liqTraders`): three buttons as wide as their names. */
 .liq-traders button { white-space: nowrap; }
+/* Compare without Plus: a small lock before its word, as on the levels button; pressed, it says what Plus is. */
+.liq-traders button.compare-locked::before { content: ""; display: inline-block; width: 9px; height: 9px; margin-right: 4px; vertical-align: -0.5px; background: currentColor; opacity: .7; -webkit-mask: var(--mark-lock) center / contain no-repeat; mask: var(--mark-lock) center / contain no-repeat; }
 :is(.toolbar, .sheet) .legend { display: flex; justify-content: space-between; align-items: center; height: 14px; border: 1px solid var(--line); border-radius: var(--radius); padding: 0 4px; }
 :is(.toolbar, .sheet) .legend i { font-style: normal; font-size: 9px; line-height: 1; color: #fff; }
 /* The words sit on the colour ramp, which starts near white on a light theme: a dark chip under each keeps white readable (a blurred shadow
@@ -602,6 +606,12 @@ html[data-layout="desktop"] .pane.heat .map-tools.compact :is(.map-select, .map-
 .cvd-notice-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .cvd-notice-text { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
 .cvd-notice-btn { flex: 0 0 auto; white-space: nowrap; }
+/* The By trader view's one choice, in sight under the header: which groups the rows are. */
+.cvd-split { flex: 0 0 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 4px 8px; border-bottom: 1px solid var(--line); }
+.cvd-split[hidden] { display: none; }
+.cvd-split .seg { display: flex; flex-wrap: wrap; flex: 1 1 auto; min-width: 0; }
+.cvd-split .seg button { flex: 1 1 auto; min-width: max-content; padding: 2px 5px; font-size: 11px; white-space: nowrap; }
+.cvd-views .cvd-view[hidden] { display: none; }
 .cvd-wrap canvas { position: absolute; left: 0; top: 0; display: block; }
 .cvd-wrap canvas.cvd-flash, .cvd-wrap canvas.cvd-line { pointer-events: none; }
 .pane.cvd .cvd-span-select, .pane.cvd .cvd-seg[hidden] { display: none; }
@@ -612,7 +622,7 @@ html[data-layout="desktop"] .pane.heat .map-tools.compact :is(.map-select, .map-
 .pane-head strong.cvd-views { display: inline-flex; font-size: 11.5px; }
 .cvd-views .cvd-view { padding: 1px 7px; font-weight: 650; white-space: nowrap; }
 .pane.cvd.narrow .cvd-views .cvd-view { padding-left: 4px; padding-right: 4px; }
-.pane.cvd.narrower .cvd-views .cvd-view { padding-left: 2px; padding-right: 2px; }
+.pane.cvd.narrower .cvd-views .cvd-view { padding-left: 2px; padding-right: 2px; font-size: 10.5px; }
 .cvd-views .cvd-view .short, .pane.cvd.narrow .cvd-views .cvd-view .long { display: none; }
 .pane.cvd.narrow .cvd-views .cvd-view .short { display: inline; }
 html[data-layout="desktop"] .side-head > strong.cvd-views { max-width: none; overflow: visible; flex: 0 0 auto; }
@@ -667,6 +677,28 @@ html[data-layout="desktop"] .side-head > strong.cvd-views { max-width: none; ove
 .trades-canvas { position: absolute; left: 0; top: 0; display: block; cursor: pointer; }
 .trades.replaying .trades-canvas { cursor: default; }
 .trades-resume { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); padding: 3px 12px; font-size: 11px; z-index: 2; white-space: nowrap; }
+/* The Tape's two columns by PnL (panes/trades-traders.ts): a head over each, the rows, a line at the foot for the takers in no group. */
+.trades-pair { flex: 1 1 auto; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.trades-pair[hidden] { display: none; }
+.tp-heads { flex: 0 0 auto; display: flex; border-bottom: 1px solid var(--line); }
+.tp-head { flex: 1 1 0; min-width: 0; padding: 4px 6px 0; }
+.tp-head + .tp-head, .tp-body > .trades-strip + .trades-strip { border-left: 1px solid var(--line); }
+.tp-line { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; column-gap: 6px; font: 11px/16px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-variant-numeric: tabular-nums; }
+.tp-name { font: 650 12.5px/17px ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
+.tp-pace { color: var(--muted); font-size: 10.5px; white-space: nowrap; }
+.tp-up, .tp-down { white-space: nowrap; }
+.tp-up { color: var(--candle-up); }
+.tp-down { color: var(--candle-down); }
+/* What was bought against what was sold, as shares of a line. */
+.tp-lean { display: block; height: 3px; margin: 3px -6px 0; background: linear-gradient(to right, var(--candle-up) var(--up, 50%), var(--candle-down) var(--up, 50%)); }
+.tp-lean[hidden] { display: none; }
+.tp-body { flex: 1 1 auto; min-height: 0; display: flex; position: relative; }
+.tp-body > .trades-strip { flex: 1 1 0; }
+.tp-over { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 3; }
+.tp-foot { flex: 0 0 auto; padding: 3px 8px; border-top: 1px solid var(--line); color: var(--muted); font-size: 11px; line-height: 15px; }
+.tp-foot[hidden], .tp-note[hidden], .tp-note > [hidden] { display: none; }
+.tp-note { position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 28px 14px; background: var(--panel); color: var(--muted); font-size: 12px; text-align: center; }
+.tp-say { margin: 0; max-width: 34em; overflow-wrap: anywhere; }
 .trades-inspector { flex: 1 1 auto; min-width: 0; overflow-y: auto; overscroll-behavior: contain; padding: 10px 12px 12px; border-left: 1px solid var(--line); font-size: 12px; line-height: 1.45; }
 .trades-inspector[hidden] { display: none; }
 .trades-inspector .ti-title { font-weight: 600; font-size: 12.5px; }
@@ -1048,6 +1080,13 @@ table.keys td:first-child { width: 34%; white-space: nowrap; }
    pressed and read like any button. */
 .pane .plus-lock { position: absolute; z-index: 4; display: inline-flex; align-items: center; gap: 5px; height: 20px; padding: 0 8px; font-size: 11px; white-space: nowrap; }
 .pane .plus-lock[hidden] { display: none; }
+/* +PnL vs −PnL: the names of the map's three colours, at the plot's foot (heat-pane.ts `#placeLiqWho`). */
+.pane .liq-who-key { position: absolute; z-index: 3; display: inline-flex; align-items: center; gap: 10px; height: 22px; padding: 0 8px; font-size: 11px; white-space: nowrap; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 4px; }
+/* Both stand over the volume bars: nothing of these shows through, whatever the material. */
+:root .pane.heat .plus-lock { background: var(--panel); }
+.pane .liq-who-key[hidden] { display: none; }
+.pane .liq-who-key span { display: inline-flex; align-items: center; gap: 5px; }
+.pane .liq-who-key i { width: 10px; height: 10px; border-radius: 2px; }
 .pane .plus-lock::before { content: ""; flex: none; width: 11px; height: 11px; background: currentColor;
   -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='5' y='11' width='14' height='9' rx='1.5'/%3E%3Cpath d='M8 11V8a4 4 0 0 1 8 0v3'/%3E%3C/svg%3E") center / contain no-repeat;
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='5' y='11' width='14' height='9' rx='1.5'/%3E%3Cpath d='M8 11V8a4 4 0 0 1 8 0v3'/%3E%3C/svg%3E") center / contain no-repeat; }
@@ -1269,6 +1308,7 @@ dialog.tour .tour-card { z-index: 1; }
 @media (prefers-reduced-motion: reduce) { .tour-hole, .tour-card { transition: none; animation: none; } }
 
 button.icon-btn { display: inline-grid; place-items: center; padding: 3px 7px; }
+button.icon-btn.cvd-gear[hidden] { display: none; }
 button.install { border-color: var(--ui); color: var(--ui); font-weight: 600; }
 button.install:hover { background: var(--ui); color: var(--bg); border-color: var(--ui); }
 button.install[hidden] { display: none; }
@@ -1281,7 +1321,7 @@ ol.steps { margin: 6px 0 10px; padding-left: 20px; display: grid; gap: 8px; line
 .help-inline { display: flex; flex-direction: column; padding: 10px 14px 12px; border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--ui) 6%, var(--panel)); flex: 0 0 auto; }
 .help-inline .lead { margin: 0 0 6px; font-size: 12.5px; line-height: 1.45; }
 .help-inline .more { margin-top: 6px; align-self: flex-start; }
-.panel-body > .help-inline[data-topic] { margin: -2px -14px 8px; }
+.panel-body > .help-inline[data-topic] { margin: -2px calc(-1 * var(--pad-end)) 8px -14px; }
 /* Where an explanation has a list (a mark's parts and what each means), sections of its own and a picture. */
 .help-rows { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; font-size: 12px; line-height: 1.4; }
 .help-rows dt { font-weight: 600; color: var(--text); }
@@ -1316,7 +1356,8 @@ ol.steps { margin: 6px 0 10px; padding-left: 20px; display: grid; gap: 8px; line
 .panel-x:hover { background: color-mix(in srgb, var(--text) 8%, transparent); color: var(--text); }
 .panel-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 14px; border-bottom: 1px solid var(--line); flex: 0 0 auto; }
 .panel-tools[hidden] { display: none; }
-.panel-body { overflow-y: auto; padding: 2px 14px 14px; scrollbar-width: thin; scrollbar-color: var(--line) transparent; min-height: 0; }
+/* The rows end 14 px from the panel's edge with a scrollbar or without: its place (`--sb`, measured in ui.ts) is kept free inside that margin. */
+.panel-body { --pad-end: max(4px, calc(14px - var(--sb, 0px))); --row-out: min(8px, var(--pad-end)); overflow-y: auto; scrollbar-gutter: stable; padding: 2px var(--pad-end) 14px 14px; scrollbar-width: thin; scrollbar-color: var(--line) transparent; min-height: 0; }
 .panel h4 { margin: 16px 0 6px; padding-bottom: 4px; border-bottom: 1px solid var(--line); font-size: 10px; font-weight: 650; letter-spacing: .09em; text-transform: uppercase; color: var(--muted); }
 .panel-note { margin: 8px 0 0; color: var(--muted); font-size: 11px; line-height: 1.4; }
 /* The Liquidations panel's sections (toolbar.ts `#buildLiqHeat`): a heading that folds, with a line of what is chosen in it. */
@@ -1327,28 +1368,39 @@ ol.steps { margin: 6px 0 10px; padding-left: 20px; display: grid; gap: 8px; line
 .panel .liq-sec > summary::before { content: ""; flex: none; align-self: center; width: 0; height: 0; border: 4px solid transparent; border-left: 5px solid var(--muted); border-right-width: 0; transition: transform .15s; }
 .panel .liq-sec[open] > summary::before { transform: rotate(90deg); }
 .panel .liq-sec-name { flex: none; font-size: 10px; font-weight: 650; letter-spacing: .09em; text-transform: uppercase; color: var(--muted); }
-.panel .liq-sec-sum { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; font-size: 11px; color: var(--text); }
-.panel .liq-sec[open] > summary > .liq-sec-sum { color: var(--muted); }
+.panel .liq-sec-sum { flex: 1 1 auto; min-width: 0; text-align: right; font-size: 11px; color: var(--text); }
+/* Open, the rows say it. */
+.panel .liq-sec[open] > summary > .liq-sec-sum { display: none; }
 .panel .liq-sec > summary:hover .liq-sec-name { color: var(--text); }
-.panel .field.dim { opacity: .5; }
+/* A control that does nothing under the other choices: it fades, the line that says why does not. */
+.panel .field.dim :is(select, .name) { opacity: .5; }
 .panel .liq-foot { margin-top: 14px; display: flex; justify-content: flex-end; }
-/* The Liquidations panel's teaching sample (toolbar.ts `#liqSample`): made-up levels drawn with the settings now, between Show and Strength. */
-.panel .liq-sample-block { margin: 10px 0 4px; }
-.panel .liq-sample { display: block; width: 100%; height: auto; aspect-ratio: 10 / 3; border: 1px solid var(--line); border-radius: var(--radius); }
-/* The Liquidations panel's Looks (toolbar.ts `#liqLooks`): chips, the chosen one lit, a saved one with its remove button; Save look below. */
-.panel .liq-looks-block { margin-top: 4px; }
-.panel .liq-looks-block > .liq-sec-name { display: block; margin-bottom: 6px; }
-.panel .liq-looks { display: flex; flex-wrap: wrap; gap: 6px; }
-.panel .liq-look { padding: 4px 10px; border: 1px solid var(--line); border-radius: var(--radius); background: none; color: var(--text); font: inherit; font-size: 12px; cursor: pointer; }
+/* The Liquidations panel's Looks and Level style (toolbar.ts `#liqLooks`, `#liqStyles`): cards of a small picture and a name, the chosen one lit;
+   a saved look with its remove button in the picture's corner; Save look the last card, its name's field in the place of the line below. */
+.panel .liq-looks-block { margin-top: 12px; }
+.panel .liq-looks-block:first-of-type { margin-top: 8px; }
+.panel .liq-head { display: flex; align-items: center; justify-content: space-between; min-height: 18px; margin-bottom: 6px; }
+.panel .liq-looks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.panel .liq-looks.liq-styles { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.panel .liq-look { display: flex; flex-direction: column; align-items: stretch; gap: 3px; min-width: 0; padding: 3px 3px 4px; border: 1px solid var(--line); border-radius: var(--radius); background: none; box-shadow: none; color: var(--text); font: inherit; font-size: 11.5px; line-height: 1.25; text-align: center; cursor: pointer; }
 .panel .liq-look:hover { border-color: var(--muted); }
-.panel .liq-look.on { background: var(--ui); border-color: var(--ui); color: var(--on-ui, #fff); }
-.panel .liq-look.dim { opacity: .5; }
-.panel .liq-saved { display: inline-flex; align-items: center; }
-.panel .liq-saved > .liq-look { border-top-right-radius: 0; border-bottom-right-radius: 0; }
-.panel .liq-look-x { padding: 4px 7px; border: 1px solid var(--line); border-left: 0; border-radius: 0 var(--radius) var(--radius) 0; background: none; color: var(--muted); font: inherit; font-size: 12px; cursor: pointer; }
-.panel .liq-look-x:hover { color: var(--text); }
-.panel .liq-save { display: flex; gap: 6px; margin-top: 8px; }
+.panel .liq-look.on { border-color: var(--ui); background: color-mix(in srgb, var(--ui) 22%, transparent); box-shadow: 0 0 0 1px var(--ui); font-weight: 650; }
+.panel .liq-look.dim > .liq-pic { opacity: .45; }
+.panel .liq-pic { display: block; width: 100%; height: 64px; border-radius: calc(var(--radius) - 1px); }
+.panel .liq-styles .liq-pic { height: 40px; }
+.panel .liq-look-name { overflow-wrap: anywhere; }
+.panel .liq-add { border-style: dashed; }
+.panel .liq-add > .liq-pic { display: grid; place-items: center; font-size: 22px; font-weight: 400; color: var(--muted); }
+.panel .liq-add:hover > .liq-pic { color: var(--text); }
+.panel .liq-saved { position: relative; display: grid; min-width: 0; }
+.panel .liq-look-x { position: absolute; top: 4px; right: 4px; width: 18px; height: 18px; padding: 0; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); box-shadow: none; color: var(--muted); font: inherit; font-size: 12px; line-height: 1; cursor: pointer; }
+.panel .liq-look-x:hover { color: var(--text); border-color: var(--muted); }
+/* Two lines kept for the line under the looks, so the sliders below stay where they are when it changes, a drag of Contrast included. */
+.panel .liq-look-line { min-height: calc(2 * 1.4em); }
+.panel .liq-look-line.warn { color: var(--text); font-weight: 600; }
+.panel .liq-save { display: flex; gap: 6px; margin-top: 8px; min-height: calc(2 * 1.4 * 11px); align-items: flex-start; }
 .panel .liq-save > input { flex: 1 1 auto; min-width: 0; }
+.panel .liq-tail { margin-top: 14px; padding-top: 4px; border-top: 1px solid var(--line); }
 /* The Liquidations key under Side scale: Each side: two amounts at each end, each underlined in its side's colour (toolbar.ts `#showLiqKey`). */
 :is(.toolbar, .sheet) .legend i .side-amt { font-weight: inherit; border-bottom: 2px solid transparent; }
 :is(.toolbar, .sheet) .legend i .side-amt + .side-amt { margin-left: 4px; }
@@ -1606,7 +1658,7 @@ ol.steps { margin: 6px 0 10px; padding-left: 20px; display: grid; gap: 8px; line
 .range-show-ctl { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--muted); }
 .panel .name { font-weight: 600; color: var(--text); }
 .panel .desc { display: block; color: var(--muted); font-size: 11px; line-height: 1.4; }
-.panel .opt { display: grid; grid-template-columns: 18px 1fr; column-gap: 9px; align-items: start; padding: 6px 8px; margin: 0 -8px; border-radius: var(--radius); cursor: pointer; }
+.panel .opt { display: grid; grid-template-columns: 18px 1fr; column-gap: 9px; align-items: start; padding: 6px var(--row-out, 8px) 6px 8px; margin: 0 calc(-1 * var(--row-out, 8px)) 0 -8px; border-radius: var(--radius); cursor: pointer; }
 .panel .opt:hover, .panel .field:hover { background: color-mix(in srgb, var(--text) 5%, transparent); }
 .panel .opt input[type=checkbox] { margin: 1px 0 0; width: 15px; height: 15px; accent-color: var(--ui); cursor: pointer; }
 .panel .opt .desc { grid-column: 2; }
@@ -1672,7 +1724,7 @@ ol.steps { margin: 6px 0 10px; padding-left: 20px; display: grid; gap: 8px; line
 .swatch-row { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 6px 16px; max-width: 260px; }
 .profile-color { gap: 5px; }
 .profile-color .desc { color: var(--muted); font-size: 11px; white-space: nowrap; }
-.panel .field { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 14px; align-items: center; padding: 7px 8px; margin: 0 -8px; border-radius: var(--radius); }
+.panel .field { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 14px; align-items: center; padding: 7px var(--row-out, 8px) 7px 8px; margin: 0 calc(-1 * var(--row-out, 8px)) 0 -8px; border-radius: var(--radius); }
 .panel .field > select, .panel .field > input[type=number] { width: 150px; }
 /* A long choice ("Aggregated: every market switched on") does not fit 150 px beside the name: the select takes a line of its own under it. */
 .panel .field.pin-field > select { width: 100%; }
@@ -1835,7 +1887,7 @@ html[data-frame="textmode"] .toolbar.cockpit .notify-key { width: 14px; }
 .sound-state { font-size: 11px; color: var(--muted); }
 .sound-state[data-state="on"] { color: var(--bid); }
 .sound-state[data-state="locked"] { color: var(--caution); }
-.panel .tier-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 10px; padding: 6px 8px; margin: 0 -8px; border-radius: var(--radius); }
+.panel .tier-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 10px; padding: 6px var(--row-out, 8px) 6px 8px; margin: 0 calc(-1 * var(--row-out, 8px)) 0 -8px; border-radius: var(--radius); }
 .panel .tier-row:hover { background: color-mix(in srgb, var(--text) 5%, transparent); }
 .panel .tier-name { display: grid; grid-template-columns: 18px auto; column-gap: 9px; align-items: center; cursor: pointer; }
 .panel .tier-name input { width: 15px; height: 15px; accent-color: var(--ui); }
@@ -1903,7 +1955,7 @@ html[data-frame="textmode"] .toolbar.cockpit .notify-key { width: 14px; }
    at (the Scripts panel's, `data-preview`: script-pane.ts) lights wherever it is pointed at, not only on a button (an example's name is text,
    a script's switch and status are not buttons), and while one of its controls has the keyboard: the lit row is the one drawn behind the
    panel (Karl, 2026-11-27). */
-.layout-row { margin: 0 -6px; padding-left: 6px; padding-right: 6px; border-radius: var(--radius); }
+.layout-row { --row-side: min(6px, var(--row-out, 6px)); margin: 0 calc(-1 * var(--row-side)) 0 -6px; padding-left: 6px; padding-right: var(--row-side); border-radius: var(--radius); }
 .layout-row:is(:has(> button:not(:disabled):is(:hover, :focus-visible)), [data-preview]:hover, [data-preview]:has(:focus-visible)) { background: color-mix(in srgb, var(--ui) 14%, transparent); }
 :where(:root[data-theme="dark"]) .layout-row:is(:has(> button:not(:disabled):is(:hover, :focus-visible)), [data-preview]:hover, [data-preview]:has(:focus-visible)) { background: color-mix(in srgb, var(--ui) 22%, transparent); }
 .layout-tools { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -2245,6 +2297,7 @@ html[data-bar="compact"] :is(.bar-customize-btn, .offbar-btn) { display: none; }
   outline: none;
 }
 .panel.deck-popover > .panel-body {
+  scrollbar-gutter: auto;
   padding: var(--deck-pop-pad-y, 12px) var(--deck-pop-pad-x, 14px);
 }
 .panel .deck-popover-body {

@@ -91,8 +91,8 @@ let held: { key: string; block: LegendBlock }[] = [];
  * The rows for `group` in `room` px (the legend's width beside the corner tools), in `p`'s colours.
  * Laid out once per room, group, palette and language, then only drawn (the pointer's layer draws the legend on every move).
  */
-export function positionsLegend(ctx: CanvasRenderingContext2D, o: { room: number; palette: Palette; group: LitGroup; minUsd?: number; /** Lit by a lane of Market orders. */ lanes?: boolean; /** By one bar of it. */ bar?: BarCircles; /** Said after the sentence: what of the view the files do not tell. */ note?: string; /** Said in the sentence's place: a group named in the pane has no circle in view. */ instead?: string; /** Positions are followed until they close. */ followed?: true }): LegendBlock {
-  const p = o.palette, max = Math.max(120, Math.floor(o.room - 14)), title = legendTitle(o.group, o.followed), sentence = [o.instead ? o.instead : o.bar ? barSentence(o.bar) : legendSentence(o.group, o.lanes === true, o.followed), o.note ?? ''].filter(Boolean).join(' '), only = onlyWords(o.minUsd ?? 0);
+export function positionsLegend(ctx: CanvasRenderingContext2D, o: { room: number; palette: Palette; group: LitGroup; minUsd?: number; /** Lit by a lane of Market orders. */ lanes?: boolean; /** By one bar of it. */ bar?: BarCircles; /** Said after the sentence: what of the view the files do not tell. */ note?: string; /** Said in the sentence's place: a group named in the pane has no circle in view. */ instead?: string; /** Positions are followed until they close. */ followed?: true; /** On a phone, whose map is small: what the group is and how to read a circle is left to the help, what is said of this view stays. */ brief?: boolean }): LegendBlock {
+  const p = o.palette, max = Math.max(120, Math.floor(o.room - 14)), title = legendTitle(o.group, o.followed), sentence = [o.instead ? o.instead : o.bar ? barSentence(o.bar) : o.brief ? '' : legendSentence(o.group, o.lanes === true, o.followed), o.note ?? ''].filter(Boolean).join(' '), only = onlyWords(o.minUsd ?? 0);
   const key = `${max}|${p.bid}|${p.ask}|${p.text}|${p.muted}|${title}|${sentence}|${only}`;
   const known = held.findIndex(h => h.key === key);
   if (known >= 0) { if (known > 0) held.unshift(...held.splice(known, 1)); return held[0]!.block; }
@@ -144,7 +144,7 @@ export function positionsLegend(ctx: CanvasRenderingContext2D, o: { room: number
   else { lines.push(line); line = { h: KEY_H, w: 0, items: [] }; put(sizeKey, 0, KEY_H); }
   if (only) put(text(only, p.text), 10);
   lines.push(line);
-  for (const piece of wrapText(wide, sentence, max)) lines.push({ h: ROW_H, w: wide(piece), items: [{ x: 0, item: text(piece, p.muted) }] });
+  if (sentence) for (const piece of wrapText(wide, sentence, max)) lines.push({ h: ROW_H, w: wide(piece), items: [{ x: 0, item: text(piece, p.muted) }] });
   ctx.font = font;
   const width = Math.max(...lines.map(l => l.w)), height = TOP + lines.reduce((s, l) => s + l.h, 0) + 2;
   const block: LegendBlock = {

@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-22-phone-go-to",
+ "date": "2026-12-22",
+ "kind": "new",
+ "text": {
+  "en": "On a phone, Settings on the Map tab now has Go to: jump to a date and time, or replay from there. The time left in the candle now shows under the price, as on a computer.",
+  "de": "Auf dem Handy gibt es in den Einstellungen des Tabs Karte jetzt Gehe zu: Springen Sie zu Datum und Uhrzeit oder starten Sie dort die Wiedergabe. Die Restzeit der Kerze steht nun wie am Computer unter dem Preis.",
+  "es": "En el teléfono, los Ajustes de la pestaña Mapa ahora tienen Ir a: salta a una fecha y hora, o repite desde ahí. El tiempo que le queda a la vela aparece bajo el precio, como en el ordenador.",
+  "fr": "Sur téléphone, les Réglages de l’onglet Carte proposent désormais Aller à : allez à une date et une heure, ou relancez la relecture depuis là. Le temps restant de la bougie s’affiche sous le prix, comme sur ordinateur.",
+  "it": "Sul telefono, le Impostazioni della scheda Mappa ora hanno Vai a: salta a una data e un’ora, o avvia il replay da lì. Il tempo rimasto alla candela appare sotto il prezzo, come sul computer.",
+  "ja": "スマートフォンのマップタブの「設定」に「移動」が加わりました。日時を指定して移動したり、そこからリプレイしたりできます。ローソク足の残り時間も、パソコンと同じく価格の下に表示されます。",
+  "ko": "휴대폰 지도 탭의 설정에 이제 이동이 있습니다. 날짜와 시각으로 가거나 거기서부터 리플레이할 수 있습니다. 캔들의 남은 시간도 컴퓨터처럼 가격 아래에 표시됩니다.",
+  "pt": "No celular, as Configurações da aba Mapa agora têm Ir para: vá a uma data e hora, ou repita a partir dali. O tempo restante da vela aparece sob o preço, como no computador.",
+  "ru": "На телефоне в Настройках вкладки «Карта» появилось «Перейти»: к нужной дате и времени или повтор с этого места. Время до закрытия свечи теперь видно под ценой, как на компьютере.",
+  "tr": "Telefonda, Harita sekmesinin Ayarlar'ında artık Git var: bir tarih ve saate gidin ya da oradan tekrar oynatın. Mumun kalan süresi de bilgisayardaki gibi fiyatın altında görünür.",
+  "uk": "На телефоні в Налаштуваннях вкладки «Карта» тепер є «Перейти»: до потрібної дати й часу або повтор звідти. Час до закриття свічки видно під ціною, як на комп'ютері.",
+  "zh": "在手机上，“地图”标签页的设置里新增了“跳转”：可跳到某个日期和时间，或从那里开始回放。K 线剩余时间也像在电脑上一样显示在价格下方。"
+ }
+}

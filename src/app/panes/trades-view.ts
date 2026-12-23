@@ -23,6 +23,8 @@ import { recordedDue, recordedSeam } from '../trades/asks.ts';
 import { BlockList, LIST_W, wideEnough } from './trades-blocks.ts';
 import { OrderList } from './trades-orders.ts';
 import { LiqStrip } from './trades-liq-strip.ts';
+import { TraderColumns, type PairFeed } from './trades-traders.ts';
+import { byMinutes } from '../trades/pairs.ts';
 import { inspectorModel, renderInspector, type BlockLiquidations } from './trades-inspector.ts';
 import { coverageLines, coverageOf, type LiquidationBook } from '../liquidations.ts';
 import { LIQUIDATION_FLOOR_USD } from '../../shared/liquidations.ts';
@@ -81,6 +83,8 @@ export class TradesView {
   readonly liqStrip: LiqStrip;
   readonly blocks = new BlockList();
   readonly orders: OrderList;
+  /** The two columns by all-time PnL, +PnL and −PnL (the Show menu's fourth choice, where the page reads the trader groups). */
+  readonly pair: TraderColumns;
   #tally = new SecondTally(tallySeconds(isPhone()));
   #shown = false;
   #palette: Palette = PALETTES.light!;
@@ -135,8 +139,10 @@ export class TradesView {
   constructor(private store: Store) {
     this.orders = new OrderList(store);
     this.liqStrip = new LiqStrip(store);
+    this.pair = new TraderColumns(store);
+    this.pair.onStatus = () => this.#syncStatus(); this.pair.onUnit = unit => this.#set({ unit }); this.pair.onGoTo = (t0, t1, p0, p1) => this.onGoTo(t0, t1, p0, p1);
     this.#bar.append(this.#mode, this.#unit, this.#floor, this.#pinBtn, this.#status);
-    this.#body.append(this.blocks.root, this.orders.root, this.#inspector);
+    this.#body.append(this.blocks.root, this.orders.root, this.pair.root, this.#inspector);
     this.root.append(this.#bar, this.liqStrip.root, this.#body);
     // A mouse over the list or the details beside it holds the blocks; leaving both lets them go (a finger's hold is the sheet's or the key's).
     this.#body.addEventListener('pointerenter', e => { if (e.pointerType !== 'touch') this.blocks.pointerWithin(true); });
@@ -151,8 +157,7 @@ export class TradesView {
     });
     this.#mode.onchange = () => {
       const v = this.#mode.value;
-      const mode: TapeMode = v === 'both' || v === 'liquidations' ? v : 'trades';
-      if (mode !== this.store.state.trades.mode) this.#set({ mode });
+      this.#show(v);
     };
     this.#unit.onchange = () => {
       const v = this.#unit.value;
@@ -198,19 +203,29 @@ export class TradesView {
     this.#syncMenus();
   }
 
-  dispose(): void { window.clearTimeout(this.#jobTimer); window.clearTimeout(this.#fillTimer); window.clearInterval(this.#tick); this.orders.dispose(); this.liqStrip.dispose(); }
+  dispose(): void { window.clearTimeout(this.#jobTimer); window.clearTimeout(this.#fillTimer); window.clearInterval(this.#tick); this.orders.dispose(); this.pair.dispose(); this.liqStrip.dispose(); }
   #unitNow(): number { return this.store.state.trades.unit; }
+  /** What the Show menu chose: one of the three lists, or the two columns by PnL (which are market orders). */
+  #show(v: string): void {
+    const byPnl = v === 'pnl', mode: TapeMode = v === 'both' || v === 'liquidations' ? v : 'trades', s = this.store.state.trades;
+    if (mode !== s.mode || byPnl !== s.byPnl) this.#set({ mode, byPnl });
+  }
+  /** The two columns by PnL are on screen: chosen, and the page can read the trader groups (not on a phone). */
+  get #paired(): boolean { return this.store.state.trades.byPnl && this.pair.offered; }
+  /** The page's reader of the trader groups (Plus): with it the Show menu offers the two columns. */
+  setTraders(feed: PairFeed): void { this.pair.setFeed(feed); this.refresh(); }
   #set(change: Partial<TradesSettings>): void { this.store.set({ trades: { ...this.store.state.trades, ...change } }); }
 
   setShown(shown: boolean): void {
     if (shown === this.#shown) return;
     this.#shown = shown; this.root.hidden = !shown;
     window.clearInterval(this.#tick); this.#tick = 0;
-    if (!shown) { this.#panel?.close(); this.liqStrip.setShown(false); this.blocks.setShown(false); this.orders.setShown(false); window.clearTimeout(this.#fillTimer); this.#dropJob(); return; }
+    if (!shown) { this.#panel?.close(); this.liqStrip.setShown(false); this.blocks.setShown(false); this.orders.setShown(false); this.pair.setShown(false); window.clearTimeout(this.#fillTimer); this.#dropJob(); return; }
     // The held block's figures can still change (a late order): its inspector is read again once a second while the view shows. The markets
     // come in after the view opens (the source's list, a venue's first book): they and the per-second history they need are checked too.
     this.#tick = window.setInterval(() => {
       if (document.hidden) return;
+      if (this.#paired) { this.#askLiquidations(); return; }
       // Each order too: its recorded hour waits for the ring's first order, and follows the ring's start as it wraps.
       this.#askRecorded();
       this.#askLiquidations();
@@ -220,7 +235,7 @@ export class TradesView {
     }, 1000);
     this.refresh();
   }
-  setPalette(p: Palette): void { this.#palette = p; this.blocks.setPalette(p); this.orders.setPalette(p); }
+  setPalette(p: Palette): void { this.#palette = p; this.blocks.setPalette(p); this.orders.setPalette(p); this.pair.setPalette(p); }
   get palette(): Palette { return this.#palette; }
   invalidate(): void { this.blocks.invalidate(); this.orders.invalidate(); }
   /** The settings, the venues or the sizes changed: the unit's list is set up again, the tally started over when what it counts changed. */
@@ -229,12 +244,14 @@ export class TradesView {
     // calls only this one then (the rows would keep the old zone's times, the old whale's sizes).
     this.blocks.whale = this.#whale(); this.orders.redraw(); this.blocks.redrawAll(); this.#inspected = '';
     this.#syncMenus();
-    const s = this.store.state.trades, unit = s.unit, blocksOn = unit > 0;
+    const s = this.store.state.trades, unit = s.unit, paired = this.#paired, blocksOn = unit > 0;
     this.liqStrip.setShown(this.#shown && s.pinLiq && s.mode !== 'liquidations');
-    this.blocks.root.hidden = !blocksOn; this.orders.root.hidden = blocksOn;
-    this.blocks.setShown(this.#shown && blocksOn); this.orders.setShown(this.#shown && !blocksOn);
+    this.blocks.root.hidden = !blocksOn || paired; this.orders.root.hidden = blocksOn || paired;
+    this.blocks.setShown(this.#shown && blocksOn && !paired); this.orders.setShown(this.#shown && !blocksOn && !paired); this.pair.setShown(this.#shown && paired);
     if (!this.#shown) return;
     this.#syncLiquidations();
+    // The two columns read their own files, and nothing of the tape's.
+    if (paired) { this.#dropJob(); this.pair.refresh(); this.#askLiquidations(); this.#layout(); this.#syncStatus(); return; }
     // The tally does not depend on the unit: it starts over only when what it counts changed (`#syncSources` checks).
     if (blocksOn) { this.blocks.unit = unit; this.blocks.release(false); this.#syncSources(false); }
     else { this.orders.refresh(); this.#syncHistory(); }
@@ -243,7 +260,7 @@ export class TradesView {
     this.#layout(); this.#syncStatus(); this.invalidate();
   }
   /** Something the rows are drawn with changed (the whale size, the time zone, a replay): drawn again as they stand. */
-  redraw(): void { this.#syncMenus(); this.blocks.whale = this.#whale(); this.orders.redraw(); this.blocks.redrawAll(); this.liqStrip.refresh(true); this.#inspected = ''; this.#inspect(); }
+  redraw(): void { this.#syncMenus(); this.blocks.whale = this.#whale(); this.orders.redraw(); this.blocks.redrawAll(); this.pair.redraw(); this.liqStrip.refresh(true); this.#inspected = ''; this.#inspect(); }
 
   /** New liquidations arrived or finished loading: refresh blocks, order list, pinned strip and inspector. */
   liquidationsChanged(): void {
@@ -260,7 +277,7 @@ export class TradesView {
 
   /** A batch reached the ring: the tally takes it (the blocks), or the order list does. */
   tapeArrived(): void {
-    if (!this.#shown) return;
+    if (!this.#shown || this.#paired) return;
     if (this.#unitNow() === 0) { this.orders.tapeArrived(); return; }
     const ring = this.ring();
     if (!ring) return;
@@ -281,11 +298,14 @@ export class TradesView {
 
   #syncMenus(): void {
     const s = this.store.state.trades, lang = document.documentElement.lang, liqMode = s.mode === 'liquidations';
-    if (this.#mode.dataset.lang !== lang) {
-      this.#mode.dataset.lang = lang;
-      this.#mode.replaceChildren(new Option(t('Trades'), 'trades'), new Option(t('Trades + Liq'), 'both'), new Option(t('Liquidations'), 'liquidations'));
+    const offers = `${lang}|${this.pair.offered}`;
+    if (this.#mode.dataset.offers !== offers) {
+      this.#mode.dataset.offers = offers;
+      this.#mode.replaceChildren(new Option(t('Trades'), 'trades'), new Option(t('Trades + Liq'), 'both'), new Option(t('Liquidations'), 'liquidations'), ...(this.pair.offered ? [new Option(t('+PnL | −PnL'), 'pnl')] : []));
     }
-    this.#mode.value = s.mode;
+    this.#mode.value = this.#paired ? 'pnl' : s.mode;
+    // Blocks of whole minutes by PnL are counted minutes, of every order size: the smallest order has nothing to choose there.
+    this.#floor.disabled = this.#paired && byMinutes(s.unit);
     this.#pinBtn.hidden = liqMode;
     this.#pinBtn.classList.toggle('active', s.pinLiq);
     this.#pinBtn.setAttribute('aria-pressed', String(s.pinLiq));
@@ -327,7 +347,8 @@ export class TradesView {
       : [['both', t('Both')], ['buy', t('Buys only')], ['sell', t('Sells only')]];
     body.append(
       selectRow(t('Show'), t('Market orders only, forced liquidations only, or both together (liquidations are never double-counted into trade block totals).'),
-        [['trades', t('Trades')], ['both', t('Trades + Liq')], ['liquidations', t('Liquidations')]], s.mode, v => { this.#set({ mode: v === 'both' || v === 'liquidations' ? v : 'trades' }); this.#rebuildPanel(); }),
+        [['trades', t('Trades')], ['both', t('Trades + Liq')], ['liquidations', t('Liquidations')], ...(this.pair.offered ? [['pnl', t('+PnL | −PnL')] as [string, string]] : [])], this.#paired ? 'pnl' : s.mode, v => { this.#show(v); this.#rebuildPanel(); }),
+      ...(this.pair.offered ? [note(t('+PnL | −PnL: the market orders of Hyperliquid BTC in two columns, by whether their trader is ahead or behind over all time. Part of Plus.'))] : []),
       selectRow(t('Group by'), inCoins() ? t('One row per order, or a block of time per row: what it bought and sold, the markets it came from and its largest orders. A block of time can be read live; each order can only be read held.') : t('One row per order, or a block of time per row: its dollars bought and sold, the markets they came from and its largest orders. A block of time can be read live; each order can only be read held.'),
         [...TRADE_UNITS.map(u => [String(u), unitLabel(u)] as [string, string]), ...(TRADE_UNITS.includes(s.unit) ? [] : [[String(s.unit), unitLabel(s.unit)] as [string, string]])], String(s.unit), v => this.#set({ unit: readUnit(Number(v), s.unit) })),
       numberRow(t('Custom length (seconds)'), t('A block of this many seconds, from 1 to 900 (15 minutes).'), { min: 1, step: 1, max: UNIT_MAX_S, value: s.unit || 1 },
@@ -581,7 +602,7 @@ export class TradesView {
 
   #barW = 0;
   #layout(): void {
-    const w = this.#body.getBoundingClientRect().width, wide = !isPhone() && this.#unitNow() > 0 && wideEnough(w);
+    const w = this.#body.getBoundingClientRect().width, wide = !isPhone() && this.#unitNow() > 0 && !this.#paired && wideEnough(w);
     this.#barW = this.#bar.getBoundingClientRect().width;
     this.root.classList.toggle('wide', wide);
     this.#inspector.hidden = !wide;
@@ -589,6 +610,7 @@ export class TradesView {
     if (wide) this.#inspect();
   }
   #syncStatus(): void {
+    if (this.#paired) { setText(this.#status, this.pair.status); delete this.#status.dataset.tip; return; }
     const unit = this.#unitNow(), s = this.store.state.trades, liqMode = s.mode === 'liquidations';
     // With the Spot or Perp filter on, the status names the kind first (a phone's filter is in Settings, out of sight).
     const scope = this.#counted().scope, kind = scope === 'all' ? '' : scope === 'spot' ? t('Spot') : t('Perp');

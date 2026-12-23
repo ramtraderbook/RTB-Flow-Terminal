@@ -16,7 +16,12 @@ test('the Plus button placed (the tiers, on since the launch, or Plus sold): Plu
   setPlusTiersForTests(false); assert.equal(plusPlaced(), false, 'Plus free without the tiers: no button'); setPlusTiersForTests(null);
   assert.match(toolbar, /!plusPlaced\(\)\s*\?\s*deck\('tools', 'RTB FLOW', \[this\.#guide, this\.#author\], \[this\.#install\.root, this\.#shot, \.\.\.unhosted\]\)/);
   assert.match(toolbar, /:\s*deck\('tools', 'RTB FLOW', \[this\.#plus, this\.#guide\], \[this\.#author, this\.#install\.root, this\.#shot, \.\.\.unhosted\]\)/, 'sold or tiered: as before');
-  assert.match(toolbar, /#brand = el\('span', \{ class: 'brand', textContent: 'RTB Flow Terminal' \}\)/);
+  assert.match(toolbar, /#brand = el\('span', \{ class: 'brand' \}, lmfPlate\(\)\);/);
+  const plate = toolbar.split('\n').find(line => line.startsWith('const lmfPlate =')) ?? '';
+  assert.match(plate, /textContent: 'RTB FLOW'/, 'the plate shows the fork\'s short mark');
+  assert.match(plate, /tip: 'RTB Flow Terminal'/, 'the tip names the fork');
+  assert.match(plate, /ariaLabel: 'RTB Flow Terminal'/, 'the accessible name is the fork');
+  assert.doesNotMatch(plate, /\bLMF\b|LiquidityMapperFast/, 'never upstream\'s product mark in the helper');
   assert.match(toolbar, /tools\.classList\.toggle\('deck-tools-plus', plusPlaced\(\)\);/);
 });
 

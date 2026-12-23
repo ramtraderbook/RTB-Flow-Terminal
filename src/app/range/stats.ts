@@ -12,7 +12,8 @@ import type { CandleRow, OiBar } from '../types.ts';
 import { TIMEFRAMES } from '../../shared/series.ts';
 import { amount, coinsAt, inCoins, signedAmount } from '../units.ts';
 import { BALANCED_RATIO, ratioWords } from '../mirror.ts';
-import type { LiqBoxSum } from '../liq-map.ts';
+import { groupLead, type LiqBoxSum } from '../liq-map.ts';
+import { groupName } from '../liq-view.ts';
 
 /**
  * What the Range panel says about a selection, worked out from what was gathered for it: every number and word here, the panel only lays the
@@ -590,6 +591,11 @@ function liqBoxLines(box: LiqBoxSum | 'none' | null): RangeLine[] {
       const even = lead.v / lag.v < BALANCED_RATIO;
       out.push({ key: 'liq-box-lead', kind: 'note', ...(even ? {} : { tone: lead.tone }), cells: [even ? t('About even') : t('{leader}: {ratio} as much as {other}', { leader: lead.name, ratio: ratioWords(lead.v, lag.v), other: lag.name })] });
     }
+  }
+  if (box.plus !== undefined) {
+    const plus = Math.min(box.plus, total), minus = total - plus, us = groupName('profitable'), them = groupName('losing'), lead = groupLead(us, plus, them, minus);
+    out.push({ key: 'liq-box-plus', kind: 'stat', cells: [us, amount(plus)] }, { key: 'liq-box-minus', kind: 'stat', cells: [them, amount(minus)] });
+    if (lead) out.push({ key: 'liq-box-groups', kind: 'note', cells: [lead] });
   }
   if (box.kind === 'both') out.push({ key: 'liq-box-both', kind: 'note', tone: 'muted', cells: [t('One position can add both a liquidation and a stop.')] });
   out.push({ key: 'liq-box-note', kind: 'note', tone: 'muted', cells: [tn(box.snapshots, 'On average over the box\'s {n} snapshot.', 'On average over the box\'s {n} snapshots.', { n: box.snapshots })] });

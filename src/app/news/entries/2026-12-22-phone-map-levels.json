@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-22-phone-map-levels",
+ "date": "2026-12-22",
+ "kind": "fixed",
+ "text": {
+  "en": "On a phone, the Levels sheet of the Map tab now lets you show +PnL or −PnL traders alone, and comparing groups or choosing Side by side now changes the map: each group gets a strip of its own. Their names now stand upright over the lanes.",
+  "de": "Auf dem Handy können Sie unter Niveaus im Tab Karte jetzt nur +PnL- oder nur −PnL-Trader anzeigen, und der Vergleich von Gruppen oder Nebeneinander ändert nun auch die Karte: Jede Gruppe bekommt einen eigenen Streifen. Die Namen stehen jetzt senkrecht über den Spuren.",
+  "es": "En el teléfono, el panel Niveles de la pestaña Mapa ahora permite mostrar solo los traders +PnL o −PnL, y comparar grupos o elegir Lado a lado ya cambia el mapa: cada grupo tiene su propia franja. Los nombres ahora van en vertical sobre los carriles.",
+  "fr": "Sur téléphone, le panneau Niveaux de l’onglet Carte permet désormais d’afficher seuls les traders +PnL ou −PnL, et comparer des groupes ou choisir Côte à côte change bien la carte : chaque groupe a sa propre bande. Les noms sont désormais à la verticale au-dessus des bandes.",
+  "it": "Sul telefono, il pannello Livelli della scheda Mappa ora permette di mostrare solo i trader +PnL o −PnL, e confrontare i gruppi o scegliere Affiancati ora cambia la mappa: ogni gruppo ha una striscia propria. I nomi ora stanno in verticale sopra le corsie.",
+  "ja": "スマートフォンのマップタブの「レベル」で、+PnL または −PnL のトレーダーだけを表示できるようになりました。グループの比較や「並列表示」の選択もマップに反映され、グループごとに専用の帯が表示されます。名前は各レーンの上に縦向きで表示されます。",
+  "ko": "휴대폰 지도 탭의 레벨 창에서 이제 +PnL 또는 −PnL 트레이더만 볼 수 있습니다. 그룹 비교나 나란히 보기를 선택하면 지도도 바뀌어 그룹마다 별도의 띠가 표시됩니다. 이름은 이제 각 레인 위에 세로로 표시됩니다.",
+  "pt": "No celular, o painel Níveis da aba Mapa agora permite mostrar só os traders +PnL ou −PnL, e comparar grupos ou escolher Lado a lado agora muda o mapa: cada grupo tem sua própria faixa. Os nomes agora ficam na vertical sobre as faixas.",
+  "ru": "На телефоне в окне «Уровни» вкладки «Карта» теперь можно показать только трейдеров +PnL или −PnL, а сравнение групп и выбор «Бок о бок» меняют карту: у каждой группы своя полоса. Названия теперь стоят вертикально над полосами.",
+  "tr": "Telefonda, Harita sekmesindeki Seviyeler panelinde artık yalnızca +PnL veya −PnL trader'ları gösterebilirsiniz; grupları karşılaştırmak ya da Yan yana'yı seçmek de haritayı değiştirir: her grubun kendi şeridi olur. Adlar artık şeritlerin üzerinde dikey durur.",
+  "uk": "На телефоні у вікні «Рівні» вкладки «Карта» тепер можна показати лише трейдерів +PnL або −PnL, а порівняння груп і вибір «Пліч-о-пліч» змінюють карту: кожна група має власну смугу. Назви тепер стоять вертикально над смугами.",
+  "zh": "在手机上，“地图”标签页的“价位”面板现在可以只显示 +PnL 或 −PnL 交易者；比较分组或选择“并排比较”也会改变地图：每个分组都有自己的色带。名称现在竖着显示在各条色带上方。"
+ }
+}

@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-22-stock-index-finer-book",
+ "date": "2026-12-22",
+ "kind": "better",
+ "text": {
+  "en": "SP500 and XYZ100: the order book is ten times finer near the price, in rows of $1 and $10. You see it on the heatmap and in the Depth pane.",
+  "de": "SP500 und XYZ100: Das Orderbuch ist nahe am Preis zehnmal feiner, in Zeilen von 1 $ und 10 $. Du siehst es auf der Heatmap und im Bereich Tiefe.",
+  "es": "SP500 y XYZ100: el libro de órdenes es diez veces más fino cerca del precio, en filas de 1 $ y 10 $. Se ve en el mapa de calor y en el panel Profundidad.",
+  "fr": "SP500 et XYZ100 : le carnet d’ordres est dix fois plus fin près du prix, en lignes de 1 $ et 10 $. Vous le voyez sur la heatmap et dans le panneau Profondeur.",
+  "it": "SP500 e XYZ100: il book è dieci volte più fine vicino al prezzo, in righe da 1 $ e 10 $. Lo vedi sulla heatmap e nel pannello Profondità.",
+  "ja": "SP500 と XYZ100 の板が、価格の近くで10倍細かくなりました（1 ドルと 10 ドル刻み）。ヒートマップとデプスで見られます。",
+  "ko": "SP500과 XYZ100의 호가창이 가격 근처에서 10배 촘촘해졌습니다(1달러와 10달러 간격). 히트맵과 뎁스에서 볼 수 있습니다.",
+  "pt": "SP500 e XYZ100: o livro de ofertas é dez vezes mais fino perto do preço, em linhas de US$ 1 e US$ 10. Veja no mapa de calor e no painel Profundidade.",
+  "ru": "SP500 и XYZ100: стакан рядом с ценой стал в десять раз подробнее, строками по 1 $ и 10 $. Это видно на тепловой карте и в панели «Глубина».",
+  "tr": "SP500 ve XYZ100: emir defteri fiyatın yakınında on kat daha ince, 1 $ ve 10 $'lık satırlarla. Isı haritasında ve Derinlik panelinde görürsünüz.",
+  "uk": "SP500 і XYZ100: книга ордерів біля ціни стала вдесятеро детальнішою, рядками по 1 $ і 10 $. Це видно на тепловій карті й у панелі «Глибина».",
+  "zh": "SP500 和 XYZ100：价格附近的订单簿细了十倍，行距分别为 1 美元和 10 美元。可在热力图和深度面板中看到。"
+ }
+}

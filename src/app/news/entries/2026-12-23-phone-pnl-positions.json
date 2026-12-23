@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-23-phone-pnl-positions",
+ "date": "2026-12-23",
+ "kind": "new",
+ "text": {
+  "en": "With Plus, the PnL positions are now on phones too: switch them on in Settings on the Map tab. Tap a circle to see its position, and tap its box to open the trader's card.",
+  "de": "Mit Plus gibt es die PnL-Positionen jetzt auch auf dem Handy: Schalten Sie sie in den Einstellungen des Tabs Karte ein. Tippen Sie auf einen Kreis für seine Position und auf sein Feld für die Trader-Karte.",
+  "es": "Con Plus, las posiciones PnL ya están también en el teléfono: actívalas en los Ajustes de la pestaña Mapa. Toca un círculo para ver su posición, y su recuadro para abrir la ficha del trader.",
+  "fr": "Avec Plus, les positions PnL arrivent aussi sur téléphone : activez-les dans les Réglages de l’onglet Carte. Touchez un cercle pour voir sa position, puis son encadré pour ouvrir la fiche du trader.",
+  "it": "Con Plus, le posizioni PnL ora ci sono anche sul telefono: attivale nelle Impostazioni della scheda Mappa. Tocca un cerchio per vedere la sua posizione, e il suo riquadro per aprire la scheda del trader.",
+  "ja": "Plus では、PnL ポジションがスマートフォンでも使えるようになりました。マップタブの「設定」でオンにします。円をタップするとそのポジションが、枠をタップするとトレーダーのカードが開きます。",
+  "ko": "Plus에서 이제 휴대폰에서도 PnL 포지션을 볼 수 있습니다. 지도 탭의 설정에서 켜세요. 원을 누르면 포지션이, 그 상자를 누르면 트레이더 카드가 열립니다.",
+  "pt": "Com o Plus, as posições PnL agora também estão no celular: ligue-as nas Configurações da aba Mapa. Toque num círculo para ver a posição, e na caixa dele para abrir a ficha do trader.",
+  "ru": "С Plus позиции PnL теперь есть и на телефоне: включите их в Настройках вкладки «Карта». Нажмите на круг, чтобы увидеть позицию, а на её окно — чтобы открыть карточку трейдера.",
+  "tr": "Plus ile PnL pozisyonları artık telefonda da var: Harita sekmesinin Ayarlar'ında açın. Pozisyonu görmek için bir daireye, trader kartını açmak için kutusuna dokunun.",
+  "uk": "З Plus позиції PnL тепер є і на телефоні: увімкніть їх у Налаштуваннях вкладки «Карта». Торкніться кола, щоб побачити позицію, а її вікна — щоб відкрити картку трейдера.",
+  "zh": "Plus 会员现在也能在手机上查看 PnL 仓位：在地图标签页的设置中打开。点按圆圈查看该仓位，再点按信息框打开交易者卡片。"
+ }
+}

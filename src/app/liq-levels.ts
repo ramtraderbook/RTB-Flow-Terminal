@@ -7,6 +7,7 @@
  * when, and the chart's own price says it at once (a trade low can reach a few basis points past the mark price liquidations use, so a
  * level can go a little early in a fast fall).
  */
+import { parseTakeBreadth, type TakeBreadth } from './take-breadth.ts';
 import { BTC, instrumentIdFor, type Coin } from '../shared/coins.ts';
 import { webGet, type Fetcher } from '../shared/history.ts';
 import { KeyLevelHistory, type HistoryTarget } from './keylevels/history.ts';
@@ -77,6 +78,8 @@ export interface LiqLevels {
   longWallets: Uint32Array; shortWallets: Uint32Array;
   /** The largest single position (or order) of each side in the bin: a wallet holds one position of a coin, so it is one wallet's. */
   longTop: Float64Array; shortTop: Float64Array;
+  /** How many traders wait at each price (take profits only, where the file says: take-breadth.ts). */
+  breadth?: TakeBreadth | null;
 }
 
 const finite = (v: unknown, min = 0, max = Number.MAX_VALUE): v is number => typeof v === 'number' && Number.isFinite(v) && v >= min && v <= max;
@@ -169,7 +172,8 @@ function takeProfits(t: LiqLevels): LiqLevels {
  * whole-position orders and orders with their own size, the orders counted and the largest. Stops keep their sides (a stop that closes a
  * long sits below the mark); take profits are swapped (`takeProfits`). Checked field by field; anything malformed is refused whole.
  */
-export interface LiqTriggers extends Snap { mark: number; step: number; stops: LiqLevels; takes: LiqLevels }
+/** `othersBreadth`: a group's file also counts the traders outside it (the largest one of a band is no difference of two numbers). */
+export interface LiqTriggers extends Snap { mark: number; step: number; stops: LiqLevels; takes: LiqLevels; othersBreadth?: TakeBreadth | null }
 export function parseTriggers(raw: unknown, coin: string): LiqTriggers | null {
   if (!raw || typeof raw !== 'object') return null;
   const d = raw as Record<string, unknown>, snap = readSnap(d.snapshot);
@@ -183,7 +187,7 @@ export function parseTriggers(raw: unknown, coin: string): LiqTriggers | null {
   };
   const stops = part(d.stops, 'stops'), takes = part(d.takes, 'takes');
   if (!stops || !takes) return null;
-  return { ...snap, mark, step, stops, takes: takeProfits(takes) };
+  return { ...snap, mark, step, stops, takes: { ...takeProfits(takes), breadth: parseTakeBreadth((d.takes as Record<string, unknown>).breadth, step) } };
 }
 
 /**
@@ -198,7 +202,9 @@ export function parseTriggerGroups(raw: unknown, coin: string): LiqTriggers | nu
   const mine = (groups as Record<string, unknown>).profitable;
   if (!mine || typeof mine !== 'object' || Array.isArray(mine)) return null;
   const parts = mine as Record<string, unknown>;
-  return parseTriggers({ ...d, groups: undefined, stops: parts.stops, takes: parts.takes }, coin);
+  const read = parseTriggers({ ...d, groups: undefined, stops: parts.stops, takes: parts.takes }, coin);
+  const others = (groups as { others?: { takes?: { breadth?: unknown } | null } | null }).others;
+  return read && { ...read, othersBreadth: parseTakeBreadth(others?.takes?.breadth, read.step) };
 }
 
 /**
@@ -288,7 +294,7 @@ export function subtractLevels(all: LiqLevels, part: LiqLevels): LiqLevels | nul
 export function subtractTriggers(all: LiqTriggers, part: LiqTriggers): LiqTriggers | null {
   if (all.asOf !== part.asOf || all.createdAt !== part.createdAt || all.mark !== part.mark || all.step !== part.step) return null;
   const stops = subtractLevels(all.stops, part.stops), takes = subtractLevels(all.takes, part.takes);
-  return stops && takes ? { asOf: all.asOf, createdAt: all.createdAt, fetchedAt: all.fetchedAt, mark: all.mark, step: all.step, stops, takes } : null;
+  return stops && takes ? { asOf: all.asOf, createdAt: all.createdAt, fetchedAt: all.fetchedAt, mark: all.mark, step: all.step, stops, takes: { ...takes, breadth: part.othersBreadth ?? null } } : null;
 }
 
 /** How far price has traded through each bin since the snapshot, for one side. NaN where it has not (yet). */
@@ -1549,6 +1555,8 @@ export class LiqLevelsSource implements LiqSet {
   takesStanding(): LiqStanding | null { const t = takesBeside(this.#view) ? this.#orders()?.takes : null; return t ? t.derive(this.candles).standing : null; }
   /** A split column's own take profits beside its curve (`v`, a column that draws its own: liq-view.ts `ownTakes`) where they are held, else null. */
   takesStandingOf(v: LiqView): LiqStanding | null { const t = takesBeside(v) ? this.#orders(v)?.takes : null; return t ? t.derive(this.candles).standing : null; }
+  /** How many traders wait at each price of the take profits a view draws, beside its curve or alone, where the file says (take-breadth.ts). */
+  takesBreadthOf(v: LiqView): TakeBreadth | null { return v.takes ? this.#orders(v)?.takes.levels.breadth ?? null : null; }
   /** Where a view's take profits beside its curve stand (`takesState` for any view): drawn, loading, not read, not there yet, or off. */
   takesStateOf(v: LiqView): LiqState { return !takesBeside(v) ? 'off' : this.#orders(v) ? 'ready' : this.#ordersWait(v.group); }
 }

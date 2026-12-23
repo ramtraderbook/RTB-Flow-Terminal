@@ -15,12 +15,14 @@ import type { Hub } from '../hub.ts';
 import { RANK_MS } from '../cvd/settings.ts';
 import { CurveRanking, curveColors, curveLines, cutAtBars, lineFraction, lineTicks, nearestCurve, rankCurveVenues, reachRows, reachText, venueCumulative, CURVE_HIT_PX, CURVE_MIN_ROWS, CURVE_OVER_BAR_SHARE, type CurveVenue, type LineStep } from './ladder-curves.ts';
 import { beyondCover, coverage, cumulative, pastReach, dominanceWeight, groupLevels, groupSpan, imbalanceByDistance, liquidityInView, type Cover, type Cumulative, type Grouped } from './levels-data.ts';
-import { GROUPS, ROW_PX, WheelZoom, bookFrame, groupsFor, holdsMark, offsetHolding, priceAtY as priceAtHeight, rowAtY, scaleRange, stepForScale } from './ladder-zoom.ts';
+import { GROUPS, ROW_PX, ZOOM_STEPS, WheelZoom, bookFrame, groupsFor, holdsMark, offsetHolding, priceAtY as priceAtHeight, rowAtY, scaleRange, stepForScale } from './ladder-zoom.ts';
 import { currentCoin } from '../coin.ts';
 import { GestureRecognizer, axisPinchScale, bindTouch, type GestureHandlers, type Pt } from '../touch.ts';
 import { dimOutside, mirrorLines, mirrorStats, paintBand, paintMirrorBox, percentText, type MirrorStats } from '../mirror.ts';
 import { paintInfoBox, type InfoLine } from '../infobox.ts';
 import { byPublication, gutterLines, latestRowChange, levelLines, smallerVenuesLines, venueCellLines, type ChangeFact, type HeatFact, type LevelFacts } from './ladder-info.ts';
+import { distanceWeights, readLadderLength } from './ladder-weight.ts';
+import { isPhone, onLayoutMode } from '../device.ts';
 import { CueLayer } from './ladder-cue-layer.ts';
 import { meanwhile, tradedInRow, type Cell, type CueBoard } from './ladder-cues.ts';
 import { heatTone, paintStrip } from './ladder-cue-paint.ts';
@@ -161,6 +163,8 @@ export class LadderPane {
   #layout = { step: 0, rowH: ROW_H, rows: 0, head: 0, colW: 0, mark: 0, top: 0, y0: 0, yc: 0, yEnd: 0 };
   /** The steps the book groups by: BTC's, or BTC's moved to the price of the coin on screen. A saved step not on the list is Auto. */
   readonly #groups: readonly number[] = currentCoin().coin === 'BTC' ? GROUPS : groupsFor(currentCoin().price);
+  /** The steps a zoom groups by: those and the ones between them (`ZOOM_STEPS`). */
+  readonly #steps: readonly number[] = currentCoin().coin === 'BTC' ? ZOOM_STEPS : groupsFor(currentCoin().price, ZOOM_STEPS);
   #drag: Drag | null = null;
   #autoOption: HTMLOptionElement | null = null;
   /** Mirror-hover comparison for the book under the pointer, or null (read by tests, drawn on the canvas). */
@@ -223,7 +227,7 @@ export class LadderPane {
       if (e.shiftKey) return; // Shift+wheel scrolls Single mode's books sideways
       e.preventDefault();
       if (!(this.#layout.step > 0)) return;
-      const lines = e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? this.#h : 1, pinch = e.ctrlKey ? 8 : 1, range = scaleRange(this.#groups);
+      const lines = e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? this.#h : 1, pinch = e.ctrlKey ? 8 : 1, range = scaleRange(this.#steps);
       // Zooming holds the current price where it is, so the book swells and shrinks around it instead of sliding past; once the book has been
       // scrolled off the mark (or with Alt held) it zooms about the pointer instead.
       this.#wheelAnchor = this.#anchor(local(e).y, e.altKey);
@@ -356,8 +360,8 @@ export class LadderPane {
   #zoomScale(scale: number, anchor: Anchor): void {
     const l = this.#layout;
     if (!(l.step > 0) || !(scale > 0)) return;
-    const range = scaleRange(this.#groups), s = Math.max(range.min, Math.min(range.max, scale));
-    const step = stepForScale(s, l.step, this.#groups), rowH = step * s, mark = this.store.state.mark.price > 0 ? this.store.state.mark.price : l.mark;
+    const range = scaleRange(this.#steps), s = Math.max(range.min, Math.min(range.max, scale));
+    const step = stepForScale(s, l.step, this.#steps), rowH = step * s, mark = this.store.state.mark.price > 0 ? this.store.state.mark.price : l.mark;
     this.#offsetRows = anchor.onMark ? 0 : offsetHolding({ mark, step, rowH, price: anchor.price, y: anchor.y, yc: l.yc });
     this.#zoom = { step, rowH, auto: step === l.step && this.store.state.grouping === 'auto' && (this.#zoom.auto || this.#zoom.step === step) };
     const regrouped = step !== l.step;
@@ -367,7 +371,7 @@ export class LadderPane {
     l.step = step; l.rowH = rowH; l.mark = mark; l.top = f.top; l.rows = f.rows; l.y0 = f.y0; l.yc = f.yc; l.yEnd = f.yEnd;
     // A regroup shares no row until the frame of the new step is drawn: the side of the price's own row is that frame's (`#markRowAsk`).
     if (regrouped) { this.#rowsDrawn = false; this.#markRowAsk.clear(); }
-    if (regrouped && this.#groups.includes(step) && this.store.state.grouping !== step) this.store.set({ grouping: step });
+    if (regrouped && this.#steps.includes(step) && this.store.state.grouping !== step) this.store.set({ grouping: step });
     this.invalidate();
   }
   /** The wheel's frames: the scale follows the wheel's goal until it is there (WheelZoom); nothing runs while the page is hidden. */
@@ -472,7 +476,7 @@ export class LadderPane {
   /** The price moved: pull/stack notes it between snapshots (a row the price crossed and left between two frames is still marked touched). */
   markMoved(): void { const state = this.store.state; if (state.pullStack && !replaying()) this.#pull.noteMark(state.mark.price); }
   /** The saved grouping when it is one of this coin's steps (it may have been chosen on another coin), else Auto. */
-  #grouping(saved: AppState['grouping']): AppState['grouping'] { return saved !== 'auto' && this.#groups.includes(saved) ? saved : 'auto'; }
+  #grouping(saved: AppState['grouping']): AppState['grouping'] { return saved !== 'auto' && this.#steps.includes(saved) ? saved : 'auto'; }
 
   #selects: { select: HTMLSelectElement; get: () => string }[] = [];
   #select(label: string, options: [string, string][], get: () => string, set: (v: string) => void): HTMLLabelElement {
@@ -482,6 +486,9 @@ export class LadderPane {
     select.value = get(); select.onchange = () => set(select.value);
     wrap.append(select); return wrap;
   }
+  #groupSelect: HTMLSelectElement | null = null;
+  #betweenOption: HTMLOptionElement | null = null;
+  #lengthControl!: HTMLElement;
   #buildControls(): void {
     const s = () => this.store.state;
     const title = document.createElement('strong'); title.textContent = t('Order Book');
@@ -492,7 +499,7 @@ export class LadderPane {
     setTip(recenter, t('Recenter'));
     const group = this.#select(t('Group'), [['auto', t('Auto')], ...this.#groups.map(g => [String(g), stepText(g)] as [string, string])], () => String(this.#grouping(s().grouping)), v => { this.#stopWheel(); this.#zoom = { step: 0, rowH: ROW_H, auto: false }; this.store.set({ grouping: v === 'auto' ? 'auto' : Number(v) }); this.invalidate(); });
     setTip(group, t('Price step per row. Scroll over the book, or drag its price column up and down, to zoom; drag the book to move it; double-click to reset.'));
-    this.#autoOption = group.querySelector('option[value="auto"]');
+    this.#autoOption = group.querySelector('option[value="auto"]'); this.#groupSelect = group.querySelector('select');
     const pull = this.#select(t('Pull/stack'), [['0', t('off')], ...[15, 60, 300].map(s => [String(s), windowText(s)] as [string, string])], () => String(s().pullStack), v => this.store.set({ pullStack: readPullWindow(Number(v)) }));
     setTip(pull, t('How much resting liquidity each price gained (+, stacked) or lost (−, pulled) over this window. Grey: the price traded there in the window, where a fill takes liquidity away just as a pull does.'));
     const curves = this.#curvesControl = this.#select(t('Venue lines'), LADDER_CURVES.map(n => [String(n), n === 0 ? t('off') : t('top {n}', { n })] as [string, string]), () => String(s().ladderCurves), v => this.store.set({ ladderCurves: Number(v) as AppState['ladderCurves'] }));
@@ -501,16 +508,19 @@ export class LadderPane {
     setTip(this.#cuesButton, t('What lights in the book when a venue\'s displayed depth changes, the heat strip under each cell, and Mirror, which compares both sides of the price as you hover. Hover a cell, or the mark beside a row, to see what changed.'));
     this.#cuesButton.onclick = () => { this.#cuesPanel = togglePanel(this.#cuesButton, { title: t('Order book cues'), width: 340, align: 'right', onClose: () => { this.#cuesPanel = null; } }, (_tools, body) => this.#buildCues(body)); };
     const show = this.#select(t('Show'), [['both', t('Levels + cum')], ['levels', t('Levels')], ['cumulative', t('Cumulative')]], () => s().ladderShow, v => this.store.set({ ladderShow: v as AppState['ladderShow'] }));
+    const length = this.#lengthControl = this.#select(t('Bar length'), [['distance', t('By distance')], ['size', t('By size')]], () => s().ladderLength, v => this.store.set({ ladderLength: readLadderLength(v) }));
+    setTip(length, t('By distance: a row is measured against what is usual that far from the price, so walls show when you zoom out. By size: one scale for all rows. The figures are the true sizes either way.'));
+    length.hidden = !isPhone(); onLayoutMode(() => { setHidden(length, !isPhone()); this.invalidate(); });
     // The choices are one fit grid (ui/fit-grid.ts): on the title's line when they all fit there, otherwise the mode there (when it fits) and
     // the others as tiles of one width under it.
     const mode = this.#select(t('Mode'), [['aggregated', t('Aggregated')], ['single', t('Single')], ['compact', t('Compact')]], () => s().ladderMode, v => this.store.set({ ladderMode: v as AppState['ladderMode'] }));
     mode.dataset.fit = 'lead';
-    const cells = el('div', {}, mode, group, curves, show, pull);
+    const cells = el('div', {}, mode, group, curves, show, length, pull);
     this.controls.append(title, helpButton('orderBook'), cells, recenter, this.#cuesButton, this.#booksButton);
     this.#fit = new FitGrid(this.controls, cells, this.root);
     this.syncVenues();
     // On a phone the mode and the grouping stay in the row; the rest waits behind the key at its end (pane-tune.ts).
-    this.#tune = addTune(this.controls, [curves, show, pull, this.#cuesButton, this.#booksButton], t('Order Book'));
+    this.#tune = addTune(this.controls, [curves, show, length, pull, this.#cuesButton, this.#booksButton], t('Order Book'));
   }
 
   /** The header's key that opens the rest of its controls (a phone's sheet): a phone's Settings sheet opens them too. */
@@ -538,7 +548,17 @@ export class LadderPane {
   }
 
   /** Reflect state changed elsewhere (persistence, other controls) in the header selects without disturbing an open popup. */
-  syncControls(): void { for (const { select, get } of this.#selects) if (select.value !== get()) select.value = get(); this.syncVenues(); }
+  syncControls(): void {
+    // A step a zoom stopped at between the list's own is an entry of its own while the book is at it, so the select says the step there is.
+    const step = this.#grouping(this.store.state.grouping), select = this.#groupSelect, between = step !== 'auto' && !this.#groups.includes(step);
+    if (select && (between ? this.#betweenOption?.value !== String(step) : this.#betweenOption !== null)) {
+      this.#betweenOption?.remove(); this.#betweenOption = null;
+      if (between) { const at = this.#groups.findIndex(g => g > step); select.insertBefore(this.#betweenOption = new Option(stepText(step), String(step)), at < 0 ? null : select.options[at + 1] ?? null); }
+    }
+    setHidden(this.#lengthControl, !isPhone());
+    for (const { select, get } of this.#selects) if (select.value !== get()) select.value = get();
+    this.syncVenues();
+  }
 
   /** The books shown in Single mode: the user's choice, or every enabled venue. */
   #singleIds(state: AppState): string[] {
@@ -748,7 +768,7 @@ export class LadderPane {
    */
   #cellUnder(state: AppState, g: Grouped,
     o: { x: number; w: number; title: string; markId?: string; cells: string[] | null; order: string[] | null; head: number; cover: Cover | null; centerBin: number; rows: number; markBin: number; mark: number; step: number; y0: number; rowH: number; yEnd: number },
-    k: { priceW: number; usdW: number; cw: number; barX: number; barW: number; maxLevel: number; pull: PullRows | null; gut: number; shown: Grouped; cumShown: Cumulative; pullShown: PullRows | null }): { lines: InfoLine[]; x: number; y: number; w: number; h: number } | null {
+    k: { priceW: number; usdW: number; cw: number; barX: number; barW: number; maxLevel: (bin: number) => number; pull: PullRows | null; gut: number; shown: Grouped; cumShown: Cumulative; pullShown: PullRows | null }): { lines: InfoLine[]; x: number; y: number; w: number; h: number } | null {
     const hv = this.#hover; if (!hv || this.#drag) return null;
     const { x: x0, w, rows, markBin, step, centerBin, head } = o;
     if (hv.x < x0 || hv.x >= x0 + w || hv.y < head || hv.y >= o.yEnd) return null;
@@ -792,7 +812,7 @@ export class LadderPane {
     if (hv.x >= x0 + k.priceW && hv.x < x0 + k.priceW + k.usdW) return { lines: levelLines(facts, order ? 12 : 4), x: x0 + k.priceW, y, w: k.usdW, h: rh };
     if (state.ladderShow === 'cumulative' || hv.x < k.barX) return null;
     if (order && orderIdx) {
-      const piece = pieceAt(barPieces(order, orderIdx.map(i => at(i)), k.maxLevel, k.barX, k.barW, PIECE_MIN_PX), hv.x);
+      const piece = pieceAt(barPieces(order, orderIdx.map(i => at(i)), k.maxLevel(bin), k.barX, k.barW, PIECE_MIN_PX), hv.x);
       if (!piece) return null;
       const lines = piece.id ? venueCellLines(cellFacts(piece.id), { name: bookName(piece.id), usd: saidOf(piece.id), id: piece.id }) : smallerVenuesLines({ ...facts, changes: this.#changesAt(piece.merged.map(m => m.id), isAsk, rowLo, rowLo + step, g, bin) }, piece.merged.map(m => ({ name: bookName(m.id), usd: saidOf(m.id), id: m.id })));
       return { lines, x: piece.x, y: y + inset, w: Math.max(1, piece.w - 0.5), h: rh - 2 * inset };
@@ -801,13 +821,13 @@ export class LadderPane {
       let sx = k.barX;
       for (let i = 0; i < ids.length; i++) {
         const vv = at(i); if (vv <= 0) continue;
-        const seg = vv / k.maxLevel * k.barW, len = Math.max(1, seg - 0.5);
+        const seg = vv / k.maxLevel(bin) * k.barW, len = Math.max(1, seg - 0.5);
         if (hv.x < sx + len) return { lines: venueCellLines(cellFacts(venues[i]!.id), venues[i]!), x: sx, y: y + inset, w: len, h: rh - 2 * inset };
         sx += seg;
       }
       return null;
     }
-    const len = Math.max(1, size / k.maxLevel * k.barW);
+    const len = Math.max(1, size / k.maxLevel(bin) * k.barW);
     return hv.x < k.barX + len ? { lines: levelLines(facts), x: k.barX, y: y + inset, w: len, h: rh - 2 * inset } : null;
   }
 
@@ -1179,6 +1199,15 @@ export class LadderPane {
       if (g.totalAsk[i]! > maxLevel) { maxLevel = g.totalAsk[i]!; maxSaid = shown.totalAsk[i]!; }
       maxCum = Math.max(maxCum, cum.bid[i]!, cum.ask[i]!);
     }
+    // By distance, on a phone (ladder-weight.ts): each row's own full width, from what is usual as far from the price as it is.
+    const askAt = (bin: number): boolean => bin > markBin || (bin === markBin && g.totalAsk[bin]! > g.totalBid[bin]!);
+    const valueAt = (bin: number): number => askAt(bin) ? g.totalAsk[bin]! : g.totalBid[bin]!;
+    const weights = isPhone() && state.ladderLength === 'distance' ? distanceWeights({ value: valueAt, near: markBin, lo: Math.min(shownLo, Math.max(0, markBin)), hi: Math.max(shownHi, Math.min(g.nBins - 1, markBin)) }) : null;
+    const weightLo = Math.min(shownLo, Math.max(0, markBin));
+    let longest = maxLevel;
+    if (weights) { longest = 1; for (let i = shownLo; i <= shownHi; i++) longest = Math.max(longest, valueAt(i) * weights[i - weightLo]!); }
+    /** What a bar of row `bin` as long as the column is wide would hold. */
+    const fullAt = (bin: number): number => weights ? longest / weights[bin - weightLo]! : maxLevel;
     // The largest change the price did not reach, so the numbers fade with their size (judged on the dollars, said in the page's units).
     const pullRows = pull?.kind === 'rows' ? pull.rows : null, pullShown = pullRows && shown !== g ? pullInUnits(pullRows, g) : pullRows;
     let maxPull = 1;
@@ -1239,8 +1268,8 @@ export class LadderPane {
       const bid = g.totalBid[bin]!, ask = g.totalAsk[bin]!, isAsk = bin > markBin || (bin === markBin && ask > bid);
       // The price's own row takes the side that holds more there: kept for its book's column, so the row shared with the map has its colour.
       if (bin === markBin) this.#markRowAsk.set(Math.round(x0 / Math.max(1, this.#layout.colW)), isAsk);
-      const value = isAsk ? ask : bid, color = isAsk ? p.ask : p.bid, f = weight(bin, !isAsk);
-      if (ends && value > 0 && state.ladderShow !== 'cumulative') ends[r] = barX + Math.max(1, value / maxLevel * barW);
+      const value = isAsk ? ask : bid, color = isAsk ? p.ask : p.bid, f = weight(bin, !isAsk), full = fullAt(bin);
+      if (ends && value > 0 && state.ladderShow !== 'cumulative') ends[r] = barX + Math.max(1, value / full * barW);
       if (bin === markBin) { mat.fillStyle = p.line; mat.fillRect(x0, y, w, rh); }
       ctx.fillStyle = p.muted; ctx.textAlign = 'left'; ctx.fillText(fmtPrice((g.bin0 + bin) * step, step), x0 + 6, mid);
       ctx.fillStyle = value > 0 ? p.text : p.muted; ctx.textAlign = 'right'; ctx.fillText(value > 0 ? figure(isAsk ? shown.totalAsk[bin]! : shown.totalBid[bin]!) : '', x0 + priceW + USD_W, mid);
@@ -1255,13 +1284,13 @@ export class LadderPane {
         const vv = (isAsk ? g.ask[k] : g.bid[k])?.[bin] ?? 0;
         if (vv > 0) {
           const cx = x0 + priceW + usdW + 8 + k * cw, cwid = Math.max(2, cw - 2);
-          mat.globalAlpha = Math.min(1, (0.18 + 0.82 * Math.sqrt(vv / maxLevel)) * f); mat.fillStyle = color; mat.fillRect(cx, y + inset + 1, cwid, rh - 2 * inset - 2); mat.globalAlpha = 1;
+          mat.globalAlpha = Math.min(1, (0.18 + 0.82 * Math.sqrt(vv / full)) * f); mat.fillStyle = color; mat.fillRect(cx, y + inset + 1, cwid, rh - 2 * inset - 2); mat.globalAlpha = 1;
           place(id, r, isAsk, { x: cx, y: y + inset + 1, w: cwid, h: rh - 2 * inset - 2, usd: vv }, rowLo);
         }
       });
       if (state.ladderShow !== 'cumulative' && value > 0) {
         if (orderIdx && o.order) {
-          const pieces = barPieces(o.order, orderIdx.map(i => (isAsk ? g.ask[i] : g.bid[i])?.[bin] ?? 0), maxLevel, barX, barW, PIECE_MIN_PX);
+          const pieces = barPieces(o.order, orderIdx.map(i => (isAsk ? g.ask[i] : g.bid[i])?.[bin] ?? 0), full, barX, barW, PIECE_MIN_PX);
           this.#paintPieces(mat, ctx, pieces, y, rh, color, f, piece => piece.id ? (isAsk ? shown.ask : shown.bid)[g.ids.indexOf(piece.id)]?.[bin] ?? 0 : 0);
           for (const piece of pieces) {
             const rect: Cell = { x: piece.x, y: y + inset, w: Math.max(1, piece.w - (piece.w >= 3 ? 1 : 0)), h: rh - 2 * inset, usd: piece.usd };
@@ -1280,11 +1309,11 @@ export class LadderPane {
           let x = barX;
           cellIds.forEach((_, k) => {
             const vv = (isAsk ? g.ask[k] : g.bid[k])?.[bin] ?? 0; if (vv <= 0) return;
-            const seg = vv / maxLevel * barW; mat.globalAlpha = Math.min(1, (0.35 + 0.5 * (VENUE_TINT[k % VENUE_TINT.length] ?? 1)) * f); mat.fillStyle = color; mat.fillRect(x, y + inset, Math.max(1, seg - 0.5), rh - 2 * inset); x += seg;
+            const seg = vv / full * barW; mat.globalAlpha = Math.min(1, (0.35 + 0.5 * (VENUE_TINT[k % VENUE_TINT.length] ?? 1)) * f); mat.fillStyle = color; mat.fillRect(x, y + inset, Math.max(1, seg - 0.5), rh - 2 * inset); x += seg;
           });
           mat.globalAlpha = 1;
         } else {
-          const len = Math.max(1, value / maxLevel * barW);
+          const len = Math.max(1, value / full * barW);
           mat.globalAlpha = Math.min(1, 0.75 * f); mat.fillStyle = color; mat.fillRect(barX, y + inset, len, rh - 2 * inset); mat.globalAlpha = 1;
           place(o.markId ?? o.pullIds[0] ?? '', r, isAsk, { x: barX, y: y + inset, w: len, h: rh - 2 * inset, usd: value }, rowLo);
         }
@@ -1322,12 +1351,12 @@ export class LadderPane {
     for (const c of [mat, ctx]) c.restore();
     // The key again over the faded lines' entries, so the one under the pointer stands out there too.
     if (xAt && this.hoveredCurve !== null && keySpans.length) { ctx.fillStyle = p.bg; ctx.fillRect(barX, keyLine - 7, keySpans[keySpans.length - 1]!.x1 - barX, 14); this.#paintCurveKey(ctx, curves, barX, keyLine, barW - (maxShown ? 96 : 0), this.hoveredCurve, dashesAlone || runsPast(curves[this.hoveredCurve]!)); }
-    const cell = curveHit ? null : this.#cellUnder(state, g, o, { priceW, usdW, cw, barX, barW, maxLevel, pull: pullRows, gut, shown, cumShown, pullShown });
+    const cell = curveHit ? null : this.#cellUnder(state, g, o, { priceW, usdW, cw, barX, barW, maxLevel: fullAt, pull: pullRows, gut, shown, cumShown, pullShown });
     // On a venue line the Mirror comparison is left out: its dimming would wash out the lines being looked at.
     if (!curveHit) this.#paintMirror(ctx, state, shown, cumShown, o, o.head, rows, cell !== null);
     if (cell) this.#paintCell(ctx, cell, o);
     if (curveHit && hv && scale) this.#paintCurveInfo(ctx, state, g, shown, cumShown, curves[curveHit.k]!, curveHit.bin, scale, o, rows);
     // The scale label shares the header row with the DEPTH label (or the lines' key), so it only appears when the bar column is wide enough for both.
-    if (maxShown) { ctx.fillStyle = p.muted; ctx.textAlign = 'right'; ctx.fillText(t('MAX {value}', { value: figure(maxSaid) }), x0 + w - 6, keyLine); }
+    if (maxShown) { ctx.fillStyle = p.muted; ctx.textAlign = 'right'; ctx.fillText(weights ? t('By distance') : t('MAX {value}', { value: figure(maxSaid) }), x0 + w - 6, keyLine); }
   }
 }

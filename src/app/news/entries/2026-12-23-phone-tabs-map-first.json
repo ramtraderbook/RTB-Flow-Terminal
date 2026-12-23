@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-23-phone-tabs-map-first",
+ "date": "2026-12-23",
+ "kind": "better",
+ "text": {
+  "en": "On a phone, the Map is now the first tab and what new visitors see. If you already use the page, it still opens on the tab you left. The Tape is off the bar; Settings, Panels brings it back.",
+  "de": "Auf dem Handy ist die Karte jetzt der erste Tab und das, was neue Besucher sehen. Wenn Sie die Seite schon nutzen, öffnet sie weiter mit dem Tab, den Sie verlassen haben. Das Tape ist aus der Leiste; Einstellungen, Panels holt es zurück.",
+  "es": "En el teléfono, el Mapa es ahora la primera pestaña y lo que ven los nuevos visitantes. Si ya usas la página, sigue abriéndose en la pestaña que dejaste. La Cinta ya no está en la barra; Ajustes, Paneles la recupera.",
+  "fr": "Sur téléphone, la Carte est désormais le premier onglet et ce que voient les nouveaux visiteurs. Si vous utilisez déjà la page, elle s’ouvre toujours sur l’onglet que vous avez quitté. Le Ruban n’est plus dans la barre ; Réglages, Panneaux le remet.",
+  "it": "Sul telefono la Mappa è ora la prima scheda e ciò che vedono i nuovi visitatori. Se usi già la pagina, si apre ancora sulla scheda che hai lasciato. Il Nastro non è più nella barra; Impostazioni, Pannelli lo riporta.",
+  "ja": "スマートフォンでは、マップが最初のタブになり、初めての方にはまずマップが表示されます。すでにお使いの方は、これまでどおり最後に見ていたタブで開きます。歩み値はバーから外れました。「設定」の「パネル」で戻せます。",
+  "ko": "휴대폰에서 이제 지도가 첫 번째 탭이며 처음 방문한 분에게 먼저 보입니다. 이미 쓰고 계셨다면 마지막에 보던 탭으로 열립니다. 체결창은 막대에서 빠졌으며, 설정의 패널에서 다시 켤 수 있습니다.",
+  "pt": "No celular, o Mapa agora é a primeira aba e o que os novos visitantes veem. Se você já usa a página, ela continua abrindo na aba em que você parou. A Fita saiu da barra; Configurações, Painéis a traz de volta.",
+  "ru": "На телефоне Карта теперь первая вкладка, её и видят новые посетители. Если вы уже пользуетесь страницей, она по-прежнему открывается на вкладке, которую вы оставили. Ленты на панели больше нет; её возвращают Настройки, Панели.",
+  "tr": "Telefonda Harita artık ilk sekme ve yeni ziyaretçilerin gördüğü yer. Sayfayı zaten kullanıyorsanız, yine bıraktığınız sekmede açılır. Şerit çubuktan çıktı; Ayarlar, Paneller onu geri getirir.",
+  "uk": "На телефоні Карта тепер перша вкладка, її й бачать нові відвідувачі. Якщо ви вже користуєтеся сторінкою, вона й далі відкривається на вкладці, яку ви залишили. Стрічки на панелі більше немає; її повертають Налаштування, Панелі.",
+  "zh": "在手机上，地图现在是第一个标签页，也是新访客首先看到的页面。如果你已在使用本页，它仍会打开你上次离开的标签页。逐笔已从标签栏移除；可在“设置”的“面板”中恢复。"
+ }
+}

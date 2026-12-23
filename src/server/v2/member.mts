@@ -121,20 +121,29 @@ export class Membership {
     return null;
   }
 
-  async call(name: string, args: Args, level: number): Promise<McpToolResult> {
-    const refused = this.refusal(level);
-    if (refused) return refused;
-    if (name === 'download_data') this.#cutShort = false;
-    else if (this.#cutShort && level === DOWNLOAD_LEVEL) { this.#cutShort = false; return error('failed', 'the download stopped before its end; the days already written stay, and the same download_data goes on after them'); }
-    const pass = this.#held!.pass, thread = this.#worker(), id = ++this.#ids;
-    const answer = await new Promise<FromMemberWorker>(resolve => {
+  #ask(name: string, args: Args, hosted?: true): Promise<FromMemberWorker> {
+    const thread = this.#worker(), id = ++this.#ids;
+    return new Promise<FromMemberWorker>(resolve => {
       const timer = setTimeout(() => {
         this.#waiting.delete(id);
         resolve({ id, text: JSON.stringify({ status: 'unreachable', error: 'the data server took too long; ask for a shorter window, or try again in a minute' }), isError: true, status: 'unreachable' });
       }, this.options.callMs ?? CALL_MS);
       this.#waiting.set(id, m => { clearTimeout(timer); resolve(m); });
-      thread.postMessage({ t: 'call', id, name, args });
+      thread.postMessage({ t: 'call', id, name, args, ...(hosted ? { hosted } : {}) });
     });
+  }
+  /** A question about a market the site's server records for everyone (hosted-markets.mts): no membership is needed or looked at. */
+  async hosted(name: string, args: Args): Promise<McpToolResult> {
+    const answer = await this.#ask(name, args, true);
+    return { text: answer.text, ...(answer.isError ? { isError: true } : {}) };
+  }
+
+  async call(name: string, args: Args, level: number): Promise<McpToolResult> {
+    const refused = this.refusal(level);
+    if (refused) return refused;
+    if (name === 'download_data') this.#cutShort = false;
+    else if (this.#cutShort && level === DOWNLOAD_LEVEL) { this.#cutShort = false; return error('failed', 'the download stopped before its end; the days already written stay, and the same download_data goes on after them'); }
+    const pass = this.#held!.pass, answer = await this.#ask(name, args);
     if (level === DOWNLOAD_LEVEL && answer.status === '') this.#downloading = answer.text.startsWith('{"state":"running"');
     // A pass the servers refused is not shown to them again for a while: the page hands over another when it has one.
     const refusedNow = answer.status === 'membership_refused' || (answer.status === 'inner_circle_required' && this.#held !== null && this.#held.level >= DOWNLOAD_LEVEL);

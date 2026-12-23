@@ -9,9 +9,10 @@ import {
 import { PALETTES, THEME_ORDER, setCustomPalettes } from '../src/app/theme.ts';
 import {
   PREVIEW_BUBBLES, PREVIEW_CANDLES, PREVIEW_MARK_PRICE, PREVIEW_WALLS,
-  createPreviewMap, previewPricePoint, previewRampCss,
+  SAMPLE_SCENE, createPreviewMap, previewPricePoint, previewRampCss,
 } from '../src/app/look-preview-map.ts';
 import { createLookPreview } from '../src/app/look-preview.ts';
+import type { MiniLive } from '../src/app/look-scene.ts';
 import { rewritePreviewSelector } from '../src/app/look-studio.ts';
 
 interface StubCtxResult {
@@ -264,7 +265,7 @@ test('look-preview-map generates deterministic BTC dataset, caches max 2 scenes 
     createPreviewMap(mobCanvas).render('mocha', 340, 116, 1);
     assert.ok(directCompact.ops.includes('text:78,423'), 'compact paints live mark price pill');
     assert.ok(!directCompact.ops.includes('text:78,000'), 'compact suppresses 78,000 tick colliding with 78,423 pill');
-    assert.ok(directCompact.ops.includes('text:79,500'), 'compact keeps clear price ticks');
+    assert.ok(directCompact.ops.includes('text:79,000'), 'compact keeps clear price ticks');
 
     map.clearCache();
     assert.equal(map.cacheSize, 0);
@@ -470,11 +471,9 @@ test('createLookPreview allocates 7-segment LED sprites lazily ONLY in segment m
     const previewCss = fs.readFileSync('src/app/chrome/studio-preview.css', 'utf8');
     assert.doesNotMatch(previewCss, /transform\s*:\s*scale\(/, 'compact recomposition never shrinks miniature via transform: scale()');
 
-    // Desktop statusbar starts with live lamp; compact phone mode switches to Sample data with zero lamp.
-    const statusConn = scope.querySelector('.ls-mini-status .status-conn')!;
-    assert.ok(statusConn, 'desktop miniature shows live status-conn item');
-    assert.equal(statusConn.dataset.state, 'live');
-    assert.equal(statusConn.textContent, 'live');
+    // Without the page's chart the miniature says it is a sample, on a desktop as on a phone, with no lamp.
+    assert.equal(scope.querySelector('.ls-mini-status .status-conn'), null, 'a sample wears no live lamp');
+    assert.equal(scope.querySelector('.ls-mini-status .ls-mini-sample')?.textContent, 'Sample data');
 
     preview.setCompact(true);
     assert.equal(scope.dataset.miniCompact, '1');
@@ -494,7 +493,7 @@ test('createLookPreview allocates 7-segment LED sprites lazily ONLY in segment m
     assert.equal(phoneScope.querySelector('.ls-mini-status .status-conn'), null);
     assert.equal(phoneScope.querySelector('.ls-mini-status .ls-mini-sample')?.textContent, 'Sample data');
     initialPhone.setCompact(false);
-    assert.equal(phoneScope.querySelector('.ls-mini-status .status-conn')?.dataset.state, 'live');
+    assert.equal(phoneScope.querySelector('.ls-mini-status .status-conn'), null, 'nor once it is wide');
     initialPhone.destroy();
 
     // syncDocumentMeta copies lang/dir only and keeps desktop cockpit rules active (never leaks data-bar="compact").
@@ -635,6 +634,48 @@ test('createLookPreview live focus preview toggles .ls-sim-focus across App/Pane
 
     preview.destroy();
   } finally {
+    h.teardown();
+  }
+});
+
+test('the miniature shows the page\'s own chart and figures, follows them, and keeps the last when the page has none', () => {
+  const h = installPreviewHarness();
+  const realSet = window.setInterval, realClear = window.clearInterval;
+  let tick: (() => void) | null = null, cleared = false;
+  window.setInterval = ((fn: () => void) => { tick = fn; return 7; }) as unknown as typeof window.setInterval;
+  window.clearInterval = ((id: number) => { if (id === 7) cleared = true; }) as unknown as typeof window.clearInterval;
+  try {
+    let price = 2_400, version = 0, gone = false;
+    const live = (): MiniLive | null => gone ? null : {
+      scene: { ...SAMPLE_SCENE, version: ++version, p0: 2_000, p1: 3_000, price, candles: [{ t: 40, o: 2_390, h: 2_420, l: 2_380, c: price }], lines: [], vwaps: [], bubbles: [], liq: null, book: [] },
+      figures: {
+        symbol: 'ETHUSDT', coin: 'ETH', timeframe: '1h', connection: { text: 'live', live: true }, venues: '31/33', ramp: { lo: '$10K', hi: '$1M' }, price: String(price),
+        book: { asks: [{ price: '2,401', size: '5', width: 40 }], bids: [{ price: '2,400', size: '9', width: 100 }], spread: '0.1bp' },
+        depth: { bids: '$3M', asks: '$2M', top: { venue: 'Bybit', share: '31%' } },
+        flow: { buyShare: 0.25, net: '−$2M', rising: false, volume: '$4M', venues: [{ label: 'Bybit', share: -1, value: '−$2M' }], sizes: [] },
+      },
+    };
+    const preview = createLookPreview({ sheets: null, css: '', tokenResetCss: '', live });
+    h.pg.body.append(preview.host as unknown as FakeElement);
+    const scope = (preview.host as unknown as FakeElement & { shadowRoot?: FakeElement }).shadowRoot!.querySelector('.ls-mini-scope')!;
+    preview.update({ theme: 'nightfall', themePicked: true, look: { ...DEFAULT_LOOK } }, 'solid');
+    const words = (sel: string): string => scope.querySelector(sel)!.textContent;
+    assert.equal(words('.ls-mini-hud-sym'), 'ETHUSDT'); assert.equal(words('.coin-btn'), 'ETH'); assert.equal(words('.ls-mini-spread-px'), '2400');
+    assert.equal(scope.querySelector('.ls-mini-status .status-conn')?.dataset.state, 'live');
+    assert.equal(scope.querySelector('.ls-mini-sample'), null, 'real figures are not called a sample');
+    assert.doesNotMatch(scope.textContent, /78,4|4\.8M|84\.2M|14\.8M|BTC/, 'nothing of the sample is left');
+    assert.equal(scope.querySelector('.ls-mini-flow-sizes')!.style.display, 'none', 'a split the page does not have is not shown');
+    const canvas = scope.querySelector('.ls-mini-map-canvas')!, draws = Number(canvas.dataset.draws);
+    price = 2_500; tick!();
+    assert.equal(words('.ls-mini-spread-px'), '2500'); assert.equal(Number(canvas.dataset.draws), draws + 1, 'new data paints once');
+    preview.update({ theme: 'nightfall', themePicked: true, look: { ...DEFAULT_LOOK, design: DESIGN_IDS.find(id => id !== DEFAULT_LOOK.design)! } }, 'solid');
+    assert.equal(Number(canvas.dataset.draws), draws + 1, 'a design still paints nothing');
+    gone = true; tick!();
+    assert.equal(words('.ls-mini-spread-px'), '2500', 'the last known stays');
+    preview.destroy();
+    assert.ok(cleared, 'the refresh ends with the Studio');
+  } finally {
+    window.setInterval = realSet; window.clearInterval = realClear;
     h.teardown();
   }
 });

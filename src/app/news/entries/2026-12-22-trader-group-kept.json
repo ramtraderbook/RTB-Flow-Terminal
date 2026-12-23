@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-22-trader-group-kept",
+ "date": "2026-12-22",
+ "kind": "fixed",
+ "text": {
+  "en": "Liquidation levels, stops and take profits by trader group no longer jump between +PnL and −PnL when a trader closes a position and opens a new one: the trader keeps the group they were last seen in for up to seven days.",
+  "de": "Liquidationsniveaus, Stops und Take-Profits nach Trader-Gruppe springen nicht mehr zwischen +PnL und −PnL, wenn ein Trader eine Position schließt und eine neue eröffnet: Er behält bis zu sieben Tage lang die Gruppe, in der er zuletzt gesehen wurde.",
+  "es": "Los niveles de liquidación, stops y take profits por grupo de traders ya no saltan entre +PnL y −PnL cuando un trader cierra una posición y abre otra: conserva hasta siete días el grupo en el que se le vio por última vez.",
+  "fr": "Les niveaux de liquidation, les stops et les take profits par groupe de traders ne sautent plus entre +PnL et −PnL quand un trader ferme une position et en ouvre une autre : il garde jusqu’à sept jours le groupe où il a été vu en dernier.",
+  "it": "I livelli di liquidazione, gli stop e i take profit per gruppo di trader non saltano più tra +PnL e −PnL quando un trader chiude una posizione e ne apre un'altra: mantiene fino a sette giorni il gruppo in cui è stato visto l'ultima volta.",
+  "ja": "トレーダーがポジションを閉じて新しく建てても、グループ別の清算レベル、ストップ、利益確定が +PnL と −PnL の間で入れ替わらなくなりました。最後に確認されたグループを最長7日間保ちます。",
+  "ko": "트레이더가 포지션을 닫고 새로 열어도 그룹별 청산 레벨, 손절, 익절이 +PnL과 −PnL 사이를 오가지 않습니다. 마지막으로 확인된 그룹을 최대 7일 동안 유지합니다.",
+  "pt": "Os níveis de liquidação, stops e take profits por grupo de traders não pulam mais entre +PnL e −PnL quando um trader fecha uma posição e abre outra: ele mantém por até sete dias o grupo em que foi visto por último.",
+  "ru": "Уровни ликвидаций, стопы и тейк-профиты по группам трейдеров больше не перескакивают между +PnL и −PnL, когда трейдер закрывает позицию и открывает новую: до семи дней он остаётся в группе, в которой его видели последний раз.",
+  "tr": "Trader gruplarına göre tasfiye seviyeleri, stoplar ve kâr al emirleri, bir trader pozisyonunu kapatıp yenisini açtığında artık +PnL ile −PnL arasında yer değiştirmiyor: trader en son görüldüğü grupta yedi güne kadar kalıyor.",
+  "uk": "Рівні ліквідацій, стопи й тейк-профіти за групами трейдерів більше не перескакують між +PnL і −PnL, коли трейдер закриває позицію й відкриває нову: до семи днів він залишається в групі, у якій його бачили востаннє.",
+  "zh": "交易者平仓后再开新仓时，按交易者分组的强平价位、止损和止盈不再在 +PnL 与 −PnL 之间跳动：该交易者最多七天内保留最后一次出现时所在的分组。"
+ }
+}

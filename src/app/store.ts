@@ -3,6 +3,7 @@ import type { CandleRow, LayerLevel, Market, OiBar } from './types.ts';
 import type { OiPart } from './oi-change.ts';
 import type { TimeZone } from './format.ts';
 import { HEAT_STYLES, type HeatStyleId } from './heatmap/lut.ts';
+import { readBookLevels, type BookLevels } from './heatmap/gl.ts';
 import { HEAT_LIT, readHeatLit, readHeatScale, type HeatScale } from './heatmap/scales.ts';
 import { clampContrast } from './heatmap/window.ts';
 import { readLiqLooks, readLiqMap, type LiqMapSettings, type LiqSavedLook } from './liq-map.ts';
@@ -33,6 +34,7 @@ import { HL_SPLITS, HL_UNITS, LS_NET_GROUPS, LS_VIEWS, type HlSplit, type HlUnit
 import { readCustomMarkets, readPicks, type CustomMarkets } from './market-choice.ts';
 import { readBookMarkets, type BookMarkets } from './book-markets.ts';
 import { readPullWindow, type PullWindow } from './panes/pull-stack.ts';
+import { readLadderLength, type LadderLength } from './panes/ladder-weight.ts';
 import { readLadderCues, type LadderCues } from './panes/ladder-cue-settings.ts';
 import { readDepthSettings, type DepthSettings, type DepthSource } from './depth-settings.ts';
 import { readDepthCopies, type DepthCopy } from './depth-copies.ts';
@@ -44,6 +46,7 @@ import { t } from './i18n.ts';
 import { liqLevelsUrl, readLiqLevels, type LiqLevelSettings } from './liq-url.ts';
 import { WAVE_STRENGTH_DEFAULT, readWaveStrength } from './glass/waves.ts';
 import { GLASS_DEFAULTS, readGlass, type GlassSettings } from './glass/surface.ts';
+import { HAND_DEFAULTS, readHand, type HandSettings } from './glass/hand.ts';
 import type { ReplayView } from './replay/clock.ts';
 import { isFundingPick, type FundingPick } from './funding.ts';
 import { readUnits, type Units } from './units.ts';
@@ -71,11 +74,17 @@ export type { CandleRow, LayerLevel, Market, OiBar };
  */
 export const DEFAULT_SHOW: AppState['show'] = { profile: true, traded: false, depth: false, oi: false, delta: false, ls: false, funding: false, candles: true, footprint: false, stats: false, lt: false, mirror: true, volume: true, bubbles: true, cvd: true, book: true, script: true, sizes: false };
 /**
+ * The width a first visit's defaults are judged by: the window's, and for a phone held sideways its short side, so it starts as the same phone held
+ * upright does (its Book tab was gone for good after a first visit on its side, 2026-12-22). A tablet's short side is over 640 px: its own width.
+ */
+export const firstWidth = (w = typeof window === 'undefined' ? 1920 : window.innerWidth, h = typeof window === 'undefined' ? 1080 : window.innerHeight, touch = isCoarse()): number =>
+  touch && Math.min(w, h) <= 640 ? Math.min(w, h) : w;
+/**
  * The panes a first visit starts with. The flow column takes a few hundred pixels beside the map, so on a window that is wide enough for the
  * map to stay readable with it (a phone has its tabs instead) it starts on; a medium window (a tablet held sideways, a small laptop) starts
  * with the map alone, and Flow is one click in the top bar. The book starts collapsed on every desktop and tablet since 2026-12-02 (below).
  */
-export function defaultShow(width: number = typeof window === 'undefined' ? 1920 : window.innerWidth): AppState['show'] {
+export function defaultShow(width: number = firstWidth()): AppState['show'] {
   // Karl, 2026-12-02: a desktop opens with the order book collapsed, so the map has the room (one click in the top bar opens it). A phone
   // keeps it: its tab bar hides a tab whose pane is off.
   return { ...DEFAULT_SHOW, cvd: width <= 640 || width >= 1500, book: width <= 640 };
@@ -86,7 +95,7 @@ export function defaultShow(width: number = typeof window === 'undefined' ? 1920
  * (Karl, 2026-12-02: "adding the take profit, the take profits overlay" to the default desktop view). A phone keeps liquidations alone. A save or
  * a layout that holds no levels setting reads this too (new features start on); one that holds a setting keeps it (`readLiqLevels`).
  */
-export function defaultLiqLevels(width: number = typeof window === 'undefined' ? 1920 : window.innerWidth): LiqLevelSettings {
+export function defaultLiqLevels(width: number = firstWidth()): LiqLevelSettings {
   return { ...readLiqLevels(undefined), takes: width > 640 };
 }
 
@@ -228,7 +237,7 @@ export interface AppState {
   heatmapSource: string;
   disabledVenues: string[];
   /** Heatmap colouring: ramp style, one contrast slider (-100 to 100, 50 = percentile baseline; see heatmap/window.ts), colour scale, Walls lit (%) and whether the baseline follows the data. */
-  heat: { style: HeatStyleId; auto: boolean; contrast: number; smooth: 'auto' | 'off'; scale: HeatScale; lit: number };
+  heat: { style: HeatStyleId; auto: boolean; contrast: number; smooth: BookLevels; scale: HeatScale; lit: number };
   /** The Liquidations layer's own settings (liq-map.ts): its shading and its Contrast, apart from the order book's and the column's. */
   liqMap: LiqMapSettings;
   /** The visitor's own looks for the Liquidations layer (liq-map.ts `readLiqLooks`): theirs, not a layout's. */
@@ -267,6 +276,8 @@ export interface AppState {
   themeSlots: { light: string; dark: string };
   /** What the chrome around the chart is made of, in any theme: solid, or glass that the market's large orders light (glass/ui-glass.ts). */
   material: 'solid' | 'glass';
+  /** Waves switched itself off here once (glass/slow-guard.ts): from then on it stays as the person has it. */
+  wavesKept: boolean;
   /**
    * How strongly the waves are drawn, 0 (barely there) to 100 (the Waves panel's Strength; glass/waves.ts `strengthGain`), on top of the
    * field's own limit on how full a busy market may make it. The page's glass and the Tape's both.
@@ -274,6 +285,8 @@ export interface AppState {
   waveStrength: number;
   /** Pop-up panel and menu glass kind and optional slider overrides (glass/surface.ts); personal, never in a layout. */
   glass: GlassSettings;
+  /** What a pointer over the glass sends out, and how strongly and how far (glass/hand.ts); personal, never in a layout. */
+  hand: HandSettings;
   followLive: boolean;
   /** Keep the screen on while the page is open (a phone's screen sleeping stops the recording). */
   keepAwake: boolean;
@@ -283,6 +296,10 @@ export interface AppState {
   phoneHistory: PhoneHistory;
   /** What a phone's Tape tab shows: the list of every order (the default) or the tape as a chart (`PhoneTape`); kept in this browser, never in a layout. */
   phoneTape: PhoneTape;
+  /** Whether a phone's bar has the Tape tab: off since 2026-12-22 (Karl), switched on in Settings; kept in this browser, never in a layout. */
+  phoneTapeTab: boolean;
+  /** How long the order book's bars are on a phone (`LadderLength`, panes/ladder-weight.ts); kept in this browser, never in a layout. */
+  ladderLength: LadderLength;
   /** What a phone's Flow tab shows: the exchanges' flow (the default) or the flow by order size (`PhoneFlow`, its two keys in the tab's header); kept in this browser, never in a layout. */
   phoneFlow: PhoneFlow;
   /**
@@ -359,11 +376,13 @@ export function savedUnits(saved: Partial<AppState>): Units {
   return Object.hasOwn(saved, 'units') ? readUnits(saved.units) : 'coin';
 }
 
-const PERSISTED: (keyof AppState)[] = ['keepAwake', 'tabPrice', 'tabIcon', 'phoneHistory', 'phoneTape', 'phoneFlow', 'takesLane', 'cellDetails', 'scriptBars', 'barCollapsed', 'material', 'waveStrength', 'glass', 'timeZone', 'units', 'timeframe', 'layer', 'show', 'cvd', 'flowView', 'trades', 'heatmapSource', 'disabledVenues', 'scope', 'highlight', 'absorption', 'tradeBubbles', 'liquidations', 'keyLevels', 'liqLevels', 'liqMap', 'liqLooks', 'vwap', 'tpo', 'footprint', 'delta', 'sounds', 'heat', 'lt', 'barStats', 'barStatOptions', 'grouping', 'ladderMode', 'ladderShow', 'ladderCurves', 'pullStack', 'ladderCues', 'depthBands', 'depthSource', 'liqBands', 'depthCopies', 'depthFirst', 'ladderVenue', 'ladderVenues', 'theme', 'look', 'themePicked', 'themeSlots', 'defaultsRev', 'traded', 'oiMarkets', 'oiChange', 'fundingVenue', 'fundingTable', 'oiTable', 'lsTable', 'ltTable', 'deltaTable', 'sizesTable', 'sizeBars', 'lsMetric', 'lsExchanges', 'lsHl', 'lsHlUnit', 'lsView', 'lsNetGroups', 'customMarkets', 'bookMarkets', 'bookPicks', 'draw', 'chartType', 'extremeTags', 'candleColors', 'hiddenLines'];
+const PERSISTED: (keyof AppState)[] = ['keepAwake', 'tabPrice', 'tabIcon', 'phoneHistory', 'phoneTape', 'phoneTapeTab', 'ladderLength', 'phoneFlow', 'takesLane', 'cellDetails', 'scriptBars', 'barCollapsed', 'material', 'wavesKept', 'waveStrength', 'glass', 'hand', 'timeZone', 'units', 'timeframe', 'layer', 'show', 'cvd', 'flowView', 'trades', 'heatmapSource', 'disabledVenues', 'scope', 'highlight', 'absorption', 'tradeBubbles', 'liquidations', 'keyLevels', 'liqLevels', 'liqMap', 'liqLooks', 'vwap', 'tpo', 'footprint', 'delta', 'sounds', 'heat', 'lt', 'barStats', 'barStatOptions', 'grouping', 'ladderMode', 'ladderShow', 'ladderCurves', 'pullStack', 'ladderCues', 'depthBands', 'depthSource', 'liqBands', 'depthCopies', 'depthFirst', 'ladderVenue', 'ladderVenues', 'theme', 'look', 'themePicked', 'themeSlots', 'defaultsRev', 'traded', 'oiMarkets', 'oiChange', 'fundingVenue', 'fundingTable', 'oiTable', 'lsTable', 'ltTable', 'deltaTable', 'sizesTable', 'sizeBars', 'lsMetric', 'lsExchanges', 'lsHl', 'lsHlUnit', 'lsView', 'lsNetGroups', 'customMarkets', 'bookMarkets', 'bookPicks', 'draw', 'chartType', 'extremeTags', 'candleColors', 'hiddenLines'];
 /**
  * The saved settings: the saved keys only, from an object (a backup can bring any text here, backup.ts). The keys spread into the state as
  * they are, without a reader of their own below, are checked for their type here; every other one is read field by field further on.
  */
+/** Whether this browser holds the page's settings from an earlier visit; asked before the first save. */
+export const knownHere = (): boolean => { try { return window.localStorage.getItem('hlm-app-v2') !== null; } catch { return false; } };
 function readSaved(): Partial<AppState> {
   let raw: unknown;
   try { const text = window.localStorage.getItem('hlm-app-v2'); raw = text ? JSON.parse(text) : null; } catch { return {}; }
@@ -442,7 +461,7 @@ export function readSettings(saved: Partial<Record<keyof AppState, unknown>>): S
     depthCopies: copies, depthFirst: saved.depthFirst !== false || !copies.length,
     traded,
     scope: saved.scope === 'spot' || saved.scope === 'perp' ? saved.scope : 'all',
-    heat: { ...heat, style: HEAT_STYLES.some(style => style.id === heat.style) ? heat.style : 'size', smooth: heat.smooth === 'off' ? 'off' : 'auto', contrast: clampContrast(heat.contrast), scale: readHeatScale(heat.scale), lit: readHeatLit(heat.lit) },
+    heat: { ...heat, style: HEAT_STYLES.some(style => style.id === heat.style) ? heat.style : 'size', smooth: readBookLevels(heat.smooth), contrast: clampContrast(heat.contrast), scale: readHeatScale(heat.scale), lit: readHeatLit(heat.lit) },
     lt: { ...sameShape(LT_DEFAULTS, saved.lt), view: lt?.view === 'imbalance' ? 'imbalance' : 'lines' },
     // Bounded against a broken save, not below the statistics there are (38 since 2026-10-20: a cap of 24 lost the All preset's last 14 on reload).
     barStats: Array.isArray(saved.barStats) ? saved.barStats.filter((id): id is string => typeof id === 'string').slice(0, 64) : [...DEFAULT_BAR_STATS],
@@ -586,6 +605,8 @@ function slotTheme(v: unknown, dark: boolean): string | null {
  * No revision for 2026-12-13 (Karl: "if a person visits the site for the first time, [the absorption marks] shouldn't be activated"): a first
  * visit on any screen has Absorption off (`ABSORPTION_DEFAULTS`, absorption.ts). Every save holds its switch, chosen or not, so a returning
  * visitor keeps the marks they have.
+ * No revision for 2026-12-22 (Karl: "enable waves by default now on desktop as well ... new visitors"): a first visit on any screen opens with
+ * Waves on. Every save holds its material, so a returning desktop visitor keeps Waves as they have it, on or off.
  */
 export const DEFAULTS_REV = 11;
 
@@ -594,7 +615,7 @@ export function initialState(phone: boolean = isPhone(), touch: boolean = isCoar
   const state: AppState = {
     connected: false, status: t('connecting'), markets: [], marketId: '', seriesInstrument: '', mark: { price: 0, asOf: 0 }, levels: null, bookGone: {},
     layers: {}, candles: [], oi: [], oiInstrument: '', oiParts: [], oiPrice: 0, oiReading: false, oiFine: [], sounds: { ...DEFAULT_SOUNDS }, soundState: 'locked', lastSound: 0, vwapAnchoring: false, anchorMove: null, anchorPreview: null, profileAnchoring: false, heatmapSource: 'aggregated', disabledVenues: [],
-    ladderVenue: '', ladderVenues: [], replay: null, draw: readDrawSettings(undefined), theme: DEFAULT_THEME, look: { ...RTB_LEGACY_LOOK }, themePicked: false, themeSlots: { light: DEFAULT_THEME, dark: PHONE_DARK_THEME }, defaultsRev: DEFAULTS_REV, material: 'solid', waveStrength: WAVE_STRENGTH_DEFAULT, glass: { ...GLASS_DEFAULTS }, followLive: true, keepAwake: false, tabPrice: true, tabIcon: true, phoneHistory: 'auto', phoneTape: 'list', phoneFlow: 'flow', takesLane: false, cellDetails: 'menu', liqLooks: [], scriptBars: readScriptBars(undefined, false), barCollapsed: false, timeZone: 'local', units: 'coin', hover: null, bookHover: null, depthHover: null, range: null, rangeTool: false,
+    ladderVenue: '', ladderVenues: [], replay: null, draw: readDrawSettings(undefined), theme: DEFAULT_THEME, look: { ...RTB_LEGACY_LOOK }, themePicked: false, themeSlots: { light: DEFAULT_THEME, dark: PHONE_DARK_THEME }, defaultsRev: DEFAULTS_REV, material: 'solid', wavesKept: false, phoneTapeTab: false, ladderLength: 'distance', waveStrength: WAVE_STRENGTH_DEFAULT, glass: { ...GLASS_DEFAULTS }, hand: { ...HAND_DEFAULTS }, followLive: true, keepAwake: false, tabPrice: true, tabIcon: true, phoneHistory: 'auto', phoneTape: 'list', phoneFlow: 'flow', takesLane: false, cellDetails: 'menu', liqLooks: [], scriptBars: readScriptBars(undefined, false), barCollapsed: false, timeZone: 'local', units: 'coin', hover: null, bookHover: null, depthHover: null, range: null, rangeTool: false,
     ...saved, ...readSettings(saved),
   };
   // A save's measure strip was read into the profile along the top (`readSettings`): it is no setting of its own any more.
@@ -653,19 +674,24 @@ export function initialState(phone: boolean = isPhone(), touch: boolean = isCoar
   state.themeSlots = { light: phoneOnce(state.themeSlots.light), dark: phoneOnce(state.themeSlots.dark) };
   state.theme = state.themePicked ? phoneOnce(savedTheme) : autoTheme(phone && touch, prefersDark());
   state.themeSlots = { ...state.themeSlots, [paletteOf(state.theme).dark ? 'dark' : 'light']: state.theme };
-  // Revision 8: a phone opens with Waves on, and a phone's save from before it reads them on once (DEFAULTS_REV).
-  state.material = saved.material === 'glass' || (phone && touch && rev < 8) ? 'glass' : 'solid';
+  // A first visit opens with Waves on, on any screen; revision 8: a phone's save from before it reads them on once (DEFAULTS_REV).
+  state.material = saved.material === 'glass' || !Object.keys(saved).length || (phone && touch && rev < 8) ? 'glass' : 'solid';
+  state.wavesKept = saved.wavesKept === true;
   // New on 2026-12-21: orthogonal design, component anatomy, and FPS meter style. RTB: an absent `look` (existing RTB profiles and first visits) keeps the pre-Design-Studio look; a saved `look` opts into the new families.
   state.look = Object.hasOwn(saved, 'look') ? readLook(saved.look, RTB_LEGACY_LOOK) : { ...RTB_LEGACY_LOOK }; // RTB: saved `look` falls back to the RTB legacy look field by field.
   // New on 2026-11-06, so no save holds a strength that was not chosen: it needs no revision of the defaults.
   state.waveStrength = readWaveStrength(saved.waveStrength);
   // New field for pop-up glass kind and sliders: no earlier save holds one, so it needs no revision of the defaults.
   state.glass = readGlass(saved.glass);
+  state.hand = readHand(saved.hand);
   state.barCollapsed = saved.barCollapsed === true;
   // New on 2026-11-07, both on: a save from before holds neither, so no revision of the defaults is needed.
   state.tabPrice = saved.tabPrice !== false; state.tabIcon = saved.tabIcon !== false;
   state.phoneHistory = readPhoneHistory(saved.phoneHistory);
   state.phoneTape = readPhoneTape(saved.phoneTape);
+  // New on 2026-12-22: a save from before holds neither, so no revision of the defaults is needed (the Tape of who was on it: dock.ts `keepOldTab`).
+  state.phoneTapeTab = saved.phoneTapeTab === true;
+  state.ladderLength = readLadderLength(saved.ladderLength);
   state.phoneFlow = readPhoneFlow(saved.phoneFlow);
   // New on 2026-11-30, off: a save from before holds none, so no revision of the defaults is needed.
   state.takesLane = saved.takesLane === true;
@@ -696,6 +722,7 @@ export class Store {
     if (patch.liqLevels) patch = { ...patch, liqLevels: readLiqLevels(patch.liqLevels) };
     if (patch.look) patch = { ...patch, look: readLook(patch.look, RTB_LEGACY_LOOK) }; // RTB: look patches validate against the RTB legacy fallback.
     if (patch.glass) patch = { ...patch, glass: readGlass(patch.glass) };
+    if (patch.hand) patch = { ...patch, hand: readHand(patch.hand) };
     for (const key of Object.keys(patch) as (keyof AppState)[]) { (this.state as unknown as Record<string, unknown>)[key] = patch[key]; this.#pending.add(key); }
     if (this.#scheduled) return;
     this.#scheduled = true;

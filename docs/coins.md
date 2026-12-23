@@ -40,7 +40,7 @@ The lists add up to about 4.5 MB (largest: Binance perpetual and Bitget spot, ab
 
 ## The server: BTC only
 
-The local server's feed manager serves one market per exchange, and switching its coin means restarting its feeds (about 13 s, and the path behind the dead-feeds incident). So the server stays on BTC, and a page it serves on another coin reads the exchanges itself, exactly as the public site does. What stays BTC-only: the server's 29 venues and its recordings, the HyperTracker layers, and the rejected-aggressive cue's tested scope (`Research_Findings.md`).
+The local server's feed manager serves one market per exchange, and switching its coin means restarting its feeds (about 13 s, and the path behind the dead-feeds incident). So the server stays on BTC, and a page it serves on another coin reads the exchanges itself, exactly as the public site does. The AI door's tools answer about XYZ100 and SP500 too without recording them (`hosted-markets.mts`, docs/reference.md). What stays BTC-only: the server's 29 venues and its recordings, the HyperTracker layers, and the rejected-aggressive cue's tested scope (`Research_Findings.md`).
 
 ## Switching
 

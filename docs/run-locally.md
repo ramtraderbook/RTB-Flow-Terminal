@@ -87,6 +87,10 @@ login). An app such as Claude Code, Codex or Gemini CLI can then read what your 
 what it covers and since when (`get_coverage`, the one to call first), the market now (`get_market_snapshot`), bars over the last week
 (`get_series`: price, taker flow, open interest per venue, liquidations) and the largest liquidations and market orders (`find_events`).
 
+The same four answer about **XYZ100** and **SP500**, the two stock-index contracts on Hyperliquid: ask for them by name. Your computer does not
+record these; the answers come from the site's own recording of about the last two days, at most two minutes behind, with the price and
+the order book from Hyperliquid. Hyperliquid publishes no liquidations. No membership is needed.
+
 On your copy's page, press **Connect AI** beside Run locally, then **Copy for AI**, and paste the prompt into the app: it checks that the
 recorder runs, adds it for your user and tells you when to start a new session. Or add it yourself with the line for your app:
 

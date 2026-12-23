@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-23-phone-sideways-book",
+ "date": "2026-12-23",
+ "kind": "fixed",
+ "text": {
+  "en": "A phone held sideways at its first visit now has the Book tab too.",
+  "de": "Ein Handy, das beim ersten Besuch quer gehalten wird, hat jetzt auch den Tab Book.",
+  "es": "Un móvil en horizontal en la primera visita ahora también tiene la pestaña Libro.",
+  "fr": "Un téléphone tenu à l’horizontale lors de la première visite a désormais aussi l’onglet Carnet.",
+  "it": "Un telefono tenuto in orizzontale alla prima visita ora ha anche la scheda Book.",
+  "ja": "初めて開いたときにスマートフォンを横向きにしていても、板のタブが表示されるようになりました。",
+  "ko": "처음 방문할 때 휴대폰을 가로로 들고 있어도 이제 호가창 탭이 표시됩니다.",
+  "pt": "Um celular deitado na primeira visita agora também tem a aba Livro.",
+  "ru": "Если при первом посещении телефон держат горизонтально, вкладка «Стакан» теперь тоже есть.",
+  "tr": "İlk ziyarette yan tutulan bir telefonda artık Defter sekmesi de var.",
+  "uk": "Якщо під час першого відвідування телефон тримають горизонтально, вкладка «Стакан» тепер теж є.",
+  "zh": "首次访问时横持手机，现在也会显示订单簿标签页。"
+ }
+}

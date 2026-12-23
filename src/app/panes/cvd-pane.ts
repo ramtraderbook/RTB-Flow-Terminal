@@ -19,6 +19,7 @@ import { settingsIcon } from '../pane-tune.ts';
 import { flowHistoryRows } from '../size-history/switch.ts';
 import { COMMON_SIZES, SIZE_FLOOR_USD, SIZE_MAX_USD, sizeText } from '../sizes.ts';
 import { currentCoin, scaledUsd, unscaledUsd } from '../coin.ts';
+import { wrapText } from '../text-fit.ts';
 import type { AppState, Store } from '../store.ts';
 import type { Hub } from '../hub.ts';
 import type { View } from '../view.ts';
@@ -54,7 +55,15 @@ import { flowEndChange, type FlowEnd } from '../cvd/flash.ts';
 import { FitGrid } from '../ui/fit-grid.ts';
 import { pixelRatio, sharpens } from '../pixel-ratio.ts';
 import { TradesView } from './trades-view.ts';
+import type { PairFeed } from './trades-traders.ts';
 import { linesView, type FlowView } from '../tns/model.ts';
+import { buildTraderModel, traderHover, traderRanges, traderRowLabel, traderStep, traderTopLabel, type TraderModel } from '../cvd/traders.ts';
+import type { TraderSplit } from '../cvd/settings.ts';
+import { FlowSlotCache, flowEdge, makersSeen } from '../live-lanes.ts';
+import type { LiveFlows } from '../live-flows.ts';
+
+/** What the By trader view reads (set by the page, under the tiers only): its own reader of the live flows, and whether this browser may ask it. */
+export interface TraderFeed { flows: LiveFlows; allowed: () => boolean; seePlus: (from: HTMLElement) => void }
 
 const SANS = 'ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif', MONO = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
 const PAD = 6, LINE_H = 12;
@@ -86,6 +95,8 @@ export interface CvdSnapshot { rows: string[]; scroll: number; maxScroll: number
   sharedX: number | null; sharedTime: number | null;
   /** The Sizes view's rows as drawn (empty in the other views), and the bars' timeframe they were read from. */
   sizes: string[]; sizeTf: string | null;
+  /** The By trader view as drawn (null in the others): the bars it was read from and each group's net over the window, Everyone first. */
+  traders: { step: number; drawn: boolean; short: boolean; nets: [string, number][] } | null;
   /** The row whose orders the map lights, and what the map told of it. */
   row: { key: string; from: number; to: number; min: number; max: number; lit: FlowLit | null } | null }
 
@@ -230,7 +241,14 @@ export class CvdPane {
   #gear = el('button', { type: 'button', class: 'icon-btn cvd-gear', ariaLabel: t('Settings'), tip: t('How the column ranks and draws the exchanges.') });
   /** The column's views, a tab each in the header's name (the flow lines, the Tape, the sizes); a phone's Flow tab shows Flow and Sizes (`phoneView`). */
   #viewTabs = new Map<FlowView, HTMLButtonElement>();
-  #helpFlow = helpButton('cvd'); #helpTrades = helpButton('trades'); #helpSizes = helpButton('cvdSizes');
+  #helpFlow = helpButton('cvd'); #helpTrades = helpButton('trades'); #helpSizes = helpButton('cvdSizes'); #helpTraders = helpButton('cvdTraders');
+  /** The By trader view (cvd/traders.ts): its reader, the bars kept between frames, what the last frame drew, and the row of keys under the header. */
+  #traders: TraderFeed | null = null;
+  readonly #traderSlots = new FlowSlotCache();
+  #traderModel: TraderModel | null = null; #traderKey = ''; #tradersRead = false;
+  #splitButtons = new Map<TraderSplit, HTMLButtonElement>();
+  #splitBar = el('div', { class: 'cvd-split', hidden: true });
+  #plusLink = el('button', { type: 'button', class: 'pos-plus-link', textContent: t('See what Plus adds'), hidden: true, onclick: () => { this.#traders?.seePlus(this.#plusLink); } });
   /**
    * The Sizes view's bars (cvd/sizes.ts): for each timeframe asked, the bars without rows of the spot and of the perpetual markets of the
    * ALL VENUES lines (their order statistics are the only place sizes are kept). The last few timeframes are kept, so a span chosen again
@@ -273,7 +291,7 @@ export class CvdPane {
   constructor(host: HTMLElement, private store: Store, private hub: Hub, private view: View) {
     this.#strip = new CvdStrip(store, hub); this.#rankingKey = rankingKey(store.state.cvd);
     this.trades = new TradesView(store);
-    this.root.append(this.controls, this.#strip.root, this.#notice, this.#wrap, this.trades.root);
+    this.root.append(this.controls, this.#splitBar, this.#strip.root, this.#notice, this.#wrap, this.trades.root);
     this.#lineCanvas.className = 'cvd-line';
     this.#wrap.append(this.#canvas, this.#lineCanvas, this.#flashCanvas);
     host.append(this.root);
@@ -332,7 +350,13 @@ export class CvdPane {
     this.root.classList.add('narrower');
   }
   /** The view the column shows: the saved one, or a phone's tab's (`phoneView`). */
-  #view(): FlowView { return this.phoneView() ?? this.store.state.flowView; }
+  #view(): FlowView { const view = this.phoneView() ?? this.store.state.flowView; return view === 'traders' && !this.#traders ? 'flow' : view; }
+  /** The By trader view is there from now on, with its tab (never without the tiers: nothing of it is asked for or shown then). */
+  setTraders(feed: PairFeed): void {
+    this.#traders = feed; this.#viewTabs.get('traders')!.hidden = false; this.trades.setTraders(feed);
+    feed.flows.subscribe(() => { if (this.#view() === 'traders') this.invalidate(); });
+    this.viewChanged(); this.#fitName();
+  }
   get activeView(): FlowView { return this.#view(); }
   /**
    * Whether the flow lines are on screen: the column shown and not covered by another of a phone's tabs, in the flow view. Every drawing of
@@ -357,14 +381,17 @@ export class CvdPane {
     // The view on the pane itself, for the stylesheet (a phone gives Trades' header one row of keys, the Flow view two).
     this.root.dataset.view = view;
     this.#panel?.close(); this.#panel = null;
-    this.#wrap.hidden = !flow; this.#readout.hidden = !flow; this.#helpFlow.hidden = view !== 'flow'; this.#helpSizes.hidden = view !== 'sizes'; this.#helpTrades.hidden = flow;
+    this.#wrap.hidden = !flow; this.#readout.hidden = !flow; this.#helpFlow.hidden = view !== 'flow'; this.#helpSizes.hidden = view !== 'sizes'; this.#helpTraders.hidden = view !== 'traders'; this.#helpTrades.hidden = flow;
+    this.#splitBar.hidden = view !== 'traders'; this.#gear.hidden = view === 'traders'; // its one choice is in sight
+    if (view !== 'traders' || !visible) this.#pauseTraders();
     if (this.#cells) this.#cells.hidden = !flow;
     this.#gear.dataset.tip = view === 'flow' ? t('How the column ranks and draws the exchanges.') : view === 'sizes' ? t('How the column draws the order sizes, and its dot rows.') : t('Tape settings: what a row is, the smallest order, the side.');
     // The notice is the Flow view's (it says why an exchange is not a row): hidden in the others, and said again when it comes back (its words
     // may have changed meanwhile).
     if (view !== 'flow') this.#notice.hidden = true;
     this.#noticeKey = '';
-    this.#strip.covered = !flow; this.#strip.refresh();
+    // The dot rows count every exchange's orders: over Hyperliquid's groups they would be another market's figures.
+    this.#strip.covered = !flow || view === 'traders'; this.#strip.refresh();
     if (flow) { this.#sharedX = null; this.#paintSharedLine(); this.invalidate(); }
     this.#fitName();
   }
@@ -463,6 +490,7 @@ export class CvdPane {
     const layout = this.#layout, model = this.#model;
     return { rows: model?.rows.map(r => r.key) ?? [], scroll: this.#scroll, maxScroll: layout ? maxScroll(layout, this.#h) : 0, heights: layout ? { agg: layout.agg, price: layout.price, rows: layout.rows } : { agg: 0, price: 0, rows: [] },
       spanMs: model ? model.t1 - model.t0 : 0, columns: model?.columns ?? 0, empty: this.#empty, gutter: this.#gutter, price: this.#priceStats(), since: this.#since, notice: this.#noticeRows, sharedX: this.#sharedX, sharedTime: this.store.state.hover?.source === 'cvd' ? this.store.state.hover.t : null,
+      traders: this.#view() === 'traders' && this.#traderModel ? { step: this.#traderModel.step, drawn: this.#traderModel.drawn, short: this.#traderModel.short, nets: [this.#traderModel.everyone, ...this.#traderModel.rows].map((r): [string, number] => [r.key, r.lane.delta]) } : null,
       sizes: this.#view() === 'sizes' ? this.#sizeModel?.rows.map(r => r.key) ?? [] : [], sizeTf: this.#view() === 'sizes' ? this.#sizeShownTf : null,
       row: this.#pointed?.row ? { key: this.#pointed.row.key, from: this.#pointed.row.start, to: this.#pointed.row.end, min: this.#pointed.min, max: this.#pointed.max, lit: this.#lit } : null };
   }
@@ -499,30 +527,42 @@ export class CvdPane {
       // Karl, 2026-11-25: the venues' rows replaced by sizes of market orders, a view of its own (a key on the folded column's strip too); since
       // 2026-12-04 beside the exchanges' (Karl: the two are the same flow broken down two ways), the Tape after them.
       ['sizes', t('By size'), t('Size'), t('By size: taker flow by market order size. A row for each of the Flow history\'s six sizes, from under $25K to $5M and over, each with its spot and perpetual cumulative volume delta; the top row adds them all.')],
+      // Karl, 2026-12-22: who bought and sold, beside where and how large.
+      ['traders', t('By trader'), t('Trader'), t('By trader: what groups of traders bought less what they sold at market on Hyperliquid BTC, by all-time profit or by account size.')],
       ['trades', t('Tape'), t('Tape'), t('Tape: what was bought and sold at market, each order (by default, a burst of them one row) or a block of time per row, newest on top, with the markets it came from and its largest orders.')],
     ];
     const name = el('strong', { class: 'seg cvd-views', role: 'group', ariaLabel: t('Flow column view') }, ...views.map(([id, long, short, tip]) => {
       const tab = el('button', { type: 'button', class: 'cvd-view', tip, ariaLabel: long, onclick: () => this.#pick(id) },
         el('span', { class: 'long', textContent: long }), el('span', { class: 'short', textContent: short, ariaHidden: 'true' }));
-      tab.dataset.view = id; this.#viewTabs.set(id, tab);
+      tab.dataset.view = id; tab.hidden = id === 'traders'; this.#viewTabs.set(id, tab);
       return tab;
     }));
     // A phone's Tape is a tab of its own, whose row says its name instead (the stylesheet shows it there alone); its Flow tab keeps two of these,
     // By venue and By size, in sight (Karl, 2026-11-29: Sizes, as it was named, was in no menu he could find).
     const phoneTitle = el('span', { class: 'cvd-phone-title', textContent: t('Tape'), ariaHidden: 'true' });
-    this.controls.append(name, phoneTitle, cells, this.#spanSelect, this.#gear, this.#helpFlow, this.#helpSizes, this.#helpTrades, this.#readout);
+    this.controls.append(name, phoneTitle, cells, this.#spanSelect, this.#gear, this.#helpFlow, this.#helpSizes, this.#helpTraders, this.#helpTrades, this.#readout);
+    const splits: [TraderSplit, string, string][] = [
+      ['sides', t('+PnL | −PnL'), t('Traders whose all-time profit is above zero, and those below')],
+      ['pnl', t('PnL groups'), t('Eight groups by all-time profit, from the largest winners to the largest losers')],
+      ['size', t('Account size'), t('Eight groups by account size, from the largest to the smallest')],
+    ];
+    this.#splitBar.append(el('div', { class: 'seg', role: 'group', ariaLabel: t('Trader groups') }, ...splits.map(([id, label, tip]) => {
+      const key = el('button', { type: 'button', textContent: label, tip, onclick: () => { this.#scroll = 0; this.#set({ traders: id }); } });
+      this.#splitButtons.set(id, key); return key;
+    })), this.#plusLink);
     this.#fit = new FitGrid(this.controls, cells, this.root);
     this.#syncControls();
   }
   /** A view's tab pressed: the column's view, or on a phone the Flow tab's (`phoneFlow`: the Tape is a tab of its own there). */
   #pick(id: FlowView): void {
     if (!isPhone()) { if (this.store.state.flowView !== id) this.store.set({ flowView: id }); return; }
-    if (id !== 'trades' && this.store.state.phoneFlow !== id) this.store.set({ phoneFlow: id });
+    if (id !== 'trades' && id !== 'traders' && this.store.state.phoneFlow !== id) this.store.set({ phoneFlow: id });
   }
   #syncControls(): void {
     const span = this.#span();
     for (const [id, button] of this.#spanButtons) { const on = id === span; button.classList.toggle('on', on); button.setAttribute('aria-pressed', String(on)); }
     if (this.#spanSelect.value !== span) this.#spanSelect.value = span;
+    for (const [id, button] of this.#splitButtons) { const on = id === this.store.state.cvd.traders; button.classList.toggle('on', on); button.setAttribute('aria-pressed', String(on)); }
   }
   #set(patch: Partial<CvdSettings>): void {
     this.store.set({ cvd: { ...this.store.state.cvd, ...patch } });
@@ -852,10 +892,43 @@ export class CvdPane {
     return t('No order sizes recorded for this window.');
   }
 
+  /** The By trader view's rows for the window drawn: the files asked for, their bars taken from the cache, the lines made (cvd/traders.ts). */
+  #traderRows(feed: TraderFeed, model: CvdModel, now: number): TraderModel {
+    const { flows } = feed, { t0, t1, columns } = model, step = traderStep(t1 - t0, columns), replayAt = replaying() ? now : null;
+    this.#tradersRead = true;
+    flows.ensure({ t0, t1, tfMs: step, now: Date.now(), visible: !document.hidden, replayAt, active: true, coin: currentCoin().coin });
+    const split = this.store.state.cvd.traders, edge = flowEdge(flows.newestEnd, flows.tailAt, now, replayAt), coins = inCoins();
+    const key = [flows.version, step, columns, t0, t1, edge, split, coins, flows.since].join('|');
+    if (key !== this.#traderKey || !this.#traderModel) {
+      const slots = this.#traderSlots.get({ historyVersion: flows.historyVersion, tailVersion: flows.tailVersion, tailChangedFrom: flows.tailChangedFrom, step, replayAt,
+        from: Math.floor(t0 / step) * step, to: Math.ceil(t1 / step) * step }, () => flows.dataView());
+      this.#traderModel = buildTraderModel({ slots, step, t0, t1, columns, split, since: flows.since, edge, knows: at => flows.knows(at, at + step, step), makers: makersSeen(this.#traderSlots.rows), coins });
+      this.#traderKey = key;
+    }
+    return this.#traderModel;
+  }
+  /** The By trader view is off the screen: its reader asks nothing more (it would go on reading its last window), and its next frame starts anew. */
+  #pauseTraders(): void {
+    if (!this.#tradersRead) return;
+    this.#tradersRead = false; this.#traderModel = null; this.#traderKey = '';
+    this.#traders?.flows.ensure({ t0: 0, t1: 0, tfMs: 60_000, now: Date.now(), visible: false, replayAt: null, active: false, coin: currentCoin().coin });
+  }
+  /** What the By trader view says in place of its rows, or null where it has lines to draw. */
+  #traderEmpty(feed: TraderFeed, traders: TraderModel): string | null {
+    if (currentCoin().coin !== 'BTC') return t('Trader groups are recorded for BTC only.');
+    if (!feed.allowed()) return t('The trader groups are part of Plus.');
+    if (feed.flows.refused) return t('The server did not accept this browser\'s Plus. Plus is checked again shortly.');
+    if (feed.flows.featureOff) return t('This server does not record trader groups.');
+    if (traders.drawn) return null;
+    const trouble = feed.flows.trouble;
+    if (trouble) return t('The trader groups could not be read. They are asked for again shortly.');
+    return traders.pending || feed.flows.loading || !feed.flows.hasAnswered ? t('Loading…') : t('No trader groups recorded for this window.');
+  }
+
   // ---- drawing --------------------------------------------------------------------------------------------------------------------
 
   #render(): void {
-    if (!this.#flowOn() || this.#w < 60 || this.#h < 60) { this.#point(null); return; }
+    if (!this.#flowOn() || this.#w < 60 || this.#h < 60) { this.#point(null); this.#pauseTraders(); return; }
     const s = this.store.state, cfg = s.cvd, now = pageNow(), p = this.#palette, ctx = this.#ctx;
     this.#ranker.refreshMs = cfg.refreshMin * 60_000; this.#ranker.auto = cfg.auto;
     const span = this.#span(), phone = isPhone();
@@ -864,7 +937,9 @@ export class CvdPane {
     // The price comes from the recorded seconds of the market on screen when it has them (the same trades as the flow, a second at a time).
     const priceId = priceFlowId([s.seriesInstrument, s.marketId], id => this.hub.flow.has(id));
     const reach = Math.max(spanMs, RANK_MS[cfg.rank], 3_600_000);
-    const loadIds = flowLoadIds(s, this.hub.flow.ids);
+    // By trader reads files of its own: of the exchanges' flow only the price strip's market is wanted.
+    const feed = this.#view() === 'traders' ? this.#traders : null;
+    const loadIds = feed ? [] : flowLoadIds(s, this.hub.flow.ids);
     const flowIdsToLoad = priceId && !loadIds.includes(priceId) ? [...loadIds, priceId] : loadIds;
     // Loading keeps the real clock (the seconds held end at the real now); the window shown ends at the page's now (a replay's moment).
     const secondsFrom = Math.max(Date.now() - HISTORY_CAP_MS, Math.min(now, span === 'map' ? this.view.t1 : now) - reach - 60_000);
@@ -880,6 +955,8 @@ export class CvdPane {
     if (older && latest > -Infinity) void this.hub.ensureFlowMinutes(flowIdsToLoad, Math.floor((wanted - 3_600_000) / MINUTES_FROM_MS) * MINUTES_FROM_MS, Math.ceil((latest + 120_000) / 3_600_000) * 3_600_000);
     let earliest = Infinity;
     for (const id of ids) { const first = this.hub.flow.track(id)?.first; if (first !== null && first !== undefined && first * 1000 < earliest) earliest = first * 1000; }
+    // The groups' own recording says where their window can begin, not the exchanges' seconds this page holds.
+    if (feed) earliest = feed.flows.since ?? 0;
     // On a phone whose chosen span reaches before the flow held, ask the browser source once per span to read the older hours' flow minutes.
     if (phone && !replaying() && this.hub.source.extendFlow && !this.#flowAsked.has(cfg.span)) {
       const hours = flowExtendHours(cfg.span, now, earliest);
@@ -923,20 +1000,22 @@ export class CvdPane {
     let rankFrom = Infinity;
     for (const id of model.counted) { const first = this.hub.flow.get(id)?.span?.first; if (first !== undefined && first * 1000 < rankFrom) rankFrom = first * 1000; }
     const windowsIn = { t0, t1, live: this.#atLive, chip: fit || span === 'map' ? null : span, rankSec: model.rankSec, rankEnd, rankLive: !replaying() && rankEnd >= Date.now() - 5_000,
-      rebase: lineCfg.rebase, bare: this.#bareFor(ctx), now: Date.now(), merge: this.#view() !== 'sizes' };
+      rebase: lineCfg.rebase, bare: this.#bareFor(ctx), now: Date.now(), merge: !feed && this.#view() !== 'sizes' };
     this.#windows = flowWindows({ ...windowsIn, rankFrom: Number.isFinite(rankFrom) ? rankFrom : null });
     this.#sizeWindows = this.#view() === 'sizes' ? flowWindows(windowsIn) : null;
     const w = this.#windows;
     // The Sizes view (never on a phone, whose Flow tab is the exchanges'): the same top row and price strip, a row per size under them.
     const sizes = this.#view() === 'sizes' ? this.#sizeRows(s, model, now) : null;
+    const traders = feed ? this.#traderRows(feed, model, now) : null;
+    if (feed) { const locked = !feed.allowed() && currentCoin().coin === 'BTC'; if (this.#plusLink.hidden === locked) this.#plusLink.hidden = !locked; }
     // The Sizes view says what its own rows lack: the exchanges' rows can be empty while the size rows are drawn (a replay from before the
     // seconds the page holds ranks no exchange, and the size bars come from the server's minutes).
-    this.#empty = emptyScopeMessage(s) ?? (!ids.length ? t('No venues are enabled.') : sizes ? this.#sizeEmpty(sizes) : !model.rows.length ? t('Waiting for trades…') : null);
-    if (!sizes) this.#updateNotice(model, s);
+    this.#empty = feed && traders ? this.#traderEmpty(feed, traders) : emptyScopeMessage(s) ?? (!ids.length ? t('No venues are enabled.') : sizes ? this.#sizeEmpty(sizes) : !model.rows.length ? t('Waiting for trades…') : null);
+    if (!sizes && !feed) this.#updateNotice(model, s);
     // A phone has no strip for the price: the aggregate row is the chart, as tall as the pane makes it, with the price over the lines.
-    const shares = sizes ? sizes.rows.map(() => 1) : model.rows.map(r => r.share);
+    const shares = traders ? this.#empty ? [] : traders.rows.map(() => 1) : sizes ? sizes.rows.map(() => 1) : model.rows.map(r => r.share);
     const layout = phone ? rowHeights(cfg.heights, this.#h, shares, { minRow: PHONE_MIN_ROW, price: 0, agg: heroHeight(this.#h, layoutMode() === 'phone-landscape') })
-      : rowHeights(sizes ? 'equal' : cfg.heights, this.#h, shares, { minRow: MIN_ROW, minAgg: MIN_AGG, price: PRICE_H });
+      : rowHeights(sizes || traders ? 'equal' : cfg.heights, this.#h, shares, { minRow: MIN_ROW, minAgg: MIN_AGG, price: PRICE_H });
     this.#layout = layout;
     this.#scroll = Math.max(0, Math.min(maxScroll(layout, this.#h), this.#scroll));
     // A pin whose moment has left the window (it moves left as time passes) is let go.
@@ -951,7 +1030,13 @@ export class CvdPane {
     ctx.save(); ctx.beginPath(); ctx.rect(0, top, this.#w, this.#h - top); ctx.clip();
     let y = top - this.#scroll;
     // A size's lines start at zero at the left edge whatever the setting (its bars are read for the window only), so they are scaled as such.
-    if (sizes) sizes.rows.forEach((row, i) => {
+    const ranges = traders && !this.#empty ? traderRanges(traders.rows, this.#floor) : null;
+    if (traders) { if (ranges) traders.rows.forEach((row, i) => {
+      const h = layout.rows[i]!;
+      if (y + h > top && y < this.#h) this.#paintRow(ctx, p, colors, plot, y, h, [row.lane], traderRowLabel(row, traders, w, h), false, true, ranges[i]);
+      y += h;
+    }); }
+    else if (sizes) sizes.rows.forEach((row, i) => {
       const h = layout.rows[i]!;
       if (y + h > top && y < this.#h) this.#paintRow(ctx, p, colors, plot, y, h, row.lanes, sizeRowLabel(row, this.#sizeWindows ?? w, h), false, true);
       y += h;
@@ -966,7 +1051,8 @@ export class CvdPane {
     // The settings the lines were made with (the Sizes view starts them at zero whatever the setting): its scale and legend read the same.
     if (phone) this.#paintHero(ctx, p, colors, plot, layout.agg, model, lineCfg);
     else {
-      this.#paintRow(ctx, p, colors, plot, 0, layout.agg, [model.spot, model.perp].filter((l): l is LaneLine => l !== null), aggregateLabel(model, w, layout.agg, this.#filterNote(s)), false, lineCfg.rebase);
+      if (traders) this.#paintRow(ctx, p, colors, plot, 0, layout.agg, this.#empty ? [] : [traders.everyone.lane], this.#empty ? [] : traderTopLabel(traders, w, layout.agg), false, true, this.#empty ? null : laneRange(traders.everyone.lane, true, this.#floor));
+      else this.#paintRow(ctx, p, colors, plot, 0, layout.agg, [model.spot, model.perp].filter((l): l is LaneLine => l !== null), aggregateLabel(model, w, layout.agg, this.#filterNote(s)), false, lineCfg.rebase);
       this.#paintPrice(ctx, p, plot, layout.agg, layout.price, model);
     }
     // On a phone the chart marks where the flow begins and the readout says since when; the note over the lines is for the desktop column,
@@ -976,10 +1062,14 @@ export class CvdPane {
     else if (this.#since !== null && !phone) this.#paintSince(ctx, p, plot, this.#since);
     ctx.strokeStyle = p.muted; ctx.globalAlpha = 0.55; ctx.beginPath(); ctx.moveTo(0, top + 0.5); ctx.lineTo(this.#w, top + 0.5); ctx.stroke(); ctx.globalAlpha = 1;
     if (maxScroll(layout, this.#h) > 0) this.#paintScrollbar(ctx, p, layout);
-    if (this.#empty) { ctx.fillStyle = p.muted; ctx.font = `12px ${SANS}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(this.#empty, this.#w / 2, Math.min(this.#h - 20, top + 36)); }
+    if (this.#empty) { ctx.fillStyle = p.muted; ctx.font = `12px ${SANS}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      // By trader without lines has no rows at all: its words stand in the top row's room, in lines, clear of the price strip.
+      if (traders) wrapText(text => ctx.measureText(text).width, this.#empty, this.#w - 32, 4).forEach((line, i, all) => { ctx.fillText(line, this.#w / 2, layout.agg / 2 + (i - (all.length - 1) / 2) * 17); });
+      else ctx.fillText(this.#empty, this.#w / 2, Math.min(this.#h - 20, top + 36)); }
     this.#paintRange(ctx, p, plot, model);
     this.#sharedX = this.#sharedLineX(); this.#paintSharedLine();
-    this.#pointRow(model, sizes, layout);
+    if (traders) { this.#rest = null; this.#beside = false; this.#point(null); } // the groups' orders are not among the map's bubbles
+    else this.#pointRow(model, sizes, layout);
     this.#paintHover(ctx, p, model, layout, plot, w);
     if (phone) this.#updateReadout(model);
   }
@@ -1041,12 +1131,17 @@ export class CvdPane {
   }
 
   /** A row: its lanes as lines (each on its own scale), the quiet lanes faded, their bursts when `bursts`, and its label in the gutter on the left. */
-  #paintRow(ctx: CanvasRenderingContext2D, p: Palette, colors: LaneColors, plot: { x: number; w: number }, y: number, h: number, lanes: readonly LaneLine[], label: readonly LabelLine[], bursts: boolean, rebase: boolean): void {
+  #paintRow(ctx: CanvasRenderingContext2D, p: Palette, colors: LaneColors, plot: { x: number; w: number }, y: number, h: number, lanes: readonly LaneLine[], label: readonly LabelLine[], bursts: boolean, rebase: boolean, scale?: Range | null): void {
     const pad = 6, inner = { y: y + pad + 2, h: Math.max(8, h - 2 * pad - 4) }, columns = this.#model!.columns;
     ctx.save(); ctx.strokeStyle = p.line; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(0, Math.round(y + h) - 0.5); ctx.lineTo(this.#w, Math.round(y + h) - 0.5); ctx.stroke(); ctx.restore();
+    // Rows on one scale (By trader) stand each about its own middle, so where zero is has to be drawn.
+    if (scale && scale.lo < 0 && scale.hi > 0) {
+      const zero = Math.round(inner.y + inner.h * scale.hi / (scale.hi - scale.lo)) + 0.5;
+      ctx.save(); ctx.strokeStyle = p.muted; ctx.globalAlpha = 0.45; ctx.lineWidth = 1; ctx.setLineDash([2, 3]); ctx.beginPath(); ctx.moveTo(plot.x, zero); ctx.lineTo(plot.x + plot.w, zero); ctx.stroke(); ctx.restore();
+    }
     for (const lane of lanes) {
       const color = lane.quiet ? (lane.kind === 'spot' ? colors.spotQuiet : colors.perpQuiet) : (lane.kind === 'spot' ? colors.spot : colors.perp);
-      this.#paintLane(ctx, lane, color, plot, inner, columns, rebase, p);
+      this.#paintLane(ctx, lane, color, plot, inner, columns, rebase, p, scale === undefined ? undefined : scale);
       if (bursts) this.#paintEvents(ctx, lane, color, plot, inner, columns, rebase);
     }
     this.#paintLabel(ctx, p, colors, y, h, label);
@@ -1444,7 +1539,13 @@ export class CvdPane {
     // What the map shows of the row's orders; `plain`: the box without it, which it must not cover more of the rows below than.
     const lit = !hover.touch && hit.kind !== 'price' && (this.#pointed || this.#beside) ? rowNote({ pick: this.#pointed, lit: this.#lit, follows: this.#span() === 'map' }) : [];
     let plain: InfoLine[] | null = null;
-    if (hit.kind === 'agg') {
+    const trader = this.#view() === 'traders' ? this.#traderModel : null;
+    if (trader && hit.kind !== 'price') {
+      const row = hit.kind === 'row' ? trader.rows[hit.index] : trader.everyone;
+      if (!row || this.#empty) return;
+      lines = traderHover(row, trader, w, cursor, hit.kind === 'agg');
+    }
+    else if (hit.kind === 'agg') {
       lines = aggregateHover(model, w, cursor);
       // What its dots on the map are, and what the rows under it light.
       if (!hover.touch && !isPhone()) { plain = lines; lines = [...lines, ...lit.map((line, i) => i ? line : { ...line, rule: true }), { text: t('Point at a row below to light its orders on the chart.'), color: 'muted', wrap: true, ...(lit.length ? {} : { rule: true }) }]; }

@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-22-map-older-days",
+ "date": "2026-12-22",
+ "kind": "better",
+ "text": {
+  "en": "Heatmap, Liquidations: the days older than the free week are now hatched on the map and marked “Earlier history: Plus”, as in the Depth pane. Until now they were simply blank when you zoomed out.",
+  "de": "Heatmap, Liquidationen: Die Tage vor der kostenlosen Woche sind auf der Karte jetzt schraffiert und als Teil von Plus gekennzeichnet, wie im Bereich Tiefe. Bisher blieben sie beim Herauszoomen einfach leer.",
+  "es": "Mapa de calor, Liquidaciones: los días anteriores a la semana gratuita ahora aparecen rayados en el mapa y señalados como parte de Plus, igual que en el panel Profundidad. Hasta ahora quedaban en blanco al alejar.",
+  "fr": "Heatmap, Liquidations : les jours antérieurs à la semaine gratuite sont désormais hachurés sur la carte et signalés comme faisant partie de Plus, comme dans le volet Profondeur. Jusqu’ici, ils restaient vides en dézoomant.",
+  "it": "Heatmap, Liquidazioni: i giorni precedenti la settimana gratuita ora sono tratteggiati sulla mappa e segnalati come parte di Plus, come nel riquadro Profondità. Finora restavano vuoti allontanando lo zoom.",
+  "ja": "ヒートマップの清算：無料の1週間より前の日は、デプスペインと同じように、マップ上で斜線になり、Plusの範囲だと表示されます。これまでは縮小すると空白のままでした。",
+  "ko": "히트맵의 청산: 무료 1주일보다 오래된 날은 이제 뎁스 창처럼 지도에 빗금으로 표시되고 Plus에 속한다고 알려 줍니다. 지금까지는 축소하면 그냥 비어 있었습니다.",
+  "pt": "Mapa de calor, Liquidações: os dias anteriores à semana gratuita agora aparecem hachurados no mapa e marcados como parte do Plus, como no painel Profundidade. Até agora ficavam em branco ao afastar o zoom.",
+  "ru": "Тепловая карта, «Ликвидации»: дни старше бесплатной недели теперь заштрихованы на карте и помечены как часть Plus, как на панели «Глубина». Раньше при отдалении там было просто пусто.",
+  "tr": "Isı haritası, Tasfiyeler: ücretsiz haftadan eski günler artık haritada taranmış gösteriliyor ve Derinlik panelindeki gibi Plus'a ait olduğu belirtiliyor. Şimdiye kadar uzaklaştırınca boş kalıyorlardı.",
+  "uk": "Теплова карта, «Ліквідації»: дні, старіші за безкоштовний тиждень, тепер заштриховані на карті й позначені як частина Plus, як на панелі «Глибина». Раніше під час віддалення там було просто порожньо.",
+  "zh": "热力图的强平图层：早于免费一周的日期现在会在图上以斜线标出，并注明属于 Plus，与深度窗格一致。此前缩小后这些日子只是空白。"
+ }
+}

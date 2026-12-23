@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-23-flow-by-trader",
+ "date": "2026-12-23",
+ "kind": "new",
+ "text": {
+  "en": "The Flow column has a new tab, By trader: the running delta of what groups of traders bought and sold at market on Hyperliquid BTC. Compare +PnL with −PnL, or open all eight groups by all-time profit or by account size. Part of Plus; recorded since 8 December.",
+  "de": "Die Flow-Spalte hat einen neuen Tab, Nach Trader: das laufende Delta dessen, was Trader-Gruppen auf Hyperliquid BTC zum Marktpreis gekauft und verkauft haben. Vergleiche +PnL mit −PnL oder öffne alle acht Gruppen nach Gesamtgewinn oder Kontogröße. Teil von Plus; aufgezeichnet seit dem 8. Dezember.",
+  "es": "La columna Flujo tiene una pestaña nueva, Por trader: el delta acumulado de lo que grupos de traders compraron y vendieron a mercado en Hyperliquid BTC. Compara +PnL con −PnL, o abre los ocho grupos por ganancia histórica o por tamaño de cuenta. Parte de Plus; grabado desde el 8 de diciembre.",
+  "fr": "La colonne Flux a un nouvel onglet, Par trader : le delta cumulé de ce que des groupes de traders ont acheté et vendu au marché sur Hyperliquid BTC. Comparez +PnL et −PnL, ou ouvrez les huit groupes par gain total ou par taille du compte. Fait partie de Plus ; enregistré depuis le 8 décembre.",
+  "it": "La colonna Flusso ha una nuova scheda, Per trader: il delta cumulato di quanto gruppi di trader hanno comprato e venduto a mercato su Hyperliquid BTC. Confronta +PnL e −PnL, o apri tutti gli otto gruppi per profitto totale o per dimensione del conto. Parte di Plus; registrato dall'8 dicembre.",
+  "ja": "フロー列に新しいタブ「トレーダー別」を追加しました。Hyperliquid の BTC でトレーダーグループが成行で売買した額の累積デルタです。+PnL と −PnL を比べるか、通算損益別または口座サイズ別の8グループを表示できます。Plus の機能で、12月8日から記録しています。",
+  "ko": "플로우 열에 새 탭 '트레이더별'이 생겼습니다. Hyperliquid BTC에서 트레이더 그룹이 시장가로 매수하고 매도한 금액의 누적 델타입니다. +PnL과 −PnL을 비교하거나 누적 손익별 또는 계정 규모별 여덟 그룹을 모두 열어 보세요. Plus 기능이며 12월 8일부터 기록되었습니다.",
+  "pt": "A coluna Fluxo tem uma nova aba, Por trader: o delta acumulado do que grupos de traders compraram e venderam a mercado em Hyperliquid BTC. Compare +PnL com −PnL, ou abra os oito grupos por lucro histórico ou por tamanho da conta. Parte do Plus; gravado desde 8 de dezembro.",
+  "ru": "В колонке «Поток» новая вкладка «По трейдерам»: накопленная дельта того, что группы трейдеров купили и продали по рынку на Hyperliquid BTC. Сравните +PnL и −PnL или откройте все восемь групп по прибыли за всё время либо по размеру счёта. Часть Plus; запись с 8 декабря.",
+  "tr": "Akış sütununda yeni bir sekme var, Trader'a göre: trader gruplarının Hyperliquid BTC'de piyasadan alıp sattıklarının birikimli deltası. +PnL ile −PnL'yi karşılaştırın veya tüm zamanların kârına ya da hesap boyutuna göre sekiz grubun hepsini açın. Plus'ın parçası; 8 Aralık'tan beri kaydediliyor.",
+  "uk": "У колонці «Потік» нова вкладка «За трейдерами»: накопичена дельта того, що групи трейдерів купили й продали за ринком на Hyperliquid BTC. Порівняйте +PnL і −PnL або відкрийте всі вісім груп за прибутком за весь час чи за розміром рахунку. Частина Plus; запис із 8 грудня.",
+  "zh": "资金流列新增“按交易者”标签：各交易者分组在 Hyperliquid BTC 上以市价买卖的累计差值。可比较 +PnL 与 −PnL，也可按历史总盈亏或账户规模打开全部八个分组。属于 Plus；自 12 月 8 日起记录。"
+ }
+}

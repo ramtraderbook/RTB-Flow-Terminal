@@ -22,7 +22,7 @@ import { setTip } from './tip.ts';
 import { togglePlus } from './plus/panel.ts';
 import { plus } from './plus/pass.ts';
 import { PLUS_NAME } from './plus/name.ts';
-import { LIQ_GROUPS, LIQ_PARTS, splitFor, traderSplit, type LiqGroup, type LiqLevelSettings, type LiqPart, type LiqScale, type LiqSplit } from './liq-url.ts';
+import { LIQ_GROUPS, LIQ_PARTS, splitFor, splitGroups, traderSplit, type LiqGroup, type LiqLevelSettings, type LiqPart, type LiqScale, type LiqSplit, type TraderSplit } from './liq-url.ts';
 import { FREE_VIEW, compareLocked, groupName, heldBack, kindName, laneGroupsOf, leftGroup, levelsSummary, lockedChoice, lockedNote, narrowView, pairApart, pairColumns, plusOn, sharedScale, shownGroups, sideBySide, splitPair, withGroups, type LiqChoice } from './liq-view.ts';
 import { curveSentence, oneScaleWords, pairSummary, splitChoiceName, splitName } from './liq-words.ts';
 import { inCoins } from './units.ts';
@@ -120,16 +120,19 @@ export function pressGroup(s: LiqChoice, group: LiqGroup, member: boolean): { ch
 export type LevelsSurface = 'lanes' | 'profiles';
 export const SURFACES: readonly LevelsSurface[] = ['lanes', 'profiles'];
 export const surfaceName = (surface: LevelsSurface): string => surface === 'lanes' ? t('Map lanes') : t('Profiles');
+/** Whether the map draws its liquidation column as strips (heat-pane.ts `setCompactGutters` says so): they have no bars and no take-profit curve. */
+export const levelsMap = { strip: false };
 /** The groups a surface shows: none where it is switched off. */
 export const groupsOn = (s: LiqChoice, surface: LevelsSurface): readonly LiqGroup[] => surface === 'lanes' ? laneGroupsOf(s) : s.column === false ? [] : shownGroups(s);
 const sameGroups = (a: readonly LiqGroup[], b: readonly LiqGroup[]): boolean => a.length === b.length && a.every((g, i) => g === b[i]);
 /**
- * The rows Scales offers for the page's choice `chosen`, whose kinds as shown are `kinds`: bar length while the column is drawn, lane shading
+ * The rows Scales offers for the page's choice `chosen`, whose kinds as shown are `kinds`: bar length while the column is drawn with bars (not
+ * as a compact map's strips, `strip`), lane shading
  * while lanes are (on a phone always: its Liq tab's bands follow it), the take profits' scale while they stand in the column beside
  * liquidations or stops (never on a phone: its map draws them as a lane, its Liq tab on their own scale).
  */
-export function lookChoices(chosen: LiqChoice, kinds: Readonly<Record<LiqPart, boolean>>, phone: boolean): LookChoice[] {
-  const column = chosen.column !== false;
+export function lookChoices(chosen: LiqChoice, kinds: Readonly<Record<LiqPart, boolean>>, phone: boolean, strip = false): LookChoice[] {
+  const column = chosen.column !== false && !strip;
   return [
     ...(column ? ['bars' as const] : []),
     ...(phone || groupsOn(chosen, 'lanes').length > 0 ? ['lanes' as const] : []),
@@ -389,18 +392,19 @@ export function createLevelsControl(source: Store | LevelsModel, o: LevelsOption
   }
   // Under Traders where it is one choice (without Plus, under the comparison lock): the views of several groups by name, a lock on each, as on the
   // phone's Liq tab (Karl, 2026-12-07: "list them out, and then put ... a lock on them"). A press opens Plus, as every paid choice's does.
-  const compareId = `${id}m`;
-  const compare = el('div', { class: 'lv-compare', role: 'group', hidden: true }, el('p', { class: 'lv-sub', id: compareId }, el('span', { textContent: t('Compare groups side by side') }), el('span', { class: 'plus-tag', textContent: PLUS_NAME })));
+  const compareId = `${id}m`, compareTag = el('span', { class: 'plus-tag', textContent: PLUS_NAME });
+  const compare = el('div', { class: 'lv-compare', role: 'group', hidden: true }, el('p', { class: 'lv-sub', id: compareId }, el('span', { textContent: t('Compare groups side by side') }), compareTag));
   compare.setAttribute('aria-labelledby', compareId);
-  const views = el('div', { class: 'lv-views' });
+  const views = el('div', { class: 'lv-views' }), compared: { b: HTMLButtonElement; split: TraderSplit; name: string }[] = [];
   for (const split of ['groups', 'pnl', 'groupsLosing', 'cohorts'] as const) {
     const name = split === 'cohorts' ? t('All three') : splitName(split);
     const b = el('button', { type: 'button', class: 'lv-view locked', tip: t('Comparing trader groups side by side is part of Plus.') },
       el('span', { class: 'lv-view-cols', ariaHidden: 'true' }, ...Array.from({ length: split === 'cohorts' ? 3 : 2 }, () => el('i'))), el('span', { class: 'lv-view-name', textContent: name }), el('span', { class: 'lv-view-lock', ariaHidden: 'true' }));
     b.dataset.view = split; b.dataset.focus = `lv-view-${split}`;
     b.setAttribute('aria-label', t('{name}, Plus required', { name }));
-    b.addEventListener('click', () => { o.locked(b); });
-    views.append(b);
+    // A member's on a phone (`sync`): the view itself, in place of the desktop's presets and grid.
+    b.addEventListener('click', () => { if (picking()) set(pressPreset(model.get(), splitGroups(split)).change); else o.locked(b); });
+    views.append(b); compared.push({ b, split, name });
   }
   compare.append(views);
   // Where a member picks (`picking`): the usual arrangements, one press each, over the grid of groups by surface, over what it comes to.
@@ -558,10 +562,12 @@ export function createLevelsControl(source: Store | LevelsModel, o: LevelsOption
     // the last kind does). Else one choice: without Plus plain buttons (the free one pressed, the paid ones an upgrade), with it a
     // radio group with one tab stop (the first radio's when none is chosen: an opener drawing one series under a split of traders).
     const pick = picking(), boxes = SURFACES.reduce((n, surface) => n + groupsOn(chosenNow, surface).length, 0);
-    presetSeg.hidden = !pick;
-    // A phone's map has one set of levels for both (its Liq tab's buttons): the arrangements alone.
-    grid.hidden = gridSum.hidden = !pick || isPhone();
-    seg.hidden = pick;
+    const phonePick = pick && isPhone();
+    presetSeg.hidden = !pick || phonePick;
+    // A phone's map has one set of levels for both (its Liq tab's buttons), so no grid: each group alone, then the comparisons, every one the
+    // Liq tab has (Karl, 2026-12-22: with the arrangements alone no single group could be chosen there).
+    grid.hidden = gridSum.hidden = !pick || phonePick;
+    seg.hidden = pick && !phonePick;
     seg.setAttribute('role', member ? 'radiogroup' : 'group');
     for (const { b, asked } of presets) { const on = presetOn(chosenNow, asked); b.classList.toggle('sel', on); b.setAttribute('aria-pressed', String(on)); }
     for (const { b, surface, group } of cells) {
@@ -578,7 +584,7 @@ export function createLevelsControl(source: Store | LevelsModel, o: LevelsOption
       if (last) b.setAttribute('aria-disabled', 'true'); else b.removeAttribute('aria-disabled');
       setTip(b, last ? lastSurfaceTip() : null);
     }
-    if (strengthSec) strengthSec.hidden = !pick || isPhone() || laneGroupsOf(chosenNow).length < 2;
+    if (strengthSec) strengthSec.hidden = !pick || (phonePick ? shownGroups(chosenNow) : laneGroupsOf(chosenNow)).length < 2;
     for (const [shared, b] of strengths) {
       const chosen = shared === (chosenNow.laneStrength === 'shared');
       b.classList.toggle('sel', chosen); b.setAttribute('aria-checked', String(chosen)); b.tabIndex = chosen ? 0 : -1;
@@ -587,13 +593,22 @@ export function createLevelsControl(source: Store | LevelsModel, o: LevelsOption
       const locked = !member && group !== 'all', lock = r.querySelector<HTMLElement>('.lv-lock');
       if (lock) lock.hidden = !locked;
       r.classList.toggle('locked', locked);
-      const chosen = !byTraders && s.group === group;
+      const chosen = !(phonePick ? traderSplit(split) : byTraders) && s.group === group;
       r.classList.toggle('sel', chosen);
       if (member) { r.setAttribute('role', 'radio'); r.setAttribute('aria-checked', String(chosen)); r.removeAttribute('aria-pressed'); r.tabIndex = chosen || (byTraders && group === groups[0]) ? 0 : -1; }
       else { r.removeAttribute('role'); r.removeAttribute('aria-checked'); r.setAttribute('aria-pressed', String(chosen)); r.tabIndex = 0; }
       if (locked) r.setAttribute('aria-label', t('{name}, Plus required', { name: groupName(group) })); else r.removeAttribute('aria-label');
     }
-    compare.hidden = member && !shutNow;
+    compare.hidden = member && !shutNow && !phonePick;
+    compareTag.hidden = phonePick;
+    for (const { b, split: view, name } of compared) {
+      const on = phonePick && split === view;
+      b.classList.toggle('locked', !phonePick); b.classList.toggle('sel', on);
+      b.querySelector<HTMLElement>('.lv-view-lock')!.hidden = phonePick;
+      if (phonePick) b.setAttribute('aria-pressed', String(on)); else b.removeAttribute('aria-pressed');
+      b.setAttribute('aria-label', phonePick ? name : t('{name}, Plus required', { name }));
+      setTip(b, phonePick ? null : t('Comparing trader groups side by side is part of Plus.'));
+    }
     const pair = drawnSplit !== 'none' ? splitPair(saved, true) : null;
     // Scale, while columns are drawn: the one saved, or as it falls by default (`sharedScale`); each group's own under side by side of several.
     // Not for groups the comparison lock keeps from being drawn (the first Depth pane's control names the split as chosen: Sol, P2-9).
@@ -607,7 +622,7 @@ export function createLevelsControl(source: Store | LevelsModel, o: LevelsOption
         b.classList.toggle('sel', chosen); b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', String(chosen)); b.tabIndex = chosen ? 0 : -1;
       }
     }
-    if (look) look.sync(chosenNow, lookChoices(chosenNow, s, isPhone()));
+    if (look) look.sync(chosenNow, lookChoices(chosenNow, s, isPhone(), levelsMap.strip || (isPhone() && globalThis.innerWidth < 520)));
     // Under a drawn split whose columns share one scale, that too (`oneScaleWords`): the map's heading said it under the figures until
     // 2026-12-03, and the settings button's tip that says it now cannot be reached by touch.
     const drawn = pair && one === null ? [pairSummary(pair), ...(sharedScale(pair) ? [oneScaleWords(pairColumns(pair).length, inCoins())] : [])].join(' · ') : null;

@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-23-tape-by-trader",
+ "date": "2026-12-23",
+ "kind": "new",
+ "text": {
+  "en": "The Tape can run in two columns: choose +PnL | −PnL in its first menu. At the left, market orders on Hyperliquid BTC of traders who are ahead over all time; at the right, of those who are behind. Each column moves with its own orders, so a side that starts trading hard shows at once. Part of Plus, on computers.",
+  "de": "Das Tape kann in zwei Spalten laufen: Wähle +PnL | −PnL im ersten Menü. Links Marktorders auf Hyperliquid BTC von Tradern, die insgesamt im Plus sind, rechts von denen im Minus. Jede Spalte bewegt sich mit ihren eigenen Orders: Eine Seite, die kräftig handelt, fällt sofort auf. Teil von Plus, am Computer.",
+  "es": "La Cinta puede correr en dos columnas: elige +PnL | −PnL en su primer menú. A la izquierda, órdenes a mercado en Hyperliquid BTC de traders que van ganando en total; a la derecha, de los que van perdiendo. Cada columna se mueve con sus propias órdenes. Parte de Plus, en ordenadores.",
+  "fr": "Le Ruban peut défiler en deux colonnes : choisissez +PnL | −PnL dans son premier menu. À gauche, les ordres au marché sur Hyperliquid BTC des traders gagnants depuis leurs débuts ; à droite, ceux des perdants. Chaque colonne avance avec ses propres ordres. Fait partie de Plus, sur ordinateur.",
+  "it": "Il Nastro può scorrere in due colonne: scegli +PnL | −PnL nel suo primo menu. A sinistra, ordini a mercato su Hyperliquid BTC dei trader in guadagno nel complesso; a destra, di quelli in perdita. Ogni colonna si muove con i propri ordini. Parte di Plus, su computer.",
+  "ja": "歩み値を2列で流せるようになりました。最初のメニューの「+PnL | −PnL」で、左に通算で利益が出ているトレーダー、右に損失のトレーダーの Hyperliquid BTC の成行注文が並びます。各列は自分の注文のペースで動くので、片方が激しく取引し始めるとすぐわかります。Plus の機能で、パソコンで使えます。",
+  "ko": "이제 체결창을 두 열로 볼 수 있습니다. 첫 번째 메뉴의 +PnL | −PnL을 고르면 Hyperliquid BTC의 시장가 주문이 왼쪽에는 누적으로 수익인 트레이더, 오른쪽에는 손실인 트레이더로 나뉩니다. 각 열이 자기 주문의 속도로 움직여 한쪽이 활발히 거래하기 시작하면 바로 보입니다. Plus 기능이며 컴퓨터에서 쓸 수 있습니다.",
+  "pt": "A Fita pode correr em duas colunas: escolha +PnL | −PnL no primeiro menu. À esquerda, ordens a mercado na Hyperliquid BTC de traders que estão ganhando no total; à direita, dos que estão perdendo. Cada coluna se move com as próprias ordens. Parte do Plus, no computador.",
+  "ru": "Лента может идти в две колонки: выберите +PnL | −PnL в её первом меню. Слева рыночные ордера на Hyperliquid BTC от трейдеров, которые за всё время в прибыли, справа — от тех, кто в убытке. Каждая колонка движется в темпе своих ордеров. Часть Plus, на компьютере.",
+  "tr": "Şerit artık iki sütunda akabiliyor; ilk menüde +PnL | −PnL: solda tüm zamanlarda kârda olan trader'ların Hyperliquid BTC'deki piyasa emirleri, sağda zararda olanlarınki. Her sütun kendi emirlerinin hızında hareket eder; bir taraf yoğun işlem yapmaya başladığında hemen görürsünüz. Plus'ın parçasıdır, bilgisayarda.",
+  "uk": "Стрічка може йти у дві колонки: виберіть +PnL | −PnL у її першому меню. Ліворуч ринкові ордери на Hyperliquid BTC від трейдерів, які за весь час у прибутку, праворуч — від тих, хто у збитку. Кожна колонка рухається в темпі своїх ордерів. Частина Plus, на комп’ютері.",
+  "zh": "逐笔现在可以分成两列，在第一个菜单中选择 +PnL | −PnL：左边是历史总计盈利的交易者在 Hyperliquid BTC 上的市价单，右边是亏损的交易者的市价单。每一列按自己订单的节奏移动，因此某一方开始大量交易时一眼就能看出。属于 Plus，适用于电脑。"
+ }
+}

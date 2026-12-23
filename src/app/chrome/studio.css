@@ -3,6 +3,39 @@
   position: fixed; inset: 0; z-index: 94;
   background: rgba(6, 8, 12, .54);
 }
+/* The page behind as one sheet of the glass on trial (studio-glass.ts, which sets every --sg-* share and says why it is no live blur). */
+.look-studio-backdrop > * { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .18s ease-out; }
+.look-studio-backdrop > .sg-picture { display: block; width: 100%; height: 100%; right: auto; }
+.look-studio-backdrop[data-glass] > .sg-picture { opacity: var(--sg-picture, 0); }
+.look-studio-backdrop[data-picture="0"] > .sg-picture { opacity: 0; }
+/* The waves carry the picture themselves (its share is in their pixels), so the calm one gives way at once, not in a fade through the tint. */
+.look-studio-backdrop > .sg-waves { display: block; width: 100%; height: 100%; }
+.look-studio-backdrop[data-glass][data-waves="1"] > .sg-waves { opacity: 1; }
+.look-studio-backdrop[data-waves="1"] > .sg-picture { opacity: 0; }
+.look-studio-backdrop[data-waves="1"] > :is(.sg-waves, .sg-picture) { transition: none; }
+/* The tint covers the page, darker than the panel it is mixed from, so the Studio stands clear of it on light themes too. */
+.look-studio-backdrop[data-glass="matte"] { background: color-mix(in srgb, var(--panel) calc((1 - var(--sg-dark, .5)) * 100%), #000000); }
+/* Fluted: 24 px reeds, a lit side and a groove each, on the same places as the picture's own slices. */
+.look-studio-backdrop > .sg-ribs {
+  background: repeating-linear-gradient(90deg,
+    rgba(0, 0, 0, .3) 0 1px, rgba(255, 255, 255, .07) 3px, rgba(255, 255, 255, .1) 8px, rgba(255, 255, 255, 0) 14px, rgba(0, 0, 0, .16) 23px, rgba(0, 0, 0, .3) 24px);
+}
+.look-studio-backdrop[data-glass][data-ribs="1"] > .sg-ribs { opacity: 1; }
+/* The light: gathered on the window's border, its colours split into rings beside it, and a breath of it inside from above. */
+.look-studio-backdrop > .sg-light {
+  --sg-ray: rgba(255, 255, 255, calc(var(--sg-rim, 0) * .16));
+  background:
+    linear-gradient(180deg, var(--sg-ray), transparent 34px),
+    linear-gradient(0deg, var(--sg-ray), transparent 34px),
+    linear-gradient(90deg, var(--sg-ray), transparent 34px),
+    linear-gradient(270deg, var(--sg-ray), transparent 34px),
+    linear-gradient(180deg, rgba(255, 255, 255, calc(var(--sg-inside, 0) * .14)), transparent 62%);
+  box-shadow:
+    inset 0 0 0 1.5px rgba(255, 255, 255, calc(var(--sg-rim, 0) * .6)),
+    inset 0 0 0 calc(1.5px + var(--sg-split, 0) * 3px) rgba(96, 200, 255, calc(var(--sg-rim, 0) * var(--sg-split, 0) * .55)),
+    inset 0 0 0 calc(1.5px + var(--sg-split, 0) * 6px) rgba(255, 120, 140, calc(var(--sg-rim, 0) * var(--sg-split, 0) * .45));
+}
+.look-studio-backdrop[data-glass] > .sg-light { opacity: 1; }
 .look-studio {
   position: fixed; z-index: 95;
   box-sizing: border-box;
@@ -931,6 +964,7 @@ html[data-bar="compact"] .look-studio .ls-foot,
 .look-studio[data-ls-layout="landscape"] .ls-glass-tile { min-height: 42px; height: auto; }
 
 @media (prefers-reduced-motion: reduce) {
+  .look-studio-backdrop > * { transition: none; }
   .look-studio :is(.ls-glass-tile, .ls-glass-swatch, .ls-glass-reset) {
     transition: none;
     animation: none;

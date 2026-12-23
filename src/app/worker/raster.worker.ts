@@ -33,7 +33,7 @@ export type WorkerIn =
   | { type: 'cell'; id: number; enabled: string[]; t0: number; t1: number; p0: number; p1: number; reach?: boolean };
 export type { CellShare };
 /** Quantiles of the non-empty cells (bid + ask, USD or coins as the grid is): p15 is the black cutoff, p96 the white point. */
-export interface RasterStats { p15: number; p50: number; p96: number; max: number; /** Where the raster's time went, in ms: building the column list, the kernel, the blur, the quantiles. */ ms?: { prep: number; kernel: number; blur: number; quant: number } }
+export interface RasterStats { p15: number; p50: number; p96: number; max: number; /** The finest price step of its markets, in dollars (0: none). */ step?: number; /** Where the raster's time went, in ms: building the column list, the kernel, the blur, the quantiles. */ ms?: { prep: number; kernel: number; blur: number; quant: number } }
 /** Per-group legend window in dollars returned for 'apart' (held baseline lo/hi) and 'walls' (m / H_far). */
 export interface RasterGroup { kind: 'spot' | 'perp'; lo: number; hi: number }
 export type WorkerOut =
@@ -211,7 +211,7 @@ function raster(message: Extract<WorkerIn, { type: 'raster' }>): void {
   const kernel = lap();
   const blur = 0;
   const stats = quantiles(data); const quant = lap();
-  stats.ms = { prep, kernel, blur, quant };
+  stats.ms = { prep, kernel, blur, quant }; stats.step = finest;
   scope.postMessage({ type: 'raster', id: message.id, w: message.w, h: message.h, data, stats, busyMs: performance.now() - started, coins }, [data.buffer]);
 }
 
@@ -407,7 +407,7 @@ function rasterScaled(message: Extract<WorkerIn, { type: 'raster' }>, scale: 'ap
   const kernel = lap();
   const blur = 0;
   const stats = quantiles(data); const quant = lap();
-  stats.ms = { prep, kernel, blur, quant };
+  stats.ms = { prep, kernel, blur, quant }; stats.step = finest;
   scope.postMessage({ type: 'raster', id: message.id, w: message.w, h: message.h, data, stats, busyMs: performance.now() - started, coins, scale, score: score!, groups }, [data.buffer, score!.buffer]);
 }
 

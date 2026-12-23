@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-22-liq-map-settings",
+ "date": "2026-12-22",
+ "kind": "better",
+ "text": {
+  "en": "The liquidation heat map’s settings are easier to read: each look and level style is now a small picture, Save look always works and keeps the level style too, and rarely used options sit under Fine-tuning. The × of the pop-ups now lines up with the controls below it.",
+  "de": "Die Einstellungen der Liquidations-Heatmap sind leichter zu verstehen: Jeder Stil und jeder Stil der Level ist jetzt ein kleines Bild, „Stil speichern“ geht immer und behält auch den Stil der Level, und selten Genutztes steht unter „Feineinstellung“. Das × der Fenster steht jetzt in einer Linie mit den Reglern.",
+  "es": "Los ajustes del mapa de calor de liquidaciones se entienden mejor: cada estilo y cada estilo de niveles es ahora una pequeña imagen, Guardar estilo funciona siempre y conserva también el estilo de los niveles, y lo menos usado está en Ajuste fino. La × de las ventanas queda alineada con los controles de abajo.",
+  "fr": "Les réglages de la carte de chaleur des liquidations sont plus lisibles : chaque style et chaque style des niveaux est une petite image, Enregistrer le style marche toujours et garde aussi le style des niveaux, et les options rares sont dans Réglages fins. Le × des fenêtres est aligné sur les commandes en dessous.",
+  "it": "Le impostazioni della mappa di calore delle liquidazioni sono più chiare: ogni stile e ogni stile dei livelli è ora una piccola immagine, Salva stile funziona sempre e conserva anche lo stile dei livelli, e le opzioni meno usate sono in Regolazione fine. La × delle finestre è ora allineata ai comandi sotto.",
+  "ja": "清算ヒートマップの設定が分かりやすくなりました。各スタイルとレベルの表示スタイルを小さな絵で選べ、「スタイルを保存」はいつでも使えてレベルの表示スタイルも残し、使用頻度の低い項目は「詳細調整」にまとめました。ウィンドウの×も下の操作部と揃いました。",
+  "ko": "청산 히트맵 설정이 더 알기 쉬워졌습니다. 각 스타일과 레벨 표시 스타일을 작은 그림으로 고르고, ‘스타일 저장’은 언제나 작동하며 레벨 표시 스타일도 보관하고, 드물게 쓰는 항목은 ‘세부 조정’에 있습니다. 창의 ×도 아래 조작부와 줄이 맞습니다.",
+  "pt": "As configurações do mapa de calor de liquidações ficaram mais claras: cada estilo e cada estilo dos níveis agora é uma pequena imagem, Salvar estilo funciona sempre e guarda também o estilo dos níveis, e o que se usa pouco está em Ajuste fino. O × das janelas agora fica alinhado aos controles abaixo.",
+  "ru": "Настройки тепловой карты ликвидаций стали понятнее: каждый стиль и стиль уровней показан маленькой картинкой, «Сохранить стиль» работает всегда и сохраняет также стиль уровней, а редкие параметры собраны в «Тонкой настройке». Кнопка × окон теперь стоит вровень с элементами под ней.",
+  "tr": "Tasfiye ısı haritasının ayarları artık daha anlaşılır: her stil ve seviye stili küçük bir resimle gösterilir, Stili kaydet her zaman çalışır ve seviye stilini de saklar, az kullanılan seçenekler İnce ayar altındadır. Pencerelerin × düğmesi artık altındaki denetimlerle hizalı.",
+  "uk": "Налаштування теплової карти ліквідацій стали зрозумілішими: кожен стиль і стиль рівнів показано маленькою картинкою, «Зберегти стиль» працює завжди й зберігає також стиль рівнів, а рідкісні параметри зібрано в «Тонкому налаштуванні». Кнопка × вікон тепер стоїть урівень з елементами під нею.",
+  "zh": "强平热力图的设置更易懂：每种样式和价位样式都用小图展示，“保存样式”随时可用，并会一并保存价位样式，不常用的选项收在“微调”中。弹窗的 × 现在与下方控件对齐。"
+ }
+}

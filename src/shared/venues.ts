@@ -4,6 +4,7 @@ import { farSource } from './far-book.ts';
 import { FullBook, fullSnapshotUrl, fullTopic, nextCoverage, parseFullDelta, parseFullSnapshot, type FullAction, type SnapshotResult } from './bybit-full-book.ts';
 import { BookSide } from './book-side.ts';
 import { hyperliquidBookStep, hyperliquidLevelBounds } from './hyperliquid-bounds.ts';
+import { BookJoin, HL_COARSE_FIGS, HL_FINE_FIGS, isCoarseFrame, joinedBand, readsFine, type Seam } from './hyperliquid-join.ts';
 import { BINANCE_ROUTES, PERP_SOCKET_API, Route, SPOT_REST, SPOT_STREAM, answeredBy, onRoute, spotHostOf } from './binance-routes.ts';
 import { socketRequest } from './history.ts';
 
@@ -792,22 +793,31 @@ export class DeribitConnector extends MarketBook {
 
 // ---- Hyperliquid --------------------------------------------------------------------------------------------------------------------
 
-/** Hyperliquid perpetuals: l2Book at three significant figures (20 aggregated bands a side, about $100 wide for BTC: a bid named by its band's lower edge, an ask by its upper edge) and trades. */
 /** The server's setting (HL_BOOK_NSIG_FIGS defaults to 3): bands about $100 wide at BTC's price. */
-const HL_SIG_FIGS = 3;
+const HL_SIG_FIGS = HL_COARSE_FIGS;
+/**
+ * Hyperliquid perpetuals: l2Book at three significant figures (20 aggregated bands a side, about $100 wide for BTC: a bid named by its band's
+ * lower edge, an ask by its upper edge) and trades. A market on no other venue (`readsFine`) is read at four figures too and the two are
+ * joined (`hyperliquid-join.ts`): rows ten times finer near the price.
+ */
 export class HyperliquidConnector extends MarketBook {
   readonly id = 'hyperliquid'; readonly name = 'Hyperliquid'; readonly quote = 'USD'; readonly marketType = 'perpetual' as const;
   constructor(market: Market = btc('hyperliquid')) { super(market); }
   /** The instrument is named as the server names it (BTC-PERP); the market's own name for the coin is what it subscribes with. */
   override get symbol(): string { return `${this.market.symbol}-PERP`; }
   protected override get coarse() { return true; }
-  /** One step for the whole book, its best bid's (`hyperliquidBookStep`). */
+  readonly #join = readsFine(this.market.symbol) ? new BookJoin() : null;
+  /** Where the joined book's fine rows end; null while the book is the coarse one alone. */
+  #seam: Seam | null = null;
+  protected override reset() { super.reset(); this.#join?.reset(); this.#seam = null; }
+  /** One step for the whole book, its best bid's (`hyperliquidBookStep`), or one for each part of a joined one. */
   protected override band(price: number, side: 'bid' | 'ask', touch: { bid: number; ask: number }) {
-    try { const b = hyperliquidLevelBounds(price, side, HL_SIG_FIGS, undefined, hyperliquidBookStep(touch.bid, touch.ask, HL_SIG_FIGS)); return { lo: b.lower, hi: b.upper }; } catch { return { lo: price, hi: price }; }
+    try { if (this.#seam) return joinedBand(price, side, this.#seam); const b = hyperliquidLevelBounds(price, side, HL_SIG_FIGS, undefined, hyperliquidBookStep(touch.bid, touch.ask, HL_SIG_FIGS)); return { lo: b.lower, hi: b.upper }; } catch { return { lo: price, hi: price }; }
   }
   protected url() { return 'wss://api.hyperliquid.xyz/ws'; }
   protected open(send: (p: unknown) => void) {
     send({ method: 'subscribe', subscription: { type: 'l2Book', coin: this.market.symbol, nSigFigs: HL_SIG_FIGS } });
+    if (this.#join) send({ method: 'subscribe', subscription: { type: 'l2Book', coin: this.market.symbol, nSigFigs: HL_FINE_FIGS } });
     send({ method: 'subscribe', subscription: { type: 'trades', coin: this.market.symbol } });
   }
   override keepalive() { return { everyMs: 30_000, frame: () => ({ method: 'ping' }) }; }
@@ -819,7 +829,14 @@ export class HyperliquidConnector extends MarketBook {
       const levels = data.levels;
       if (!Array.isArray(levels) || levels.length < 2) return;
       const side = (rows: unknown): [number, number][] => Array.isArray(rows) ? rows.flatMap(r => { const d = this.record(r); return d ? [[num(d.px), num(d.sz)] as [number, number]] : []; }).filter(([p, q]) => p > 0 && q >= 0) : [];
-      this.replace(this.bids, side(levels[0])); this.replace(this.asks, side(levels[1])); this.touch(); return;
+      const frame = { time: num(data.time), bids: side(levels[0]), asks: side(levels[1]) }, book = this.#join ? this.#join.take(frame) : { ...frame, seam: null };
+      if (!book) {
+        // The other grouping of this moment is on its way. These markets go many seconds between frames: a coarse one is a sign of life even
+        // where its fine one never comes, or one lost frame would read as a dead feed.
+        if (this.state === 'live' && isCoarseFrame(frame)) this.alive();
+        return;
+      }
+      this.#seam = book.seam; this.replace(this.bids, book.bids); this.replace(this.asks, book.asks); this.touch(); return;
     }
     if (m.channel === 'trades') {
       for (const item of Array.isArray(m.data) ? m.data : []) {

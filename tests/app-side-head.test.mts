@@ -70,7 +70,7 @@ test('the name gives way before the first line breaks, so the menu and the close
 test('the book\'s recentre, cues and books are keys on the title\'s line, square marks on the desktop only, words on a phone\'s sheet', () => {
   const ladder = read('panes/ladder-pane.ts');
   for (const key of ['recenter.dataset.fit = \'key\'', 'this.#cuesButton.dataset.fit = \'key\'', 'this.#booksButton.dataset.fit = \'key\'']) assert.ok(ladder.includes(key), `${key} marks a key`);
-  assert.ok(ladder.includes('const cells = el(\'div\', {}, mode, group, curves, show, pull);'), 'the cells are the choices only');
+  assert.ok(ladder.includes('const cells = el(\'div\', {}, mode, group, curves, show, length, pull);'), 'the cells are the choices only');
   assert.ok(ladder.includes('cells, recenter, this.#cuesButton, this.#booksButton);'), 'the keys are the header\'s own children, after the cells');
   let seen = 0;
   for (const m of bare.matchAll(/([^{};]*data-fit="key"[^{};]*)\{/g)) {

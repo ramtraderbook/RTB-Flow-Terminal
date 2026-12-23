@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-22-waves-desktop",
+ "date": "2026-12-22",
+ "kind": "better",
+ "text": {
+  "en": "On a first visit from a computer, Waves is now on from the start, as on a phone; if you have used the page before, your setting stays. If the page keeps running slowly, Waves turns itself off, tells you, and can be turned back on.",
+  "de": "Beim ersten Besuch am Computer ist Wellen jetzt von Anfang an eingeschaltet, wie auf dem Handy; wer die Seite schon nutzt, behält seine Einstellung. Läuft die Seite dauerhaft langsam, schaltet sich Wellen mit einem Hinweis aus und lässt sich wieder einschalten.",
+  "es": "En la primera visita desde un ordenador, Ondas ya está activado desde el principio, como en el teléfono; si ya usabas la página, se mantiene tu ajuste. Si la página sigue lenta, Ondas se desactiva, te avisa y se puede volver a activar.",
+  "fr": "Lors d’une première visite sur ordinateur, Ondes est désormais activé d’emblée, comme sur téléphone ; si vous utilisiez déjà la page, votre réglage reste. Si la page reste lente, Ondes se désactive, vous le signale et peut être réactivé.",
+  "it": "Alla prima visita da un computer, Onde ora è attivo da subito, come sul telefono; se usavi già la pagina, la tua impostazione resta. Se la pagina resta lenta, Onde si disattiva, te lo dice e si può riattivare.",
+  "ja": "パソコンで初めて開いたときも、スマートフォンと同じくウェーブが最初からオンになります。すでにお使いの方の設定は変わりません。ページの遅い状態が続くと、ウェーブは自動でオフになってお知らせし、オンに戻せます。",
+  "ko": "컴퓨터에서 처음 방문할 때도 이제 휴대폰처럼 파동이 처음부터 켜져 있습니다. 이미 사용하던 분의 설정은 그대로입니다. 페이지가 계속 느리면 파동이 자동으로 꺼지고 알려 주며, 다시 켤 수 있습니다.",
+  "pt": "Na primeira visita pelo computador, Ondas já vem ativado, como no celular; se você já usava a página, sua configuração continua. Se a página seguir lenta, Ondas se desativa, avisa você e pode ser ativado de novo.",
+  "ru": "При первом посещении с компьютера «Волны» теперь включены сразу, как на телефоне; если вы уже пользовались страницей, ваша настройка сохранится. Если страница долго работает медленно, «Волны» отключаются с сообщением, и их можно включить снова.",
+  "tr": "Bilgisayardan ilk ziyarette Dalgalar artık telefondaki gibi baştan açık; sayfayı daha önce kullandıysanız ayarınız aynı kalır. Sayfa uzun süre yavaş çalışırsa Dalgalar kendini kapatır, size bildirir ve yeniden açılabilir.",
+  "uk": "Під час першого відвідування з комп'ютера «Хвилі» тепер увімкнені одразу, як на телефоні; якщо ви вже користувалися сторінкою, ваше налаштування збережеться. Якщо сторінка довго працює повільно, «Хвилі» вимикаються з повідомленням, і їх можна ввімкнути знову.",
+  "zh": "首次用电脑访问时，波纹现在也像在手机上一样默认开启；如果您以前用过本页面，您的设置不变。如果页面持续运行缓慢，波纹会自动关闭并提示您，也可以重新开启。"
+ }
+}

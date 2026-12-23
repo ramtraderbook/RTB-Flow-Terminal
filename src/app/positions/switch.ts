@@ -2,8 +2,9 @@
  * Where the PnL positions stand on the page, as one rule for the Chart deck's button, its panel, the pane and the map (owner's go-ahead,
  * 2026-12-02: Plus under the tiers opens with them).
  *
- * - `hidden`: without the tiers (`PLUS_TIERS` off: the page is as it was), without a levels service to read them from, and on a phone, which
- *   has no room for the pane (its layout leaves the layer out).
+ * - `hidden`: without the tiers (`PLUS_TIERS` off: the page is as it was), without a levels service to read them from.
+ *   A phone has the circles and the trader card since 2026-12-22 (Karl: "I don't see a fundamental reason why not"), without the pane, for
+ *   which it has no room (`Positions.paneShown`).
  * - `locked`: under the tiers without a pass of Plus's level (`plusEnt() < 10`): the button wears the Plus mark, and a press, the visitor's own,
  *   opens the Plus panel. Nothing opens Plus by itself.
  * - `off`, `on`: a member's switch.
@@ -12,8 +13,8 @@ import { PLUS_ENT } from '../plus/config.ts';
 
 export type PositionsSwitch = 'hidden' | 'locked' | 'off' | 'on';
 
-export function positionsSwitch(o: { tiers: boolean; service: boolean; phone: boolean; ent: number; on: boolean }): PositionsSwitch {
-  if (!o.tiers || !o.service || o.phone) return 'hidden';
+export function positionsSwitch(o: { tiers: boolean; service: boolean; ent: number; on: boolean }): PositionsSwitch {
+  if (!o.tiers || !o.service) return 'hidden';
   if (!(o.ent >= PLUS_ENT)) return 'locked';
   return o.on ? 'on' : 'off';
 }

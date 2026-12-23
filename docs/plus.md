@@ -466,7 +466,7 @@ Plus through Patreon: $10 a month, logged in with Patreon instead of a key typed
   when the view comes back to today), and a pair that comes past the budget lets go the same, then the oldest days in view (their size kept,
   so such a day is asked for again only once there is room for it). A 403 `plus_required` from either file of a pair hands the pass back
   (`Plus.refused`) the moment that file answers, before the other has come, and nothing more is asked with it; a 503 waits its
-  `Retry-After`; a day's 404 is a gap. BTC only; a replay draws none (each day's counts are as of its end); a phone leaves the layer out.
+  `Retry-After`; a day's 404 is a gap. BTC only; a replay draws none (each day's counts are as of its end); a phone draws the circles without the pane (since 2026-12-22): a tap on a circle shows its box, a tap on the box opens the trader's card.
   A view asks for at most 184 days (`DAYS_ASKED`, half a year; 92 days of everyone's, 565,000 dots, came in 4 s and drew in 20 ms, 258 days
   took 130 ms a zoom step), within `DOTS_KEPT`.
   **Range** (`positions/range.ts`, pure: the sums and every word; `range-card.ts`, the card; `day-price.ts`; tests/app-positions-range.test.mts;

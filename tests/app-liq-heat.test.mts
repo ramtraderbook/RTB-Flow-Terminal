@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { LIQ_CONTRAST, REF_PCT, contrastBend, contrastLut, drawnFrom, heatGrid, heatReading, heatStrengths, medianAndTop, ofLongs, rampBackground, sideColours, stepAmounts, type HeatInput } from '../src/app/liq-heat.ts';
+import { LIQ_CONTRAST, REF_PCT, FADE_FROM, contrastBend, contrastLut, liqMapOff, drawnFrom, heatGrid, heatReading, heatStrengths, medianAndTop, ofLongs, rampBackground, sideColours, stepAmounts, whoHolds, type HeatInput } from '../src/app/liq-heat.ts';
 import { SAMPLE, SAMPLE_PLACES, sampleCell, samplePicture } from '../src/app/liq-sample.ts';
 import { LAYOUT_KEYS } from '../src/app/store.ts';
 import { liqMapGaps, type LiqGapSource } from '../src/app/panes/depth-gaps.ts';
-import { LIQ_LOOKS, LIQ_MAP_DEFAULTS, readLiqLooks, LIQ_SAVED_MAX, keepSides, lookOf, lookScaleOf, withLook, keptArray, liqMapCaption, liqMapReading, liqMapShown, pressMapShow, readLiqMap, sidesGrid, type LiqHeatPicture, type LiqLookScale, type LiqScaleDrawn } from '../src/app/liq-map.ts';
+import { type LiqLookId, LIQ_LOOKS, LIQ_MAP_DEFAULTS, readLiqLooks, LIQ_SAVED_MAX, keepSides, lookOf, lookScaleOf, withLook, keptArray, liqBoxSum, liqMapCaption, liqMapReading, liqMapShown, pairRows, pressMapShow, readLiqMap, sidesGrid, type LiqHeatPicture, type LiqLookScale, type LiqScaleDrawn } from '../src/app/liq-map.ts';
 import { FREE_VIEW, type LiqChoice } from '../src/app/liq-view.ts';
 import { LANE_FLOOR } from '../src/app/liq-math.ts';
 import { cumulate } from '../src/app/liq-rows.ts';
@@ -133,7 +133,7 @@ test('the deck\'s key: the longs\' ramp in the falling colour, the shorts\' in t
   assert.equal(steps.match(/color-mix/g)!.length, 6);
   assert.ok(steps.includes('0.00% 16.67%') && steps.includes('83.33% 100.00%'));
   // Contrast to the left fades the faint end of the key as it fades the map.
-  assert.match(rampBackground('#a00', 'balanced', contrastLut(-100)), /#a00 0\.0%, transparent\) 0\.0%/);
+  assert.match(rampBackground('#a00', 'balanced', contrastLut(-90)), /#a00 0\.0%, transparent\) 0\.0%/);
 });
 
 test('the key\'s amounts: the median and full strength (the 99.5th percentile, not one outlier), the coloured floor, Steps\' shades', () => {
@@ -152,7 +152,7 @@ test('the key\'s amounts: the median and full strength (the 99.5th percentile, n
   assert.ok(Math.abs(c.med - s.med / 100_000) / c.med < 0.05, `the median in coins (${c.med} against ${s.med / 100_000})`);
   assert.equal(c.floor, LANE_FLOOR / 100_000);
   // Drawn from: as drawn, at the floor; with Contrast to the left, from a larger amount; Local lights by neighbours and says none.
-  const flat = drawnFrom('balanced', s, contrastLut(0))!, left = drawnFrom('balanced', s, contrastLut(-100))!;
+  const flat = drawnFrom('balanced', s, contrastLut(0))!, left = drawnFrom('balanced', s, contrastLut(-90))!;
   assert.ok(flat > 0 && left > flat, `${flat} then ${left}`);
   assert.equal(drawnFrom('local', s, contrastLut(0)), null);
   // Steps: a ninth of the median, then three times each.
@@ -191,22 +191,30 @@ test('a reading names the longs below the mark, and with take profits alone abov
   assert.equal(ofLongs('short', true), true, 'and above it the longs\' (sells)');
 });
 
+test('Contrast at its left end switches the layer off, the way there a fade without a jump', () => {
+  assert.ok(contrastLut(-100).every(v => v === 0), 'nothing is left, the strongest included');
+  assert.ok(liqMapOff(-100) && !liqMapOff(-99) && !liqMapOff(0));
+  const tops = Array.from({ length: 11 }, (_, k) => contrastLut(FADE_FROM - k)[255]!);
+  assert.equal(tops[0], 255, 'Largest only draws the strongest in full');
+  for (let k = 1; k < tops.length; k++) assert.ok(tops[k]! < tops[k - 1]! && tops[k - 1]! - tops[k]! <= 27, `step ${k}: ${tops[k]}`);
+});
+
 test('Contrast bends the layer: the middle draws as it is, right brings small levels up, left leaves the largest, the strongest kept', () => {
-  const mid = contrastLut(LIQ_CONTRAST.neutral), right = contrastLut(100), left = contrastLut(-100), top = Math.round(0.88 * 255);
+  const mid = contrastLut(LIQ_CONTRAST.neutral), right = contrastLut(100), left = contrastLut(FADE_FROM), top = Math.round(0.88 * 255);
   for (let k = 0; k < 256; k++) assert.equal(mid[k], k, 'the middle changes nothing');
   assert.ok(right[40]! > 40 && left[40]! < 40, 'a faint cell');
-  assert.equal(left[40], 0, 'gone at the far left');
+  assert.ok(left[40]! <= 1, 'as good as gone at Largest only');
   for (const lut of [mid, right, left]) { assert.equal(lut[0], 0); assert.ok(Math.abs(lut[top]! - top) <= 1, 'the strongest stays'); }
   for (let k = 1; k < 256; k++) assert.ok(right[k]! >= right[k - 1]! && left[k]! >= left[k - 1]!, 'never out of order');
-  // The two ends' powers (round 3, two of three advisers): 4 at the left, 1/2 at the right; a half-strength cell 6 % and 71 % of full.
+  // The two ends' powers (the left one reached only as the picture fades out; round 3, two of three advisers): 4 at the left, 1/2 at the right; a half-strength cell 6 % and 71 % of full.
   assert.equal(contrastBend(-100), 4); assert.equal(contrastBend(100), 0.5); assert.equal(contrastBend(0), 1);
-  assert.ok(Math.abs(left[Math.round(top / 2)]! / top - 0.0625) < 0.01 && Math.abs(right[Math.round(top / 2)]! / top - Math.SQRT1_2) < 0.01);
+  assert.ok(Math.abs(left[Math.round(top / 2)]! / top - 0.5 ** contrastBend(FADE_FROM)) < 0.01 && Math.abs(right[Math.round(top / 2)]! / top - Math.SQRT1_2) < 0.01);
 });
 
 test('the map\'s own settings: shading, Contrast and what it shows, every saved value checked', () => {
   const d = LIQ_MAP_DEFAULTS;
   assert.deepEqual(readLiqMap(undefined), d);
-  assert.deepEqual(d, { shading: 'balanced', contrast: 0, hold: false, same: true, kind: 'liq', group: 'all', sides: 'both', opacity: 100, across: 'view', sideScale: 'shared' });
+  assert.deepEqual(d, { shading: 'balanced', contrast: 0, hold: false, same: true, kind: 'liq', group: 'all', compare: false, sides: 'both', opacity: 100, across: 'view', sideScale: 'shared', style: 'crisp' });
   // A setting saved before the map showed anything of its own reads as the column's, both sides.
   assert.deepEqual(readLiqMap({ shading: 'local', contrast: -60.4, hold: true }), { ...d, shading: 'local', contrast: -60, hold: true });
   assert.deepEqual(readLiqMap({ shading: 'nope', contrast: 400, hold: 'yes' }), { ...d, contrast: 100 });
@@ -251,27 +259,48 @@ test('Looks set how strongly the map draws, never what it shows; the visitor\'s 
   assert.deepEqual(readLiqLooks('all'), []);
 });
 
-test('the teaching sample teaches what each rule does: Local lights the narrow wall, not the block; Each moment the quiet half; Each side the shorts', () => {
+test('the looks\' made-up scene tells the looks apart: the walls, the block, the lone levels and the quiet part', () => {
   const cells = SAMPLE.cells, at = (pic: { alpha: Float32Array }, col: number, price: number): number => pic.alpha[col * cells + sampleCell(price)]!;
   const scale = (o: Partial<LiqLookScale> = {}): LiqLookScale => ({ shading: 'balanced', contrast: 0, across: 'view', sideScale: 'shared', ...o });
-  const { band, block, spike } = SAMPLE_PLACES, wall = (band.lo + band.hi) / 2, mid = (block.lo + block.hi) / 2, spot = (spike.lo + spike.hi) / 2, busy = 12, quiet = 3;
-  const standard = samplePicture(scale(), 'both'), local = samplePicture(scale({ shading: 'local' }), 'both');
-  // Balanced draws the wall full (0.88, the ramp's top) and the block; Local the wall and the spike, not the block (each of its levels as
-  // large as its neighbours).
-  assert.ok(at(standard, busy, wall) > 0.85 && at(standard, busy, mid) > 0.25);
-  assert.ok(at(local, busy, wall) > 0.85 && at(local, spike.at, spot) > 0.85, 'Local lights the narrow wall and the spike');
-  assert.ok(at(local, busy, mid) < 0.1, 'Local leaves the block');
-  // Each moment: the quiet half's wall as strong as the busy half's; on the whole view a third weaker.
-  const moment = samplePicture(scale({ across: 'moment' }), 'both');
-  assert.ok(Math.abs(at(moment, quiet, mid) - at(moment, busy, mid)) < 0.05 && at(standard, quiet, mid) < 0.7 * at(standard, busy, mid));
-  // Each side: the shorts' block stronger than on the scale both share.
-  assert.ok(at(samplePicture(scale({ sideScale: 'each' }), 'both'), busy, mid) > 1.3 * at(standard, busy, mid));
-  // Largest only: through Contrast −90 the wall and the spike stay, the dust goes.
-  const lut = contrastLut(-90), shown = (pic: { alpha: Float32Array }, col: number, price: number): number => lut[Math.round(Math.min(1, at(pic, col, price)) * 255)]!;
-  assert.ok(shown(standard, busy, wall) > 200 && shown(standard, spike.at, spot) > 0 && shown(standard, busy, 97_000) < 8);
-  // Sides alone: the other side is not drawn.
+  const wall = SAMPLE_PLACES.walls[0]!.price, block = SAMPLE_PLACES.block[2]!.price, lone = SAMPLE_PLACES.lone[1]!.price, early = SAMPLE_PLACES.early[0]!.price, busy = 48, quiet = 12;
+  const pics = new Map(LIQ_LOOKS.map(l => [l.id, samplePicture(l.scale)] as const)), of = (id: LiqLookId): { alpha: Float32Array } => pics.get(id)!;
+  const drawn = (id: LiqLookId, col: number, price: number): number => contrastLut(LIQ_LOOKS.find(l => l.id === id)!.scale.contrast)[Math.round(Math.min(1, at(of(id), col, price)) * 255)]! / 255;
+  assert.ok(drawn('standard', busy, wall) > 0.8 && drawn('standard', busy, block) > 0.4, 'Standard: the wall full, the block well lit');
+  assert.ok(drawn('largest', busy, wall) > 0.8 && drawn('largest', busy, block) < 0.2, 'Largest only keeps the wall and drops the block');
+  assert.ok(at(of('standouts'), busy, block) < 0.1 && at(of('standouts'), busy, lone) > 0.8 && at(of('standard'), busy, lone) < 0.5, 'Stand-outs lights the lone level, not the block');
+  assert.ok(at(of('longview'), quiet, early) > 1.5 * at(of('standard'), quiet, early), 'Quiet times too brings the quiet part up');
+  // No two looks draw the same picture: at least a fiftieth of the cells differ plainly between any two.
+  const ids = [...pics.keys()], cellsOf = (id: LiqLookId): number[] => { const lut = contrastLut(LIQ_LOOKS.find(l => l.id === id)!.scale.contrast); return Array.from(of(id).alpha, v => lut[Math.round(Math.min(1, v) * 255)]!); };
+  for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) {
+    const a = cellsOf(ids[i]!), b = cellsOf(ids[j]!), differ = a.filter((v, k) => Math.abs(v - b[k]!) > 30).length / a.length;
+    assert.ok(differ > 0.02, `${ids[i]} and ${ids[j]} look alike: ${differ}`);
+  }
+  // A cut is a part of the same picture, and one side alone draws the other not at all.
+  const cut = samplePicture(scale(), 'both', { from: 30, to: 60, p0: 101_500, p1: 104_000 });
+  assert.deepEqual([cut.cols, cut.cells], [30, 20]);
+  assert.equal(cut.alpha[(busy - 30) * 20 + Math.floor((104_000 - SAMPLE_PLACES.walls[1]!.price) / SAMPLE.step)], at(of('standard'), busy, SAMPLE_PLACES.walls[1]!.price));
   const longs = samplePicture(scale(), 'longs');
-  assert.ok(at(longs, busy, wall) > 0.85 && at(longs, busy, mid) === 0);
+  assert.ok(at(longs, busy, wall) > 0.8 && at(longs, busy, SAMPLE_PLACES.walls[1]!.price) === 0);
+});
+
+test('a saved look keeps its level style; one saved before keeps none and leaves it; the visitor\'s own is named before a ready-made one', () => {
+  const d = LIQ_MAP_DEFAULTS, bold = { name: 'Mine', ...lookScaleOf(d), style: 'bold' as const }, old = { name: 'Old', ...lookScaleOf({ ...d, contrast: -40 }) };
+  assert.equal(lookOf({ ...d, style: 'bold' }, [bold]), 'saved:0');
+  assert.equal(lookOf(d, [bold]), 'standard', 'another level style: not that look any more');
+  assert.equal(withLook(d, bold).style, 'bold');
+  assert.equal(withLook({ ...d, style: 'soft' }, LIQ_LOOKS[2]!.scale).style, 'soft', 'a ready-made look leaves the level style');
+  assert.equal(withLook({ ...d, style: 'soft' }, old).style, 'soft');
+  assert.equal(lookOf({ ...d, contrast: -40, style: 'plain' }, [old]), 'saved:0');
+  assert.deepEqual(readLiqLooks([bold, old, { ...bold, style: 'neon' }]), [bold, old, { name: 'Mine', ...lookScaleOf(d) }]);
+});
+
+test('Save look is never greyed out: it opens the name\'s field or says why there is nothing to save, and Esc leaves the name, not the panel', () => {
+  const bar = fs.readFileSync('src/app/toolbar.ts', 'utf8'), start = bar.indexOf('  #liqLooks('), body = bar.slice(start, bar.indexOf('\n  }\n', start));
+  assert.doesNotMatch(body, /disabled/);
+  assert.match(body, /Saved already as \{name\}\./);
+  assert.match(body, /Six looks at most: remove one to save another\./);
+  assert.match(body, /dataset\.escape/);
+  assert.match(fs.readFileSync('src/app/ui.ts', 'utf8'), /dataset\.escape !== undefined && root\.contains\(event\.target\)\) return;/);
 });
 
 test('Cell details pins the Liquidations reading: the card, its menu row and a click On hover take the layer, and a flip lets it go', () => {
@@ -350,13 +379,57 @@ test('Same as the levels column: the column\'s kinds and traders, and what the m
 });
 
 test('a kind or traders chosen on the map ends the matching; the one drawn, or a paid one without Plus, changes nothing', () => {
-  const drawn = { liq: true, stops: false, takes: false, group: 'profitable' as const };
-  assert.deepEqual(pressMapShow(drawn, { group: 'losing' }, true), { same: false, kind: 'liq', group: 'losing' });
-  assert.deepEqual(pressMapShow(drawn, { kind: 'both' }, true), { same: false, kind: 'both', group: 'profitable' });
+  const drawn = { view: { liq: true, stops: false, takes: false, group: 'profitable' as const }, compare: false }, free = { view: FREE_VIEW, compare: false };
+  assert.deepEqual(pressMapShow(drawn, { group: 'losing' }, true), { same: false, kind: 'liq', group: 'losing', compare: false });
+  assert.deepEqual(pressMapShow(drawn, { kind: 'both' }, true), { same: false, kind: 'both', group: 'profitable', compare: false });
   assert.equal(pressMapShow(drawn, { group: 'profitable' }, true), null);
-  assert.equal(pressMapShow(FREE_VIEW, { group: 'losing' }, false), 'plus');
-  assert.equal(pressMapShow(FREE_VIEW, { kind: 'takes' }, false), 'plus');
-  assert.equal(pressMapShow(FREE_VIEW, { kind: 'liq' }, false), null);
+  assert.equal(pressMapShow(free, { group: 'losing' }, false), 'plus');
+  assert.equal(pressMapShow(free, { kind: 'takes' }, false), 'plus');
+  assert.equal(pressMapShow(free, { kind: 'liq' }, false), null);
+});
+
+test('+PnL vs −PnL: everyone\'s levels with no partner, Plus only; a kind chosen keeps it, a group ends it, and where it is locked the saved group is drawn', () => {
+  const m = { ...LIQ_MAP_DEFAULTS, same: false, group: 'losing' as const, compare: true }, s = liqMapShown(m, column(), true, false);
+  assert.equal(s.compare, true); assert.deepEqual(s.view, FREE_VIEW); assert.equal(s.partner, null);
+  assert.equal(liqMapCaption(s), 'Liquidations · +PnL vs −PnL');
+  assert.equal(liqMapShown({ ...m, same: true }, column(), true, false).compare, false, 'the column\'s traders while it is matched');
+  const shut = liqMapShown(m, column(), true, true);
+  assert.equal(shut.compare, false); assert.equal(shut.view.group, 'losing');
+  assert.equal(liqMapShown(m, column(), false, false).compare, false);
+  const free = { view: FREE_VIEW, compare: false };
+  assert.deepEqual(pressMapShow(free, { group: 'compare' }, true), { same: false, kind: 'liq', compare: true });
+  assert.equal(pressMapShow(free, { group: 'compare' }, true, true), 'plus', 'locked: the press opens Plus and changes nothing');
+  assert.equal(pressMapShow(s, { group: 'compare' }, true), null);
+  assert.deepEqual(pressMapShow(s, { kind: 'stops' }, true), { same: false, kind: 'stops', compare: true });
+  assert.deepEqual(pressMapShow(s, { group: 'all' }, true), { same: false, kind: 'liq', group: 'all', compare: false });
+  // Read back from a save: only a true is one.
+  assert.equal(readLiqMap({ compare: true }).compare, true); assert.equal(readLiqMap({ compare: 'yes' }).compare, false); assert.equal(readLiqMap({}).compare, false);
+});
+
+test('comparing reads the snapshots both groups have, and colours a level by who holds at least twice as much', () => {
+  // Everyone's bucket 0 below the price and above it, and the +PnL traders' part of it, over four hours.
+  const all = [row(0, { 0: [9e6, 3e6] }), row(H, { 0: [9e6, 3e6] }), row(2 * H, { 0: [9e6, 3e6] })];
+  const some = [row(0, { 0: [6e6, 1e6] }), row(2 * H, { 0: [4e6, 0] })];
+  const pair = pairRows(all, some);
+  assert.deepEqual(pair.all.map(r => r.asOf), [0, 2 * H], 'the snapshot only one list has is no −PnL map');
+  assert.equal(pairRows(all, [{ ...some[0]!, mark: some[0]!.mark + 1 }]).all.length, 0);
+  assert.equal(pairRows(all, [{ ...some[0]!, cells: { step: 10, long: { k: new Int32Array(0), usd: new Float32Array(0) }, short: { k: new Int32Array(0), usd: new Float32Array(0) } } }]).all.length, 0, 'never a level at its price beside a bucket');
+  assert.equal(pairRows([{ ...all[0]!, asOf: 5 }], some).plus[0]!.asOf, 5, 'placed where everyone\'s row is');
+  const inp = input(pair.all, { t1: 4 * H, cols: 4 }), g = heatGrid(inp), plus = heatGrid({ ...inp, rows: pair.plus }), lit = heatStrengths(g, 'balanced', inp), who = whoHolds(g, plus, lit.side);
+  const at = (c: number, side: 1 | 2): number => { for (let j = 0; j < g.cells; j++) if (lit.side[c * g.cells + j] === side && lit.alpha[c * g.cells + j]! > 0) return who[c * g.cells + j]!; return -1; };
+  assert.deepEqual([at(0, 1), at(0, 2)], [1, 2], 'two thirds is twice as much; one third leaves twice as much to the others');
+  assert.deepEqual([at(2, 1), at(2, 2)], [3, 2], '4 of 9 is mixed; none of it is all the others\'');
+  who.forEach((w, i) => assert.equal(w > 0, lit.side[i]! > 0));
+  // The pointer names both amounts, and which is more.
+  const heat = { grid: g, input: inp, takesAlone: false, sides: 'both' as const, pool: null, plus };
+  const drawn = { view: FREE_VIEW, caption: 'x' } as LiqScaleDrawn, mark = all[0]!.mark, read = liqMapReading(heat, drawn, H / 2, mark * 0.9999, false)!;
+  const said = read.lines.map(l => `${l.label ?? ''} ${l.text}`.trim());
+  assert.ok(said.includes('Longs · +PnL $6M') || said.some(l => /^Longs · \+PnL .*6/.test(l)), said.join('; '));
+  assert.ok(said.some(l => /^Longs · −PnL .*3/.test(l)) && said.some(l => /^\+PnL: 2.*× as much as −PnL$/.test(l)), said.join('; '));
+  // A Range box: the two groups' parts of the same sum.
+  const sum = liqBoxSum(heat, 0, H, inp.p0, inp.p1, null);
+  assert.ok(Math.abs(sum.plus! / (sum.long + sum.short) - 7 / 12) < 1e-6);
+  assert.equal(liqBoxSum({ ...heat, plus: null }, 0, H, inp.p0, inp.p1, null).plus, undefined);
 });
 
 test('Sides keeps one side: the longs\' levels below the price, their take profits above it', () => {

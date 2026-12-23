@@ -4,17 +4,25 @@
  * that keeps a price at a height, and the wheel.
  */
 
-/** Price step per row in USD for BTC, finest to coarsest. The Group select and every zoom (wheel, price-column drag, pinch) group along this one list. */
+/** Price step per row in USD for BTC, finest to coarsest: the round ones the Group select offers. A zoom has more between them (`ZOOM_STEPS`). */
 export const GROUPS: readonly number[] = [0.1, 0.2, 0.5, 1, 2, 5, 10, 25, 50, 100, 250, 500, 1000];
+
+/**
+ * The steps a zoom (wheel, price-column drag, pinch) groups along: every one of `GROUPS` and more between them, each at most a third more than
+ * the one before (Karl, 2026-12-22: on the round steps alone the rows grew "very thick and even thicker" to two and a half times before they
+ * split up again). From 1 up they are whole numbers of halves, so pull/stack, kept on a grid of 0.5 (`pullBase`), has its rows at each; below 1
+ * they are whole numbers of ticks, the first of which has nothing between it and the next.
+ */
+export const ZOOM_STEPS: readonly number[] = [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.8, 1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, ...[10, 100].flatMap(d => [1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8].map(m => m * d)), 1000];
 
 /**
  * The steps for another coin, priced near `price`: BTC's list moved by the whole decades between that price and $100,000, so it spans the
  * same share of the price (BTC's own list when the price is not known).
  */
-export function groupsFor(price: number): readonly number[] {
-  if (!(price > 0)) return GROUPS;
+export function groupsFor(price: number, steps: readonly number[] = GROUPS): readonly number[] {
+  if (!(price > 0)) return steps;
   const shift = Math.round(Math.log10(price / 100_000));
-  return shift === 0 ? GROUPS : GROUPS.map(g => Number((g * 10 ** shift).toPrecision(6)));
+  return shift === 0 ? steps : steps.map(g => Number((g * 10 ** shift).toPrecision(6)));
 }
 
 /**
@@ -47,7 +55,7 @@ export const STEP_SLACK = 0.06;
 
 /**
  * The zoom is a scale, pixels per unit of price, and it moves smoothly: the grouping is the finest step whose rows are at least `ROW_PX` tall
- * at that scale, and the rows are as tall as the step makes them (from `ROW_PX` up to the next step's ratio, 2 to 2.5 times). Zooming in, the
+ * at that scale, and the rows are as tall as the step makes them (from `ROW_PX` up to the next step's ratio, a third more on `ZOOM_STEPS`). Zooming in, the
  * rows swell until the next finer step's rows would be `ROW_PX` tall, and the book regroups there: the prices stay where they were on screen,
  * only the bins change. The scale's range: the coarsest step at `ROW_PX`, the finest at `MAX_ROW_RATIO` times it.
  */
@@ -116,7 +124,7 @@ export const holdsMark = (o: { offsetRows: number; alt: boolean; mark: number })
  * so a click of a mouse wheel is a short smooth zoom of `perClick` and a touchpad's small deltas zoom in proportion. A free-spinning wheel once
  * threw the zoom from one end of the list to the other, so nothing is banked: an event moves the goal by `maxEvent` at most (however many
  * clicks the browser folded into it), the goal never runs more than `lead` ahead of where the book is, and the book follows at `rate` at most
- * (natural-log units a second: five of the list's steps a second). Turning the wheel back starts from where the book is, never held up.
+ * (natural-log units a second: five of the Group list's steps a second). Turning the wheel back starts from where the book is, never held up.
  */
 export class WheelZoom {
   #goal = 0;

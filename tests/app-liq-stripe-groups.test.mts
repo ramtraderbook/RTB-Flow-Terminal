@@ -116,7 +116,7 @@ test('the stripe\'s plan: Everyone | +PnL draws two lanes where the column is dr
   assert.deepEqual(captionsOf(stripePlan(groupsPair({ liq: false, takes: false }), 300)), ['Stops · Everyone', 'Stops · +PnL']);
   // The saved Traders value is not drawn: profitable or not, the left lane is everyone's.
   assert.deepEqual(captionsOf(stripePlan(groupsPair({ group: 'profitable' }), 300)), ['Liq + stops · Everyone', 'Liq + stops · +PnL']);
-  // A compact map: one lane, everyone's, as before.
+  // No width: one lane, everyone's, as before.
   const one = stripePlan(groupsPair({}), 0);
   assert.deepEqual([captionsOf(one), one.takes, one.lanes[0]!.whose, one.standalone], [['Liq + stops · Everyone'], 'Take profits · Everyone', null, false]);
   // Liquidations | Stops is unchanged: two lanes wherever chosen, captioned by kind (and whose, where not everyone's), nothing named in the box.
@@ -255,7 +255,7 @@ function withPlus<T>(run: () => T): T {
   try { return run(); } finally { plus().forget(); }
 }
 
-test('a stripe with no room (a compact map) keeps one lane, everyone\'s; two groups have their lanes at any width, whatever the column does', async () => {
+test('a stripe with no room (the live edge off the map) keeps one lane, everyone\'s; two groups have their lanes at any width, whatever the column does', async () => {
   const src = familyService(), s = setting({ split: 'groups' }), held = noStripeHeld();
   await show(src, s);
   const f = frame(src, s, false, held);
@@ -267,7 +267,7 @@ test('a stripe with no room (a compact map) keeps one lane, everyone\'s; two gro
 
 test('the map draws the stripe through its painter and takes only what it painted, and the reading comes from the lane painted under the pointer', () => {
   const heat = fs.readFileSync('src/app/panes/heat-pane.ts', 'utf8');
-  assert.match(heat, /stripeLanesOf\(state, view, COMPACT \? 0 : pw - x0\);[\s\S]{0,400}?let note = stripeNote\(src, view, pair, plan, phone\);/);
+  assert.match(heat, /stripeLanesOf\(state, view, pw - x0, COMPACT\);[\s\S]{0,400}?let note = stripeNote\(src, view, pair, plan, phone\);/);
   assert.match(heat, /this\.#liqLanes = null; this\.#liqNoteBox = null;\n    const ask = liveAsk/, 'no lane answers the pointer before this frame draws it (another coin, a replay)');
   assert.match(heat, /this\.#liqLanes = painted;\n        if \(painted\.captions\) this\.#placeLiqCaptions\(ctx, painted\.captions, pw\);/);
   assert.match(heat, /if \(lanes\.length\) this\.#laneEdge = Math\.min\(\.\.\.lanes\.map\(l => l\.x0\), \.\.\.\(this\.#liqPinned \? \[\] : this\.#liqPlates \?\? \[\]\)\.map\(pl => pl\.x\)\);/, 'pinned plates (a phone) stand under the tools, so only the lanes move them');

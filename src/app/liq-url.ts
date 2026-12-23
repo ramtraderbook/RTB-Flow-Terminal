@@ -4,6 +4,7 @@ import { resolveConfiguredUrl, resolveLoopbackUrl } from './env-url.ts';
  * Where Liquidation levels reads its file, and its setting (kept apart so the store and the toolbar can read them without loading the
  * feature's code).
  */
+import type { LiqFamily } from './liq-rows.ts';
 import { pageHost, standInsAllowed } from './plus/config.ts';
 
 /**
@@ -172,12 +173,15 @@ export function liqLevelsUrl(search: string = typeof location === 'undefined' ? 
   return read.url;
 }
 
+/** The true-price days' names on the service (price-days.ts). */
+const PRICES: Record<LiqFamily, string> = { free: 'level-prices', groups: 'level-prices-groups', orders: 'trigger-prices', orderGroups: 'trigger-prices-groups' };
 /**
  * The Plus files beside the levels file (`…/v1/btc/liquidations.json` → `…/v1/plus/btc/…`), so a local stand-in (`?levels=`) answers for
  * them too; null when the levels file's address is not of that shape.
  */
 export function plusUrls(levelsUrl: string): {
   groups: string; triggers: string; triggersGroups: string; groupsDay: (day: string) => string; triggersDay: (day: string) => string; triggersGroupsDay: (day: string) => string;
+  pricesDay: (family: LiqFamily, day: string) => string;
   rollup: { free: string; groups: string; triggers: string; triggersGroups: string };
 } | null {
   const m = /^(.*)\/v1\/([a-z0-9]+)\/liquidations\.json$/.exec(levelsUrl.replace(/\/+$/, ''));
@@ -187,6 +191,7 @@ export function plusUrls(levelsUrl: string): {
     groups: `${base}/liquidations-groups.json`, triggers: `${base}/triggers.json`, triggersGroups: `${base}/triggers-groups.json`,
     groupsDay: day => `${base}/liquidation-history-groups/${day}.json`, triggersDay: day => `${base}/trigger-history/${day}.json`,
     triggersGroupsDay: day => `${base}/trigger-history-groups/${day}.json`,
+    pricesDay: (family, day) => `${base}/${PRICES[family]}/${day}.json`,
     rollup: { free: `${base}/liquidation-history-4h.json`, groups: `${base}/liquidation-history-groups-4h.json`, triggers: `${base}/trigger-history-4h.json`, triggersGroups: `${base}/trigger-history-groups-4h.json` },
   };
 }

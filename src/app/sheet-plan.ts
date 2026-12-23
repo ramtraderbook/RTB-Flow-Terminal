@@ -43,7 +43,7 @@ export function sheetPlan({ phone, handheld, tab, axis }: SheetWhere): SheetPlan
     toMap: covered,
     range: !covered || tab === 'flow',
     // The venues stay on every tab, the Liq tab too, whose levels are Hyperliquid's alone: the tour's Settings step names the exchanges there,
-    // and the phone opens on that tab.
+    // and a phone can open on that tab.
     // A narrow window on a computer is the phone arrangement too, and so is a tablet held upright: their screenshots work as on any desktop,
     // and the tool's bar leaves them room.
     screenshot: !handheld,

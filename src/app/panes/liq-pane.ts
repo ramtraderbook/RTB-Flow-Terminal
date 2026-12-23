@@ -94,7 +94,7 @@ interface Col {
 }
 
 /**
- * The phone's Liq tab (dock.ts, the tab a phone opens on since 2026-11-29): Hyperliquid's BTC liquidation levels as a ladder that fills the
+ * The phone's Liq tab (dock.ts, the tab a phone opened on from 2026-11-29 to 2026-12-22): Hyperliquid's BTC liquidation levels as a ladder that fills the
  * screen, centred on the price. Each level is a bar out of the price axis, shorts above in the rising colour and longs below in the falling
  * one; behind them two mountains grow away from the price, everything that would be liquidated if price got that far (the levels' profile),
  * read at the marked distances; the largest levels are named. Above it two rows of buttons choose what is shown, all of them always in sight

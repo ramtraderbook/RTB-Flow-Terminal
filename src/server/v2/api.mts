@@ -51,6 +51,7 @@ import { rtbMcpTools } from '../../rtb/server/mcp-tools.mts';
 import { recorderExport } from '../../rtb/export/live.mts';
 import { csvTool } from '../../rtb/export/tool.mts';
 import { heatmapArchiveDir, orderflowArchiveDir } from '../../rtb/archive/location.mts';
+import { HOSTED_COINS, HOSTED_HOURS } from './hosted-markets.mts';
 import { MEMBER_PATH, Membership } from './member.mts';
 import { HEAL_PATH, LocalHealer, type HealEvent, type HealThread } from './healer.mts';
 import { BAR_SLICE_MS, LIQUIDATION_SLICE_MS, ORDER_SLICE_MS, largestPaced, readPaced } from './paced-read.mts';
@@ -1243,7 +1244,7 @@ export function attachV2(app: App, options: V2Options, recordings: V2Recordings 
       return largestPaced(from, to, ORDER_SLICE_MS, cap, (a, b, floor) => prints.query(a, b, Math.max(min, floor), cap), largestPrints);
     },
     books: () => liveBooks(Date.now()),
-    ...(member ? { member } : {}),
+    ...(member ? { member, others: { coins: HOSTED_COINS, hours: HOSTED_HOURS, call: (name, args) => member.hosted(name, args) } } : {}),
   };
   // RTB extension seam: append local tools without changing the MCP transport or membership tools.
   const rtbArchives = options.rtbArchives ?? { orderflow: orderflowArchiveDir(), heatmap: heatmapArchiveDir() };

@@ -33,7 +33,7 @@ test('the key opens a panel that offers the colour range and the smoothing as Au
   const panel = method('#buildHeat(tools: HTMLElement, body: HTMLElement, rebuild: () => void): void {');
   assert.match(panel, /\[\['auto', t\('Auto'\)\], \['off', t\('Off'\)\]\]/);
   assert.match(panel, /selectRow\(t\('Colour range'\), COLOUR_RANGE_TIP, choices, h\.auto \? 'auto' : 'off', v => set\(\{ auto: v === 'auto' \}\)\)/);
-  assert.match(panel, /selectRow\(t\('Smoothing'\), SMOOTHING_TIP, choices, h\.smooth, v => set\(\{ smooth: v === 'off' \? 'off' : 'auto' \}\)\)/);
+  assert.match(panel, /selectRow\(t\('Level style'\), SMOOTHING_TIP, BOOK_LEVEL_OPTIONS, h\.smooth, v => set\(\{ smooth: readBookLevels\(v\) \}\)\)/);
   assert.match(panel, /\{ heat: \{ \.\.\.this\.store\.state\.heat, \.\.\.change \} \}/, 'a choice keeps the heatmap\'s other settings');
   // The colour scale (Classic, Spot and perps apart, Walls) is a row of the same panel, and Walls lit a slider shown only under Walls.
   assert.match(panel, /selectRow\(t\('Colour scale'\), COLOUR_SCALE_TIP, HEAT_SCALE_OPTIONS, h\.scale,/);
@@ -42,9 +42,9 @@ test('the key opens a panel that offers the colour range and the smoothing as Au
 
 test('a phone\'s Settings keeps the colour range and the smoothing as rows of their own, with the same tips', () => {
   assert.match(toolbar, /field\(t\('Colour range'\), this\.#heat\.auto\)/);
-  assert.match(toolbar, /field\(t\('Smoothing'\), this\.#heat\.smooth\)/);
+  assert.match(toolbar, /field\(t\('Level style'\), this\.#heat\.smooth\)/);
   assert.match(toolbar, /auto: el\('button', \{ class: 'led-btn', textContent: t\('Auto'\), tip: COLOUR_RANGE_TIP \}\)/);
-  assert.match(toolbar, /smooth: el\('select', \{ ariaLabel: t\('Smoothing'\), tip: SMOOTHING_TIP \}\)/);
+  assert.match(toolbar, /smooth: el\('select', \{ ariaLabel: t\('Level style'\), tip: SMOOTHING_TIP \}\)/);
 });
 
 test('Source keeps its held width in the deck\'s grid, so the deck does not widen as venues connect', () => {

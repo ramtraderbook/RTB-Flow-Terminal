@@ -12,7 +12,7 @@ import { withProfileAnchor } from './traded/settings.ts';
 import { ANCHOR_BAR_MS, PROFILE_ANCHOR_REACH_MS, anchorAt } from './traded/anchor.ts';
 import type { DataSource } from './source.ts';
 import { loadKernels } from './kernels.ts';
-import { Store, autoTheme, initialState, slotsFor, themeChange, type AppState } from './store.ts';
+import { Store, autoTheme, initialState, knownHere, slotsFor, themeChange, type AppState } from './store.ts';
 import { paletteOf, resolveThemeId } from './theme.ts';
 import { applyLook, type LookSettings } from './look.ts';
 import { CUSTOM_THEMES_KEY, loadCustomThemes, registerCustomThemes } from './custom-themes.ts';
@@ -22,10 +22,13 @@ import { LiqRim, RIM_MIN_USD, rimHeight } from './glass/liq-rim.ts';
 import { Sounds } from './sound/sounds.ts';
 import { Alerts } from './sound/alerts.ts';
 import { Toolbar } from './toolbar.ts';
-import { StatusBar } from './statusbar.ts';
+import { StatusBar, venueSummary } from './statusbar.ts';
+import { createLookLive } from './look-live.ts';
 import { el } from './dom.ts';
 import { HeatCanvas } from './heatmap/canvas.ts';
 import { FpsMeter } from './fps/meter.ts';
+import { SlowGuard } from './glass/slow-guard.ts';
+import { feedOrder, feedTape, sheetTakes } from './glass/sheet-feed.ts';
 import { anchorDate, clock, clockYear, setTimeZone, zoneName } from './format.ts';
 import { setUnits } from './units.ts';
 import { installTips } from './tip.ts';
@@ -37,6 +40,8 @@ import { HeatPane, TIME_H, gutter, gutterAt, leftGutter } from './panes/heat-pan
 import { positionSpot } from './panes/go-to.ts';
 import { LadderPane } from './panes/ladder-pane.ts';
 import { CvdPane } from './panes/cvd-pane.ts';
+import type { PairFeed } from './panes/trades-traders.ts';
+import { TraderTape } from './trader-tape.ts';
 import { TNS_LOOKBACK_MS } from './tns/model.ts';
 import type { FlowLike } from './trades/blocks.ts';
 import { BarStatsPane, barStatsHeldKey, DepthPane, LtPane, OiPane, oiHeldKey } from './panes/lower-panes.ts';
@@ -92,7 +97,7 @@ import { enabledStats, tableHeight } from './panes/bar-stats.ts';
 import { Layout, type LayoutPane } from './layout.ts';
 import { LayoutActions } from './layouts/actions.ts';
 import { PANE_SHOW_KEY } from './layouts/dock-model.ts';
-import { Dock, axisOf, fillsArea } from './dock.ts';
+import { Dock, axisOf, fillsArea, keepOldTab } from './dock.ts';
 import { PhoneFull } from './phone-full.ts';
 import { RangeTool } from './range/tool.ts';
 import { OiRangeSummary } from './range/oi-lines.ts';
@@ -107,7 +112,7 @@ import './mobile.css';
 import './chrome.css';
 import { language, t } from './i18n.ts';
 import { entOf, plus, plusEnt } from './plus/pass.ts';
-import { setPlusDoors, setPlusHeal } from './plus/panel.ts';
+import { setPlusDoors, setPlusHeal, togglePlus } from './plus/panel.ts';
 import { PLUS_ENT, PLUS_LEVELS_FROM, plusTiers } from './plus/config.ts';
 import { Positions } from './positions/positions.ts';
 import { TraderCard } from './positions/trader/card.ts';
@@ -219,6 +224,7 @@ async function main(): Promise<void> {
   const choice = await chooseCoin(params);
   // The person's own themes before the saved settings are read: a saved theme of their own must be one the page knows.
   registerCustomThemes(loadCustomThemes());
+  const returning = knownHere();
   const store = new Store(forCoin(initialState(), choice.coin, choice.from));
   useMarkets(() => store.state.markets);
   setTimeZone(store.state.timeZone);
@@ -257,6 +263,7 @@ async function main(): Promise<void> {
   // The flow column (taker flow, active liquidity) sits left of the map, the order book (passive liquidity) right of it.
   const flowCol = document.createElement('div'); flowCol.className = 'flow-col';
   main.append(flowCol, chart, side);
+  if (keepOldTab(window.localStorage, returning, isPhone())) store.set({ phoneTapeTab: true });
   const dock = new Dock(main);
   // The bar along the bottom (desktop only): connection, venues live, price age, recording, data source, language and theme.
   const statusbar = new StatusBar(source.kind);
@@ -290,7 +297,8 @@ async function main(): Promise<void> {
   new StatusLeads(statusbar, [runLocal.root, connectAi.root]);
   toolbar.hostStatusControls(statusbar.controls, statusbar.notices, [runLocal.root, connectAi.root]);
   toolbar.setCollapsed(store.state.barCollapsed);
-  source.venues.watch?.(entries => statusbar.setVenues(entries));
+  let venuesLive = '';
+  source.venues.watch?.(entries => { statusbar.setVenues(entries); const v = venueSummary(entries); venuesLive = v.total ? `${v.live}/${v.total}` : ''; });
   const showStatus = (): void => statusbar.update(store.state, hub.recordedSince, source.kind === 'server' ? 'server' : source.saving?.(Date.now()) ?? 'starting');
   window.setInterval(showStatus, 1000);
 
@@ -321,6 +329,14 @@ async function main(): Promise<void> {
   const groupFlows = positions ? new GroupFlows(linkedWebFetch, now => { const pass = plus().pass(now); return pass !== null && levelOf(pass) >= PLUS_ENT ? pass : null; }, liqLevelsUrl) : null;
   // Shared live-flows reader for Market orders by group in the positions pane (Plus, BTC only, asked only when that view is shown).
   const liveFlows = positions ? new LiveFlows(linkedWebFetch, now => { const pass = plus().pass(now); return pass !== null && levelOf(pass) >= PLUS_ENT ? pass : null; }, liqLevelsUrl, pass => { plus().refused(pass); }) : null;
+  let traderFeed: PairFeed | null = null;
+  // The flow column's By trader view (cvd/traders.ts) reads the same files over a window of its own (its span, not the map's), so with a reader of its own.
+  if (positions) {
+    const flows = new LiveFlows(linkedWebFetch, plusPass, liqLevelsUrl, pass => { plus().refused(pass); });
+    // The Tape's two columns by PnL (panes/trades-traders.ts): the same minutes, and every order as it comes (trader-tape.ts).
+    const tape = new TraderTape(linkedWebFetch, plusPass, liqLevelsUrl, pass => { plus().refused(pass); });
+    traderFeed = { flows, tape, allowed: () => plusPass(Date.now()) !== null, seePlus: from => { togglePlus(from); } };
+  }
   // Favourite traders (positions/trader/favourites.ts): shared source with the card, 60 s refresh timer only while active.
   const traderSource = positions?.lives ? new TraderSource(positions.lives.reads, positions.lives) : null;
   const favouriteStore = traderSource ? new FavouriteStore() : null;
@@ -443,6 +459,7 @@ async function main(): Promise<void> {
   const scriptRows = (s: typeof store.state): boolean => s.show.script && script.hasRows;
   const ladder = new LadderPane(side, store, kernels, hub);
   const cvd = column = new CvdPane(flowCol, store, hub, heat.view);
+  if (traderFeed) { const feed: PairFeed = traderFeed; cvd.setTraders(feed); plus().subscribe(() => { feed.flows.accessChanged(); feed.tape.accessChanged(); cvd.invalidate(); cvd.trades.pair.invalidate(); }); }
   cvd.onPick = () => { heat.invalidateHover(); };
   // The phone's Candle view: a tab of its own that fills the area (panes/candle-pane.ts); it counts the markets the map's footprint counts.
   const candle = new CandlePane(main, store, hub, kernels, s => heat.footprintMarkets(s));
@@ -503,7 +520,7 @@ async function main(): Promise<void> {
   ];
   const arrange = new Layout(main, chart, { left: flowCol, right: side }, strip, [
     // The folded column's strip stands alone, so its tabs name the column (Flow by venue, Flow by size: 2026-12-04); the header's keys sit under it.
-    { id: 'cvd', root: cvd.root, head: cvd.controls, title: t('Flow'), views: [{ id: 'flow', title: t('Flow by venue') }, { id: 'sizes', title: t('Flow by size') }, { id: 'trades', title: t('Tape') }] },
+    { id: 'cvd', root: cvd.root, head: cvd.controls, title: t('Flow'), views: [{ id: 'flow', title: t('Flow by venue') }, { id: 'sizes', title: t('Flow by size') }, ...(traderFeed ? [{ id: 'traders', title: t('Flow by trader') }] : []), { id: 'trades', title: t('Tape') }] },
     { id: 'book', root: ladder.root, head: ladder.controls, title: t('Order Book') },
   ]);
   // What the person does to the layout (layouts/actions.ts): the layouts panel, a pane's close button and the edge tab of a closed side pane (the Panels row in the top bar flips the same switches).
@@ -583,7 +600,7 @@ async function main(): Promise<void> {
     if (from === null) return null;
     return { label: t('Add a Depth panel'), refused: canAddDepth(s.depthFirst, s.depthCopies) ? null : depthPanesFull(DEPTH_PANES_MAX), run: () => arrange.onPaneItem(from, 'add-depth') };
   };
-  arrange.onView = (id, view) => { if (id === 'cvd' && (view === 'flow' || view === 'trades' || view === 'sizes') && store.state.flowView !== view) store.set({ flowView: view }); };
+  arrange.onView = (id, view) => { if (id === 'cvd' && (view === 'flow' || view === 'trades' || view === 'sizes' || view === 'traders') && store.state.flowView !== view) store.set({ flowView: view }); };
   // Trades reads the tape ring (blocks and each order), the per-second flow the Flow lines hold (any size before the tape) and the recording's
   // large orders (the browser's memory or the local server: free, never an exchange); a click takes the map to an order or a block's time.
   cvd.trades.ring = () => hub.tape;
@@ -856,10 +873,11 @@ async function main(): Promise<void> {
   window.addEventListener('keydown', e => { if (e.key === 'Escape' && liqFull.on && !e.defaultPrevented && !document.querySelector('dialog[open]')) { e.preventDefault(); liqFull.leave(); } });
   // The glass around the chart (glass/ui-glass.ts): lit by the large orders where the map shows them.
   const glass = new UiGlass((price, t) => heat.liveSpot(price, t), () => hub.tape);
-  cvd.onLargeFlow = (x, y, usd) => glass.pulse(x, y, usd, scaledUsd(100_000), usd > 0 ? 0 : 1);
+  cvd.onLargeFlow = (x, y, usd) => { glass.pulse(x, y, usd, scaledUsd(100_000), usd > 0 ? 0 : 1); feedOrder(x, y, usd, scaledUsd(100_000)); };
   glass.onWave = strength => toolbar.flashWaves(strength);
   glass.setStrength(store.state.waveStrength);
   glass.setGlass(store.state.glass);
+  glass.setHand(store.state.hand);
   // Blurred backdrop for frosted pop-up panels: the live heatmap canvas and its window box (null while hidden or covered on a phone).
   glass.backdrop = () => {
     if (heat.root.hidden || mapCovered()) return null;
@@ -885,6 +903,15 @@ async function main(): Promise<void> {
     if (glass.showing) document.documentElement.dataset.glass = store.state.glass.kind;
     else delete document.documentElement.dataset.glass;
   };
+  // Where the page stays slow with Waves on, Waves goes off by itself, once, and says so: put back by hand, it stays.
+  // Not behind an open Design Studio, whose own waves stop by themselves there (glass/sheet-waves.ts).
+  const slowGuard = new SlowGuard({
+    watching: () => glass.showing && !store.state.wavesKept && !sheetTakes(),
+    slow: () => {
+      store.set({ material: 'solid', wavesKept: true });
+      toast(t('Waves turned itself off: the page was running slowly.'), { ms: 15_000, action: { label: t('Turn it back on'), run: () => store.set({ material: 'glass' }) } });
+    },
+  });
   // On a phone the Tape keeps the market's orders from the page's opening, whichever tab shows, so the ring runs there always.
   // The book's cues read the tape for the contact ripples and for what traded beside a change (the hover), so they want it whether or not the ripples are on.
   // The Tape list wants the tape while it is on screen: its column shown and not folded, in its view (a phone's Tape tab showing the list).
@@ -905,7 +932,7 @@ async function main(): Promise<void> {
   dock.onChange = () => { liqFull.sync(); candle.setShown(candleShown()); showLiq(); coverPanes(); cvd.viewChanged(); hub.setTape(tapeWanted()); syncTapeTab(); glass.moved(); };
   syncTapeTab();
   hub.setTape(tapeWanted());
-  hub.onTape = () => { heat.tapeArrived(); candle.tapeArrived(); glass.tapeArrived(); ladder.tapeArrived(); cvd.trades.tapeArrived(); };
+  hub.onTape = () => { heat.tapeArrived(); candle.tapeArrived(); glass.tapeArrived(); ladder.tapeArrived(); cvd.trades.tapeArrived(); feedTape(hub.tape, (price, t) => heat.liveSpot(price, t), scaledUsd(50_000)); };
   // The column shown or hidden, folded or its view changed: the tape is wanted again or not, and a list that now shows reads the ring.
   cvd.onVisibility = () => { hub.setTape(tapeWanted()); };
   // The hooks are in: the column's lists follow the tab now. Its constructor asked before they were, so a phone that opens on the Map kept the
@@ -1007,6 +1034,7 @@ async function main(): Promise<void> {
   };
   toolbar.onPreviewTheme = id => previewLook(id ?? store.state.theme, store.state.look, id === null);
   toolbar.onPreviewLook = snap => previewLook(snap ? snap.theme : store.state.theme, snap ? snap.look : store.state.look, snap === null);
+  toolbar.miniature = createLookLive({ store, hub, heat, venues: () => venuesLive });
   heat.onStats = () => toolbar.sync(store.state, heat.window, heat.drawnScale);
   toolbar.liqScaleOf = () => heat.liqMapScale;
   // A backup restored as this page started (backup.ts): said once.
@@ -1140,10 +1168,10 @@ async function main(): Promise<void> {
     syncMapMax();
     if (s.show.cvd) cvd.invalidate(); if (s.show.book) ladder.invalidate();
     // The Scripts tab, like its pane, is there only for scripts drawn in rows: those on the map need neither.
-    // The Liq tab is there while Liquidation levels are on and have an address to be read from; a phone opens on it where they are there for
-    // the coin on screen (BTC only for now), else on the Tape.
+    // The Liq tab is there while Liquidation levels are on and have an address to be read from; one saved as the tab last
+    // left opens only where they are there for the coin on screen (BTC only for now), else the Map does.
     const liqOn = s.liqLevels.on && !!liqLevelsUrl();
-    dock.sync({ ...s.show, script: scriptRows(s), liq: liqOn, liqHere: liqOn && currentCoin().coin === BTC.coin });
+    dock.sync({ ...s.show, script: scriptRows(s), liq: liqOn, liqHere: liqOn && currentCoin().coin === BTC.coin, tape: s.phoneTapeTab });
   };
   script.onRowsChanged = () => layout();
 
@@ -1167,12 +1195,15 @@ async function main(): Promise<void> {
       for (const p of themedAll()) p.setPalette(state.theme);
       toolbar.refitAppearance();
     }
-    if (changed.has('material')) { applyMaterial(); hub.setTape(tapeWanted()); if (state.material === 'glass' && liqShown()) glass.greetRim(); }
+    if (changed.has('material')) { applyMaterial(); slowGuard.settle(); hub.setTape(tapeWanted()); if (state.material === 'glass' && liqShown()) glass.greetRim(); }
     // The page's glass draws its next frame with the new strength; the Tape's reads it with each frame it draws.
     if (changed.has('waveStrength')) { glass.setStrength(state.waveStrength); candle.invalidate(); }
     if (changed.has('glass')) glass.setGlass(state.glass);
+    if (changed.has('hand')) glass.setHand(state.hand);
     if (changed.has('cvd')) cvd.settingsChanged();
     if (changed.has('flowView') || changed.has('phoneFlow')) cvd.viewChanged();
+    if (changed.has('phoneTapeTab')) layout();
+    if (changed.has('ladderLength')) { ladder.invalidate(); ladder.syncControls(); }
     if (changed.has('phoneTape')) { candle.setShown(candleShown()); cvd.viewChanged(); hub.setTape(tapeWanted()); syncTapeTab(); }
     // A venue switched on or off filters the list as its own settings do: drawn again from the top.
     // Trades' own settings and the venues make its rows again; the whale size, a replay and the clock only redraw them.
