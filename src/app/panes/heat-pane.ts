@@ -2236,7 +2236,7 @@ export class HeatPane {
   #footprintAsk(state: AppState): { markets: string[]; window: Bounds; rowStep: number; cuts: number[] } {
     const v = this.view, ph = this.plotH, fine = this.#footprint.fine;
     const fineRowPx = fine > 0 ? Math.abs(v.yOf(0, ph) - v.yOf(fine, ph)) : 0;
-    const rowStep = footprintRowStep(this, fine > 0 ? fine * 2 ** this.#lod.level(fineRowPx) : 0, { fine, rowPxAtFine: fineRowPx, setting: state.footprint.grouping, view: v, tfMs: TIMEFRAMES[state.timeframe] ?? 3_600_000, say: text => this.#say(text) }); // RTB: fixed price grouping around the unchanged automatic step expression
+    const rowStep = footprintRowStep(this, fine > 0 ? fine * 2 ** this.#lod.level(fineRowPx) : 0, { fine, rowPxAtFine: fineRowPx, setting: state.footprint.grouping, view: v, tfMs: TIMEFRAMES[state.timeframe] ?? 3_600_000, candles: this.candlesDrawn(state), plotW: this.plotW, state, coin: currentCoin().coin, visible: state.show.footprint && this.#lodFrame.barAlpha > 0.05, canSay: this.#said.hidden, say: text => this.#say(text) }); // RTB: fixed price grouping around the unchanged automatic step expression
     // From the start of the day only for a running sum read from rows (cvd from an older source, or any in coins from a source whose bars
     // without rows carry no coins): the row statistics read the view alone.
     const coinRun = coinRunOf(inCoins(), state.barStatOptions, this.#statSums.coins);

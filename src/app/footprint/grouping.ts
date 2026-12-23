@@ -16,6 +16,9 @@ export type GroupingWhy = 'tooFine' | 'crowded';
 export interface GroupingState { readonly tooFine: boolean; readonly crowded: boolean }
 export const GROUPING_IDLE: Readonly<GroupingState> = Object.freeze({ tooFine: false, crowded: false });
 
+/** A chart candle as the rows estimate reads it: `[t, open, high, low, close, ...]` (CandleRow). */
+export type GroupingCandle = readonly [t: number, open: number, high: number, low: number, close: number, ...rest: (number | undefined)[]];
+
 /**
  * The smallest row height a fixed step draws: 3 CSS px. `paintFootprint` draws a row `rowPx - 1` tall with a 1 px gap; at 2 px that leaves
  * a 1 px bar and 1 px gap (a single device pixel each at DPR 1, smeared by fractional edges), and below 2 px the `Math.max(1, ...)` floor
@@ -26,10 +29,11 @@ export const GROUPING_MIN_ROW_PX = 3;
 /** Once fallen back as too fine, fixed grouping returns only at 4 CSS px (one CSS px of hysteresis above the 3 px minimum). */
 export const GROUPING_RECOVER_ROW_PX = 4;
 /**
- * The most rows a view may hold (rows per bar × bars in view): 5,000 rows, the figure of `FOOTPRINT_BUDGET`. A Node no-op-context paint
- * of `paintFootprint` measured about 0.4–0.5 ms at 1,000 rows, 0.7–1.7 ms at 5,000 and about 2 ms at 20,000 rows in view, and a source
- * answer carries at most `FOOTPRINT_BUDGET` instrument-minutes, so 5,000 keeps a fine fixed step zoomed out from multiplying both the
- * load and the paint. The cap is checked only when the fixed step is finer than the automatic one (the only case that adds rows).
+ * The most rows a view may hold, counted truthfully as the bins of the candles' own high–low ranges in view intersected at the candidate
+ * step (not rows of the whole price span × bars). 5,000 rows with `FOOTPRINT_BUDGET`'s figure; a Node no-op-context `paintFootprint`
+ * measured about 0.4–0.5 ms at 1,000 rows, 0.7–1.7 ms at 5,000 and about 2 ms at 20,000, and 5,000 rows of JSON (about 125 KB at
+ * ~25 bytes a row) is a bounded slice of one answer. The cap is checked only when the fixed step is finer than the automatic one
+ * (the only case that adds rows); when no candles are known the count is unknown and the cap does not fall back (row height rules).
  */
 export const GROUPING_MAX_ROWS = 5_000;
 /** Once crowded, the fixed step returns at 4,000 rows (a fifth of hysteresis below the cap). */
@@ -58,9 +62,13 @@ export interface GroupingStepInput {
   setting?: unknown;
   /** The previous look's fallback flags (hysteresis); absent starts fresh. */
   state?: Readonly<GroupingState>;
-  /** The map view and timeframe, for the rows-per-view cap: rows per bar × bars in view. */
+  /** The map view and timeframe, for the rows-per-view cap. */
   view?: { readonly t0: number; readonly t1: number; readonly p0: number; readonly p1: number };
   tfMs?: number;
+  /** Chart candles in reach (the truthful rows estimate); absent or empty means the cap is unknown and does not fall back. */
+  candles?: readonly GroupingCandle[];
+  /** Precomputed estimate from the caller's memo (avoids recomputing an unchanged view/candle set). */
+  rows?: number | null;
 }
 export interface GroupingStep {
   step: number;
@@ -71,10 +79,28 @@ export interface GroupingStep {
   multiple?: GroupingMultiple;
 }
 
-/** Rows per bar in view's price span times bars in the time span, for a row step (0 when anything is missing). */
-export function rowsInView(step: number, view: { readonly t0: number; readonly t1: number; readonly p0: number; readonly p1: number }, tfMs: number): number {
-  if (!(step > 0) || !(tfMs > 0) || !(view.t1 > view.t0) || !(view.p1 > view.p0)) return 0;
-  return Math.max(1, Math.ceil((view.p1 - view.p0) / step)) * Math.max(1, Math.ceil((view.t1 - view.t0) / tfMs));
+/** Bins a candle's own high–low range intersects at `step` (floor(high/step) − floor(low/step) + 1, at least 1), 0 if not a price range. */
+export function candleRows(candle: GroupingCandle, step: number): number {
+  if (!(step > 0)) return 0;
+  const hi = Math.max(candle[2], candle[3], candle[1], candle[4]), lo = Math.min(candle[2], candle[3], candle[1], candle[4]);
+  if (!Number.isFinite(hi) || !Number.isFinite(lo) || !(hi > 0) || !(lo >= 0)) return 0;
+  return Math.max(1, Math.floor(hi / step) - Math.floor(lo / step) + 1);
+}
+
+/**
+ * Rows the candles in view actually span at `step`: each candle's own high–low range covers only its share of the view, so this is the sum
+ * of intersected bins over the candles whose time reaches the view, not the view's whole price span × bars. `null` when the candles are
+ * unknown (the cap is then not applied).
+ */
+export function rowsInView(step: number, view: { readonly t0: number; readonly t1: number; readonly p0: number; readonly p1: number }, tfMs: number, candles?: readonly GroupingCandle[]): number | null {
+  if (!(step > 0) || !(tfMs > 0) || !(view.t1 > view.t0) || !candles) return null;
+  let rows = 0;
+  for (const candle of candles) {
+    const t = candle[0];
+    if (!Number.isFinite(t) || t + tfMs <= view.t0 || t >= view.t1) continue;
+    rows += candleRows(candle, step);
+  }
+  return rows;
 }
 
 export function footprintStep(input: GroupingStepInput): GroupingStep {
@@ -85,8 +111,8 @@ export function footprintStep(input: GroupingStepInput): GroupingStep {
   const step = input.fine * setting, rowPx = input.rowPxAtFine * setting, was = input.state ?? GROUPING_IDLE;
   const tooFine = was.tooFine ? rowPx < GROUPING_RECOVER_ROW_PX : rowPx < GROUPING_MIN_ROW_PX;
   // Only a fixed step finer than the automatic one can add rows over today's grouping: falling back to Auto then helps.
-  const rows = step < input.autoStep && input.view && input.tfMs ? rowsInView(step, input.view, input.tfMs) : 0;
-  const crowded = rows > 0 && (was.crowded ? rows > GROUPING_RECOVER_ROWS : rows > GROUPING_MAX_ROWS);
+  const rows = step < input.autoStep ? (input.rows !== undefined ? input.rows : input.view && input.tfMs ? rowsInView(step, input.view, input.tfMs, input.candles) : null) : null;
+  const crowded = rows !== null && rows > 0 && (was.crowded ? rows > GROUPING_RECOVER_ROWS : rows > GROUPING_MAX_ROWS);
   const state: Readonly<GroupingState> = { tooFine, crowded };
   if (tooFine || crowded) {
     return { step: input.autoStep, mode: 'fallback', why: tooFine ? 'tooFine' : 'crowded', state, fallback: true, multiple: setting };
