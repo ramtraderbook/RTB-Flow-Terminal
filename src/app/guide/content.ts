@@ -7,6 +7,7 @@
  *
  * `part` is the heading the contents list shows above a section: it starts a group of sections, which run on until the next `part`.
  */
+import { withRtbGuideSections } from '../../rtb/guide/sections.ts'; // RTB: our own guide sections
 export type FigureId = 'anatomy' | 'level-select' | 'colours' | 'recording' | 'zoom-price' | 'zoom-time' | 'pan' | 'flow' | 'mirror' | 'footprint' | 'plus-history' | 'plus-groups' | 'plus-trades' | 'plus-heal' | 'positions-life' | 'positions-size' | 'positions-pane' | 'market-orders' | 'scales';
 
 export type Block =
@@ -19,7 +20,7 @@ export type Block =
 /** A section; `tiers`: shown only under the tiers (`plusTiers`), the page's one accessor being `sectionsShown`. */
 export interface Section { id: string; title: string; part?: string; tiers?: true; blocks: Block[] }
 
-export const SECTIONS: readonly Section[] = [
+export const SECTIONS: readonly Section[] = withRtbGuideSections([ // RTB: our own sections join upstream's
   {
     id: 'start', title: 'Start here', part: 'The basics',
     blocks: [
@@ -802,7 +803,7 @@ export const SECTIONS: readonly Section[] = [
       ] },
     ],
   },
-];
+]); // RTB: end of the merged guide section list
 
 /**
  * The sections the guide shows, lists, searches and counts: all of them under the tiers, else those not marked `tiers` (so a page without the

@@ -5,6 +5,7 @@ import path from 'node:path';
 import { LANGUAGES } from '../src/app/i18n.ts';
 import { SECTIONS } from '../src/app/guide/content.ts';
 import { figureStrings, guideStrings, markupOf } from '../src/app/guide/strings.ts';
+import { mergeGuidePacks } from '../src/rtb/guide/overlay.ts'; // RTB: merge guide overlay packs
 import { setGuideWords, tg } from '../src/app/guide/words.ts';
 import { appRoot } from '../scripts/i18n-keys.mts';
 
@@ -12,7 +13,9 @@ const dir = path.join(appRoot, 'guide', 'i18n');
 const figuresSource = fs.readFileSync(path.join(appRoot, 'guide', 'figures.ts'), 'utf8');
 const strings = guideStrings(SECTIONS, figuresSource);
 const languages = LANGUAGES.filter(l => l.code !== 'en').map(l => l.code);
-const pack = (code: string): Record<string, string> => JSON.parse(fs.readFileSync(path.join(dir, `${code}.json`), 'utf8')) as Record<string, string>;
+const pack = (code: string): Record<string, string> => mergeGuidePacks( // RTB: upstream's pack with our guide overlay under it
+  JSON.parse(fs.readFileSync(path.join(dir, `${code}.json`), 'utf8')) as Record<string, string>,
+  JSON.parse(fs.readFileSync(path.join(appRoot, '..', 'rtb', 'guide', 'i18n', `${code}.json`), 'utf8')) as Record<string, string>);
 
 test('the guide has words to translate: its text and what its pictures draw', () => {
   assert.ok(strings.length > 150, `only ${strings.length} texts`);
