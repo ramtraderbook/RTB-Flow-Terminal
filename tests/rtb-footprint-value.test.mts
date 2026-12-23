@@ -8,7 +8,7 @@ import { appendCandleLevelLines, candleValueLines } from '../src/app/footprint/v
 import { paintCandleLevels } from '../src/app/footprint/candle-draw.ts';
 import { FootprintMarks, marksOf } from '../src/app/footprint/marks.ts';
 import { FOOTPRINT_DEFAULTS, readFootprint, type FootprintSettings } from '../src/app/footprint/settings.ts';
-import { FOOTPRINT_SETTLE_MS, FootprintData, paintFootprint, rowCellAt, rowCellLines, type Bar } from '../src/app/panes/footprint.ts';
+import { FOOTPRINT_SETTLE_MS, FootprintData, footprintLayout, paintFootprint, rowCellAt, rowCellLines, type Bar } from '../src/app/panes/footprint.ts';
 import { pocOf } from '../src/app/panes/bar-stats.ts';
 import { DEFAULT_STAT_OPTIONS } from '../src/app/stat-options.ts';
 import { readSettings } from '../src/app/store.ts';
@@ -293,33 +293,24 @@ const overlaps = (a: { x0: number; x1: number; y0: number; y1: number }, s: numb
   return sx0 <= a.x1 && sx1 >= a.x0 && sy0 <= a.y1 && sy1 >= a.y0;
 };
 
-test('POC outline never overlaps printed numbers at slot 108 px, row 14 px, label 0.00017, and across slot widths', () => {
+test('POC notch stays in the left gutter clear of printed numbers at slot 108 px, row 14 px, label 0.00017, and across slots', () => {
   const palette = PALETTES.daylight!, nowBase = Math.floor(Date.now() / M1) * M1 - 3 * M1;
   setUnits('coin');
   try {
-    const runCase = (slot: number): { geom: ReturnType<typeof geometryContext>; texts: string[] } => {
+    for (const slot of [28, 32, 40, 56, 72, 90, 108, 144, 180, 240]) {
       const tf = '1m', tfMs = M1, pw = 864, ph = 420, span = pw * tfMs / slot;
       const b: Bar = { t: nowBase, minutes: 1, buyUsd: 0.17, sellUsd: 0, rows: [[1000, 0.17, 0], [1001, 0.10, 0], [1002, 0.05, 0]] };
-      const data = dataOf([b], 1), geom = geometryContext();
-      const view = new View({ t0: b.t - span / 2, t1: b.t + span / 2, p0: 985, p1: 1015 });
+      const data = dataOf([b], 1), view = new View({ t0: b.t - span / 2, t1: b.t + span / 2, p0: 985, p1: 1015 });
       assert.ok(Math.abs(Math.abs(view.yOf(0, ph) - view.yOf(1, ph)) - 14) < 1e-6, 'row height 14 px');
-      const marks = new Map([[b.t, marksOf(b, 1, DEFAULT_STAT_OPTIONS)]]);
-      paintFootprint(geom.ctx, data, lod(), tf, view, pw, ph, palette, undefined, { marks, settings: { ...FOOTPRINT_DEFAULTS, numbers: 'neutral' } });
-      geom.clearStrokes();
-      paintCandleLevels(geom.ctx, data, lod(), tfMs, view, pw, ph, palette, settings({ candlePoc: true }), new CandleValueCache());
-      return { geom, texts: geom.texts.map(t => t.text) };
-    };
-    const main = runCase(108);
-    assert.ok(main.texts.includes('0.00017'), `label printed: ${main.texts.join(', ')}`);
-    assert.ok(main.geom.segments.length > 0, 'POC outline stroked');
-    assert.ok(main.geom.strokeStyles.includes(palette.poc));
-    for (const seg of main.geom.segments) {
-      assert.equal(seg[2] === seg[0] || seg[3] === seg[1], true, 'axis-aligned segment');
-      for (const text of main.geom.texts) assert.equal(overlaps(text, seg), false, `${seg.join(',')} crosses "${text.text}" box ${text.x0.toFixed(2)}–${text.x1.toFixed(2)}`);
-    }
-    for (const slot of [28, 32, 40, 56, 72, 90, 108, 144, 180, 240]) {
-      const { geom } = runCase(slot);
-      for (const seg of geom.segments) for (const text of geom.texts) assert.equal(overlaps(text, seg), false, `slot ${slot}: ${seg.join(',')} crosses "${text.text}"`);
+      const marks = new Map([[b.t, marksOf(b, 1, DEFAULT_STAT_OPTIONS)]]), printed: Logged = [], drawn: Logged = [];
+      paintFootprint(recordingContext(printed), data, lod(), tf, view, pw, ph, palette, undefined, { marks, settings: { ...FOOTPRINT_DEFAULTS, numbers: 'neutral' } });
+      paintCandleLevels(recordingContext(drawn), data, lod(), tfMs, view, pw, ph, palette, settings({ candlePoc: true }), new CandleValueCache());
+      if (slot === 108) assert.ok(printed.some(e => e[0] === 'fillText' && e[1] === '0.00017'), 'label printed');
+      let style = ''; const fills: number[][] = [];
+      for (const e of drawn) { if (e[0] === 'set' && e[1] === 'fillStyle') style = String(e[2]); if (e[0] === 'fillRect' && style === palette.poc) fills.push((e as unknown[]).slice(1) as number[]); assert.notEqual(e[0], 'stroke', 'no POC outline stroke'); continue; }
+      assert.ok(fills.length > 0, `notch drawn at slot ${slot}`);
+      const colLeft = view.xOf(b.t, pw) + footprintLayout(slot).colLeft;
+      for (const f of fills) assert.ok(f[0]! + f[2]! <= colLeft + 1e-6, `notch in gutter at slot ${slot}`);
     }
   } finally { setUnits('usd'); }
 });
@@ -339,7 +330,7 @@ test('drawing the candle levels only with switches on, neutral POC colour, dashe
   assert.equal(off.log.length, 0, 'both off: no canvas calls');
   const poc = run({ candlePoc: true });
   assert.ok(JSON.stringify(poc.log).includes(palette.poc), 'POC colour');
-  assert.ok(poc.log.some(e => e[0] === 'stroke'), 'POC outline stroked');
+  assert.ok(poc.log.some(e => e[0] === 'fillRect'), 'POC notch filled');
   const vaExact = run({ candleValue: true }, exact);
   assert.ok(JSON.stringify(vaExact.log).includes(palette.poc));
   assert.equal(vaExact.log.some(e => e[0] === 'dash' && String(e[1]) === '3' && String(e[2]) === '2'), false, 'exact bracket solid');

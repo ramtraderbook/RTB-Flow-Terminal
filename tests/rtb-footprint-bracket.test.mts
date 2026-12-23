@@ -15,16 +15,16 @@ const M5 = 300_000, T = Date.UTC(2026, 9, 9, 12), pw = 640, ph = 300;
 interface Seg { x1: number; y1: number; x2: number; y2: number }
 function geometryCtx(): { ctx: CanvasRenderingContext2D; verticals: number[]; segments: Seg[]; dashes: number[][]; strokeStyles: string[] } {
   const verticals: number[] = [], segments: Seg[] = [], dashes: number[][] = [], strokeStyles: string[] = [];
-  let start: [number, number] = [0, 0], cur: [number, number] = [0, 0], dash: number[] = [], strokeStyle = '';
+  let cur: [number, number] = [0, 0], pending: Seg[] = [], dash: number[] = [], strokeStyle = '';
   const ctx = new Proxy({} as Record<string, unknown>, {
     get: (_, key) => key === 'measureText' ? () => ({ width: 40 })
-      : key === 'moveTo' ? (x: number, y: number) => { start = [x, y]; cur = [x, y]; }
+      : key === 'moveTo' ? (x: number, y: number) => { cur = [x, y]; }
       : key === 'lineTo' ? (x: number, y: number) => {
-        if (x === cur[0] && y !== cur[1]) verticals.push(x);
-        segments.push({ x1: cur[0], y1: cur[1], x2: x, y2: y }); cur = [x, y];
+        pending.push({ x1: cur[0], y1: cur[1], x2: x, y2: y });
+        if (x === cur[0] && y !== cur[1]) verticals.push(x); cur = [x, y];
       }
-      : key === 'beginPath' ? () => { start = [0, 0]; cur = [0, 0]; }
-      : key === 'stroke' ? () => { strokeStyles.push(strokeStyle); }
+      : key === 'beginPath' ? () => { cur = [0, 0]; pending = []; }
+      : key === 'stroke' ? () => { strokeStyles.push(strokeStyle); if (strokeStyle !== PALETTES.daylight!.poc) return; segments.push(...pending); verticals.length = 0; for (const s of pending) if (Math.abs(s.x1 - s.x2) < 1e-6 && Math.abs(s.y1 - s.y2) > 1e-6) verticals.push(s.x1); }
       : key === 'setLineDash' ? (d: number[]) => { dash = [...d]; dashes.push(dash); }
       : () => undefined,
     set: (target, key, value) => { if (key === 'strokeStyle') strokeStyle = String(value); target[String(key)] = value; return true; },
