@@ -113,6 +113,7 @@ import { anchorsOf } from '../vwap/settings.ts';
 import { resolveRule, ruleCode, ruleKey, ruleSpan, searchBarMs, type Anchor, type AnchorRule, type Resolved } from '../anchors/anchors.ts';
 import { FootprintMarks } from '../footprint/marks.ts';
 import { paintCandleLevels } from '../footprint/candle-draw.ts'; // RTB: per-candle POC / value area overlay
+import { paintCandleUnderlay } from '../footprint/candle-underlay.ts'; // RTB: point-of-control row line under the rows
 import { appendCandleLevelLines } from '../footprint/value-lines.ts'; // RTB: append POC / VAH / VAL hover lines
 import { FootprintRuns, paintRuns } from '../footprint/runs.ts';
 import { footprintRowStep } from '../footprint/grouping-status.ts'; // RTB: fixed price grouping seam (pure decision, hysteresis and notice in our module)
@@ -2478,6 +2479,7 @@ export class HeatPane {
     this.#pulseRects = [];
     if (state.show.footprint) {
       const marks = this.#footprintMarks.get(this.#footprint, state.barStatOptions), fp = state.footprint;
+      paintCandleUnderlay(ctx, this.#footprint, this.#lodFrame, TIMEFRAMES[state.timeframe] ?? 3_600_000, v, pw, ph, p, fp, undefined, this.hub.sourceNow()); // RTB: point-of-control row line under the rows
       // Zones and naked points of control only while the footprint itself shows, faded with it: zoomed out, its data is still loaded.
       if ((fp.zones || fp.nakedPoc) && this.#lodFrame.barAlpha > 0.05 && state.seriesInstrument === state.marketId) {
         const tfMs = TIMEFRAMES[state.timeframe] ?? 3_600_000;

@@ -11,6 +11,10 @@ import type { BarMarks } from '../src/app/footprint/marks.ts';
 import type { Row } from '../src/app/footprint/types.ts';
 import { FOOTPRINT_DEFAULTS, readFootprint, type FootprintSettings } from '../src/app/footprint/settings.ts';
 import { FOOTPRINT_STYLES, footprintPainter } from '../src/app/footprint/styles/index.ts';
+import { paintCandleUnderlay } from '../src/app/footprint/candle-underlay.ts';
+import { CandleValueCache } from '../src/app/footprint/value-cache.ts';
+import { valueOf } from '../src/app/footprint/value.ts';
+import { wickMost } from '../src/app/candle-shape.ts';
 import { CELL_CEILING, CELL_FLOOR, cellAlpha } from '../src/app/footprint/styles/cells.ts';
 import { readSettings, type AppState } from '../src/app/store.ts';
 import { settingsOf, settingsToApply } from '../src/app/layouts/layouts.ts';
@@ -516,6 +520,61 @@ test('barAlpha fades fills and outlines with the footprint; replay until matches
     const half = paintStyle(style, {}, { lod: lodOf(0.5, 1) });
     assert.ok(full.rec.fills.length > 0 && half.rec.fills.length === full.rec.fills.length, `${style}: same rows at half alpha`);
     for (let i = 0; i < full.rec.fills.length; i++) assert.ok(near(half.rec.fills[i]!.alpha, full.rec.fills[i]!.alpha * 0.5, 1e-6), `${style}: fill alpha scales with barAlpha`);
+  }
+});
+
+test('each style paints over the underlay POC line and leaves >= 1 device pixel visible in the row gap; cells covers the row width, delta/volume leave the empty part showing the line', () => {
+  const slot = 180, pw = slot * 3, ph = 420, layout = footprintLayout(slot);
+  const rowsOf = (scale: number): Row[] => [
+    [100, 20 * scale, 10 * scale], [105, 10 * scale, 20 * scale], [110, 11 * scale, 10 * scale],
+    [115, 100 * scale, 20 * scale], [120, 20 * scale, 100 * scale], [125, 0, 0],
+  ];
+  const first: Bar = { t: T, minutes: 5, buyUsd: 0, sellUsd: 0, rows: rowsOf(1) };
+  const busier: Bar = { t: T + M5, minutes: 5, buyUsd: 0, sellUsd: 0, rows: rowsOf(3) };
+  const data = dataOf([first, busier]);
+  const pocLow = valueOf(first, 5)!.pocLow;
+  assert.equal(pocLow, 115, 'first candle POC row');
+  for (const style of ['delta', 'volume', 'cells'] as const) for (const ratio of [1, 1.25, 1.5, 2, 2.625, 3]) {
+    for (const rowPx of [3, 14, 40]) for (const offset of [0, 0.37, 0.73]) {
+      const priceSpan = 5 * ph / rowPx, shift = offset * priceSpan / ph;
+      const view = new View({ t0: T - 0.5 * M5, t1: T + 2.5 * M5, p0: 113 - priceSpan / 2 + shift, p1: 113 + priceSpan / 2 + shift });
+      const lod = lodOf(), { ctx, rec } = recorder();
+      paintAt(ratio);
+      try {
+        paintCandleUnderlay(ctx, data, lod, M5, view, pw, ph, pDay, { ...FOOTPRINT_DEFAULTS, candlePoc: true }, new CandleValueCache(), T + 6 * M5);
+        footprintPainter({ style })!(ctx, data, lod, '5m', view, pw, ph, pDay, undefined, { marks: null, settings: { ...FOOTPRINT_DEFAULTS, style, candlePoc: true } });
+      } finally { paintAt(null); }
+      const colLeft = view.xOf(T, pw) + layout.colLeft, colRight = colLeft + layout.colWidth;
+      const line = rec.lines.find(l => l.style === pDay.poc && near(l.x0, colLeft, 1e-4) && near(l.x1, colRight, 1e-4) && near(l.y0, l.y1, 1e-4));
+      assert.ok(line, `${style} DPR ${ratio} ${rowPx}px: underlay line recorded in the first column`);
+      const tx0 = line!.x0, tx1 = line!.x1, ty0 = line!.y0 - line!.width / 2, ty1 = line!.y0 + line!.width / 2;
+      assert.ok(Math.abs(line!.width * ratio - wickMost(ratio)) < 1e-6 && line!.width * ratio <= 3 + 1e-6, `${style}: POC row line is wickMost(${ratio}) = ${wickMost(ratio)} device px thick, never a bar`);
+      const yTop = view.yOf(pocLow + 5, ph), h = Math.max(1, rowPx - 1), gapTop = yTop + h, belowTop = yTop + rowPx;
+      assert.ok(line!.width * ratio < h * ratio - 1e-6, `${style}: line is thinner than the painted row (${rowPx}px row)`);
+      const gap = { x0: tx0, x1: tx1, y0: gapTop, y1: belowTop };
+      const styleFills = rec.fills.filter(f => f.x < colRight - 1e-6 && f.x + f.w > colLeft + 1e-6 && f.y < belowTop + 1e-6 && f.y + f.h > yTop - 1e-6);
+      assert.ok(styleFills.length > 0, `${style} DPR ${ratio}: style fills the POC row`);
+      const overlapH = (a: { y0: number; y1: number }, b: { y0: number; y1: number }): number => Math.max(0, Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0));
+      for (const f of styleFills) assert.ok(overlapH({ y0: f.y, y1: f.y + f.h }, gap) <= 1e-6, `${style}: never paints the 1 CSS px row gap`);
+      // Visible gap portion after the style paints its fills.
+      const visibleGap = Math.max(0, Math.min(ty1, belowTop) - Math.max(ty0, gapTop));
+      assert.ok(visibleGap * ratio >= 1 - 1e-6, `${style} DPR ${ratio} ${rowPx}px offset ${offset}: >= 1 device px visible in gap (${(visibleGap * ratio).toFixed(3)})`);
+      // Line portion tucked under the row's bar: cells covers full width, delta and volume leave an empty part showing the line.
+      const rowPartTop = ty0, rowPartBottom = Math.min(ty1, gapTop);
+      if (rowPartBottom - rowPartTop > 1e-6) {
+        const ySample = (rowPartTop + rowPartBottom) / 2;
+        const atY = styleFills.filter(f => ySample >= f.y - 1e-6 && ySample < f.y + f.h + 1e-6).map(f => [Math.max(tx0, f.x), Math.min(tx1, f.x + f.w)] as const).filter(([a, b]) => b > a).sort((a, b) => a[0] - b[0]);
+        let covered = 0, cur = tx0;
+        for (const [a, b] of atY) { if (b <= cur) continue; if (a > cur) break; cur = Math.max(cur, b); }
+        covered = cur - tx0;
+        if (style === 'cells') assert.ok(covered >= tx1 - tx0 - 1e-6, `cells DPR ${ratio}: fills the whole row width, covering the line under the bar`);
+        else assert.ok(covered < tx1 - tx0 - 1e-6, `${style} DPR ${ratio} ${rowPx}px: the line stays visible across the empty part of the row`);
+      } else if (style === 'cells') {
+        // Integer DPR: no under-bar tuck; cells still fills the full width row above the gap.
+        const rowFill = styleFills.some(f => f.x <= colLeft + 1e-6 && f.x + f.w >= colRight - 1e-6 && f.y <= yTop + 1e-6 && f.y + f.h >= gapTop - 1e-6);
+        assert.ok(rowFill, `cells DPR ${ratio}: full-width cell on the POC row`);
+      }
+    }
   }
 });
 

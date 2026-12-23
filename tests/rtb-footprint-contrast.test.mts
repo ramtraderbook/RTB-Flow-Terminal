@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { PALETTES, contrastRatio, mixHex } from '../src/app/theme.ts';
 import { barAlpha } from '../src/app/footprint/ink.ts';
 import { BRACKET_ALPHA, LINE_ALPHA, MARK_FADE, POC_ALPHA, candleHalo, paintCandleLevels } from '../src/app/footprint/candle-draw.ts';
+import { paintCandleUnderlay } from '../src/app/footprint/candle-underlay.ts';
 import { CandleValueCache } from '../src/app/footprint/value-cache.ts';
 import { FootprintData, FootprintLod, footprintLayout, paintFootprint, type Bar } from '../src/app/panes/footprint.ts';
 import { paintAt } from '../src/app/pixel-ratio.ts';
@@ -98,6 +99,9 @@ test('flagged candles keep their diagonal outline and get the gutter notch, with
   assert.ok(marks.get(T)!.flags.get(120)?.buy !== undefined, 'POC row is flagged');
   const g = styledCtx(), p = PALETTES.daylight!;
   const view = new View({ t0: T - 300_000 / 2, t1: T + 1.5 * 300_000, p0: 95, p1: 130 });
+  // Underlay first (the row line under the numbers), then the footprint rows, then our block/bracket.
+  paintCandleUnderlay(g.ctx, data, { barAlpha: 1, sellBuyAlpha: 0.9, needsFrame: false, heatmapOpacity: 0, narrowing: 1 }, 300_000, view, 900, 420, p,
+    { ...FOOTPRINT_DEFAULTS, candlePoc: true }, new CandleValueCache(), Date.now());
   paintFootprint(g.ctx, data, { barAlpha: 1, sellBuyAlpha: 0.9, needsFrame: false, heatmapOpacity: 0, narrowing: 1 }, '5m', view, 900, 420, p, undefined, { marks, settings: { ...FOOTPRINT_DEFAULTS, diagonal: true } });
   paintCandleLevels(g.ctx, data, { barAlpha: 1, sellBuyAlpha: 0.9, needsFrame: false, heatmapOpacity: 0, narrowing: 1 }, 300_000, view, 900, 420, p,
     { ...FOOTPRINT_DEFAULTS, candlePoc: true }, new CandleValueCache(), Date.now(), 0);
@@ -105,8 +109,10 @@ test('flagged candles keep their diagonal outline and get the gutter notch, with
   const pocStrokes = g.segments.filter(s => s.style === p.poc), notch = g.fills.filter(f => f.style === p.poc);
   assert.ok(flag.length > 0, 'diagonal outline recorded');
   assert.ok(notch.length > 0, 'gutter notch recorded');
+  assert.equal(g.segments[0], pocStrokes[0], 'the underlay row line is stroked before the footprint rows and their outlines');
   assert.equal(pocStrokes.filter(s => Math.abs(s.y1 - s.y2) > 1e-6).length, 0, 'no POC outline drawn inside the row');
-  // The new POC line is a horizontal stroke in the bottom gap, never a vertical or short outline stroke.
+  // The underlay line is a horizontal segment in the bottom row gap, never a vertical or short outline stroke.
+  assert.equal(pocStrokes.length, 1, 'one horizontal row line from the underlay');
   for (const s of pocStrokes) assert.ok(Math.abs(s.y1 - s.y2) < 1e-6 && Math.abs(s.x1 - s.x2) > 1, 'only the thin horizontal row line strokes POC colour');
   const colLeft = view.xOf(T, 900) + footprintLayout(450).colLeft;
   for (const f of notch) assert.ok(f.x + f.w <= colLeft + 1e-6, 'notch in the left gutter');
@@ -209,6 +215,7 @@ test('the larger POC block keeps >=3:1 mark-vs-halo on every palette; the line i
   try {
     for (const [id, pal] of Object.entries(PALETTES)) {
       const g = styledCtx();
+      paintCandleUnderlay(g.ctx, data, lod, tf, view, pw, ph, pal, { ...FOOTPRINT_DEFAULTS, candlePoc: true }, new CandleValueCache(), T + 6 * tf);
       paintCandleLevels(g.ctx, data, lod, tf, view, pw, ph, pal, { ...FOOTPRINT_DEFAULTS, candlePoc: true }, new CandleValueCache(), T + 6 * tf);
       const block = g.fills.find(f => f.style === pal.poc), halo = g.fills.find(f => f.style === candleHalo(pal));
       const line = g.segments.find(s => s.style === pal.poc && Math.abs(s.y1 - s.y2) < 1e-6);
@@ -223,6 +230,7 @@ test('the larger POC block keeps >=3:1 mark-vs-halo on every palette; the line i
     }
     // A custom colour, even one below 3:1 against the halo, is kept and drawn; the halo stays the panel tone.
     const pal = PALETTES.daylight!, g = styledCtx();
+    paintCandleUnderlay(g.ctx, data, lod, tf, view, pw, ph, pal, { ...FOOTPRINT_DEFAULTS, candlePoc: true, levelColor: '#ffffff' }, new CandleValueCache(), T + 6 * tf);
     paintCandleLevels(g.ctx, data, lod, tf, view, pw, ph, pal, { ...FOOTPRINT_DEFAULTS, candlePoc: true, levelColor: '#ffffff' }, new CandleValueCache(), T + 6 * tf);
     assert.ok(g.fills.some(f => f.style === '#ffffff' && f.h > 0.1), 'custom block colour drawn');
     assert.ok(g.segments.some(s => s.style === '#ffffff' && Math.abs(s.y1 - s.y2) < 1e-6), 'custom line colour drawn');

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { readFootprint, FOOTPRINT_DEFAULTS, type FootprintSettings } from '../src/app/footprint/settings.ts';
 import { paintCandleLevels, candleHalo } from '../src/app/footprint/candle-draw.ts';
+import { paintCandleUnderlay } from '../src/app/footprint/candle-underlay.ts';
 import { CandleValueCache } from '../src/app/footprint/value-cache.ts';
 import { FootprintData, type Bar } from '../src/app/panes/footprint.ts';
 import { PALETTES, contrastRatio, hueGap, hueOf, mixHex, type Palette } from '../src/app/theme.ts';
@@ -57,16 +58,20 @@ test('painter draws bracket, POC block and line in the chosen colour, halo still
     };
     const ctx = new Proxy(state, { get: (t, k) => methods[String(k)] ?? t[String(k)] ?? (() => undefined), set: (t, k, v) => { t[String(k)] = v; return true; } }) as unknown as CanvasRenderingContext2D;
     paintAt(1);
-    try { paintCandleLevels(ctx, data, lod, M5, view, pw, ph, p, { ...FOOTPRINT_DEFAULTS, candlePoc: true, candleValue: true, levelColor }, new CandleValueCache(), T + M5 + 120_001); }
+    try {
+      paintCandleUnderlay(ctx, data, lod, M5, view, pw, ph, p, { ...FOOTPRINT_DEFAULTS, candlePoc: true, candleValue: true, levelColor }, new CandleValueCache(), T + M5 + 120_001);
+      paintCandleLevels(ctx, data, lod, M5, view, pw, ph, p, { ...FOOTPRINT_DEFAULTS, candlePoc: true, candleValue: true, levelColor }, new CandleValueCache(), T + M5 + 120_001);
+    }
     finally { paintAt(null); }
     return { fills, strokes };
   };
   const def = run(undefined);
   assert.ok(def.fills.some(f => f.style === p.poc), 'default block colour');
-  assert.ok(def.strokes.some(s => s.style === p.poc), 'default bracket/line colour');
+  assert.ok(def.strokes.some(s => s.style === p.poc && Math.abs(s.y1 - s.y2) < 1e-6), 'default line colour');
   assert.ok(def.fills.some(f => f.style === candleHalo(p)), 'default halo colour');
   const custom = run('#12abef');
   assert.ok(custom.fills.some(f => f.style === '#12abef' && f.w > 1), 'custom block fill');
+  assert.ok(custom.strokes.some(s => s.style === '#12abef' && Math.abs(s.y1 - s.y2) < 1e-6), 'custom line stroke');
   assert.ok(custom.strokes.filter(s => s.style === '#12abef').length >= 2, 'custom bracket and line strokes');
   assert.ok(custom.fills.some(f => f.style === candleHalo(p)), 'halo remains the panel tone');
   assert.ok(!JSON.stringify(custom).includes(p.poc), 'no mark keeps the theme POC colour');

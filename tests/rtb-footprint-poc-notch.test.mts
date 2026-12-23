@@ -132,9 +132,9 @@ test('approximate notch is hollow (or centred-gap split when too narrow), unmist
     assert.equal(bad, false, 'approx is not one full solid block');
     for (const a of approx) assert.ok(a.x >= eb.x - 1e-6 && a.x + a.w <= eb.x + eb.w + 1e-6 && a.y >= eb.y - 1e-6 && a.y + a.h <= eb.y + eb.h + 1e-6, 'approx pieces inside notch');
   }
-  // Only candlePoc on: the approximate sign exists without any bracket.
+  // Only candlePoc on: the approximate block exists without any bracket; its dashed underlay line is tested in poc-line.
   const only = run({ candlePoc: true }, 2, 120, { bars: [bar(T, null)] });
-  assert.ok(fillsMark(only.ops).length >= 2 && strokesMark(only.ops).every(s => s.segs.every(g => Math.abs(g[1] - g[3]) < 1e-6)), 'approximate block and dashed line, no bracket spine');
+  assert.ok(fillsMark(only.ops).length >= 2 && strokesMark(only.ops).length === 0, 'approximate hollow block, no bracket spine');
 });
 
 test('notch is thicker than a bracket tick by the stated factor and >= wickMost in both dimensions; switch combinations', () => {
@@ -154,8 +154,7 @@ test('notch is thicker than a bracket tick by the stated factor and >= wickMost 
     assert.ok(spineX - wickMost(ratio) / 2 >= nx0 - 1e-3 && spineX + wickMost(ratio) / 2 <= nx1 + 1e-3, 'spine passes through notch');
   }
   const onlyPoc = run({ candlePoc: true }, 2, 120), onlyVa = run({ candleValue: true }, 2, 120), off = run({}, 2, 120);
-  const pocStrokes = strokesMark(onlyPoc.ops);
-  assert.ok(fillsMark(onlyPoc.ops).length === 1 && pocStrokes.length === 1 && pocStrokes.every(s => s.segs.every(g => Math.abs(g[1] - g[3]) < 1e-6)), 'only the block and its horizontal row line with candleValue off');
+  assert.ok(fillsMark(onlyPoc.ops).length === 1 && strokesMark(onlyPoc.ops).length === 0, 'only the block with candleValue off; its row line is the underlay\'s');
   assert.ok(fillsMark(onlyVa.ops).length === 0 && strokesMark(onlyVa.ops).length > 0);
   assert.equal(off.ops.length, 0, 'both switches off: zero canvas calls');
 });

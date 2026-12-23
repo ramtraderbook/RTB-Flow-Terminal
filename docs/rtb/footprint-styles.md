@@ -44,6 +44,14 @@ gutter and the thin line under the row mark the POC row the same way in every st
 already evident as the longest bar. A style paints only inside its candle's column rows (the painted row rects, never the
 gutter left of the body and never the row gaps); the one axis line is the delta profile's muted centre guide.
 
+**The POC row line and the styles.** The line is painted first by our underlay (`candle-underlay.ts
+paintCandleUnderlay`) and each style paints over it: **Cells** fills the whole column width on every row, so the line
+shows only in the 1 CSS px row gap (the intended result, as though the row were an opaque sheet ending at the gap);
+**Delta profile** leaves the opposite half of the row empty (its signed bar grows from the centre line) and **Volume
+profile per candle** leaves the row empty past its bar (which can be shorter than the column when another candle is
+busier), so the line is visible across that empty part too, still one `wickMost(ratio)` device-pixel strip (at most 3
+device px; it may tuck at most half a device pixel under a bar) and never a bar.
+
 ### Volume profile: two tones always
 
 A volume profile row's bar is the identity of its parts, not a lean: when both sides have volume it is always two tones —
@@ -104,7 +112,7 @@ The column geometry is always laid out from the row dollars, so the picture does
 - The new styles omit venue pieces/badges; the row popup still lists each market's part (it reads `rowCellAt`, not the
   painter).
 - POC/VAH/VAL are never outlined by a style: the point of control is shown by the **Candle levels** switches (block and
-  row line), and in the volume profile as the longest bar.
+  row line under the rows), and in the volume profile as the longest bar.
 - Delta and volume styles omit diagonal imbalance outlines and trap marks by design (no fixed halves).
 - Approved mockup: `D:/RTB-Flow-Terminal/design/footprint-pro/10-styles.html` (dark and daylight, phone and desktop
   crops), kept outside the repository as a visual reference.

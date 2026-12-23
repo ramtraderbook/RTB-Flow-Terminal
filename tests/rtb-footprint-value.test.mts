@@ -6,6 +6,7 @@ import { levelsOf, pointOfControl } from '../src/shared/profile.ts';
 import { CandleValueCache } from '../src/app/footprint/value-cache.ts';
 import { appendCandleLevelLines, candleValueLines } from '../src/app/footprint/value-lines.ts';
 import { paintCandleLevels } from '../src/app/footprint/candle-draw.ts';
+import { paintCandleUnderlay } from '../src/app/footprint/candle-underlay.ts';
 import { FootprintMarks, marksOf } from '../src/app/footprint/marks.ts';
 import { FOOTPRINT_DEFAULTS, readFootprint, type FootprintSettings } from '../src/app/footprint/settings.ts';
 import { FOOTPRINT_SETTLE_MS, FootprintData, footprintLayout, paintFootprint, rowCellAt, rowCellLines, type Bar } from '../src/app/panes/footprint.ts';
@@ -304,7 +305,9 @@ test('POC notch stays in the left gutter clear of printed numbers at slot 108 px
       assert.ok(Math.abs(Math.abs(view.yOf(0, ph) - view.yOf(1, ph)) - 14) < 1e-6, 'row height 14 px');
       const marks = new Map([[b.t, marksOf(b, 1, DEFAULT_STAT_OPTIONS)]]), printed: Logged = [], drawn: Logged = [];
       paintFootprint(recordingContext(printed), data, lod(), tf, view, pw, ph, palette, undefined, { marks, settings: { ...FOOTPRINT_DEFAULTS, numbers: 'neutral' } });
-      paintCandleLevels(recordingContext(drawn), data, lod(), tfMs, view, pw, ph, palette, settings({ candlePoc: true }), new CandleValueCache());
+      const drawnCtx = recordingContext(drawn);
+      paintCandleUnderlay(drawnCtx, data, lod(), tfMs, view, pw, ph, palette, settings({ candlePoc: true }), new CandleValueCache());
+      paintCandleLevels(drawnCtx, data, lod(), tfMs, view, pw, ph, palette, settings({ candlePoc: true }), new CandleValueCache());
       if (slot === 108) assert.ok(printed.some(e => e[0] === 'fillText' && e[1] === '0.00017'), 'label printed');
       let style = '', strokeStyle = ''; let strokes = 0; const fills: number[][] = [];
       for (const e of drawn) {
@@ -317,7 +320,7 @@ test('POC notch stays in the left gutter clear of printed numbers at slot 108 px
       const colLeft = view.xOf(b.t, pw) + footprintLayout(slot).colLeft;
       for (const f of fills) assert.ok(f[0]! + f[2]! <= colLeft + 1e-6, `notch in gutter at slot ${slot}`);
       assert.equal(strokes, 1, `one thin POC row line stroke at slot ${slot}, never a row outline`);
-      // The line is a horizontal segment below the POC row; the old row-column outline is gone.
+      // The underlay line crosses only the column gap; the old row-column outline is gone.
       assert.equal(drawn.some(e => e[0] === 'strokeRect'), false, 'no POC outline strokeRect');
     }
   } finally { setUnits('usd'); }

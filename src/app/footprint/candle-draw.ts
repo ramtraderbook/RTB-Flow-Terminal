@@ -28,8 +28,24 @@ export function candleHalo(p: Palette): string {
   return halo;
 }
 
-/** Dash rule in device pixels scaled by ratio: dash = 3 mark widths, gap = 2 mark widths (clearly dashed at DPR 3 on a 46 px slot). */
-const dashFor = (widthDev: number, ratio: number, approx: boolean): number[] => approx ? [3 * widthDev / ratio, 2 * widthDev / ratio] : [];
+/** Dash rule in device pixels scaled by ratio: dash = 3 mark widths, gap = 2 mark widths (clearly dashed at DPR 3 on a 46 px slot). Shared with the underlay line. */
+export const dashFor = (widthDev: number, ratio: number, approx: boolean): number[] => approx ? [3 * widthDev / ratio, 2 * widthDev / ratio] : [];
+
+/** Marks follow the footprint's presence: full opacity once barAlpha >= MARK_FADE, fading only over the first quarter of the fade-in. */
+export const markPresence = (lod: LodFrame): number => Math.min(1, Math.max(0, lod.barAlpha / MARK_FADE));
+
+/** The shared footprint frame geometry for the per-candle marks and the underlay row line. */
+export interface CandleFrame { step: number; slot: number; rowPx: number; layout: ReturnType<typeof footprintLayout> }
+export function candleFrame(data: FootprintData, lod: LodFrame, tfMs: number, view: View, pw: number, ph: number): CandleFrame | null {
+  if (!(data.step > 0) || lod.barAlpha <= 0.005 || !(pw > 0) || !(view.t1 > view.t0)) return null;
+  const step = data.step, slot = pw * tfMs / (view.t1 - view.t0), rowPx = Math.abs(view.yOf(0, ph) - view.yOf(step, ph));
+  return { step, slot, rowPx, layout: footprintLayout(slot) };
+}
+
+/** One footprint price row as upstream paints it: top `yOf(low + step)` and height `max(1, rowPx - 1)`, leaving the 1 CSS px gap. */
+export function paintedRow(view: View, ph: number, low: number, step: number, rowPx: number): { yTop: number; h: number } {
+  return { yTop: view.yOf(low + step, ph), h: Math.max(1, rowPx - 1) };
+}
 
 interface GutterPlace { k: number; prevSafe: number; freeLeft: number }
 /**
@@ -47,8 +63,7 @@ function gutterPlace(x: number, bodyLeftDev: number, originCss: number, ratio: n
 
 interface BracketMark { kind: 'bracket'; segs: [number, number, number, number][]; dash: number[]; alpha: number; haloAlpha: number }
 interface BlockMark { kind: 'block'; xDev: number; yDev: number; wDev: number; hDev: number; haloLeftDev: number; haloRightDev: number; approx: boolean; alpha: number; haloAlpha: number }
-interface LineMark { kind: 'line'; x0Dev: number; x1Dev: number; topDev: number; lineDev: number; approx: boolean; alpha: number }
-type FrameMark = BracketMark | BlockMark | LineMark;
+type FrameMark = BracketMark | BlockMark;
 
 /** Trace a list of segments as subpaths. */
 function trace(ctx: CanvasRenderingContext2D, segs: readonly [number, number, number, number][]): void {
@@ -61,28 +76,26 @@ function trace(ctx: CanvasRenderingContext2D, segs: readonly [number, number, nu
  * - Point of control: a BLOCK at the busiest row's height, target 6 wick widths (6 marks at DPR 1-3, about 6 CSS px) extending left from
  *   the spine column (never under the spine's own mark width, shrunk to the free gutter less 1 device px); height is the row's height less
  *   1 device px top and bottom (no 10-mark cap). Solid when exact; approximate is hollow (outline `mark`, panel interior) or, where the block
- *   is too narrow for a hollow interior, split by a centred horizontal gap of 2 mark widths. Plus a thin LINE along the row's bottom edge,
- *   in the 1 CSS px gap upstream leaves between rows (row height `Math.max(1, rowPx - 1)`), wholly inside that gap on the device grid
- *   (only whole device pixels that fit are used; omitted where none fits, while the block remains), spanning the candle's bar/number column on
- *   whole device pixels, `wickMost` thick at most and omitted under 2 CSS px rows; alpha 0.66
- *   (quieter second channel of the same fact), no halo (it would spill onto the numbers above); dashed when approximate with the
- *   bracket's dash rule. Same gutter placement as the bracket (so with the bracket on the spine passes through the block). Drawn in every
- *   text mode and units identically.
+ *   is too narrow for a hollow interior, split by a centred horizontal gap of 2 mark widths. Same gutter placement as the bracket (so with
+ *   the bracket on the spine passes through the block). Drawn in every text mode and units identically. The thin row LINE of the point of
+ *   control is painted before the rows by `candle-underlay.ts` (`paintCandleUnderlay`), under the bars and numbers, not here.
  * - Value area: the bracket spine at VAL..VAH with end ticks in the same gutter, dashed when approximate.
- * All halos of the frame are drawn first, then all marks (block, bracket and line), so no candle's halo can cover another candle's mark.
+ * All halos of the frame are drawn first, then all marks (bracket and block), so no candle's halo can cover another candle's mark.
  * Everything is on whole device pixels and follows the shape actually drawn for the chart type. Drawn only while footprint bars are drawn
  * and does nothing when both switches are off.
  */
 export function paintCandleLevels(ctx: CanvasRenderingContext2D, data: FootprintData, lod: LodFrame, tfMs: number, view: View, pw: number, ph: number,
   p: Palette, settings: FootprintSettings, cache: CandleValueCache = candleValueCache, sourceNow = pageNow(), originCss = 0,
   chartType: ChartType = 'candles'): void {
-  if (!(settings.candlePoc || settings.candleValue) || !(data.step > 0) || lod.barAlpha <= 0.005 || !(pw > 0) || !(view.t1 > view.t0)) return;
+  if (!(settings.candlePoc || settings.candleValue)) return;
+  const frame = candleFrame(data, lod, tfMs, view, pw, ph);
+  if (!frame) return;
   const values = cache.get(data, settings);
   if (!values.size) return;
-  const step = data.step, slot = pw * tfMs / (view.t1 - view.t0), layout = footprintLayout(slot), ratio = pixelRatio();
-  const rowPx = Math.abs(view.yOf(0, ph) - view.yOf(step, ph)), now = pageNow(), settleNow = replaying() ? Infinity : sourceNow;
+  const { step, slot, rowPx, layout } = frame, ratio = pixelRatio();
+  const now = pageNow(), settleNow = replaying() ? Infinity : sourceNow;
   const narrow = Math.max(0, Math.min(1, lod.narrowing)), mark = wickMost(ratio), markColor = levelColorOf(settings.levelColor, p);
-  const presence = Math.min(1, Math.max(0, lod.barAlpha / MARK_FADE));
+  const presence = markPresence(lod);
   const marks: FrameMark[] = [];
   for (const bar of data.bars.values()) {
     if (bar.t + tfMs > (replaying() ? now : Infinity) || bar.t + tfMs < view.t0 || bar.t > view.t1) continue;
@@ -113,7 +126,7 @@ export function paintCandleLevels(ctx: CanvasRenderingContext2D, data: Footprint
       }
     }
     if (settings.candlePoc) {
-      const rowTop = view.yOf(v.pocLow + step, ph), rowBottom = view.yOf(v.pocLow, ph);
+      const row = paintedRow(view, ph, v.pocLow, step, rowPx), rowTop = row.yTop, rowBottom = rowTop + rowPx;
       if (rowBottom >= 0 && rowTop <= ph) {
         const rowDev = Math.max(1, Math.floor(rowPx * ratio)), hDev = Math.max(1, rowDev - 2);
         const yDev = Math.round(((rowTop + rowBottom) / 2) * ratio - hDev / 2);
@@ -122,26 +135,12 @@ export function paintCandleLevels(ctx: CanvasRenderingContext2D, data: Footprint
         const haloLeftDev = Math.min(xDev - 1, Math.max(place.prevSafe, xDev - mark));
         const haloRightDev = Math.max(xDev + wDev + 1, Math.min(bodyLeftDev, xDev + wDev + mark));
         marks.push({ kind: 'block', xDev, yDev, wDev, hDev, haloLeftDev, haloRightDev, approx, alpha: POC_ALPHA * presence, haloAlpha: presence });
-        // Thin line along the row's bottom edge, wholly inside the 1 CSS px gap upstream leaves between rows (row height rowPx - 1)
-        // on the device grid: never above the painted bar's bottom edge and never past the next row's slot top. Only whole device
-        // pixels that fit in the gap are used; where none fits (a fractional 1 px gap at DPR 1) the line is omitted and the block alone marks the row.
-        if (rowPx >= 2) {
-          const paintedH = Math.max(1, rowPx - 1);
-          const topDev = Math.ceil((rowTop + paintedH) * ratio - 1e-9), bottomDev = Math.floor(rowBottom * ratio + 1e-9);
-          const wholeDev = bottomDev - topDev, lineDev = Math.min(mark, wholeDev);
-          const x0Dev = Math.ceil((originCss + x + layout.colLeft) * ratio - 1e-9);
-          const x1Dev = Math.floor((originCss + x + layout.colLeft + layout.colWidth) * ratio + 1e-9);
-          if (lineDev >= 1 && x1Dev > x0Dev) {
-            marks.push({ kind: 'line', x0Dev, x1Dev, topDev, lineDev, approx, alpha: LINE_ALPHA * presence });
-          }
-        }
       }
     }
   }
   ctx.save();
   // Pass 1: every halo of the frame first.
   for (const rec of marks) {
-    if (rec.kind === 'line') continue;
     ctx.setLineDash(rec.kind === 'bracket' ? rec.dash : []);
     ctx.globalAlpha = rec.haloAlpha;
     if (rec.kind === 'bracket') {
@@ -151,19 +150,11 @@ export function paintCandleLevels(ctx: CanvasRenderingContext2D, data: Footprint
       ctx.fillRect(rec.haloLeftDev / ratio - originCss, (rec.yDev - mark) / ratio, (rec.haloRightDev - rec.haloLeftDev) / ratio, (rec.hDev + 2 * mark) / ratio);
     }
   }
-  // Pass 2: every mark of the frame (bracket, block, row line).
+  // Pass 2: every mark of the frame (bracket and block).
   for (const rec of marks) {
     ctx.globalAlpha = rec.alpha;
     if (rec.kind === 'bracket') {
       ctx.setLineDash(rec.dash); ctx.strokeStyle = markColor; ctx.lineWidth = mark / ratio; trace(ctx, rec.segs); ctx.stroke();
-    } else if (rec.kind === 'line') {
-      ctx.setLineDash(rec.approx ? dashFor(mark, ratio, true) : []);
-      ctx.strokeStyle = markColor; ctx.lineWidth = rec.lineDev / ratio; ctx.lineCap = 'butt';
-      const y = (rec.topDev + rec.lineDev / 2) / ratio;
-      ctx.beginPath();
-      ctx.moveTo(rec.x0Dev / ratio - originCss, y);
-      ctx.lineTo(rec.x1Dev / ratio - originCss, y);
-      ctx.stroke();
     } else {
       ctx.setLineDash([]);
       const nx = rec.xDev / ratio - originCss, ny = rec.yDev / ratio, nw = rec.wDev / ratio, nh = rec.hDev / ratio;
