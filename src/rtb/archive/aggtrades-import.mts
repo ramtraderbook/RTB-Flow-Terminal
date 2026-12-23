@@ -65,11 +65,19 @@ function hasTerminalProvenance(day: Pick<OrderflowDay, 'provenance' | 'provenanc
   return allProvenance(day).includes(TERMINAL_ORDERFLOW_PROVENANCE);
 }
 function assertNoOtherTradeRecords(day: OrderflowDay): void {
-  if (!day.footprint.length && !day.flow.length && !day.prints.length) return;
+  const kinds: string[] = [];
+  if (day.footprint.some(row => row.inst === AGGTRADES_INSTRUMENT)) kinds.push('footprint');
+  if (day.flow.some(row => row.inst === AGGTRADES_INSTRUMENT)) kinds.push('flow');
+  if (day.prints.some(row => row.id === AGGTRADES_INSTRUMENT)) kinds.push('prints');
+  if (day.coverage.some(row => row.inst === AGGTRADES_INSTRUMENT)) kinds.push('coverage');
+  if (!kinds.length) return;
   if (hasTerminalProvenance(day)) {
-    throw new Error(`AggTrades import refuses ${utcDateOf(day.day)}: day already holds Terminal records (${TERMINAL_ORDERFLOW_PROVENANCE})`);
+    throw new Error(`AggTrades import refuses ${utcDateOf(day.day)}: ${AGGTRADES_INSTRUMENT} already holds Terminal records (${kinds.join(', ')}; ${TERMINAL_ORDERFLOW_PROVENANCE})`);
   }
-  throw new Error(`AggTrades import refuses ${utcDateOf(day.day)}: day already holds footprint/flow/prints from another source`);
+  throw new Error(`AggTrades import refuses ${utcDateOf(day.day)}: ${AGGTRADES_INSTRUMENT} already holds ${kinds.join(', ')} from another source`);
+}
+function combineProvenance(first: string, second: string): string {
+  return [...new Set([...provenanceTokens(first), ...provenanceTokens(second)])].join(' + ');
 }
 
 export interface AggTradesConverted {
@@ -177,15 +185,29 @@ export function mergeAggTradesDay(existing: OrderflowDay | null, reconstructed: 
   for (const section of ORDER_SECTIONS) {
     if (existing[section].length && !provenanceBySection[section]) provenanceBySection[section] = existing.provenance;
   }
-  for (const section of OURS) if (reconstructed[section].length) provenanceBySection[section] = AGGTRADES_PROVENANCE;
-  if (existing.coverage.length && reconstructed.coverage.length) provenanceBySection.coverage = provenance;
+  for (const section of OURS) {
+    const prior = provenanceBySection[section] ?? (existing[section].length ? existing.provenance : undefined);
+    if (reconstructed[section].length) {
+      provenanceBySection[section] = prior && prior !== provenance ? combineProvenance(prior, AGGTRADES_PROVENANCE) : AGGTRADES_PROVENANCE;
+    } else if (prior && !provenanceBySection[section]) {
+      provenanceBySection[section] = prior;
+    }
+  }
+  const footprint = [...existing.footprint, ...reconstructed.footprint]
+    .sort((a, b) => a.t - b.t || (a.inst < b.inst ? -1 : a.inst > b.inst ? 1 : 0));
+  const flow = [...existing.flow, ...reconstructed.flow]
+    .sort((a, b) => a.t - b.t || (a.inst < b.inst ? -1 : a.inst > b.inst ? 1 : 0));
+  const prints = [...existing.prints, ...reconstructed.prints]
+    .sort((a, b) => a.t - b.t || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  const coverage = [...existing.coverage, ...reconstructed.coverage]
+    .sort((a, b) => a.from - b.from || a.to - b.to || (a.inst < b.inst ? -1 : a.inst > b.inst ? 1 : 0));
   return {
     ...existing,
     provenance,
-    footprint: reconstructed.footprint,
-    flow: reconstructed.flow,
-    prints: reconstructed.prints,
-    coverage: [...existing.coverage, ...reconstructed.coverage],
+    footprint,
+    flow,
+    prints,
+    coverage,
     provenanceBySection,
   };
 }

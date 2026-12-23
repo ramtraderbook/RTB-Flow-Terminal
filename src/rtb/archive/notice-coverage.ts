@@ -69,10 +69,14 @@ export function orderflowArchiveCoverage(days: readonly OrderflowCoverageDay[]):
   for (const day of days) {
     if (!Number.isSafeInteger(day.day) || day.day < 0 || day.day % DAY !== 0) continue;
     const tokens = [...new Set([day.provenance, ...Object.values(day.provenanceBySection ?? {})].flatMap(provenanceTokens))];
-    const perpOnly = tokens.includes(AGGTRADES_PROVENANCE);
-    const markets = [...new Set([
+    const tradeInstruments = [...new Set([
       ...day.footprint.map(row => row.inst),
       ...(day.flow ?? []).map(row => row.inst),
+    ].filter(id => id))].sort();
+    const perpOnly = tokens.includes(AGGTRADES_PROVENANCE) && tradeInstruments.length > 0 &&
+      tradeInstruments.every(id => id === AGGTRADES_INSTRUMENT);
+    const markets = [...new Set([
+      ...tradeInstruments,
       ...(day.prints ?? []).map(row => row.id),
     ].filter(id => id))].sort();
     if (perpOnly) markets.splice(0, markets.length, ...markets.filter(id => id === AGGTRADES_INSTRUMENT));

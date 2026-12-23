@@ -67,6 +67,16 @@ function writeParquet(dir: string, date: string, rows: typeof SAMPLE): void {
   assert.equal(result.status, 0, result.stderr);
 }
 
+function writeNextDay(dir: string, date: string, firstId: number): void {
+  const next = new Date(Date.parse(`${date}T00:00:00Z`) + DAY).toISOString().slice(0, 10);
+  writeParquet(dir, next, [{ id: firstId, price: 50000, qty: 0.1, t: Date.parse(`${next}T00:00:00Z`) + 1_000, maker: false }]);
+}
+
+function writeDayWithNext(dir: string, date: string, rows: typeof SAMPLE): void {
+  writeParquet(dir, date, rows);
+  writeNextDay(dir, date, Math.max(...rows.map(row => row.id)) + 1);
+}
+
 function flowSecond(seconds: string, second: number): { buy: number; sell: number; px: number } {
   const bytes = Buffer.from(seconds, 'base64');
   assert.equal(bytes.length, 720);
@@ -77,7 +87,7 @@ const near = (actual: number, expected: number, slack = 0.05): void => { assert.
 
 test('aggTrades day converts to Terminal footprint, statistics, flow seconds and prints', { skip }, async t => {
   const root = scratch(t), source = join(root, 'aggTrades');
-  writeParquet(source, '2026-12-10', SAMPLE);
+  writeDayWithNext(source, '2026-12-10', SAMPLE);
   assert.deepEqual([...AGGTRADES_ALLOWED_DAYS], [10, 11, 12, 13, 14].map(d => Date.UTC(2026, 11, d)));
   const converted = await convertAggTradesDay({ python: PY, aggTradesDir: source, day: D10 });
   assert.equal(converted.trades, 7);
@@ -142,7 +152,7 @@ test('aggTrades day converts to Terminal footprint, statistics, flow seconds and
 
 test('aggTrades composition keeps existing liquidations and every other section', { skip }, async t => {
   const base = scratch(t), source = join(base, 'aggTrades'), orders = join(base, 'orderflow');
-  writeParquet(source, '2026-12-10', SAMPLE);
+  writeDayWithNext(source, '2026-12-10', SAMPLE);
   const existing = emptyOrderDay(D10, 'CryptoHFT via RTB Flow Data (liquidations)');
   existing.liquidations.push(
     { id: ID, t: D10 + 70_000, side: 'long', price: 49999, usd: 1234.5, reported: 49999, kind: 'fill' },
@@ -207,7 +217,7 @@ test('aggTrades importer refuses a day that already holds Terminal footprint and
 
 test('aggTrades importer is idempotent and does not read the source again for an imported day', { skip }, async t => {
   const base = scratch(t), source = join(base, 'aggTrades'), orders = join(base, 'orderflow');
-  writeParquet(source, '2026-12-10', SAMPLE);
+  writeDayWithNext(source, '2026-12-10', SAMPLE);
   const first = await importAggTrades({ orderflowRoot: orders, aggTradesDir: source, days: [D10], python: PY, now: () => D10 + 30 * DAY });
   assert.equal(first.imported.length, 1);
   const pointer = readFileSync(join(orders, 'current.json'));
@@ -234,7 +244,7 @@ test('aggTrades importer refuses dates outside the explicit allow-list before wr
 
 test('aggTrades dry run reports counts and size without writing anything', { skip }, async t => {
   const base = scratch(t), source = join(base, 'aggTrades');
-  writeParquet(source, '2026-12-10', SAMPLE);
+  writeDayWithNext(source, '2026-12-10', SAMPLE);
   const before = readdirSync(source);
   const report = await dryRunAggTradesDay({ python: PY, aggTradesDir: source, day: D10 });
   assert.equal(report.trades, 7);
@@ -254,7 +264,7 @@ test('aggTrades dry run reports counts and size without writing anything', { ski
 test('CLI --import-aggtrades dry-run writes nothing and normal import publishes the day', { skip }, async t => {
   const base = scratch(t), source = join(base, 'aggTrades'), repo = join(base, 'repo');
   mkdirSync(repo);
-  writeParquet(source, '2026-12-10', SAMPLE);
+  writeDayWithNext(source, '2026-12-10', SAMPLE);
   const cli = cliCommand();
   const env = { ...process.env, RTB_FLOW_AGGTRADES_DIR: source, RTB_CRYPTOHFT_PYTHON: PY,
     RTB_ORDERFLOW_ARCHIVE_DIR: join(base, 'orderflow'), RTB_ARCHIVE_DIR: join(base, 'heatmap'), RTB_LOG_DIR: join(base, 'logs') };
@@ -272,6 +282,15 @@ test('CLI --import-aggtrades dry-run writes nothing and normal import publishes 
   assert.ok(pythonOk);
 });
 
+test('aggTrades CLI lowers the Node process to below-normal priority like CryptoHFT', () => {
+  const source = readFileSync('scripts/rtb/archive/cli.mts', 'utf8');
+  const crypto = source.indexOf('if (crypto) {'), agg = source.indexOf('} else if (aggtrades) {');
+  const aggEnd = source.indexOf('setReadOnlyRoots(readOnlyRoots);', agg);
+  assert.ok(crypto > 0 && agg > crypto && aggEnd > agg);
+  assert.match(source.slice(crypto, agg), /lowerCurrentProcessPriority\(python\)/);
+  assert.match(source.slice(agg, aggEnd), /lowerCurrentProcessPriority\(python\)/);
+});
+
 test('rtb.env.example documents RTB_FLOW_AGGTRADES_DIR without private paths', () => {
   const example = readFileSync('rtb.env.example', 'utf8');
   assert.ok(example.includes('RTB_FLOW_AGGTRADES_DIR='));
@@ -281,11 +300,13 @@ test('rtb.env.example documents RTB_FLOW_AGGTRADES_DIR without private paths', (
 test('aggTrades requires trades at both UTC day edges', { skip }, async t => {
   const base = scratch(t), source = join(base, 'aggTrades');
   writeParquet(source, '2026-12-10', SAMPLE.filter(row => row.id !== 7));
+  writeNextDay(source, '2026-12-10', 7);
   await assert.rejects(convertAggTradesDay({ python: PY, aggTradesDir: source, day: D10 }), /does not cover the end of the UTC day/i);
   writeParquet(source, '2026-12-10', [
     { id: 1, price: 50000, qty: 0.1, t: D10 + 61_000, maker: false },
     { id: 2, price: 50000, qty: 0.1, t: D10 + DAY - 1_000, maker: false },
   ]);
+  writeNextDay(source, '2026-12-10', 3);
   await assert.rejects(convertAggTradesDay({ python: PY, aggTradesDir: source, day: D10 }), /does not cover the start of the UTC day/i);
 });
 
@@ -295,7 +316,7 @@ test('aggTrades footprint grid matches the Terminal footprint recorder grid', { 
     { id: 1, price: 90000.0, qty: 0.1, t: D10 + 1_000, maker: false },
     { id: 2, price: 90000.5, qty: 0.1, t: D10 + DAY - 1_000, maker: true },
   ];
-  writeParquet(source, '2026-12-10', rows);
+  writeDayWithNext(source, '2026-12-10', rows);
   const recorded: FootprintMinuteRow[] = [];
   const store = { load: () => [], save: (items: FootprintMinuteRow[]) => { recorded.push(...items); }, close: () => {} };
   const clock = D10 + DAY + 1_000;
@@ -313,12 +334,100 @@ test('aggTrades footprint grid matches the Terminal footprint recorder grid', { 
   assert.equal(dry.footprintStep, recorded[0]!.step);
 });
 
+test('aggTrades preserves other instruments records and adds the rebuilt Binance perpetual instrument', { skip }, async t => {
+  const base = scratch(t), source = join(base, 'aggTrades'), orders = join(base, 'orderflow');
+  writeDayWithNext(source, '2026-12-10', SAMPLE);
+  const existing = emptyOrderDay(D10, 'CryptoHFT via RTB Flow Data (liquidations)');
+  existing.footprint.push({ inst: 'bybit:BTCUSDT', t: D10, step: 0.25, bins: [[200000, 7, 8, 1, 0]], stats: null });
+  existing.flow.push({ inst: 'bybit:BTCUSDT', t: D10, seconds: Buffer.alloc(720).toString('base64') });
+  existing.prints.push({ id: 'bybit:BTCUSDT', t: D10 + 2_000, side: 'sell', price: 50000, usd: 30_000 });
+  existing.coverage.push({ inst: 'bybit:BTCUSDT', metric: 'trades', kind: 'live', from: D10, to: D10 + DAY });
+  existing.liquidations.push({ id: 'bybit:BTCUSDT', t: D10 + 80_000, side: 'short', price: 50000, usd: 500, reported: 50000, kind: 'fill' });
+  writeOrderDay(orders, existing);
+  publishOrderflow(orders);
+  const result = await importAggTrades({ orderflowRoot: orders, aggTradesDir: source, days: [D10], python: PY, now: () => D10 + 30 * DAY });
+  assert.equal(result.failed.length, 0, result.failed.map(f => f.reason).join('; '));
+  assert.equal(result.imported.length, 1);
+  const merged = readOrderDay(orders, D10)!;
+  assert.equal(merged.footprint.length, existing.footprint.length + 3);
+  assert.deepEqual(merged.footprint.filter(row => row.inst === 'bybit:BTCUSDT'), existing.footprint);
+  assert.deepEqual(merged.flow.filter(row => row.inst === 'bybit:BTCUSDT'), existing.flow);
+  assert.deepEqual(merged.prints.filter(row => row.id === 'bybit:BTCUSDT'), existing.prints);
+  assert.deepEqual(merged.coverage.filter(row => row.inst === 'bybit:BTCUSDT'), existing.coverage);
+  assert.deepEqual(merged.liquidations, existing.liquidations);
+  assert.ok(merged.footprint.some(row => row.inst === ID));
+});
+
+test('aggTrades refuses only when Binance perpetual itself already has imported-kind records', { skip }, async t => {
+  const base = scratch(t), source = join(base, 'aggTrades'), orders = join(base, 'orderflow');
+  writeDayWithNext(source, '2026-12-10', SAMPLE);
+  for (const mutate of [
+    (day: OrderflowDay) => day.footprint.push({ inst: ID, t: D10, step: 0.25, bins: [[200000, 1, 0, 1, 0]], stats: null }),
+    (day: OrderflowDay) => day.flow.push({ inst: ID, t: D10, seconds: Buffer.alloc(720).toString('base64') }),
+    (day: OrderflowDay) => day.prints.push({ id: ID, t: D10 + 1_000, side: 'buy', price: 50000, usd: 30_000 }),
+    (day: OrderflowDay) => day.coverage.push({ inst: ID, metric: 'trades', kind: 'live', from: D10, to: D10 + DAY }),
+  ]) {
+    const existing = emptyOrderDay(D10, 'another source');
+    mutate(existing);
+    const before = encodeOrderDay(existing);
+    const clone = emptyOrderDay(D10, 'another source');
+    clone.footprint = [...existing.footprint]; clone.flow = [...existing.flow]; clone.prints = [...existing.prints]; clone.coverage = [...existing.coverage];
+    assert.throws(() => mergeAggTradesDay(existing, emptyOrderDay(D10, AGGTRADES_PROVENANCE)), /already holds|refuses/i);
+    assert.ok(before.length > 0 && encodeOrderDay(clone).equals(before));
+  }
+});
+
+test('aggTrades refuses a day whose next partition is missing even when the last trade is inside the last minute', { skip }, async t => {
+  const base = scratch(t), source = join(base, 'aggTrades');
+  writeParquet(source, '2026-12-10', [
+    { id: 1, price: 50000, qty: 0.1, t: D10 + 1_000, maker: false },
+    { id: 2, price: 50001, qty: 0.1, t: D10 + DAY - 30_000, maker: false },
+  ]);
+  await assert.rejects(convertAggTradesDay({ python: PY, aggTradesDir: source, day: D10 }),
+    /next.*partition|next day|cannot prove the end/i);
+});
+
+test('aggTrades rejects an invalid is_buyer_maker value or null before conversion', { skip }, async t => {
+  const base = scratch(t), source = join(base, 'aggTrades');
+  const script = (makerArray: string) => [
+    'import sys, json',
+    'import pyarrow as pa, pyarrow.parquet as pq',
+    'rows = json.loads(sys.stdin.read())',
+    'table = pa.table({',
+    " 'agg_trade_id': pa.array([r['id'] for r in rows], type=pa.int64()),",
+    " 'price': pa.array([r['price'] for r in rows], type=pa.float64()),",
+    " 'quantity': pa.array([r['qty'] for r in rows], type=pa.float64()),",
+    " 'timestamp': pa.array([r['t'] for r in rows], type=pa.int64()),",
+    ` 'is_buyer_maker': pa.array(${makerArray}),`,
+    '})',
+    'pq.write_table(table, sys.argv[1])',
+  ].join('\n');
+  const rows = [
+    { id: 1, price: 50000, qty: 0.1, t: D10 + 1_000 },
+    { id: 2, price: 50001, qty: 0.1, t: D10 + DAY - 1_000 },
+  ];
+  const write = (path: string, maker: string, makers: string): void => {
+    mkdirSync(path, { recursive: true });
+    const out = spawnSync(PY, ['-I', '-c', script(makers), join(path, '2026-12-10.parquet')], { input: JSON.stringify(rows), encoding: 'utf8' });
+    assert.equal(out.status, 0, out.stderr);
+    writeNextDay(path, '2026-12-10', 3);
+  };
+  const bad = join(base, 'bad'), nil = join(base, 'nil');
+  write(bad, '', '[256, 0]');
+  write(nil, '', 'pa.array([True, None], type=pa.bool_())');
+  for (const dir of [bad, nil]) {
+    await assert.rejects(convertAggTradesDay({ python: PY, aggTradesDir: dir, day: D10 }),
+      /is_buyer_maker|maker|null|invalid/i);
+  }
+});
+
 test('aggTrades rejects aggregate id gaps and writes nothing', { skip }, async t => {
   const base = scratch(t), source = join(base, 'aggTrades'), orders = join(base, 'orderflow');
   writeParquet(source, '2026-12-10', [
     { id: 1, price: 50000, qty: 0.1, t: D10 + 1_000, maker: false },
     { id: 3, price: 50001, qty: 0.1, t: D10 + DAY - 1_000, maker: true },
   ]);
+  writeNextDay(source, '2026-12-10', 4);
   await assert.rejects(convertAggTradesDay({ python: PY, aggTradesDir: source, day: D10 }),
     /aggregate ids are not contiguous in 2026-12-10: expected 2 after 1, got 3/i);
   const result = await importAggTrades({ orderflowRoot: orders, aggTradesDir: source, days: [D10], python: PY, now: () => D10 + 30 * DAY });
@@ -334,6 +443,7 @@ test('aggTrades rejects aggregate id gaps against neighbouring day files', { ski
   const row = (id: number, t: number) => ({ id, price: 50000, qty: 0.1, t, maker: false });
   writeParquet(previous, '2026-12-09', [row(100, Date.UTC(2026, 11, 9) + DAY - 1_000)]);
   writeParquet(previous, '2026-12-10', [row(1, D10 + 1_000), row(2, D10 + DAY - 1_000)]);
+  writeParquet(previous, '2026-12-11', [row(3, D11 + 1_000)]);
   await assert.rejects(convertAggTradesDay({ python: PY, aggTradesDir: previous, day: D10 }),
     /not contiguous with the previous day for 2026-12-10: previous day ends at 100, day starts at 1/i);
   writeParquet(next, '2026-12-10', [row(1, D10 + 1_000), row(2, D10 + DAY - 1_000)]);
@@ -346,6 +456,7 @@ test('aggTrades reports a clear error and non-zero exit when Python cannot start
   const base = scratch(t), source = join(base, 'aggTrades'), repo = join(base, 'repo');
   mkdirSync(source, { recursive: true }); mkdirSync(repo);
   writeFileSync(join(source, '2026-12-10.parquet'), '');
+  writeFileSync(join(source, '2026-12-11.parquet'), '');
   const missingPython = join(base, 'no-such-python.exe');
   await assert.rejects(convertAggTradesDay({ python: missingPython, aggTradesDir: source, day: D10 }),
     /Could not start aggTrades Python reader/i);
@@ -362,7 +473,7 @@ test('aggTrades reports a clear error and non-zero exit when Python cannot start
 
 test('published aggTrades day is verified against the imported input', { skip }, async t => {
   const base = scratch(t), source = join(base, 'aggTrades'), orders = join(base, 'orderflow');
-  writeParquet(source, '2026-12-10', SAMPLE);
+  writeDayWithNext(source, '2026-12-10', SAMPLE);
   const result = await importAggTrades({ orderflowRoot: orders, aggTradesDir: source, days: [D10], python: PY, now: () => D10 + 30 * DAY });
   assert.equal(result.failed.length, 0);
   const merged = readOrderDay(orders, D10)!;
@@ -461,7 +572,7 @@ test('fidelity comparison restricts to common minutes and reports partial bounda
 
 test('fidelity comparison reads aggTrades and a Terminal archive day without writing', { skip }, async t => {
   const base = scratch(t), source = join(base, 'aggTrades'), archive = join(base, 'archive');
-  writeParquet(source, '2026-12-10', SAMPLE);
+  writeDayWithNext(source, '2026-12-10', SAMPLE);
   const converted = await convertAggTradesDay({ python: PY, aggTradesDir: source, day: D10 });
   writeOrderDay(archive, converted.day);
   publishOrderflow(archive);

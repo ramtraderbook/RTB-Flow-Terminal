@@ -386,21 +386,80 @@ test('read-only guard matrix: paths, links, SQLite copies and writers leave sour
     }
   });
 
-  await t.test('SQLite source copied to safe temp leaves source and its sidecars identical', () => {
-    const base = scratch('sqlite-copy');
+  await t.test('rollback SQLite source opens read-only and leaves its directory byte-, name- and mtime-identical', () => {
+    const base = scratch('sqlite-ro');
     try {
       const c = shellLinkCaseSetup(base);
       const dbPath = join(c.source, 'flow.sqlite');
       writeFlowDb(dbPath);
-      writeFileSync(`${dbPath}-wal`, 'wal-sentinel');
-      writeFileSync(`${dbPath}-shm`, 'shm-sentinel');
-      writeFileSync(`${dbPath}-journal`, 'journal-sentinel');
       const before = treeState(c.source);
       const opened = openFlowDepth(dbPath);
       opened.close();
-      assert.deepEqual(treeState(c.source), before, 'source SQLite file or sidecars changed');
+      assert.deepEqual(treeState(c.source), before, 'source SQLite file or directory changed');
     } finally { rmSync(base, { recursive: true, force: true }); }
   });
+
+  await t.test('hot rollback journal is refused and leaves source identical', () => {
+    const base = scratch('sqlite-journal');
+    try {
+      const c = shellLinkCaseSetup(base);
+      const dbPath = join(c.source, 'flow.sqlite');
+      writeFlowDb(dbPath);
+      writeFileSync(`${dbPath}-journal`, 'journal-sentinel');
+      const before = treeState(c.source);
+      assert.throws(() => openFlowDepth(dbPath), /journal|hot|recovery/i);
+      assert.deepEqual(treeState(c.source), before, 'source SQLite file or journal changed');
+    } finally { rmSync(base, { recursive: true, force: true }); }
+  });
+
+  await t.test('WAL SQLite temp copy checks free space before copying and leaves source identical', () => {
+    const base = scratch('sqlite-wal-space');
+    try {
+      const c = shellLinkCaseSetup(base);
+      const dbPath = join(c.source, 'flow.sqlite');
+      const db = new DatabaseSync(dbPath);
+      try {
+        db.exec('PRAGMA journal_mode=WAL');
+        db.exec('CREATE TABLE depth_snapshots (id INTEGER PRIMARY KEY, timestamp INTEGER)');
+        db.exec('CREATE TABLE depth_levels (id INTEGER PRIMARY KEY, snapshot_id INTEGER, price_level REAL, bid_qty REAL, ask_qty REAL)');
+      } finally { db.close(); }
+      const before = treeState(c.source);
+      assert.throws(() => openFlowDepth(dbPath, { available: () => 0 }), /insufficient free space/i);
+      assert.deepEqual(treeState(c.source), before, 'source WAL SQLite or its directory changed after refused copy');
+    } finally { rmSync(base, { recursive: true, force: true }); }
+  });
+
+  await t.test('WAL SQLite source copy leaves its directory byte-, name- and mtime-identical', () => {
+    const base = scratch('sqlite-wal');
+    try {
+      const c = shellLinkCaseSetup(base);
+      const dbPath = join(c.source, 'flow.sqlite');
+      const db = new DatabaseSync(dbPath);
+      try {
+        db.exec('PRAGMA journal_mode=WAL');
+        db.exec('CREATE TABLE depth_snapshots (id INTEGER PRIMARY KEY, timestamp INTEGER)');
+        db.exec('CREATE TABLE depth_levels (id INTEGER PRIMARY KEY, snapshot_id INTEGER, price_level REAL, bid_qty REAL, ask_qty REAL)');
+      } finally { db.close(); }
+      const before = treeState(c.source);
+      const opened = openFlowDepth(dbPath);
+      opened.close();
+      assert.deepEqual(treeState(c.source), before, 'source WAL SQLite or its directory changed');
+    } finally { rmSync(base, { recursive: true, force: true }); }
+  });
+});
+
+test('writeDaily allows a days junction whose real target is outside read-only sources', t => {
+  const base = scratch('days-junction');
+  try {
+    const c = shellLinkCaseSetup(base);
+    const root = join(base, 'archive'), realDays = join(base, 'real-days');
+    mkdirSync(root); mkdirSync(realDays);
+    linkOrThrow(realDays, join(root, 'days'), 'junction');
+    const result = writeDaily(root, CASE_DAY, 'terminal', sampleRow(CASE_DAY));
+    assert.match(result.name, /^2026-01-08\.terminal\.[a-f0-9]{64}\.rtd\.gz$/);
+    assert.equal(existsSync(join(realDays, result.name)), true);
+    assert.equal(existsSync(join(c.source, result.name)), false);
+  } finally { rmSync(base, { recursive: true, force: true }); }
 });
 
 test('read-only guard matrix: every CLI writing mode refuses dangerous destinations and temp dirs', async t => {
@@ -492,6 +551,7 @@ test('Python helper never writes bytecode or temp files into the read-only sourc
       { id: 1, price: 50000, qty: 0.1, t: day + 1_000, maker: false },
       { id: 2, price: 50001, qty: 0.1, t: day + D - 1_000, maker: true },
     ];
+    const nextRows = [{ id: 3, price: 50001, qty: 0.1, t: day + D + 1_000, maker: false }];
     const script = [
       'import sys, json',
       'import pyarrow as pa, pyarrow.parquet as pq',
@@ -510,6 +570,10 @@ test('Python helper never writes bytecode or temp files into the read-only sourc
       input: JSON.stringify(rows), encoding: 'utf8', cwd: base,
     });
     assert.equal(written.status, 0, written.stderr);
+    const writtenNext = spawnSync(PY, ['-I', '-B', '-c', script, join(source, '2026-12-11.parquet')], {
+      input: JSON.stringify(nextRows), encoding: 'utf8', cwd: base,
+    });
+    assert.equal(writtenNext.status, 0, writtenNext.stderr);
     const repo = join(base, 'repo'); mkdirSync(repo);
     const before = treeState(source);
     const result = runCli(repo, ['--import-aggtrades', '--from', '2026-12-10', '--to', '2026-12-10', '--dry-run'],

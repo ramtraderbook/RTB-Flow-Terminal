@@ -48,7 +48,7 @@ test('order-flow archive coverage and notice say reconstructed days are Binance 
   assert.equal(archiveNotice([], { t0: 0, t1: 1 }, { ids: [], lang: 'en' }), null);
 });
 
-test('order-flow manifest coverage reaches the legend lines and stays off the Liquidation levels layer', () => {
+test('order-flow manifest coverage reaches the legend lines and stays visible on the Liquidation levels layer', () => {
   const source = {}, healer = registerLocalArchive(source, {});
   registerOrderflowArchive(source);
   let redraws = 0;
@@ -65,7 +65,10 @@ test('order-flow manifest coverage reaches the legend lines and stays off the Li
   assert.equal(row.lines[0], original.lines[0]);
   assert.match(row.lines.slice(1).join(' '), /Dec 10.*14.*footprint and flow from Binance perp only/i);
   assert.equal(withArchiveNotice(source, reading, { t0: D10 + 5 * DAY, t1: D10 + 6 * DAY }, () => [], measure, 220, () => undefined, original), original);
-  assert.equal(withArchiveNotice(source, { ...reading, layer: 'liquidation' }, range, () => ['binance:BTCUSDT'], measure, 220, () => undefined, original), original);
+  const liquidationLayer = withArchiveNotice(source, { ...reading, layer: 'liquidation' }, range, () => ['binance:BTCUSDT'], measure, 220, () => undefined, original);
+  assert.ok(liquidationLayer);
+  assert.equal(liquidationLayer.lines[0], original.lines[0]);
+  assert.match(liquidationLayer.lines.slice(1).join(' '), /Dec 10.*14.*footprint and flow from Binance perp only/i);
   orderflowArchiveManifestArrived(source, {});
   assert.equal(redraws, 2);
   assert.equal(withArchiveNotice(source, reading, range, () => ['binance:BTCUSDT'], measure, 220, () => undefined, original), original);
@@ -90,6 +93,26 @@ test('archive provenance read from published order-flow inputs becomes manifest 
   };
   const row = withArchiveNotice(source, reading, { t0: D10, t1: D10 + DAY }, () => ['binance:BTCUSDT'], measure, 220, () => undefined, original);
   assert.match(row!.lines.slice(1).join(' '), /Dec 10: footprint and flow from Binance perp only/i);
+});
+
+test('a day with other venues added is not Binance-perp-only and names the instruments present', async t => {
+  const day = emptyOrderDay(D10, `${AGGTRADES_PROVENANCE} + CryptoHFT via RTB Flow Data (liquidations)`);
+  day.footprint.push({ inst: 'binance:BTCUSDT', t: D10, step: 0.25, bins: [[1, 1, 0, 1, 0]], stats: null });
+  day.footprint.push({ inst: 'bybit:BTCUSDT', t: D10, step: 0.25, bins: [[1, 1, 0, 1, 0]], stats: null });
+  day.flow.push({ inst: 'bybit:BTCUSDT', t: D10, seconds: Buffer.alloc(720).toString('base64') });
+  const direct = orderflowArchiveCoverage([day]);
+  assert.equal(direct[0]!.perpOnly, false);
+  assert.deepEqual(direct[0]!.markets, ['binance:BTCUSDT', 'bybit:BTCUSDT']);
+  assert.equal(orderflowArchiveNotice(direct, { t0: D10, t1: D10 + DAY }, { lang: 'en' }), null);
+  const root = mkdtempSync(join(tmpdir(), 'rtb-aggtrades-notice-venues-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  day.flow.length = 0;
+  writeOrderDay(root, day);
+  publishOrderflow(root);
+  const coverage = await readOrderflowManifestCoverage(root);
+  const span = coverage.find(item => item.from === D10)!;
+  assert.equal(span.perpOnly, false);
+  assert.deepEqual(span.markets, ['binance:BTCUSDT', 'bybit:BTCUSDT']);
 });
 
 test('local order-flow latest.json fetch feeds the legend coverage', async () => {

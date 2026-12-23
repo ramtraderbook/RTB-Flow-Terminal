@@ -1,11 +1,12 @@
 import { createGunzip } from 'node:zlib';
-import { open } from 'node:fs/promises';
+import { open, readFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 // RTB: read selected order-flow inputs' provenance for the local order-flow manifest coverage notice.
-import { AGGTRADES_INSTRUMENT, AGGTRADES_PROVENANCE, DAY_MS, utcDateOf } from './aggtrades-spec.ts';
+import { AGGTRADES_PROVENANCE, DAY_MS, utcDateOf } from './aggtrades-spec.ts';
 import { readArchiveStatus } from './location.mts';
-import { mergeOrderflowCoverage, type OrderflowArchiveCoverage } from './notice-coverage.ts';
+import { mergeOrderflowCoverage, orderflowArchiveCoverage, type OrderflowArchiveCoverage } from './notice-coverage.ts';
 import { ORDER_INPUT } from '../orderflow/publish.mts';
+import { decodeOrderDay } from '../orderflow/day.mts';
 
 const PROVENANCE = /"provenance":"((?:[^"\\]|\\.)*)"/;
 const PREFIX_BYTES = 16 * 1024;
@@ -63,11 +64,21 @@ export async function readOrderflowManifestCoverage(root: string, generation?: s
     if (!match) continue;
     const day = Date.parse(`${match[1]}T00:00:00Z`);
     if (!Number.isSafeInteger(day) || utcDateOf(day) !== match[1]) continue;
-    const provenance = await inputProvenance(join(root, 'days', name));
+    const file = join(root, 'days', name);
+    const provenance = await inputProvenance(file);
     if (!provenance) continue;
     const tokens = provenance.split(' + ').map(token => token.trim()).filter(Boolean);
-    const perpOnly = tokens.includes(AGGTRADES_PROVENANCE);
-    spans.push({ from: day, to: day + DAY_MS, markets: perpOnly ? [AGGTRADES_INSTRUMENT] : [], provenance: tokens, perpOnly });
+    if (!tokens.includes(AGGTRADES_PROVENANCE)) {
+      spans.push({ from: day, to: day + DAY_MS, markets: [], provenance: tokens, perpOnly: false });
+      continue;
+    }
+    // Judge perp-only from the instruments that actually hold footprint or flow, not just the provenance token.
+    try {
+      const decoded = decodeOrderDay(await readFile(file));
+      if (decoded.day !== day) continue;
+      const span = orderflowArchiveCoverage([decoded])[0];
+      if (span) spans.push(span);
+    } catch { /* unreadable input is not claimed as perp-only */ }
   }
   const merged = mergeOrderflowCoverage(spans);
   cache.set(key, { generation: gen, coverage: merged });

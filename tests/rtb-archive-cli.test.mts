@@ -212,6 +212,50 @@ test('a malformed older Terminal day is logged and skipped without aborting newe
   assert.equal(readOrderDay(f.orders, old), null, 'failed older day is not archived');
 });
 
+test('nightly preflight checks and runs each archive on its own when one destination is unsafe', t => {
+  for (const broken of ['heat', 'orders'] as const) {
+    const f = fixture(t, T + 3 * H, [T - D]);
+    const source = join(f.repo, 'readonly-source');
+    mkdirSync(source, { recursive: true });
+    writeFileSync(join(source, 'keep.txt'), 'preserve-me\n');
+    const target = broken === 'heat' ? f.heat : f.orders;
+    mkdirSync(target, { recursive: true });
+    const days = join(target, 'days');
+    try { symlinkSync(source, days, 'junction'); }
+    catch (error) {
+      if (error && typeof error === 'object' && 'code' in error && (error.code === 'EPERM' || error.code === 'EACCES')) {
+        t.skip('directory junctions are not permitted on this platform');
+        return;
+      }
+      throw error;
+    }
+    const before = treeState(source);
+    const result = f.run([], { RTB_FLOW_AGGTRADES_DIR: source });
+    assert.equal(result.status, 1, `${broken}: ${result.stdout}\n${result.stderr}`);
+    assert.match(result.stderr, broken === 'heat' ? /Heatmap archive: failed/i : /Order-flow archive: failed/i);
+    assert.match(result.stderr, /must not overlap the read-only source root/i);
+    assert.equal(readArchiveStatus(broken === 'heat' ? f.orders : f.heat)?.first, '2026-01-08', `${broken}: other archive still published`);
+    const log = f.log();
+    assert.match(log, broken === 'heat' ? /Heatmap archive: failed/i : /Order-flow archive: failed/i);
+    assert.match(log, broken === 'heat' ? /Order-flow archive: 2026-01-08/ : /Heatmap archive: .*MiB|Heatmap archive: none/);
+    assert.deepEqual(treeState(source), before, `${broken}: read-only source changed`);
+  }
+});
+
+test('nightly preflight refuses an archive destination inside a read-only source while still attempting the other', t => {
+  const f = fixture(t, T + 3 * H, [T - D]);
+  const source = join(f.repo, 'readonly-source');
+  mkdirSync(source, { recursive: true });
+  writeFileSync(join(source, 'keep.txt'), 'preserve-me\n');
+  const before = treeState(source);
+  const result = f.run([], { RTB_ARCHIVE_DIR: join(source, 'heat'), RTB_FLOW_AGGTRADES_DIR: source });
+  assert.equal(result.status, 1, `${result.stdout}\n${result.stderr}`);
+  assert.match(result.stderr, /Heatmap archive: failed/i);
+  assert.match(result.stderr, /must not overlap the read-only source root/i);
+  assert.equal(readArchiveStatus(f.orders)?.first, '2026-01-08');
+  assert.deepEqual(treeState(source), before, 'read-only source changed');
+});
+
 test('nightly inputs skip the unsettled day and the partially pruned retention edge', t => {
   const f = fixture(t, T + H, [T - 7 * D, T - 2 * D, T - D]);
   const result = f.run();

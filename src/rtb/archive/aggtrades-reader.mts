@@ -85,7 +85,18 @@ for batch in pf.iter_batches(batch_size=65536, columns=names, use_threads=True):
     times = column(batch, 'timestamp').to_numpy(zero_copy_only=False).astype('<f8', copy=False)
     prices = column(batch, 'price').to_numpy(zero_copy_only=False).astype('<f8', copy=False)
     quantities = column(batch, 'quantity').to_numpy(zero_copy_only=False).astype('<f8', copy=False)
-    makers = column(batch, 'is_buyer_maker').to_numpy(zero_copy_only=False).astype(np.uint8, copy=False)
+    maker_col = column(batch, 'is_buyer_maker')
+    if maker_col.null_count:
+        raise RuntimeError('Invalid aggTrades is_buyer_maker: null value')
+    maker_raw = maker_col.to_numpy(zero_copy_only=False)
+    if maker_raw.dtype != np.bool_:
+        try:
+            maker_valid = (maker_raw == 0) | (maker_raw == 1)
+        except Exception:
+            maker_valid = None
+        if maker_valid is None or getattr(maker_valid, 'dtype', None) != np.bool_ or not bool(maker_valid.all()):
+            raise RuntimeError('Invalid aggTrades is_buyer_maker: values must be 0 or 1')
+    makers = maker_raw.astype(np.uint8, copy=False)
     out.write(struct.pack('<I', n))
     out.write(ids.tobytes()); out.write(times.tobytes()); out.write(prices.tobytes()); out.write(quantities.tobytes()); out.write(makers.tobytes())
 out.flush()
@@ -161,8 +172,11 @@ export async function readAggTradesDay(options: {
   assertSafeTempDirs([options.aggTradesDir, path]);
   const previousPath = day >= DAY_MS ? aggTradesFile(options.aggTradesDir, day - DAY_MS) : '';
   const nextPath = day <= 8.64e15 - 2 * DAY_MS ? aggTradesFile(options.aggTradesDir, day + DAY_MS) : '';
+  if (nextPath && !existsSync(nextPath)) {
+    throw new Error(`Missing next UTC day aggTrades partition for ${date}: ${nextPath}; the end of the day cannot be proven`);
+  }
   const prevArg = previousPath && existsSync(previousPath) ? previousPath : '';
-  const nextArg = nextPath && existsSync(nextPath) ? nextPath : '';
+  const nextArg = nextPath;
   const child = spawn(options.python, ['-I', '-B', '-', path, prevArg, nextArg], {
     stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, cwd: tmpdir(),
     env: { ...process.env, PYTHONDONTWRITEBYTECODE: '1' },
@@ -262,7 +276,8 @@ export async function readAggTradesDay(options: {
     if (previousLastId >= 0 && firstId !== previousLastId + 1) {
       throw new Error(`aggTrades aggregate ids are not contiguous with the previous day for ${date}: previous day ends at ${previousLastId}, day starts at ${firstId}`);
     }
-    if (nextFirstId >= 0 && lastId + 1 !== nextFirstId) {
+    if (nextFirstId < 0) throw new Error(`aggTrades next-day partition is missing for ${date}; the end of the day cannot be proven`);
+    if (lastId + 1 !== nextFirstId) {
       throw new Error(`aggTrades aggregate ids are not contiguous with the next day for ${date}: day ends at ${lastId}, next day starts at ${nextFirstId}`);
     }
     return { trades: seen, fileBytes, path, firstId, lastId };

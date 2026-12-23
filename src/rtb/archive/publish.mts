@@ -79,7 +79,7 @@ export function writeDaily(root: string, day: number, kind: DailyKind, rows: rea
   const existing = filesOf(root).find(file => file.day === day && file.kind === kind);
   if (existing && existing.name !== name) throw new Error(`Archive day already recorded: ${date} ${kind}`);
   const days = join(root, DAYS);
-  assertSafeWriteTarget('Archive days directory', days, { directory: true });
+  assertSafeWriteTarget('Archive days directory', days, { directory: true, allowSymlink: true });
   mkdirSync(days, { recursive: true });
   if (!existing) {
     admitSpace(root, RESERVE + bytes.byteLength);

@@ -114,6 +114,16 @@ function validateWriteDestinations(): void {
   assertSafeWriterRoot(orderRoot, sourceRoots);
 }
 
+function validateArchiveDestination(label: string, archiveRoot: string, otherRoot: string, sourceRoots: readonly string[]): void {
+  assertSafeTempDirs(sourceRoots);
+  const destinations: [string, string][] = [
+    [label, archiveRoot], [`${label} days`, join(archiveRoot, 'days')], [`${label} snapshots`, join(archiveRoot, 'snapshots')],
+  ];
+  for (const [name, path] of destinations) assertSafeWriteTarget(name, path, { roots: sourceRoots, directory: true, allowSymlink: true });
+  assertSeparateArchive(archiveRoot, otherRoot);
+  assertSafeWriterRoot(archiveRoot, sourceRoots);
+}
+
 function report(summary: PublishedArchive | null, label = 'Heatmap archive'): string {
   if (!summary) return `${label}: none`;
   const bytes = summary.inputBytes + summary.tileBytes;
@@ -226,7 +236,11 @@ try {
     if (dryRun && !aggtrades) throw new Error('Use --dry-run only with --import-aggtrades');
     if (dryRun) dryRunOnly = true;
     if ((fromValue !== undefined || toValue !== undefined) && !crypto && !aggtrades) throw new Error('Use -From/-To with -ImportCryptoHft or -ImportAggTrades');
-    validateWriteDestinations();
+    if (crypto || aggtrades) validateWriteDestinations();
+    else {
+      const sourceRoots = configuredReadOnlyRoots();
+      setReadOnlyRoots(sourceRoots);
+    }
     writesAllowed = !dryRunOnly;
     if (crypto) {
       const l2Raw = process.env.RTB_CRYPTOHFT_L2_ROOT?.trim(), liquidationsRaw = process.env.RTB_FLOW_LIQUIDATIONS_DIR?.trim();
@@ -294,6 +308,12 @@ try {
       const now = Date.now();
       for (const day of days) if (day + DAY_MS > now) throw new Error(`Cannot import the active or future UTC day ${utcDay(day)}`);
       const python = process.env.RTB_CRYPTOHFT_PYTHON?.trim() || 'python';
+      try { lowerCurrentProcessPriority(python); }
+      catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        if (!/ENOENT|not found/i.test(message)) throw error;
+        // A missing Python executable is reported by the aggTrades reader itself with its clear spawn error.
+      }
       const timeoutRaw = process.env.RTB_AGGTRADES_TIMEOUT_MS?.trim();
       const readTimeoutMs = timeoutRaw ? Number(timeoutRaw) : undefined;
       if (readTimeoutMs !== undefined && (!(readTimeoutMs > 0) || !Number.isFinite(readTimeoutMs))) {
@@ -329,8 +349,7 @@ try {
     } else {
       const flowPath = process.env.RTB_FLOW_DEPTH_DB?.trim();
       if (flow && !flowPath) throw new Error('Set RTB_FLOW_DEPTH_DB before using -ImportFlowData');
-      assertSeparateArchive(root, orderRoot);
-      assertSeparateArchive(orderRoot, root);
+      const sourceRoots = configuredReadOnlyRoots();
       const backup = verifiedBackup(backupName);
       const edge = terminalStart(backup.created);
       if (edge > backup.created - RETENTION_MS) {
@@ -338,8 +357,9 @@ try {
         console.log(line);
         try { log(line); } catch { /* publication reports log failures separately */ }
       }
-      const attempt = (label: string, publish: () => PublishedArchive | null): void => {
+      const attempt = (label: string, validate: () => void, publish: () => PublishedArchive | null): void => {
         try {
+          validate();
           const line = report(publish(), label);
           console.log(line); log(line);
         } catch (error) {
@@ -349,14 +369,14 @@ try {
           try { log(line); } catch { /* a failed log must not prevent the other archive from running */ }
         }
       };
-      attempt('Heatmap archive', () => withArchiveLock(root, () => {
+      attempt('Heatmap archive', () => validateArchiveDestination('RTB_ARCHIVE_DIR', root, orderRoot, sourceRoots), () => withArchiveLock(root, () => {
         const previous = readArchiveStatus(root);
         const minDay = previous && maxDays !== undefined ? Date.parse(previous.last) - (maxDays - 1) * DAY_MS : -Infinity;
         ingest(openTerminalBackup(backup.path), 'terminal', backup.created, 8, minDay);
         if (flow && flowPath) ingest(openFlowDepth(resolve(repo, flowPath)), 'flow', Date.now(), 14, minDay);
         return publishArchive(root, maxDays);
       }, { readOnlyRoots: configuredReadOnlyRoots() }));
-      attempt('Order-flow archive', () => ingestOrderflow(backup, maxDays));
+      attempt('Order-flow archive', () => validateArchiveDestination('RTB_ORDERFLOW_ARCHIVE_DIR', orderRoot, root, sourceRoots), () => ingestOrderflow(backup, maxDays));
     }
   } else throw new Error('Usage: archive CLI <archive|status> <repo> [--backup name|--import-flow-data|--import-cryptohft|--import-aggtrades [--dry-run]]');
 } catch (error) {

@@ -62,8 +62,8 @@ type NoticeState = Pick<AppState, 'markets' | 'scope' | 'disabledVenues' | 'leve
 export function withArchiveNotice(source: object, state: NoticeState, view: NoticeView, enabled: () => readonly string[], measure: (text: string) => number,
   legendRoom: number, corner: () => number | undefined, depth: DepthRow | null): DepthRow | null {
   const archive = localArchiveNotice(source);
-  if (!archive || state.layer === 'liquidation') return depth;
-  const span = state.levels ? importedSpan(archive.coverage, view) : undefined;
+  if (!archive) return depth;
+  const span = state.levels && state.layer !== 'liquidation' ? importedSpan(archive.coverage, view) : undefined;
   const orderSpans = orderflowNoticeSpans(archive.orderflow, view); // RTB: order-flow days reconstructed from aggTrades
   if (!span && !orderSpans.length) return depth;
   const active = enabled(), ids = active.join(','), lang = language();
