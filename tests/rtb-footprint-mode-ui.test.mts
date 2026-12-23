@@ -142,6 +142,17 @@ test('the phone tab is our own button after Map, styled in our CSS, with no edit
   for (const line of panel) assert.ok(line.includes('// RTB: footprint mode section'), line);
 });
 
+test('our CSS shows Bar stats under the map on the FP phone tab only behind the mode stats marker, portrait and landscape', () => {
+  const css = read('src/rtb/mode/footprint-mode.css');
+  assert.match(css, /html\[data-rtb-fp-stats\]\[data-layout\^="phone"\] main\[data-tab="map"\] \.pane\.bars:not\(\[hidden\]\)\s*\{[^}]*display:\s*flex[^}]*flex:\s*0 0 30% !important/);
+  assert.match(css, /html\[data-rtb-fp-stats\]\[data-layout="phone-landscape"\] main\[data-tab="map"\]\s*\{[^}]*display:\s*grid[^}]*grid-template-columns:\s*minmax\(0, 1fr\) var\(--dock-size, 38%\)/);
+  assert.match(css, /html\[data-rtb-fp-stats\]\[data-layout="phone-landscape"\] main\[data-tab="map"\] \.pane\.bars:not\(\[hidden\]\)\s*\{[^}]*grid-column:\s*2[^}]*flex:\s*none !important/);
+  // Every rule naming .pane.bars under the Map tab is scoped by our mode marker; nothing shows it on a plain Map tab.
+  const blocks = css.split('}').map(block => block.split('{')[0] ?? '').filter(sel => sel.includes('.pane.bars') && sel.includes('data-tab="map"'));
+  assert.ok(blocks.length >= 2, 'the scoped Map-tab rules are in our stylesheet');
+  for (const sel of blocks) assert.ok(sel.includes('data-rtb-fp-stats'), `Map-tab .pane.bars rule is scoped: ${sel.trim()}`);
+});
+
 test('the documentation page exists and records the state machine, key and decisions', () => {
   const doc = read('docs/rtb/footprint-mode.md');
   for (const phrase of ['hlm-footprint-mode-v1', 'enter', 'leave', 'snapshot', 'Faint', '0.25', 'free zoom', 'FP', 'reload', 'heat-pane.ts']) assert.ok(doc.toLowerCase().includes(phrase.toLowerCase()), `doc mentions ${phrase}`);

@@ -18,6 +18,8 @@ export const HEAT_FACTORS: Readonly<Record<HeatBehind, number>> = Object.freeze(
 export const CANDLE_CHOICES: readonly CandleFit[] = Object.freeze(['auto', 2, 3, 5, 8]);
 
 export interface BoundsView { t0: number; t1: number; p0: number; p1: number }
+/** Where a snapshot was taken (a coin change reloads the page): the coin and market the page was on. */
+export interface ModePlace { coin: string; marketId: string }
 export interface ModeSnapshot {
   /** Whether the footprint was shown before entering. */
   footprint: boolean;
@@ -31,6 +33,10 @@ export interface ModeSnapshot {
   follow: boolean;
   /** `pageNow()` when the snapshot was taken, to shift a following view back to the live edge on leaving. */
   at: number;
+  /** The coin the snapshot was taken on; empty for a snapshot written before this field existed. */
+  coin: string;
+  /** The market on screen when the snapshot was taken; empty for a snapshot written before this field existed. */
+  marketId: string;
 }
 export interface FootprintModeState {
   heatBehind: HeatBehind;
@@ -76,7 +82,10 @@ const readSnapshot = (value: unknown): ModeSnapshot | null => {
   const s = value as Partial<Record<keyof ModeSnapshot, unknown>>;
   const view = viewOf(s.view);
   if (typeof s.footprint !== 'boolean' || typeof s.stats !== 'boolean' || !Array.isArray(s.barStats) || !s.barStats.every(row => typeof row === 'string') || !view || typeof s.follow !== 'boolean' || !finite(s.at)) return null;
-  return { footprint: s.footprint, stats: s.stats, barStats: [...s.barStats], view, follow: s.follow, at: s.at };
+  return {
+    footprint: s.footprint, stats: s.stats, barStats: [...s.barStats], view, follow: s.follow, at: s.at,
+    coin: typeof s.coin === 'string' ? s.coin : '', marketId: typeof s.marketId === 'string' ? s.marketId : '',
+  };
 };
 const cloneSnapshot = (snapshot: ModeSnapshot): ModeSnapshot => ({ ...snapshot, barStats: [...snapshot.barStats], view: { ...snapshot.view } });
 
@@ -106,8 +115,13 @@ export function modeStateToJson(state: FootprintModeState): unknown {
 }
 
 /** What entering saves from the page state and the map view. */
-export function modeSnapshotOf(state: { show: { footprint: boolean; stats: boolean }; barStats: readonly string[] }, view: BoundsView, follow: boolean, at: number): ModeSnapshot {
-  return { footprint: state.show.footprint, stats: state.show.stats, barStats: [...state.barStats], view: { t0: view.t0, t1: view.t1, p0: view.p0, p1: view.p1 }, follow, at };
+export function modeSnapshotOf(state: { show: { footprint: boolean; stats: boolean }; barStats: readonly string[] }, view: BoundsView, follow: boolean, at: number, place: ModePlace): ModeSnapshot {
+  return { footprint: state.show.footprint, stats: state.show.stats, barStats: [...state.barStats], view: { t0: view.t0, t1: view.t1, p0: view.p0, p1: view.p1 }, follow, at, coin: place.coin, marketId: place.marketId };
+}
+
+/** Whether a snapshot was taken on this coin and market: only then is its stored view put back on boot. */
+export function sameSnapshotPlace(snapshot: ModeSnapshot, place: ModePlace): boolean {
+  return snapshot.coin === place.coin && snapshot.marketId === place.marketId;
 }
 
 export function heatFactor(state: Pick<FootprintModeState, 'heatBehind'>): number {

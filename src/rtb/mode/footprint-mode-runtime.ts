@@ -6,14 +6,15 @@ import type { HeatPane } from '../../app/panes/heat-pane.ts';
 import { TIMEFRAMES } from '../../app/hub.ts';
 import { layoutMode, onLayoutMode } from '../../app/device.ts';
 import { pageNow } from '../../app/replay/clock.ts';
+import { currentCoin } from '../../app/coin.ts';
 import { el } from '../../app/dom.ts';
 import { t } from '../../app/i18n.ts';
 import { ours } from '../ui/ours.ts';
 import {
   FOOTPRINT_MODE_KEY, FOOTPRINT_MODE_TAB,
   defaultModeState, enter, heatFactor, leave, modeChangeAction, modeSnapshotOf, modeStateToJson, modeTabAction,
-  readModeState, rememberModeRows, restoreAfterBoot, targetView, updateModeSettings, zoomTarget,
-  type FootprintModeState, type ModePatch,
+  readModeState, rememberModeRows, restoreAfterBoot, sameSnapshotPlace, targetView, updateModeSettings, zoomTarget,
+  type FootprintModeState, type ModePatch, type ModePlace,
 } from './footprint-mode.ts';
 
 export interface FootprintModeDeps {
@@ -87,6 +88,13 @@ function updateVisuals(): void {
   if (factor === 1) heat.root.style.removeProperty('--rtb-footprint-heat');
   else heat.root.style.setProperty('--rtb-footprint-heat', String(factor));
   heat.root.classList.toggle('rtb-fp-active', state.active);
+  // Our phone stylesheet keys the Bar stats pane under the map on these markers, written only while the mode is active.
+  if (typeof document !== 'undefined' && document.documentElement) {
+    if (state.active) document.documentElement.dataset.rtbFp = 'on';
+    else delete document.documentElement.dataset.rtbFp;
+    if (state.active && state.showStats) document.documentElement.dataset.rtbFpStats = 'on';
+    else delete document.documentElement.dataset.rtbFpStats;
+  }
   if (rt.chip) rt.chip.hidden = !state.active;
   if (rt.fpBtn) {
     rt.fpBtn.classList.toggle('on', state.active);
@@ -95,8 +103,7 @@ function updateVisuals(): void {
   const mapBtn = dock.root.querySelector<HTMLButtonElement>('button[data-tab="map"]');
   if (state.active) showDockActive();
   else if (dock.tab === 'map') {
-    if (isPhoneLayout() && typeof dock.show === 'function') dock.show('map');
-    else { mapBtn?.classList.add('on'); mapBtn?.setAttribute('aria-selected', 'true'); }
+    mapBtn?.classList.add('on'); mapBtn?.setAttribute('aria-selected', 'true');
   }
 }
 
@@ -117,7 +124,7 @@ function enterMode(showMap: boolean): void {
   ensureLoaded();
   const { store, heat, dock } = rt.deps;
   const now = pageNow();
-  const snapshot = modeSnapshotOf(store.state, heat.view, store.state.followLive, now);
+  const snapshot = modeSnapshotOf(store.state, heat.view, store.state.followLive, now, { coin: currentCoin().coin, marketId: store.state.marketId });
   const tfMs = TIMEFRAMES[store.state.timeframe] ?? 3_600_000;
   const entered = enter(state, snapshot, { plotW: heat.plotW, tfMs, phonePortrait: phonePortrait(), dpr: dprOf() });
   if (!entered.patch || !entered.zoom) return;
@@ -132,7 +139,7 @@ function enterMode(showMap: boolean): void {
   rt.deps.refreshPanel();
 }
 
-function leaveMode(options: { showMap?: boolean; restoreView?: boolean } = {}): void {
+function leaveMode(options: { showMap?: boolean; restoreView?: boolean; keepStats?: boolean } = {}): void {
   const rt = runtime;
   if (!rt || !state.active) return;
   ensureLoaded();
@@ -140,7 +147,9 @@ function leaveMode(options: { showMap?: boolean; restoreView?: boolean } = {}): 
   const now = pageNow();
   const left = leave(state, now);
   if (!left.patch || !left.view) return;
-  applyPatch(store, left.patch);
+  // A press on the Stats tab leaves the mode but keeps statistics on, so the tab that was tapped stays open with the outside rows.
+  const patch = options.keepStats ? { ...left.patch, show: { ...left.patch.show, stats: true } } : left.patch;
+  applyPatch(store, patch);
   if (options.restoreView !== false) heat.setModeView(left.view, left.follow, left.liveMargin);
   state = left.state;
   updateVisuals();
@@ -189,6 +198,7 @@ export function setFootprintModeSettings(patch: Partial<Pick<FootprintModeState,
     if (patch.candles !== undefined && state.candles !== before.candles) refitMode();
     if (patch.showStats !== undefined && state.showStats !== before.showStats) {
       applyPatch(rt.deps.store, { show: { footprint: true, stats: state.showStats }, ...(state.showStats ? { barStats: [...state.rows] } : {}) });
+      updateVisuals();
     }
   }
 }
@@ -246,7 +256,7 @@ export function attachFootprintMode(deps: FootprintModeDeps): void {
   dock.onChange = tab => {
     originalOnChange(tab);
     if (!state.active) return;
-    if (tab !== 'map') leaveMode({ showMap: false, restoreView: true });
+    if (tab !== 'map') leaveMode({ showMap: false, restoreView: true, keepStats: tab === 'stats' });
     else showDockActive();
   };
 
@@ -271,14 +281,25 @@ export function attachFootprintMode(deps: FootprintModeDeps): void {
 
   // A reload inside the mode restores the snapshot first and stays outside.
   if (state.active && state.snapshot) {
-    const restored = restoreAfterBoot(state, pageNow());
-    if (restored.patch && restored.view) {
-      applyPatch(store, restored.patch);
-      heat.setModeView(restored.view, restored.follow, restored.liveMargin);
-    }
-    state = restored.state;
+    state = restoreModeAfterBoot(deps, state, pageNow(), { coin: currentCoin().coin, marketId: store.state.marketId });
     saveState();
   }
   updateVisuals();
+}
+
+/**
+ * Put back what a reload inside the mode left (the snapshot's switches and outside rows) and stay outside the mode. The stored view is
+ * applied only where the snapshot was taken on the same coin and market; a coin change reloads the page, so the new coin keeps its own
+ * normal framing instead of the old coin's prices.
+ */
+export function restoreModeAfterBoot(deps: Pick<FootprintModeDeps, 'store' | 'heat'>, loaded: FootprintModeState, now: number, place: ModePlace): FootprintModeState {
+  if (!loaded.active || !loaded.snapshot) return loaded;
+  const samePlace = sameSnapshotPlace(loaded.snapshot, place);
+  const restored = restoreAfterBoot(loaded, now);
+  if (restored.patch) {
+    applyPatch(deps.store, restored.patch);
+    if (restored.view && samePlace) deps.heat.setModeView(restored.view, restored.follow, restored.liveMargin);
+  }
+  return restored.state;
 }
 

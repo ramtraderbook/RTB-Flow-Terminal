@@ -10,7 +10,7 @@ import { settingsOf, settingsToApply } from '../src/app/layouts/layouts.ts';
 import {
   DEFAULT_MODE_ROWS, FOOTPRINT_MODE_KEY, FOOTPRINT_MODE_TAB, HEAT_FACTORS,
   defaultModeState, enter, footprintTabVisible, heatFactor, leave, modeChangeAction, modeSnapshotOf,
-  modeStateToJson, modeTabAction, readModeState, rememberModeRows, restoreAfterBoot, targetView,
+  modeStateToJson, modeTabAction, readModeState, rememberModeRows, restoreAfterBoot, sameSnapshotPlace, targetView,
   updateModeSettings, zoomTarget, type FootprintModeState,
 } from '../src/rtb/mode/footprint-mode.ts';
 
@@ -19,9 +19,10 @@ const readText = (file: string): string => fs.readFileSync(file, 'utf8');
 const packOf = (file: string): Record<string, unknown> => JSON.parse(readText(file)) as Record<string, unknown>;
 
 const view = (t0 = 1_700_000_000_000, minutes = 60) => ({ t0, t1: t0 + minutes * 60_000, p0: 100, p1: 120 });
-const stateWith = (patch: Partial<{ footprint: boolean; stats: boolean; barStats: string[]; view: ReturnType<typeof view>; follow: boolean; at: number }> = {}): { snapshot: ReturnType<typeof modeSnapshotOf>; state: { show: { footprint: boolean; stats: boolean }; barStats: string[] } } => {
+const PLACE = { coin: 'BTC', marketId: 'binance:BTCUSDT:perp' } as const;
+const stateWith = (patch: Partial<{ footprint: boolean; stats: boolean; barStats: string[]; view: ReturnType<typeof view>; follow: boolean; at: number; coin: string; marketId: string }> = {}): { snapshot: ReturnType<typeof modeSnapshotOf>; state: { show: { footprint: boolean; stats: boolean }; barStats: string[] } } => {
   const s = { show: { footprint: patch.footprint ?? false, stats: patch.stats ?? false }, barStats: [...(patch.barStats ?? ['vol', 'oi'])] };
-  return { snapshot: modeSnapshotOf(s, patch.view ?? view(), patch.follow ?? false, patch.at ?? 1_700_000_000_000), state: s };
+  return { snapshot: modeSnapshotOf(s, patch.view ?? view(), patch.follow ?? false, patch.at ?? 1_700_000_000_000, { coin: patch.coin ?? PLACE.coin, marketId: patch.marketId ?? PLACE.marketId }), state: s };
 };
 
 test('defaults: inside off, rows delta/CVD/volume, faint heat (0.25), Auto candles, statistics on', () => {
@@ -168,6 +169,27 @@ test('a reload inside the mode restores the snapshot first and stays outside', (
   assert.equal(idle.view, null);
 });
 
+test('the snapshot carries its coin and market; old snapshots still restore switches but match no coin', () => {
+  const { snapshot } = stateWith({ coin: 'ETH', marketId: 'binance:ETHUSDT:perp' });
+  assert.equal(snapshot.coin, 'ETH');
+  assert.equal(snapshot.marketId, 'binance:ETHUSDT:perp');
+  assert.equal(sameSnapshotPlace(snapshot, { coin: 'ETH', marketId: 'binance:ETHUSDT:perp' }), true);
+  assert.equal(sameSnapshotPlace(snapshot, { coin: 'BTC', marketId: 'binance:ETHUSDT:perp' }), false);
+  assert.equal(sameSnapshotPlace(snapshot, { coin: 'ETH', marketId: 'binance:BTCUSDT:perp' }), false);
+  const stored = JSON.parse(JSON.stringify(modeStateToJson({ ...defaultModeState(), active: true, snapshot }))) as Record<string, unknown>;
+  const snapRaw = stored.snapshot as Record<string, unknown>;
+  delete snapRaw.coin; delete snapRaw.marketId;
+  const old = readModeState(stored);
+  assert.equal(old.active, true);
+  assert.ok(old.snapshot);
+  assert.equal(old.snapshot.coin, '');
+  assert.equal(old.snapshot.marketId, '');
+  assert.equal(sameSnapshotPlace(old.snapshot, PLACE), false, 'a snapshot from before the fields never applies its view');
+  const restored = restoreAfterBoot(old, snapshot.at + 1000);
+  assert.deepEqual(restored.patch, { show: { footprint: false, stats: false }, barStats: ['vol', 'oi'] }, 'its switches and rows still restore');
+  assert.equal(restored.state.active, false);
+});
+
 test('timeframe stays in mode and refits; coin change leaves; replay and Go to stay; tab changes leave', () => {
   assert.equal(modeChangeAction('timeframe', true), 'refit');
   assert.equal(modeChangeAction('timeframe', false), 'stay');
@@ -250,7 +272,7 @@ test('the phone FP tab is always on phone layouts and never on desktop, without 
 
 test('nothing the mode does writes any saved store key or layout key; its key lives apart in localStorage', () => {
   const base = readSettings({});
-  const snapshot = modeSnapshotOf(base, view(), true, 1_700_000_000_000);
+  const snapshot = modeSnapshotOf(base, view(), true, 1_700_000_000_000, PLACE);
   const entered = enter(defaultModeState(), snapshot, { plotW: 412, tfMs: 3_600_000, phonePortrait: true, dpr: 3 });
   const left = leave(entered.state, snapshot.at + 5000);
   for (const patch of [entered.patch!, left.patch!]) {

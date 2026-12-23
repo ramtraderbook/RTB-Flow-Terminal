@@ -27,7 +27,7 @@ Footprint mode (T5, S8) is a mode of the same map: no new pane, canvas, backend 
 - If the map was **not following** live, the exact view (`t0`, `t1`, `p0`, `p1`) is restored.
 - If it **was following** live, the restored time window is shifted by `now - snapshot.at`, keeping the live edge's original margin (`snapshot.view.t1 - snapshot.at`), and following is restored. The price window is restored as it was.
 
-Leaving without entering is a no-op. `restoreAfterBoot` is `leave`: a reload inside the mode applies the snapshot first and stays outside.
+Leaving without entering is a no-op. `restoreAfterBoot` is `leave`: a reload inside the mode applies the snapshot first and stays outside. The snapshot also carries the coin and `marketId` it was taken on (`modeSnapshotOf(..., place)`, `sameSnapshotPlace`). On boot the snapshot's switches and Bar stats rows are restored either way, but its stored view is applied with `setModeView` only when the coin and market still match; a coin change reloads the page (new `?coin=` address), so on another coin or market the normal framing of the new coin stands and the page still starts outside the mode. A snapshot written before the coin and market fields existed restores its switches and rows but never its view.
 
 `rememberModeRows` stores row picks made inside the mode only; picks made outside do not change the mode's rows. `modeChangeAction` decides: a timeframe change **stays** and refits the zoom for the new candles; a coin change **leaves** (settings restored, old-coin view not applied; the normal coin-change framing frames the new coin); replay changes, Go to and Bar stats changes stay. `modeTabAction` gives the tab rules: FP enters/leaves showing Map; Map while active leaves; any other dock tab while active leaves without showing Map.
 
@@ -54,9 +54,15 @@ The FP tab is a button of our own appended to `dock.root` right after the Map bu
 
 Tapping FP when inactive enters the mode and shows Map through `dock.show('map')` (which does not save the chosen tab); tapping FP again or tapping Map leaves it. Tapping any other tab leaves it through the wrapped `dock.onChange`. While active, our module marks the FP button active and moves `dock.ink` under it, and `<main>` keeps `data-tab="map"` so every upstream phone layout and `mobile.css` rule for the Map needs no new id. Our CSS adds only a `text-overflow` safeguard on dock tab labels so one more tab fits at 360-430 px.
 
+### Phone FP tab: Bar stats under the map and the Stats tab
+
+Upstream `mobile.css` hides `.chart-col > .pane:not(.heat)` under the map unless the pane's own tab is open (`main[data-tab="stats"]` for `.pane.bars`). Our runtime writes markers on `<html>` while the mode is active: `data-rtb-fp="on"` whenever the mode is active, and `data-rtb-fp-stats="on"` only while the mode's **Show statistics under the candles** setting is on. `footprint-mode.css` therefore shows `.pane.bars` on the FP tab (`main[data-tab="map"]`) only behind `html[data-rtb-fp-stats]` and only on phone layouts: upright (`data-layout^="phone"`) it takes 30% of the area under the map (about 240 px at 412x915) and held sideways (`data-layout="phone-landscape"`) it takes 38% of the width beside the map (about 320 px at 844x390, with the map still drawing and resizing in the first grid column). Those are upstream's default Stats-tab shares (portrait 0.3, landscape 0.38). Nothing is shown on a plain Map tab outside the mode, and with the setting off the stats marker is absent so the pane stays hidden.
+
+Tapping the **Stats** tab that appears while the mode has statistics on leaves the mode but keeps `show.stats` on (the snapshot's outside Bar stats rows are restored), so the tab the person tapped stays and opens; our runtime does not mark Map as lit. Any other tab leaves the mode normally and restores the snapshot's switches.
+
 ## Boot, view and hooks
 
-- `attachFootprintMode` loads our key; if it was `active` with a snapshot (page closed inside the mode), it applies the snapshot state and view and clears active (stays outside).
+- `attachFootprintMode` loads our key; if it was `active` with a snapshot (page closed inside the mode), it applies the snapshot state and view and clears active (stays outside). The view is applied only when the snapshot's coin and `marketId` match the ones on screen (`restoreModeAfterBoot`); otherwise the snapshot switches and rows are restored and normal framing of the new coin stays.
 - It wraps `dock.onChange`, subscribes to the store (row picks, timeframe refit, coin leave) and wraps `heat.fit` so a recentre or a refit while active keeps the readable footprint zoom (via `targetView` keeping the live edge's share of the span, or the centre when static).
 - `enter` writes the snapshot to our key **before** applying the patch.
 - The chip (`Footprint mode* · Leave*`) is mounted inside `heat.root` and shown only while active. Escape does not leave the mode; panels use Escape.
@@ -65,8 +71,9 @@ Tapping FP when inactive enters the mode and shows Map through `dock.show('map')
 
 ## Tests
 
-- `tests/rtb-footprint-mode.test.mts` — pure state machine (random enter/leave inverses, snapshot restore on boot, rows inside/outside, zoom targets and DPR independence, tab/change rules, no saved keys or layout keys), pack coverage, hook source assertions.
-- `tests/rtb-footprint-mode-ui.test.mts` — guide section and overlays, panel labels through `ours()`, FP button/ink/CSS seams, help sentence, docs.
+- `tests/rtb-footprint-mode.test.mts` — pure state machine (random enter/leave inverses, snapshot restore on boot, snapshot coin/market place, rows inside/outside, zoom targets and DPR independence, tab/change rules, no saved keys or layout keys), pack coverage, hook source assertions.
+- `tests/rtb-footprint-mode-ui.test.mts` — guide section and overlays, panel labels through `ours()`, FP button/ink/CSS seams (including the scoped `.pane.bars` Map-tab rules), help sentence, docs.
+- `tests/rtb-footprint-mode-runtime.test.mts` — the real runtime controller against fake store/dock/heat: phone entry/exit mode markers, stats marker with the setting off, tapping the Stats tab leaves the mode and keeps statistics open, and boot restore with the same/other coin or market.
 - `tests/rtb-guide-overlay.test.mts`, `tests/rtb-guide-labels.test.mts` — updated for the fourth RTB section (`RTB_MODE_SECTION` / `RTB_ALL_SECTIONS`).
 
 Known limits and what to look at in a live check: the FP tab shares the bar at 360 px with all tabs enabled (labels shorten rather than overlap); the chip at the top centre of the map should not cover the map legend or tools on small windows; entering/leaving uses the map's own painters, so a visible footprint load may trail the zoom by its normal load time; no new data is requested.

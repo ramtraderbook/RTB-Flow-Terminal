@@ -14,3 +14,13 @@ html[data-layout^="phone"] .pane.heat .rtb-fp-chip { top: 6px; font-size: 10.5px
 
 /* With one more tab the phone bar still fits every tab: labels that no longer fit shorten instead of colliding. */
 html[data-layout^="phone"] .dock-tab > span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Footprint mode on a phone: Bar stats sits under the map on the FP tab (main[data-tab="map"]) while the mode's statistics setting is on.
+   Upstream hides .chart-col > .pane:not(.heat) unless the pane's own tab is open; this rule is scoped by html[data-rtb-fp-stats], written
+   only while the mode is active with showStats on, and lets .pane.bars through on the FP tab alone. Upright it takes 30% of the area
+   (about 240 px at 412x915, matching upstream's Stats tab portrait share); held sideways it takes 38% of the width beside the map
+   (about 320 px at 844x390, matching upstream's Stats tab landscape share), leaving the map room to draw and resize. */
+html[data-rtb-fp-stats][data-layout^="phone"] main[data-tab="map"] .pane.bars:not([hidden]) { display: flex; flex: 0 0 30% !important; min-height: 0 !important; }
+html[data-rtb-fp-stats][data-layout="phone-landscape"] main[data-tab="map"] { display: grid; grid-template-columns: minmax(0, 1fr) var(--dock-size, 38%); grid-template-rows: minmax(0, 1fr); }
+html[data-rtb-fp-stats][data-layout="phone-landscape"] main[data-tab="map"] .pane.heat { grid-column: 1; grid-row: 1; }
+html[data-rtb-fp-stats][data-layout="phone-landscape"] main[data-tab="map"] .pane.bars:not([hidden]) { display: flex; grid-column: 2; grid-row: 1; flex: none !important; min-height: 0 !important; }
