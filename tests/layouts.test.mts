@@ -135,16 +135,19 @@ test('applying a layout sets only what differs, so the same timeframe does not r
 });
 
 test('the footprint\'s number colours and bar intensity travel in a layout and are checked like a saved page', () => {
-  const mine = state({ footprint: { ...defaults.footprint, numbers: 'neutral', bars: 'soft', candlePoc: true, candleValue: true } });
+  const mine = state({ footprint: { ...defaults.footprint, numbers: 'neutral', bars: 'soft', candlePoc: true, candleValue: true, levelColor: '#12abef' } });
   const kept = settingsOf(mine);
-  assert.deepEqual([kept.footprint!.numbers, kept.footprint!.bars, kept.footprint!.candlePoc, kept.footprint!.candleValue], ['neutral', 'soft', true, true]);
+  assert.deepEqual([kept.footprint!.numbers, kept.footprint!.bars, kept.footprint!.candlePoc, kept.footprint!.candleValue, kept.footprint!.levelColor], ['neutral', 'soft', true, true, '#12abef']);
   const applied = settingsToApply(kept, state({}));
-  assert.deepEqual([applied.footprint.numbers, applied.footprint.bars, applied.footprint.candlePoc, applied.footprint.candleValue], ['neutral', 'soft', true, true]);
-  const bad = readSettings({ footprint: { numbers: 'both', bars: 'extreme' } });
-  assert.deepEqual([bad.footprint.numbers, bad.footprint.bars], ['sides', 'medium']);
+  assert.deepEqual([applied.footprint.numbers, applied.footprint.bars, applied.footprint.candlePoc, applied.footprint.candleValue, applied.footprint.levelColor], ['neutral', 'soft', true, true, '#12abef']);
+  const bad = readSettings({ footprint: { numbers: 'both', bars: 'extreme', levelColor: '#xyz' } });
+  assert.deepEqual([bad.footprint.numbers, bad.footprint.bars, bad.footprint.levelColor], ['sides', 'medium', undefined]);
+  assert.equal('levelColor' in bad.footprint, false, 'invalid colour adds no field');
   // RTB: per-candle value levels travel in layouts and an older layout reads them off.
   const old = readSettings({ footprint: { numbers: 'sides', bars: 'medium' } });
   assert.deepEqual([old.footprint.candlePoc, old.footprint.candleValue], [false, false]);
+  assert.equal(old.footprint.levelColor, undefined);
+  assert.equal('levelColor' in old.footprint, false);
   assert.deepEqual(old.footprint, defaults.footprint, 'old saves and new defaults normalize candle fields identically');
   const oldState = state({ footprint: old.footprint });
   assert.deepEqual(changedSettings(settingsToApply(settingsOf(oldState), oldState), oldState), {}, 'applying a layout with the same default candle fields keeps them equal');

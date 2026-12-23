@@ -69,7 +69,7 @@ test('the guide says the asterisk marks fork-added controls, in English and all 
 test('every fork-added control label goes through ours() at its own call site', () => {
   const candle = read('src/app/footprint/candle-levels.ts');
   assert.match(candle, /import \{[^}]*\bours\b[^}]*\} from '\.\.\/\.\.\/rtb\/ui\/ours\.ts'/);
-  for (const key of ['Candle levels', 'Point of control per candle', 'Value area per candle']) {
+  for (const key of ['Candle levels', 'Point of control per candle', 'Value area per candle', 'Candle levels colour']) {
     assert.ok(candle.includes(`ours(t('${key}'))`), `candle-levels.ts labels ${key}`);
   }
   const panel = read('src/app/footprint/panel.ts');
@@ -97,8 +97,9 @@ test('long notes, descriptions, tips and help texts are not wrapped in ours()', 
   const notes = [
     'Colour the numbers by side: sold in the falling colour and bought in the rising colour, or keep them all neutral in the text colour. Every number has a thin contour in the background colour so it reads over any bar.',
     "Controls how strongly a row's bar stands out over the chart: Strong is the full opacity, Medium and Soft let the numbers read clearly while the imbalance keeps its colour.",
-    "A notch left of the candle at its busiest row's height, in the profile colour; hollow when the candle is approximate.",
-    'A bracket left of the candle from VAL to VAH, in the profile colour; dashed when the candle is approximate.',
+    "A block left of the candle at its busiest row's height and a thin line under that row, in the candle-levels colour; hollow block and dashed line when the candle is approximate.",
+    'A bracket left of the candle from VAL to VAH, in the candle-levels colour; dashed when the candle is approximate.',
+    "The value-area bracket, the point-of-control block and the line under its row. The theme's profile colour until you choose another.",
     'Read from the rows as they are grouped now: with automatic grouping, zooming regroups the rows and the levels move with them. A candle is marked ≈ while forming or settling (two minutes past its close), when a minute has no trade recorded on any of the markets counted, or when its coverage is not known; no ≈ does not prove every market was recorded for every minute.',
     'With Auto the rows regroup as you zoom. A fixed size keeps the same price rows at every zoom, and falls back to Auto with a note when they would be too fine to draw or too many to fit. Bar stats, imbalances, zones and candle levels read the same rows. Older history may be recorded on coarser rows; a finer grouping then spreads it.',
     'Show the Footprint preset: volume, delta, point of control, its move and position, imbalances and stacked rows.',

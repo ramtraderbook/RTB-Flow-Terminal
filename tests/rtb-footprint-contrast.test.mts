@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PALETTES, contrastRatio, mixHex } from '../src/app/theme.ts';
 import { barAlpha } from '../src/app/footprint/ink.ts';
-import { BRACKET_ALPHA, MARK_FADE, POC_ALPHA, candleHalo, paintCandleLevels } from '../src/app/footprint/candle-draw.ts';
+import { BRACKET_ALPHA, LINE_ALPHA, MARK_FADE, POC_ALPHA, candleHalo, paintCandleLevels } from '../src/app/footprint/candle-draw.ts';
 import { CandleValueCache } from '../src/app/footprint/value-cache.ts';
 import { FootprintData, FootprintLod, footprintLayout, paintFootprint, type Bar } from '../src/app/panes/footprint.ts';
 import { paintAt } from '../src/app/pixel-ratio.ts';
@@ -105,7 +105,9 @@ test('flagged candles keep their diagonal outline and get the gutter notch, with
   const pocStrokes = g.segments.filter(s => s.style === p.poc), notch = g.fills.filter(f => f.style === p.poc);
   assert.ok(flag.length > 0, 'diagonal outline recorded');
   assert.ok(notch.length > 0, 'gutter notch recorded');
-  assert.equal(pocStrokes.length, 0, 'no POC outline drawn inside the row');
+  assert.equal(pocStrokes.filter(s => Math.abs(s.y1 - s.y2) > 1e-6).length, 0, 'no POC outline drawn inside the row');
+  // The new POC line is a horizontal stroke in the bottom gap, never a vertical or short outline stroke.
+  for (const s of pocStrokes) assert.ok(Math.abs(s.y1 - s.y2) < 1e-6 && Math.abs(s.x1 - s.x2) > 1, 'only the thin horizontal row line strokes POC colour');
   const colLeft = view.xOf(T, 900) + footprintLayout(450).colLeft;
   for (const f of notch) assert.ok(f.x + f.w <= colLeft + 1e-6, 'notch in the left gutter');
 });
@@ -135,7 +137,7 @@ test('a visible notch stays legible at the settled footprint opacity across ever
       for (const m of marks) assert.equal(m.alpha, 1, `${id} ${mode}: mark full presence at settled barAlpha`);
       const r = 3;
       // The halo wraps the whole notch: every border strip of the hollow form or the solid block sits inside it by >= 1 device px.
-      for (const m of marks) assert.ok(halo!.x * r <= m.x * r - 1 - 1e-6 && halo!.y * r <= m.y * r - 1 - 1e-6 && (halo!.x + halo!.w) * r >= (m.x + m.w) * r + 1 - 1e-6 && (halo!.y + halo!.h) * r >= (m.y + m.h) * r + 1 - 1e-6, `${id} ${mode}: halo at least 1 device px wider every side`);
+      for (const m of marks) assert.ok(halo!.x * r <= m.x * r - 1 + 1e-6 && halo!.y * r <= m.y * r - 1 + 1e-6 && (halo!.x + halo!.w) * r >= (m.x + m.w) * r + 1 - 1e-6 && (halo!.y + halo!.h) * r >= (m.y + m.h) * r + 1 - 1e-6, `${id} ${mode}: halo at least 1 device px wider every side`);
       const x = mark.x + mark.w / 2, y = mark.y + mark.h / 2;
       for (const bg of [p.panel, p.candleUp, p.candleDown]) {
         const pixel = fills.filter(f => x >= f.x && x < f.x + f.w && y >= f.y && y < f.y + f.h).reduce((under, f) => mixHex(under, f.style, f.alpha), bg);
@@ -192,4 +194,39 @@ test('S4: marks and halos follow footprint presence: settled 20 px candles are d
       assert.equal(at.halo.alpha, 1, `${slot} px opaque halo at full presence`);
     }
   }
+});
+
+test('the larger POC block keeps >=3:1 mark-vs-halo on every palette; the line is a quieter (0.66) secondary mark; a custom colour is drawn as chosen and the halo stays the panel tone', () => {
+  const T = 1_700_000_000_000, tf = 60_000, pw = 230, ph = 140;
+  const lodder = new FootprintLod();
+  const input = { enabled: true, hasData: true, widthCss: 46, rowHeightCss: 14, factor: (46 / 24 - 0.5) / 3 };
+  lodder.step(0, input); lodder.step(1_000, input);
+  const lod = { ...lodder.step(1_000, input), sellBuyAlpha: 0 };
+  const bar: Bar = { t: T, minutes: 1, buyUsd: 90, sellUsd: 5, rows: [[110, 90, 5]] };
+  const data = new FootprintData(); data.step = 5; data.bars.set(T, bar);
+  const view = new View({ t0: T - tf, t1: T + 4 * tf, p0: 90, p1: 140 });
+  paintAt(3);
+  try {
+    for (const [id, pal] of Object.entries(PALETTES)) {
+      const g = styledCtx();
+      paintCandleLevels(g.ctx, data, lod, tf, view, pw, ph, pal, { ...FOOTPRINT_DEFAULTS, candlePoc: true }, new CandleValueCache(), T + 6 * tf);
+      const block = g.fills.find(f => f.style === pal.poc), halo = g.fills.find(f => f.style === candleHalo(pal));
+      const line = g.segments.find(s => s.style === pal.poc && Math.abs(s.y1 - s.y2) < 1e-6);
+      assert.ok(block && halo && line, `${id}: block, halo and line drawn`);
+      assert.ok(block!.h * 3 > 10 * Math.max(1, Math.round(3)), `${id}: block at the new full-row size, not the old 10-mark cap`);
+      assert.ok(halo!.x * 3 <= block!.x * 3 - 1 + 1e-6 && (halo!.x + halo!.w) * 3 >= (block!.x + block!.w) * 3 + 1 - 1e-6, `${id}: halo at least 1 device px wider`);
+      assert.ok(contrastRatio(pal.poc, candleHalo(pal)) >= 3, `${id}: default mark vs halo >= 3:1`);
+      assert.ok(line!.alpha < block!.alpha, `${id}: line quieter than block`);
+      assert.ok(Math.abs(line!.alpha - LINE_ALPHA) < 1e-6, `${id}: line alpha 0.66`);
+      assert.ok(contrastRatio(mixHex(pal.bg, pal.poc, LINE_ALPHA), pal.bg) >= 2, `${id}: line still reads (>=2:1) though quieter by design`);
+      assert.ok((halo!.x + halo!.w) * 3 <= Math.min(line!.x1, line!.x2) * 3 + 1e-6, `${id}: no halo reaches the line's column`);
+    }
+    // A custom colour, even one below 3:1 against the halo, is kept and drawn; the halo stays the panel tone.
+    const pal = PALETTES.daylight!, g = styledCtx();
+    paintCandleLevels(g.ctx, data, lod, tf, view, pw, ph, pal, { ...FOOTPRINT_DEFAULTS, candlePoc: true, levelColor: '#ffffff' }, new CandleValueCache(), T + 6 * tf);
+    assert.ok(g.fills.some(f => f.style === '#ffffff' && f.h > 0.1), 'custom block colour drawn');
+    assert.ok(g.segments.some(s => s.style === '#ffffff' && Math.abs(s.y1 - s.y2) < 1e-6), 'custom line colour drawn');
+    assert.ok(g.fills.some(f => f.style === candleHalo(pal)), 'halo stays panel tone');
+    assert.ok(!g.fills.some(f => f.style === pal.poc) && !g.segments.some(s => s.style === pal.poc), 'theme POC not used for a custom colour');
+  } finally { paintAt(null); }
 });

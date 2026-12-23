@@ -94,8 +94,9 @@ test('one notch per visible candle with volume, wholly in the left gutter on who
     const poc = valueOf(bar(T), 5)!, rowTop = view.yOf(poc.pocLow + 5, 280) * ratio, rowBottom = view.yOf(poc.pocLow, 280) * ratio, mid = (rowTop + rowBottom) / 2;
     assert.ok(Math.abs((m.y + m.h / 2) * ratio - mid) <= 0.51, 'centred on POC row middle');
     const wick = wickMost(ratio), mark = m.w * ratio, height = m.h * ratio, rowDev = Math.floor(Math.abs(rowBottom - rowTop));
-    assert.ok(mark >= wick - 1e-6 && height >= wick - 1e-6, 'at least wickMost in each dimension');
-    assert.ok(height <= Math.min(Math.max(1, rowDev - 2), 10 * wick) + 1e-6, 'height is row less 2 device px capped at 10 marks');
+    assert.ok(Math.abs(height - Math.max(1, rowDev - 2)) <= 0.51, 'height is row less 2 device px, no 10-mark cap');
+    assert.ok(mark >= wick - 1e-6 && height >= 1 - 1e-6, 'at least wickMost wide and one pixel tall');
+    assert.ok(mark <= 6 * wick + 1e-6, 'block width target 6 marks');
   }
 });
 
@@ -133,7 +134,7 @@ test('approximate notch is hollow (or centred-gap split when too narrow), unmist
   }
   // Only candlePoc on: the approximate sign exists without any bracket.
   const only = run({ candlePoc: true }, 2, 120, { bars: [bar(T, null)] });
-  assert.ok(fillsMark(only.ops).length >= 2 && strokesMark(only.ops).length === 0);
+  assert.ok(fillsMark(only.ops).length >= 2 && strokesMark(only.ops).every(s => s.segs.every(g => Math.abs(g[1] - g[3]) < 1e-6)), 'approximate block and dashed line, no bracket spine');
 });
 
 test('notch is thicker than a bracket tick by the stated factor and >= wickMost in both dimensions; switch combinations', () => {
@@ -141,34 +142,36 @@ test('notch is thicker than a bracket tick by the stated factor and >= wickMost 
     const both = run({ candlePoc: true, candleValue: true }, ratio, 220);
     const notch = fillsMark(both.ops)[0]!, strokes = strokesMark(both.ops);
     assert.ok(strokes.length >= 1 && strokes[0]!.width * ratio >= wickMost(ratio) - 1e-6);
-    const tickLengths = strokes.flatMap(s => s.segs.filter(g => Math.abs(g[1] - g[3]) < 1e-6).map(g => Math.abs(g[2] - g[0]) * ratio));
+    const tickLengths = strokes.flatMap(s => s.segs.filter(g => Math.abs(g[1] - g[3]) < 1e-6 && Math.abs(g[2] - g[0]) * ratio <= 3 * wickMost(ratio) + 1e-2).map(g => Math.abs(g[2] - g[0]) * ratio));
     const maxTick = Math.max(0, ...tickLengths), w = notch.w * ratio, h = notch.h * ratio;
-    assert.ok(w >= 3 * wickMost(ratio) - 1e-2, `width target 3 marks: ${w}`);
+    assert.ok(w >= 4 * wickMost(ratio) - 1e-2, `width target 6 marks (was 3): ${w}`);
+    assert.ok(w <= 6 * wickMost(ratio) + 1e-2, `width never past 6 marks: ${w}`);
     assert.ok(h >= 3 * wickMost(ratio) - 1e-2, `height >= 3 marks: ${h}`);
-    assert.ok(w >= Math.min(maxTick, 3 * wickMost(ratio)) - 1e-2);
+    assert.ok(w >= Math.min(maxTick, 6 * wickMost(ratio)) - 1e-2);
     // spine passes through the notch: notch x range ends at spine x + mark/2
     const spine = strokes[0]!.segs.find(g => Math.abs(g[0] - g[2]) < 1e-6)!;
     const spineX = spine[0] * ratio, nx0 = notch.x * ratio, nx1 = (notch.x + notch.w) * ratio;
     assert.ok(spineX - wickMost(ratio) / 2 >= nx0 - 1e-3 && spineX + wickMost(ratio) / 2 <= nx1 + 1e-3, 'spine passes through notch');
   }
   const onlyPoc = run({ candlePoc: true }, 2, 120), onlyVa = run({ candleValue: true }, 2, 120), off = run({}, 2, 120);
-  assert.ok(fillsMark(onlyPoc.ops).length === 1 && strokesMark(onlyPoc.ops).length === 0);
+  const pocStrokes = strokesMark(onlyPoc.ops);
+  assert.ok(fillsMark(onlyPoc.ops).length === 1 && pocStrokes.length === 1 && pocStrokes.every(s => s.segs.every(g => Math.abs(g[1] - g[3]) < 1e-6)), 'only the block and its horizontal row line with candleValue off');
   assert.ok(fillsMark(onlyVa.ops).length === 0 && strokesMark(onlyVa.ops).length > 0);
   assert.equal(off.ops.length, 0, 'both switches off: zero canvas calls');
 });
 
-test('panel switch hints and Help say left, hollow and dashed; translations carry the same keys', () => {
+test('panel switch hints and Help say the block, thin line, hollow block, dashed line and selectable colour; translations carry the same keys', () => {
   const panel = fs.readFileSync('src/app/footprint/candle-levels.ts', 'utf8'), help = fs.readFileSync('src/app/help.ts', 'utf8');
   const poc = panel.split('\n').find(l => l.includes("switchRow(ours(t('Point of control per candle')"))!;
   const va = panel.split('\n').find(l => l.includes("switchRow(ours(t('Value area per candle')"))!;
-  assert.match(poc, /\bleft\b/i); assert.match(poc, /\bhollow\b/i);
-  assert.match(va, /\bleft\b/i); assert.match(va, /\bdashed\b/i);
+  assert.match(poc, /\bblock\b/i); assert.match(poc, /\bline\b/i); assert.match(poc, /\bleft\b/i); assert.match(poc, /\bhollow\b/i); assert.match(poc, /\bdashed\b/i);
+  assert.match(va, /\bleft\b/i); assert.match(va, /\bcandle-levels colour\b/i); assert.match(va, /\bdashed\b/i);
   const hline = help.split('\n').find(l => l.includes("t('In its panel, Point of control per candle"))!;
-  assert.match(hline, /\bleft\b/i); assert.match(hline, /\bhollow\b/i); assert.match(hline, /\bdashed\b/i);
-  const newPoc = "A notch left of the candle at its busiest row's height, in the profile colour; hollow when the candle is approximate.";
-  const newVa = "A bracket left of the candle from VAL to VAH, in the profile colour; dashed when the candle is approximate.";
-  const oldPoc = "Mark each candle's busiest row with a notch beside the candle, in the profile colour.";
-  const oldVa = "Bracket the rows that hold 70% of each candle's volume around its point of control.";
+  assert.match(hline, /\bblock\b/i); assert.match(hline, /\bthin line under that row\b/i); assert.match(hline, /\bleft\b/i); assert.match(hline, /\bhollow\b/i); assert.match(hline, /\bdashed\b/i); assert.match(hline, /\bCandle levels colour\b/i);
+  const newPoc = "A block left of the candle at its busiest row's height and a thin line under that row, in the candle-levels colour; hollow block and dashed line when the candle is approximate.";
+  const newVa = "A bracket left of the candle from VAL to VAH, in the candle-levels colour; dashed when the candle is approximate.";
+  const oldPoc = "A notch left of the candle at its busiest row's height, in the profile colour; hollow when the candle is approximate.";
+  const oldVa = "A bracket left of the candle from VAL to VAH, in the profile colour; dashed when the candle is approximate.";
   for (const code of ['de', 'es', 'fr', 'it', 'ja', 'ko', 'pt', 'ru', 'tr', 'uk', 'zh']) {
     const pack = JSON.parse(fs.readFileSync(`src/rtb/i18n/${code}.json`, 'utf8')) as Record<string, string>;
     assert.ok(Object.keys(pack).some(k => k.startsWith('In its panel, Point of control per candle')), code);

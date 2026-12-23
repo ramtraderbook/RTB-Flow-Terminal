@@ -81,6 +81,12 @@ test('footprint settings are read field by field', () => {
   assert.deepEqual([readFootprint({}).candlePoc, readFootprint({}).candleValue], [false, false]);
   assert.deepEqual([readFootprint({ candlePoc: true, candleValue: true }).candlePoc, readFootprint({ candlePoc: true, candleValue: true }).candleValue], [true, true]);
   assert.deepEqual([readFootprint({ candlePoc: 'yes', candleValue: 1 }).candlePoc, readFootprint({ candlePoc: 'yes', candleValue: 1 }).candleValue], [false, false]);
+  // RTB: the level colour is optional, a #rrggbb only, absent otherwise.
+  assert.equal(readFootprint(undefined).levelColor, undefined);
+  assert.equal('levelColor' in readFootprint(undefined), false);
+  assert.equal(readFootprint({ levelColor: '#12AbCd' }).levelColor, '#12abcd');
+  assert.equal(readFootprint({ levelColor: 'red' }).levelColor, undefined);
+  assert.equal('levelColor' in readFootprint({ levelColor: 'red' }), false);
 });
 
 test('bars after the view the loader still holds do not take the run limit from the view', () => {

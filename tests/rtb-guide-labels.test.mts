@@ -12,7 +12,7 @@ import { mergeGuidePacks } from '../src/rtb/guide/overlay.ts';
 const read = (file: string): Record<string, string> => JSON.parse(fs.readFileSync(path.resolve(file), 'utf8')) as Record<string, string>;
 const codes = ['en', ...LANGUAGES.map(l => l.code).filter(code => code !== 'en')];
 const sectionNames: Readonly<Record<string, readonly string[]>> = {
-  'footprint-levels': ['Footprint', 'Candle levels', 'Point of control per candle', 'Value area per candle'],
+  'footprint-levels': ['Footprint', 'Candle levels', 'Point of control per candle', 'Value area per candle', 'Candle levels colour'],
   'footprint-grouping': ['Footprint', 'Price grouping', 'Auto'],
 };
 
@@ -45,6 +45,8 @@ test('the candle-levels section says any incomplete candle is marked ≈ with a 
   assert.match(text, /coverage is not known/i);
   assert.match(text, /≈/);
   assert.match(text, /dashed/i);
+  assert.match(text, /block/i);
+  assert.match(text, /thin line/i);
   assert.match(text, /not proof/i);
   assert.doesNotMatch(text, /even one minute missing/i, 'no false minute-missing promise');
   assert.doesNotMatch(text, /recorded only in part/i, 'no threshold wording');

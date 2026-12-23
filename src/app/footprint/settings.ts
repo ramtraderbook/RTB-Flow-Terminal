@@ -1,4 +1,5 @@
 import { readGrouping, type PriceGrouping } from './grouping.ts'; // RTB: fixed price grouping (coin-free multiple)
+import { readLevelColor } from './candle-colour.ts'; // RTB: candle level mark colour (#rrggbb or absent)
 /**
  * The footprint's own settings (whether it shows is `show.footprint`; the imbalance ratio, minimum and stacked rows are the bar statistics'
  * `barStatOptions`, shared so the strip and the cells agree): what each row prints, whether diagonal imbalances are outlined, and whether
@@ -28,6 +29,8 @@ export interface FootprintSettings {
   bars: 'strong' | 'medium' | 'soft';
   candlePoc?: boolean; // RTB: per-candle point of control, optional so the baseline defaults literal stays untouched
   candleValue?: boolean; // RTB: per-candle value area, optional so the baseline defaults literal stays untouched
+  /** RTB: colour of the bracket, POC block and row line (`#rrggbb`); absent = the theme's profile colour. */
+  levelColor?: string;
   /** RTB: fixed price grouping as a multiple of the recorded fine step, or `auto` (optional: absent reads as auto). */
   grouping?: PriceGrouping;
 }
@@ -39,6 +42,7 @@ const flag = (value: unknown, fallback: boolean): boolean => typeof value === 'b
 
 export function readFootprint(saved: unknown): FootprintSettings {
   const s = (saved && typeof saved === 'object' ? saved : {}) as Partial<Record<keyof FootprintSettings, unknown>>, d = FOOTPRINT_DEFAULTS;
+  const levelColor = readLevelColor(s.levelColor); // RTB: #rrggbb only; anything else reads as absent (the theme's profile colour)
   return {
     text: s.text === 'delta' || s.text === 'total' || s.text === 'none' ? s.text : 'split',
     diagonal: flag(s.diagonal, d.diagonal), zones: flag(s.zones, d.zones), nakedPoc: flag(s.nakedPoc, d.nakedPoc),
@@ -48,5 +52,6 @@ export function readFootprint(saved: unknown): FootprintSettings {
     bars: s.bars === 'strong' || s.bars === 'soft' ? s.bars : d.bars, // RTB: missing or invalid reads as medium
     candlePoc: flag(s.candlePoc, false), candleValue: flag(s.candleValue, false), // RTB: old saves/layouts and defaults read as off (explicit false normalizes layouts)
     grouping: readGrouping(s.grouping), // RTB: old saves/layouts and unknown values read as auto
+    ...(levelColor ? { levelColor } : {}), // RTB: omitted while the theme's profile colour is used, so old saves and defaults stay identical
   };
 }

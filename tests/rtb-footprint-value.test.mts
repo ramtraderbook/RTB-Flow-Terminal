@@ -306,11 +306,19 @@ test('POC notch stays in the left gutter clear of printed numbers at slot 108 px
       paintFootprint(recordingContext(printed), data, lod(), tf, view, pw, ph, palette, undefined, { marks, settings: { ...FOOTPRINT_DEFAULTS, numbers: 'neutral' } });
       paintCandleLevels(recordingContext(drawn), data, lod(), tfMs, view, pw, ph, palette, settings({ candlePoc: true }), new CandleValueCache());
       if (slot === 108) assert.ok(printed.some(e => e[0] === 'fillText' && e[1] === '0.00017'), 'label printed');
-      let style = ''; const fills: number[][] = [];
-      for (const e of drawn) { if (e[0] === 'set' && e[1] === 'fillStyle') style = String(e[2]); if (e[0] === 'fillRect' && style === palette.poc) fills.push((e as unknown[]).slice(1) as number[]); assert.notEqual(e[0], 'stroke', 'no POC outline stroke'); continue; }
+      let style = '', strokeStyle = ''; let strokes = 0; const fills: number[][] = [];
+      for (const e of drawn) {
+        if (e[0] === 'set' && e[1] === 'fillStyle') style = String(e[2]);
+        if (e[0] === 'set' && e[1] === 'strokeStyle') strokeStyle = String(e[2]);
+        if (e[0] === 'fillRect' && style === palette.poc) fills.push((e as unknown[]).slice(1) as number[]);
+        if (e[0] === 'stroke' && strokeStyle === palette.poc) strokes++;
+      }
       assert.ok(fills.length > 0, `notch drawn at slot ${slot}`);
       const colLeft = view.xOf(b.t, pw) + footprintLayout(slot).colLeft;
       for (const f of fills) assert.ok(f[0]! + f[2]! <= colLeft + 1e-6, `notch in gutter at slot ${slot}`);
+      assert.equal(strokes, 1, `one thin POC row line stroke at slot ${slot}, never a row outline`);
+      // The line is a horizontal segment below the POC row; the old row-column outline is gone.
+      assert.equal(drawn.some(e => e[0] === 'strokeRect'), false, 'no POC outline strokeRect');
     }
   } finally { setUnits('usd'); }
 });
