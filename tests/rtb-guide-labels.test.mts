@@ -11,21 +11,26 @@ import { mergeGuidePacks } from '../src/rtb/guide/overlay.ts';
 
 const read = (file: string): Record<string, string> => JSON.parse(fs.readFileSync(path.resolve(file), 'utf8')) as Record<string, string>;
 const codes = ['en', ...LANGUAGES.map(l => l.code).filter(code => code !== 'en')];
-const names = ['Footprint', 'Candle levels', 'Point of control per candle', 'Value area per candle'] as const;
+const sectionNames: Readonly<Record<string, readonly string[]>> = {
+  'footprint-levels': ['Footprint', 'Candle levels', 'Point of control per candle', 'Value area per candle'],
+  'footprint-grouping': ['Footprint', 'Price grouping', 'Auto'],
+};
 
 test('the first block names the panel and its controls in bold, in the label each language shows', () => {
-  const section = SECTIONS.find(s => s.id === 'footprint-levels');
-  assert.ok(section, 'the footprint-levels section exists');
-  const block = section.blocks[0];
-  assert.ok(block && block.t === 'p', 'its first block is a paragraph');
   try {
-    for (const code of codes) {
-      const page = code === 'en' ? {} : mergePacks(read(`src/app/i18n/${code}.json`), read(`src/rtb/i18n/${code}.json`));
-      const guide = code === 'en' ? {} : mergeGuidePacks(read(`src/app/guide/i18n/${code}.json`), read(`src/rtb/guide/i18n/${code}.json`));
-      setGuideWords(guide);
-      const expected = names.map(name => code === 'en' ? name : page[name] ?? name).sort();
-      const bold = parseInline(tg(block.text)).filter(part => part.kind === 'b').map(part => part.text).sort();
-      assert.deepEqual(bold, expected, `${code}: bold names are the panel and its controls as shown`);
+    for (const [id, names] of Object.entries(sectionNames)) {
+      const section = SECTIONS.find(s => s.id === id);
+      assert.ok(section, `the ${id} section exists`);
+      const block = section.blocks[0];
+      assert.ok(block && block.t === 'p', `${id}: its first block is a paragraph`);
+      for (const code of codes) {
+        const page = code === 'en' ? {} : mergePacks(read(`src/app/i18n/${code}.json`), read(`src/rtb/i18n/${code}.json`));
+        const guide = code === 'en' ? {} : mergeGuidePacks(read(`src/app/guide/i18n/${code}.json`), read(`src/rtb/guide/i18n/${code}.json`));
+        setGuideWords(guide);
+        const expected = names.map(name => code === 'en' ? name : page[name] ?? name).sort();
+        const bold = parseInline(tg(block.text)).filter(part => part.kind === 'b').map(part => part.text).sort();
+        assert.deepEqual(bold, expected, `${id} ${code}: bold names are the panel and its controls as shown`);
+      }
     }
   } finally { setGuideWords({}); }
 });

@@ -15,6 +15,14 @@ export const RTB_SECTIONS: readonly Section[] = [
       { t: 'p', text: 'Their marks are in a neutral colour, never in the buy or sell colour: they are price levels, not sides.' },
     ],
   },
+  {
+    id: 'footprint-grouping', title: 'A fixed price grouping for the footprint',
+    blocks: [
+      { t: 'p', text: 'In the **Footprint** panel, **Price grouping** chooses the price step of the footprint\'s rows: **Auto**, the default, or a fixed size, shown as the price size it covers for the coin on screen. Auto regroups the rows as you zoom so they stay readable, which also changes which rows stand out; a fixed size keeps the same price rows at every zoom, so imbalances, zones, candle levels and the Bar stats rows are read on one grouping. A fixed choice is kept as a multiple of the coin\'s fine grid step, so a layout applied to another coin uses the same multiple there.' },
+      { t: 'p', text: 'A fixed size that would draw rows under a few pixels tall, or too many rows in view, falls back to automatic grouping: the map says so once and the panel notes it while it lasts. The printed numbers leave on their own when rows get short.' },
+      { t: 'p', text: 'Older history may have been recorded on coarser rows; a finer grouping then spreads that volume over its rows, which is an estimate, not a measurement. Changing the grouping reloads the footprint.' },
+    ],
+  },
 ];
 
 function insertRtbSections(sections: Section[]): void {
