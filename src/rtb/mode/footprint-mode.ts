@@ -6,6 +6,14 @@ import { TIME_SPAN_MS } from '../../app/panes/heat-zoom.ts';
 export const FOOTPRINT_MODE_KEY = 'hlm-footprint-mode-v1';
 /** The phone tab id of our own button; it is not an upstream DockTab. */
 export const FOOTPRINT_MODE_TAB = 'fp';
+/** The smallest plot width (CSS px) a mode zoom is worked out from: narrower than one readable footprint candle means the map has no real width yet (hidden by a covering tab) and the zoom waits for its first real width. */
+export const MIN_MODE_PLOT_W = 120;
+/** A page's active mode session is stored with its owner id and a heartbeat; another page treats it as its own with the same id (a reload) or, when the owner differs, only after this long without a heartbeat. */
+export const MODE_OWNER_STALE_MS = 120_000;
+/** How often the owning page writes its heartbeat while the mode is active. */
+export const MODE_HEARTBEAT_MS = 10_000;
+/** Extra CSS px above the footprint's readable width Auto aims for, so a slot never lands a floating rounding error below the threshold. */
+export const AUTO_WIDTH_MARGIN_PX = 1;
 /** The rows the mode shows under the candles at first: delta, CVD and volume (owner, L14). */
 export const DEFAULT_MODE_ROWS: readonly string[] = Object.freeze(['delta', 'cvd', 'vol']);
 
@@ -129,8 +137,8 @@ export function heatFactor(state: Pick<FootprintModeState, 'heatBehind'>): numbe
 }
 
 /**
- * The time span to frame when entering (or refitting) the mode. Auto uses the width at which the footprint prints its numbers
- * (`FOOTPRINT_POLICY.sellBuyEnterWidth`), and at least two candles always fit in the plot (the slot is never wider than half the plot).
+ * The time span to frame when entering (or refitting) the mode. Auto aims a slot `AUTO_WIDTH_MARGIN_PX` above the width at which the footprint
+ * prints its numbers (`FOOTPRINT_POLICY.sellBuyEnterWidth`), and at least two candles always fit in the plot (the slot is never wider than half the plot).
  * A phone portrait uses the same readable-width rule, which is about three candles at 360-412 px. Explicit choices fit 2, 3, 5 or 8.
  * The result is in CSS pixels; DPR is carried only for callers and never changes the layout.
  */
@@ -138,7 +146,8 @@ export function zoomTarget(o: { plotW: number; tfMs: number; setting: CandleFit;
   const plotW = finite(o.plotW) && o.plotW > 0 ? o.plotW : 360;
   const tfMs = finite(o.tfMs) && o.tfMs > 0 ? o.tfMs : 3_600_000;
   const readable = FOOTPRINT_POLICY.sellBuyEnterWidth;
-  let count = o.setting === 'auto' ? Math.max(2, plotW / readable) : Math.max(2, o.setting);
+  // A small margin above the readable width keeps the slot strictly above the threshold after span/count arithmetic (1000/120 used to land at 119.99999999999999).
+  let count = o.setting === 'auto' ? Math.max(2, plotW / (readable + AUTO_WIDTH_MARGIN_PX)) : Math.max(2, o.setting);
   const spanMs = Math.max(TIME_SPAN_MS.min, Math.min(TIME_SPAN_MS.max, count * tfMs));
   count = spanMs / tfMs;
   return { candles: count, slotPx: plotW / count, spanMs, dpr: finite(o.dpr) && o.dpr > 0 ? o.dpr : 1 };
@@ -217,11 +226,10 @@ export function modeTabAction(tab: string, active: boolean): { enter: boolean; l
   return active ? { enter: false, leave: true, showMap: false } : { enter: false, leave: false, showMap: false };
 }
 
-/** What a page change does while the mode is on: timeframe refits, coin leaves, replay/Go to/Bars stay. */
+/** What a page change does while the mode is on: timeframe refits; a market change on the same coin, replay, Go to and Bars stay. A coin change reloads the page, so it is no running-page change. */
 export function modeChangeAction(change: ModeChange, active: boolean): 'stay' | 'refit' | 'leave' {
   if (!active) return 'stay';
   if (change === 'timeframe') return 'refit';
-  if (change === 'market') return 'leave';
   return 'stay';
 }
 

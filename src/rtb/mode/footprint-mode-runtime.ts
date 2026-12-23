@@ -1,8 +1,9 @@
-// RTB: runtime controller for Footprint mode (S8, S14): own localStorage key, our FP phone tab, map chip and panel helpers.
+// RTB: runtime controller for Footprint mode (S8, S14): own localStorage key with an owning page, our FP phone tab, map chip and panel helpers.
 // No CSS is imported here so panels and tests can load this module in Node; the CSS lives in footprint-mode-ui.ts.
 import type { Store, AppState } from '../../app/store.ts';
 import type { Dock } from '../../app/dock.ts';
 import type { HeatPane } from '../../app/panes/heat-pane.ts';
+import { LayoutActions } from '../../app/layouts/actions.ts';
 import { TIMEFRAMES } from '../../app/hub.ts';
 import { layoutMode, onLayoutMode } from '../../app/device.ts';
 import { pageNow } from '../../app/replay/clock.ts';
@@ -11,10 +12,10 @@ import { el } from '../../app/dom.ts';
 import { t } from '../../app/i18n.ts';
 import { ours } from '../ui/ours.ts';
 import {
-  FOOTPRINT_MODE_KEY, FOOTPRINT_MODE_TAB,
+  FOOTPRINT_MODE_KEY, FOOTPRINT_MODE_TAB, MIN_MODE_PLOT_W, MODE_HEARTBEAT_MS, MODE_OWNER_STALE_MS,
   defaultModeState, enter, heatFactor, leave, modeChangeAction, modeSnapshotOf, modeStateToJson, modeTabAction,
   readModeState, rememberModeRows, restoreAfterBoot, sameSnapshotPlace, targetView, updateModeSettings, zoomTarget,
-  type FootprintModeState, type ModePatch, type ModePlace,
+  type CandleFit, type FootprintModeState, type HeatBehind, type ModePlace, type ModeSnapshot,
 } from './footprint-mode.ts';
 
 export interface FootprintModeDeps {
@@ -24,6 +25,23 @@ export interface FootprintModeDeps {
   refreshPanel: () => void;
 }
 
+export interface FootprintModeEnv {
+  storage?: Storage | null;
+  session?: Storage | null;
+  now?: () => number;
+  pageId?: string;
+}
+
+export interface FootprintModeController {
+  state(): Readonly<FootprintModeState>;
+  active(): boolean;
+  enter(): void;
+  leave(): void;
+  toggle(): void;
+  setSettings(patch: Partial<Pick<FootprintModeState, 'heatBehind' | 'candles' | 'showStats'>>): void;
+  destroy(): void;
+}
+
 interface Runtime {
   deps: FootprintModeDeps;
   fpBtn: HTMLButtonElement | null;
@@ -31,185 +49,431 @@ interface Runtime {
   leaveBtn: HTMLButtonElement | null;
 }
 
-let runtime: Runtime | null = null;
-let state: FootprintModeState = defaultModeState();
-let loaded = false;
+interface PartialModePatch { show?: Partial<{ footprint: boolean; stats: boolean }>; barStats?: string[] }
+interface SettingsPatch { heatBehind?: HeatBehind; candles?: CandleFit; showStats?: boolean; rows?: string[] }
+interface LayoutSetKeys { footprint: boolean; stats: boolean; barStats: boolean }
 
-const storage = (): Storage | null => {
-  try { return typeof window !== 'undefined' ? window.localStorage : null; } catch { return null; }
-};
-function ensureLoaded(): void {
-  if (loaded) return;
-  loaded = true;
+const PAGE_KEY = 'hlm-footprint-mode-page';
+
+// ---- shared settings and ownership in the one localStorage key ------------------------------------------------
+
+let fallbackPageSeq = 0;
+function newPageId(): string {
   try {
-    const raw = storage()?.getItem(FOOTPRINT_MODE_KEY);
-    state = readModeState(raw ? JSON.parse(raw) as unknown : undefined);
-  } catch { state = defaultModeState(); }
+    const c = globalThis.crypto as Crypto | undefined;
+    if (c && typeof c.randomUUID === 'function') return c.randomUUID();
+  } catch { /* fall back below */ }
+  fallbackPageSeq++;
+  return `p${Date.now().toString(36)}-${fallbackPageSeq}-${Math.random().toString(36).slice(2, 10)}`;
 }
-function saveState(): void {
-  try { storage()?.setItem(FOOTPRINT_MODE_KEY, JSON.stringify(modeStateToJson(state))); } catch { /* storage unavailable: kept for this visit */ }
+
+const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+const finiteNumber = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+
+function readRaw(storage: Storage | null): Record<string, unknown> | null {
+  try {
+    const text = storage?.getItem(FOOTPRINT_MODE_KEY);
+    if (!text) return null;
+    const raw: unknown = JSON.parse(text);
+    return isObject(raw) ? raw : null;
+  } catch { return null; }
 }
-function applyPatch(store: Store, patch: ModePatch): void {
-  const next: Partial<AppState> = {};
-  if (patch.show) next.show = { ...store.state.show, ...patch.show };
-  if (patch.barStats) next.barStats = [...patch.barStats];
-  if (Object.keys(next).length) store.set(next);
+
+function rawOwner(raw: Record<string, unknown> | null): string {
+  return raw && typeof raw.owner === 'string' ? raw.owner : '';
+}
+function rawBeat(raw: Record<string, unknown> | null): number {
+  return raw && finiteNumber(raw.beat) ? raw.beat : 0;
+}
+function ownerIsLive(owner: string, beat: number, pageId: string, now: number): boolean {
+  return owner !== '' && owner !== pageId && finiteNumber(beat) && now - beat < MODE_OWNER_STALE_MS;
+}
+
+function readSettingsFromRaw(raw: Record<string, unknown> | null): Pick<FootprintModeState, 'heatBehind' | 'candles' | 'showStats' | 'rows'> {
+  const s = readModeState(raw ?? undefined);
+  return { heatBehind: s.heatBehind, candles: s.candles, showStats: s.showStats, rows: [...s.rows] };
+}
+
+function cloneSnapshot(snapshot: ModeSnapshot): ModeSnapshot {
+  return { ...snapshot, barStats: [...snapshot.barStats], view: { ...snapshot.view } };
+}
+
+// ---- layout apply interception (no upstream edit): LayoutActions methods are wrapped once ----------------
+
+const layoutListeners = new WeakMap<object, Set<(keys: LayoutSetKeys) => void>>();
+let layoutPatched = false;
+
+function layoutKeysOfSaved(layout: unknown): LayoutSetKeys {
+  const settings = isObject(layout) && isObject(layout.settings) ? layout.settings : null;
+  const show = settings && isObject(settings.show) ? settings.show : null;
+  const footprint = !!show && typeof show.footprint === 'boolean';
+  // A layout from before Bar stats had its own switch derives show.stats from show.footprint (store.ts `readSettings`).
+  const stats = !!show && (typeof show.stats === 'boolean' || typeof show.footprint === 'boolean');
+  const barStats = !!settings && Object.prototype.hasOwnProperty.call(settings, 'barStats');
+  return { footprint, stats, barStats };
+}
+
+function layoutKeysOfPreset(def: unknown): LayoutSetKeys {
+  const overlays = isObject(def) && isObject(def.overlays) ? def.overlays : null;
+  const footprint = !!overlays && typeof overlays.footprint === 'boolean';
+  // Every preset names the Bar stats pane switch (`bars` in STRIP_PANES) and never the rows.
+  return { footprint, stats: true, barStats: false };
+}
+
+function notifyLayoutAppliers(store: object, keys: LayoutSetKeys): void {
+  const listeners = layoutListeners.get(store);
+  if (!listeners) return;
+  for (const listener of [...listeners]) listener(keys);
+}
+
+function patchLayoutActions(): void {
+  if (layoutPatched) return;
+  layoutPatched = true;
+  const raw = LayoutActions.prototype as unknown as {
+    applySaved: (this: LayoutActions, layout: unknown) => void;
+    applyPreset: (this: LayoutActions, def: unknown) => void;
+  };
+  const originalSaved = raw.applySaved;
+  raw.applySaved = function (this: LayoutActions, layout: unknown): void {
+    originalSaved.call(this, layout);
+    notifyLayoutAppliers(this.store, layoutKeysOfSaved(layout));
+  };
+  const originalPreset = raw.applyPreset;
+  raw.applyPreset = function (this: LayoutActions, def: unknown): void {
+    originalPreset.call(this, def);
+    notifyLayoutAppliers(this.store, layoutKeysOfPreset(def));
+  };
+}
+
+function onLayoutApplied(store: object, listener: (keys: LayoutSetKeys) => void): () => void {
+  let listeners = layoutListeners.get(store);
+  if (!listeners) { listeners = new Set(); layoutListeners.set(store, listeners); }
+  listeners.add(listener);
+  return () => { listeners?.delete(listener); };
+}
+
+// ---- runtime instance ---------------------------------------------------------------------------------------
+
+function storageOf(env: FootprintModeEnv): Storage | null {
+  if (env.storage !== undefined) return env.storage;
+  try { return typeof window !== 'undefined' ? window.localStorage : null; } catch { return null; }
+}
+function sessionOf(env: FootprintModeEnv): Storage | null {
+  if (env.session !== undefined) return env.session;
+  try { return typeof window !== 'undefined' ? window.sessionStorage : null; } catch { return null; }
+}
+function pageIdOf(env: FootprintModeEnv): string {
+  if (typeof env.pageId === 'string' && env.pageId) return env.pageId;
+  const session = sessionOf(env);
+  try {
+    const kept = session?.getItem(PAGE_KEY);
+    if (kept) return kept;
+    const made = newPageId();
+    session?.setItem(PAGE_KEY, made);
+    return made;
+  } catch { return newPageId(); }
 }
 
 const dprOf = (): number => typeof window !== 'undefined' && window.devicePixelRatio > 0 ? window.devicePixelRatio : 1;
-const phonePortrait = (): boolean => layoutMode() === 'phone';
-
-function placeInkOnFp(): void {
-  const rt = runtime;
-  if (!rt || !state.active || !rt.fpBtn) return;
-  const on = rt.fpBtn;
-  if (on.hidden || !on.offsetParent) return;
-  const sideways = layoutMode() === 'phone-landscape';
-  const at = `${sideways ? on.offsetTop : on.offsetLeft}px`, len = `${sideways ? on.offsetHeight : on.offsetWidth}px`;
-  if (rt.deps.dock.ink.style.getPropertyValue('--ink-at') !== at) rt.deps.dock.ink.style.setProperty('--ink-at', at);
-  if (rt.deps.dock.ink.style.getPropertyValue('--ink-len') !== len) rt.deps.dock.ink.style.setProperty('--ink-len', len);
-  rt.deps.dock.ink.classList.remove('slide');
-}
-
-function showDockActive(): void {
-  const rt = runtime;
-  if (!rt || !state.active) return;
-  if (rt.fpBtn) { rt.fpBtn.classList.add('on'); rt.fpBtn.setAttribute('aria-selected', 'true'); }
-  const mapBtn = rt.deps.dock.root.querySelector<HTMLButtonElement>('button[data-tab="map"]');
-  mapBtn?.classList.remove('on'); mapBtn?.setAttribute('aria-selected', 'false');
-  placeInkOnFp();
-}
-
-function updateVisuals(): void {
-  const rt = runtime;
-  if (!rt) return;
-  const { heat, dock } = rt.deps;
-  const factor = state.active ? heatFactor(state) : 1;
-  if (factor === 1) heat.root.style.removeProperty('--rtb-footprint-heat');
-  else heat.root.style.setProperty('--rtb-footprint-heat', String(factor));
-  heat.root.classList.toggle('rtb-fp-active', state.active);
-  // Our phone stylesheet keys the Bar stats pane under the map on these markers, written only while the mode is active.
-  if (typeof document !== 'undefined' && document.documentElement) {
-    if (state.active) document.documentElement.dataset.rtbFp = 'on';
-    else delete document.documentElement.dataset.rtbFp;
-    if (state.active && state.showStats) document.documentElement.dataset.rtbFpStats = 'on';
-    else delete document.documentElement.dataset.rtbFpStats;
-  }
-  if (rt.chip) rt.chip.hidden = !state.active;
-  if (rt.fpBtn) {
-    rt.fpBtn.classList.toggle('on', state.active);
-    rt.fpBtn.setAttribute('aria-selected', String(state.active));
-  }
-  const mapBtn = dock.root.querySelector<HTMLButtonElement>('button[data-tab="map"]');
-  if (state.active) showDockActive();
-  else if (dock.tab === 'map') {
-    mapBtn?.classList.add('on'); mapBtn?.setAttribute('aria-selected', 'true');
-  }
-}
-
-function refitMode(): void {
-  const rt = runtime;
-  if (!rt || !state.active) return;
-  const { store, heat } = rt.deps;
-  const tfMs = TIMEFRAMES[store.state.timeframe] ?? 3_600_000;
-  const target = zoomTarget({ plotW: heat.plotW, tfMs, setting: state.candles, phonePortrait: phonePortrait(), dpr: dprOf() });
-  const follow = store.state.followLive;
-  const next = targetView(heat.view, follow, pageNow(), target.spanMs);
-  heat.setModeView(next.view, follow, next.liveMargin);
-}
-
-function enterMode(showMap: boolean): void {
-  const rt = runtime;
-  if (!rt || state.active) return;
-  ensureLoaded();
-  const { store, heat, dock } = rt.deps;
-  const now = pageNow();
-  const snapshot = modeSnapshotOf(store.state, heat.view, store.state.followLive, now, { coin: currentCoin().coin, marketId: store.state.marketId });
-  const tfMs = TIMEFRAMES[store.state.timeframe] ?? 3_600_000;
-  const entered = enter(state, snapshot, { plotW: heat.plotW, tfMs, phonePortrait: phonePortrait(), dpr: dprOf() });
-  if (!entered.patch || !entered.zoom) return;
-  if (showMap && typeof dock.show === 'function' && dock.tab !== 'map') dock.show('map');
-  state = entered.state;
-  // The snapshot is written before the patch: a reload inside the mode restores it first and stays outside.
-  saveState();
-  applyPatch(store, entered.patch);
-  const view = targetView(snapshot.view, snapshot.follow, now, entered.zoom.spanMs);
-  heat.setModeView(view.view, snapshot.follow, view.liveMargin);
-  updateVisuals();
-  rt.deps.refreshPanel();
-}
-
-function leaveMode(options: { showMap?: boolean; restoreView?: boolean; keepStats?: boolean } = {}): void {
-  const rt = runtime;
-  if (!rt || !state.active) return;
-  ensureLoaded();
-  const { store, heat, dock } = rt.deps;
-  const now = pageNow();
-  const left = leave(state, now);
-  if (!left.patch || !left.view) return;
-  // A press on the Stats tab leaves the mode but keeps statistics on, so the tab that was tapped stays open with the outside rows.
-  const patch = options.keepStats ? { ...left.patch, show: { ...left.patch.show, stats: true } } : left.patch;
-  applyPatch(store, patch);
-  if (options.restoreView !== false) heat.setModeView(left.view, left.follow, left.liveMargin);
-  state = left.state;
-  updateVisuals();
-  saveState();
-  if (options.showMap && typeof dock.show === 'function' && isPhoneLayout() && dock.tab !== 'map') dock.show('map');
-  rt.deps.refreshPanel();
-}
-
 const isPhoneLayout = (): boolean => layoutMode() !== 'desktop';
 
-/** What the Footprint panel reads: the current mode state. */
-export function getFootprintModeState(): Readonly<FootprintModeState> {
-  ensureLoaded();
-  return state;
-}
+/** Install one runtime controller (and, through `attachFootprintMode`, the page's singleton). */
+export function createFootprintModeRuntime(deps: FootprintModeDeps, env: FootprintModeEnv = {}): FootprintModeController {
+  const { store, dock, heat } = deps;
+  const storage = storageOf(env);
+  const nowClock = env.now ?? (() => Date.now());
+  const myPageId = pageIdOf(env);
 
-/** Whether the mode is active now. */
-export function isFootprintModeActive(): boolean {
-  ensureLoaded();
-  return state.active;
-}
+  let state: FootprintModeState = defaultModeState();
+  let runtime: Runtime | null = null;
+  let viewApplied = false;
+  let pendingFit = false;
+  let pendingRaf = 0;
+  let heartbeat = 0;
+  let inkOnFp = false;
+  let destroyed = false;
 
-/** Enter or leave the mode from the panel's button. */
-export function toggleFootprintMode(): void {
-  ensureLoaded();
-  if (!runtime) return;
-  if (state.active) leaveMode({ showMap: isPhoneLayout(), restoreView: true });
-  else enterMode(isPhoneLayout());
-}
-
-/** Leave the mode (used by the chip and panel helpers). */
-export function leaveFootprintMode(): void {
-  leaveMode({ showMap: isPhoneLayout(), restoreView: true });
-}
-
-/** Change the mode's own settings (heat behind, candles across, statistics under the candles). */
-export function setFootprintModeSettings(patch: Partial<Pick<FootprintModeState, 'heatBehind' | 'candles' | 'showStats'>>): void {
-  ensureLoaded();
-  const before = state;
-  state = updateModeSettings(state, patch);
-  saveState();
-  const rt = runtime;
-  if (!rt) return;
-  if (state.active) {
-    if (patch.heatBehind !== undefined) updateVisuals();
-    if (patch.candles !== undefined && state.candles !== before.candles) refitMode();
-    if (patch.showStats !== undefined && state.showStats !== before.showStats) {
-      applyPatch(rt.deps.store, { show: { footprint: true, stats: state.showStats }, ...(state.showStats ? { barStats: [...state.rows] } : {}) });
-      updateVisuals();
+  // Load the stored state; only our own page id (a reload) or a crashed/stale owner's leftover may be restored.
+  const initialRaw = readRaw(storage);
+  {
+    const loaded = readModeState(initialRaw ?? undefined);
+    const owner = rawOwner(initialRaw), beat = rawBeat(initialRaw);
+    if (loaded.active && loaded.snapshot && owner !== '' && owner !== myPageId && ownerIsLive(owner, beat, myPageId, nowClock())) {
+      // Another live page owns the active session and its snapshot: share settings, never consume or clear it.
+      state = { ...loaded, active: false, snapshot: null };
+    } else {
+      state = loaded;
     }
   }
-}
 
-/** Install the runtime, the phone FP tab, the map chip and the hooks. Called once by main.ts after the map and dock exist. */
-export function attachFootprintMode(deps: FootprintModeDeps): void {
-  if (runtime) return;
-  ensureLoaded();
-  const { dock, heat, store } = deps;
+  function syncSettingsFromStorage(): void {
+    const raw = readRaw(storage);
+    if (!raw) return;
+    const s = readSettingsFromRaw(raw);
+    state = { ...state, heatBehind: s.heatBehind, candles: s.candles, showStats: s.showStats, rows: s.rows };
+  }
 
-  // Our FP tab: a button of our own in the phone's dock right after Map, never an upstream DockTab and never saved.
+  /** Write our settings (only those in `patch`, merging the rest from storage) and our active session (or preserve another page's). */
+  function persist(patch?: SettingsPatch, options: { clearActive?: boolean } = {}): void {
+    const current = readRaw(storage);
+    const base = readSettingsFromRaw(current);
+    const next = {
+      heatBehind: patch?.heatBehind ?? base.heatBehind,
+      candles: patch?.candles ?? base.candles,
+      showStats: patch?.showStats ?? base.showStats,
+      rows: patch?.rows ? [...patch.rows] : [...base.rows],
+    };
+    state = { ...state, ...next };
+    const out: Record<string, unknown> = {
+      heatBehind: next.heatBehind, candles: next.candles, showStats: next.showStats, rows: [...next.rows],
+      active: false, snapshot: null,
+    };
+    if (state.active && !options.clearActive) {
+      const snap = state.snapshot;
+      out.active = true;
+      out.snapshot = snap ? cloneSnapshot(snap) : null;
+      out.owner = myPageId;
+      out.beat = nowClock();
+    } else if (!options.clearActive) {
+      const prev = readModeState(current ?? undefined);
+      const prevOwner = rawOwner(current);
+      if (prev.active && prev.snapshot && prevOwner && prevOwner !== myPageId) {
+        out.active = true;
+        out.snapshot = cloneSnapshot(prev.snapshot);
+        out.owner = prevOwner;
+        out.beat = rawBeat(current);
+      }
+    }
+    try { storage?.setItem(FOOTPRINT_MODE_KEY, JSON.stringify(out)); } catch { /* storage unavailable: kept for this visit */ }
+  }
+
+  function startHeartbeat(): void {
+    if (heartbeat) return;
+    if (typeof window === 'undefined' || typeof window.setInterval !== 'function') return;
+    heartbeat = window.setInterval(() => { if (state.active && !destroyed) persist(); }, MODE_HEARTBEAT_MS);
+  }
+  function stopHeartbeat(): void {
+    if (!heartbeat) return;
+    try { window.clearInterval(heartbeat); } catch { /* no timer */ }
+    heartbeat = 0;
+  }
+
+  function applyPatch(patch: PartialModePatch): void {
+    const next: Partial<AppState> = {};
+    if (patch.show && Object.keys(patch.show).length) next.show = { ...store.state.show, ...patch.show };
+    if (patch.barStats) next.barStats = [...patch.barStats];
+    if (Object.keys(next).length) store.set(next);
+  }
+
+  function plotReady(): boolean {
+    const w = heat.plotW;
+    return finiteNumber(w) && w >= MIN_MODE_PLOT_W;
+  }
+
+  function inkValues(button: HTMLElement): { at: string; len: string } {
+    const sideways = layoutMode() === 'phone-landscape';
+    return {
+      at: `${sideways ? button.offsetTop : button.offsetLeft}px`,
+      len: `${sideways ? button.offsetHeight : button.offsetWidth}px`,
+    };
+  }
+  function placeInk(button: HTMLElement | null): void {
+    if (!runtime || !button || button.hidden || !button.offsetParent || !isPhoneLayout()) return;
+    const ink = runtime.deps.dock.ink;
+    const { at, len } = inkValues(button);
+    if (ink.style.getPropertyValue('--ink-at') !== at || ink.style.getPropertyValue('--ink-len') !== len) {
+      ink.style.setProperty('--ink-at', at);
+      ink.style.setProperty('--ink-len', len);
+      ink.classList.remove('slide');
+    }
+  }
+  function placeInkOnFp(): void {
+    if (!runtime || !state.active || !isPhoneLayout() || !runtime.fpBtn) return;
+    placeInk(runtime.fpBtn);
+    if (runtime.fpBtn.classList.contains('on')) inkOnFp = true;
+  }
+  function restoreInkToDockTab(): void {
+    if (!runtime || !isPhoneLayout()) return;
+    const active = dock.tab;
+    const button = dock.root.querySelector<HTMLButtonElement>(`button[data-tab="${active}"]`);
+    placeInk(button);
+  }
+
+  function showDockActive(): void {
+    const rt = runtime;
+    if (!rt || !state.active || !isPhoneLayout()) return;
+    if (rt.fpBtn) { rt.fpBtn.classList.add('on'); rt.fpBtn.setAttribute('aria-selected', 'true'); }
+    const mapBtn = rt.deps.dock.root.querySelector<HTMLButtonElement>('button[data-tab="map"]');
+    mapBtn?.classList.remove('on'); mapBtn?.setAttribute('aria-selected', 'false');
+    inkOnFp = true;
+    placeInkOnFp();
+  }
+
+  function updateVisuals(placeInkNow = true): void {
+    const rt = runtime;
+    if (!rt) return;
+    const factor = state.active ? heatFactor(state) : 1;
+    if (factor === 1) heat.root.style.removeProperty('--rtb-footprint-heat');
+    else heat.root.style.setProperty('--rtb-footprint-heat', String(factor));
+    heat.root.classList.toggle('rtb-fp-active', state.active);
+    // Our phone stylesheet keys the Bar stats pane under the map on these markers, written only while the mode is active.
+    if (typeof document !== 'undefined' && document.documentElement) {
+      if (state.active) document.documentElement.dataset.rtbFp = 'on';
+      else delete document.documentElement.dataset.rtbFp;
+      if (state.active && state.showStats) document.documentElement.dataset.rtbFpStats = 'on';
+      else delete document.documentElement.dataset.rtbFpStats;
+    }
+    if (rt.chip) rt.chip.hidden = !state.active || layoutMode() !== 'desktop';
+    const phone = isPhoneLayout();
+    if (rt.fpBtn) {
+      rt.fpBtn.classList.toggle('on', state.active && phone);
+      rt.fpBtn.setAttribute('aria-selected', String(state.active && phone));
+    }
+    if (!phone) {
+      // Desktop: the dock is not laid out; never read offsets or touch its ink.
+      inkOnFp = false;
+      return;
+    }
+    if (state.active) {
+      if (placeInkNow) showDockActive();
+      else {
+        if (rt.fpBtn) { rt.fpBtn.classList.add('on'); rt.fpBtn.setAttribute('aria-selected', 'true'); }
+        const mapBtn = dock.root.querySelector<HTMLButtonElement>('button[data-tab="map"]');
+        mapBtn?.classList.remove('on'); mapBtn?.setAttribute('aria-selected', 'false');
+      }
+    } else {
+      const mapBtn = dock.root.querySelector<HTMLButtonElement>('button[data-tab="map"]');
+      if (placeInkNow && inkOnFp) { restoreInkToDockTab(); inkOnFp = false; }
+      if (dock.tab === 'map') { mapBtn?.classList.add('on'); mapBtn?.setAttribute('aria-selected', 'true'); }
+    }
+  }
+
+  function currentTfMs(): number { return TIMEFRAMES[store.state.timeframe] ?? 3_600_000; }
+
+  function refitMode(): void {
+    if (!state.active) return;
+    if (!plotReady()) { pendingFit = true; schedulePendingFit(); return; }
+    pendingFit = false;
+    const target = zoomTarget({ plotW: heat.plotW, tfMs: currentTfMs(), setting: state.candles, phonePortrait: layoutMode() === 'phone', dpr: dprOf() });
+    const follow = store.state.followLive;
+    const next = targetView(heat.view, follow, pageNow(), target.spanMs);
+    heat.setModeView(next.view, follow, next.liveMargin);
+    viewApplied = true;
+  }
+
+  function schedulePendingFit(): void {
+    if (pendingRaf || !pendingFit) return;
+    if (typeof requestAnimationFrame === 'function') {
+      pendingRaf = requestAnimationFrame(() => {
+        pendingRaf = 0;
+        tryPendingFit();
+        if (pendingFit && state.active && !destroyed) schedulePendingFit();
+      });
+    }
+  }
+  function tryPendingFit(): void {
+    if (!pendingFit || !state.active) return;
+    if (!plotReady()) return;
+    pendingFit = false;
+    refitMode();
+  }
+
+  function enterMode(showMap: boolean): void {
+    if (!runtime || state.active) return;
+    syncSettingsFromStorage();
+    const now = pageNow();
+    const snapshot = modeSnapshotOf(store.state, heat.view, store.state.followLive, now, { coin: currentCoin().coin, marketId: store.state.marketId });
+    const ready = plotReady();
+    const entered = enter(state, snapshot, {
+      plotW: ready ? heat.plotW : MIN_MODE_PLOT_W,
+      tfMs: currentTfMs(),
+      phonePortrait: layoutMode() === 'phone',
+      dpr: dprOf(),
+    });
+    if (!entered.patch || !entered.zoom) return;
+    if (showMap && typeof dock.show === 'function' && dock.tab !== 'map') dock.show('map');
+    state = entered.state;
+    // The snapshot is written before the patch: a reload inside the mode restores it first and stays outside.
+    persist();
+    applyPatch(entered.patch);
+    if (ready) {
+      const view = targetView(snapshot.view, snapshot.follow, now, entered.zoom.spanMs);
+      heat.setModeView(view.view, snapshot.follow, view.liveMargin);
+      viewApplied = true;
+      pendingFit = false;
+    } else {
+      viewApplied = false;
+      pendingFit = true;
+      schedulePendingFit();
+    }
+    updateVisuals();
+    startHeartbeat();
+    runtime.deps.refreshPanel();
+  }
+
+  function leaveMode(options: {
+    showMap?: boolean; restoreView?: boolean; keepStats?: boolean; keepFootprintOff?: boolean;
+    drop?: Partial<LayoutSetKeys>;
+  } = {}): void {
+    const rt = runtime;
+    if (!rt || !state.active) return;
+    const now = pageNow();
+    const left = leave(state, now);
+    if (!left.patch || !left.view) return;
+    const drop = options.drop ?? {};
+    const showPatch: Partial<{ footprint: boolean; stats: boolean }> = {};
+    if (!drop.footprint && !options.keepFootprintOff) showPatch.footprint = left.patch.show.footprint;
+    if (!drop.stats) showPatch.stats = options.keepStats ? true : left.patch.show.stats;
+    const patch: PartialModePatch = {};
+    if (showPatch.footprint !== undefined || showPatch.stats !== undefined) patch.show = showPatch;
+    if (!drop.barStats && left.patch.barStats) patch.barStats = [...left.patch.barStats];
+    // State goes inactive before the store patch so no subscriber sees the old active session.
+    state = left.state;
+    const restoreView = options.restoreView !== false && viewApplied;
+    viewApplied = false;
+    pendingFit = false;
+    if (pendingRaf && typeof cancelAnimationFrame === 'function') { cancelAnimationFrame(pendingRaf); pendingRaf = 0; }
+    stopHeartbeat();
+    applyPatch(patch);
+    if (restoreView) heat.setModeView(left.view, left.follow, left.liveMargin);
+    updateVisuals();
+    persist();
+    if (options.showMap && typeof dock.show === 'function' && isPhoneLayout() && dock.tab !== 'map') dock.show('map');
+    rt.deps.refreshPanel();
+  }
+
+  /** A layout applied inside the mode leaves it at once, without putting back the snapshot keys the layout set. */
+  function finishLayoutApply(keys: LayoutSetKeys): void {
+    if (!state.active) return;
+    leaveMode({ showMap: false, restoreView: true, drop: keys });
+  }
+
+  function setSettings(patch: Partial<Pick<FootprintModeState, 'heatBehind' | 'candles' | 'showStats'>>): void {
+    const before = state;
+    state = updateModeSettings(state, patch);
+    const settingsPatch: SettingsPatch = {};
+    if (patch.heatBehind !== undefined) settingsPatch.heatBehind = state.heatBehind;
+    if (patch.candles !== undefined) settingsPatch.candles = state.candles;
+    if (patch.showStats !== undefined) settingsPatch.showStats = state.showStats;
+    persist(settingsPatch);
+    const rt = runtime;
+    if (!rt) return;
+    if (state.active) {
+      if (patch.heatBehind !== undefined) updateVisuals(false);
+      if (patch.candles !== undefined && state.candles !== before.candles) refitMode();
+      if (patch.showStats !== undefined && state.showStats !== before.showStats) {
+        applyPatch({ show: { footprint: true, stats: state.showStats }, ...(state.showStats ? { barStats: [...state.rows] } : {}) });
+        updateVisuals(false);
+      }
+    }
+  }
+
+  function toggle(): void {
+    if (state.active) leaveMode({ showMap: isPhoneLayout(), restoreView: true });
+    else enterMode(isPhoneLayout());
+  }
+
+  // Build our DOM before hooks and visuals.
   const fpBtn = el('button', { type: 'button', class: 'dock-tab rtb-fp-tab', role: 'tab', tip: t('The map zoomed for readable footprint candles, with the statistics under the chart.') });
   fpBtn.dataset.tab = FOOTPRINT_MODE_TAB;
   fpBtn.setAttribute('aria-selected', 'false');
@@ -218,7 +482,6 @@ export function attachFootprintMode(deps: FootprintModeDeps): void {
   const mapButton = dock.root.querySelector<HTMLButtonElement>('button[data-tab="map"]');
   if (mapButton) mapButton.after(fpBtn); else dock.root.prepend(fpBtn);
 
-  // The chip at the top of the map while the mode is active: one press leaves.
   const chip = el('div', { class: 'rtb-fp-chip', role: 'status', hidden: true });
   const leaveBtn = el('button', {
     type: 'button', class: 'rtb-fp-chip-leave', textContent: ours(t('Leave')),
@@ -251,7 +514,7 @@ export function attachFootprintMode(deps: FootprintModeDeps): void {
     if (action.leave && tab === 'map') leaveMode({ showMap: false, restoreView: true });
   }, true);
 
-  // Any other dock tab change leaves the mode; outer map changes while active keep the ink under FP.
+  // Any other dock tab change leaves the mode; a Map change while active keeps the ink under FP.
   const originalOnChange = dock.onChange;
   dock.onChange = tab => {
     originalOnChange(tab);
@@ -260,46 +523,170 @@ export function attachFootprintMode(deps: FootprintModeDeps): void {
     else showDockActive();
   };
 
-  // User row picks inside the mode update only the mode's remembered rows; timeframe refits; a coin change leaves.
-  store.subscribe((current, changed) => {
-    if (!runtime) return;
-    if (changed.has('barStats') && state.active) {
-      const next = rememberModeRows(state, current.barStats);
-      if (next !== state) { state = next; saveState(); }
+  // A recentring or reframing while active keeps the readable footprint zoom; it does nothing once the mode is left or not applied.
+  const originalFit = heat.fit.bind(heat);
+  heat.fit = () => {
+    originalFit();
+    if (state.active && viewApplied && !pendingFit) refitMode();
+  };
+
+  // Layout applies leave the mode first without restoring over what the layout set.
+  patchLayoutActions();
+  const unregisterLayout = onLayoutApplied(store, keys => finishLayoutApply(keys));
+
+  // Boot restore runs before the store subscription so restoring outside rows is never remembered as the mode's rows.
+  if (state.active && state.snapshot) {
+    const restored = restoreModeAfterBoot(deps, state, pageNow(), { coin: currentCoin().coin, marketId: store.state.marketId });
+    state = restored;
+    persist(undefined, { clearActive: true });
+  }
+
+  const unsubscribe = store.subscribe((current, changed) => {
+    if (destroyed) return;
+    if (state.active) {
+      if (changed.has('show') && !current.show.footprint) {
+        leaveMode({ showMap: false, restoreView: true, keepFootprintOff: true });
+        return;
+      }
+      if (changed.has('barStats')) {
+        const next = rememberModeRows(state, current.barStats);
+        if (next !== state) { state = next; persist({ rows: state.rows }); }
+      }
+      if (changed.has('timeframe') && modeChangeAction('timeframe', true) === 'refit') {
+        if (viewApplied || pendingFit) refitMode();
+      }
+      // A market change on the same coin (marketId) stays in the mode and keeps the view; a coin change reloads the page.
     }
-    if (changed.has('timeframe') && modeChangeAction('timeframe', state.active) === 'refit') refitMode();
-    if (changed.has('marketId') && modeChangeAction('market', state.active) === 'leave') leaveMode({ showMap: false, restoreView: false });
-    if (state.active) showDockActive();
   });
 
-  // Recentring or reframing while active keeps the readable footprint zoom.
-  const originalFit = heat.fit.bind(heat);
-  heat.fit = () => { originalFit(); if (state.active) refitMode(); };
+  const offLayoutMode = onLayoutMode(() => { updateVisuals(); if (pendingFit) tryPendingFit(); });
 
-  onLayoutMode(() => updateVisuals());
-  if (typeof ResizeObserver === 'function') new ResizeObserver(() => { if (state.active) requestAnimationFrame(() => placeInkOnFp()); }).observe(dock.root);
-
-  // A reload inside the mode restores the snapshot first and stays outside.
-  if (state.active && state.snapshot) {
-    state = restoreModeAfterBoot(deps, state, pageNow(), { coin: currentCoin().coin, marketId: store.state.marketId });
-    saveState();
+  let plotObserver: ResizeObserver | null = null;
+  let dockObserver: ResizeObserver | null = null;
+  if (typeof ResizeObserver === 'function') {
+    plotObserver = new ResizeObserver(() => { if (pendingFit) tryPendingFit(); });
+    plotObserver.observe(heat.root);
+    dockObserver = new ResizeObserver(() => { if (state.active && isPhoneLayout()) placeInkOnFp(); });
+    dockObserver.observe(dock.root);
   }
+
+  const onStorage = (event: StorageEvent): void => {
+    if (event.key !== null && event.key !== FOOTPRINT_MODE_KEY) return;
+    const before = { heatBehind: state.heatBehind, candles: state.candles, showStats: state.showStats };
+    const rowsBefore = state.rows.join('\u0000');
+    syncSettingsFromStorage();
+    if (!runtime || destroyed) return;
+    if (state.rows.join('\u0000') !== rowsBefore) { /* rows applied by the next enter or panel redraw */ }
+    if (state.active && state.heatBehind !== before.heatBehind) updateVisuals(false);
+    if (state.active && state.candles !== before.candles) refitMode();
+    if (state.active && state.showStats !== before.showStats) updateVisuals(false);
+  };
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') window.addEventListener('storage', onStorage);
+
   updateVisuals();
+
+  return {
+    state: () => state,
+    active: () => state.active,
+    enter: () => enterMode(isPhoneLayout()),
+    leave: () => leaveMode({ showMap: isPhoneLayout(), restoreView: true }),
+    toggle,
+    setSettings,
+    destroy: () => {
+      destroyed = true;
+      unsubscribe();
+      unregisterLayout();
+      offLayoutMode();
+      stopHeartbeat();
+      plotObserver?.disconnect();
+      dockObserver?.disconnect();
+      if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') window.removeEventListener('storage', onStorage);
+      if (pendingRaf && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(pendingRaf);
+      runtime = null;
+    },
+  };
+}
+
+// ---- singleton bound to the page (panel and main use these) -------------------------------------------------
+
+let singleton: FootprintModeController | null = null;
+
+function attachOnce(deps: FootprintModeDeps): FootprintModeController {
+  if (singleton) return singleton;
+  singleton = createFootprintModeRuntime(deps);
+  return singleton;
+}
+
+/** What the Footprint panel reads: the current mode state. */
+export function getFootprintModeState(): Readonly<FootprintModeState> {
+  if (!singleton) {
+    // Before attach (should not happen in the page), read our own stored settings without consuming another page's session.
+    const storage = storageOf({});
+    const raw = readRaw(storage);
+    const loaded = readModeState(raw ?? undefined);
+    return { ...loaded, active: false, snapshot: null };
+  }
+  return singleton.state();
+}
+
+/** Whether the mode is active now. */
+export function isFootprintModeActive(): boolean {
+  if (!singleton) return false;
+  return singleton.active();
+}
+
+/** Enter or leave the mode from the panel's button. */
+export function toggleFootprintMode(): void {
+  if (!singleton) return;
+  singleton.toggle();
+}
+
+/** Leave the mode (used by the chip and panel helpers). */
+export function leaveFootprintMode(): void {
+  if (!singleton) return;
+  singleton.leave();
+}
+
+/** Change the mode's own settings (heat behind, candles across, statistics under the candles). */
+export function setFootprintModeSettings(patch: Partial<Pick<FootprintModeState, 'heatBehind' | 'candles' | 'showStats'>>): void {
+  if (!singleton) return;
+  singleton.setSettings(patch);
+}
+
+/** Install the page's runtime, the phone FP tab, the map chip and the hooks. Called once by main.ts after the map and dock exist. */
+export function attachFootprintMode(deps: FootprintModeDeps): void {
+  attachOnce(deps);
 }
 
 /**
- * Put back what a reload inside the mode left (the snapshot's switches and outside rows) and stay outside the mode. The stored view is
- * applied only where the snapshot was taken on the same coin and market; a coin change reloads the page, so the new coin keeps its own
- * normal framing instead of the old coin's prices.
+ * Put back what a reload inside the mode left (the snapshot's switches and outside rows) and stay outside the mode. A key the person
+ * changed since boot (its value is no longer the one the mode applied) is left as the person has it. The stored view is applied only where
+ * the snapshot was taken on the same coin and market.
  */
 export function restoreModeAfterBoot(deps: Pick<FootprintModeDeps, 'store' | 'heat'>, loaded: FootprintModeState, now: number, place: ModePlace): FootprintModeState {
   if (!loaded.active || !loaded.snapshot) return loaded;
   const samePlace = sameSnapshotPlace(loaded.snapshot, place);
   const restored = restoreAfterBoot(loaded, now);
   if (restored.patch) {
-    applyPatch(deps.store, restored.patch);
+    const current = deps.store.state;
+    const snap = loaded.snapshot;
+    const expectedFootprint = true;
+    const expectedStats = loaded.showStats ? true : snap.stats;
+    const expectedRows = loaded.showStats ? loaded.rows : snap.barStats;
+    const show: Partial<{ footprint: boolean; stats: boolean }> = {};
+    if (current.show.footprint === expectedFootprint) show.footprint = restored.patch.show.footprint;
+    if (current.show.stats === expectedStats) show.stats = restored.patch.show.stats;
+    const sameRows = current.barStats.length === expectedRows.length && current.barStats.every((row, i) => row === expectedRows[i]);
+    const patch: PartialModePatch = {};
+    if (show.footprint !== undefined || show.stats !== undefined) patch.show = show;
+    if (sameRows && restored.patch.barStats) patch.barStats = [...restored.patch.barStats];
+    if (patch.show || patch.barStats) {
+      const next: Partial<AppState> = {};
+      if (patch.show && Object.keys(patch.show).length) next.show = { ...current.show, ...patch.show };
+      if (patch.barStats) next.barStats = [...patch.barStats];
+      if (Object.keys(next).length) deps.store.set(next);
+    }
     if (restored.view && samePlace) deps.heat.setModeView(restored.view, restored.follow, restored.liveMargin);
   }
   return restored.state;
 }
-

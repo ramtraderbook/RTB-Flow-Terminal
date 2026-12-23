@@ -56,5 +56,6 @@
  "How much of the heatmap stays visible behind the footprint while the mode is active.": "모드가 켜진 동안 Footprint 뒤로 히트맵을 얼마나 보이게 둘지 정합니다.",
  "How many candles fit on screen when the mode starts. Auto fits as many as print numbers, at least two.": "모드에 들어갈 때 화면에 들어가는 캔들 수입니다. Auto는 숫자가 찍힐 만큼 맞추며 최소 두 개입니다.",
  "Show the Bar stats table under the candles while in the mode, with the rows kept for the mode.": "모드 중 캔들 아래에 Bar stats 표를 표시하고, 행은 모드용으로 기억합니다.",
- "Footprint mode (in the Footprint panel, or the FP tab on a phone) zooms the map to readable candles, dims the heatmap behind and shows the statistics under the chart; leaving restores the zoom, heatmap, Footprint switch and Bar stats rows you had.": "Footprint 모드(Footprint 패널 또는 휴대폰의 FP 탭)는 지도를 읽기 쉬운 캔들에 맞춰 확대하고 뒤의 히트맵을 어둡게 하며 통계를 차트 아래에 표시합니다. 나가면 원래의 확대, 히트맵, Footprint 스위치, Bar stats 행이 복원됩니다."
+ "Footprint mode (in the Footprint panel, or the FP tab on a phone) zooms the map to readable candles, dims the heatmap behind and shows the statistics under the chart; leaving restores the zoom, heatmap, Footprint switch and Bar stats rows you had.": "Footprint 모드(Footprint 패널 또는 휴대폰의 FP 탭)는 지도를 읽기 쉬운 캔들에 맞춰 확대하고 뒤의 히트맵을 어둡게 하며 통계를 차트 아래에 표시합니다. 나가면 원래의 확대, 히트맵, Footprint 스위치, Bar stats 행이 복원됩니다.",
+ "Applying a layout leaves the mode so the layout stands; saving a layout while in the mode records the mode's panels and rows, not those you had outside.": "레이아웃을 적용하면 모드를 나가 적용한 레이아웃이 그대로 남고, 모드에서 저장한 레이아웃에는 모드의 패널과 행이 기록되며 밖에서 쓰던 것은 기록되지 않습니다."
 }

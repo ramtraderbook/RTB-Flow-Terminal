@@ -4,16 +4,19 @@
 .pane.heat > canvas:first-child { opacity: var(--rtb-footprint-heat, 1); transition: opacity .15s ease-out; }
 @media (prefers-reduced-motion: reduce) { .pane.heat > canvas:first-child { transition: none; } }
 
-/* The chip at the top of the map while the mode is active: it names the mode and leaves in one press. */
-.pane.heat .rtb-fp-chip { position: absolute; z-index: 6; top: 8px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 5px; max-width: calc(100% - 16px); padding: 3px 4px 3px 9px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); color: var(--text); font: 600 11px/1.2 ui-sans-serif, system-ui, sans-serif; box-shadow: 2px 2px 0 var(--shadow); }
+/* The chip says the mode is active and leaves in one press. Desktop only: a phone's FP tab is the control and shows the state there.
+   It is a small tag at the plot's bottom-left, above the time axis and the replay controls, so it covers neither the legend and corner
+   tools at the top nor the plot's figure line; left and max-width follow the plot's gutters as upstream's .map-said does. */
+.pane.heat .rtb-fp-chip { position: absolute; z-index: 6; left: calc(var(--gutter-left, 0px) + 8px); bottom: calc(var(--draw-foot, 30px) + 38px); transform: none; display: flex; align-items: center; gap: 5px; max-width: calc(100% - var(--gutter-left, 0px) - var(--gutter, 192px) - 16px); padding: 3px 4px 3px 9px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); color: var(--text); font: 600 11px/1.2 ui-sans-serif, system-ui, sans-serif; box-shadow: 2px 2px 0 var(--shadow); }
 .pane.heat .rtb-fp-chip[hidden] { display: none; }
 .pane.heat .rtb-fp-chip-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pane.heat .rtb-fp-chip-sep { color: var(--muted); }
 .pane.heat .rtb-fp-chip-leave { min-height: 22px; padding: 0 7px; font: inherit; white-space: nowrap; }
-html[data-layout^="phone"] .pane.heat .rtb-fp-chip { top: 6px; font-size: 10.5px; }
+/* On a phone layout the chip never shows: FP in the dock tab bar is the control. */
+html[data-layout^="phone"] .pane.heat .rtb-fp-chip { display: none !important; }
 
-/* With one more tab the phone bar still fits every tab: labels that no longer fit shorten instead of colliding. */
-html[data-layout^="phone"] .dock-tab > span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* No restyling of upstream's dock tabs here: with twelve tabs at 360-430 px upstream lays the bar out as equal flex tabs whose labels
+   shorten with the bar's own font size; our short FP label fits in the same box without touching the other tabs' spans. */
 
 /* Footprint mode on a phone: Bar stats sits under the map on the FP tab (main[data-tab="map"]) while the mode's statistics setting is on.
    Upstream hides .chart-col > .pane:not(.heat) unless the pane's own tab is open; this rule is scoped by html[data-rtb-fp-stats], written

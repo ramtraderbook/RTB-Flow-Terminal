@@ -56,5 +56,6 @@
  "How much of the heatmap stays visible behind the footprint while the mode is active.": "モード中に Footprint の背後でヒートマップをどれだけ見せるか。",
  "How many candles fit on screen when the mode starts. Auto fits as many as print numbers, at least two.": "モードに入ったとき画面に収めるローソク数。Auto は数字を出せる幅を基準にし、最低 2 本です。",
  "Show the Bar stats table under the candles while in the mode, with the rows kept for the mode.": "モード中はローソクの下に Bar stats の表を表示し、その行をモード用に保存します。",
- "Footprint mode (in the Footprint panel, or the FP tab on a phone) zooms the map to readable candles, dims the heatmap behind and shows the statistics under the chart; leaving restores the zoom, heatmap, Footprint switch and Bar stats rows you had.": "Footprint モード（Footprint パネル、またはスマホの FP タブ）は、読みやすいローソクに地図をズームし、背後のヒートマップを暗くし、統計をチャートの下に表示します。終了すると、それまでのズーム、ヒートマップ、Footprint スイッチ、Bar stats の行が元に戻ります。"
+ "Footprint mode (in the Footprint panel, or the FP tab on a phone) zooms the map to readable candles, dims the heatmap behind and shows the statistics under the chart; leaving restores the zoom, heatmap, Footprint switch and Bar stats rows you had.": "Footprint モード（Footprint パネル、またはスマホの FP タブ）は、読みやすいローソクに地図をズームし、背後のヒートマップを暗くし、統計をチャートの下に表示します。終了すると、それまでのズーム、ヒートマップ、Footprint スイッチ、Bar stats の行が元に戻ります。",
+ "Applying a layout leaves the mode so the layout stands; saving a layout while in the mode records the mode's panels and rows, not those you had outside.": "レイアウトを適用するとモードを終了してレイアウトがそのまま残り、モード中に保存したレイアウトにはモードのパネルと行が記録され、外で使っていたものは記録されません。"
 }

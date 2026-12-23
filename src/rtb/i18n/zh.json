@@ -56,5 +56,6 @@
  "How much of the heatmap stays visible behind the footprint while the mode is active.": "模式开启时 Footprint 后方的热力图保留多少可见度。",
  "How many candles fit on screen when the mode starts. Auto fits as many as print numbers, at least two.": "进入模式时屏幕上放多少根蜡烛。Auto 按能打印数字的宽度显示，至少两根。",
  "Show the Bar stats table under the candles while in the mode, with the rows kept for the mode.": "在模式中于蜡烛下方显示 Bar stats 表格，其中的行专为该模式保留。",
- "Footprint mode (in the Footprint panel, or the FP tab on a phone) zooms the map to readable candles, dims the heatmap behind and shows the statistics under the chart; leaving restores the zoom, heatmap, Footprint switch and Bar stats rows you had.": "Footprint 模式（在 Footprint 面板中，或手机上的 FP 标签页）会把地图缩放到可读的蜡烛、调暗后方热力图并在图表下方显示统计；退出时会恢复你原来的缩放、热力图、Footprint 开关和 Bar stats 行。"
+ "Footprint mode (in the Footprint panel, or the FP tab on a phone) zooms the map to readable candles, dims the heatmap behind and shows the statistics under the chart; leaving restores the zoom, heatmap, Footprint switch and Bar stats rows you had.": "Footprint 模式（在 Footprint 面板中，或手机上的 FP 标签页）会把地图缩放到可读的蜡烛、调暗后方热力图并在图表下方显示统计；退出时会恢复你原来的缩放、热力图、Footprint 开关和 Bar stats 行。",
+ "Applying a layout leaves the mode so the layout stands; saving a layout while in the mode records the mode's panels and rows, not those you had outside.": "应用布局会离开模式以让布局生效；在模式中保存布局记录的是模式的各面板和行，而不是你在外面原来的。"
 }

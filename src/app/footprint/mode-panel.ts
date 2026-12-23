@@ -41,5 +41,6 @@ export function footprintModeRows(): HTMLElement[] {
       showStats => setFootprintModeSettings({ showStats }),
     ),
     note(t('Zoom stays free in the mode. Leaving restores the zoom, the heatmap, the Footprint switch and the Bar stats rows you had.')),
+    note(t('Applying a layout leaves the mode so the layout stands; saving a layout while in the mode records the mode\'s panels and rows, not those you had outside.')),
   ];
 }

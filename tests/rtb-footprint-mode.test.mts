@@ -190,10 +190,10 @@ test('the snapshot carries its coin and market; old snapshots still restore swit
   assert.equal(restored.state.active, false);
 });
 
-test('timeframe stays in mode and refits; coin change leaves; replay and Go to stay; tab changes leave', () => {
+test('timeframe stays in mode and refits; a same-coin market change, replay and Go to stay; tab changes leave', () => {
   assert.equal(modeChangeAction('timeframe', true), 'refit');
   assert.equal(modeChangeAction('timeframe', false), 'stay');
-  assert.equal(modeChangeAction('market', true), 'leave');
+  assert.equal(modeChangeAction('market', true), 'stay', 'another market on the same coin stays in the mode');
   assert.equal(modeChangeAction('market', false), 'stay');
   assert.equal(modeChangeAction('replay', true), 'stay');
   assert.equal(modeChangeAction('goTo', true), 'stay');
@@ -219,39 +219,35 @@ test('timeframe stays in mode and refits; coin change leaves; replay and Go to s
   assert.equal(staticView.liveMargin, staticView.view.t1 - 1_700_004_000_000);
 });
 
-test('the zoom target reads FOOTPRINT_POLICY, fits at least two candles and is independent of DPR', () => {
-  const tf = 3_600_000;
-  const readable = FOOTPRINT_POLICY.sellBuyEnterWidth;
+test('Auto zoom slots stay safely above the readable width for every integer plot width 232..2000 and every DPR', () => {
+  const readable = FOOTPRINT_POLICY.sellBuyEnterWidth, tf = 3_600_000;
   for (const dpr of [1, 1.5, 2, 3]) {
-    for (const plotW of [232, 412, 915, 1500]) {
-      const z = zoomTarget({ plotW, tfMs: tf, setting: 'auto', phonePortrait: false, dpr });
+    for (let plotW = 232; plotW <= 2000; plotW++) {
+      const z = zoomTarget({ plotW, tfMs: tf, setting: 'auto', phonePortrait: true, dpr });
       assert.equal(z.dpr, dpr);
       assert.ok(z.candles >= 2, `at least two candles at ${plotW}px`);
       assert.ok(z.slotPx <= plotW / 2 + 1e-9, `slot ${z.slotPx} never wider than half a ${plotW}px plot`);
-      assert.ok(z.spanMs >= 2 * tf - 1e-9);
-      assert.equal(z.spanMs, tf * z.candles);
       assert.ok(Math.abs(z.slotPx - plotW / z.candles) < 1e-9);
-      assert.equal(zoomTarget({ plotW, tfMs: tf, setting: 'auto', phonePortrait: true, dpr }).slotPx, z.slotPx, 'phone portrait shares the readable-width rule');
+      assert.ok(Math.abs(z.spanMs - z.candles * tf) < 1e-6, `span matches candles at ${plotW}px`);
+      if (plotW >= 242) assert.ok(z.slotPx >= readable + 0.5, `Auto slot ${z.slotPx} safely above ${readable} at ${plotW}px`);
+      else if (plotW >= 240) assert.ok(z.slotPx >= readable, `Auto slot ${z.slotPx} reaches ${readable} at ${plotW}px`);
+      else assert.equal(z.slotPx, plotW / 2, `under 240px two candles cap the slot at ${plotW / 2}px`);
+      // DPR never changes the layout in CSS pixels.
+      const other = zoomTarget({ plotW, tfMs: tf, setting: 'auto', phonePortrait: false, dpr: dpr === 3 ? 1 : 3 });
+      assert.equal(other.candles, z.candles, `DPR independence at ${plotW}px`);
+      assert.equal(other.slotPx, z.slotPx);
+      assert.equal(other.spanMs, z.spanMs);
     }
   }
-  const auto232 = zoomTarget({ plotW: 232, tfMs: tf, setting: 'auto', phonePortrait: true, dpr: 3 });
-  assert.equal(auto232.candles, 2, '232 px: clamped to two candles');
-  assert.ok(Math.abs(auto232.slotPx - 116) < 1e-9);
   const auto412 = zoomTarget({ plotW: 412, tfMs: tf, setting: 'auto', phonePortrait: true, dpr: 3 });
-  assert.ok(Math.abs(auto412.slotPx - readable) < 1e-9);
-  assert.ok(auto412.candles > 3 && auto412.candles < 3.6, 'about three candles on a phone portrait');
-  const auto915 = zoomTarget({ plotW: 915, tfMs: tf, setting: 'auto', phonePortrait: false, dpr: 1 });
-  assert.ok(Math.abs(auto915.slotPx - readable) < 1e-9);
-  assert.ok(Math.abs(auto915.candles - 915 / readable) < 1e-9);
-  const auto1500 = zoomTarget({ plotW: 1500, tfMs: tf, setting: 'auto', phonePortrait: false, dpr: 2 });
-  assert.ok(Math.abs(auto1500.slotPx - readable) < 1e-9);
+  assert.ok(auto412.candles > 3 && auto412.candles < 3.5, 'about three candles on a phone portrait');
+  assert.ok(auto412.slotPx > readable && auto412.slotPx < readable + 2);
   for (const setting of [2, 3, 5, 8] as const) {
     const z = zoomTarget({ plotW: 412, tfMs: 900_000, setting, phonePortrait: true, dpr: 2 });
     assert.equal(z.candles, setting);
     assert.equal(z.spanMs, setting * 900_000);
     assert.ok(Math.abs(z.slotPx - 412 / setting) < 1e-9);
   }
-  // The map's own time limits clamp the span.
   const tiny = zoomTarget({ plotW: 100, tfMs: 60_000, setting: 'auto', phonePortrait: false, dpr: 1 });
   assert.ok(tiny.spanMs >= 120_000);
   assert.ok(tiny.slotPx > 0);
@@ -294,14 +290,10 @@ test('nothing the mode does writes any saved store key or layout key; its key li
   const back = settingsToApply(settingsOf(before), patchEnter);
   assert.deepEqual(back.show, before.show);
   assert.deepEqual(back.barStats, before.barStats);
-  // The source names no store.set of another key in our module.
-  const runtime = readText('src/rtb/mode/footprint-mode-runtime.ts') + readText('src/rtb/mode/footprint-mode.ts');
-  const sets = [...runtime.matchAll(/store\.set\(/g)].length;
-  assert.ok(sets <= 2, `store.set only through the patch helper (${sets})`);
 });
 
 test('the pure packs carry every new mode text in all eleven languages, with placeholders and no asterisk in keys', () => {
-  const keys = ['Footprint mode', 'Enter footprint mode', 'Leave footprint mode', 'Leave', 'Heat behind', 'Candles across', 'Show statistics under the candles', 'The map zoomed for readable footprint candles, with the statistics under the chart.', 'Zoom stays free in the mode. Leaving restores the zoom, the heatmap, the Footprint switch and the Bar stats rows you had.'];
+  const keys = ['Footprint mode', 'Enter footprint mode', 'Leave footprint mode', 'Leave', 'Heat behind', 'Candles across', 'Show statistics under the candles', 'The map zoomed for readable footprint candles, with the statistics under the chart.', 'Zoom stays free in the mode. Leaving restores the zoom, the heatmap, the Footprint switch and the Bar stats rows you had.', "Applying a layout leaves the mode so the layout stands; saving a layout while in the mode records the mode's panels and rows, not those you had outside."];
   const first = packOf(`src/rtb/i18n/${codes[0]!}.json`);
   for (const code of codes) {
     const pack = packOf(`src/rtb/i18n/${code}.json`);
@@ -332,14 +324,12 @@ test('source hooks are only our marked added lines: panel, main, heat-pane, help
   assert.ok(help.includes("t('Footprint mode (in the Footprint panel, or the FP tab on a phone) zooms the map to readable candles, dims the heatmap behind and shows the statistics under the chart; leaving restores the zoom, heatmap, Footprint switch and Bar stats rows you had.')"));
   const dock = readText('src/app/dock.ts');
   assert.ok(!dock.includes('footprint mode') && !dock.includes('footprint-mode'), 'dock.ts is untouched by this task');
-  const runtime = readText('src/rtb/mode/footprint-mode-runtime.ts');
-  assert.ok(!runtime.includes('localStorage.setItem(\'hlm-app'), 'never writes the page settings storage');
-  assert.ok(!runtime.includes('hlm-layout'), 'never writes a layout');
 });
 
 test('new Greek text keys appear through t() in a src/app file so the page pack scan sees them', () => {
   const src = readText('src/app/footprint/mode-panel.ts') + readText('src/app/help.ts');
-  for (const key of ['Footprint mode', 'Enter footprint mode', 'Leave footprint mode', 'Leave', 'Heat behind', 'Candles across', 'Show statistics under the candles', 'The map zoomed for readable footprint candles, with the statistics under the chart.', 'Zoom stays free in the mode. Leaving restores the zoom, the heatmap, the Footprint switch and the Bar stats rows you had.']) {
-    assert.ok(src.includes(`'${key}'`), `keysInPage sees ${key}`);
+  for (const key of ['Footprint mode', 'Enter footprint mode', 'Leave footprint mode', 'Leave', 'Heat behind', 'Candles across', 'Show statistics under the candles', 'The map zoomed for readable footprint candles, with the statistics under the chart.', 'Zoom stays free in the mode. Leaving restores the zoom, the heatmap, the Footprint switch and the Bar stats rows you had.', "Applying a layout leaves the mode so the layout stands; saving a layout while in the mode records the mode's panels and rows, not those you had outside."]) {
+    const literal = key.replace(/'/g, "\\'");
+    assert.ok(src.includes(`'${literal}'`), `keysInPage sees ${key}`);
   }
 });

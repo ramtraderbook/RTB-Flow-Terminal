@@ -1,20 +1,33 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { startDevice } from '../src/app/device.ts';
-import type { Store } from '../src/app/store.ts';
+import { startDevice, layoutMode } from '../src/app/device.ts';
+import type { Store, AppState } from '../src/app/store.ts';
+import { Store as RealStore, initialState, readSettings } from '../src/app/store.ts';
 import type { Dock } from '../src/app/dock.ts';
 import type { HeatPane } from '../src/app/panes/heat-pane.ts';
+import { LayoutActions } from '../src/app/layouts/actions.ts';
+import { PRESETS } from '../src/app/layouts/presets.ts';
 import {
   defaultModeState, enter, modeSnapshotOf, modeStateToJson, readModeState,
-  type FootprintModeState, type ModeSnapshot,
+  MIN_MODE_PLOT_W, MODE_OWNER_STALE_MS, type FootprintModeState, type ModeSnapshot,
 } from '../src/rtb/mode/footprint-mode.ts';
 import {
   attachFootprintMode, getFootprintModeState, restoreModeAfterBoot, setFootprintModeSettings, toggleFootprintMode,
+  createFootprintModeRuntime, type FootprintModeEnv,
 } from '../src/rtb/mode/footprint-mode-runtime.ts';
 
 interface FakeView { t0: number; t1: number; p0: number; p1: number }
-interface FakeState { show: { footprint: boolean; stats: boolean; [key: string]: unknown }; barStats: string[]; timeframe: string; followLive: boolean; marketId: string }
+interface FakeState {
+  show: { footprint: boolean; stats: boolean; [key: string]: unknown };
+  barStats: string[];
+  timeframe: string;
+  followLive: boolean;
+  marketId: string;
+  [key: string]: unknown;
+}
 type ModeListener = (state: FakeState, changed: Set<string>) => void;
+
+let layoutReads = 0;
 
 class FakeClassList {
   constructor(private readonly el: FakeElement) {}
@@ -27,7 +40,8 @@ class FakeClassList {
 
 class FakeStyle {
   #values = new Map<string, string>();
-  setProperty(name: string, value: string): void { this.#values.set(name, value); }
+  writes = 0;
+  setProperty(name: string, value: string): void { this.writes++; this.#values.set(name, value); }
   removeProperty(name: string): void { this.#values.delete(name); }
   getPropertyValue(name: string): string { return this.#values.get(name) ?? ''; }
 }
@@ -46,20 +60,28 @@ class FakeElement {
   hidden = false;
   textContent = '';
   type = '';
-  offsetParent: unknown = null;
   readonly classList = new FakeClassList(this);
   #listeners = new Map<string, Set<(event: unknown) => void>>();
   readonly tagName: string;
   constructor(tagName: string) { this.tagName = tagName.toUpperCase(); }
+  get offsetParent(): FakeElement | null { layoutReads++; return this.hidden ? null : this.parent; }
+  get offsetLeft(): number { layoutReads++; return this.parent ? this.parent.indexOfChild(this) * 40 : 0; }
+  get offsetTop(): number { layoutReads++; return this.parent ? this.parent.indexOfChild(this) * 40 : 0; }
+  get offsetWidth(): number { layoutReads++; return 40; }
+  get offsetHeight(): number { layoutReads++; return 40; }
+  indexOfChild(child: FakeElement): number { return this.children.filter(c => c instanceof FakeElement).indexOf(child); }
   setAttribute(name: string, value: string): void { this.attrs.set(name, String(value)); if (name === 'class') this.className = String(value); }
   getAttribute(name: string): string | null { return name === 'class' ? this.className || null : this.attrs.get(name) ?? null; }
   removeAttribute(name: string): void { this.attrs.delete(name); }
   append(...nodes: (FakeElement | FakeText | string)[]): void {
     for (const node of nodes) {
       const child = typeof node === 'string' ? new FakeText(node) : node;
-      if (child instanceof FakeElement) { child.parent = this; }
+      if (child instanceof FakeElement) child.parent = this;
       this.children.push(child);
     }
+  }
+  prepend(node: FakeElement): void {
+    node.parent = this; this.children.unshift(node);
   }
   after(node: FakeElement): void {
     if (!this.parent) return;
@@ -68,6 +90,12 @@ class FakeElement {
     node.parent = this.parent;
     this.parent.children.splice(i + 1, 0, node);
   }
+  remove(): void {
+    if (!this.parent) return;
+    const i = this.parent.children.indexOf(this);
+    if (i >= 0) this.parent.children.splice(i, 1);
+    this.parent = null;
+  }
   insertAdjacentHTML(): void { /* the SVG is not parsed in this fake */ }
   addEventListener(type: string, fn: (event: unknown) => void): void {
     let set = this.#listeners.get(type);
@@ -75,6 +103,10 @@ class FakeElement {
     set.add(fn);
   }
   removeEventListener(type: string, fn: (event: unknown) => void): void { this.#listeners.get(type)?.delete(fn); }
+  click(): void {
+    const event = { target: this, preventDefault() {}, stopPropagation() {} };
+    for (const fn of [...(this.#listeners.get('click') ?? [])]) fn(event);
+  }
   all(): FakeElement[] {
     const out: FakeElement[] = [];
     const walk = (el: FakeElement): void => {
@@ -112,61 +144,137 @@ class FakeHeat {
   plotW = 412;
   view: FakeView = { t0: 1_700_000_000_000, t1: 1_700_003_600_000, p0: 100, p1: 120 };
   modeCalls: { view: FakeView; follow: boolean; liveMargin: number }[] = [];
-  fit(): void { /* no-op */ }
+  fitCalls = 0;
+  fit(): void { this.fitCalls++; }
   setModeView(view: FakeView, follow: boolean, liveMargin: number): void {
     this.modeCalls.push({ view: { ...view }, follow, liveMargin });
     this.view = { ...view };
   }
 }
 
+const DOCK_TABS = ['map', 'liq', 'flow', 'book', 'depth', 'oi', 'delta', 'ls', 'stats', 'script', 'candle'];
 class FakeDock {
   root = new FakeElement('nav');
   ink = new FakeElement('i');
-  readonly mapBtn = new FakeElement('button');
   tab = 'map';
+  savedTab: string | null = null;
   onChange: (tab: string) => void = () => {};
-  constructor() { this.mapBtn.dataset.tab = 'map'; this.root.append(this.mapBtn, this.ink); }
+  #buttons = new Map<string, FakeElement>();
+  constructor() {
+    for (const tab of DOCK_TABS) {
+      const button = new FakeElement('button');
+      button.dataset.tab = tab;
+      button.setAttribute('role', 'tab');
+      this.root.append(button);
+      this.#buttons.set(tab, button);
+    }
+    this.root.append(this.ink);
+    this.#moveInk();
+  }
+  button(tab: string): FakeElement | null { return this.#buttons.get(tab) ?? null; }
   show(tab: string): void { this.#apply(tab); }
-  select(tab: string): void { this.#apply(tab); }
+  select(tab: string): void { this.savedTab = tab; this.#apply(tab); }
+  setTabAvailable(tab: string, available: boolean): void {
+    const b = this.#buttons.get(tab); if (b) b.hidden = !available;
+  }
   #apply(tab: string): void {
     const changed = tab !== this.tab;
     this.tab = tab;
-    this.mapBtn.classList.toggle('on', tab === 'map');
-    this.mapBtn.setAttribute('aria-selected', String(tab === 'map'));
+    for (const [id, button] of this.#buttons) {
+      const on = id === tab;
+      button.classList.toggle('on', on);
+      button.setAttribute('aria-selected', String(on));
+    }
+    this.#moveInk();
     if (changed) this.onChange(tab);
+  }
+  #moveInk(): void {
+    const button = this.#buttons.get(this.tab);
+    if (!button || button.hidden || !button.offsetParent) return;
+    const sideways = layoutMode() === 'phone-landscape';
+    this.ink.style.setProperty('--ink-at', `${sideways ? button.offsetTop : button.offsetLeft}px`);
+    this.ink.style.setProperty('--ink-len', `${sideways ? button.offsetHeight : button.offsetWidth}px`);
   }
 }
 
-function installFakes(): { html: FakeElement; restore: () => void } {
+interface FakeStorage extends Storage {
+  data: Map<string, string>;
+}
+function makeStorage(): FakeStorage {
+  const data = new Map<string, string>();
+  return {
+    data,
+    get length() { return data.size; },
+    clear() { data.clear(); },
+    getItem(key: string) { return data.has(key) ? data.get(key)! : null; },
+    key(index: number) { return [...data.keys()][index] ?? null; },
+    removeItem(key: string) { data.delete(key); },
+    setItem(key: string, value: string) { data.set(key, String(value)); },
+  };
+}
+
+class FakeResizeObserver {
+  static instances: FakeResizeObserver[] = [];
+  elements: FakeElement[] = [];
+  constructor(private readonly cb: () => void) { FakeResizeObserver.instances.push(this); }
+  observe(el: FakeElement): void { this.elements.push(el); }
+  disconnect(): void { this.elements = []; }
+  trigger(): void { if (this.elements.length) this.cb(); }
+}
+function triggerResize(target?: FakeElement): void {
+  for (const observer of [...FakeResizeObserver.instances]) {
+    if (observer.elements.length && (!target || observer.elements.includes(target))) observer.trigger();
+  }
+}
+let rafQueue = new Map<number, () => void>();
+let rafSeq = 0;
+function flushRaf(): void {
+  for (let guard = 0; guard < 20 && rafQueue.size; guard++) {
+    const q = [...rafQueue.entries()];
+    rafQueue = new Map();
+    for (const [, fn] of q) fn();
+  }
+}
+
+function installFakes(options: { width?: number; height?: number; dpr?: number; coarse?: boolean } = {}): {
+  html: FakeElement; storage: FakeStorage; session: FakeStorage; restore: () => void; width: number; height: number;
+} {
+  layoutReads = 0;
+  const width = options.width ?? 390, height = options.height ?? 844, dpr = options.dpr ?? 2, coarse = options.coarse ?? false;
   const html = new FakeElement('html');
-  const storage = new Map<string, string>();
+  const body = new FakeElement('body');
+  html.append(body);
+  const storage = makeStorage(), session = makeStorage();
   const fakeDocument = {
-    documentElement: html,
+    documentElement: html, body,
     createElement: (tag: string) => new FakeElement(tag),
-    addEventListener() { /* none */ },
-    removeEventListener() { /* none */ },
+    addEventListener() { /* none */ }, removeEventListener() { /* none */ },
     querySelector: () => null,
   };
   const fakeWindow = {
-    innerWidth: 390, innerHeight: 844,
-    localStorage: {
-      getItem: (key: string) => storage.has(key) ? storage.get(key)! : null,
-      setItem: (key: string, value: string) => { storage.set(key, String(value)); },
-      removeItem: (key: string) => { storage.delete(key); },
-    },
-    addEventListener() { /* none */ },
-    removeEventListener() { /* none */ },
-    setTimeout, clearTimeout,
+    innerWidth: width, innerHeight: height, devicePixelRatio: dpr,
+    localStorage: storage, sessionStorage: session,
+    addEventListener() { /* none */ }, removeEventListener() { /* none */ },
+    setTimeout: (fn: () => void, ms?: number) => { const t = setTimeout(fn, ms ?? 0); t.unref?.(); return t as unknown as number; },
+    clearTimeout: (id: number) => clearTimeout(id),
+    clearInterval: () => { /* no heartbeat in fake */ },
   };
-  const fakeScreen = { orientation: { type: 'portrait-primary', addEventListener() { /* none */ }, removeEventListener() { /* none */ } } };
-  const fakeMatchMedia = () => ({ matches: false, addEventListener() { /* none */ }, removeEventListener() { /* none */ } });
-  const names = ['window', 'document', 'matchMedia', 'screen', 'innerWidth', 'innerHeight'] as const;
+  const fakeScreen = { orientation: { type: width > height ? 'landscape-primary' : 'portrait-primary', addEventListener() { /* none */ }, removeEventListener() { /* none */ } } };
+  const fakeMatchMedia = () => ({ matches: coarse, addEventListener() { /* none */ }, removeEventListener() { /* none */ } });
+  FakeResizeObserver.instances = [];
+  rafQueue = new Map(); rafSeq = 0;
+  const names = ['window', 'document', 'matchMedia', 'screen', 'innerWidth', 'innerHeight', 'ResizeObserver', 'requestAnimationFrame', 'cancelAnimationFrame', 'Element'] as const;
   const saved = names.map(name => Object.getOwnPropertyDescriptor(globalThis, name));
   const put = (name: string, value: unknown): void => { Object.defineProperty(globalThis, name, { value, configurable: true, writable: true }); };
   put('window', fakeWindow); put('document', fakeDocument); put('matchMedia', fakeMatchMedia); put('screen', fakeScreen);
-  put('innerWidth', 390); put('innerHeight', 844);
+  put('innerWidth', width); put('innerHeight', height);
+  put('ResizeObserver', FakeResizeObserver);
+  put('requestAnimationFrame', (fn: (t: number) => void) => { const id = ++rafSeq; rafQueue.set(id, () => fn(0)); return id; });
+  put('cancelAnimationFrame', (id: number) => { rafQueue.delete(id); });
+  put('Element', FakeElement);
+  startDevice();
   return {
-    html,
+    html, storage, session, width, height,
     restore: () => {
       names.forEach((name, i) => {
         const d = saved[i];
@@ -187,6 +295,36 @@ const VIEW = { t0: 1_700_000_000_000, t1: 1_700_003_600_000, p0: 100, p1: 120 };
 const PLACE = { coin: 'BTC', marketId: 'binance:BTCUSDT:perp' };
 const AT = 1_700_000_000_000;
 
+interface SetupOptions {
+  width?: number; height?: number; dense?: boolean; initial?: Partial<FakeState>;
+  storage?: FakeStorage; session?: FakeStorage; now?: () => number; pageId?: string; keepFakes?: ReturnType<typeof installFakes>;
+}
+function setup(options: SetupOptions = {}): {
+  fakes: ReturnType<typeof installFakes>; store: FakeStore; heat: FakeHeat; dock: FakeDock;
+  controller: ReturnType<typeof createFootprintModeRuntime>; panels: () => number;
+} {
+  const fakes = options.keepFakes ?? installFakes({
+    ...(options.width !== undefined ? { width: options.width } : {}),
+    ...(options.height !== undefined ? { height: options.height } : {}),
+    ...(options.dense ? { coarse: true } : {}),
+  });
+  const store = fakeStore(options.initial);
+  const heat = new FakeHeat();
+  const dock = new FakeDock();
+  let panels = 0;
+  const env: FootprintModeEnv = {
+    storage: options.storage ?? fakes.storage,
+    session: options.session ?? fakes.session,
+    now: options.now ?? (() => AT),
+    pageId: options.pageId ?? 'page-A',
+  };
+  const controller = createFootprintModeRuntime({
+    store: store as unknown as Store, dock: dock as unknown as Dock, heat: heat as unknown as HeatPane,
+    refreshPanel: () => { panels++; },
+  }, env);
+  return { fakes, store, heat, dock, controller, panels: () => panels };
+}
+
 const loadedSnapshot = (snapshot: ModeSnapshot): FootprintModeState => {
   const entered = enter(defaultModeState(), snapshot, { plotW: 412, tfMs: 300_000, phonePortrait: true, dpr: 2 });
   return readModeState(JSON.parse(JSON.stringify(modeStateToJson(entered.state))) as unknown);
@@ -195,7 +333,6 @@ const loadedSnapshot = (snapshot: ModeSnapshot): FootprintModeState => {
 test('phone FP entering writes mode markers and leaving removes them; statistics marker follows the setting', () => {
   const { html, restore } = installFakes();
   try {
-    startDevice();
     const store = fakeStore();
     const heat = new FakeHeat();
     const dock = new FakeDock();
@@ -241,7 +378,6 @@ test('phone FP entering writes mode markers and leaving removes them; statistics
     toggleFootprintMode();
     assert.equal('rtbFp' in html.dataset, false);
 
-    // Back on: tapping the Stats tab in the mode leaves it, keeps statistics on and does not lit Map.
     setFootprintModeSettings({ showStats: true });
     toggleFootprintMode();
     assert.equal(getFootprintModeState().active, true);
@@ -254,8 +390,332 @@ test('phone FP entering writes mode markers and leaving removes them; statistics
     assert.deepEqual(store.state.barStats, ['vol'], 'the outside Bar stats rows are restored');
     assert.equal('rtbFp' in html.dataset, false);
     assert.equal('rtbFpStats' in html.dataset, false);
-    assert.equal(dock.mapBtn.classList.contains('on'), false, 'Map is not left lit while Stats is open');
+    assert.equal(dock.button('map')!.classList.contains('on'), false, 'Map is not left lit while Stats is open');
   } finally { restore(); }
+});
+
+test('entering from a covering phone tab waits for the map\'s first real width, never framing from 1 px', () => {
+  const env = setup();
+  try {
+    const { fakes, store, heat, dock, controller } = env;
+    dock.select('flow');
+    heat.plotW = 1;
+    controller.toggle();
+    assert.equal(controller.active(), true, 'entering switches to Map');
+    assert.equal(dock.tab, 'map');
+    assert.equal(store.state.show.footprint, true);
+    assert.equal(heat.modeCalls.length, 0, 'no zoom target was computed from the hidden 1 px map');
+    assert.ok(MIN_MODE_PLOT_W >= 120, 'the minimum plot width is one readable footprint candle');
+
+    heat.plotW = 308;
+    triggerResize(heat.root);
+    flushRaf();
+    assert.equal(heat.modeCalls.length, 1, 'the zoom applies once the map has a real width');
+    const tf = 3_600_000;
+    const expectedSpan = heat.modeCalls[0]!.view.t1 - heat.modeCalls[0]!.view.t0;
+    assert.ok(expectedSpan > 2 * tf && expectedSpan < 3 * tf, 'Auto fits about two and a half candles at 308 px');
+    assert.ok(308 / (expectedSpan / tf) >= 120.5, 'slot is safely above the readable width');
+
+    // Later layout triggers do not re-apply a first fit a second time.
+    triggerResize(heat.root);
+    flushRaf();
+    assert.equal(heat.modeCalls.length, 1);
+    assert.equal(fakes.html.dataset.rtbFp, 'on');
+  } finally { env.fakes.restore(); }
+});
+
+test('leaving through Flow, Liq, Book or Stats hands the dock ink back, unmarks FP and keeps Stats coherent', () => {
+  for (const tab of ['flow', 'liq', 'book', 'stats'] as const) {
+    const env = setup();
+    try {
+      const { store, dock, controller } = env;
+      controller.toggle();
+      assert.equal(controller.active(), true);
+      assert.equal(dock.button('map')!.classList.contains('on'), false);
+      const fp = dock.root.querySelector('button[data-tab="fp"]')!;
+      assert.ok(fp, 'FP tab exists');
+      assert.equal(fp.classList.contains('on'), true, 'FP tab marked active');
+
+      dock.select(tab);
+      assert.equal(controller.active(), false, `leaving through ${tab} leaves the mode`);
+      assert.equal(dock.tab, tab);
+      assert.equal(dock.savedTab, tab, `the tapped saved tab stays ${tab}`);
+      assert.equal(fp.classList.contains('on'), false, 'FP button is not marked active');
+      assert.equal(dock.ink.style.getPropertyValue('--ink-at'), `${dock.button(tab)!.offsetLeft}px`, `ink is on ${tab}, not FP`);
+      assert.equal(dock.ink.style.getPropertyValue('--ink-len'), `${dock.button(tab)!.offsetWidth}px`);
+      assert.equal(store.state.show.footprint, false);
+      assert.deepEqual(store.state.barStats, ['vol'], 'outside rows are restored');
+      if (tab === 'stats') {
+        assert.equal(store.state.show.stats, true, 'tapping Stats leaves statistics on');
+        assert.equal(dock.button('stats')!.hidden, false, 'Stats tab stays available under the finger');
+      } else {
+        assert.equal(store.state.show.stats, false);
+      }
+    } finally { env.fakes.restore(); }
+  }
+});
+
+test('leaving by the chip or panel hands ink back to the active dock tab and restores the map button', () => {
+  const env = setup();
+  try {
+    const { store, dock, controller } = env;
+    controller.toggle();
+    assert.equal(controller.active(), true);
+    controller.leave();
+    assert.equal(controller.active(), false);
+    assert.equal(dock.tab, 'map');
+    assert.equal(dock.button('map')!.classList.contains('on'), true);
+    assert.equal(dock.ink.style.getPropertyValue('--ink-at'), `${dock.button('map')!.offsetLeft}px`);
+    assert.equal(store.state.show.footprint, false);
+  } finally { env.fakes.restore(); }
+});
+
+test('stored active session belongs to its page: another live page does not consume it, own reload and stale leftovers restore, settings stay shared', () => {
+  const fakes = installFakes();
+  try {
+    let now = AT;
+    const clock = () => now;
+    const a = setup({ keepFakes: fakes, storage: fakes.storage, session: fakes.session, pageId: 'page-A', now: clock });
+    a.controller.toggle();
+    assert.equal(a.controller.active(), true);
+    const rawAfterEnter = JSON.parse(fakes.storage.getItem('hlm-footprint-mode-v1')!) as Record<string, unknown>;
+    assert.equal(rawAfterEnter.active, true);
+    assert.equal(rawAfterEnter.owner, 'page-A');
+    assert.equal(typeof rawAfterEnter.beat, 'number');
+
+    // Page B opens while A is alive and recent: B loads settings only, never clears or restores A's snapshot.
+    const b = setup({ keepFakes: fakes, storage: fakes.storage, session: fakes.session, pageId: 'page-B', now: clock, initial: { show: { footprint: false, stats: false }, barStats: ['oi'] } });
+    assert.equal(b.controller.active(), false, 'B ignores another live page\'s active state');
+    const rawForB = JSON.parse(fakes.storage.getItem('hlm-footprint-mode-v1')!) as Record<string, unknown>;
+    assert.equal(rawForB.active, true);
+    assert.equal(rawForB.owner, 'page-A');
+    assert.ok(rawForB.snapshot, 'A snapshot is untouched');
+    // B changes a shared setting: A's active session/snapshot stays intact, B's setting is shared.
+    b.controller.setSettings({ heatBehind: 'normal' });
+    const rawAfterB = JSON.parse(fakes.storage.getItem('hlm-footprint-mode-v1')!) as Record<string, unknown>;
+    assert.equal(rawAfterB.heatBehind, 'normal');
+    assert.equal(rawAfterB.active, true);
+    assert.equal(rawAfterB.owner, 'page-A');
+    assert.ok(rawAfterB.snapshot, 'snapshot still held after B settings change');
+
+    // A reloads (same page id): its own stored active session restores the snapshot and clears active.
+    const a2 = setup({ keepFakes: fakes, storage: fakes.storage, session: fakes.session, pageId: 'page-A', now: clock, initial: { show: { footprint: true, stats: true }, barStats: ['delta', 'cvd', 'vol'], followLive: false } });
+    assert.equal(a2.controller.active(), false, 'a reload starts outside');
+    assert.equal(a2.store.state.show.footprint, false);
+    assert.deepEqual(a2.store.state.barStats, ['vol'], 'outside rows from A snapshot restored');
+    const rawReloaded = JSON.parse(fakes.storage.getItem('hlm-footprint-mode-v1')!) as Record<string, unknown>;
+    assert.equal(rawReloaded.active, false, 'own reload consumed its snapshot');
+
+    // A crashed page's leftover (owner differs, heartbeat stale) is taken and restores; while fresh it is ignored.
+    a2.controller.toggle();
+    assert.equal(a2.controller.active(), true);
+    const staleNow = now + MODE_OWNER_STALE_MS + 1;
+    now = staleNow - 2;
+    const liveC = setup({ keepFakes: fakes, storage: fakes.storage, session: fakes.session, pageId: 'page-C', now: clock, initial: { show: { footprint: false, stats: false }, barStats: ['oi'] } });
+    assert.equal(liveC.controller.active(), false, 'fresh owner is not taken');
+    now = staleNow;
+    const crashedC = setup({ keepFakes: fakes, storage: fakes.storage, session: fakes.session, pageId: 'page-C', now: clock, initial: { show: { footprint: true, stats: true }, barStats: ['delta', 'cvd', 'vol'] } });
+    assert.equal(crashedC.controller.active(), false, 'stale owner is restored outside the mode');
+    assert.equal(crashedC.store.state.show.footprint, false);
+    assert.deepEqual(crashedC.store.state.barStats, ['vol'], 'crashed snapshot rows restored');
+    const rawCrashed = JSON.parse(fakes.storage.getItem('hlm-footprint-mode-v1')!) as Record<string, unknown>;
+    assert.equal(rawCrashed.active, false, 'crashed leftover is consumed');
+  } finally { fakes.restore(); }
+});
+
+test('a layout applied inside the mode leaves it without restoring keys the layout set and does not remember its rows', async () => {
+  const fakes = installFakes({ width: 1400, height: 900 });
+  try {
+    const store = new RealStore(initialState(false, false));
+    store.set({ show: { ...store.state.show, footprint: false, stats: false }, barStats: ['vol'] });
+    await Promise.resolve();
+    const heat = new FakeHeat();
+    const dock = new FakeDock();
+    const controller = createFootprintModeRuntime({
+      store, dock: dock as unknown as Dock, heat: heat as unknown as HeatPane, refreshPanel: () => {},
+    }, { storage: fakes.storage, session: fakes.session, now: () => AT, pageId: 'layout-A' });
+    controller.toggle();
+    assert.equal(controller.active(), true);
+    assert.equal(store.state.show.footprint, true);
+    assert.equal(store.state.show.stats, true);
+    assert.deepEqual(store.state.barStats, ['delta', 'cvd', 'vol']);
+
+    const actions = new LayoutActions(store, {
+      arrangement: () => ({ order: ['heat', 'bars'], heights: {}, sideW: 420, flowW: 300 }),
+      apply: () => {},
+      defaults: () => ({ order: ['heat', 'bars'], heights: {}, sideW: 420, flowW: 300 }),
+      swapSides: () => {},
+      env: () => ({ width: 1400, height: 900 }),
+    });
+    const layoutSettings = readSettings({ show: { footprint: false, stats: true }, barStats: ['oi', 'vol'] });
+    actions.applySaved({ name: 'Layout test', savedAt: AT, settings: layoutSettings, panes: { order: ['heat', 'bars'], heights: {}, sideW: 420, flowW: 300 } });
+    await Promise.resolve();
+    await Promise.resolve();
+    assert.equal(controller.active(), false, 'applying a layout leaves the mode');
+    assert.equal(store.state.show.footprint, false, 'the layout footprint switch stands');
+    assert.equal(store.state.show.stats, true, 'the layout stats switch stands');
+    assert.deepEqual(store.state.barStats, ['oi', 'vol'], 'the layout rows stand');
+    assert.deepEqual(controller.state().rows, ['delta', 'cvd', 'vol'], 'the layout rows are not remembered as the mode rows');
+
+    // A ready-made preset applied inside the mode leaves it too, keeping the preset's pane switches.
+    controller.toggle();
+    assert.equal(controller.active(), true);
+    assert.equal(store.state.show.stats, true);
+    const mapOnly = PRESETS.find(preset => preset.id === 'map')!;
+    actions.applyPreset(mapOnly);
+    await Promise.resolve();
+    await Promise.resolve();
+    assert.equal(controller.active(), false, 'applying a preset leaves the mode');
+    assert.equal(store.state.show.stats, false, 'the preset stats switch stands');
+    assert.deepEqual(store.state.barStats, ['oi', 'vol'], 'the preset did not set rows, so leaving restores the snapshot rows');
+    controller.destroy();
+  } finally { fakes.restore(); }
+});
+
+test('a marketId change on the same coin stays in the mode and keeps the view; a timeframe change refits', () => {
+  const env = setup();
+  try {
+    const { store, heat, controller } = env;
+    controller.toggle();
+    const calls = heat.modeCalls.length, view = { ...heat.view };
+    store.set({ marketId: 'binance:BTCUSDT:spot' });
+    assert.equal(controller.active(), true, 'same-coin market switch stays');
+    assert.equal(heat.modeCalls.length, calls, 'market switch does not refit');
+    assert.deepEqual(heat.view, view, 'the mode view is kept');
+    assert.equal(controller.state().snapshot?.marketId, 'binance:BTCUSDT:perp');
+    store.set({ timeframe: '15m' });
+    assert.equal(controller.active(), true);
+    assert.equal(heat.modeCalls.length, calls + 1, 'timeframe change refits');
+  } finally { env.fakes.restore(); }
+});
+
+test('the fit wrapper refits only while the mode view is applied, never after leaving or a rejected boot restore', () => {
+  const env = setup();
+  try {
+    const { heat, controller, store } = env;
+    controller.toggle();
+    const base = heat.modeCalls.length;
+    heat.fit();
+    assert.equal(heat.modeCalls.length, base + 1, 'recentring while active keeps the mode zoom');
+    controller.leave();
+    const afterLeave = heat.modeCalls.length;
+    heat.fit();
+    assert.equal(heat.modeCalls.length, afterLeave, 'no mode zoom is re-applied after leaving');
+    assert.equal(controller.active(), false);
+
+    // A boot restore on another coin/market never applies the stored view; a fit after it must not either.
+    const snapshot = modeSnapshotOf({ show: { footprint: true, stats: true }, barStats: ['vol'] }, VIEW, true, AT, PLACE);
+    const loaded = loadedSnapshot(snapshot);
+    const store2 = fakeStore({ show: { footprint: true, stats: true }, barStats: ['delta', 'cvd', 'vol'], followLive: true });
+    const heat2 = new FakeHeat();
+    const restored = restoreModeAfterBoot({ store: store2 as unknown as Store, heat: heat2 as unknown as HeatPane }, loaded, AT + 3_600_000, { coin: 'BTC', marketId: 'binance:BTCUSDT:spot' });
+    assert.equal(restored.active, false);
+    assert.equal(heat2.modeCalls.length, 0, 'different market does not apply the stored view');
+    void store;
+  } finally { env.fakes.restore(); }
+});
+
+test('boot restore only overwrites keys still equal to what the mode applied', () => {
+  const fakes = installFakes();
+  try {
+    const snapshot = modeSnapshotOf({ show: { footprint: true, stats: false }, barStats: ['oi'] }, VIEW, false, AT, PLACE);
+    const loaded = loadedSnapshot(snapshot);
+    const raw = JSON.parse(JSON.stringify(modeStateToJson(loaded))) as Record<string, unknown>;
+    raw.owner = 'boot-A'; raw.beat = AT;
+    fakes.storage.setItem('hlm-footprint-mode-v1', JSON.stringify(raw));
+    // During boot the person already switched footprint off and changed rows; stats still has the mode value.
+    const env = setup({ keepFakes: fakes, now: () => AT + 1000, pageId: 'boot-A', initial: { show: { footprint: false, stats: true }, barStats: ['delta', 'cvd', 'vol', 'oi'], followLive: false } });
+    assert.equal(env.controller.active(), false, 'boot restore stays outside');
+    assert.equal(env.store.state.show.footprint, false, 'the person\'s boot footprint change is kept');
+    assert.equal(env.store.state.show.stats, false, 'stats still as the mode left it is restored to the snapshot');
+    assert.deepEqual(env.store.state.barStats, ['delta', 'cvd', 'vol', 'oi'], 'the person\'s boot rows are kept');
+    assert.equal(env.heat.modeCalls.length, 1, 'same coin and market still applies the stored view');
+  } finally { fakes.restore(); }
+});
+
+test('switching the footprint off inside the mode leaves the mode, keeps footprint off and restores the rest', () => {
+  const env = setup({ initial: { show: { footprint: false, stats: false }, barStats: ['vol'] } });
+  try {
+    const { store, heat, controller } = env;
+    controller.toggle();
+    assert.equal(controller.active(), true);
+    assert.equal(store.state.show.footprint, true);
+    const calls = heat.modeCalls.length;
+    store.set({ show: { ...store.state.show, footprint: false } });
+    assert.equal(controller.active(), false, 'footprint off leaves the mode');
+    assert.equal(store.state.show.footprint, false, 'the person\'s footprint off stands');
+    assert.equal(store.state.show.stats, false, 'other switches restored from snapshot');
+    assert.deepEqual(store.state.barStats, ['vol'], 'outside rows restored');
+    assert.equal(heat.modeCalls.length, calls + 1, 'view restored on leaving');
+  } finally { env.fakes.restore(); }
+});
+
+test('store ticks do not touch the dock ink; a desktop layout touches it never', () => {
+  const phone = setup();
+  try {
+    const { store, controller, dock, heat } = phone;
+    controller.toggle();
+    assert.equal(controller.active(), true);
+    layoutReads = 0; dock.ink.style.writes = 0;
+    store.set({ mark: { price: 123 } });
+    store.set({ hover: { t: AT } });
+    store.set({ levels: null });
+    assert.equal(layoutReads, 0, 'unrelated store changes read no layout');
+    assert.equal(dock.ink.style.writes, 0, 'unrelated store changes write no ink');
+    // Changing one of the mode's own settings does not read or rewrite the dock ink either.
+    controller.setSettings({ heatBehind: 'normal' });
+    assert.equal(layoutReads, 0, 'mode settings change reads no dock layout');
+    assert.equal(dock.ink.style.writes, 0, 'mode settings change writes no ink');
+    // Needed changes still work: timeframe refits only the heat pane.
+    store.set({ timeframe: '15m' });
+    assert.equal(heat.modeCalls.length, 2);
+    // Dock size change places ink again.
+    triggerResize(dock.root);
+    assert.ok(layoutReads > 0, 'dock resize places the ink');
+    // FP tab click is not needed to verify; leave cleans up.
+    controller.leave();
+  } finally { phone.fakes.restore(); }
+
+  const desktop = setup({ width: 1400, height: 900 });
+  try {
+    const { store, controller } = desktop;
+    layoutReads = 0; desktop.dock.ink.style.writes = 0;
+    controller.toggle();
+    assert.equal(controller.active(), true);
+    assert.equal(layoutReads, 0, 'desktop layout reads no dock offsets');
+    assert.equal(desktop.dock.ink.style.writes, 0, 'desktop layout writes no dock ink');
+    store.set({ mark: { price: 123 } });
+    triggerResize(desktop.dock.root);
+    store.set({ timeframe: '15m' });
+    controller.leave();
+    assert.equal(layoutReads, 0, 'desktop never touches the hidden dock');
+    assert.equal(desktop.dock.ink.style.writes, 0);
+  } finally { desktop.fakes.restore(); }
+});
+
+test('the chip is hidden on phone layouts and shown on desktop while active', () => {
+  const phone = setup();
+  try {
+    const chip = phone.heat.root.all().find(el => el.classList.contains('rtb-fp-chip'))!;
+    assert.ok(chip);
+    phone.controller.toggle();
+    assert.equal(phone.controller.active(), true);
+    assert.equal(chip.hidden, true, 'no chip on a phone: the FP tab is the control');
+    phone.controller.leave();
+    assert.equal(chip.hidden, true);
+  } finally { phone.fakes.restore(); }
+
+  const desktop = setup({ width: 1400, height: 900 });
+  try {
+    const chip = desktop.heat.root.all().find(el => el.classList.contains('rtb-fp-chip'))!;
+    assert.ok(chip);
+    assert.equal(chip.hidden, true);
+    desktop.controller.toggle();
+    assert.equal(desktop.controller.active(), true);
+    assert.equal(chip.hidden, false, 'desktop shows the chip while active');
+    desktop.controller.leave();
+    assert.equal(chip.hidden, true);
+  } finally { desktop.fakes.restore(); }
 });
 
 test('boot restore applies the stored view only on the same coin and market, restoring switches and ending outside the mode', () => {

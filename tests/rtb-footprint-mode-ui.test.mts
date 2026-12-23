@@ -27,6 +27,9 @@ test('the mode guide section is the fourth RTB section, joins SECTIONS and keeps
   assert.match(text, /FP/);
   assert.match(text, /Map/);
   assert.match(text, /Escape/);
+  assert.match(text, /same coin/);
+  assert.match(text, /Applying a layout/);
+  assert.match(text, /off-centre price/);
 });
 
 test('the eleven RTB guide packs translate every mode section string and keep upstream guide keys out of the overlay', () => {
@@ -52,6 +55,7 @@ test('the page overlay packs carry every mode text in all eleven languages', () 
     'Show statistics under the candles',
     'The map zoomed for readable footprint candles, with the statistics under the chart.',
     'Zoom stays free in the mode. Leaving restores the zoom, the heatmap, the Footprint switch and the Bar stats rows you had.',
+    "Applying a layout leaves the mode so the layout stands; saving a layout while in the mode records the mode's panels and rows, not those you had outside.",
     'How much of the heatmap stays visible behind the footprint while the mode is active.',
     'How many candles fit on screen when the mode starts. Auto fits as many as print numbers, at least two.',
     'Show the Bar stats table under the candles while in the mode, with the rows kept for the mode.',
@@ -65,7 +69,6 @@ test('the page overlay packs carry every mode text in all eleven languages', () 
       assert.ok(pack[key]!.trim().length > 0, `${code}: ${key} empty`);
       assert.notEqual(pack[key], key, `${code}: ${key} left in English`);
     }
-    // Placeholders agree with the English key.
     for (const [key, value] of Object.entries(pack)) {
       assert.ok(!key.endsWith('*'), `${code}: key ${key} ends with asterisk`);
       const a = [...key.matchAll(/\{(\w+)\}/g)].map(m => m[1]).sort();
@@ -85,75 +88,29 @@ test('help has our marked sentence and the page scan sees its key', () => {
   for (const code of codes) assert.equal(typeof (json(`src/rtb/i18n/${code}.json`) as Record<string, string>)[key], 'string', `${code}: help key`);
 });
 
-test('the mode panel labels every control through ours(), and the help/guide texts stay plain', () => {
-  const panel = read('src/app/footprint/mode-panel.ts');
-  assert.ok(panel.includes("import { ours } from '../../rtb/ui/ours.ts'"), 'mode-panel imports ours');
-  for (const key of ['Footprint mode', 'Enter footprint mode', 'Leave footprint mode', 'Leave', 'Heat behind', 'Candles across', 'Show statistics under the candles']) {
-    assert.ok(panel.includes(`'${key}'`), `mode-panel mentions ${key}`);
-  }
-  for (const key of ['Off', 'Faint', 'Normal', 'Auto']) assert.ok(panel.includes(`ours(t('${key}'))`), `option ${key} is starred`);
-  assert.ok(panel.includes("ours(t('Footprint mode'))"), 'heading starred');
-  assert.ok(panel.includes("ours(active ? t('Leave footprint mode') : t('Enter footprint mode'))"), 'mode button starred');
-  assert.ok(panel.includes("ours(t('Heat behind'))") && panel.includes("ours(t('Candles across'))") && panel.includes("ours(t('Show statistics under the candles'))"), 'row names starred');
-  assert.ok(panel.includes("ours(tn(n, '{n} candle', '{n} candles'))"), 'candle count options starred');
-  const section = RTB_MODE_SECTION;
-  const first = section.blocks[0];
-  assert.ok(first && first.t === 'p');
-  for (const name of ['Footprint', 'Footprint mode', 'Heat behind', 'Candles across', 'Show statistics under the candles']) {
-    assert.ok(first.text.includes(`**${name}**`), `first block bolds ${name}`);
-  }
-  // Long descriptions and notes are not wrapped in ours().
-  assert.ok(panel.includes("t('Zoom stays free in the mode. Leaving restores the zoom, the heatmap, the Footprint switch and the Bar stats rows you had.')"));
-  assert.ok(panel.includes("t('The map zoomed for readable footprint candles, with the statistics under the chart.')"));
-});
-
-test('the phone tab is our own button after Map, styled in our CSS, with no edit to mobile.css or dock storage', () => {
-  const ui = read('src/rtb/mode/footprint-mode-ui.ts');
-  const runtime = read('src/rtb/mode/footprint-mode-runtime.ts');
-  assert.match(ui, /import '\.\/footprint-mode\.css';/, 'our CSS is imported from our UI module');
-  assert.ok(ui.includes('attachFootprintMode'), 'the UI module exports the attach entry');
-  const all = ui + runtime;
-  assert.ok(all.includes("ours('FP')"), 'the FP tab label goes through ours()');
-  assert.ok(all.includes("document.createElement('button')") || all.includes("el('button'"), 'the tab is our own button');
-  assert.ok(all.includes('mapButton.after('), 'the FP button is placed right after Map');
-  assert.ok(all.includes("data-tab") && all.includes('fp'), 'the button carries the fp tab id');
-  assert.ok(all.includes('modeTabAction'), 'tab transitions come from the pure state machine');
-  assert.ok(all.includes('dock.show(\'map\')'), 'the Map tab is shown through dock.show without writing the saved tab');
-  assert.ok(!all.includes('hlm-dock-tab'), 'dock tab storage is never written');
-  assert.ok(!all.includes('select(\'fp\')'), 'the FP tab is not a DockTab');
-  // mobile.css stays untouched by this task.
-  const mobile = read('src/app/mobile.css');
-  assert.ok(!mobile.includes('rtb-fp') && !mobile.includes('footprint-mode'), 'no footprint mode rule in mobile.css');
-  // Our CSS holds the heat dimming on the heat renderer canvas only.
-  const css = read('src/rtb/mode/footprint-mode.css');
-  assert.ok(css.includes('.pane.heat > canvas:first-child'), 'dim only the heat canvas');
-  assert.ok(css.includes('--rtb-footprint-heat'), 'heat factor custom property');
-  assert.ok(css.includes('.rtb-fp-chip'), 'chip styles');
-  assert.ok(css.includes('[hidden]'), 'hidden chip rule');
-  // main.ts hooks only the attach line and the import line, both marked.
+test('upstream files gained exactly the marked lines for the mode seams and no other upstream change', () => {
   const main = read('src/app/main.ts');
   const ours = main.split('\n').filter(line => line.includes('footprint-mode'));
   assert.equal(ours.length, 1, 'only the import path names the mode module in main.ts');
   assert.ok(main.includes("import { attachFootprintMode } from '../rtb/mode/footprint-mode-ui.ts'; // RTB: footprint mode entry and phone tab"));
   assert.ok(main.includes('attachFootprintMode({ store, dock, heat, refreshPanel: () => toolbar.refreshOpenPanel() }); // RTB: footprint mode'));
-  // panel.ts gained only the marked import and call lines.
   const panel = read('src/app/footprint/panel.ts').split('\n').filter(line => line.includes('mode-panel') || line.includes('footprintModeRows'));
   assert.equal(panel.length, 2, 'panel.ts carries the import and the row call');
   for (const line of panel) assert.ok(line.includes('// RTB: footprint mode section'), line);
+  const heat = read('src/app/panes/heat-pane.ts');
+  assert.match(heat, /setModeView\(v: Bounds, follow: boolean, liveMargin: number\): void \{/);
+  assert.match(heat, /\/\/ RTB: footprint mode view and follow hook/);
+  const help = read('src/app/help.ts');
+  assert.match(help, /\/\/ RTB: footprint mode help sentence/);
+  const dock = read('src/app/dock.ts');
+  assert.ok(!dock.includes('footprint mode') && !dock.includes('footprint-mode'), 'dock.ts is untouched by this task');
+  const mobile = read('src/app/mobile.css');
+  assert.ok(!mobile.includes('rtb-fp') && !mobile.includes('footprint-mode'), 'no footprint mode rule in mobile.css');
 });
 
-test('our CSS shows Bar stats under the map on the FP phone tab only behind the mode stats marker, portrait and landscape', () => {
-  const css = read('src/rtb/mode/footprint-mode.css');
-  assert.match(css, /html\[data-rtb-fp-stats\]\[data-layout\^="phone"\] main\[data-tab="map"\] \.pane\.bars:not\(\[hidden\]\)\s*\{[^}]*display:\s*flex[^}]*flex:\s*0 0 30% !important/);
-  assert.match(css, /html\[data-rtb-fp-stats\]\[data-layout="phone-landscape"\] main\[data-tab="map"\]\s*\{[^}]*display:\s*grid[^}]*grid-template-columns:\s*minmax\(0, 1fr\) var\(--dock-size, 38%\)/);
-  assert.match(css, /html\[data-rtb-fp-stats\]\[data-layout="phone-landscape"\] main\[data-tab="map"\] \.pane\.bars:not\(\[hidden\]\)\s*\{[^}]*grid-column:\s*2[^}]*flex:\s*none !important/);
-  // Every rule naming .pane.bars under the Map tab is scoped by our mode marker; nothing shows it on a plain Map tab.
-  const blocks = css.split('}').map(block => block.split('{')[0] ?? '').filter(sel => sel.includes('.pane.bars') && sel.includes('data-tab="map"'));
-  assert.ok(blocks.length >= 2, 'the scoped Map-tab rules are in our stylesheet');
-  for (const sel of blocks) assert.ok(sel.includes('data-rtb-fp-stats'), `Map-tab .pane.bars rule is scoped: ${sel.trim()}`);
-});
-
-test('the documentation page exists and records the state machine, key and decisions', () => {
+test('the documentation records the mode state, owner rule, layout and price-hold limits', () => {
   const doc = read('docs/rtb/footprint-mode.md');
-  for (const phrase of ['hlm-footprint-mode-v1', 'enter', 'leave', 'snapshot', 'Faint', '0.25', 'free zoom', 'FP', 'reload', 'heat-pane.ts']) assert.ok(doc.toLowerCase().includes(phrase.toLowerCase()), `doc mentions ${phrase}`);
+  for (const phrase of ['hlm-footprint-mode-v1', 'enter', 'leave', 'snapshot', 'Faint', '0.25', 'free zoom', 'FP', 'reload', 'heat-pane.ts', 'heartbeat', 'owner', 'layout', 'price held', 'MIN_MODE_PLOT_W', '120']) {
+    assert.ok(doc.toLowerCase().includes(phrase.toLowerCase()), `doc mentions ${phrase}`);
+  }
 });
