@@ -4,9 +4,34 @@ import type { AppState } from '../store.ts';
 import type { Bounds } from '../view.ts';
 import { footprintFineAt } from './grouping.ts';
 import { footprintRowStep, type RowStepContext } from './grouping-status.ts';
+import { TIMEFRAMES } from '../hub.ts';
+import { currentCoin } from '../coin.ts';
+import { FootprintLod } from '../panes/footprint.ts';
 
 let provider: ((state: AppState) => number) | null = null;
-export function publishSignalRowStep(read: (state: AppState) => number): void { provider = read; }
+
+/** RTB: what the map's pane gives the row step (its public parts only), so the pane keeps one marked call into our module. */
+export interface RowStepPane {
+  readonly view: { readonly t0: number; readonly t1: number; readonly p0: number; readonly p1: number; yOf(price: number, height: number): number };
+  readonly plotW: number;
+  readonly plotH: number;
+  readonly footprintData: { holds(markets: readonly string[], tf: string): boolean; readonly step: number; readonly fine: number };
+  footprintMarkets(state: AppState): string[];
+  candlesDrawn(state: AppState): RowStepContext['candles'];
+}
+/** RTB: publish the pane's row step for the alerts: the rows drawn, or (with the footprint hidden) the rows it would draw at this zoom. */
+export function publishSignalRowStep(pane: RowStepPane): void {
+  provider = state => {
+    const ph = pane.plotH, tf = state.timeframe;
+    const drawnStep = pane.footprintData.holds(pane.footprintMarkets(state), tf) ? pane.footprintData.step : 0;
+    return chartRowStep({
+      state, drawnStep, fine: pane.footprintData.fine,
+      rowPx: fine => Math.abs(pane.view.yOf(0, ph) - pane.view.yOf(fine, ph)),
+      level: px => new FootprintLod().level(px), view: pane.view, tfMs: TIMEFRAMES[tf] ?? 3_600_000,
+      candles: pane.candlesDrawn(state), plotW: pane.plotW, plotH: ph, coin: currentCoin().coin,
+    });
+  };
+}
 /** The row step of the chart's footprint, or 0 while it is not known (nothing is judged then). */
 export const signalRowStep = (state: AppState): number => provider?.(state) ?? 0;
 

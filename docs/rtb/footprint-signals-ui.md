@@ -114,5 +114,8 @@ switches (`sounds.panels.footprint.exhaustion|unusual|orders`, all off), the ord
 **Smallest large order** (`state.footprint.signalMinOrderUsd`), plus notes stating the two-minute settlement wait, that
 the footprint need not be shown, that bars load only while a switch is on, that hidden or sleeping tabs may miss a candle
 like other candle-close alerts, that nothing fires in a replay, and that unusual cells need 30 recorded candles (not on
-1d). The alert switches are also persisted in `state.sounds` (read field by field by `readPanelSounds`) and obey the
+1d). Returning from replay, another coin, market set or timeframe, sounds off or sleep arms afresh, so only candles that settle
+while the alerts are active and watched alert; the order alert's print window is kept apart from the map's (no request storm),
+coverage comes from the hub's own answer count and windows, and a flat baseline omits sigma. The alert switches are also
+persisted in `state.sounds` (read field by field by `readPanelSounds`) and obey the
 master Sounds switch, the four-sounds cap, the Recent list and Notify's Panel alerts switch and sender lock.

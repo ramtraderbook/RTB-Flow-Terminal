@@ -8,6 +8,8 @@ import { TIMEFRAMES } from '../../hub.ts';
 import { candleExact, type SignalContext } from './common.ts';
 import { exhaustionOfDetailed, type ExhaustionBandFigures } from './exhaustion.ts';
 import { unusualOf, unusualCanJudge, unusualLoadFrom } from './unusual.ts';
+import { printCoverage } from './print-coverage.ts';
+import { ensureCandlePrints, printsStateOf } from './print-windows.ts';
 import { signalRowStep } from '../signal-row-step.ts';
 import { bigOrdersOf, type BigOrderLike, type BigOrderSide } from './big-orders.ts';
 import { signalFineStep } from '../signal-fine.ts';
@@ -78,19 +80,25 @@ function buildExhaustionText(coin: string, tf: string, sides: readonly Exhaustio
 interface UnusualFigure { volume: number; threshold: number; sigma: number; price: number; count: number }
 function buildUnusualText(coin: string, tf: string, f: UnusualFigure, step: number): string {
   const header = t('{label} · {coin} {timeframe}', { label: KIND_LABEL.unusual(), coin, timeframe: tf });
-  const body = t('{price}: volume {volume} against threshold {threshold} ({sigma}σ) · marked {n}', {
-    price: fmtPrice(f.price, step), volume: amount(toUnits(f.volume, f.price)), threshold: amount(toUnits(f.threshold, f.price)), sigma: f.sigma.toFixed(1), n: String(f.count),
-  });
+  // A flat baseline has no sigma: it is left out rather than printed as 0σ.
+  const body = f.sigma > 0
+    ? t('{price}: volume {volume} against threshold {threshold} ({sigma}σ) · marked {n}', {
+      price: fmtPrice(f.price, step), volume: amount(toUnits(f.volume, f.price)), threshold: amount(toUnits(f.threshold, f.price)), sigma: f.sigma.toFixed(1), n: String(f.count),
+    })
+    : t('{price}: volume {volume} against threshold {threshold} · marked {n}', {
+      price: fmtPrice(f.price, step), volume: amount(toUnits(f.volume, f.price)), threshold: amount(toUnits(f.threshold, f.price)), n: String(f.count),
+    });
   return `${header} · ${body}`;
 }
-interface OrderFigure { price: number; buy?: BigOrderSide; sell?: BigOrderSide; cut: boolean; trimmed: boolean }
+interface OrderFigure { price: number; buy?: BigOrderSide; sell?: BigOrderSide; cut: boolean; trimmed: boolean; uncovered: boolean }
 function buildOrdersText(coin: string, tf: string, f: OrderFigure, step: number): string {
   const parts: string[] = [];
   if (f.buy && f.buy.count > 0) parts.push(t('bought {n} orders, {sum} total, largest {largest}', { n: String(f.buy.count), sum: amount(toUnits(f.buy.sum, f.price)), largest: amount(toUnits(f.buy.largest, f.price)) }));
   if (f.sell && f.sell.count > 0) parts.push(t('sold {n} orders, {sum} total, largest {largest}', { n: String(f.sell.count), sum: amount(toUnits(f.sell.sum, f.price)), largest: amount(toUnits(f.sell.largest, f.price)) }));
   const text = t('{label} · {coin} {timeframe} · {price} · {parts}', { label: KIND_LABEL.orders(), coin, timeframe: tf, price: fmtPrice(f.price, step), parts: parts.join(' · ') });
   if (f.cut) return `${text} · ${t('Not complete: the answer was cut at 5,000 orders')}`;
-  return f.trimmed ? `${text} · ${t('Not complete: the page let its smallest orders go to make room')}` : text;
+  if (f.trimmed) return `${text} · ${t('Not complete: the page let its smallest orders go to make room')}`;
+  return f.uncovered ? `${text} · ${t('Not complete: coverage does not reach this candle or the chosen order size')}` : text;
 }
 
 /**
@@ -104,22 +112,32 @@ export class FootprintAlerts {
   readonly rows = new FootprintData();
   #rowsStep = 0;
   readonly #deps: FootprintAlertDeps;
-  readonly #startedAt: number;
-  readonly #armed = new Map<FootprintAlertKind, Map<string, number>>();
+  /** The source-clock settlement time from which each kind's candles alert, and whether they must also have closed after it. */
+  readonly #armed: Record<FootprintAlertKind, { at: number; close: boolean }> = {
+    exhaustion: { at: Infinity, close: false }, unusual: { at: Infinity, close: false }, orders: { at: Infinity, close: false },
+  };
   readonly #wasOn: Record<FootprintAlertKind, boolean> = { exhaustion: false, unusual: false, orders: false };
   readonly #handled = new Set<string>();
   #context = '';
-  #wasRunning = false;
-  #pausedAfterStart = false;
+  #running = false;
+  #initialDone = false;
 
   constructor(deps: FootprintAlertDeps) {
     this.#deps = deps;
-    this.#startedAt = deps.startedAt ?? Date.now();
   }
 
   /** Late-recorded history came in: reload the bars for the next settled candle with them. */
   lateHours(): void { this.#drop(); }
   #drop(): void { this.data.clear(); this.rows.clear(); }
+  /** Ticks were not running (a sleeping or hidden tab): disarm; on return only candles that settle from then on alert. */
+  sleep(): void { this.#stop(); }
+  #stop(): void {
+    this.#running = false;
+    this.#context = '';
+    this.#initialDone = true;
+    for (const kind of FOOTPRINT_ALERT_KINDS) { this.#armed[kind] = { at: Infinity, close: false }; this.#wasOn[kind] = false; }
+    this.#drop();
+  }
 
   #handledKey(ctx: string, kind: FootprintAlertKind, t: number): string { return `${ctx}|${kind}|${t}`; }
   #mark(ctx: string, kind: FootprintAlertKind, t: number): void {
@@ -136,46 +154,30 @@ export class FootprintAlerts {
   }
 
   tick(now: number): void {
-    if (replaying()) return;
     const s = this.#deps.state();
+    const sourceNow = this.#deps.sourceNow ? this.#deps.sourceNow() : now;
     const sw = s.sounds.panels.footprint;
     const active = FOOTPRINT_ALERT_KINDS.filter(k => sw?.[k] === true);
     const markets = this.#deps.markets(s);
     const can = this.#deps.canRun ? this.#deps.canRun() : true;
-    if (!active.length || !markets.length || !can) {
-      for (const kind of FOOTPRINT_ALERT_KINDS) { this.#armed.delete(kind); this.#wasOn[kind] = false; }
-      this.#drop();
-      this.#context = '';
-      this.#wasRunning = false;
-      this.#pausedAfterStart = true;
-      return;
-    }
     const tf = s.timeframe, tfMs = TIMEFRAMES[tf] ?? 0;
-    if (!(tfMs > 0)) return;
+    // Replay, no active switch, no market, unable to run: ticks are not running for any context.
+    if (replaying() || !active.length || !markets.length || !can || !(tfMs > 0)) { this.#stop(); return; }
     const coin = this.#deps.coin ? this.#deps.coin() : currentCoin().coin;
     const ctx = `${coin}|${markets.join(',')}|${tf}`;
-    const contextChanged = ctx !== this.#context;
-    const resuming = !this.#wasRunning;
-    if (contextChanged || resuming) {
-      this.#drop();
-      this.#context = ctx;
-    }
-    this.#wasRunning = true;
-    const armAt = resuming && !this.#pausedAfterStart ? this.#startedAt : now;
+    const entered = !this.#running || ctx !== this.#context;
+    if (ctx !== this.#context) this.#drop();
+    // The first tick of the page arms from when the page opened (moved onto the source's clock); every return from a
+    // context that was not watched (another coin, market set or timeframe, replay, sounds off, sleep) arms from now.
+    const pageStart = !this.#initialDone && !this.#running;
+    const elapsed = Math.max(0, now - (this.#deps.startedAt ?? now - 0));
+    this.#context = ctx; this.#running = true; this.#initialDone = true;
     for (const kind of FOOTPRINT_ALERT_KINDS) {
-      if (!active.includes(kind)) { this.#armed.delete(kind); this.#wasOn[kind] = false; continue; }
-      let map = this.#armed.get(kind);
-      if (!map) { map = new Map(); this.#armed.set(kind, map); }
-      if (resuming || !this.#wasOn[kind]) {
-        if (!map.has(ctx)) map.set(ctx, armAt);
-      } else if (!map.has(ctx)) {
-        map.set(ctx, now);
-      }
+      if (!active.includes(kind)) { this.#wasOn[kind] = false; continue; }
+      if (entered || !this.#wasOn[kind]) this.#armed[kind] = pageStart ? { at: sourceNow - elapsed, close: true } : { at: sourceNow, close: false };
       this.#wasOn[kind] = true;
     }
-    this.#pausedAfterStart = false;
 
-    const sourceNow = this.#deps.sourceNow ? this.#deps.sourceNow() : now;
     const lim = sourceNow - tfMs - FOOTPRINT_SETTLE_MS;
     const t = Math.floor(lim / tfMs) * tfMs;
     if (!Number.isFinite(t)) return;
@@ -183,9 +185,9 @@ export class FootprintAlerts {
     const eligible: FootprintAlertKind[] = [];
     for (const kind of active) {
       if (this.#isHandled(ctx, kind, t)) continue;
-      const arm = this.#armed.get(kind)?.get(ctx);
-      // Arm times are the page's: moved onto the source's clock, which candle times are on.
-      if (!(t + tfMs > (arm ?? Infinity) + (sourceNow - now))) { this.#mark(ctx, kind, t); continue; }
+      const arm = this.#armed[kind];
+      // Only a candle that settles while the alerts are active and watched alerts (a page open before the close, at start).
+      if (settleAt < arm.at || (arm.close && !(t + tfMs > arm.at))) { this.#mark(ctx, kind, t); continue; }
       if (sourceNow - settleAt > BAR_FRESH_MS) { this.#mark(ctx, kind, t); continue; }
       eligible.push(kind);
     }
@@ -199,9 +201,16 @@ export class FootprintAlerts {
     }
     if (!need.length) return;
 
-    // Only the candle's own window: a wider one would reload the shared book over days and could cut it.
+    // Only the candle's own window, asked as the alert's own (the hub keeps it apart from the map's window).
     const prints = this.#deps.prints;
-    if (need.includes('orders') && prints && !(prints.printsFrom(t, t + tfMs) <= minUsd + 1e-9)) this.#deps.ensurePrints?.({ t0: t, t1: t + tfMs, p0: 0, p1: 1 }, minUsd);
+    if (need.includes('orders') && prints) {
+      const pre = printCoverage(prints, t, tfMs, minUsd);
+      if (pre.state === 'none' || pre.state === 'missing' || pre.state === 'uncovered') {
+        const book = prints.book();
+        if (printsStateOf(book)) ensureCandlePrints(book, Math.floor(t), Math.ceil(t + tfMs), minUsd);
+        else this.#deps.ensurePrints?.({ t0: t, t1: t + tfMs, p0: 0, p1: 1 }, minUsd);
+      }
+    }
 
     // Candle exactness and what is loaded are judged on the source's clock, like the candle's own times.
     const exactAt = (data: FootprintData, from: number): { bar: Bar; ctx: SignalContext } | null => {
@@ -278,13 +287,13 @@ export class FootprintAlerts {
         }
         this.#mark(ctx, kind, t);
       } else {
-                const prints = this.#deps.prints!;
-        const fromFloor = prints.printsFrom(t, t + tfMs), within = prints.printsWithin(t, t + tfMs);
-        if (!Number.isFinite(fromFloor)) continue; // the print answer is not in yet: wait while the candle is still fresh
-        const whole = prints.book().whole ?? 0, floor = Math.max(fromFloor, within);
-        // A floor the book's own trim explains is not the recording's cap.
-        const trimmed = whole > minUsd + 1e-9 && floor <= whole + 0.005;
-        const cut = !trimmed && floor > minUsd + 1e-9;
+        const prints = this.#deps.prints!;
+        const cov = printCoverage(prints, t, tfMs, minUsd);
+        if (cov.state === 'none' || cov.state === 'missing') continue; // not in yet: wait while the candle is still fresh
+        // A cap is only what an answer said was full; every other gap is coverage not reaching this size or candle.
+        const trimmed = cov.state === 'trimmed';
+        const cut = cov.state === 'cut';
+        const uncovered = cov.state === 'uncovered';
         const ids = new Set(markets);
         const items = prints.book().items;
         const rows: AlertPrint[] = [];
@@ -297,7 +306,7 @@ export class FootprintAlerts {
           // The side of the row the alert names, by its sums; even sides take neither.
           const side = top.buy.sum > top.sell.sum ? 'buy' : top.sell.sum > top.buy.sum ? 'sell' : null;
           const price = top.low + data.step / 2;
-          const fig: OrderFigure = { price, buy: top.buy.count > 0 ? top.buy : undefined, sell: top.sell.count > 0 ? top.sell : undefined, cut, trimmed };
+          const fig: OrderFigure = { price, buy: top.buy.count > 0 ? top.buy : undefined, sell: top.sell.count > 0 ? top.sell : undefined, cut, trimmed, uncovered };
           const text = buildOrdersText(coin, tf, fig, data.step);
           const usd = top.buy.sum + top.sell.sum;
           const coins = toUnits(usd, price);

@@ -60,7 +60,9 @@ function unusualLine(f: NonNullable<SignalRowInput['unusual']>, step: number): I
   const ratioText = Number.isFinite(ratio) ? `${ratio.toFixed(1)}×` : '–';
   return {
     label: t('Unusual cells'),
-    text: `${approx(f.exact)}${t('{volume} is {ratio} the usual row, {sigma}σ above the mean: much more volume than the rows of recent candles (threshold {threshold})', { volume, ratio: ratioText, sigma: c.sigma.toFixed(1), threshold })}`,
+    text: `${approx(f.exact)}${c.sigma > 0
+      ? t('{volume} is {ratio} the usual row, {sigma}σ above the mean: much more volume than the rows of recent candles (threshold {threshold})', { volume, ratio: ratioText, sigma: c.sigma.toFixed(1), threshold })
+      : t('{volume} is {ratio} the usual row: much more volume than the rows of recent candles (threshold {threshold})', { volume, ratio: ratioText, threshold })}`,
     wrap: true,
   };
 }

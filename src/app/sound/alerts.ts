@@ -91,6 +91,8 @@ const LEVEL_COOLDOWN_MS = 60_000;
 const FRESH_MS = 4_000;
 /** A candle that closed longer ago than this is not news: it was loaded, or the tab slept through it. (A new candle shows when its first tick arrives, a few seconds after the close.) */
 export const BAR_FRESH_MS = 30_000;
+/** RTB: a gap between alert ticks this long is a sleeping or throttled tab: the footprint alerts disarm and arm afresh on return. */
+export const FOOTPRINT_SLEEP_GAP_MS = 5_000;
 /** The longest candle whose whole flow is asked for and summed (the page's flow history reaches back a day). */
 const BAR_HISTORY_MAX_MS = 24 * 3_600_000;
 const MINUTE = 60_000;
@@ -148,7 +150,8 @@ export class Alerts {
   /** For the Sounds panel: complete minutes the depth sound holds, and whether it is still loading the hours before. Null while it is off. */
   depthState: { minutes: number; loading: boolean } | null = null;
   /** RTB: footprint signal alerts, ticked with the panel alerts (their loader and detector frame live in footprint/signals/alerts.ts). */
-  footprint: { tick(now: number): void; lateHours?(): void } | null = null;
+  footprint: { tick(now: number): void; sleep?(): void; lateHours?(): void } | null = null;
+  #lastTick = Number.NaN;
   onChange: () => void = () => {};
 
   /**
@@ -163,9 +166,14 @@ export class Alerts {
 
   /** One look at everything (every second); `now` is the clock, so a test steps it. */
   tick(now: number): void {
+    // RTB: the footprint alerts see every tick, replay included, and a long gap since the last tick is a sleep: they disarm.
+    if (this.footprint) {
+      if (Number.isFinite(this.#lastTick) && now - this.#lastTick > FOOTPRINT_SLEEP_GAP_MS) this.footprint.sleep?.();
+      this.#lastTick = now;
+      this.footprint.tick(now);
+    }
     if (replaying()) return;
     this.#flow(now); this.#book(now); this.#bars(now); this.#depthPane(now); this.#oi(now);
-    this.footprint?.tick(now); // RTB: footprint signals at candle settlement
   }
 
   get #s(): AppState { return this.host.state; }

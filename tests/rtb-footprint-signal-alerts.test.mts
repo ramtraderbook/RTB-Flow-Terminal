@@ -270,10 +270,12 @@ test('a timeframe switch keeps one alert a candle: coming back does not repeat i
   w.state.timeframe = '5m';
   await settleTick(w, now5 + 2_000);
   assert.equal(w.fired.length, 1, 'returning to the timeframe does not fire the same candle again');
-  // A 15m candle settled later alerts once with its own timeframe.
+  // A 15m candle settled later alerts once with its own timeframe (15m active before it settles).
   const t15 = T0 + TF15;
   map15.set(t15 - TF15, bar(t15 - TF15, exhaustionRows(), 15));
   w.state.timeframe = '15m';
+  await settleTick(w, t15 + SETTLE - 10_000);
+  assert.equal(w.fired.length, 1, 'not settled yet');
   await settleTick(w, t15 + SETTLE + 1_000);
   const last = w.fired.at(-1)!;
   assert.equal(w.fired.length, 2); assert.match(last.text, /15m/);

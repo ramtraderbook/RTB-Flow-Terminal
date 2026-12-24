@@ -12,6 +12,7 @@ import { signalFineStep, signalFineWant } from './signal-fine.ts';
 import { footprintFineAt } from './grouping.ts';
 import { unusualLoadFrom } from './signals/unusual.ts';
 import { scaledUsd } from '../coin.ts';
+import { printsStateOf } from './signals/print-windows.ts';
 
 export class SignalHost {
   readonly view = new SignalsView();
@@ -23,7 +24,9 @@ export class SignalHost {
   #seenPrints(src: SignalPrintSource, from: number, to: number): SignalPrintSource {
     let seen = this.#printsSeen;
     if (seen?.of !== src) seen = this.#printsSeen = { of: src, get prints() { return src.prints; }, printsRevision: '', printsFrom: (a, b) => src.printsFrom(a, b), printsWithin: (a, b) => src.printsWithin(a, b) };
-    seen.printsRevision = `${src.printsRevision}|${src.printsFrom(from, to)}|${src.printsWithin(from, to)}`;
+    // The hub's own book says how many answers it took: an empty answer that widens coverage is a new answer.
+    const st = printsStateOf(src.prints);
+    seen.printsRevision = st ? `${src.printsRevision}|${st.answers}` : `${src.printsRevision}|${src.printsFrom(from, to)}|${src.printsWithin(from, to)}`;
     return seen;
   }
 
@@ -55,9 +58,10 @@ export class SignalHost {
     replaying: boolean; markets: readonly string[]; prints: SignalPrintSource | null;
   }): SignalsFrame | null {
     if (!signalAnyOn(o.state.footprint)) { this.view.clear(); return null; }
+    const orders = signalSwitches(o.state.footprint).orders;
     return this.view.frame({
       data: o.data, fineData: this.fine, settings: o.state.footprint, view: { t0: o.view.t0, t1: o.view.t1 },
-      tfMs: o.tfMs, now: o.now, sourceNow: o.sourceNow, replaying: o.replaying, markets: o.markets, prints: o.prints && this.#seenPrints(o.prints, o.view.t0, o.view.t1),
+      tfMs: o.tfMs, now: o.now, sourceNow: o.sourceNow, replaying: o.replaying, markets: o.markets, prints: o.prints && (orders ? this.#seenPrints(o.prints, o.view.t0, o.view.t1) : o.prints),
     });
   }
 

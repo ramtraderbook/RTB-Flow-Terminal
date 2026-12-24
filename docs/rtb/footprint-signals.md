@@ -206,8 +206,10 @@ $5M 2.6 %. The default is $1.5M (BTC-sized).
 - A candle is eligible only once it is closed and **settled**: `end + FOOTPRINT_SETTLE_MS` (two minutes) after its close, so late
   trades the recorder settles in that window are included. It must be fully recorded (`candleExact`, all minutes present) and it
   must have closed after the page opened (its close time is later than the page's opening) and within `BAR_FRESH_MS` (30 s) of its
-  settlement time. Candles that closed before the page opened or while a tab was asleep are never announced, and nothing fires in a
-  replay. A context change (`coin`, chart market set, timeframe) restarts the load and arms the new context; a handled key
+  settlement time. Only a candle that **settles while the alerts are active and watched** alerts: a page opened before the close is
+  armed from its opening; a return from replay, another coin, market set or timeframe, all switches or sounds off, or a sleep
+  (`FootprintAlerts.sleep`, called when the tab is hidden or a tick gap exceeds `FOOTPRINT_SLEEP_GAP_MS`) arms afresh from the
+  source's now, so a candle that settled while away never alerts. Nothing fires in a replay. A handled key
   `coin|markets|timeframe|kind|bar time` persists for the session, so switching timeframe away and back does not fire the same
   candle twice.
 - The alerts judge **the very rows the marks do**: exhaustion on its fixed fine load, unusual cells and large orders on the drawn
@@ -216,8 +218,11 @@ $5M 2.6 %. The default is $1.5M (BTC-sized).
   a zoom or grouping change after that does not re-judge it. The order alert has its own sensitivity threshold, **Smallest order to
   alert (USD)** in the Sounds panel (default BTC-sized `$5,000,000`, scaled with the coin); raising the marks' own
   `signalMinOrderUsd` also raises what the alert can see. Its side is that of the named row's larger sum (none when even, which
-  plays one repeated note). The order alert asks the shared print book for the candle's own window only, and only where the book
-  does not already hold it (`hub.ensurePrints`).
+  plays one repeated note). The order alert asks for the candle's own window only, as its own window when the map's window does
+  not cover it at the needed floor: `signals/print-windows.ts` wraps the hub from outside (one import and one constructor call in
+  `hub.ts`), loads up to four such windows with `source.prints` apart from the map's, and answers `printsFrom`/`printsWithin`
+  beside the hub's own. The map and the alert thus never evict each other, each window is asked once, and the same module gives
+  the signals the book's answer count and windows (the map's kept while the book's revision holds).
 - Candle close, settlement, staleness and arming are all on the source's clock (page arm times are moved onto it), so a page clock
   ahead of or behind the server's neither silences nor replays alerts.
 - Data loading is gated: with every footprint alert switch off (or while this tab can neither hear a sound nor send a Panel alert)
@@ -231,9 +236,12 @@ $5M 2.6 %. The default is $1.5M (BTC-sized).
   timers were held back, and the panel note says so.
 - Text names the kind, coin, timeframe, price and measured figures, in the page's units (`amount`/`figure`; the `AlertSize` keeps
   the sentence rewrite for the Recent list when units change). Exhaustion reports the shrinking band volumes (`→`) and its high/low
-  price; unusual cells report the strongest cell's volume against its threshold and sigma; large orders report the strongest
-  marked row's price and bought/sold counts, totals and largest, with the cut note when the print answer hit its 5,000 cap (or,
-  when the page's print book let small orders go to make room, a sentence saying so). Side
+  price; unusual cells report the strongest cell's volume against its threshold and sigma, and on a flat baseline (sigma exactly
+  zero, no sigma) leave the sigma out in the hover too (`print-coverage.ts` gives the same evidence to the hover and the
+  alerts: covered, cut at 5,000 only when the answer said it was full, coverage does not reach this candle or size when asked
+  from a larger size or the page book let small orders go); large orders report the strongest
+  marked row's price and bought/sold counts, totals and largest, with the cut note only when the print answer hit its 5,000 cap
+  (when the page's print book let small orders go to make room, or coverage does not reach the size, their own sentences). Side
   colour (`AlertEntry.side`) is set only for large orders; exhaustion and unusual cells always use `null`.
 - Where the panel says what it needs: Sound panel notes state the two-minute wait, that the page must stay open and timers running,
   that no alert fires in replay, that hidden/sleeping tabs may miss one, and that unusual cells need 30 recorded candles and are not

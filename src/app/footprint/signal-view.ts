@@ -11,6 +11,7 @@ import { scaledUsd } from '../coin.ts';
 import type { Bar } from './types.ts';
 import type { FootprintSettings } from './settings.ts';
 import { signalMinOrderUsd, signalSettingsKey, signalSwitches, signalAnyOn } from './signal-settings.ts';
+import { printCoverage } from './signals/print-coverage.ts';
 import { notJudgedReason, setSignalsStatus } from './signal-status.ts';
 import type { SignalOrdersInput, SignalRowInput } from './signal-geometry.ts';
 
@@ -159,24 +160,12 @@ export class SignalsView {
       } else {
         const map = new Map<number, OrderCoverage>(), chars: string[] = [];
         let cutAny = false, uncoveredAny = false;
-        const whole = src && typeof src.prints.whole === 'number' && Number.isFinite(src.prints.whole) ? src.prints.whole : 0;
         for (const t of visible) {
-          let c: OrderCoverage;
-          if (!src) c = { cut: false, uncovered: false, notLoaded: true };
-          else {
-            const from = src.printsFrom(t, t + tfMs), within = src.printsWithin(t, t + tfMs);
-            const finiteFrom = Number.isFinite(from), finiteWithin = Number.isFinite(within);
-            if (!finiteFrom && !finiteWithin && src.prints.items.length === 0) c = { cut: false, uncovered: false, notLoaded: true };
-            else if (!finiteFrom || !finiteWithin) c = { cut: false, uncovered: true, notLoaded: false };
-            else {
-              const floor = Math.max(from, within);
-              if (floor > minUsd + 1e-9) {
-                // A floor above the requested size is a confirmed cap unless the book's own trimmed floor dominates it.
-                const trimmed = whole > minUsd + 1e-9 && floor <= whole + 0.005;
-                c = trimmed ? { cut: false, uncovered: true, notLoaded: false } : { cut: true, uncovered: false, notLoaded: false };
-              } else c = { cut: false, uncovered: false, notLoaded: false };
-            }
-          }
+          const cov = printCoverage(src, t, tfMs, minUsd);
+          const c: OrderCoverage = cov.state === 'none' ? { cut: false, uncovered: false, notLoaded: true }
+            : cov.state === 'cut' ? { cut: true, uncovered: false, notLoaded: false }
+              : cov.state === 'covered' ? { cut: false, uncovered: false, notLoaded: false }
+                : { cut: false, uncovered: true, notLoaded: false };
           map.set(t, c);
           if (c.cut) cutAny = true;
           if (c.uncovered || c.notLoaded) uncoveredAny = true;
