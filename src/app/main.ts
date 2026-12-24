@@ -145,6 +145,7 @@ import './chrome/panes.css';
 import './chrome/studio.css';
 import './chrome/studio-preview.css';
 import { attachFootprintMode } from '../rtb/mode/footprint-mode-ui.ts'; // RTB: footprint mode entry and phone tab
+import { FootprintAlerts } from './footprint/signals/alerts.ts'; // RTB: footprint signal alerts at candle settlement
 import { resizeBarStatsPaneOnRows, sizeBarStatsPaneAtBoot } from '../rtb/mode/footprint-mode-stats.ts'; // RTB: footprint mode keeps its Bar stats height
 import { onNicknames } from './trader-names.ts';
 import { loginTrouble, takePatreonReturn } from './plus/patreon.ts';
@@ -820,6 +821,15 @@ async function main(): Promise<void> {
   // Notify (notify/): the alerts as a pop-up on this computer and as messages to a phone, sent by this tab while it holds the coin's role.
   const notify = new Notify(currentCoin().coin, () => store.state.mark.price);
   alerts.out = notify;
+  // RTB: footprint signal alerts fire through the panel machinery above, loading their footprint bars only while a switch is on.
+  alerts.footprint = new FootprintAlerts({
+    state: () => store.state, startedAt: Date.now(), coin: () => currentCoin().coin, markets: s => heat.footprintMarkets(s),
+    load: (inst, tf, from, to, rowStep, cuts, budget, venues, sums, priority) => hub.footprint(inst, tf, from, to, rowStep, cuts, budget, venues, sums, priority),
+    prints: { book: () => hub.prints, revision: () => hub.printsRevision, printsFrom: (from, to) => hub.printsFrom(from, to), printsWithin: (from, to) => hub.printsWithin(from, to) },
+    ensurePrints: (view, minUsd) => hub.ensurePrints(view, minUsd), sourceNow: () => hub.sourceNow(),
+    canRun: () => store.state.sounds.on || alerts.out?.sends('footprint') === true,
+    fire: a => alerts.footprintAlert(a.at, a.kind === 'exhaustion' ? 'footprint-exhaustion' : a.kind === 'unusual' ? 'footprint-unusual' : 'footprint-orders', a.side, a.text, a.key, () => a.size),
+  });
   // A script's alerts sound through the same Sounds switch, cap and list as the panels'.
   script.onAlert = a => alerts.script(Date.now(), a.text, a.sound, a.key);
   alerts.onChange = () => cvd.invalidate(); cvd.events = alerts.bursts;

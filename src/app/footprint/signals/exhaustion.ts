@@ -44,8 +44,12 @@ export interface ExhaustionResult {
   low: ExhaustionRun | null;
 }
 
+/** RTB: per-band aggressive volume for an alert's figures, in USD and in the coin (each row over its own price). */
+export interface ExhaustionBandFigures { bands: number[]; coins: number[] }
+export interface ExhaustionDetail { high: ExhaustionBandFigures | null; low: ExhaustionBandFigures | null }
+
 /** The detector over already-binned rows (the cache reuses them across frames). */
-export function exhaustionFrom(map: ReadonlyMap<number, BinRow>, exact: boolean, options: ExhaustionOptions, stepHint = 0): ExhaustionResult {
+export function exhaustionFrom(map: ReadonlyMap<number, BinRow>, exact: boolean, options: ExhaustionOptions, stepHint = 0, detail?: ExhaustionDetail): ExhaustionResult {
   const bands = Math.max(1, Math.floor(options.minRows));
   const minStartShare = Math.max(0, options.minStartShare);
   const strict = options.strict;
@@ -75,6 +79,7 @@ export function exhaustionFrom(map: ReadonlyMap<number, BinRow>, exact: boolean,
 
   const run = (fromHigh: boolean, side: 'buy' | 'sell'): ExhaustionRun | null => {
     const aggs = new Array<number>(bands).fill(0);
+    const coinAggs = detail ? new Array<number>(bands).fill(0) : null; // RTB: coin figures for the alert
     const byVenue = partsChecked ? new Map<string, number[]>() : null;
     const zoneRows: BinRow[] = [];
     const topPrice = (hi.bin + 1) * rowStep, bottomPrice = lo.bin * rowStep;
@@ -98,6 +103,7 @@ export function exhaustionFrom(map: ReadonlyMap<number, BinRow>, exact: boolean,
         if (!(overlap > 0)) continue;
         const bi = bands - 1 - k;
         aggs[bi] += aggressor * (overlap / rowStep);
+        if (coinAggs) { const mid = (c.bin + 0.5) * rowStep; if (mid > 0) coinAggs[bi] += (aggressor / mid) * (overlap / rowStep); }
         if (byVenue && c.parts) for (const [id, v] of c.parts) {
           let arr = byVenue.get(id);
           if (!arr) { arr = new Array<number>(bands).fill(0); byVenue.set(id, arr); }
@@ -126,6 +132,7 @@ export function exhaustionFrom(map: ReadonlyMap<number, BinRow>, exact: boolean,
       if (!(qualifying > 0) || qualifying < 0.5 * totalAg) return null;
     }
     zoneRows.sort((a, b) => fromHigh ? a.bin - b.bin : b.bin - a.bin);
+    if (detail && coinAggs) { const figures = { bands: aggs, coins: coinAggs }; if (fromHigh) detail.high = figures; else detail.low = figures; }
     return { rows: zoneRows.map(c => ({ low: c.low, buy: c.buy, sell: c.sell, aggressor: side === 'buy' ? c.buy : c.sell })) };
   };
   return { exact, judged: true, partsChecked, high: run(true, 'buy'), low: run(false, 'sell') };
@@ -155,12 +162,20 @@ function binStep(cells: readonly BinRow[]): number {
  * (`judged: false`). Dust rows (under 0.01 % of the candle) never set the extreme.
  */
 export function exhaustionOf(bar: Pick<Bar, 't' | 'rows' | 'minutes' | 'parts'>, ctx: SignalContext, options: Partial<ExhaustionOptions> = {}): ExhaustionResult {
+  return exhaustionOfDetailed(bar, ctx, options).result;
+}
+
+/** RTB: the detector's result plus its per-band aggressive volume figures for alerts. */
+export function exhaustionOfDetailed(bar: Pick<Bar, 't' | 'rows' | 'minutes' | 'parts'>, ctx: SignalContext, options: Partial<ExhaustionOptions> = {}): { result: ExhaustionResult; detail: ExhaustionDetail } {
   const exact = candleExact(bar, ctx);
-  return exhaustionFrom(binRows(bar.rows, ctx.step, bar.parts), exact, {
+  const detail: ExhaustionDetail = { high: null, low: null };
+  const resolved = {
     minRows: options.minRows ?? EXHAUSTION_DEFAULTS.minRows,
     minStartShare: options.minStartShare ?? EXHAUSTION_DEFAULTS.minStartShare,
     strict: options.strict ?? EXHAUSTION_DEFAULTS.strict,
     zoneShare: options.zoneShare ?? EXHAUSTION_DEFAULTS.zoneShare,
     minShrink: options.minShrink ?? EXHAUSTION_DEFAULTS.minShrink,
-  }, ctx.step);
+  };
+  const result = exhaustionFrom(binRows(bar.rows, ctx.step, bar.parts), exact, resolved, ctx.step, detail);
+  return { result, detail };
 }
