@@ -114,6 +114,8 @@ Assert-Equal ($backupTaskOutput.Contains('backup -NodePath')) $true 'backup task
 
 $helpOutput = (& powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'rtb.ps1') help | Out-String)
 Assert-Equal ($helpOutput.Contains('rtb backup [-NoArchive]')) $true 'help: backup documents -NoArchive'
+Assert-Equal ($helpOutput.Contains('rtb backup [-NoArchive] [-WhatIf]')) $true 'help: backup documents -WhatIf'
+Assert-Equal ($helpOutput.Contains('-WhatIf prints what a real run would do now')) $true 'help: backup -WhatIf is a dry run'
 Assert-Equal ($helpOutput.Contains('-ImportAggTrades')) $true 'help: archive documents -ImportAggTrades'
 Assert-Equal ($helpOutput.Contains('-Check')) $true 'help: archive documents -Check'
 Assert-Equal ($helpOutput.Contains('-WhatIf works only with -ImportAggTrades')) $true 'help: archive documents -WhatIf scope'
@@ -168,8 +170,10 @@ Assert-Equal ($checkEmptyFrom -match 'combines') $true 'archive: -Check empty -F
 
 $rtbSource = [System.IO.File]::ReadAllText((Join-Path $PSScriptRoot 'rtb.ps1'))
 $hasSwitch = $rtbSource -match '(?s)\[switch\]\$NoArchive'
-$hasForward = $rtbSource.Contains("'backup' { exit (Invoke-RtbBackup -NoArchive:`$NoArchive) }")
+$hasForward = $rtbSource.Contains("'backup' { exit (Invoke-RtbBackup -NoArchive:`$NoArchive -WhatIf:`$WhatIf) }")
+$hasWhatIfForward = $rtbSource.Contains('Invoke-RtbBackup -NoArchive:$NoArchive -WhatIf:$WhatIf')
 Assert-Equal ($hasSwitch -and $hasForward) $true 'backup: command forwards -NoArchive'
+Assert-Equal $hasWhatIfForward $true 'backup: command forwards -WhatIf'
 Assert-Equal ($rtbSource -match '\[switch\]\$ImportAggTrades') $true 'archive: -ImportAggTrades switch exists'
 Assert-Equal ($rtbSource.Contains("if (`$WhatIf -and `$cmd -eq 'archive')")) $true 'archive: -WhatIf guard runs before dispatch'
 Assert-Equal ($rtbSource.Contains('$archiveDryRun = $true')) $true 'archive: -WhatIf becomes a dry run for -ImportAggTrades'
@@ -376,6 +380,131 @@ $statusLine = Format-RtbRestartStatus -State ([pscustomobject]@{ count = 2; last
 Assert-Equal ($statusLine -match '2') $true 'status: reports restart count'
 Assert-Equal ($statusLine -match '134') $true 'status: reports last restart exit code'
 Assert-Equal (Format-RtbRestartStatus -State $null) 'Automatic restarts: 0' 'status: reports zero restarts'
+
+# --- backup -WhatIf is a true dry run -------------------------------------
+& {
+    $base = Join-Path ([IO.Path]::GetTempPath()) ('rtb backup whatif ' + [guid]::NewGuid().ToString('N'))
+    $savedEnv = @{}
+    foreach ($name in @('RTB_DATA_DIR', 'RTB_BACKUP_DIR', 'RTB_LOG_DIR', 'RTB_ENV_FILE', 'HISTORY_DB', 'RTB_TEST_ARCHIVE_CALLS')) {
+        $savedEnv[$name] = [Environment]::GetEnvironmentVariable($name, 'Process')
+    }
+    function Get-TestTree {
+        param([string]$Root)
+        $items = @(Get-ChildItem -LiteralPath $Root -Recurse -Force -ErrorAction Stop | Sort-Object FullName | ForEach-Object {
+            $relative = $_.FullName.Substring($Root.Length)
+            if ($_.PSIsContainer) { 'D|' + $relative }
+            else { 'F|' + $relative + '|' + $_.Length + '|' + (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash }
+        })
+        return ($items -join "`n")
+    }
+    function Set-TestEnv {
+        param([string]$Data, [string]$Backups, [string]$Logs, [string]$EnvFile, [string]$History)
+        $env:RTB_DATA_DIR = $Data
+        $env:RTB_BACKUP_DIR = $Backups
+        $env:RTB_LOG_DIR = $Logs
+        $env:RTB_ENV_FILE = $EnvFile
+        $env:HISTORY_DB = $History
+    }
+    function Invoke-TestRtb {
+        param([string]$Script, [string[]]$Arguments)
+        $previousErrorAction = $ErrorActionPreference
+        $ErrorActionPreference = 'Continue'
+        try {
+            $text = (& powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $Script @Arguments 2>&1 | Out-String)
+            $code = $LASTEXITCODE
+            return [pscustomobject]@{ Text = $text; Code = $code }
+        } finally { $ErrorActionPreference = $previousErrorAction }
+    }
+    try {
+        $repo = Join-Path $base 'repo'
+        $scriptDir = Join-Path $repo 'scripts/rtb'
+        New-Item -ItemType Directory -Path $scriptDir -Force | Out-Null
+        foreach ($file in @('rtb.ps1', 'RtbLib.ps1', 'Upstream.ps1', 'Backup.ps1', 'backup.mjs', 'launch.mjs', 'snapshot-verify.mjs')) {
+            Copy-Item -LiteralPath (Join-Path $PSScriptRoot $file) -Destination (Join-Path $scriptDir $file)
+        }
+        $nodeExe = (Get-Command node -ErrorAction Stop).Source
+        $data = Join-Path $base 'data/runtime'
+        $backups = Join-Path $base 'backups'
+        $daily = Join-Path $backups 'daily'
+        $logs = Join-Path $base 'logs'
+        $envFile = Join-Path $base 'missing.env'
+        New-Item -ItemType Directory -Path $data -Force | Out-Null
+        New-Item -ItemType Directory -Path (Join-Path $daily '2020-01-01_0330') -Force | Out-Null
+        New-Item -ItemType Directory -Path (Join-Path $daily '2020-01-02_0330') -Force | Out-Null
+        $makeDb = Join-Path $base 'make-db.mjs'
+        [IO.File]::WriteAllText($makeDb, "import { DatabaseSync } from 'node:sqlite'; const db = new DatabaseSync(process.argv[2]); db.exec('CREATE TABLE items (id INTEGER); INSERT INTO items VALUES (1)'); db.close();`n")
+        $db = Join-Path $data 'history.sqlite'
+        & $nodeExe --no-warnings $makeDb $db
+        Assert-Equal $LASTEXITCODE 0 'backup -WhatIf: fixture database created'
+        $dbBytes = (Get-Item -LiteralPath $db).Length
+        $rtb = Join-Path $scriptDir 'rtb.ps1'
+        Set-TestEnv -Data $data -Backups $backups -Logs $logs -EnvFile $envFile -History $db
+
+        $before = Get-TestTree $base
+        $result = Invoke-TestRtb -Script $rtb -Arguments @('backup', '-WhatIf')
+        $out = $result.Text
+        $code = $result.Code
+        $after = Get-TestTree $base
+        Assert-Equal $code 0 'backup -WhatIf: exits 0'
+        Assert-Equal ($before -ceq $after) $true 'backup -WhatIf: writes no backup, directory, log or tree change'
+        Assert-Equal ($out.IndexOf($db, [StringComparison]::OrdinalIgnoreCase) -ge 0) $true 'backup -WhatIf: names source database'
+        Assert-Equal ($out.Contains([string]$dbBytes + ' bytes')) $true 'backup -WhatIf: names database size'
+        Assert-Equal ($out.Contains('Destination directory: ') -and $out.Contains($daily) -and $out -match '\d{4}-\d{2}-\d{2}_\d{4}') $true 'backup -WhatIf: names destination directory'
+        Assert-Equal ($out.Contains('Retention:') -and $out.Contains('newest 3')) $true 'backup -WhatIf: states retention keeps newest 3'
+        Assert-Equal ($out.Contains('2020-01-01_0330') -or $out.Contains('2020-01-02_0330')) $false 'backup -WhatIf: does not guess old backups removed'
+        Assert-Equal ($out -match 'Archive:.*would run' -and $out -match 'order-flow check would') $true 'backup -WhatIf: says archive and check would follow'
+        Assert-Equal ($out.Contains('-WhatIf: nothing was created, changed or deleted.')) $true 'backup -WhatIf: says nothing was written'
+
+        $resultNo = Invoke-TestRtb -Script $rtb -Arguments @('backup', '-WhatIf', '-NoArchive')
+        $outNo = $resultNo.Text
+        $codeNo = $resultNo.Code
+        $afterNo = Get-TestTree $base
+        Assert-Equal $codeNo 0 'backup -WhatIf -NoArchive: exits 0'
+        Assert-Equal ($before -ceq $afterNo) $true 'backup -WhatIf -NoArchive: writes nothing'
+        Assert-Equal ($outNo.Contains('Archive: skipped (-NoArchive); the archive and order-flow check would not run.')) $true 'backup -WhatIf -NoArchive: says archive and check would not run'
+        Assert-Equal ($outNo -match 'would run after a verified backup') $false 'backup -WhatIf -NoArchive: does not promise archive'
+
+        $empty = Join-Path $base 'empty-data'
+        New-Item -ItemType Directory -Path $empty -Force | Out-Null
+        Set-TestEnv -Data $empty -Backups $backups -Logs $logs -EnvFile $envFile -History (Join-Path $empty 'history.sqlite')
+        $beforeMissing = Get-TestTree $base
+        $resultMissing = Invoke-TestRtb -Script $rtb -Arguments @('backup', '-WhatIf')
+        $outMissing = $resultMissing.Text
+        $codeMissing = $resultMissing.Code
+        $afterMissing = Get-TestTree $base
+        Assert-Equal $codeMissing 1 'backup -WhatIf: missing database exits 1 like a real run'
+        Assert-Equal ($outMissing -match 'no SQLite database') $true 'backup -WhatIf: missing database says so'
+        Assert-Equal ($beforeMissing -ceq $afterMissing) $true 'backup -WhatIf: missing database writes nothing'
+
+        # Without -WhatIf the backup, archive and order-flow check still all run.
+        $depthDb = Join-Path $data 'depth-v2.sqlite'
+        & $nodeExe --no-warnings $makeDb $depthDb
+        Assert-Equal $LASTEXITCODE 0 'backup real run: depth fixture database created'
+        $cliDir = Join-Path $repo 'build/tools/scripts/rtb/archive'
+        New-Item -ItemType Directory -Path $cliDir -Force | Out-Null
+        $callsFile = Join-Path $base 'archive-calls.txt'
+        $callsJs = @"
+import { appendFileSync } from 'node:fs';
+appendFileSync($($callsFile | ConvertTo-Json), JSON.stringify(process.argv.slice(2)) + '\n');
+if (process.argv.includes('--check-orderflow')) console.log('Order-flow check: complete, 1 days (2026-01-01 -> 2026-01-01), 1 compared in full');
+else console.log('archive fixture');
+"@
+        [IO.File]::WriteAllText((Join-Path $cliDir 'cli.mjs'), $callsJs)
+        Set-TestEnv -Data $data -Backups $backups -Logs $logs -EnvFile $envFile -History $db
+        $env:RTB_TEST_ARCHIVE_CALLS = $callsFile
+        $resultReal = Invoke-TestRtb -Script $rtb -Arguments @('backup')
+        $realOut = $resultReal.Text
+        $realCode = $resultReal.Code
+        Assert-Equal $realCode 0 'backup without -WhatIf: exits 0'
+        Assert-Equal ($realOut -match 'verified \d{4}-\d{2}-\d{2}_\d{4}:') $true 'backup without -WhatIf: still creates verified backup'
+        Assert-Equal (Test-Path -LiteralPath $callsFile -PathType Leaf) $true 'backup without -WhatIf: still invokes archive CLI'
+        $callsText = if (Test-Path -LiteralPath $callsFile -PathType Leaf) { Get-Content -LiteralPath $callsFile | Out-String } else { '' }
+        Assert-Equal ($callsText.Contains('--backup') -and $callsText.Contains('--check-orderflow')) $true 'backup without -WhatIf: archive and order-flow check both called'
+    } finally {
+        foreach ($name in $savedEnv.Keys) { [Environment]::SetEnvironmentVariable($name, $savedEnv[$name], 'Process') }
+        if (Test-Path -LiteralPath $base) { Remove-Item -LiteralPath $base -Recurse -Force }
+    }
+}
 
 if ($script:Failures -gt 0) {
     Write-Host "SELFTEST FAILED: $($script:Failures) failed, $($script:Passed) passed"

@@ -130,8 +130,10 @@ Commands:
   rtb upstream             Fetch upstream and write a review report; never merge.
   rtb install-upstream-check [-WhatIf]  Install the weekly report task (Administrator).
   rtb uninstall-upstream-check [-WhatIf]  Remove the weekly report task.
-  rtb backup [-NoArchive]  Create a verified online daily backup now; -NoArchive skips
-                           the heatmap/order-flow archive.
+  rtb backup [-NoArchive] [-WhatIf]  Create a verified online daily backup now; -NoArchive skips
+                           the heatmap/order-flow archive. -WhatIf prints what a real run would do now
+                           (source database and size, destination, retention, archive and check)
+                           without writing or starting anything.
   rtb backups              List daily backups.
   rtb restore <name|latest> [-Yes]  Stop, preserve current files and restore a backup.
   rtb archive [-ImportFlowData | -ImportCryptoHft | -ImportAggTrades | -Check] [-From YYYY-MM-DD] [-To YYYY-MM-DD] [-DryRun]
@@ -1779,7 +1781,7 @@ if ($DryRun -and -not $ImportAggTrades) {
 switch ($cmd) {
     'export' { exit (Invoke-RtbCsv -Action export -Dataset $PSBoundParameters['Dataset']) }
     'exports' { exit (Invoke-RtbCsv -Action list) }
-    'backup' { exit (Invoke-RtbBackup -NoArchive:$NoArchive) }
+    'backup' { exit (Invoke-RtbBackup -NoArchive:$NoArchive -WhatIf:$WhatIf) }
     'archive' { exit (Invoke-RtbHeatmapArchive -Flow:$ImportFlowData -CryptoHft:$ImportCryptoHft -AggTrades:$ImportAggTrades -DryRun:$archiveDryRun -Check:$Check -RangeFrom $From -RangeTo $To) }
     'backups' { exit (Show-RtbBackups) }
     'restore' { exit (Restore-RtbBackup -Name $BackupName -Confirmed:$Yes -WithoutServer:$NoServer) }
