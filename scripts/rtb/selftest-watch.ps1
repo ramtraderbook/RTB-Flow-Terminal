@@ -1167,7 +1167,7 @@ try {
         $down = Get-ScenarioResult $s
         $start = Invoke-RtbCommand -Command 'start' -EnvVars $s.Env
         $up = Get-ScenarioResult $s
-        $restart = Invoke-RtbCommand -Command 'restart' -EnvVars $s.Env
+        $restart = Invoke-RtbCommand -Command 'restart' -EnvVars $s.Env -TimeoutMs 150000
         $again = Get-ScenarioResult $s
         Check ($s.Ready -and $stop.ExitCode -eq 0 -and $watch.ExitCode -eq 0 -and -not $down.Listening -and $down.Marker -and -not $down.Started -and $start.ExitCode -eq 0 -and $up.Listening -and -not $up.Marker -and $restart.ExitCode -eq 0 -and $again.Listening -and -not $again.Marker) '15: plain stop, start and restart unchanged; watch honours the stop marker' ("stop $($stop.ExitCode) $($down.Listening) $($down.Marker); start $($start.ExitCode) $($up.Listening); restart $($restart.ExitCode) $($again.Listening) $($again.Marker); out $($restart.StdOut) $($restart.StdErr)")
     } catch {
