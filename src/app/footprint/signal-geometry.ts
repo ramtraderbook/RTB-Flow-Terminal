@@ -24,12 +24,23 @@ export type SignalMarkKind = (typeof SIGNAL_MARK_PRIORITY)[number];
 
 export interface SignalBox { x: number; y: number; w: number; h: number }
 
-export interface SignalExhaustionInput { exact: boolean; width: number; aggressor: number; side: 'buy' | 'sell'; runIndex: number; runLength: number; run?: readonly { low: number; aggressor: number }[] }
+export interface SignalExhaustionInput {
+  exact: boolean; width: number; aggressor: number; side: 'buy' | 'sell'; runIndex: number; runLength: number;
+  run?: readonly { low: number; aggressor: number }[];
+  /** Aggressive volume per equal price band, from the inside-most band toward the extreme (USD). */
+  bands?: readonly number[];
+  /** The same per-band figures in the coin. */
+  coins?: readonly number[];
+  /** The candle's total traded volume in USD (for each band's share). */
+  total?: number;
+}
 export interface SignalUnusualInput { exact: boolean; cell: { low: number; volume: number; threshold: number; sigma: number } }
 export interface SignalOrdersInput { exact: boolean; buy?: BigOrderSide; sell?: BigOrderSide }
 
 export interface SignalRowInput {
   exhaustion?: SignalExhaustionInput;
+  /** Every exhaustion side placed on this drawn row, high first then low (both stay here when one drawn row holds both extremes). */
+  exhaustions?: SignalExhaustionInput[];
   unusual?: SignalUnusualInput;
   orders?: SignalOrdersInput;
 }
@@ -101,11 +112,12 @@ export function placeSignalMarks(facts: SignalRowInput, o: RowPlacement): RowPla
       });
     }
   }
-  if (facts.exhaustion) {
-    const w = Math.max(SIGNAL_SHAPE.exhaustion.minW, Math.min(SIGNAL_SHAPE.exhaustion.maxW, facts.exhaustion.width));
+  const exhaustions = facts.exhaustions ?? (facts.exhaustion ? [facts.exhaustion] : []);
+  for (const ex of exhaustions) {
+    const w = Math.max(SIGNAL_SHAPE.exhaustion.minW, Math.min(SIGNAL_SHAPE.exhaustion.maxW, ex.width));
     candidates.push({
       kind: 'exhaustion', fullW: w, fullH: SIGNAL_SHAPE.exhaustion.h, x: SIGNAL_SHAPE.exhaustion.x,
-      make: (box, scale) => ({ kind: 'exhaustion', exact: facts.exhaustion!.exact, box, halo: signalHaloBox(box), input: facts.exhaustion!, scale }),
+      make: (box, scale) => ({ kind: 'exhaustion', exact: ex.exact, box, halo: signalHaloBox(box), input: ex, scale }),
     });
   }
   if (facts.unusual) {

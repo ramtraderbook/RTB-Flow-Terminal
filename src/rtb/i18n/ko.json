@@ -74,7 +74,7 @@
  "high": "고점",
  "low": "저점",
  "Exhaustion at the extremes": "극단의 소진",
- "{n} rows thinning into the extreme": "극단으로 얇아지는 {n}행",
+ "aggressive volume by equal price band, from inside to extreme: {bands}": "동일 가격대별 공격적 거래량, 안쪽에서 극단으로: {bands}",
  "volume of all markets counted together": "센 모든 시장 합산 거래량",
  "Unusual cells": "비정상 셀",
  "{volume} is {ratio} the usual row, {sigma}σ above the mean: much more volume than the rows of recent candles (threshold {threshold})": "{volume}은 평소 행의 {ratio}배, 평균보다 {sigma}σ 위: 최근 캔들 행보다 훨씬 많은 거래량 (임계 {threshold})",
@@ -113,7 +113,7 @@
  "Default $1.5M (BTC-sized): on a live day of BTC, with at most 3 rows a candle, it marked about 0.4 rows a candle at 1m, 1.3 at 5m, 2.4 at 15m and 3 at 1h; choose any size from $25,000 up.": "기본 $1.5M(BTC 기준): BTC 라이브 하루 동안 캔들당 최대 3행일 때, 캔들당 1m에서 약 0.4행, 5m에서 1.3행, 15m에서 2.4행, 1h에서 3행을 표시했습니다. $25,000 이상 아무 크기나 고를 수 있습니다.",
  "Footprint signals": "Footprint 신호",
  "Alerts wait two minutes after the candle closes for late trades and fire once for each kind. They read the chart's markets and timeframe, need the footprint's recorded bars and the same Smallest large order and 3-row cap as the marks, and load those bars only while a switch here is on: the Footprint itself need not be shown.": "알림은 늦은 거래를 위해 캔들이 닫힌 뒤 2분을 기다린 뒤 종류별로 한 번씩 울립니다. 차트의 시장과 시간 프레임을 읽고, 기록된 Footprint 행과 마크와 같은 최소 대형 주문 및 3행 상한이 필요하며, 여기 스위치가 켜져 있는 동안에만 그 행을 불러옵니다. Footprint 자체는 표시되지 않아도 됩니다.",
- "They obey Sounds and Notify's Panel alerts switch; a tab that is hidden or asleep may miss the candle it was for, as the candle-close alerts do, and none fires in a replay. Unusual cells need the previous 30 recorded candles, so they are not alerted on 4h or 1d candles.": "사운드와 알림의 패널 알림 스위치를 따릅니다. 숨겨지거나 잠든 탭은 캔들 마감 알림처럼 대상 캔들을 놓칠 수 있으며, 리플레이에서는 울리지 않습니다. 비정상 셀은 이전의 기록된 캔들 30개가 필요하므로 4h 또는 1d 캔들에서는 알림이 울리지 않습니다.",
+ "They obey Sounds and Notify's Panel alerts switch; a tab that is hidden or asleep may miss the candle it was for, as the candle-close alerts do, and none fires in a replay. Unusual cells need the previous 30 recorded candles and the recording keeps a week, so they are not judged on 1d candles.": "사운드와 알림의 패널 알림 스위치를 따릅니다. 숨겨지거나 잠든 탭은 캔들 마감 알림처럼 대상 캔들을 놓칠 수 있으며, 리플레이에서는 울리지 않습니다. 비정상 셀은 이전의 기록된 캔들 30개가 필요하고 기록은 일주일만 보관되므로 1d 캔들에서는 판정하지 않습니다.",
  "{label} · {coin} {timeframe}": "{label} · {coin} {timeframe}",
  "{side} {price}: {values} {unit}": "{side} {price}: {values} {unit}",
  "{price}: volume {volume} against threshold {threshold} ({sigma}σ) · marked {n}": "{price}: 거래량 {volume}, 기준 {threshold} ({sigma}σ) · {n}개 표시",
@@ -121,5 +121,11 @@
  "Smallest order to alert (USD)": "알림 최소 주문 (USD)",
  "The order alert fires only for a candle whose marks include a large order at least this size (coin-scaled). Default $5M: on a live day of BTC it gave about 2.3 an hour at 5m and 1.7 at 15m.": "주문 알림은 마크에 이 크기 이상의 대형 주문이 포함된 캔들에서만 울립니다(코인 기준 환산). 기본값 500만 USD: BTC 실시간 하루에 5m에서 시간당 약 2.3회, 15m에서 1.7회였습니다.",
  "POC at {price}: no segment to a neighbour": "{price}의 POC: 이웃으로 가는 구간 없음",
- "Not loaded: the recording did not answer this stretch": "불러오지 않음: 녹화가 이 구간에 답하지 않음"
+ "Not loaded: the recording did not answer this stretch": "불러오지 않음: 녹화가 이 구간에 답하지 않음",
+ "{volume} ({share}% of the candle)": "{volume} (캔들의 {share}%)",
+ "POC at {price}: joins the path to the candle before": "{price}의 POC: 경로를 이전 캔들과 연결",
+ "POC at {price}: joins the path to the candle after": "{price}의 POC: 경로를 다음 캔들과 연결",
+ "Not complete: the page let its smallest orders go to make room": "불완전: 페이지가 자리를 만들려고 가장 작은 주문을 버림",
+ "The Footprint signals alerts (exhaustion, unusual cells, large orders) are sent with them.": "Footprint 신호 알림(소진, 비정상 셀, 큰 주문)도 함께 전송됩니다.",
+ "Signals* in its panel marks rows: exhaustion at a candle's extremes, rows with much more volume than usual, the rows of its large orders, and a path between points of control. Each mark has its words on the row's hover. Sounds, under Footprint signals, can alert exhaustion, unusual cells and large orders when a candle closes; these are readings of recorded volume, not signals tested against what followed.": "패널의 Signals*는 행을 표시합니다: 캔들 극단의 소진, 평소보다 훨씬 거래량이 많은 행, 큰 주문의 행, 그리고 POC를 잇는 경로. 각 표시는 행에 올리면 설명됩니다. Sounds의 Footprint 신호는 캔들이 마감될 때 소진, 비정상 셀, 큰 주문을 알릴 수 있습니다. 이는 기록된 거래량의 판독이며 이후 움직임으로 검증한 신호가 아닙니다."
 }

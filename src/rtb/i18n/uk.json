@@ -74,7 +74,7 @@
  "high": "максимум",
  "low": "мінімум",
  "Exhaustion at the extremes": "Виснаження на екстремумах",
- "{n} rows thinning into the extreme": "{n} рядків, що звужуються до екстремуму",
+ "aggressive volume by equal price band, from inside to extreme: {bands}": "агресивний обсяг на рівну цінову смугу, від внутрішньої до екстремуму: {bands}",
  "volume of all markets counted together": "обсяг усіх врахованих ринків разом",
  "Unusual cells": "Незвичні клітинки",
  "{volume} is {ratio} the usual row, {sigma}σ above the mean: much more volume than the rows of recent candles (threshold {threshold})": "{volume} становить {ratio} звичайного рядка, на {sigma}σ вище середнього: набагато більше обсягу, ніж у рядках недавніх свічок (поріг {threshold})",
@@ -113,7 +113,7 @@
  "Default $1.5M (BTC-sized): on a live day of BTC, with at most 3 rows a candle, it marked about 0.4 rows a candle at 1m, 1.3 at 5m, 2.4 at 15m and 3 at 1h; choose any size from $25,000 up.": "Типово $1.5M (у масштабі BTC): за живий день BTC, щонайбільше 3 рядки на свічку, позначалося близько 0,4 рядка на свічку на 1m, 1,3 на 5m, 2,4 на 15m і 3 на 1h; обирайте будь-який розмір від $25 000.",
  "Footprint signals": "Сигнали footprint",
  "Alerts wait two minutes after the candle closes for late trades and fire once for each kind. They read the chart's markets and timeframe, need the footprint's recorded bars and the same Smallest large order and 3-row cap as the marks, and load those bars only while a switch here is on: the Footprint itself need not be shown.": "Сповіщення чекають дві хвилини після закриття свічки через пізні угоди й спрацьовують по одному разу на кожен вид. Вони читають ринки та таймфрейм графіка, потребують записаних рядків footprint і того ж Мінімальне велике замовлення та ліміту в 3 рядки, що й позначки, і завантажують ці рядки лише поки перемикач тут увімкнено: сам Footprint показувати не потрібно.",
- "They obey Sounds and Notify's Panel alerts switch; a tab that is hidden or asleep may miss the candle it was for, as the candle-close alerts do, and none fires in a replay. Unusual cells need the previous 30 recorded candles, so they are not alerted on 4h or 1d candles.": "Вони підкоряються Звукам і перемикачу Оповіщення панелей у Сповіщеннях; прихована або спляча вкладка може пропустити свою свічку, як і оповіщення про закриття свічки, а під час повтору нічого не спрацьовує. Незвичайним коміркам потрібні попередні 30 записаних свічок, тому на свічках 4h і 1d вони не оповіщають.",
+ "They obey Sounds and Notify's Panel alerts switch; a tab that is hidden or asleep may miss the candle it was for, as the candle-close alerts do, and none fires in a replay. Unusual cells need the previous 30 recorded candles and the recording keeps a week, so they are not judged on 1d candles.": "Вони підкоряються Звукам і перемикачу Оповіщення панелей у Сповіщеннях; прихована або спляча вкладка може пропустити свою свічку, як і оповіщення про закриття свічки, а під час повтору нічого не спрацьовує. Незвичайним коміркам потрібні попередні 30 записаних свічок, а запис зберігає тиждень, тому на свічках 1d вони не оцінюються.",
  "{label} · {coin} {timeframe}": "{label} · {coin} {timeframe}",
  "{side} {price}: {values} {unit}": "{side} {price}: {values} {unit}",
  "{price}: volume {volume} against threshold {threshold} ({sigma}σ) · marked {n}": "{price}: обсяг {volume} проти порогу {threshold} ({sigma}σ) · позначено {n}",
@@ -121,5 +121,11 @@
  "Smallest order to alert (USD)": "Мінімальний ордер для сповіщення (USD)",
  "The order alert fires only for a candle whose marks include a large order at least this size (coin-scaled). Default $5M: on a live day of BTC it gave about 2.3 an hour at 5m and 1.7 at 15m.": "Сповіщення про ордери спрацьовує лише для свічки, у позначках якої є великий ордер не менше цього розміру (масштабується за монетою). Типово 5 млн USD: за живий день BTC це дало близько 2,3 на годину на 5m і 1,7 на 15m.",
  "POC at {price}: no segment to a neighbour": "POC на {price}: немає відрізка до сусіда",
- "Not loaded: the recording did not answer this stretch": "Не завантажено: запис не відповів на цей відрізок"
+ "Not loaded: the recording did not answer this stretch": "Не завантажено: запис не відповів на цей відрізок",
+ "{volume} ({share}% of the candle)": "{volume} ({share}% свічки)",
+ "POC at {price}: joins the path to the candle before": "POC на {price}: з'єднує шлях із попередньою свічкою",
+ "POC at {price}: joins the path to the candle after": "POC на {price}: з'єднує шлях із наступною свічкою",
+ "Not complete: the page let its smallest orders go to make room": "Неповно: сторінка відпустила свої найдрібніші ордери, щоб звільнити місце",
+ "The Footprint signals alerts (exhaustion, unusual cells, large orders) are sent with them.": "Оповіщення сигналів footprint (виснаження, незвичні клітинки, великі ордери) надсилаються разом із ними.",
+ "Signals* in its panel marks rows: exhaustion at a candle's extremes, rows with much more volume than usual, the rows of its large orders, and a path between points of control. Each mark has its words on the row's hover. Sounds, under Footprint signals, can alert exhaustion, unusual cells and large orders when a candle closes; these are readings of recorded volume, not signals tested against what followed.": "Сигнали* в його панелі позначають рядки: виснаження на екстремумах свічки, рядки з обсягом значно більшим за звичний, рядки її великих ордерів і шлях між точками контролю. Кожна позначка пояснюється при наведенні на рядок. У «Звуках» Сигнали footprint можуть сповіщати про виснаження, незвичні клітинки та великі ордери при закритті свічки; це прочитання записаного обсягу, а не сигнали, перевірені за тим, що було далі."
 }

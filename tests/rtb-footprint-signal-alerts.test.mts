@@ -4,6 +4,7 @@ import type { Bar, Row } from '../src/app/footprint/types.ts';
 import type { FootprintLoad } from '../src/app/panes/footprint.ts';
 import type { FootprintResponse } from '../src/app/source.ts';
 import { FootprintAlerts, type FootprintAlertOut } from '../src/app/footprint/signals/alerts.ts';
+import { signalFineStep } from '../src/app/footprint/signal-fine.ts';
 import { signalMinOrderUsd } from '../src/app/footprint/signal-settings.ts';
 import { DEFAULT_PANEL_SOUNDS, readSounds, type AlertKind } from '../src/app/sound/rules.ts';
 import { Alerts, BAR_FRESH_MS, type Player } from '../src/app/sound/alerts.ts';
@@ -92,6 +93,7 @@ function makeWorld(opts: {
     coin: () => coin,
     markets: s => s.markets.map(m => m.instrumentId ?? ''),
     load,
+    rowStep: st => signalFineStep(TIMEFRAMES[st.timeframe] ?? TF5, 0.25, st.mark.price), // the drawn rows of these tests
     prints: opts.printWindow === false ? null : {
       book: () => ({ items: prints.items, version: prints.version }),
       revision: () => prints.version,
@@ -170,7 +172,7 @@ test('unusual cells fire once for a closed candle whose row stands out against t
   assert.match(a.text, /σ/);
 });
 
-test('large orders fire once with the side colour, figures and price; both sides carry no side', async () => {
+test('large orders fire once with the side colour, figures and price; two sides take the side of the row named', async () => {
   const map = new Map<number, Bar>([[T0, bar(T0, [[100, 10, 0], [102, 10, 0]])]]);
   const print: FakePrint = { t: T0 + 10_000, id: 'binance:BTCUSDT:perp', side: 'buy', price: 100, usd: 6_000_000 };
   const w = makeWorld({ panel: { orders: true }, bars: { '5m': map, '15m': new Map() }, prints: [print] });
@@ -179,11 +181,11 @@ test('large orders fire once with the side colour, figures and price; both sides
   const a = w.fired[0]!;
   assert.equal(a.kind, 'orders'); assert.equal(a.side, 'buy');
   assert.match(a.text, /\$6\.0M|6M/); assert.match(a.text, /bought|compra/);
-  assert.equal(w.prints.ensureCalls > 0, true, 'it asks the print book while the orders alert is on');
-  // Both sides: one alert, no side colour.
+  assert.equal(w.prints.ensureCalls, 0, 'a book that already holds the candle is not asked again');
+  // Both sides in different rows: the side of the row the alert names (the larger sum).
   const both = makeWorld({ panel: { orders: true }, bars: { '5m': map, '15m': new Map() }, prints: [print, { ...print, side: 'sell', price: 102, usd: 5_500_000 }] });
   await settleTick(both, T0 + TF5 + SETTLE + 1_000);
-  assert.equal(both.fired.length, 1); assert.equal(both.fired[0]!.side, null);
+  assert.equal(both.fired.length, 1); assert.equal(both.fired[0]!.side, 'buy');
 });
 
 test('the alerts read the marks\' own settings (Smallest large order, cap of three) and do not need the footprint shown', async () => {

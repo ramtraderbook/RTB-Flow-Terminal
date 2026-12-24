@@ -18,6 +18,11 @@ const tipOf = (kind: FootprintAlertKind): string =>
       ? t('Marks at most the 3 strongest rows of a candle whose volume is much more than the rows of recent candles: over 3.5 standard deviations above the mean of the rows of the previous 30 fully recorded closed candles inside a recent stretch (at least 12 rows, all prices pooled). Hollow when approximate.')
       : t("Marks at most the strongest 3 rows of a candle by the sum of their recorded market orders from this size up (a buy at its lowest fill, a sell at its highest): a solid pennant in its side's colour over a panel-colour halo, hollow when approximate. The hover still tells the large orders of any row. A cut or missing answer is said in the note and the hover.");
 
+/** Typed number-row value (display / coin-scaled USD) to the stored alert threshold in BTC-sized USD, floor $100,000. */
+export const alertMinOrderFromDisplay = (displayUsd: number): number => Math.max(100_000, unscaledUsd(displayUsd));
+/** Typed number-row value (display / coin-scaled USD) to the stored marks floor in BTC-sized USD, floor $25,000. */
+export const markMinOrderFromDisplay = (displayUsd: number): number => Math.max(25_000, unscaledUsd(displayUsd));
+
 export function footprintAlertRows(store: Store, rerender: () => void): HTMLElement[] {
   const set = (kind: FootprintAlertKind, on: boolean): void => {
     const cur = store.state.sounds;
@@ -37,16 +42,16 @@ export function footprintAlertRows(store: Store, rerender: () => void): HTMLElem
       ours(t('Smallest order to alert (USD)')),
       t('The order alert fires only for a candle whose marks include a large order at least this size (coin-scaled). Default $5M: on a live day of BTC it gave about 2.3 an hour at 5m and 1.7 at 15m.'),
       { min: scaledUsd(100_000), step: scaledUsd(500_000), value: scaledUsd(store.state.sounds.panels.footprint.minOrderUsd) },
-      v => { if (Number.isFinite(v)) setOrderMin(unscaledUsd(Math.max(100_000, v))); },
+      v => { if (Number.isFinite(v)) setOrderMin(alertMinOrderFromDisplay(v)); },
     ),
     numberRow(
       ours(t('Smallest large order')),
       t('Recorded market orders from this size up are marked in their row (coin-scaled, never under $25,000: the recording keeps large orders from there).'),
       { min: scaledUsd(25_000), step: scaledUsd(100_000), value: scaledUsd(signalMinOrderUsd(fp)) },
-      v => { if (Number.isFinite(v)) { store.set({ footprint: { ...store.state.footprint, signalMinOrderUsd: Math.max(25_000, unscaledUsd(Math.max(25_000, v))) } }); rerender(); } },
+      v => { if (Number.isFinite(v)) { store.set({ footprint: { ...store.state.footprint, signalMinOrderUsd: markMinOrderFromDisplay(v) } }); rerender(); } },
     ),
     note(t('Alerts wait two minutes after the candle closes for late trades and fire once for each kind. They read the chart\'s markets and timeframe, need the footprint\'s recorded bars and the same Smallest large order and 3-row cap as the marks, and load those bars only while a switch here is on: the Footprint itself need not be shown.')),
-    note(t('They obey Sounds and Notify\'s Panel alerts switch; a tab that is hidden or asleep may miss the candle it was for, as the candle-close alerts do, and none fires in a replay. Unusual cells need the previous 30 recorded candles, so they are not alerted on 4h or 1d candles.')),
+    note(t('They obey Sounds and Notify\'s Panel alerts switch; a tab that is hidden or asleep may miss the candle it was for, as the candle-close alerts do, and none fires in a replay. Unusual cells need the previous 30 recorded candles and the recording keeps a week, so they are not judged on 1d candles.')),
   ];
   return rows;
 }

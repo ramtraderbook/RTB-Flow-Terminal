@@ -74,7 +74,7 @@
  "high": "yüksek",
  "low": "düşük",
  "Exhaustion at the extremes": "Uçlarda tükenme",
- "{n} rows thinning into the extreme": "uca doğru incelen {n} satır",
+ "aggressive volume by equal price band, from inside to extreme: {bands}": "eşit fiyat bandı başına agresif hacim, içeriden uca doğru: {bands}",
  "volume of all markets counted together": "sayılan tüm piyasaların toplam hacmi",
  "Unusual cells": "Olağan dışı hücreler",
  "{volume} is {ratio} the usual row, {sigma}σ above the mean: much more volume than the rows of recent candles (threshold {threshold})": "{volume} olağan satırın {ratio} kadarı, ortalamanın {sigma}σ üstünde: son mumların satırlarından çok daha fazla hacim (eşik {threshold})",
@@ -113,7 +113,7 @@
  "Default $1.5M (BTC-sized): on a live day of BTC, with at most 3 rows a candle, it marked about 0.4 rows a candle at 1m, 1.3 at 5m, 2.4 at 15m and 3 at 1h; choose any size from $25,000 up.": "Varsayılan $1.5M (BTC ölçeği): canlı bir BTC gününde, mum başına en çok 3 satırla, mum başına 1m'de yaklaşık 0,4, 5m'de 1,3, 15m'de 2,4 ve 1h'de 3 satır işaretledi; $25.000'dan itibaren herhangi bir boyut seçin.",
  "Footprint signals": "Footprint sinyalleri",
  "Alerts wait two minutes after the candle closes for late trades and fire once for each kind. They read the chart's markets and timeframe, need the footprint's recorded bars and the same Smallest large order and 3-row cap as the marks, and load those bars only while a switch here is on: the Footprint itself need not be shown.": "Uyarılar geç işlemler için mum kapandıktan iki dakika bekler ve her tür için bir kez çalar. Grafiğin piyasalarını ve zaman dilimini okur, kayıtlı footprint satırlarını ve işaretlerle aynı En küçük büyük emir ile 3 satır sınırını kullanır ve bu satırları yalnızca buradaki bir anahtar açıkken yükler: Footprint'in kendisinin gösterilmesi gerekmez.",
- "They obey Sounds and Notify's Panel alerts switch; a tab that is hidden or asleep may miss the candle it was for, as the candle-close alerts do, and none fires in a replay. Unusual cells need the previous 30 recorded candles, so they are not alerted on 4h or 1d candles.": "Sesler ve Bildirim'in Panel uyarıları anahtarına uyarlar; gizli veya uyuyan bir sekme, mum kapanış uyarılarında olduğu gibi ilgili mumu kaçırabilir ve tekrarda hiçbiri çalmaz. Olağandışı hücreler önceki 30 kayıtlı mumu gerektirir, bu yüzden 4h veya 1d mumlarda uyarılmazlar.",
+ "They obey Sounds and Notify's Panel alerts switch; a tab that is hidden or asleep may miss the candle it was for, as the candle-close alerts do, and none fires in a replay. Unusual cells need the previous 30 recorded candles and the recording keeps a week, so they are not judged on 1d candles.": "Sesler ve Bildirim'in Panel uyarıları anahtarına uyarlar; gizli veya uyuyan bir sekme, mum kapanış uyarılarında olduğu gibi ilgili mumu kaçırabilir ve tekrarda hiçbiri çalmaz. Olağandışı hücreler önceki 30 kayıtlı mumu gerektirir ve kayıt bir hafta tutulur, bu yüzden 1d mumlarda değerlendirilmez.",
  "{label} · {coin} {timeframe}": "{label} · {coin} {timeframe}",
  "{side} {price}: {values} {unit}": "{side} {price}: {values} {unit}",
  "{price}: volume {volume} against threshold {threshold} ({sigma}σ) · marked {n}": "{price}: hacim {volume}, eşik {threshold} ({sigma}σ) · {n} işaretli",
@@ -121,5 +121,11 @@
  "Smallest order to alert (USD)": "Uyarılacak en küçük emir (USD)",
  "The order alert fires only for a candle whose marks include a large order at least this size (coin-scaled). Default $5M: on a live day of BTC it gave about 2.3 an hour at 5m and 1.7 at 15m.": "Emir uyarısı yalnızca işaretlerinde en az bu büyüklükte bir büyük emir bulunan mum için çalar (coin ile ölçeklenir). Varsayılan 5 M USD: BTC’nin canlı bir gününde 5m’de saatte yaklaşık 2,3 ve 15m’de 1,7 kez çaldı.",
  "POC at {price}: no segment to a neighbour": "{price} POC'si: komşuya segment yok",
- "Not loaded: the recording did not answer this stretch": "Yüklenmedi: kayıt bu aralığa cevap vermedi"
+ "Not loaded: the recording did not answer this stretch": "Yüklenmedi: kayıt bu aralığa cevap vermedi",
+ "{volume} ({share}% of the candle)": "{volume} (mumun %{share})",
+ "POC at {price}: joins the path to the candle before": "{price} POC'si: yolu önceki muma bağlar",
+ "POC at {price}: joins the path to the candle after": "{price} POC'si: yolu sonraki muma bağlar",
+ "Not complete: the page let its smallest orders go to make room": "Eksik: sayfa yer açmak için en küçük emirlerini bıraktı",
+ "The Footprint signals alerts (exhaustion, unusual cells, large orders) are sent with them.": "Footprint sinyalleri uyarıları (tükenme, olağan dışı hücreler, büyük emirler) bunlarla birlikte gönderilir.",
+ "Signals* in its panel marks rows: exhaustion at a candle's extremes, rows with much more volume than usual, the rows of its large orders, and a path between points of control. Each mark has its words on the row's hover. Sounds, under Footprint signals, can alert exhaustion, unusual cells and large orders when a candle closes; these are readings of recorded volume, not signals tested against what followed.": "Panelindeki Sinyaller* satırları işaretler: bir mumun uçlarında tükenme, alışılmıştan çok daha fazla hacimli satırlar, büyük emirlerinin satırları ve kontrol noktaları arasında bir yol. Her işaret satırın üzerine gelince açıklanır. Sesler'de Footprint sinyalleri, mum kapanınca tükenmeyi, olağan dışı hücreleri ve büyük emirleri bildirebilir; bunlar kaydedilmiş hacmin okumalarıdır, sonrasıyla sınanmış sinyaller değildir."
 }

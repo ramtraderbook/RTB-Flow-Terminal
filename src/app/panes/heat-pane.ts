@@ -116,6 +116,7 @@ import { paintCandleLevels } from '../footprint/candle-draw.ts'; // RTB: per-can
 import { paintCandleUnderlay } from '../footprint/candle-underlay.ts'; // RTB: point-of-control row line under the rows
 import { appendCandleLevelLines } from '../footprint/value-lines.ts'; // RTB: append POC / VAH / VAL hover lines
 import { FootprintRuns, paintRuns } from '../footprint/runs.ts';
+import { chartRowStep, publishSignalRowStep } from '../footprint/signal-row-step.ts'; // RTB: the alerts judge the marks' rows
 import { footprintRowStep } from '../footprint/grouping-status.ts'; // RTB: fixed price grouping seam (pure decision, hysteresis and notice in our module)
 import { footprintModeLiveFollow, footprintModeLod } from '../../rtb/mode/footprint-mode-lod.ts'; // RTB: footprint mode keeps the heat map at its own strength
 import { footprintPainter } from '../footprint/styles/index.ts'; // RTB: footprint style table seam
@@ -2366,6 +2367,12 @@ export class HeatPane {
     }
   }
 
+  /** RTB: the rows the footprint draws, or would draw at this zoom while hidden. */
+  #signalRowStep(state: AppState): number {
+    const v = this.view, ph = this.plotH, tf = state.timeframe;
+    return chartRowStep({ state, drawnStep: this.#footprint.holds(this.footprintMarkets(state), tf) ? this.#footprint.step : 0, fine: this.#footprint.fine, rowPx: fine => Math.abs(v.yOf(0, ph) - v.yOf(fine, ph)), level: px => this.#lod.peek(px), view: v, tfMs: TIMEFRAMES[tf] ?? 3_600_000, candles: this.candlesDrawn(state), plotW: this.plotW, plotH: ph, coin: currentCoin().coin });
+  }
+
   /**
    * Advance the footprint level of detail for this frame (also drives the heatmap dimming), and load the bars: those with rows the footprint
    * reads while it shows, and the Bar stats table while a statistic it shows reads rows (`#footprintAsk`, `statsReadRows`); apart from them,
@@ -2373,6 +2380,7 @@ export class HeatPane {
    * does not.
    */
   #stepFootprint(state: AppState): void {
+    publishSignalRowStep(s => this.#signalRowStep(s)); // RTB
     const v = this.view, pw = this.plotW, ph = this.plotH, now = performance.now(), drawn = state.show.footprint;
     if (v.t1 > v.t0) {
       // The Flow history's warm-up may ask for its bars while it does not show, so that switching it on draws at once (size-history/warm.ts).

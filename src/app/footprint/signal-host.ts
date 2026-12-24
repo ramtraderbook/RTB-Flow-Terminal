@@ -10,13 +10,22 @@ import { signalRowLayout, type BaseRowLayout } from './signal-geometry.ts';
 import { signalAnyOn, signalMinOrderUsd, signalSwitches } from './signal-settings.ts';
 import { signalFineStep, signalFineWant } from './signal-fine.ts';
 import { footprintFineAt } from './grouping.ts';
-import { UNUSUAL_DEFAULTS, UNUSUAL_SPAN_FACTOR } from './signals/unusual.ts';
+import { unusualLoadFrom } from './signals/unusual.ts';
 import { scaledUsd } from '../coin.ts';
 
 export class SignalHost {
   readonly view = new SignalsView();
   /** The fixed fine-step load for the exhaustion detector only. */
   readonly fine = new FootprintData();
+
+  /** The print source with the view's own coverage in its revision: an answer that adds coverage and no print is still a new one. */
+  #printsSeen: (SignalPrintSource & { of: SignalPrintSource }) | null = null;
+  #seenPrints(src: SignalPrintSource, from: number, to: number): SignalPrintSource {
+    let seen = this.#printsSeen;
+    if (seen?.of !== src) seen = this.#printsSeen = { of: src, get prints() { return src.prints; }, printsRevision: '', printsFrom: (a, b) => src.printsFrom(a, b), printsWithin: (a, b) => src.printsWithin(a, b) };
+    seen.printsRevision = `${src.printsRevision}|${src.printsFrom(from, to)}|${src.printsWithin(from, to)}`;
+    return seen;
+  }
 
   /** Clear the fine exhaustion load (no bars, no pending answer, no onLoad). */
   clearFine(): void { this.fine.clear(); }
@@ -48,7 +57,7 @@ export class SignalHost {
     if (!signalAnyOn(o.state.footprint)) { this.view.clear(); return null; }
     return this.view.frame({
       data: o.data, fineData: this.fine, settings: o.state.footprint, view: { t0: o.view.t0, t1: o.view.t1 },
-      tfMs: o.tfMs, now: o.now, sourceNow: o.sourceNow, replaying: o.replaying, markets: o.markets, prints: o.prints,
+      tfMs: o.tfMs, now: o.now, sourceNow: o.sourceNow, replaying: o.replaying, markets: o.markets, prints: o.prints && this.#seenPrints(o.prints, o.view.t0, o.view.t1),
     });
   }
 
@@ -63,7 +72,7 @@ export class SignalHost {
 
 /** Start of the loaded bars needed as the unusual-cells baseline (the whole allowed recent stretch), or unchanged when unusual is off. */
 export function signalUnusualFrom(from: number, settings: { readonly signalUnusual?: boolean }, tfMs: number): number {
-  return settings.signalUnusual === true && tfMs > 0 ? from - UNUSUAL_DEFAULTS.length * UNUSUAL_SPAN_FACTOR * tfMs : from;
+  return settings.signalUnusual === true ? unusualLoadFrom(from, tfMs) : from;
 }
 
 /** The shared print floor required by the view: Trades' bubbles and/or large-order signals (min of the two). */

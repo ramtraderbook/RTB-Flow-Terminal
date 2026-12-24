@@ -74,7 +74,7 @@
  "high": "máximo",
  "low": "mínimo",
  "Exhaustion at the extremes": "Agotamiento en los extremos",
- "{n} rows thinning into the extreme": "{n} filas que se achican hacia el extremo",
+ "aggressive volume by equal price band, from inside to extreme: {bands}": "volumen agresivo por banda de precio igual, de dentro al extremo: {bands}",
  "volume of all markets counted together": "volumen de todos los mercados contados juntos",
  "Unusual cells": "Celdas fuera de lo normal",
  "{volume} is {ratio} the usual row, {sigma}σ above the mean: much more volume than the rows of recent candles (threshold {threshold})": "{volume} es {ratio} de la fila habitual, {sigma}σ sobre la media: mucho más volumen que las filas de las velas recientes (umbral {threshold})",
@@ -113,7 +113,7 @@
  "Default $1.5M (BTC-sized): on a live day of BTC, with at most 3 rows a candle, it marked about 0.4 rows a candle at 1m, 1.3 at 5m, 2.4 at 15m and 3 at 1h; choose any size from $25,000 up.": "Por defecto $1.5M (tamaño BTC): en un día de BTC en vivo, con un máximo de 3 filas por vela, marcó unas 0,4 filas por vela en 1m, 1,3 en 5m, 2,4 en 15m y 3 en 1h; elige cualquier tamaño desde $25,000.",
  "Footprint signals": "Señales del footprint",
  "Alerts wait two minutes after the candle closes for late trades and fire once for each kind. They read the chart's markets and timeframe, need the footprint's recorded bars and the same Smallest large order and 3-row cap as the marks, and load those bars only while a switch here is on: the Footprint itself need not be shown.": "Los avisos esperan dos minutos tras cerrar la vela por operaciones tardías y se disparan una vez por cada tipo. Leen los mercados y el marco temporal del gráfico, necesitan las filas grabadas del footprint y la misma Orden grande mínima y el tope de 3 filas que las marcas, y cargan esas filas solo mientras un interruptor de aquí está encendido: el Footprint no necesita mostrarse.",
- "They obey Sounds and Notify's Panel alerts switch; a tab that is hidden or asleep may miss the candle it was for, as the candle-close alerts do, and none fires in a replay. Unusual cells need the previous 30 recorded candles, so they are not alerted on 4h or 1d candles.": "Obedecen a Sonidos y al interruptor Alertas de paneles de Notificar; una pestaña oculta o dormida puede perder la vela que le tocaba, como los avisos al cerrar la vela, y ninguno se dispara en una repetición. Las celdas fuera de lo normal necesitan las 30 velas grabadas anteriores, así que no se avisan en velas de 4h o 1d.",
+ "They obey Sounds and Notify's Panel alerts switch; a tab that is hidden or asleep may miss the candle it was for, as the candle-close alerts do, and none fires in a replay. Unusual cells need the previous 30 recorded candles and the recording keeps a week, so they are not judged on 1d candles.": "Obedecen a Sonidos y al interruptor Alertas de paneles de Notificar; una pestaña oculta o dormida puede perder la vela que le tocaba, como los avisos al cerrar la vela, y ninguno se dispara en una repetición. Las celdas fuera de lo normal necesitan las 30 velas grabadas anteriores y la grabación guarda una semana, así que no se juzgan en velas de 1d.",
  "{label} · {coin} {timeframe}": "{label} · {coin} {timeframe}",
  "{side} {price}: {values} {unit}": "{side} {price}: {values} {unit}",
  "{price}: volume {volume} against threshold {threshold} ({sigma}σ) · marked {n}": "{price}: volumen {volume} frente al umbral {threshold} ({sigma}σ) · {n} marcadas",
@@ -121,5 +121,11 @@
  "Smallest order to alert (USD)": "Orden mínima para avisar (USD)",
  "The order alert fires only for a candle whose marks include a large order at least this size (coin-scaled). Default $5M: on a live day of BTC it gave about 2.3 an hour at 5m and 1.7 at 15m.": "El aviso de órdenes solo se dispara para una vela cuyas marcas incluyan una orden grande de al menos este tamaño (escalado por moneda). Por defecto 5 M USD: en un día en vivo de BTC dio unas 2,3 por hora a 5m y 1,7 a 15m.",
  "POC at {price}: no segment to a neighbour": "POC en {price}: sin segmento hacia un vecino",
- "Not loaded: the recording did not answer this stretch": "No cargado: la grabación no respondió este tramo"
+ "Not loaded: the recording did not answer this stretch": "No cargado: la grabación no respondió este tramo",
+ "{volume} ({share}% of the candle)": "{volume} ({share} % de la vela)",
+ "POC at {price}: joins the path to the candle before": "POC en {price}: une el camino con la vela anterior",
+ "POC at {price}: joins the path to the candle after": "POC en {price}: une el camino con la vela siguiente",
+ "Not complete: the page let its smallest orders go to make room": "Incompleto: la página soltó sus órdenes más chicas para hacer lugar",
+ "The Footprint signals alerts (exhaustion, unusual cells, large orders) are sent with them.": "Los avisos de Señales del footprint (agotamiento, celdas fuera de lo normal, órdenes grandes) se envían con ellas.",
+ "Signals* in its panel marks rows: exhaustion at a candle's extremes, rows with much more volume than usual, the rows of its large orders, and a path between points of control. Each mark has its words on the row's hover. Sounds, under Footprint signals, can alert exhaustion, unusual cells and large orders when a candle closes; these are readings of recorded volume, not signals tested against what followed.": "Señales* en su panel marca filas: agotamiento en los extremos de una vela, filas con mucho más volumen que lo habitual, las filas de sus órdenes grandes y un camino entre puntos de control. Cada marca se explica al pasar sobre la fila. En Sonidos, Señales del footprint puede avisar agotamiento, celdas fuera de lo normal y órdenes grandes al cerrar una vela; son lecturas del volumen grabado, no señales probadas contra lo que vino después."
 }

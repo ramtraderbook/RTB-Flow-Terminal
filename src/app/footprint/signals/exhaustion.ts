@@ -32,6 +32,12 @@ export interface ExhaustionRow {
 export interface ExhaustionRun {
   /** Rows overlapping the outer zone, from the inside-most side toward the extreme. */
   rows: ExhaustionRow[];
+  /** Aggressive volume per equal price band, from the inside-most band toward the extreme (all counted markets together, USD). */
+  bands?: number[];
+  /** The same per-band figures in the coin, each row over its own mid price. */
+  coins?: number[];
+  /** The candle's total traded volume in USD (the denominator of the inside-most band's share). */
+  total?: number;
 }
 
 export interface ExhaustionResult {
@@ -65,6 +71,8 @@ export function exhaustionFrom(map: ReadonlyMap<number, BinRow>, exact: boolean,
   if (!(total > 0)) return { exact, judged: true, partsChecked, high: null, low: null };
   const traded = tradedCells(cells, total);
   if (!traded.length) return { exact, judged: true, partsChecked, high: null, low: null };
+  let tradedTotal = 0;
+  for (const c of traded) tradedTotal += c.buy + c.sell;
   let lo = traded[0]!, hi = traded[0]!;
   for (const c of traded) { if (c.bin < lo.bin) lo = c; if (c.bin > hi.bin) hi = c; }
   const rowStep = stepHint > 0 && Number.isFinite(stepHint) ? stepHint : binStep(cells);
@@ -79,7 +87,7 @@ export function exhaustionFrom(map: ReadonlyMap<number, BinRow>, exact: boolean,
 
   const run = (fromHigh: boolean, side: 'buy' | 'sell'): ExhaustionRun | null => {
     const aggs = new Array<number>(bands).fill(0);
-    const coinAggs = detail ? new Array<number>(bands).fill(0) : null; // RTB: coin figures for the alert
+    const coinAggs = new Array<number>(bands).fill(0); // RTB: coin figures for the hover and the alert
     const byVenue = partsChecked ? new Map<string, number[]>() : null;
     const zoneRows: BinRow[] = [];
     const topPrice = (hi.bin + 1) * rowStep, bottomPrice = lo.bin * rowStep;
@@ -103,7 +111,7 @@ export function exhaustionFrom(map: ReadonlyMap<number, BinRow>, exact: boolean,
         if (!(overlap > 0)) continue;
         const bi = bands - 1 - k;
         aggs[bi] += aggressor * (overlap / rowStep);
-        if (coinAggs) { const mid = (c.bin + 0.5) * rowStep; if (mid > 0) coinAggs[bi] += (aggressor / mid) * (overlap / rowStep); }
+        { const mid = (c.bin + 0.5) * rowStep; if (mid > 0) coinAggs[bi] += (aggressor / mid) * (overlap / rowStep); }
         if (byVenue && c.parts) for (const [id, v] of c.parts) {
           let arr = byVenue.get(id);
           if (!arr) { arr = new Array<number>(bands).fill(0); byVenue.set(id, arr); }
@@ -132,8 +140,8 @@ export function exhaustionFrom(map: ReadonlyMap<number, BinRow>, exact: boolean,
       if (!(qualifying > 0) || qualifying < 0.5 * totalAg) return null;
     }
     zoneRows.sort((a, b) => fromHigh ? a.bin - b.bin : b.bin - a.bin);
-    if (detail && coinAggs) { const figures = { bands: aggs, coins: coinAggs }; if (fromHigh) detail.high = figures; else detail.low = figures; }
-    return { rows: zoneRows.map(c => ({ low: c.low, buy: c.buy, sell: c.sell, aggressor: side === 'buy' ? c.buy : c.sell })) };
+    if (detail) { const figures = { bands: aggs, coins: coinAggs }; if (fromHigh) detail.high = figures; else detail.low = figures; }
+    return { rows: zoneRows.map(c => ({ low: c.low, buy: c.buy, sell: c.sell, aggressor: side === 'buy' ? c.buy : c.sell })), bands: aggs, coins: coinAggs, total: tradedTotal };
   };
   return { exact, judged: true, partsChecked, high: run(true, 'buy'), low: run(false, 'sell') };
 }

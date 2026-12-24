@@ -24,6 +24,15 @@ export function unusualBaselineCutoff(t: number, length: number, tfMs: number): 
   return t - length * UNUSUAL_SPAN_FACTOR * tfMs;
 }
 
+/** What the recording keeps (a week): a baseline that needs more can never be had, so it is neither asked for nor judged. */
+export const UNUSUAL_KEPT_MS = 7 * 86_400_000;
+/** Whether `length` candles before one can ever be held at this timeframe. */
+export const unusualCanJudge = (tfMs: number): boolean => tfMs > 0 && UNUSUAL_DEFAULTS.length * tfMs < UNUSUAL_KEPT_MS;
+/** Start of the bars to load so the candle at `from` can be judged: the whole allowed stretch, never more than is kept. */
+export function unusualLoadFrom(from: number, tfMs: number): number {
+  return unusualCanJudge(tfMs) ? from - Math.min(UNUSUAL_DEFAULTS.length * UNUSUAL_SPAN_FACTOR * tfMs, UNUSUAL_KEPT_MS) : from;
+}
+
 export interface UnusualCell {
   low: number;
   volume: number;

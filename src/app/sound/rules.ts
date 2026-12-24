@@ -286,10 +286,11 @@ export function alertNotes(kind: AlertKind, side: 'buy' | 'sell' | null, volume:
     case 'depth-extreme': return (up ? [220, 329.63] : [329.63, 220]).map((freq, i) => ({ freq, gain: (i ? 0.26 : 0.22) * v, decay: i ? 0.9 : 0.6, delay: i * 0.22, wave: 'sine' as const }));
     case 'oi-jump': return [{ freq: 1046.5, gain: 0.1 * v, decay: 0.12, delay: 0, wave: 'sine' }, { freq: 1046.5, gain: 0.1 * v, decay: 0.12, delay: 0.11, wave: 'sine' }];
     case 'script': return chimeNotes(v);
-    // RTB: footprint signals: neutral registers for exhaustion and unusual cells; large orders rise for buys, fall for sells.
+    // RTB: footprint signals: neutral registers for exhaustion and unusual cells; large orders rise for buys, fall for sells, and with neither leading stay on one note.
     case 'footprint-exhaustion': return [{ freq: 440, gain: 0.14 * v, decay: 0.5, delay: 0, wave: 'sine' }, { freq: 349.23, gain: 0.15 * v, decay: 0.65, delay: 0.16, wave: 'sine' }];
     case 'footprint-unusual': return [{ freq: 659.25, gain: 0.13 * v, decay: 0.28, delay: 0, wave: 'triangle' }, { freq: 880, gain: 0.15 * v, decay: 0.4, delay: 0.11, wave: 'triangle' }];
-    case 'footprint-orders': return up
+    case 'footprint-orders': if (side === null) return [{ freq: 493.88, gain: 0.15 * v, decay: 0.32, delay: 0, wave: 'triangle' }, { freq: 493.88, gain: 0.16 * v, decay: 0.45, delay: 0.1, wave: 'triangle' }];
+      return up
       ? [{ freq: 392, gain: 0.15 * v, decay: 0.32, delay: 0, wave: 'triangle' }, { freq: 587.33, gain: 0.16 * v, decay: 0.45, delay: 0.1, wave: 'triangle' }]
       : [{ freq: 587.33, gain: 0.16 * v, decay: 0.32, delay: 0, wave: 'triangle' }, { freq: 392, gain: 0.18 * v, decay: 0.45, delay: 0.1, wave: 'triangle' }];
   }

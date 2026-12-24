@@ -36,9 +36,9 @@ drawing, settings, hover, legend and status modules live beside them but outside
 - `signal-path.ts` — point-of-control path between candles: thin line in `levelColorOf(settings.levelColor, p)` along each exact
   candle's POC row base (through the reserved end piece when present), connectors in the free gap between columns with nodes;
   incomplete/missing POC breaks it. Drawn in `candle-underlay.ts` before rows and candles, so it never crosses a figure.
-- `signal-hover.ts` — row hover lines in plain words with figures: thinning exhaustion bands with all counted markets together
+- `signal-hover.ts` — row hover lines in plain words with figures: exhaustion equal-price-band volumes (inside to extreme) with each band's share of the candle, all counted markets together, both extremes when they share a drawn row,
   (or “Range too small to judge” / Spanish “rango demasiado chico para juzgar” where not judged), unusual volume/ratio/sigma/
-  threshold with “much more volume than the rows of recent candles”, large orders count/sum/largest, POC path (the join sentence only where a segment exists; an isolated point is not said joined), not-judged reason, and large-order coverage states kept apart (not loaded, coverage not reaching this candle or size, confirmed cut). `appendCandleLevelLines` accepts the signal lines as a tail so the popup refits venue lines to fit.
+  threshold with “much more volume than the rows of recent candles”, large orders count/sum/largest, POC path (the join sentence only where a segment exists; an isolated point is not said joined, and one segment names the side it joins), not-judged reason, and large-order coverage states kept apart (not loaded, coverage not reaching this candle or size, confirmed cut). `appendCandleLevelLines` accepts the signal lines as a tail so the popup refits venue lines to fit.
 - `signal-status.ts` / `signal-panel.ts` — the Footprint panel **Signals*** section: four switches (exhaustion, unusual cells,
   large orders in their cell, POC path), the page's size row for the smallest large order (floor $25,000, default $1.5M, coin-
   scaled), the six-item legend drawn like the system B artboard, and two live one-line notes (not judged; large orders
@@ -68,7 +68,7 @@ whole candles plus `SIGNAL_FINE_MARGIN_BARS` (2) candles on each side.
 `SignalHost` (new module, keeping upstream hooks tiny) keeps a second `FootprintData` (`fine`) loaded through the same footprint
 route with that fixed row step, only while **Exhaustion at the extremes** is on and the footprint draws, with its own budget and
 settled bars kept; it is cleared when exhaustion is off and follows `olderChanged`/`lateHours` like the other loads.
-`signalUnusualFrom` extends the footprint load backward by the whole allowed recent stretch (`length × span factor` = 60 slots) while
+`signalUnusualFrom` extends the footprint load backward by the allowed recent stretch (`length × span factor` = 60 slots, never beyond the week kept; nothing extra on 1d) while
 **Unusual cells** is on, so the live map actually holds the baseline those cells are judged against even with holes in the recording. `SignalsView.frame`
 reads exhaustion from that fine data (falling back to the drawn data only when no fine load is supplied, e.g. old adapter tests),
 draws the mark at the drawn row that holds the fine extreme (by the middle of the fine row, never the nearest row boundary), and passes the fine step so hover figures and prices are the fine
@@ -103,6 +103,9 @@ signals on 116.6 / 166.6 ms.
 The fine load has its own `SignalsCache`: sharing one with the drawn rows reset both on every frame, so an unchanged frame
 recomputed everything. An unchanged frame with a fine load now returns the same frame object.
 
+Unusual cells and large orders are read from the drawn rows; `signal-row-step.ts` publishes that step (or, with the footprint
+hidden, the one it would draw) so their alerts judge the same rows.
+
 ## Alerts in the Sounds panel (T21)
 
 `src/app/footprint/signal-alert-panel.ts` appends the **Footprint signals** rows to the Sounds panel: the three alert
@@ -111,5 +114,5 @@ switches (`sounds.panels.footprint.exhaustion|unusual|orders`, all off), the ord
 **Smallest large order** (`state.footprint.signalMinOrderUsd`), plus notes stating the two-minute settlement wait, that
 the footprint need not be shown, that bars load only while a switch is on, that hidden or sleeping tabs may miss a candle
 like other candle-close alerts, that nothing fires in a replay, and that unusual cells need 30 recorded candles (not on
-4h/1d). The alert switches are also persisted in `state.sounds` (read field by field by `readPanelSounds`) and obey the
+1d). The alert switches are also persisted in `state.sounds` (read field by field by `readPanelSounds`) and obey the
 master Sounds switch, the four-sounds cap, the Recent list and Notify's Panel alerts switch and sender lock.

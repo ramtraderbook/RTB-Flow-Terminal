@@ -152,8 +152,8 @@ export class SignalsView {
     if (sw.orders) {
       const src = req.prints ?? null;
       const key = src
-        ? `${src.prints.version}|${src.prints.items.length}|${src.prints.whole ?? ''}|${src.printsRevision}|${minUsd}|${visibleKey}|${req.markets.join(',')}`
-        : `none|${minUsd}|${visibleKey}|${req.markets.join(',')}`;
+        ? `${tfMs}|${src.prints.version}|${src.prints.items.length}|${src.prints.whole ?? ''}|${src.printsRevision}|${minUsd}|${visibleKey}|${req.markets.join(',')}`
+        : `none|${tfMs}|${minUsd}|${visibleKey}|${req.markets.join(',')}`;
       if (src === this.#covSource && key === this.#covKey) {
         coverage = this.#covMap; ordersCut = this.#covCut; ordersUncovered = this.#covUncovered; coverageKey = this.#covChar;
       } else {
@@ -281,6 +281,8 @@ export function rowSignalFacts(frame: SignalsFrame, barT: number, step: number, 
     if (!held) { held = {}; out.set(key, held); }
     return held;
   };
+  // The fine extreme belongs to the drawn row that holds its middle, never the nearest row boundary.
+  const drawnLowOf = (fineLow: number): number => binOf(fineLow + (frame.fineStep > 0 ? frame.fineStep : step) / 2, step) * step;
   const e = frame.exhaustion.get(barT);
   if (e) {
     const addRun = (rows: ExhaustionResult['high']): void => {
@@ -290,9 +292,15 @@ export function rowSignalFacts(frame: SignalsFrame, barT: number, step: number, 
       const list = run.map(row => ({ low: row.low, aggressor: row.aggressor }));
       let extreme = run[0]!;
       for (const row of run) if (side === 'buy' ? row.low > extreme.low : row.low < extreme.low) extreme = row;
-      // The fine extreme belongs to the drawn row that holds its middle, never the nearest row boundary.
-      const f = ensure(binOf(extreme.low + (frame.fineStep > 0 ? frame.fineStep : step) / 2, step) * step);
-      f.exhaustion = { exact: e.exact, width: 8.2, aggressor: extreme.aggressor, side, runIndex: n - 1, runLength: n, run: list };
+      const f = ensure(drawnLowOf(extreme.low));
+      const input: NonNullable<SignalRowInput['exhaustion']> = {
+        exact: e.exact, width: 8.2, aggressor: extreme.aggressor, side, runIndex: n - 1, runLength: n, run: list,
+        ...(rows.bands ? { bands: rows.bands } : {}), ...(rows.coins ? { coins: rows.coins } : {}), ...(rows.total !== undefined ? { total: rows.total } : {}),
+      };
+      const held = f.exhaustions ?? (f.exhaustion ? [f.exhaustion] : []);
+      held.push(input);
+      f.exhaustions = held;
+      if (!f.exhaustion) f.exhaustion = input;
     };
     addRun(e.high); addRun(e.low);
   }

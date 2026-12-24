@@ -128,6 +128,9 @@ fine $0.025) it gives $0.05, $0.10, $0.10 and $0.25. It never depends on zoom or
 asks only for the view's whole candles plus `SIGNAL_FINE_MARGIN_BARS` (2) candles on each side, never a day. Exhaustion reads this
 second load while it is on and the footprint draws; unusual cells, large orders and the POC path stay on the drawn rows. The mark
 is drawn at the drawn row holding the fine extreme and the hover gives the fine figures and prices.
+Exhaustion's hover reports the measured equal-price-band volumes (from the inside toward the extreme) with each band's share of the
+candle's total volume, never the row sequence; when both fine extremes land in one drawn row both are kept in the hover and drawn
+where the row has room (high first).
 
 ## What is not judged, and when
 
@@ -207,18 +210,21 @@ $5M 2.6 %. The default is $1.5M (BTC-sized).
   replay. A context change (`coin`, chart market set, timeframe) restarts the load and arms the new context; a handled key
   `coin|markets|timeframe|kind|bar time` persists for the session, so switching timeframe away and back does not fire the same
   candle twice.
-- The alerts read the same detectors with the same settings as the marks: `exhaustionOf` and `unusualOf` defaults (cap of the
-  strongest 3 rows/cells), and `bigOrdersOf` uses `signalMinOrderUsd` from the Footprint panel and the strongest-3-rows cap. The
-  order alert has its own sensitivity threshold, **Smallest order to alert (USD)** in the Sounds panel (default BTC-sized
-  `$5,000,000`, scaled with the coin), applied to the marks' rows so the alert is not noisier than a few an hour at 5m. The alert
-  still needs the mark detector to have found the row at the marks' own `signalMinOrderUsd`; raising that value also raises what the
-  alert can see. The order alert also asks the shared print book only while its switch is on (`hub.ensurePrints`).
+- The alerts judge **the very rows the marks do**: exhaustion on its fixed fine load, unusual cells and large orders on the drawn
+  grouping's row step (`signal-row-step.ts`, published by the map; with the footprint hidden, the step it would draw at this
+  zoom), with the same detector defaults, `signalMinOrderUsd` and strongest-3-rows cap. The step is read when the candle settles, so
+  a zoom or grouping change after that does not re-judge it. The order alert has its own sensitivity threshold, **Smallest order to
+  alert (USD)** in the Sounds panel (default BTC-sized `$5,000,000`, scaled with the coin); raising the marks' own
+  `signalMinOrderUsd` also raises what the alert can see. Its side is that of the named row's larger sum (none when even, which
+  plays one repeated note). The order alert asks the shared print book for the candle's own window only, and only where the book
+  does not already hold it (`hub.ensurePrints`).
+- Candle close, settlement, staleness and arming are all on the source's clock (page arm times are moved onto it), so a page clock
+  ahead of or behind the server's neither silences nor replays alerts.
 - Data loading is gated: with every footprint alert switch off (or while this tab can neither hear a sound nor send a Panel alert)
-  nothing is loaded. While a switch is on, only the bars of the settled candle (and the recent baseline stretch, 60 slots, when unusual cells are on)
-  are loaded through the existing `FootprintData`/`FootprintLoad`, on the fixed fine row step (`signalFineStep`), independent of the
-  zoom or whether the Footprint pane itself is shown. The chart's markets come from `HeatPane.footprintMarkets` and the timeframe
-  from `state.timeframe`. Unusual cells need 30 previous recorded candles; when that window would exceed 36 hours (4h and 1d
-  candles) they are not loaded or alerted. Bars older than the current window are pruned.
+  nothing is loaded. While a switch is on, only the settled candle's bars are loaded (two `FootprintData`: the fine step for
+  exhaustion, the drawn step for unusual cells and large orders, with the baseline stretch of up to 60 slots for unusual cells).
+  The baseline is never asked beyond the week the recording keeps (`unusualLoadFrom`), and where 30 candles can never be had (1d)
+  nothing is asked and unusual cells are not judged; marks use the same rule. Bars older than the current window are pruned.
 - Firing goes through the existing panel alert machinery (`Alerts.footprintAlert` → `#fire`): the master Sounds switch and volume,
   the four-sounds-in-ten-seconds cap, the Recent list, Notify's **Panel alerts** switch and one-tab sender lock all apply without a
   second path. A hidden or throttled tab follows the same rule as candle-close alerts: it may miss a candle that settled while its
@@ -226,19 +232,33 @@ $5M 2.6 %. The default is $1.5M (BTC-sized).
 - Text names the kind, coin, timeframe, price and measured figures, in the page's units (`amount`/`figure`; the `AlertSize` keeps
   the sentence rewrite for the Recent list when units change). Exhaustion reports the shrinking band volumes (`→`) and its high/low
   price; unusual cells report the strongest cell's volume against its threshold and sigma; large orders report the strongest
-  marked row's price and bought/sold counts, totals and largest, with the cut note when the print answer hit its 5,000 cap. Side
-  colour (`AlertEntry.side`) is set only for large orders, and only when the candle's orders are one side; exhaustion and unusual
-  cells always use `null`.
+  marked row's price and bought/sold counts, totals and largest, with the cut note when the print answer hit its 5,000 cap (or,
+  when the page's print book let small orders go to make room, a sentence saying so). Side
+  colour (`AlertEntry.side`) is set only for large orders; exhaustion and unusual cells always use `null`.
 - Where the panel says what it needs: Sound panel notes state the two-minute wait, that the page must stay open and timers running,
   that no alert fires in replay, that hidden/sleeping tabs may miss one, and that unusual cells need 30 recorded candles and are not
-  alerted on 4h/1d.
+  judged on 1d.
+
+### Unusual cells on the drawn rows (live, 2026-12-24)
+
+Read-only from `http://127.0.0.1:8787`, 11 BTC markets, 6 h of 1m, 24 h of 5m, 48 h of 15m and 96 h of 1h candles, at the drawn
+row steps the marks and alerts read. Share of traded cells marked (marked cells a candle):
+
+| Timeframe | $10 | $32 | $64 |
+| --- | --- | --- | --- |
+| 1m | 1.14 % (0.16) | 1.80 % (0.09) | 1.87 % (0.06) |
+| 5m | 1.17 % (0.22) | 1.84 % (0.12) | 1.77 % (0.07) |
+| 15m | 0.75 % (0.24) | 1.37 % (0.15) | 1.39 % (0.08) |
+| 1h | 0.50 % (0.26) | 0.55 % (0.09) | 0.65 % (0.06) |
+
+Never more than 3 a candle. A fine-step judgement ($1–$5) was rejected: it marks cells nobody sees in the drawn rows.
 
 ### Measured alert rates (live day, 2026-12-24)
 
 Read-only from the live local server `http://127.0.0.1:8787` over the 24 hours to 2026-12-24 14:30 UTC, on the 11 recorded BTC
 instruments the server lists (`binance:BTCUSDT`, `okx:BTC-USDT-SWAP`, `bybit:BTCUSDT`, `bitget:BTCUSDT`, `deribit:BTC-PERPETUAL`,
 `hyperliquid:BTC-PERP`, `binancespot:BTCUSDT`, `bybitspot:BTCUSDT`, `coinbase:BTC-USD`, `okxspot:BTC-USDT`, `bitgetspot:BTCUSDT`),
-row step $2 as the alerts read, 24 h of fully recorded bars (280 five-minute, 93 fifteen-minute) and one print read (min $1.5M; 785
+row step $2 (the fine step the alerts then read; large orders are now judged on the drawn rows, so their rate is only indicative), 24 h of fully recorded bars (280 five-minute, 93 fifteen-minute) and one print read (min $1.5M; 785
 prints for 5m run, 868 for 15m run):
 
 | Alert | 5m alerts / day | 5m per hour | 15m alerts / day | 15m per hour |

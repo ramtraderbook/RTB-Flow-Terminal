@@ -90,6 +90,8 @@ function oracleExhaustion(bar: Bar, ctx: { step: number; tfMs: number; now: numb
   let traded = cells.filter(c => c.buy + c.sell > 0 && c.buy + c.sell >= dust);
   if (!traded.length) traded = cells.filter(c => c.buy + c.sell > 0);
   if (!traded.length) return { exact, judged: true, partsChecked, high: null, low: null };
+  let totalTraded = 0;
+  for (const c of traded) totalTraded += c.buy + c.sell;
   let lo = traded[0]!, hi = traded[0]!; for (const c of traded) { if (c.bin < lo.bin) lo = c; if (c.bin > hi.bin) hi = c; }
   const rows = hi.bin - lo.bin + 1;
   if (!(rows > 1)) return { exact, judged: false, partsChecked, high: null, low: null };
@@ -97,6 +99,7 @@ function oracleExhaustion(bar: Bar, ctx: { step: number; tfMs: number; now: numb
   if (!(bw > 0) || bw + 1e-9 < step) return { exact, judged: false, partsChecked, high: null, low: null };
   const side = (fromHigh: boolean, buySide: boolean) => {
     const aggs = new Array<number>(bands).fill(0);
+    const coinAggs = new Array<number>(bands).fill(0);
     const byVenue = new Map<string, number[]>();
     const rowsOut: { low: number; buy: number; sell: number }[] = [];
     const top = (hi.bin + 1) * step, bottom = lo.bin * step;
@@ -111,6 +114,8 @@ function oracleExhaustion(bar: Bar, ctx: { step: number; tfMs: number; now: numb
         if (!(ov > 0)) continue;
         const bi = bands - 1 - k, frac = ov / step;
         aggs[bi] += (buySide ? c.buy : c.sell) * frac;
+        const mid = (c.bin + 0.5) * step;
+        if (mid > 0) coinAggs[bi] += ((buySide ? c.buy : c.sell) / mid) * frac;
         if (c.parts) for (const [id, v] of c.parts) {
           let arr = byVenue.get(id); if (!arr) { arr = new Array<number>(bands).fill(0); byVenue.set(id, arr); }
           arr[bi] += (buySide ? v.buy : v.sell) * frac;
@@ -132,7 +137,7 @@ function oracleExhaustion(bar: Bar, ctx: { step: number; tfMs: number; now: numb
       if (!(qualifying > 0) || qualifying < 0.5 * totalAg) return null;
     }
     rowsOut.sort((a, b) => fromHigh ? a.low - b.low : b.low - a.low);
-    return { rows: rowsOut.map(r => ({ ...r, aggressor: buySide ? r.buy : r.sell })) };
+    return { rows: rowsOut.map(r => ({ ...r, aggressor: buySide ? r.buy : r.sell })), bands: aggs, coins: coinAggs, total: totalTraded };
   };
   return { exact, judged: true, partsChecked, high: side(true, true), low: side(false, false) };
 }

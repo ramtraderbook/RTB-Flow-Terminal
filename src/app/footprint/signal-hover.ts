@@ -25,11 +25,21 @@ const approx = (exact: boolean): string => exact ? '' : '≈ ';
 function exhaustionLine(f: NonNullable<SignalRowInput['exhaustion']>, step: number, priceStep: number): InfoLine {
   const side = f.side === 'buy' ? t('high') : t('low');
   const run = f.run ?? [];
-  const values = run.length ? run.map(r => sizeAt(r.aggressor, r.low, priceStep)).join(' → ') : sizeAt(f.aggressor, 0, priceStep);
   const prices = run.length ? `${fmtPrice(Math.min(...run.map(r => r.low)), priceStep)}–${fmtPrice(Math.max(...run.map(r => r.low)), priceStep)}` : '';
+  const bands = f.bands ?? [];
+  const coins = f.coins ?? [];
+  const total = f.total ?? 0;
+  const values = bands.length
+    ? bands.map((usd, i) => {
+      const display = inCoins() && i < coins.length ? coins[i]! : usd;
+      const volume = inCoins() ? amount(display) : `$${volText(display)}`;
+      const share = total > 0 ? (usd / total) * 100 : Number.NaN;
+      return t('{volume} ({share}% of the candle)', { volume, share: Number.isFinite(share) ? share.toFixed(1) : '–' });
+    }).join(' → ')
+    : sizeAt(f.aggressor, 0, priceStep);
   return {
     label: t('Exhaustion at the extremes'),
-    text: `${approx(f.exact)}${side}${prices ? ` ${prices}` : ''}: ${t('{n} rows thinning into the extreme', { n: f.runLength })}: ${values} (${t('volume of all markets counted together')})`,
+    text: `${approx(f.exact)}${side}${prices ? ` ${prices}` : ''}: ${t('aggressive volume by equal price band, from inside to extreme: {bands}', { bands: values })} (${t('volume of all markets counted together')})`,
     wrap: true,
   };
 }
@@ -69,8 +79,9 @@ export function signalRowLines(frame: SignalsFrame | null | undefined, barT: num
   const facts = rowSignalFactsAt(frame, barT, step, low, true);
   if (facts) {
     // Fixed order follows the panel's order: exhaustion, unusual, orders.
-    const priceStep = sw.exhaustion && frame.fineStep > 0 ? frame.fineStep : step;
-    if (sw.exhaustion && facts.exhaustion) out.push(exhaustionLine(facts.exhaustion, step, priceStep));
+    const priceStep = frame.fineStep > 0 ? frame.fineStep : step;
+    const exhaustions = facts.exhaustions ?? (facts.exhaustion ? [facts.exhaustion] : []);
+    if (sw.exhaustion) for (const ex of exhaustions) out.push(exhaustionLine(ex, step, priceStep));
     if (sw.unusual && facts.unusual) out.push(unusualLine(facts.unusual, step));
     if (sw.orders && facts.orders) out.push(ordersLine(facts.orders, low, step));
   }
@@ -78,9 +89,13 @@ export function signalRowLines(frame: SignalsFrame | null | undefined, barT: num
     const bin = Math.round(low / step);
     const point = frame.path.points.find(p => p.t === barT && p.exact && Math.round(p.low / step) === bin);
     if (point) {
-      const joined = frame.path.segments.some(seg => seg.from.t === point.t || seg.to.t === point.t);
+      const before = frame.path.segments.some(seg => seg.to.t === point.t), after = frame.path.segments.some(seg => seg.from.t === point.t);
       const price = fmtPrice(point.price, step / 2);
-      out.push({ label: t('Point-of-control path'), text: joined ? t('POC at {price}: joins the path to its neighbours', { price }) : t('POC at {price}: no segment to a neighbour', { price }) });
+      const text = before && after ? t('POC at {price}: joins the path to its neighbours', { price })
+        : before ? t('POC at {price}: joins the path to the candle before', { price })
+          : after ? t('POC at {price}: joins the path to the candle after', { price })
+            : t('POC at {price}: no segment to a neighbour', { price });
+      out.push({ label: t('Point-of-control path'), text });
     }
   }
   // Not judged is kept apart from "nothing found".
