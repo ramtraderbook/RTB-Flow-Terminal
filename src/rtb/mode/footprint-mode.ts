@@ -55,6 +55,9 @@ export interface ModeSnapshot {
   /** The person's candle-level switches before entering; absent in snapshots from before the mode touched them. */
   candlePoc?: boolean;
   candleValue?: boolean;
+  /** The person's stacked-imbalance-zones and untouched-points-of-control switches before entering; absent in older snapshots. */
+  zones?: boolean;
+  nakedPoc?: boolean;
   /** The person's number size before entering; absent in older snapshots. */
   numberSize?: FootprintNumberSize;
   /** The map layer before entering; absent in older snapshots. */
@@ -68,6 +71,8 @@ export interface FootprintModeState {
   candles: CandleFit;
   /** Whether the mode switches the two candle-level switches on (true) or off (false). */
   candleLevels: boolean;
+  /** Whether the mode switches the stacked-imbalance-zones and untouched-points-of-control layers on (true) or off (false). */
+  zonesPoc: boolean;
   /** The number size used inside the mode (Medium by default); outside the person's own footprint.numberSize applies. */
   numberSize: ModeNumberSize;
   /** Whether entering the mode switches Bar stats on. */
@@ -84,12 +89,19 @@ export interface ModeFootprintPatch {
   /** null restores Normal (the setting's absence). */
   numberSize?: 'medium' | 'large' | null;
 }
+/** The two layers that run on from a closed candle: stacked imbalance zones and untouched points of control. */
+export interface ModeRunsPatch {
+  zones?: boolean;
+  nakedPoc?: boolean;
+}
 export interface ModePatch {
   show: { footprint: boolean; stats?: boolean; bubbles?: boolean };
   /** Whether the chart's liquidation marks (`liquidations.on`) change. */
   liquidations?: { on: boolean };
   barStats?: string[];
   footprint?: ModeFootprintPatch;
+  /** Whether the stacked-imbalance-zones and untouched-points-of-control switches change. */
+  runs?: ModeRunsPatch;
   layer?: ModeLayer;
 }
 export interface ZoomTarget { candles: number; slotPx: number; spanMs: number; dpr: number }
@@ -99,7 +111,7 @@ export interface LeaveResult { state: FootprintModeState; patch: ModePatch | nul
 export interface ViewTarget { view: BoundsView; liveMargin: number }
 
 export function defaultModeState(): FootprintModeState {
-  return { heatBehind: 'soft', candles: 'auto', candleLevels: true, numberSize: 'medium', showStats: true, rows: [...DEFAULT_MODE_ROWS], active: false, snapshot: null };
+  return { heatBehind: 'soft', candles: 'auto', candleLevels: true, zonesPoc: true, numberSize: 'medium', showStats: true, rows: [...DEFAULT_MODE_ROWS], active: false, snapshot: null };
 }
 
 export function parseHeatBehind(value: unknown): HeatBehind {
@@ -133,6 +145,8 @@ const readSnapshot = (value: unknown): ModeSnapshot | null => {
     coin: typeof s.coin === 'string' ? s.coin : '', marketId: typeof s.marketId === 'string' ? s.marketId : '',
     ...(typeof s.candlePoc === 'boolean' ? { candlePoc: s.candlePoc } : {}),
     ...(typeof s.candleValue === 'boolean' ? { candleValue: s.candleValue } : {}),
+    ...(typeof s.zones === 'boolean' ? { zones: s.zones } : {}),
+    ...(typeof s.nakedPoc === 'boolean' ? { nakedPoc: s.nakedPoc } : {}),
     ...(s.numberSize !== undefined ? { numberSize: readNumberSize(s.numberSize) } : {}),
     ...(typeof s.bubbles === 'boolean' ? { bubbles: s.bubbles } : {}),
     ...(typeof s.liquidations === 'boolean' ? { liquidations: s.liquidations } : {}),
@@ -149,6 +163,7 @@ export function readModeState(raw: unknown): FootprintModeState {
     heatBehind: parseHeatBehind(s.heatBehind),
     candles: parseCandleFit(s.candles),
     candleLevels: typeof s.candleLevels === 'boolean' ? s.candleLevels : true,
+    zonesPoc: typeof s.zonesPoc === 'boolean' ? s.zonesPoc : true,
     numberSize: parseModeNumberSize(s.numberSize),
     showStats: typeof s.showStats === 'boolean' ? s.showStats : true,
     rows: Array.isArray(s.rows) ? s.rows.filter((row): row is string => typeof row === 'string').slice(0, 64) : [...DEFAULT_MODE_ROWS],
@@ -162,6 +177,7 @@ export function modeStateToJson(state: FootprintModeState): unknown {
     heatBehind: state.heatBehind,
     candles: state.candles,
     candleLevels: state.candleLevels,
+    zonesPoc: state.zonesPoc,
     numberSize: state.numberSize,
     showStats: state.showStats,
     rows: [...state.rows],
@@ -171,14 +187,16 @@ export function modeStateToJson(state: FootprintModeState): unknown {
 }
 
 /** What entering saves from the page state and the map view. */
-export function modeSnapshotOf(state: { show: { footprint: boolean; stats: boolean; bubbles?: boolean }; barStats: readonly string[]; liquidations?: { on?: unknown }; footprint?: { candlePoc?: unknown; candleValue?: unknown; numberSize?: unknown }; layer?: unknown }, view: BoundsView, follow: boolean, at: number, place: ModePlace): ModeSnapshot {
+export function modeSnapshotOf(state: { show: { footprint: boolean; stats: boolean; bubbles?: boolean }; barStats: readonly string[]; liquidations?: { on?: unknown }; footprint?: { candlePoc?: unknown; candleValue?: unknown; zones?: unknown; nakedPoc?: unknown; numberSize?: unknown }; layer?: unknown }, view: BoundsView, follow: boolean, at: number, place: ModePlace): ModeSnapshot {
   const fp = state.footprint ?? {};
   return {
     footprint: state.show.footprint, stats: state.show.stats, barStats: [...state.barStats],
     view: { t0: view.t0, t1: view.t1, p0: view.p0, p1: view.p1 }, follow, at, coin: place.coin, marketId: place.marketId,
     ...(typeof state.show.bubbles === 'boolean' ? { bubbles: state.show.bubbles } : {}),
     ...(typeof state.liquidations?.on === 'boolean' ? { liquidations: state.liquidations.on } : {}),
-    candlePoc: fp.candlePoc === true, candleValue: fp.candleValue === true, numberSize: numberSizeFromSetting(fp.numberSize),
+    candlePoc: fp.candlePoc === true, candleValue: fp.candleValue === true,
+    zones: fp.zones === true, nakedPoc: fp.nakedPoc === true,
+    numberSize: numberSizeFromSetting(fp.numberSize),
     ...(state.layer === 'liquidity' || state.layer === 'liquidation' ? { layer: state.layer } : {}),
   };
 }
@@ -220,6 +238,7 @@ export function enter(state: FootprintModeState, snapshot: ModeSnapshot, options
     liquidations: { on: false },
     ...(state.showStats ? { barStats: [...state.rows] } : {}),
     footprint: { candlePoc: state.candleLevels, candleValue: state.candleLevels, numberSize: numberSizeSetting(state.numberSize) ?? null },
+    runs: { zones: state.zonesPoc, nakedPoc: state.zonesPoc },
     layer: 'liquidity',
   };
   return { state: next, patch, zoom, heatFactor: heatFactor(next) };
@@ -237,12 +256,16 @@ export function leave(state: FootprintModeState, now: number): LeaveResult {
   if (snapshot.candlePoc !== undefined) fpPatch.candlePoc = snapshot.candlePoc;
   if (snapshot.candleValue !== undefined) fpPatch.candleValue = snapshot.candleValue;
   if (snapshot.numberSize !== undefined) fpPatch.numberSize = numberSizeSetting(snapshot.numberSize) ?? null;
+  const runsPatch: ModeRunsPatch = {};
+  if (snapshot.zones !== undefined) runsPatch.zones = snapshot.zones;
+  if (snapshot.nakedPoc !== undefined) runsPatch.nakedPoc = snapshot.nakedPoc;
   return {
     state: next,
     patch: {
       show: { footprint: snapshot.footprint, stats: snapshot.stats, ...(snapshot.bubbles !== undefined ? { bubbles: snapshot.bubbles } : {}) },
       ...(snapshot.liquidations !== undefined ? { liquidations: { on: snapshot.liquidations } } : {}),
-      barStats: [...snapshot.barStats], ...(Object.keys(fpPatch).length ? { footprint: fpPatch } : {}), ...(snapshot.layer !== undefined ? { layer: snapshot.layer } : {}),
+      barStats: [...snapshot.barStats], ...(Object.keys(fpPatch).length ? { footprint: fpPatch } : {}),
+      ...(Object.keys(runsPatch).length ? { runs: runsPatch } : {}), ...(snapshot.layer !== undefined ? { layer: snapshot.layer } : {}),
     },
     view, follow: snapshot.follow, liveMargin,
   };
@@ -259,12 +282,13 @@ export function rememberModeRows(state: FootprintModeState, rows: readonly strin
 }
 
 /** Apply validated preference changes, keeping active and snapshot as they are. */
-export function updateModeSettings(state: FootprintModeState, patch: Partial<Pick<FootprintModeState, 'heatBehind' | 'candles' | 'showStats' | 'candleLevels' | 'numberSize'>>): FootprintModeState {
+export function updateModeSettings(state: FootprintModeState, patch: Partial<Pick<FootprintModeState, 'heatBehind' | 'candles' | 'showStats' | 'candleLevels' | 'zonesPoc' | 'numberSize'>>): FootprintModeState {
   return {
     ...state,
     heatBehind: patch.heatBehind !== undefined ? parseHeatBehind(patch.heatBehind) : state.heatBehind,
     candles: patch.candles !== undefined ? parseCandleFit(patch.candles) : state.candles,
     candleLevels: typeof patch.candleLevels === 'boolean' ? patch.candleLevels : state.candleLevels,
+    zonesPoc: typeof patch.zonesPoc === 'boolean' ? patch.zonesPoc : state.zonesPoc,
     numberSize: patch.numberSize !== undefined ? parseModeNumberSize(patch.numberSize) : state.numberSize,
     showStats: typeof patch.showStats === 'boolean' ? patch.showStats : state.showStats,
   };

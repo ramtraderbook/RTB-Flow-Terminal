@@ -1139,6 +1139,204 @@ test('entering applies the mode candle levels and number size; leaving restores 
   } finally { env.fakes.restore(); }
 });
 
+test('S19: entering switches stacked imbalance zones and untouched POC on; leaving restores each, keeps an in-mode switch change, and the mode switch controls both', () => {
+  const cases = [
+    { zones: false, nakedPoc: false }, { zones: true, nakedPoc: false },
+    { zones: false, nakedPoc: true }, { zones: true, nakedPoc: true },
+  ] as const;
+  for (const before of cases) {
+    const env = setup({ width: 1400, height: 900, initial: { footprint: { ...before } } });
+    try {
+      const { store, controller } = env;
+      const fp = (): Record<string, unknown> => store.state.footprint as Record<string, unknown>;
+      controller.toggle();
+      assert.equal(controller.active(), true);
+      assert.equal(fp().zones, true, 'entering switches stacked imbalance zones on');
+      assert.equal(fp().nakedPoc, true, 'entering switches untouched points of control on');
+      assert.equal((controller.state().snapshot as unknown as Record<string, unknown>).zones, before.zones);
+      assert.equal((controller.state().snapshot as unknown as Record<string, unknown>).nakedPoc, before.nakedPoc);
+      controller.leave();
+      assert.equal(fp().zones, before.zones, 'leaving gives zones back as the person had them');
+      assert.equal(fp().nakedPoc, before.nakedPoc, 'leaving gives untouched POC back as the person had them');
+    } finally { env.fakes.restore(); }
+  }
+
+  // Inside the mode the Footprint settings can switch either layer off: its change stands on leaving and the untouched one is restored.
+  for (const which of ['zones', 'nakedPoc'] as const) {
+    const env = setup({ width: 1400, height: 900, initial: { footprint: { zones: false, nakedPoc: true } } });
+    try {
+      const { store, controller } = env;
+      const fp = (): Record<string, unknown> => store.state.footprint as Record<string, unknown>;
+      controller.toggle();
+      assert.equal(fp().zones, true);
+      assert.equal(fp().nakedPoc, true);
+      // Exactly what the Footprint panel's switch does: set the whole footprint object with one field changed.
+      store.set({ footprint: { ...fp(), [which]: false } });
+      assert.equal(controller.active(), true, 'an in-mode layer switch does not leave the mode');
+      assert.equal(fp()[which], false, 'the switched-off layer stays off in the mode');
+      controller.leave();
+      assert.equal(fp()[which], false, 'the layer switched off inside the mode stays off on leaving');
+      assert.equal(fp()[which === 'zones' ? 'nakedPoc' : 'zones'], which === 'zones' ? true : false, 'the untouched layer returns to the snapshot');
+    } finally { env.fakes.restore(); }
+  }
+
+  // Turning one off then back on inside the mode returns it to the mode value, so leaving restores the snapshot.
+  const env = setup({ width: 1400, height: 900, initial: { footprint: { zones: true, nakedPoc: false } } });
+  try {
+    const { store, controller } = env;
+    const fp = (): Record<string, unknown> => store.state.footprint as Record<string, unknown>;
+    controller.toggle();
+    store.set({ footprint: { ...fp(), zones: false } });
+    store.set({ footprint: { ...fp(), zones: true } });
+    controller.leave();
+    assert.equal(fp().zones, true, 'back at the mode value: snapshot restored');
+    assert.equal(fp().nakedPoc, false, 'untouched layer restored from snapshot');
+  } finally { env.fakes.restore(); }
+
+  // The mode's remembered switch (on by default) applies both while active, persists, and is off outside the mode.
+  const setting = setup({ width: 1400, height: 900, initial: { footprint: { zones: false, nakedPoc: true } } });
+  try {
+    const { store, controller, fakes } = setting;
+    const fp = (): Record<string, unknown> => store.state.footprint as Record<string, unknown>;
+    const setMode = (patch: Record<string, unknown>): void => {
+      controller.setSettings(patch as unknown as Parameters<typeof controller.setSettings>[0]);
+    };
+    assert.equal((controller.state() as unknown as Record<string, unknown>).zonesPoc, true, 'on by default');
+    setMode({ zonesPoc: false });
+    assert.equal((controller.state() as unknown as Record<string, unknown>).zonesPoc, false);
+    assert.equal(fp().zones, false, 'changing the mode switch outside the mode leaves the person\'s settings alone');
+    assert.equal(fp().nakedPoc, true);
+    assert.equal((JSON.parse(fakes.storage.getItem('hlm-footprint-mode-v1') ?? '{}') as Record<string, unknown>).zonesPoc, false, 'the mode switch is kept in storage');
+    controller.toggle();
+    assert.equal(fp().zones, false, 'with the mode switch off, entering switches zones off');
+    assert.equal(fp().nakedPoc, false, 'with the mode switch off, entering switches untouched POC off');
+    setMode({ zonesPoc: true });
+    assert.equal(fp().zones, true, 'switching the mode switch on inside the mode applies zones at once');
+    assert.equal(fp().nakedPoc, true, 'switching the mode switch on inside the mode applies untouched POC at once');
+    controller.leave();
+    assert.equal(fp().zones, false, 'leaving restores the person\'s zones');
+    assert.equal(fp().nakedPoc, true, 'leaving restores the person\'s untouched POC');
+    controller.toggle();
+    assert.equal(fp().zones, true, 'the mode switch remembered on applies zones');
+    assert.equal(fp().nakedPoc, true);
+    controller.leave();
+    assert.equal(fp().zones, false);
+    assert.equal(fp().nakedPoc, true);
+  } finally { setting.fakes.restore(); }
+});
+
+test('S19: a saved layout\'s explicit zones and untouched POC win on leaving; a layout without footprint settings restores the snapshot', async () => {
+  const fakes = installFakes({ width: 1400, height: 900 });
+  try {
+    const store = new RealStore(initialState(false, false));
+    store.set({ show: { ...store.state.show, footprint: false, stats: false }, footprint: { ...store.state.footprint, zones: false, nakedPoc: true } });
+    await Promise.resolve();
+    const heat = new FakeHeat(), dock = new FakeDock();
+    const controller = createFootprintModeRuntime({ store, dock: dock as unknown as Dock, heat: heat as unknown as HeatPane, refreshPanel: () => {} }, { storage: fakes.storage, session: fakes.session, now: () => AT, pageId: 'zones-layout' });
+    controller.toggle();
+    assert.equal(store.state.footprint.zones, true);
+    assert.equal(store.state.footprint.nakedPoc, true);
+    const actions = new LayoutActions(store, {
+      arrangement: () => ({ order: ['heat', 'bars'], heights: {}, sideW: 420, flowW: 300 }), apply: () => {},
+      defaults: () => ({ order: ['heat', 'bars'], heights: {}, sideW: 420, flowW: 300 }), swapSides: () => {}, env: () => ({ width: 1400, height: 900 }),
+    });
+    actions.applySaved({
+      name: 'Explicit zones', savedAt: AT, panes: { order: ['heat', 'bars'], heights: {}, sideW: 420, flowW: 300 },
+      settings: readSettings({ show: { footprint: true }, footprint: { zones: true, nakedPoc: false } }),
+    });
+    await Promise.resolve(); await Promise.resolve();
+    assert.equal(controller.active(), false, 'applying a layout leaves the mode');
+    assert.equal(store.state.footprint.zones, true, 'explicit layout zones (even equal to the mode value) stand');
+    assert.equal(store.state.footprint.nakedPoc, false, 'explicit layout untouched POC stands');
+    controller.destroy();
+  } finally { fakes.restore(); }
+
+  const fakes2 = installFakes({ width: 1400, height: 900 });
+  try {
+    const store = new RealStore(initialState(false, false));
+    store.set({ show: { ...store.state.show, footprint: false, stats: false }, footprint: { ...store.state.footprint, zones: false, nakedPoc: true } });
+    await Promise.resolve();
+    const heat = new FakeHeat(), dock = new FakeDock();
+    const controller = createFootprintModeRuntime({ store, dock: dock as unknown as Dock, heat: heat as unknown as HeatPane, refreshPanel: () => {} }, { storage: fakes2.storage, session: fakes2.session, now: () => AT, pageId: 'zones-layout-2' });
+    controller.toggle();
+    assert.equal(store.state.footprint.zones, true);
+    assert.equal(store.state.footprint.nakedPoc, true);
+    const actions = new LayoutActions(store, {
+      arrangement: () => ({ order: ['heat', 'bars'], heights: {}, sideW: 420, flowW: 300 }), apply: () => {},
+      defaults: () => ({ order: ['heat', 'bars'], heights: {}, sideW: 420, flowW: 300 }), swapSides: () => {}, env: () => ({ width: 1400, height: 900 }),
+    });
+    actions.applySaved({
+      name: 'Panes only', savedAt: AT, panes: { order: ['heat', 'bars'], heights: {}, sideW: 420, flowW: 300 },
+      settings: { show: { footprint: true } } as never,
+    });
+    await Promise.resolve(); await Promise.resolve();
+    assert.equal(controller.active(), false);
+    assert.equal(store.state.footprint.zones, false, 'a layout without footprint settings restores snapshot zones');
+    assert.equal(store.state.footprint.nakedPoc, true, 'a layout without footprint settings restores snapshot untouched POC');
+    controller.destroy();
+  } finally { fakes2.restore(); }
+});
+
+test('S19: boot restore and coin change give the switches back (keeping a boot-time edit); reload in the mode restores from storage; old snapshots leave them alone', () => {
+  const snapshot = modeSnapshotOf({
+    show: { footprint: false, stats: true }, barStats: ['vol'], footprint: { zones: true, nakedPoc: false },
+  } as unknown as Parameters<typeof modeSnapshotOf>[0], VIEW, true, AT, PLACE);
+  const loaded = loadedSnapshot(snapshot);
+  const now = AT + 3_600_000;
+
+  const sameStore = fakeStore({ show: { footprint: true, stats: true }, barStats: ['delta', 'cvd', 'vol'], footprint: { zones: true, nakedPoc: true } });
+  const sameHeat = new FakeHeat();
+  restoreModeAfterBoot({ store: sameStore as unknown as Store, heat: sameHeat as unknown as HeatPane }, loaded, now, PLACE);
+  assert.equal(sameStore.state.show.footprint, false);
+  assert.equal((sameStore.state.footprint as Record<string, unknown>).zones, true, 'boot restore gives zones back from the snapshot');
+  assert.equal((sameStore.state.footprint as Record<string, unknown>).nakedPoc, false, 'boot restore gives untouched POC back from the snapshot');
+  assert.equal(sameHeat.modeCalls.length, 1, 'same coin and market applies the stored view');
+
+  for (const place of [{ coin: 'ETH', marketId: PLACE.marketId }, { coin: PLACE.coin, marketId: 'binance:ETHUSDT:perp' }]) {
+    const store = fakeStore({ show: { footprint: true, stats: true }, barStats: ['delta', 'cvd', 'vol'], footprint: { zones: true, nakedPoc: true } });
+    const heat = new FakeHeat();
+    restoreModeAfterBoot({ store: store as unknown as Store, heat: heat as unknown as HeatPane }, loaded, now, place);
+    assert.equal((store.state.footprint as Record<string, unknown>).zones, true, 'coin/market change restores zones switches too');
+    assert.equal((store.state.footprint as Record<string, unknown>).nakedPoc, false);
+    assert.equal(heat.modeCalls.length, 0, 'another coin or market never applies the stored view');
+  }
+
+  // A switch the person changed before boot restore stands; the other is restored.
+  const edited = fakeStore({ show: { footprint: true, stats: true }, barStats: ['delta', 'cvd', 'vol'], footprint: { zones: false, nakedPoc: true } });
+  restoreModeAfterBoot({ store: edited as unknown as Store, heat: new FakeHeat() as unknown as HeatPane }, loaded, now, PLACE);
+  assert.equal((edited.state.footprint as Record<string, unknown>).zones, false, 'boot-time zones edit kept');
+  assert.equal((edited.state.footprint as Record<string, unknown>).nakedPoc, false, 'untouched POC still restored');
+
+  // Older stored snapshot without these fields leaves them as they are.
+  const raw = JSON.parse(JSON.stringify(modeStateToJson(loaded))) as Record<string, unknown>;
+  const snapRaw = raw.snapshot as Record<string, unknown>;
+  delete snapRaw.zones; delete snapRaw.nakedPoc;
+  const oldLoaded = readModeState(raw);
+  const oldStore = fakeStore({ show: { footprint: true, stats: true }, barStats: ['delta', 'cvd', 'vol'], footprint: { zones: true, nakedPoc: true } });
+  restoreModeAfterBoot({ store: oldStore as unknown as Store, heat: new FakeHeat() as unknown as HeatPane }, oldLoaded, now, PLACE);
+  assert.equal((oldStore.state.footprint as Record<string, unknown>).zones, true, 'old snapshot leaves zones as it is');
+  assert.equal((oldStore.state.footprint as Record<string, unknown>).nakedPoc, true, 'old snapshot leaves untouched POC as it is');
+
+  // Reload inside the mode through the runtime: the stored snapshot restores zones and untouched POC and stays outside.
+  const fakes = installFakes({ width: 1400, height: 900 });
+  try {
+    const entered = enter(defaultModeState(), snapshot, { plotW: 1400, tfMs: 3_600_000, phonePortrait: false, dpr: 1 });
+    const rawMode = JSON.parse(JSON.stringify(modeStateToJson(entered.state))) as Record<string, unknown>;
+    rawMode.owner = 'page-reload'; rawMode.beat = AT;
+    fakes.storage.setItem('hlm-footprint-mode-v1', JSON.stringify(rawMode));
+    const reloaded = setup({
+      keepFakes: fakes, storage: fakes.storage, session: fakes.session, now: () => AT, pageId: 'page-reload',
+      initial: {
+        show: { footprint: true, stats: true, bubbles: false }, liquidations: { on: false }, barStats: ['delta', 'cvd', 'vol'],
+        footprint: { zones: true, nakedPoc: true },
+      },
+    });
+    assert.equal(reloaded.controller.active(), false, 'a reload inside the mode starts outside');
+    assert.equal((reloaded.store.state.footprint as Record<string, unknown>).zones, true);
+    assert.equal((reloaded.store.state.footprint as Record<string, unknown>).nakedPoc, false, 'the snapshot untouched POC is restored on reload');
+  } finally { fakes.restore(); }
+});
+
 test('boot restore applies the stored view only on the same coin and market, restoring switches and ending outside the mode', () => {
   const snapshot = modeSnapshotOf(
     { show: { footprint: false, stats: true }, barStats: ['vol'] }, VIEW, true, AT, PLACE,

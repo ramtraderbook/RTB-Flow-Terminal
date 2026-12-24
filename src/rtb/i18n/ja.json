@@ -67,5 +67,7 @@
  "Footprint mode: the footprint first, the heat map faint behind": "Footprint モード：Footprint を前面に、ヒートマップは薄く背後に",
  "Auto at this zoom": "このズームでは自動",
  "Medium [number size]": "中",
- "Entering switches Trades and Liquidations (the chart marks, not the liquidation levels column) off so they do not cover the numbers. Inside the mode their usual buttons and keys can switch either on; leaving restores what you had, or keeps a switch you left different from the mode's setting, and entering again switches both off.": "入ると、約定と清算（チャート上のマークで、清算レベルの列ではありません）が数字を覆わないようオフになります。モード内では通常のボタンやキーでどちらもオンにでき、出ると元の状態に戻りますが、モードの設定と異なるままにしたスイッチはそのまま残り、次に入ると再び両方オフになります。"
+ "Entering switches Trades and Liquidations (the chart marks, not the liquidation levels column) off so they do not cover the numbers. Inside the mode their usual buttons and keys can switch either on; leaving restores what you had, or keeps a switch you left different from the mode's setting, and entering again switches both off.": "入ると、約定と清算（チャート上のマークで、清算レベルの列ではありません）が数字を覆わないようオフになります。モード内では通常のボタンやキーでどちらもオンにでき、出ると元の状態に戻りますが、モードの設定と異なるままにしたスイッチはそのまま残り、次に入ると再び両方オフになります。",
+ "Zones and untouched POC in the mode": "モードでのゾーンと未到達POC",
+ "Turn Stacked imbalance zones and Untouched points of control on while in the mode; off turns them off. Leaving restores the zone and point-of-control switches you had.": "モード中は連続インバランスのゾーンと未到達のポイント・オブ・コントロールをオンにします。オフにすると両方オフになります。終了すると、ゾーンとコントロールポイントのスイッチが元の状態に戻ります。"
 }

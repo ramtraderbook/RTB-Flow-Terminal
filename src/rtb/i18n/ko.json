@@ -67,5 +67,7 @@
  "Footprint mode: the footprint first, the heat map faint behind": "Footprint 모드: Footprint가 앞에, 히트맵은 뒤에 흐리게",
  "Auto at this zoom": "이 배율에서 자동",
  "Medium [number size]": "중간",
- "Entering switches Trades and Liquidations (the chart marks, not the liquidation levels column) off so they do not cover the numbers. Inside the mode their usual buttons and keys can switch either on; leaving restores what you had, or keeps a switch you left different from the mode's setting, and entering again switches both off.": "들어가면 체결과 청산(차트의 표시이며 청산 레벨 열은 아님)이 숫자를 가리지 않도록 꺼집니다. 모드 안에서는 평소 버튼과 키로 둘 중 하나를 켤 수 있고, 나가면 원래 상태로 돌아가거나 모드 설정과 다르게 둔 스위치는 그대로 유지되며, 다시 들어가면 둘 다 다시 꺼집니다."
+ "Entering switches Trades and Liquidations (the chart marks, not the liquidation levels column) off so they do not cover the numbers. Inside the mode their usual buttons and keys can switch either on; leaving restores what you had, or keeps a switch you left different from the mode's setting, and entering again switches both off.": "들어가면 체결과 청산(차트의 표시이며 청산 레벨 열은 아님)이 숫자를 가리지 않도록 꺼집니다. 모드 안에서는 평소 버튼과 키로 둘 중 하나를 켤 수 있고, 나가면 원래 상태로 돌아가거나 모드 설정과 다르게 둔 스위치는 그대로 유지되며, 다시 들어가면 둘 다 다시 꺼집니다.",
+ "Zones and untouched POC in the mode": "모드의 구역 및 미도달 POC",
+ "Turn Stacked imbalance zones and Untouched points of control on while in the mode; off turns them off. Leaving restores the zone and point-of-control switches you had.": "모드 동안 연속 불균형 구역과 닿지 않은 포인트 오브 컨트롤을 켭니다. 끄면 둘 다 꺼집니다. 종료하면 구역과 컨트롤 포인트 스위치가 원래대로 돌아갑니다."
 }

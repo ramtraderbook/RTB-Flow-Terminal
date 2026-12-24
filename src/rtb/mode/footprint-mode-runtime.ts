@@ -22,7 +22,7 @@ import {
   FOOTPRINT_MODE_KEY, FOOTPRINT_MODE_PAGE_KEY, FOOTPRINT_MODE_TAB, MIN_MODE_PLOT_W, MODE_HEARTBEAT_MS, MODE_OWNER_STALE_MS,
   defaultModeState, enter, fitPriceRange, heatFactor, leave, modeChangeAction, modeSnapshotOf, modeStateToJson, modeTabAction,
   readModeState, rememberModeRows, restoreAfterBoot, sameSnapshotPlace, targetView, updateModeSettings, zoomTarget,
-  type BoundsView, type CandleFit, type FootprintModeState, type HeatBehind, type ModeFootprintPatch, type ModeLayer, type ModeNumberSize, type ModePlace, type ModeSnapshot,
+  type BoundsView, type CandleFit, type FootprintModeState, type HeatBehind, type ModeFootprintPatch, type ModeLayer, type ModeNumberSize, type ModePlace, type ModeRunsPatch, type ModeSnapshot,
 } from './footprint-mode.ts';
 
 export interface FootprintModeDeps {
@@ -47,7 +47,7 @@ export interface FootprintModeController {
   enter(): void;
   leave(): void;
   toggle(): void;
-  setSettings(patch: Partial<Pick<FootprintModeState, 'heatBehind' | 'candles' | 'showStats' | 'candleLevels' | 'numberSize'>>): void;
+  setSettings(patch: Partial<Pick<FootprintModeState, 'heatBehind' | 'candles' | 'showStats' | 'candleLevels' | 'zonesPoc' | 'numberSize'>>): void;
   destroy(): void;
 }
 
@@ -63,8 +63,8 @@ interface Runtime {
   rootObserver: MutationObserver | null;
 }
 
-type PartialModePatch = { show?: Partial<{ footprint: boolean; stats: boolean; bubbles: boolean }>; liquidations?: Partial<{ on: boolean }>; barStats?: string[]; footprint?: ModeFootprintPatch; layer?: ModeLayer };
-interface SettingsPatch { heatBehind?: HeatBehind; candles?: CandleFit; showStats?: boolean; rows?: string[]; candleLevels?: boolean; numberSize?: ModeNumberSize }
+type PartialModePatch = { show?: Partial<{ footprint: boolean; stats: boolean; bubbles: boolean }>; liquidations?: Partial<{ on: boolean }>; barStats?: string[]; footprint?: ModeFootprintPatch; runs?: ModeRunsPatch; layer?: ModeLayer };
+interface SettingsPatch { heatBehind?: HeatBehind; candles?: CandleFit; showStats?: boolean; rows?: string[]; candleLevels?: boolean; zonesPoc?: boolean; numberSize?: ModeNumberSize }
 interface LayoutSetKeys { footprint: boolean; stats: boolean; barStats: boolean; footprintSettings: boolean; layer: boolean; bubbles: boolean; liquidations: boolean }
 const activeOwners = new WeakMap<object, { active: () => boolean; setNumberSize: (size: ModeNumberSize) => void }>();
 
@@ -104,9 +104,9 @@ function ownerIsLive(owner: string, beat: number, pageId: string, now: number): 
   return owner !== '' && owner !== pageId && finiteNumber(beat) && now - beat < MODE_OWNER_STALE_MS;
 }
 
-function readSettingsFromRaw(raw: Record<string, unknown> | null): Pick<FootprintModeState, 'heatBehind' | 'candles' | 'showStats' | 'rows' | 'candleLevels' | 'numberSize'> {
+function readSettingsFromRaw(raw: Record<string, unknown> | null): Pick<FootprintModeState, 'heatBehind' | 'candles' | 'showStats' | 'rows' | 'candleLevels' | 'zonesPoc' | 'numberSize'> {
   const s = readModeState(raw ?? undefined);
-  return { heatBehind: s.heatBehind, candles: s.candles, showStats: s.showStats, rows: [...s.rows], candleLevels: s.candleLevels, numberSize: s.numberSize };
+  return { heatBehind: s.heatBehind, candles: s.candles, showStats: s.showStats, rows: [...s.rows], candleLevels: s.candleLevels, zonesPoc: s.zonesPoc, numberSize: s.numberSize };
 }
 
 function cloneSnapshot(snapshot: ModeSnapshot): ModeSnapshot {
@@ -291,7 +291,7 @@ export function createFootprintModeRuntime(deps: FootprintModeDeps, env: Footpri
     const raw = readRaw(storage);
     if (!raw) return;
     const s = readSettingsFromRaw(raw);
-    state = { ...state, heatBehind: s.heatBehind, candles: s.candles, showStats: s.showStats, rows: s.rows, candleLevels: s.candleLevels, numberSize: s.numberSize };
+    state = { ...state, heatBehind: s.heatBehind, candles: s.candles, showStats: s.showStats, rows: s.rows, candleLevels: s.candleLevels, zonesPoc: s.zonesPoc, numberSize: s.numberSize };
   }
 
   /** Write our settings (only those in `patch`, merging the rest from storage) and our active session (or preserve another page's). */
@@ -304,12 +304,13 @@ export function createFootprintModeRuntime(deps: FootprintModeDeps, env: Footpri
       showStats: patch?.showStats ?? base.showStats,
       rows: patch?.rows ? [...patch.rows] : [...base.rows],
       candleLevels: patch?.candleLevels ?? base.candleLevels,
+      zonesPoc: patch?.zonesPoc ?? base.zonesPoc,
       numberSize: patch?.numberSize ?? base.numberSize,
     };
     state = { ...state, ...next };
     const out: Record<string, unknown> = {
       heatBehind: next.heatBehind, candles: next.candles, showStats: next.showStats, rows: [...next.rows],
-      candleLevels: next.candleLevels, numberSize: next.numberSize,
+      candleLevels: next.candleLevels, zonesPoc: next.zonesPoc, numberSize: next.numberSize,
       active: false, snapshot: null,
     };
     if (state.active && !options.clearActive) {
@@ -357,7 +358,14 @@ export function createFootprintModeRuntime(deps: FootprintModeDeps, env: Footpri
     if (patch.show && Object.keys(patch.show).length) next.show = { ...store.state.show, ...patch.show };
     if (patch.liquidations && Object.keys(patch.liquidations).length) next.liquidations = { ...store.state.liquidations, ...patch.liquidations };
     if (patch.barStats) next.barStats = [...patch.barStats];
-    if (patch.footprint && Object.keys(patch.footprint).length) next.footprint = footprintPatchOf(patch.footprint) as unknown as AppState['footprint'];
+    if ((patch.footprint && Object.keys(patch.footprint).length) || (patch.runs && Object.keys(patch.runs).length)) {
+      const fp = footprintPatchOf(patch.footprint ?? {});
+      if (patch.runs) {
+        if (patch.runs.zones !== undefined) fp.zones = patch.runs.zones;
+        if (patch.runs.nakedPoc !== undefined) fp.nakedPoc = patch.runs.nakedPoc;
+      }
+      next.footprint = fp as unknown as AppState['footprint'];
+    }
     if (patch.layer !== undefined) next.layer = patch.layer;
     if (Object.keys(next).length) store.set(next);
   }
@@ -738,6 +746,13 @@ export function createFootprintModeRuntime(deps: FootprintModeDeps, env: Footpri
       }
       if (Object.keys(fp).length) patch.footprint = fp;
     }
+    if (!drop.footprintSettings && left.patch.runs) {
+      const cur = store.state.footprint as unknown as Record<string, unknown> | undefined;
+      const runs: ModeRunsPatch = {};
+      if (left.patch.runs.zones !== undefined && cur?.zones === activeState.zonesPoc) runs.zones = left.patch.runs.zones;
+      if (left.patch.runs.nakedPoc !== undefined && cur?.nakedPoc === activeState.zonesPoc) runs.nakedPoc = left.patch.runs.nakedPoc;
+      if (Object.keys(runs).length) patch.runs = runs;
+    }
     if (!drop.layer && left.patch.layer !== undefined && store.state.layer === 'liquidity') patch.layer = left.patch.layer;
     // State goes inactive before the store patch so no subscriber sees the old active session.
     state = left.state;
@@ -763,7 +778,7 @@ export function createFootprintModeRuntime(deps: FootprintModeDeps, env: Footpri
     leaveMode({ showMap: false, restoreView: true, drop: keys });
   }
 
-  function setSettings(patch: Partial<Pick<FootprintModeState, 'heatBehind' | 'candles' | 'showStats' | 'candleLevels' | 'numberSize'>>): void {
+  function setSettings(patch: Partial<Pick<FootprintModeState, 'heatBehind' | 'candles' | 'showStats' | 'candleLevels' | 'zonesPoc' | 'numberSize'>>): void {
     const before = state;
     state = updateModeSettings(state, patch);
     const settingsPatch: SettingsPatch = {};
@@ -771,6 +786,7 @@ export function createFootprintModeRuntime(deps: FootprintModeDeps, env: Footpri
     if (patch.candles !== undefined) settingsPatch.candles = state.candles;
     if (patch.showStats !== undefined) settingsPatch.showStats = state.showStats;
     if (patch.candleLevels !== undefined) settingsPatch.candleLevels = state.candleLevels;
+    if (patch.zonesPoc !== undefined) settingsPatch.zonesPoc = state.zonesPoc;
     if (patch.numberSize !== undefined) settingsPatch.numberSize = state.numberSize;
     persist(settingsPatch);
     const rt = runtime;
@@ -784,6 +800,9 @@ export function createFootprintModeRuntime(deps: FootprintModeDeps, env: Footpri
       }
       if (patch.candleLevels !== undefined && state.candleLevels !== before.candleLevels) {
         applyModePatch({ footprint: { candlePoc: state.candleLevels, candleValue: state.candleLevels } });
+      }
+      if (patch.zonesPoc !== undefined && state.zonesPoc !== before.zonesPoc) {
+        applyModePatch({ runs: { zones: state.zonesPoc, nakedPoc: state.zonesPoc } });
       }
       if (patch.showStats !== undefined && state.showStats !== before.showStats) {
         applyModePatch({ show: { footprint: true, stats: state.showStats }, ...(state.showStats ? { barStats: [...state.rows] } : {}) });
@@ -959,7 +978,7 @@ export function createFootprintModeRuntime(deps: FootprintModeDeps, env: Footpri
 
   const onStorage = (event: StorageEvent): void => {
     if (event.key !== null && event.key !== FOOTPRINT_MODE_KEY) return;
-    const before = { heatBehind: state.heatBehind, candles: state.candles, showStats: state.showStats, candleLevels: state.candleLevels, numberSize: state.numberSize };
+    const before = { heatBehind: state.heatBehind, candles: state.candles, showStats: state.showStats, candleLevels: state.candleLevels, zonesPoc: state.zonesPoc, numberSize: state.numberSize };
     const rowsBefore = state.rows.join('\u0000');
     syncSettingsFromStorage();
     if (!runtime || destroyed) return;
@@ -969,6 +988,7 @@ export function createFootprintModeRuntime(deps: FootprintModeDeps, env: Footpri
     if (state.active && state.showStats !== before.showStats) updateVisuals(false);
     if (state.active && state.numberSize !== before.numberSize) { applyModePatch({ footprint: { numberSize: numberSizeSetting(state.numberSize) ?? null } }); refitMode(); }
     if (state.active && state.candleLevels !== before.candleLevels) applyModePatch({ footprint: { candlePoc: state.candleLevels, candleValue: state.candleLevels } });
+    if (state.active && state.zonesPoc !== before.zonesPoc) applyModePatch({ runs: { zones: state.zonesPoc, nakedPoc: state.zonesPoc } });
   };
   if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') window.addEventListener('storage', onStorage);
 
@@ -1043,8 +1063,8 @@ export function leaveFootprintMode(): void {
   singleton.leave();
 }
 
-/** Change the mode's own settings (heat behind, candles across, statistics under the candles). */
-export function setFootprintModeSettings(patch: Partial<Pick<FootprintModeState, 'heatBehind' | 'candles' | 'showStats' | 'candleLevels' | 'numberSize'>>): void {
+/** Change the mode's own settings (heat behind, candles across, zones and untouched POC, statistics under the candles). */
+export function setFootprintModeSettings(patch: Partial<Pick<FootprintModeState, 'heatBehind' | 'candles' | 'showStats' | 'candleLevels' | 'zonesPoc' | 'numberSize'>>): void {
   if (!singleton) return;
   singleton.setSettings(patch);
 }
@@ -1089,19 +1109,32 @@ export function restoreModeAfterBoot(deps: Pick<FootprintModeDeps, 'store' | 'he
       }
       if (Object.keys(fp).length) patch.footprint = fp;
     }
-    if (patch.show || patch.liquidations || patch.barStats || patch.footprint || patch.layer !== undefined) {
+    if (restored.patch.runs) {
+      const cur = current.footprint as unknown as Record<string, unknown> | undefined;
+      const runs: ModeRunsPatch = {};
+      if (restored.patch.runs.zones !== undefined && cur?.zones === loaded.zonesPoc) runs.zones = restored.patch.runs.zones;
+      if (restored.patch.runs.nakedPoc !== undefined && cur?.nakedPoc === loaded.zonesPoc) runs.nakedPoc = restored.patch.runs.nakedPoc;
+      if (Object.keys(runs).length) patch.runs = runs;
+    }
+    if (patch.show || patch.liquidations || patch.barStats || patch.footprint || patch.runs || patch.layer !== undefined) {
       const next: Partial<AppState> = {};
       if (patch.show && Object.keys(patch.show).length) next.show = { ...current.show, ...patch.show };
       if (patch.liquidations) next.liquidations = { ...current.liquidations, ...patch.liquidations };
       if (patch.barStats) next.barStats = [...patch.barStats];
       if (patch.layer !== undefined) next.layer = patch.layer;
-      if (patch.footprint) {
+      if (patch.footprint || patch.runs) {
         const nextFp = { ...(current.footprint as unknown as Record<string, unknown>) };
-        if (patch.footprint.candlePoc !== undefined) nextFp.candlePoc = patch.footprint.candlePoc;
-        if (patch.footprint.candleValue !== undefined) nextFp.candleValue = patch.footprint.candleValue;
-        if ('numberSize' in patch.footprint) {
-          if (patch.footprint.numberSize === null || patch.footprint.numberSize === undefined) delete nextFp.numberSize;
-          else nextFp.numberSize = patch.footprint.numberSize;
+        if (patch.footprint) {
+          if (patch.footprint.candlePoc !== undefined) nextFp.candlePoc = patch.footprint.candlePoc;
+          if (patch.footprint.candleValue !== undefined) nextFp.candleValue = patch.footprint.candleValue;
+          if ('numberSize' in patch.footprint) {
+            if (patch.footprint.numberSize === null || patch.footprint.numberSize === undefined) delete nextFp.numberSize;
+            else nextFp.numberSize = patch.footprint.numberSize;
+          }
+        }
+        if (patch.runs) {
+          if (patch.runs.zones !== undefined) nextFp.zones = patch.runs.zones;
+          if (patch.runs.nakedPoc !== undefined) nextFp.nakedPoc = patch.runs.nakedPoc;
         }
         next.footprint = nextFp as unknown as AppState['footprint'];
       }

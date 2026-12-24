@@ -41,6 +41,12 @@ export function footprintModeRows(): HTMLElement[] {
       mode.candleLevels,
       candleLevels => setFootprintModeSettings({ candleLevels }),
     ),
+    switchRow(
+      ours(t('Zones and untouched POC in the mode')),
+      t('Turn Stacked imbalance zones and Untouched points of control on while in the mode; off turns them off. Leaving restores the zone and point-of-control switches you had.'),
+      mode.zonesPoc,
+      zonesPoc => setFootprintModeSettings({ zonesPoc }),
+    ),
     selectRow(
       ours(t('Number size in the mode')),
       t('How large the footprint\'s numbers print while in the mode. Medium by default; outside the mode your own Number size setting applies.'),
