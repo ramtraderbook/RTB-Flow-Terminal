@@ -133,14 +133,15 @@ is drawn at the drawn row holding the fine extreme and the hover gives the fine 
 
 | Situation | Exhaustion | Unusual | Large orders / POC path |
 | --- | --- | --- | --- |
-| One-row candle / no traded price span | `judged: false`, `high/low: null` | — | POC path omitted for that candle |
+| One-row candle / no traded price span | `judged: false`, `high/low: null` | — | POC path omitted for that candle; an isolated exact POC is not told joined |
 | Price span narrower than one loaded row per band | `judged: false`, `high/low: null` | — | — |
 | Fewer than `length` exact candles inside twice the baseline span | — | `undefined` (not judged) | — |
 | Baseline pooled rows fewer than `WARMUP` (12) | — | `undefined` | — |
 | Forming candle, missing minutes, not settled | Still judged where resolution allows; `exact: false` | Cells still yielded where baseline exists; `exact: false` | Approximate (`exact: false`); no POC segment crosses it |
 | Bar has no `parts` (single venue or source without) | Aggregate rule; `partsChecked: false` | — | — |
 | Print after `ctx.now` (only in replay) | — | — | Big orders ignore it |
-| Source print window cut at 5,000 | — | — | Big orders reports the caller's `cut`; hover and panel say so |
+| Print source not loaded yet / coverage not reaching the candle or requested size | — | — | Coverage state said once (not loaded; coverage does not reach this candle or size); never called a cut |
+| Source print window cut at 5,000 (confirmed cap) | — | — | Big orders reports the caller's `cut`; hover and panel say the answer was cut at 5,000 orders |
 
 ## Measured behaviour
 
@@ -213,7 +214,7 @@ $5M 2.6 %. The default is $1.5M (BTC-sized).
   still needs the mark detector to have found the row at the marks' own `signalMinOrderUsd`; raising that value also raises what the
   alert can see. The order alert also asks the shared print book only while its switch is on (`hub.ensurePrints`).
 - Data loading is gated: with every footprint alert switch off (or while this tab can neither hear a sound nor send a Panel alert)
-  nothing is loaded. While a switch is on, only the bars of the settled candle (and 30 previous candles when unusual cells are on)
+  nothing is loaded. While a switch is on, only the bars of the settled candle (and the recent baseline stretch, 60 slots, when unusual cells are on)
   are loaded through the existing `FootprintData`/`FootprintLoad`, on the fixed fine row step (`signalFineStep`), independent of the
   zoom or whether the Footprint pane itself is shown. The chart's markets come from `HeatPane.footprintMarkets` and the timeframe
   from `state.timeframe`. Unusual cells need 30 previous recorded candles; when that window would exceed 36 hours (4h and 1d

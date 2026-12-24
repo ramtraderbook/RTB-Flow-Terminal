@@ -7,7 +7,7 @@ import { volText } from '../panes/footprint.ts';
 import { UNUSUAL_DEFAULTS } from './signals/unusual.ts';
 import { rowSignalFactsAt, type SignalsFrame } from './signal-view.ts';
 import { notJudgedReasonText } from './signal-status.ts';
-import { signalSwitches } from './signal-settings.ts';
+import { signalAnyOn, signalSwitches } from './signal-settings.ts';
 import type { SignalRowInput } from './signal-geometry.ts';
 
 /** A dollar figure from a detector, written in the page's units at the price of the row it belongs to. */
@@ -50,7 +50,7 @@ function unusualLine(f: NonNullable<SignalRowInput['unusual']>, step: number): I
   const ratioText = Number.isFinite(ratio) ? `${ratio.toFixed(1)}×` : '–';
   return {
     label: t('Unusual cells'),
-    text: `${approx(f.exact)}${t('{volume} is {ratio} the usual, {sigma}σ above the mean: more than usual at this price (threshold {threshold})', { volume, ratio: ratioText, sigma: c.sigma.toFixed(1), threshold })}`,
+    text: `${approx(f.exact)}${t('{volume} is {ratio} the usual row, {sigma}σ above the mean: much more volume than the rows of recent candles (threshold {threshold})', { volume, ratio: ratioText, sigma: c.sigma.toFixed(1), threshold })}`,
     wrap: true,
   };
 }
@@ -64,7 +64,7 @@ function ordersLine(f: NonNullable<SignalRowInput['orders']>, low: number, step:
 
 /** Append the row's mark lines and the candle's coverage / not-judged notes (in plain words with figures). */
 export function signalRowLines(frame: SignalsFrame | null | undefined, barT: number, step: number, low: number, settings: Parameters<typeof signalSwitches>[0]): InfoLine[] {
-  if (!frame?.active || !(step > 0)) return [];
+  if (!frame?.active || !(step > 0) || !signalAnyOn(settings)) return [];
   const sw = signalSwitches(settings), out: InfoLine[] = [];
   const facts = rowSignalFactsAt(frame, barT, step, low, true);
   if (facts) {
@@ -77,15 +77,20 @@ export function signalRowLines(frame: SignalsFrame | null | undefined, barT: num
   if (sw.pocPath && frame.path) {
     const bin = Math.round(low / step);
     const point = frame.path.points.find(p => p.t === barT && p.exact && Math.round(p.low / step) === bin);
-    if (point) out.push({ label: t('Point-of-control path'), text: t('POC at {price}: joins the path to its neighbours', { price: fmtPrice(point.price, step / 2) }) });
+    if (point) {
+      const joined = frame.path.segments.some(seg => seg.from.t === point.t || seg.to.t === point.t);
+      const price = fmtPrice(point.price, step / 2);
+      out.push({ label: t('Point-of-control path'), text: joined ? t('POC at {price}: joins the path to its neighbours', { price }) : t('POC at {price}: no segment to a neighbour', { price }) });
+    }
   }
   // Not judged is kept apart from "nothing found".
   const reasons = frame.unjudged.get(barT);
   if (reasons?.length) out.push({ label: t('Not judged'), text: reasons.map(notJudgedReasonText).join(' · '), wrap: true });
-  // Large-order coverage is never silent.
+  // Large-order coverage is never silent and keeps its states apart: one true sentence.
   if (sw.orders) {
     const c = frame.coverage.get(barT);
-    if (c?.uncovered) out.push({ label: t('Large orders in their cell'), text: t('Not loaded: the recording did not answer this stretch'), wrap: true });
+    if (c?.notLoaded) out.push({ label: t('Large orders in their cell'), text: t('Not loaded: the recording did not answer this stretch'), wrap: true });
+    else if (c?.uncovered) out.push({ label: t('Large orders in their cell'), text: t('Not complete: coverage does not reach this candle or the chosen order size'), wrap: true });
     if (c?.cut) out.push({ label: t('Large orders in their cell'), text: t('Not complete: the answer was cut at 5,000 orders'), wrap: true });
   }
   return out;

@@ -10,7 +10,7 @@ import { signalRowLayout, type BaseRowLayout } from './signal-geometry.ts';
 import { signalAnyOn, signalMinOrderUsd, signalSwitches } from './signal-settings.ts';
 import { signalFineStep, signalFineWant } from './signal-fine.ts';
 import { footprintFineAt } from './grouping.ts';
-import { UNUSUAL_DEFAULTS } from './signals/unusual.ts';
+import { UNUSUAL_DEFAULTS, UNUSUAL_SPAN_FACTOR } from './signals/unusual.ts';
 import { scaledUsd } from '../coin.ts';
 
 export class SignalHost {
@@ -18,7 +18,10 @@ export class SignalHost {
   /** The fixed fine-step load for the exhaustion detector only. */
   readonly fine = new FootprintData();
 
-  /** Ensure the fine exhaustion load for the drawn view plus its small margin, or clear it when exhaustion is off. */
+  /** Clear the fine exhaustion load (no bars, no pending answer, no onLoad). */
+  clearFine(): void { this.fine.clear(); }
+
+  /** Ensure the fine exhaustion load for the drawn view plus its small margin, or clear it when exhaustion is off and nothing is drawn. */
   ensureFine(o: {
     data: FootprintData; state: AppState; view: Bounds; drawn: boolean; markets: readonly string[];
     tf: string; tfMs: number; load: FootprintLoad; onLoad: () => void; sourceNow: number;
@@ -34,7 +37,7 @@ export class SignalHost {
         return;
       }
     }
-    if (this.fine.bars.size) this.fine.clear();
+    this.fine.clear();
   }
 
   /** The signals frame for this render, or null when every signal switch is off. */
@@ -42,7 +45,7 @@ export class SignalHost {
     data: FootprintData; state: AppState; view: Bounds; tfMs: number; now: number; sourceNow: number;
     replaying: boolean; markets: readonly string[]; prints: SignalPrintSource | null;
   }): SignalsFrame | null {
-    if (!signalAnyOn(o.state.footprint)) return null;
+    if (!signalAnyOn(o.state.footprint)) { this.view.clear(); return null; }
     return this.view.frame({
       data: o.data, fineData: this.fine, settings: o.state.footprint, view: { t0: o.view.t0, t1: o.view.t1 },
       tfMs: o.tfMs, now: o.now, sourceNow: o.sourceNow, replaying: o.replaying, markets: o.markets, prints: o.prints,
@@ -58,9 +61,9 @@ export class SignalHost {
   }
 }
 
-/** Start of the loaded bars needed as the unusual-cells baseline (previous 30 exact candles plus margin), or  when unusual is off. */
+/** Start of the loaded bars needed as the unusual-cells baseline (the whole allowed recent stretch), or unchanged when unusual is off. */
 export function signalUnusualFrom(from: number, settings: { readonly signalUnusual?: boolean }, tfMs: number): number {
-  return settings.signalUnusual === true && tfMs > 0 ? from - (UNUSUAL_DEFAULTS.length + 1) * tfMs : from;
+  return settings.signalUnusual === true && tfMs > 0 ? from - UNUSUAL_DEFAULTS.length * UNUSUAL_SPAN_FACTOR * tfMs : from;
 }
 
 /** The shared print floor required by the view: Trades' bubbles and/or large-order signals (min of the two). */

@@ -1350,9 +1350,9 @@ export class HeatPane {
   /** The Flow history's bars, without rows (`#sizes`). */
   get sizesData(): FootprintData { return this.#sizes; }
   /** The source has more than it answered (a membership's older history, archive/chart-history.ts): the bars are asked for again. */
-  olderChanged(): void { for (const bars of [this.#footprint, this.#sizes, this.#statSums, this.#signals.fine]) bars.forget(); this.invalidate(); }
+  olderChanged(): void { for (const bars of [this.#footprint, this.#sizes, this.#statSums, this.#signals.fine]) bars.forget(); this.invalidate(); } // RTB: also forget the fine exhaustion load
   /** Hours of the recorded history over [from, to) came in late: their bars are asked for again, and drawn as held until then. */
-  lateHours(from: number, to: number): void { for (const bars of [this.#footprint, this.#sizes, this.#statSums, this.#signals.fine]) bars.again(from, to); this.invalidate(); }
+  lateHours(from: number, to: number): void { for (const bars of [this.#footprint, this.#sizes, this.#statSums, this.#signals.fine]) bars.again(from, to); this.invalidate(); } // RTB: also re-read the fine exhaustion load
   /** The Bar stats' bars without rows (`#statSums`). */
   get statSums(): FootprintData { return this.#statSums; }
   /**
@@ -2399,6 +2399,7 @@ export class HeatPane {
     if (!(drawn || this.statsReadRows(state)) || !(v.t1 > v.t0)) {
       // The footprint's fade-out still runs its frames, and a trap scan under way stops (review 2026-11-22: with the Flow history on, this return
       // used to come after them).
+      this.#signals.clearFine(); // RTB: drop the fine exhaustion load when nothing is drawn
       this.#lodFrame = this.#lod.step(now, { enabled: false, hasData: false, widthCss: 0, rowHeightCss: 0, factor: 0 });
       this.#traps.clear();
       if (this.#lodFrame.needsFrame) this.invalidate();

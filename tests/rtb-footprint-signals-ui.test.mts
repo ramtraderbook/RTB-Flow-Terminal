@@ -309,7 +309,7 @@ test('real signals view finds exhaustion, unusual and order marks on the drawn r
   assert.deepEqual([...facts.values()].flatMap(f => f.orders?.buy ? [f.orders.buy] : []), [{ count: 1, sum: 2_000_000, largest: 2_000_000 }]);
   const hover = signalRowLines(frame, T, 1, 104, settings(allSignals));
   assert.ok(signalRowLines(frame, T, 1, 119, settings(allSignals)).some(l => l.label === 'Exhaustion at the extremes' && l.text?.includes('all markets counted together')));
-  assert.ok(signalRowLines(frame, T, 1, 100, settings(allSignals)).some(l => l.label === 'Unusual cells' && l.text?.includes('more than usual at this price')));
+  assert.ok(signalRowLines(frame, T, 1, 100, settings(allSignals)).some(l => l.label === 'Unusual cells' && l.text?.includes('much more volume than the rows of recent candles')));
   assert.ok(hover.some(l => l.label === 'Large orders in their cell' && l.text?.includes('bought 1 orders') && l.text?.includes('$2.0M')));
   assert.ok(!signalRowLines(frame, T, 1, 100, settings(allSignals)).some(l => /unfinished|auction/i.test(l.label + (l.text ?? ''))));
   assert.ok(!hover.some(l => /unfinished|auction/i.test(l.label + (l.text ?? ''))));
@@ -318,7 +318,7 @@ test('real signals view finds exhaustion, unusual and order marks on the drawn r
   assert.ok(signalRowLines(cutFrame, T, 1, 100, settings(allSignals)).some(l => l.text?.includes('cut at 5,000 orders')));
   const uncoveredFrame = view.frame({ ...req, prints: { ...prints, printsWithin: () => Infinity, printsFrom: () => Infinity } });
   assert.equal(uncoveredFrame.ordersUncovered, true);
-  assert.ok(signalRowLines(uncoveredFrame, T, 1, 100, settings(allSignals)).some(l => l.text?.includes('did not answer this stretch')));
+  assert.ok(signalRowLines(uncoveredFrame, T, 1, 100, settings(allSignals)).some(l => l.text?.includes('does not reach this candle or the chosen order size')));
   const oneRow = dataOf([{ t: T, minutes: 1, buyUsd: 0, sellUsd: 0, rows: [row(100, 100, 0)] }]);
   const rangeFrame = new SignalsView().frame({ data: oneRow, settings: settings({ signalExhaustion: true }), view: { t0: T - M1, t1: T + M1 }, tfMs: 1, now: T + 1 + SETTLE, sourceNow: T + 1 + SETTLE, markets: [], prints: null });
   assert.equal(rangeFrame.unjudged.get(T)?.includes('range'), true);

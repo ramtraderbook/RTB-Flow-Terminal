@@ -11,7 +11,7 @@ import { PRESETS } from '../src/app/layouts/presets.ts';
 import { useClocks } from '../src/app/replay/clock.ts';
 import {
   AUTO_WIDTH_MARGIN_PX, defaultModeState, enter, modeSnapshotOf, modeStateToJson, readModeState,
-  MIN_MODE_PLOT_W, MODE_OWNER_STALE_MS, targetView, zoomTarget, type FootprintModeState, type ModeSnapshot,
+  MIN_MODE_PLOT_W, MODE_OWNER_STALE_MS, targetView, updateModeSettings, zoomTarget, type FootprintModeState, type ModeSnapshot,
 } from '../src/rtb/mode/footprint-mode.ts';
 import { numberSlotWidth } from '../src/app/footprint/number-size.ts';
 import { SIGNAL_END_PIECE_PX } from '../src/app/footprint/signal-settings.ts';
@@ -1854,4 +1854,56 @@ test('A: exactly the heat canvas is marked for the mode opacity even with .map-t
   assert.match(css, /\.pane\.heat\.rtb-fp-active \.rtb-fp-heat-canvas \{ opacity: var\(--rtb-fp-heat, 1\); \}/);
   assert.ok(!css.includes('canvas:first-child'), 'no child-order selector');
   assert.ok(!css.includes(':has('), 'no :has() selector');
+});
+
+test('T: a panes-only layout in the mode restores the person\'s switches after normalization drops false (signals, zones, candle levels, number size)', async () => {
+  const beforeFootprint = {
+    ...readSettings({}).footprint, signalExhaustion: true, signalUnusual: false, signalOrders: true, signalPocPath: true,
+    candlePoc: true, candleValue: false, zones: false, nakedPoc: true, numberSize: 'large' as const,
+  };
+  const before = readSettings({ footprint: beforeFootprint }).footprint;
+  const expected = (fp: unknown): Record<string, unknown> => {
+    const s = readSettings({ footprint: fp }).footprint as unknown as Record<string, unknown>;
+    return {
+      signalExhaustion: s.signalExhaustion === true, signalUnusual: s.signalUnusual === true,
+      signalOrders: s.signalOrders === true, signalPocPath: s.signalPocPath === true,
+      candlePoc: s.candlePoc === true, candleValue: s.candleValue === true, zones: s.zones === true, nakedPoc: s.nakedPoc === true,
+      numberSize: s.numberSize ?? 'normal',
+    };
+  };
+  const want = { signalExhaustion: true, signalUnusual: false, signalOrders: true, signalPocPath: true, candlePoc: true, candleValue: false, zones: false, nakedPoc: true, numberSize: 'large' };
+  assert.deepEqual(expected(before), want, 'normalized snapshot before entering');
+  const fakes = installFakes({ width: 1400, height: 900 });
+  try {
+    const store = new RealStore(initialState(false, false));
+    store.set({ show: { ...store.state.show, footprint: false, stats: false }, footprint: before });
+    await Promise.resolve();
+    const heat = new FakeHeat(), dock = new FakeDock();
+    const controller = createFootprintModeRuntime({ store, dock: dock as unknown as Dock, heat: heat as unknown as HeatPane, refreshPanel: () => {} }, { storage: fakes.storage, session: fakes.session, now: () => AT, pageId: 't-layout-restore' });
+    controller.setSettings({ signals: false, candleLevels: false, zonesPoc: false, numberSize: 'normal' });
+    controller.toggle();
+    assert.equal(controller.active(), true);
+    const entered = expected(store.state.footprint);
+    assert.equal(entered.signalOrders, false, 'mode signals off applied (raw false drops to absent)');
+    assert.equal(entered.candlePoc, false); assert.equal(entered.zones, false); assert.equal(entered.numberSize, 'normal');
+    const actions = new LayoutActions(store, {
+      arrangement: () => ({ order: ['heat', 'bars'], heights: {}, sideW: 420, flowW: 300 }), apply: () => {},
+      defaults: () => ({ order: ['heat', 'bars'], heights: {}, sideW: 420, flowW: 300 }), swapSides: () => {}, env: () => ({ width: 1400, height: 900 }),
+    });
+    actions.applySaved({ name: 'Panes only restore', savedAt: AT, panes: { order: ['heat', 'bars'], heights: {}, sideW: 420, flowW: 300 }, settings: { show: { footprint: true } } as never });
+    await Promise.resolve(); await Promise.resolve();
+    assert.equal(controller.active(), false, 'panes-only layout leaves the mode');
+    assert.deepEqual(expected(store.state.footprint), want, 'every switch and number size returns from the snapshot');
+    controller.destroy();
+  } finally { fakes.restore(); }
+
+  // Reload inside the mode follows the same normalized comparison on boot restore.
+  const snapshot = modeSnapshotOf({ show: { footprint: true, stats: true }, barStats: ['vol'], footprint: before } as unknown as Parameters<typeof modeSnapshotOf>[0], VIEW, true, AT, PLACE);
+  const entered = enter(updateModeSettings(defaultModeState(), { signals: false, candleLevels: false, zonesPoc: false, numberSize: 'normal' }), snapshot, { plotW: 1400, tfMs: 3_600_000, phonePortrait: false, dpr: 1 });
+  const loaded = readModeState(JSON.parse(JSON.stringify(modeStateToJson(entered.state))) as unknown);
+  const modeApplied = { ...before, signalExhaustion: undefined, signalUnusual: undefined, signalOrders: undefined, signalPocPath: undefined, candlePoc: false, candleValue: false, zones: false, nakedPoc: false };
+  delete (modeApplied as Record<string, unknown>).numberSize;
+  const store = fakeStore({ show: { footprint: true, stats: true, bubbles: false }, liquidations: { on: false }, barStats: ['delta', 'cvd', 'vol'], footprint: modeApplied });
+  restoreModeAfterBoot({ store: store as unknown as Store, heat: new FakeHeat() as unknown as HeatPane }, loaded, AT + 1000, PLACE);
+  assert.deepEqual(expected(store.state.footprint), want, 'boot restore gives the normalized switches and number size back');
 });

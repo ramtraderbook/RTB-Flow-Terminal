@@ -15,7 +15,7 @@ import { notJudgedReason, setSignalsStatus } from './signal-status.ts';
 import type { SignalOrdersInput, SignalRowInput } from './signal-geometry.ts';
 
 export interface SignalPrintLike extends BigOrderLike { id?: string }
-export interface SignalPrintBook<T extends SignalPrintLike = SignalPrintLike> { items: readonly T[]; version: number }
+export interface SignalPrintBook<T extends SignalPrintLike = SignalPrintLike> { items: readonly T[]; version: number; /** The size from which the book still holds every order it was given (PrintBook.whole; absent in mocks). */ whole?: number }
 export interface SignalPrintSource<T extends SignalPrintLike = SignalPrintLike> {
   prints: SignalPrintBook<T>;
   printsRevision: number | string;
@@ -38,7 +38,7 @@ export interface SignalFrameRequest {
   cache?: SignalsCache;
 }
 
-export interface OrderCoverage { cut: boolean; uncovered: boolean }
+export interface OrderCoverage { /** A confirmed cap: the answer was cut at its limit above the requested size. */ cut: boolean; /** Coverage does not reach this candle or the chosen order size (window missing/outside or the book was trimmed). */ uncovered: boolean; /** No print source/book coverage yet for this candle. */ notLoaded?: boolean }
 
 export interface SignalsFrame {
   active: boolean;
@@ -85,13 +85,24 @@ export class SignalsView {
   #printsRef: readonly SignalPrintLike[] | null = null;
   #filtered: readonly SignalPrintLike[] = [];
   #filterKey = '';
+  #covSource: SignalPrintSource | null = null;
+  #covKey = '';
+  #covMap: ReadonlyMap<number, OrderCoverage> = EMPTY_MAP;
+  #covCut = false;
+  #covUncovered = false;
+  #covChar = '';
 
   constructor(cache: SignalsCache = signalsCache) { this.cache = cache; }
 
   /** The frame worked out for the current view (read by the row hover; never recomputes). */
   current(): SignalsFrame | null { return this.#last?.frame ?? null; }
   /** Reset the frame memory (e.g. context changed); the incremental cache stays shared. */
-  reset(): void { this.#last = null; this.#printsRef = null; this.#filtered = []; this.#filterKey = ''; }
+  reset(): void { this.#last = null; this.#printsRef = null; this.#filtered = []; this.#filterKey = ''; this.#covSource = null; this.#covKey = ''; this.#covMap = EMPTY_MAP; this.#covCut = false; this.#covUncovered = false; this.#covChar = ''; }
+  /** Drop the current frame (every signal switch off): no stale hover lines remain. */
+  clear(): void {
+    if (this.#last?.frame.active) setSignalsStatus({ key: '', ordersCut: false, ordersUncovered: false, notJudged: false, reasons: [] });
+    this.#last = null;
+  }
 
   #filterPrints(req: SignalFrameRequest): { prints: readonly SignalPrintLike[]; rev: string } {
     const source = req.prints;
@@ -118,7 +129,7 @@ export class SignalsView {
   frame(req: SignalFrameRequest): SignalsFrame {
     const sw = signalSwitches(req.settings), active = signalAnyOn(req.settings);
     if (!active || !(req.data.step > 0) || !(req.tfMs > 0) || !(req.view.t1 > req.view.t0)) {
-      if (this.#last?.frame.active) setSignalsStatus({ key: '', ordersCut: false, ordersUncovered: false, notJudged: false, reasons: [] });
+      this.clear();
       this.#last = null;
       return EMPTY_FRAME;
     }
@@ -135,20 +146,45 @@ export class SignalsView {
     const settingsKey = signalSettingsKey(req.settings), fineKey = req.fineData === undefined ? 'fallback' : `${req.fineData?.version ?? 'null'}|${req.fineData?.step ?? 0}|${req.fineData?.bars.size ?? 0}`;
     const minUsd = scaledUsd(signalMinOrderUsd(req.settings));
 
-    // Coverage of every visible candle from the hub's print window (cheap, no loads).
-    const coverage = new Map<number, OrderCoverage>();
+    // Coverage of every visible candle from the hub's print window, kept per prints revision/book version and view.
+    let coverage: ReadonlyMap<number, OrderCoverage> = EMPTY_MAP;
     let ordersCut = false, ordersUncovered = false, coverageKey = '';
     if (sw.orders) {
-      for (const t of visible) {
-        if (!req.prints) { const c = { cut: true, uncovered: true }; coverage.set(t, c); ordersCut = true; ordersUncovered = true; coverageKey += 'u'; continue; }
-        const from = req.prints.printsFrom(t, t + tfMs), within = req.prints.printsWithin(t, t + tfMs);
-        const uncovered = !Number.isFinite(from);
-        const cut = !uncovered && (from > minUsd + 1e-9 || within > minUsd + 1e-9);
-        const c: OrderCoverage = { cut: cut || uncovered, uncovered };
-        coverage.set(t, c);
-        if (cut) ordersCut = true;
-        if (uncovered) ordersUncovered = true;
-        coverageKey += uncovered ? 'u' : cut ? 'c' : '-';
+      const src = req.prints ?? null;
+      const key = src
+        ? `${src.prints.version}|${src.prints.items.length}|${src.prints.whole ?? ''}|${src.printsRevision}|${minUsd}|${visibleKey}|${req.markets.join(',')}`
+        : `none|${minUsd}|${visibleKey}|${req.markets.join(',')}`;
+      if (src === this.#covSource && key === this.#covKey) {
+        coverage = this.#covMap; ordersCut = this.#covCut; ordersUncovered = this.#covUncovered; coverageKey = this.#covChar;
+      } else {
+        const map = new Map<number, OrderCoverage>(), chars: string[] = [];
+        let cutAny = false, uncoveredAny = false;
+        const whole = src && typeof src.prints.whole === 'number' && Number.isFinite(src.prints.whole) ? src.prints.whole : 0;
+        for (const t of visible) {
+          let c: OrderCoverage;
+          if (!src) c = { cut: false, uncovered: false, notLoaded: true };
+          else {
+            const from = src.printsFrom(t, t + tfMs), within = src.printsWithin(t, t + tfMs);
+            const finiteFrom = Number.isFinite(from), finiteWithin = Number.isFinite(within);
+            if (!finiteFrom && !finiteWithin && src.prints.items.length === 0) c = { cut: false, uncovered: false, notLoaded: true };
+            else if (!finiteFrom || !finiteWithin) c = { cut: false, uncovered: true, notLoaded: false };
+            else {
+              const floor = Math.max(from, within);
+              if (floor > minUsd + 1e-9) {
+                // A floor above the requested size is a confirmed cap unless the book's own trimmed floor dominates it.
+                const trimmed = whole > minUsd + 1e-9 && floor <= whole + 0.005;
+                c = trimmed ? { cut: false, uncovered: true, notLoaded: false } : { cut: true, uncovered: false, notLoaded: false };
+              } else c = { cut: false, uncovered: false, notLoaded: false };
+            }
+          }
+          map.set(t, c);
+          if (c.cut) cutAny = true;
+          if (c.uncovered || c.notLoaded) uncoveredAny = true;
+          chars.push(c.notLoaded ? 'n' : c.uncovered ? 'u' : c.cut ? 'c' : '-');
+        }
+        coverageKey = chars.join('');
+        this.#covSource = src; this.#covKey = key; this.#covMap = map; this.#covCut = cutAny; this.#covUncovered = uncoveredAny; this.#covChar = coverageKey;
+        coverage = map; ordersCut = cutAny; ordersUncovered = uncoveredAny;
       }
     }
     const printsFiltered = sw.orders ? this.#filterPrints(req) : { prints: [] as readonly SignalPrintLike[], rev: `${req.markets.join(',')}|off` };
@@ -188,8 +224,8 @@ export class SignalsView {
     if (sw.orders) {
       const rev = printsFiltered.rev;
       for (const t of visible) {
-        const cov = coverage.get(t) ?? { cut: true, uncovered: true };
-        const got = cache.bigOrdersAt(req.data as never, t, printsFiltered.prints as readonly BigOrderLike[], rev, ctx, { minUsd, cut: cov.cut || cov.uncovered });
+        const cov = coverage.get(t) ?? { cut: false, uncovered: true, notLoaded: false };
+        const got = cache.bigOrdersAt(req.data as never, t, printsFiltered.prints as readonly BigOrderLike[], rev, ctx, { minUsd, cut: cov.cut });
         if (got) { orders.set(t, got); ordersRefs.set(t, got); }
       }
     }

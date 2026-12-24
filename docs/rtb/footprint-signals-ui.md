@@ -20,9 +20,10 @@ drawing, settings, hover, legend and status modules live beside them but outside
   never nearer to a figure than the old mark ink and the ink itself is 1 px farther. `exhaustionTabWidth` shrinks tabs toward
   the extreme.
 - `signal-view.ts` — `SignalsView` builds the view's `SignalsFrame` on the detectors' incremental cache (bars in view only; print
-  book filtered to counted markets and, in replay only, orders up to the moment shown; per-bar cut/uncovered coverage;
-  not-judged answers kept apart from nothing found; live orders never cut by a slow PC clock). An unchanged frame returns the same
-  maps/objects with zero detector work. `SignalsFrame` has `exhaustion`, `unusual`, `orders`, `coverage`, `unjudged`, `path`.
+  book filtered to counted markets and, in replay only, orders up to the moment shown; per-bar coverage kept apart as not loaded,
+  coverage not reaching this candle or size, and confirmed cap; not-judged answers kept apart from nothing found; live orders never cut
+  by a slow PC clock). Coverage is cached per print-book revision/version and view, not re-read on idle frames. An unchanged frame returns the same
+  maps/objects with zero detector work. Every switch off clears the last frame so no stale hover text remains. `SignalsFrame` has `exhaustion`, `unusual`, `orders`, `coverage`, `unjudged`, `path`.
 - `signal-draw.ts` — draws the three marks after bars and numbers in every painter (default bars and the three styles): shrinking
   tabs (exhaustion), solid neutral tab (unusual), solid side-coloured pennants (large orders buy/sell, both stacked with a 1 px
   ink gap). Every shape is painted over a **solid panel-colour halo** (the panel colour, `candleHalo(p)` = `p.panel`, `SIGNAL_HALO_PX = 1` px
@@ -37,8 +38,7 @@ drawing, settings, hover, legend and status modules live beside them but outside
   incomplete/missing POC breaks it. Drawn in `candle-underlay.ts` before rows and candles, so it never crosses a figure.
 - `signal-hover.ts` — row hover lines in plain words with figures: thinning exhaustion bands with all counted markets together
   (or “Range too small to judge” / Spanish “rango demasiado chico para juzgar” where not judged), unusual volume/ratio/sigma/
-  threshold with "more than usual at this price", large orders count/sum/largest, POC path, not-judged reason, and cut/uncovered
-  order coverage. `appendCandleLevelLines` accepts the signal lines as a tail so the popup refits venue lines to fit.
+  threshold with “much more volume than the rows of recent candles”, large orders count/sum/largest, POC path (the join sentence only where a segment exists; an isolated point is not said joined), not-judged reason, and large-order coverage states kept apart (not loaded, coverage not reaching this candle or size, confirmed cut). `appendCandleLevelLines` accepts the signal lines as a tail so the popup refits venue lines to fit.
 - `signal-status.ts` / `signal-panel.ts` — the Footprint panel **Signals*** section: four switches (exhaustion, unusual cells,
   large orders in their cell, POC path), the page's size row for the smallest large order (floor $25,000, default $1.5M, coin-
   scaled), the six-item legend drawn like the system B artboard, and two live one-line notes (not judged; large orders
@@ -68,8 +68,8 @@ whole candles plus `SIGNAL_FINE_MARGIN_BARS` (2) candles on each side.
 `SignalHost` (new module, keeping upstream hooks tiny) keeps a second `FootprintData` (`fine`) loaded through the same footprint
 route with that fixed row step, only while **Exhaustion at the extremes** is on and the footprint draws, with its own budget and
 settled bars kept; it is cleared when exhaustion is off and follows `olderChanged`/`lateHours` like the other loads.
-`signalUnusualFrom` extends the footprint load backward by 31 candles (previous 30 exact closed candles plus margin) while
-**Unusual cells** is on, so the live map actually holds the baseline those cells are judged against. `SignalsView.frame`
+`signalUnusualFrom` extends the footprint load backward by the whole allowed recent stretch (`length × span factor` = 60 slots) while
+**Unusual cells** is on, so the live map actually holds the baseline those cells are judged against even with holes in the recording. `SignalsView.frame`
 reads exhaustion from that fine data (falling back to the drawn data only when no fine load is supplied, e.g. old adapter tests),
 draws the mark at the drawn row that holds the fine extreme (by the middle of the fine row, never the nearest row boundary), and passes the fine step so hover figures and prices are the fine
 ones. When the fine load is absent (step 0 / no bars — an older server or not yet answered), or the detector answers
@@ -88,6 +88,17 @@ a small question, well inside the signal load's own budget.
 `signalRowLayout` and the real painters (default bars and the three styles), across all styles, all three number sizes, every
 integer slot 109–400 px, one closed and one forming candle, checking every mark stays in its candle's end piece and never
 overlaps a printed figure. This replaced the earlier test that accepted marks drawn at a fixed x.
+
+`tests/rtb-footprint-overlap.test.mts` is the optional real-browser version (skipped unless `RTB_OVERLAP_PROOF=1`; it locates an
+installed Chrome/Chromium or `FP_CHROME`, so it downloads no browser). It runs the live page from Vite dev against the loopback
+live server's GET/WS data, hooks the map overlay canvas's text and shape calls, and sweeps every combination of 360, 390, 412,
+820, 1366 and 1920 px wide; Normal, Medium and Large numbers; the four styles; 1m, 5m, 15m and 1h; and coins and dollars
+(576 configurations), on real frames containing closed candles and the live candle. Measured 2026-12-24: 981 frames (921 with
+marks), 46,931 footprint figures and 36,603 mark boxes checked, 0 hits. In the same live page, request counts with signals off
+matched `5daff606` (enter 13, pan 7, zoom 6, two paired rounds); signals on added one prints answer and one footprint answer on
+entering (15–16), with pan and zoom request counts at or below the baseline. Forced full redraws in the mode at 412×915 with
+CPU 4× throttling over four paired rounds gave frame intervals (median / 95th percentile): signals off 116.7 / 166.6 ms and
+signals on 116.6 / 166.6 ms.
 
 The fine load has its own `SignalsCache`: sharing one with the drawn rows reset both on every frame, so an unchanged frame
 recomputed everything. An unchanged frame with a fine load now returns the same frame object.

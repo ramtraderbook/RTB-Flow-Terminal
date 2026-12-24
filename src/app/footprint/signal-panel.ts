@@ -19,9 +19,9 @@ export type SignalLegendKey = 'exhaustion' | 'unusual' | 'orders' | 'path' | 'zo
 export function signalLegendItems(): { key: SignalLegendKey; name: string; desc: string }[] {
   return [
     { key: 'exhaustion', name: t('Exhaustion at the extremes'), desc: t('Volume shrinks across 3 or more equal price bands toward the extreme, all counted markets together.') },
-    { key: 'unusual', name: t('Unusual cells'), desc: t('Much more volume than at this price in recent candles.') },
+    { key: 'unusual', name: t('Unusual cells'), desc: t('Much more volume than the rows of recent candles.') },
     { key: 'orders', name: t('Large orders in their cell'), desc: t('From the chosen size: at most the strongest 3 rows of a candle by the sum of its large orders, a solid side-coloured pennant over a panel-colour halo.') },
-    { key: 'path', name: t('Point-of-control path between candles'), desc: t('A thin line with a node joining each candle\'s point of control to the next.') },
+    { key: 'path', name: t('Point-of-control path between candles'), desc: t('A thin line joining consecutive exact candles\' points of control, with a node where they join.') },
     { key: 'zone', name: t('Stacked imbalance zones'), desc: t('Already exists: a faint band that runs on to the right.') },
     { key: 'untouched', name: t('Untouched points of control'), desc: t('Already exists: a dotted line that runs on to the right.') },
   ];
@@ -75,9 +75,9 @@ export function footprintSignalRows(store: Store, rebuild: () => void): HTMLElem
   return [
     heading(ours(t('Signals'))),
     switchRow(ours(t('Exhaustion at the extremes')), t('Marks 3 or more equal price bands in the outer 15% of the candle whose aggressive volume shrinks toward the extreme (buys at the high, sells at the low), all counted markets together; boundary rows are split by price. Hollow when approximate; not judged where the range is too small to give every band a row.'), sw.exhaustion, on => setFlag({ signalExhaustion: on })),
-    switchRow(ours(t('Unusual cells')), t('Marks at most the 3 strongest rows of a candle whose volume is more than 2 standard deviations above the same price row in the previous 30 fully recorded closed candles (at least 12 observations). Hollow when approximate.'), sw.unusual, on => setFlag({ signalUnusual: on })),
+    switchRow(ours(t('Unusual cells')), t('Marks at most the 3 strongest rows of a candle whose volume is much more than the rows of recent candles: over 3.5 standard deviations above the mean of the rows of the previous 30 fully recorded closed candles inside a recent stretch (at least 12 rows, all prices pooled). Hollow when approximate.'), sw.unusual, on => setFlag({ signalUnusual: on })),
     switchRow(ours(t('Large orders in their cell')), t('Marks at most the strongest 3 rows of a candle by the sum of their recorded market orders from this size up (a buy at its lowest fill, a sell at its highest): a solid pennant in its side\'s colour over a panel-colour halo, hollow when approximate. The hover still tells the large orders of any row. A cut or missing answer is said in the note and the hover.'), sw.orders, on => setFlag({ signalOrders: on })),
-    switchRow(ours(t('Point-of-control path between candles')), t('Draws a thin line along each exact candle\'s point-of-control row base and across the gap to the next candle, with a node; broken where a candle has no point of control or is incomplete.'), sw.pocPath, on => setFlag({ signalPocPath: on })),
+    switchRow(ours(t('Point-of-control path between candles')), t('Draws a thin line along each exact candle\'s point-of-control row base and across the gap to the next exact candle, with a node where they join; broken where a candle has no point of control or is incomplete.'), sw.pocPath, on => setFlag({ signalPocPath: on })),
     sizeRow(
       ours(t('Smallest large order')),
       t('Recorded market orders from this size up are marked in their row (coin-scaled, never under $25,000: the recording keeps large orders from there).'),
@@ -88,6 +88,6 @@ export function footprintSignalRows(store: Store, rebuild: () => void): HTMLElem
     buildSignalLegend(store),
     notJudgedNote,
     ordersNote,
-    note(t('Signals are read from the footprint rows on the grouping drawn now, in dollars; they are not tick-level facts and prove no pull or hidden order. Large orders mark at most the strongest 3 rows of a candle by the sum of its large orders, reuse the prints the page holds from $25,000 up, and their hover tells every row; a cut answer or a view the book does not cover is said above, never silently.')),
+    note(t('Unusual cells, large orders and the point-of-control path are read from the footprint rows on the grouping drawn now, in dollars; exhaustion reads its own fine load (above). They are not tick-level facts and prove no pull or hidden order. Large orders mark at most the strongest 3 rows of a candle by the sum of its large orders, reuse the prints the page holds from $25,000 up, and their hover tells every row; a cut answer, a print book not loaded yet or coverage that does not reach a candle or size is said above, never silently.')),
   ];
 }

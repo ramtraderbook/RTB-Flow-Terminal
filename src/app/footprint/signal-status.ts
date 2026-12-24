@@ -73,7 +73,7 @@ export function signalsNotJudgedNote(s: SignalsStatus): string | null {
 /** One-line panel note for large orders that were cut or missing from the view. */
 export function signalsOrdersNote(s: SignalsStatus): string | null {
   if (!s.ordersCut && !s.ordersUncovered) return null;
-  if (s.ordersCut && s.ordersUncovered) return t('Large orders may be missing: the answer was cut at 5,000 orders and did not cover every candle in view.');
+  if (s.ordersCut && s.ordersUncovered) return t('Large orders may be missing: the answer was cut at 5,000 orders and coverage does not reach every candle or size in view.');
   if (s.ordersCut) return t('Large orders may be missing: the answer was cut at 5,000 orders.');
-  return t('Large orders may be missing: the recording did not answer every candle in view.');
+  return t('Large orders may be missing: coverage does not reach every candle or size in view.');
 }

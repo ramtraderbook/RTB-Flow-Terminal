@@ -15,7 +15,7 @@ const tipOf = (kind: FootprintAlertKind): string =>
   kind === 'exhaustion'
     ? t('Marks 3 or more equal price bands in the outer 15% of the candle whose aggressive volume shrinks toward the extreme (buys at the high, sells at the low), all counted markets together; boundary rows are split by price. Hollow when approximate; not judged where the range is too small to give every band a row.')
     : kind === 'unusual'
-      ? t('Marks at most the 3 strongest rows of a candle whose volume is more than 2 standard deviations above the same price row in the previous 30 fully recorded closed candles (at least 12 observations). Hollow when approximate.')
+      ? t('Marks at most the 3 strongest rows of a candle whose volume is much more than the rows of recent candles: over 3.5 standard deviations above the mean of the rows of the previous 30 fully recorded closed candles inside a recent stretch (at least 12 rows, all prices pooled). Hollow when approximate.')
       : t("Marks at most the strongest 3 rows of a candle by the sum of their recorded market orders from this size up (a buy at its lowest fill, a sell at its highest): a solid pennant in its side's colour over a panel-colour halo, hollow when approximate. The hover still tells the large orders of any row. A cut or missing answer is said in the note and the hover.");
 
 export function footprintAlertRows(store: Store, rerender: () => void): HTMLElement[] {

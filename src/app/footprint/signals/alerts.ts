@@ -7,7 +7,7 @@ import { FOOTPRINT_SETTLE_MS, FootprintData } from '../../panes/footprint.ts';
 import { TIMEFRAMES } from '../../hub.ts';
 import { candleExact, type SignalContext } from './common.ts';
 import { exhaustionOfDetailed, type ExhaustionBandFigures } from './exhaustion.ts';
-import { unusualOf, UNUSUAL_DEFAULTS } from './unusual.ts';
+import { unusualOf, UNUSUAL_DEFAULTS, UNUSUAL_SPAN_FACTOR } from './unusual.ts';
 import { bigOrdersOf, type BigOrderLike, type BigOrderSide } from './big-orders.ts';
 import { signalFineStep } from '../signal-fine.ts';
 import { footprintFineAt } from '../grouping.ts';
@@ -192,7 +192,7 @@ export class FootprintAlerts {
     for (const kind of eligible) {
       if (kind === 'unusual') {
         if (UNUSUAL_DEFAULTS.length * tfMs > ALERT_BASELINE_MAX_MS) { this.#mark(ctx, kind, t); continue; }
-        baselineBars = UNUSUAL_DEFAULTS.length;
+        baselineBars = UNUSUAL_DEFAULTS.length * UNUSUAL_SPAN_FACTOR;
       }
       if (kind === 'orders' && !this.#deps.prints) { this.#mark(ctx, kind, t); continue; }
       need.push(kind);

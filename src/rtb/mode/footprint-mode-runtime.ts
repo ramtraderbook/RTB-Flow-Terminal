@@ -737,29 +737,28 @@ export function createFootprintModeRuntime(deps: FootprintModeDeps, env: Footpri
     if (!drop.footprintSettings && left.patch.footprint) {
       const cur = store.state.footprint as unknown as Record<string, unknown> | undefined;
       const fp: ModeFootprintPatch = {};
-      if (left.patch.footprint.candlePoc !== undefined && cur?.candlePoc === activeState.candleLevels) fp.candlePoc = left.patch.footprint.candlePoc;
-      if (left.patch.footprint.candleValue !== undefined && cur?.candleValue === activeState.candleLevels) fp.candleValue = left.patch.footprint.candleValue;
+      // readFootprint drops explicit false for the signal switches, so compare the normalized boolean with what the mode applied.
+      if (left.patch.footprint.candlePoc !== undefined && (cur?.candlePoc === true) === activeState.candleLevels) fp.candlePoc = left.patch.footprint.candlePoc;
+      if (left.patch.footprint.candleValue !== undefined && (cur?.candleValue === true) === activeState.candleLevels) fp.candleValue = left.patch.footprint.candleValue;
       if ('numberSize' in left.patch.footprint) {
         const applied = numberSizeSetting(activeState.numberSize) ?? null;
-        const currentSize = readNumberSize(cur?.numberSize);
-        if (currentSize === activeState.numberSize && applied === (currentSize === 'normal' ? null : cur?.numberSize)) {
-          fp.numberSize = left.patch.footprint.numberSize;
-        }
+        const current = numberSizeSetting(readNumberSize(cur?.numberSize)) ?? null;
+        if (current === applied) fp.numberSize = left.patch.footprint.numberSize;
       }
       if (Object.keys(fp).length) patch.footprint = fp;
     }
     if (!drop.footprintSettings && left.patch.runs) {
       const cur = store.state.footprint as unknown as Record<string, unknown> | undefined;
       const runs: ModeRunsPatch = {};
-      if (left.patch.runs.zones !== undefined && cur?.zones === activeState.zonesPoc) runs.zones = left.patch.runs.zones;
-      if (left.patch.runs.nakedPoc !== undefined && cur?.nakedPoc === activeState.zonesPoc) runs.nakedPoc = left.patch.runs.nakedPoc;
+      if (left.patch.runs.zones !== undefined && (cur?.zones === true) === activeState.zonesPoc) runs.zones = left.patch.runs.zones;
+      if (left.patch.runs.nakedPoc !== undefined && (cur?.nakedPoc === true) === activeState.zonesPoc) runs.nakedPoc = left.patch.runs.nakedPoc;
       if (Object.keys(runs).length) patch.runs = runs;
     }
     if (!drop.footprintSettings && left.patch.signals) {
       const cur = store.state.footprint as unknown as Record<string, unknown> | undefined;
       const sig: ModeSignalsPatch = {};
       for (const key of MODE_SIGNAL_KEYS) {
-        if (left.patch.signals[key] !== undefined && cur?.[key] === activeState.signals) sig[key] = left.patch.signals[key];
+        if (left.patch.signals[key] !== undefined && (cur?.[key] === true) === activeState.signals) sig[key] = left.patch.signals[key];
       }
       if (Object.keys(sig).length) patch.signals = sig;
     }
@@ -1118,24 +1117,27 @@ export function restoreModeAfterBoot(deps: Pick<FootprintModeDeps, 'store' | 'he
     if (restored.patch.footprint) {
       const cur = current.footprint as unknown as Record<string, unknown> | undefined;
       const fp: ModeFootprintPatch = {};
-      if (restored.patch.footprint.candlePoc !== undefined && cur?.candlePoc === loaded.candleLevels) fp.candlePoc = restored.patch.footprint.candlePoc;
-      if (restored.patch.footprint.candleValue !== undefined && cur?.candleValue === loaded.candleLevels) fp.candleValue = restored.patch.footprint.candleValue;
-      if ('numberSize' in restored.patch.footprint && readNumberSize(cur?.numberSize) === loaded.numberSize) {
-        fp.numberSize = restored.patch.footprint.numberSize;
+      // Compare normalized booleans: readFootprint drops explicit false signal switches.
+      if (restored.patch.footprint.candlePoc !== undefined && (cur?.candlePoc === true) === loaded.candleLevels) fp.candlePoc = restored.patch.footprint.candlePoc;
+      if (restored.patch.footprint.candleValue !== undefined && (cur?.candleValue === true) === loaded.candleLevels) fp.candleValue = restored.patch.footprint.candleValue;
+      if ('numberSize' in restored.patch.footprint) {
+        const applied = numberSizeSetting(loaded.numberSize) ?? null;
+        const current = numberSizeSetting(readNumberSize(cur?.numberSize)) ?? null;
+        if (current === applied) fp.numberSize = restored.patch.footprint.numberSize;
       }
       if (Object.keys(fp).length) patch.footprint = fp;
     }
     if (restored.patch.runs) {
       const cur = current.footprint as unknown as Record<string, unknown> | undefined;
       const runs: ModeRunsPatch = {};
-      if (restored.patch.runs.zones !== undefined && cur?.zones === loaded.zonesPoc) runs.zones = restored.patch.runs.zones;
-      if (restored.patch.runs.nakedPoc !== undefined && cur?.nakedPoc === loaded.zonesPoc) runs.nakedPoc = restored.patch.runs.nakedPoc;
+      if (restored.patch.runs.zones !== undefined && (cur?.zones === true) === loaded.zonesPoc) runs.zones = restored.patch.runs.zones;
+      if (restored.patch.runs.nakedPoc !== undefined && (cur?.nakedPoc === true) === loaded.zonesPoc) runs.nakedPoc = restored.patch.runs.nakedPoc;
       if (Object.keys(runs).length) patch.runs = runs;
     }
     if (restored.patch.signals) {
       const cur = current.footprint as unknown as Record<string, unknown> | undefined;
       const sig: ModeSignalsPatch = {};
-      for (const key of MODE_SIGNAL_KEYS) if (restored.patch.signals[key] !== undefined && cur?.[key] === loaded.signals) sig[key] = restored.patch.signals[key];
+      for (const key of MODE_SIGNAL_KEYS) if (restored.patch.signals[key] !== undefined && (cur?.[key] === true) === loaded.signals) sig[key] = restored.patch.signals[key];
       if (Object.keys(sig).length) patch.signals = sig;
     }
     if (patch.show || patch.liquidations || patch.barStats || patch.footprint || patch.runs || patch.signals || patch.layer !== undefined) {

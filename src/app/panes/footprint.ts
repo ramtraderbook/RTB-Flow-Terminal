@@ -19,6 +19,7 @@ import { footprintNumberBacking, footprintNumberBar, footprintNumberHaloWidth } 
 import { barAlpha, deltaInk, footprintText, numberContour, numberInk } from '../footprint/ink.ts';
 import { cachedCoinText, cachedText } from '../footprint/text-cache.ts'; // RTB: cached row figures
 import { signalRowLayout, paintSignalMarks, type SignalsFrame } from '../footprint/signal-seam.ts'; // RTB: signal end piece seam
+import { writeFootprintNumber } from '../footprint/number-fit.ts'; // RTB: number room fit in our module
 
 export type { Bar, TradeStats, VenuePart };
 
@@ -563,7 +564,7 @@ export function paintFootprint(ctx: CanvasRenderingContext2D, data: FootprintDat
         // RTB: every number gets a thin contour in the background tone, then its fill (no blur).
         ctx.lineJoin = 'round'; ctx.lineWidth = haloWidth; ctx.strokeStyle = contour; // RTB: mode halo width
         const y = yTop + h / 2;
-        const writeNumber = (label: string, x: number, ink: string): void => { const room = ctx.textAlign === 'right' ? x - left : ctx.textAlign === 'left' ? right - x : right - left; if (!(signalFit && ctx.measureText(label).width > room + 1e-6)) { ctx.strokeText(label, x, y); ctx.fillStyle = ink; ctx.fillText(label, x, y); } };
+        const writeNumber = (label: string, x: number, ink: string): void => writeFootprintNumber(ctx, label, x, y, ink, left, right, signalFit); // RTB: number fit room and paint
         if (mode === 'split') {
           // RTB: sold and bought numbers follow the Number colours setting (flagged halves keep their side colour).
           ctx.font = flag?.sell !== undefined ? BOLD : FONT; ctx.textAlign = 'right';
