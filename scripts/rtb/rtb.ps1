@@ -130,8 +130,10 @@ Commands:
   rtb upstream             Fetch upstream and write a review report; never merge.
   rtb install-upstream-check [-WhatIf]  Install the weekly report task (Administrator).
   rtb uninstall-upstream-check [-WhatIf]  Remove the weekly report task.
-  rtb backup [-NoArchive]  Create a verified online daily backup now; -NoArchive skips
-                           the heatmap/order-flow archive.
+  rtb backup [-NoArchive] [-WhatIf]  Create a verified online daily backup now; -NoArchive skips
+                           the heatmap/order-flow archive. -WhatIf prints what a real run would do now
+                           (source database and size, destination, retention, archive and check)
+                           without writing or starting anything.
   rtb backups              List daily backups.
   rtb restore <name|latest> [-Yes]  Stop, preserve current files and restore a backup.
   rtb archive [-ImportFlowData | -ImportCryptoHft | -ImportAggTrades | -Check] [-From YYYY-MM-DD] [-To YYYY-MM-DD] [-DryRun]
@@ -159,6 +161,11 @@ Commands:
   rtb exports [-Prune <days> | -Remove <name>]  List or remove completed CSV exports.
   rtb install-backup [-WhatIf] / uninstall-backup [-WhatIf]  Manage daily backup and archive task.
   rtb help                 Show this help.
+
+  -WhatIf works only with backup, archive, install, uninstall, install-backup,
+  uninstall-backup, install-upstream-check and uninstall-upstream-check, plus read-only
+  help, status (without -Fetch), logs, backups and plain exports; other commands refuse
+  it without doing anything.
 
 Before rebooting or updating, run .\rtb stop. Windows shutdown, Task Scheduler End
 or Stop-ScheduledTask can kill the process without closing SQLite stores.
@@ -1776,10 +1783,46 @@ if ($DryRun -and -not $ImportAggTrades) {
     Write-RtbInfo "-DryRun is only valid with -ImportAggTrades." 'Red'
     exit 1
 }
+# Allow-list for -WhatIf: only commands with a real dry run, help, and read-only views.
+$whatIfAllowedCommands = @(
+    'backup', 'archive', 'install', 'uninstall',
+    'install-backup', 'uninstall-backup',
+    'install-upstream-check', 'uninstall-upstream-check',
+    'help', '-h', '--help', 'status', 'logs', 'backups'
+)
+if ($WhatIf) {
+    $whatIfAllowedHere = ($whatIfAllowedCommands -contains $cmd)
+    if ($cmd -eq 'status' -and $Fetch) { $whatIfAllowedHere = $false }
+    if ($cmd -eq 'exports') { $whatIfAllowedHere = -not ($Prune -or $Remove) }
+    if (-not $whatIfAllowedHere) {
+        $switchCommandNames = $null
+        try {
+            $dispatchSwitch = $MyInvocation.MyCommand.ScriptBlock.Ast.Find({
+                param($node)
+                if ($node -isnot [System.Management.Automation.Language.SwitchStatementAst]) { return $false }
+                $variable = $node.Condition.Find({ param($expression) $expression -is [System.Management.Automation.Language.VariableExpressionAst] -and $expression.VariablePath.UserPath -eq 'cmd' }, $true)
+                return ($null -ne $variable)
+            }, $true)
+            if ($null -ne $dispatchSwitch) {
+                $names = New-Object 'System.Collections.Generic.List[string]'
+                foreach ($clause in $dispatchSwitch.Clauses) {
+                    $label = $clause.Item1
+                    if ($label -is [System.Management.Automation.Language.StringConstantExpressionAst]) { $names.Add([string]$label.Value) }
+                }
+                if ($names.Count -gt 0) { $switchCommandNames = $names.ToArray() }
+            }
+        } catch { $switchCommandNames = $null }
+        $knownCommand = if ($null -eq $switchCommandNames) { $true } else { ($switchCommandNames -contains $cmd) }
+        if ($knownCommand) {
+            Write-RtbInfo ("-WhatIf is not supported by 'rtb " + $cmd + "': it has no dry run. Nothing was started, stopped or changed.") 'Red'
+            exit 1
+        }
+    }
+}
 switch ($cmd) {
     'export' { exit (Invoke-RtbCsv -Action export -Dataset $PSBoundParameters['Dataset']) }
     'exports' { exit (Invoke-RtbCsv -Action list) }
-    'backup' { exit (Invoke-RtbBackup -NoArchive:$NoArchive) }
+    'backup' { exit (Invoke-RtbBackup -NoArchive:$NoArchive -WhatIf:$WhatIf) }
     'archive' { exit (Invoke-RtbHeatmapArchive -Flow:$ImportFlowData -CryptoHft:$ImportCryptoHft -AggTrades:$ImportAggTrades -DryRun:$archiveDryRun -Check:$Check -RangeFrom $From -RangeTo $To) }
     'backups' { exit (Show-RtbBackups) }
     'restore' { exit (Restore-RtbBackup -Name $BackupName -Confirmed:$Yes -WithoutServer:$NoServer) }

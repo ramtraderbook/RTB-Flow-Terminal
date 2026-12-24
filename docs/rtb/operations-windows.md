@@ -31,6 +31,12 @@ Run from a terminal in the repository folder (`rtb ...` in `cmd.exe` or
 | `rtb install-upstream-check [-WhatIf]` / `rtb uninstall-upstream-check [-WhatIf]` | Installs or removes the separate weekly report task; requires elevation except for `-WhatIf`. |
 | `rtb help` | Prints usage. |
 
+`-WhatIf` works only with `backup`, `archive`, `install`, `uninstall`,
+`install-backup`, `uninstall-backup`, `install-upstream-check` and
+`uninstall-upstream-check`; read-only `help`, `status` (without `-Fetch`), `logs`,
+`backups` and plain `exports` stay harmless, and other commands refuse `-WhatIf`
+with an error without doing anything.
+
 The port is never shared: `rtb start` and `rtb run` refuse to start when the
 configured port is already listening (or an rtb launcher is already starting),
 printing the owning PID and command line. Before starting its child, the
@@ -221,8 +227,12 @@ use `.\rtb stop` (or Ctrl+C, which is recorded as a deliberate stop) instead.
 
 `rtb install-backup -WhatIf` previews the `RTB Daily Backup` task; an elevated
 `rtb install-backup` installs it for 03:30 server time. `rtb uninstall-backup`
-removes that task. `rtb backup [-NoArchive]` runs a backup now and `rtb backups` lists them;
-`-NoArchive` is accepted only on `rtb backup`.
+removes that task. `rtb backup [-NoArchive] [-WhatIf]` runs a backup now and `rtb backups` lists them;
+`-NoArchive` is accepted only on `rtb backup`. `rtb backup -WhatIf` is a dry run
+that prints the source database and size, destination directory, retention
+(newest 3 verified backups kept) and whether the archive and check would follow,
+without writing, logging, deleting or starting a backup process; a missing
+database exits non-zero like a real run.
 The scheduled task runs `rtb backup` without `-NoArchive`, so it makes and verifies the
 SQLite backup and then runs the heatmap/order-flow archive. `-NoArchive` is for manual
 backups that should skip archiving; it logs `Archive: skipped (-NoArchive)` and leaves

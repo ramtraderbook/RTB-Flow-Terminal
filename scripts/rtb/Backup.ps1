@@ -39,13 +39,47 @@ function Show-RtbBackupStatus {
         if (((Get-Date) - $date).TotalHours -gt 36) { Write-RtbInfo 'Warning: last backup is older than 36 hours.' 'Yellow' }
     } catch { Write-RtbInfo 'Warning: last backup date is invalid.' 'Yellow' }
 }
-function Invoke-RtbBackup {
+function Show-RtbBackupWhatIf {
     param([switch]$NoArchive)
+    $dataDir = Get-RtbBackupDataDir
+    if (-not (Test-Path -LiteralPath $dataDir -PathType Container)) {
+        Write-RtbInfo ("WhatIf: backup would fail: data directory not found: " + $dataDir) 'Red'
+        return 1
+    }
+    $databases = @(Get-ChildItem -LiteralPath $dataDir -File -ErrorAction SilentlyContinue |
+        Where-Object { $_.Name -match '\.sqlite$' } | Sort-Object -Property Name)
+    if ($databases.Count -eq 0) {
+        Write-RtbInfo ("WhatIf: backup would fail: no SQLite database in data directory " + $dataDir) 'Red'
+        return 1
+    }
+    foreach ($database in $databases) {
+        Write-RtbInfo ("Source database: " + $database.FullName + " (" + $database.Length + " bytes)")
+    }
+    $name = (Get-Date).ToString('yyyy-MM-dd_HHmm', [Globalization.CultureInfo]::InvariantCulture)
+    $daily = Join-Path (Get-RtbBackupRoot) 'daily'
+    $destination = Join-Path $daily $name
+    if (Test-Path -LiteralPath $destination) {
+        Write-RtbInfo ("WhatIf: backup would fail: backup already exists: " + $name) 'Red'
+        return 1
+    }
+    Write-RtbInfo ("Destination directory: " + $destination)
+    Write-RtbInfo 'Retention: keeps the newest 3 verified daily backups (backup.mjs decides which older ones to remove during a real run).'
+    if ($NoArchive) {
+        Write-RtbInfo 'Archive: skipped (-NoArchive); the archive and order-flow check would not run.'
+    } else {
+        Write-RtbInfo 'Archive: would run after a verified backup (when it has a depth store), then the order-flow check would run.'
+    }
+    Write-RtbInfo '-WhatIf: nothing was created, changed or deleted.'
+    return 0
+}
+function Invoke-RtbBackup {
+    param([switch]$NoArchive, [switch]$WhatIf)
     $config = Get-RtbConfigOrExit
     Apply-RtbConfigToProcess -Config $config
     $node = $NodePath
     if ([string]::IsNullOrWhiteSpace($node)) { $cmd = Get-Command node -ErrorAction SilentlyContinue; if ($null -ne $cmd) { $node = $cmd.Source } }
     if ([string]::IsNullOrWhiteSpace($node) -or -not (Test-Path -LiteralPath $node -PathType Leaf)) { Write-RtbInfo 'Node.js executable not found.' 'Red'; return 1 }
+    if ($WhatIf) { return (Show-RtbBackupWhatIf -NoArchive:$NoArchive) }
     $output = @(& $node (Join-Path $PSScriptRoot 'backup.mjs'))
     $backupCode = [int]$LASTEXITCODE
     foreach ($line in $output) { Write-Host $line }
