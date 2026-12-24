@@ -11,6 +11,7 @@ import type { FootprintSettings } from './settings.ts';
 import { candleValueCache, type CandleValueCache } from './value-cache.ts';
 import { valueApprox } from './value.ts';
 import { levelColorOf } from './candle-colour.ts';
+import { signalRowLayout } from './signal-geometry.ts'; // RTB: signal end piece reserves room in the row column
 
 const HALOS = new WeakMap<Palette, string>();
 /** Line opacities actually drawn (times the presence fade, MARK_FADE): POC block full, bracket slightly quieter, row line a secondary 0.66 (the block is the first channel); all over the halo so 3:1 against the map. */
@@ -36,10 +37,10 @@ export const markPresence = (lod: LodFrame): number => Math.min(1, Math.max(0, l
 
 /** The shared footprint frame geometry for the per-candle marks and the underlay row line. */
 export interface CandleFrame { step: number; slot: number; rowPx: number; layout: ReturnType<typeof footprintLayout> }
-export function candleFrame(data: FootprintData, lod: LodFrame, tfMs: number, view: View, pw: number, ph: number): CandleFrame | null {
+export function candleFrame(data: FootprintData, lod: LodFrame, tfMs: number, view: View, pw: number, ph: number, settings?: FootprintSettings): CandleFrame | null {
   if (!(data.step > 0) || lod.barAlpha <= 0.005 || !(pw > 0) || !(view.t1 > view.t0)) return null;
   const step = data.step, slot = pw * tfMs / (view.t1 - view.t0), rowPx = Math.abs(view.yOf(0, ph) - view.yOf(step, ph));
-  return { step, slot, rowPx, layout: footprintLayout(slot) };
+  return { step, slot, rowPx, layout: signalRowLayout(footprintLayout(slot), settings) };
 }
 
 /** One footprint price row as upstream paints it: top `yOf(low + step)` and height `max(1, rowPx - 1)`, leaving the 1 CSS px gap. */
@@ -88,7 +89,7 @@ export function paintCandleLevels(ctx: CanvasRenderingContext2D, data: Footprint
   p: Palette, settings: FootprintSettings, cache: CandleValueCache = candleValueCache, sourceNow = pageNow(), originCss = 0,
   chartType: ChartType = 'candles'): void {
   if (!(settings.candlePoc || settings.candleValue)) return;
-  const frame = candleFrame(data, lod, tfMs, view, pw, ph);
+  const frame = candleFrame(data, lod, tfMs, view, pw, ph, settings);
   if (!frame) return;
   const values = cache.get(data, settings);
   if (!values.size) return;

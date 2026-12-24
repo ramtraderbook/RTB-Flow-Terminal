@@ -6,6 +6,8 @@ import { DEFAULT_SHOW, LAYOUT_KEYS, readSettings, type AppState } from '../src/a
 import { DEFAULT_TAB, DOCK_TABS, fillsArea, tabsFor } from '../src/app/dock.ts';
 import { FOOTPRINT_POLICY } from '../src/app/panes/footprint.ts';
 import { TIMEFRAMES } from '../src/app/hub.ts';
+import { FootprintRuns } from '../src/app/footprint/runs.ts';
+import type { BarMarks } from '../src/app/footprint/marks.ts';
 import { settingsOf, settingsToApply } from '../src/app/layouts/layouts.ts';
 import {
   DEFAULT_MODE_ROWS, FOOTPRINT_MODE_KEY, FOOTPRINT_MODE_TAB, HEAT_FACTORS,
@@ -20,6 +22,7 @@ const packOf = (file: string): Record<string, unknown> => JSON.parse(readText(fi
 
 const view = (t0 = 1_700_000_000_000, minutes = 60) => ({ t0, t1: t0 + minutes * 60_000, p0: 100, p1: 120 });
 const PLACE = { coin: 'BTC', marketId: 'binance:BTCUSDT:perp' } as const;
+const AT_PLUS = 1_700_000_001_000;
 const stateWith = (patch: Partial<{ footprint: boolean; stats: boolean; barStats: string[]; view: ReturnType<typeof view>; follow: boolean; at: number; coin: string; marketId: string }> = {}): { snapshot: ReturnType<typeof modeSnapshotOf>; state: { show: { footprint: boolean; stats: boolean }; barStats: string[] } } => {
   const s = { show: { footprint: patch.footprint ?? false, stats: patch.stats ?? false }, barStats: [...(patch.barStats ?? ['vol', 'oi'])], layer: 'liquidity' as const };
   return { snapshot: modeSnapshotOf(s, patch.view ?? view(), patch.follow ?? false, patch.at ?? 1_700_000_000_000, { coin: patch.coin ?? PLACE.coin, marketId: patch.marketId ?? PLACE.marketId }), state: s };
@@ -27,7 +30,7 @@ const stateWith = (patch: Partial<{ footprint: boolean; stats: boolean; barStats
 
 test('defaults: inside off, rows delta/CVD/volume, soft heat, Auto candles, statistics on', () => {
   const d = defaultModeState();
-  assert.deepEqual(d, { heatBehind: 'soft', candles: 'auto', candleLevels: true, numberSize: 'medium', showStats: true, rows: [...DEFAULT_MODE_ROWS], active: false, snapshot: null });
+  assert.deepEqual(d, { heatBehind: 'soft', candles: 'auto', candleLevels: true, zonesPoc: true, signals: true, numberSize: 'medium', showStats: true, rows: [...DEFAULT_MODE_ROWS], active: false, snapshot: null });
   assert.deepEqual([...DEFAULT_MODE_ROWS], ['delta', 'cvd', 'vol']);
   assert.equal(HEAT_FACTORS.off, 0);
   assert.ok(HEAT_FACTORS.faint < HEAT_FACTORS.soft && HEAT_FACTORS.soft < HEAT_FACTORS.medium && HEAT_FACTORS.medium < 1);
@@ -74,7 +77,7 @@ test('the stored mode state is validated field by field and never keeps a broken
   assert.deepEqual(readModeState(undefined), defaultModeState());
   assert.deepEqual(readModeState('nonsense'), defaultModeState());
   assert.deepEqual(readModeState({ heatBehind: 'solid', candles: 7, showStats: 'yes', rows: [1, 'vol', 'vol', 'delta'], active: 'yes', snapshot: { nope: true } }), {
-    heatBehind: 'soft', candles: 'auto', candleLevels: true, numberSize: 'medium', showStats: true, rows: ['vol', 'vol', 'delta'], active: false, snapshot: null,
+    heatBehind: 'soft', candles: 'auto', candleLevels: true, zonesPoc: true, signals: true, numberSize: 'medium', showStats: true, rows: ['vol', 'vol', 'delta'], active: false, snapshot: null,
   });
   const snap = stateWith({ footprint: true, stats: false, barStats: ['delta', 'cvd'], follow: true }).snapshot;
   for (const heatBehind of ['off', 'faint', 'soft', 'medium'] as const) assert.equal(readModeState({ heatBehind }).heatBehind, heatBehind);
@@ -181,7 +184,7 @@ test('mode settings are validated; statistics can be left out of the entered pat
   assert.deepEqual(entered.patch!.liquidations, { on: false });
   assert.equal(entered.patch!.barStats, undefined);
   const left = leave(entered.state, snapshot.at + 1000);
-  assert.deepEqual(left.patch, { show: { footprint: true, stats: false }, barStats: ['oi'], footprint: { candlePoc: false, candleValue: false, numberSize: null }, layer: 'liquidity' });
+  assert.deepEqual(left.patch, { show: { footprint: true, stats: false }, barStats: ['oi'], footprint: { candlePoc: false, candleValue: false, numberSize: null }, runs: { zones: false, nakedPoc: false }, signals: { signalExhaustion: false, signalUnusual: false, signalOrders: false, signalPocPath: false }, layer: 'liquidity' });
 });
 
 test('a reload inside the mode restores the snapshot first and stays outside', () => {
@@ -195,7 +198,7 @@ test('a reload inside the mode restores the snapshot first and stays outside', (
   assert.ok(restored.patch && restored.view);
   assert.equal(restored.state.active, false);
   assert.equal(restored.state.snapshot, null);
-  assert.deepEqual(restored.patch, { show: { footprint: true, stats: true }, barStats: ['vol', 'delta'], footprint: { candlePoc: false, candleValue: false, numberSize: null }, layer: 'liquidity' });
+  assert.deepEqual(restored.patch, { show: { footprint: true, stats: true }, barStats: ['vol', 'delta'], footprint: { candlePoc: false, candleValue: false, numberSize: null }, runs: { zones: false, nakedPoc: false }, signals: { signalExhaustion: false, signalUnusual: false, signalOrders: false, signalPocPath: false }, layer: 'liquidity' });
   assert.deepEqual(restored.view, { t0: snapshot.view.t0 + 3_600_000, t1: snapshot.view.t1 + 3_600_000, p0: snapshot.view.p0, p1: snapshot.view.p1 });
   assert.equal(restored.follow, true);
   // Nothing active: returning the state as it is, no patch.
@@ -221,8 +224,75 @@ test('the snapshot carries its coin and market; old snapshots still restore swit
   assert.equal(old.snapshot.marketId, '');
   assert.equal(sameSnapshotPlace(old.snapshot, PLACE), false, 'a snapshot from before the fields never applies its view');
   const restored = restoreAfterBoot(old, snapshot.at + 1000);
-  assert.deepEqual(restored.patch, { show: { footprint: false, stats: false }, barStats: ['vol', 'oi'], footprint: { candlePoc: false, candleValue: false, numberSize: null }, layer: 'liquidity' }, 'its switches and rows still restore');
+  assert.deepEqual(restored.patch, { show: { footprint: false, stats: false }, barStats: ['vol', 'oi'], footprint: { candlePoc: false, candleValue: false, numberSize: null }, runs: { zones: false, nakedPoc: false }, signals: { signalExhaustion: false, signalUnusual: false, signalOrders: false, signalPocPath: false }, layer: 'liquidity' }, 'its switches and rows still restore');
   assert.equal(restored.state.active, false);
+});
+
+test('S19 zones and untouched POC: snapshot records them, entering switches both to the mode value, leaving restores each, old snapshots leave them untouched', () => {
+  const modeSnapshotWith = (footprint: Record<string, unknown>, follow = false): ReturnType<typeof modeSnapshotOf> => modeSnapshotOf({
+    show: { footprint: false, stats: false }, barStats: ['vol'], layer: 'liquidity', footprint,
+  } as unknown as Parameters<typeof modeSnapshotOf>[0], view(), follow, 1_700_000_000_000, PLACE);
+
+  for (const zones of [true, false]) for (const nakedPoc of [true, false]) {
+    const snapshot = modeSnapshotWith({ zones, nakedPoc });
+    assert.equal((snapshot as unknown as Record<string, unknown>).zones, zones, 'snapshot keeps the person\'s zones switch');
+    assert.equal((snapshot as unknown as Record<string, unknown>).nakedPoc, nakedPoc, 'snapshot keeps the person\'s untouched POC switch');
+    const entered = enter(defaultModeState(), snapshot, { plotW: 412, tfMs: 300_000, phonePortrait: false, dpr: 1 });
+    const patch = entered.patch!.runs as unknown as Record<string, unknown>;
+    assert.equal(patch.zones, true, 'entering switches stacked imbalance zones on');
+    assert.equal(patch.nakedPoc, true, 'entering switches untouched points of control on');
+    const left = leave(entered.state, snapshot.at + 1000);
+    const back = left.patch!.runs as unknown as Record<string, unknown>;
+    assert.equal(back.zones, zones, 'leaving gives zones back as the person had them');
+    assert.equal(back.nakedPoc, nakedPoc, 'leaving gives untouched POC back as the person had them');
+  }
+
+  // The mode setting off switches both off on entering and back to the snapshot on leaving.
+  const modeOff = updateModeSettings(defaultModeState(), { zonesPoc: false } as unknown as Parameters<typeof updateModeSettings>[1]);
+  assert.equal((modeOff as unknown as Record<string, unknown>).zonesPoc, false);
+  const snapshot = modeSnapshotWith({ zones: true, nakedPoc: true });
+  const entered = enter(modeOff, snapshot, { plotW: 412, tfMs: 300_000, phonePortrait: false, dpr: 1 });
+  assert.equal((entered.patch!.runs as unknown as Record<string, unknown>).zones, false);
+  assert.equal((entered.patch!.runs as unknown as Record<string, unknown>).nakedPoc, false);
+  const left = leave(entered.state, snapshot.at + 1000);
+  assert.equal((left.patch!.runs as unknown as Record<string, unknown>).zones, true);
+  assert.equal((left.patch!.runs as unknown as Record<string, unknown>).nakedPoc, true);
+
+  // Older stored snapshots without these keys restore the other switches and never invent values for them.
+  const raw = JSON.parse(JSON.stringify(modeStateToJson(enter(defaultModeState(), snapshot, { plotW: 412, tfMs: 300_000, phonePortrait: false, dpr: 1 }).state))) as Record<string, unknown>;
+  const snapRaw = raw.snapshot as Record<string, unknown>;
+  delete snapRaw.zones; delete snapRaw.nakedPoc;
+  for (const bad of ['yes', 1]) {
+    snapRaw.zones = bad; snapRaw.nakedPoc = bad;
+  }
+  const old = readModeState(raw);
+  assert.equal((old.snapshot as unknown as Record<string, unknown>).zones, undefined, 'invalid stored zones switch ignored');
+  assert.equal((old.snapshot as unknown as Record<string, unknown>).nakedPoc, undefined, 'invalid stored untouched POC switch ignored');
+  const oldLeft = restoreAfterBoot(old, AT_PLUS);
+  assert.equal(oldLeft.patch!.runs, undefined, 'old snapshot leaves zones and untouched POC untouched');
+  // Mode state validation keeps zonesPoc boolean, default on, and persists it through JSON.
+  assert.equal((readModeState({ zonesPoc: 'no' }) as unknown as Record<string, unknown>).zonesPoc, true, 'invalid zonesPoc reads on');
+  assert.equal((readModeState({ zonesPoc: false }) as unknown as Record<string, unknown>).zonesPoc, false);
+  const stateWithOff = updateModeSettings(defaultModeState(), { zonesPoc: false } as unknown as Parameters<typeof updateModeSettings>[1]);
+  const round = readModeState(JSON.parse(JSON.stringify(modeStateToJson(stateWithOff))) as unknown);
+  assert.equal((round as unknown as Record<string, unknown>).zonesPoc, false, 'zonesPoc setting round-trips through storage');
+});
+
+test('S19 runs are computed once per load and the mode only toggles the switches, never computes runs per frame', () => {
+  const runs = new FootprintRuns();
+  const step = 5, tfMs = 60_000, t = 1_700_000_000_000, now = t + 5 * tfMs, until = now + 10 * tfMs;
+  const marks = new Map<number, BarMarks>([[t, { flags: new Map(), zones: [{ side: 'buy', low: 100, high: 105 }], poc: 100 }]]);
+  const candles: [number, number, number, number, number, number][] = [[t, 100, 110, 95, 105, 1]];
+  const want = { zones: true, pocs: true };
+  const first = runs.get('marks-1', marks, candles, tfMs, step, now, want, until);
+  assert.ok(first.length >= 2, 'zones and naked POC runs are produced');
+  for (let i = 0; i < 200; i++) assert.equal(runs.get('marks-1', marks, candles, tfMs, step, now, want, until), first, 'same load returns the cached array, not a new computation');
+  const disabled = runs.get('marks-1', marks, candles, tfMs, step, now, { zones: false, pocs: false }, until);
+  assert.notEqual(disabled, first, 'toggling the switches changes the cache key once');
+  assert.equal(disabled.length, 0);
+  const modeSrc = readText('src/rtb/mode/footprint-mode.ts') + readText('src/rtb/mode/footprint-mode-runtime.ts');
+  assert.ok(!modeSrc.includes('runsOf(') && !modeSrc.includes('new FootprintRuns'), 'the mode never computes runs itself');
+  assert.match(readText('src/app/panes/heat-pane.ts'), /#footprintRuns\.get\(/, 'the map reads runs from its cached FootprintRuns');
 });
 
 test('timeframe stays in mode and refits; a same-coin market change, replay and Go to stay; tab changes leave', () => {
@@ -305,10 +375,12 @@ test('nothing the mode does writes any saved store key or layout key; its key li
   const entered = enter(defaultModeState(), snapshot, { plotW: 412, tfMs: 3_600_000, phonePortrait: true, dpr: 3 });
   const left = leave(entered.state, snapshot.at + 5000);
   for (const patch of [entered.patch!, left.patch!]) {
-    assert.ok(Object.keys(patch).every(key => key === 'show' || key === 'barStats' || key === 'footprint' || key === 'layer' || key === 'liquidations'), `patch keys: ${Object.keys(patch).join(',')}`);
+    assert.ok(Object.keys(patch).every(key => key === 'show' || key === 'barStats' || key === 'footprint' || key === 'runs' || key === 'signals' || key === 'layer' || key === 'liquidations'), `patch keys: ${Object.keys(patch).join(',')}`);
     assert.ok(Object.keys(patch.show).every(key => key === 'footprint' || key === 'stats' || key === 'bubbles'));
     if (patch.barStats) assert.ok(Array.isArray(patch.barStats));
     if (patch.footprint) assert.ok(Object.keys(patch.footprint).every(key => key === 'candlePoc' || key === 'candleValue' || key === 'numberSize'));
+    if (patch.runs) assert.ok(Object.keys(patch.runs).every(key => key === 'zones' || key === 'nakedPoc'));
+    if (patch.signals) assert.ok(Object.keys(patch.signals).every(key => ['signalExhaustion','signalUnusual','signalOrders','signalPocPath'].includes(key)));
   }
   // Our own state's fields are not LAYOUT_KEYS and not fields of the saved page settings.
   for (const key of Object.keys(defaultModeState())) {
@@ -317,18 +389,19 @@ test('nothing the mode does writes any saved store key or layout key; its key li
   }
   // Applying the patches to a read settings state changes nothing but show/barStats, and a layout carries only its fields.
   const before = { ...base, show: { ...base.show, footprint: false, stats: false }, barStats: ['vol'] } as AppState;
-  const patchEnter = { ...before, show: { ...before.show, ...entered.patch!.show }, barStats: [...entered.patch!.barStats!], footprint: { ...before.footprint, candlePoc: entered.patch!.footprint!.candlePoc, candleValue: entered.patch!.footprint!.candleValue, numberSize: entered.patch!.footprint!.numberSize === null ? undefined : entered.patch!.footprint!.numberSize } } as AppState;
+  const sig = (entered.patch as unknown as Record<string, Record<string, unknown>>).signals!;
+  const patchEnter = { ...before, show: { ...before.show, ...entered.patch!.show }, barStats: [...entered.patch!.barStats!], footprint: { ...before.footprint, candlePoc: entered.patch!.footprint!.candlePoc, candleValue: entered.patch!.footprint!.candleValue, zones: (entered.patch as unknown as Record<string, Record<string, unknown>>).runs!.zones as boolean, nakedPoc: (entered.patch as unknown as Record<string, Record<string, unknown>>).runs!.nakedPoc as boolean, numberSize: entered.patch!.footprint!.numberSize === null ? undefined : entered.patch!.footprint!.numberSize, signalExhaustion: sig.signalExhaustion as boolean, signalUnusual: sig.signalUnusual as boolean, signalOrders: sig.signalOrders as boolean, signalPocPath: sig.signalPocPath as boolean } } as AppState;
   const enteredSettings = settingsOf(patchEnter), beforeSettings = settingsOf(before);
   const enteredKeys = (Object.keys(enteredSettings) as (keyof typeof enteredSettings)[]).filter(key => JSON.stringify(enteredSettings[key]) !== JSON.stringify(beforeSettings[key]));
   assert.deepEqual(enteredKeys.sort(), ['barStats', 'footprint', 'show']);
   const back = settingsToApply(settingsOf(before), patchEnter);
   assert.deepEqual(back.show, before.show);
   assert.deepEqual(back.barStats, before.barStats);
-  assert.deepEqual([back.footprint.candlePoc, back.footprint.candleValue], [before.footprint.candlePoc, before.footprint.candleValue]);
+  assert.deepEqual([back.footprint.candlePoc, back.footprint.candleValue, back.footprint.zones, back.footprint.nakedPoc], [before.footprint.candlePoc, before.footprint.candleValue, before.footprint.zones, before.footprint.nakedPoc]);
 });
 
 test('the pure packs carry every new mode text in all eleven languages, with placeholders and no asterisk in keys', () => {
-  const keys = ["Entering switches Trades and Liquidations (the chart marks, not the liquidation levels column) off so they do not cover the numbers. Inside the mode their usual buttons and keys can switch either on; leaving restores what you had, or keeps a switch you left different from the mode's setting, and entering again switches both off.", 'Footprint mode', 'Enter footprint mode', 'Leave footprint mode', 'Leave', 'Heat behind', 'Candles across', 'Show statistics under the candles', 'The map fitted to readable footprint candles on both axes, with the statistics under the chart.', 'Zoom stays free in the mode. Leaving restores the zoom and price axis, the heatmap, the Footprint switch and the Bar stats rows you had.', "Applying a layout leaves the mode so the layout stands; saving a layout while in the mode records the mode's panels and rows, not those you had outside."];
+  const keys = ["Entering switches Trades and Liquidations (the chart marks, not the liquidation levels column) off so they do not cover the numbers. Inside the mode their usual buttons and keys can switch either on; leaving restores what you had, or keeps a switch you left different from the mode's setting, and entering again switches both off.", 'Footprint mode', 'Enter footprint mode', 'Leave footprint mode', 'Leave', 'Heat behind', 'Candles across', 'Show statistics under the candles', 'Zones and untouched POC in the mode', 'Turn Stacked imbalance zones and Untouched points of control on while in the mode; off turns them off. Leaving restores the zone and point-of-control switches you had.', 'The map fitted to readable footprint candles on both axes, with the statistics under the chart.', 'Zoom stays free in the mode. Leaving restores the zoom and price axis, the heatmap, the Footprint switch and the Bar stats rows you had.', "Applying a layout leaves the mode so the layout stands; saving a layout while in the mode records the mode's panels and rows, not those you had outside."];
   const first = packOf(`src/rtb/i18n/${codes[0]!}.json`);
   for (const code of codes) {
     const pack = packOf(`src/rtb/i18n/${code}.json`);
@@ -364,7 +437,7 @@ test('source hooks are only our marked added lines: panel, main, heat-pane, help
 
 test('new Greek text keys appear through t() in a src/app file so the page pack scan sees them', () => {
   const src = readText('src/app/footprint/mode-panel.ts') + readText('src/app/help.ts');
-  for (const key of ["Entering switches Trades and Liquidations (the chart marks, not the liquidation levels column) off so they do not cover the numbers. Inside the mode their usual buttons and keys can switch either on; leaving restores what you had, or keeps a switch you left different from the mode's setting, and entering again switches both off.", 'Footprint mode', 'Enter footprint mode', 'Leave footprint mode', 'Leave', 'Heat behind', 'Candles across', 'Show statistics under the candles', 'The map fitted to readable footprint candles on both axes, with the statistics under the chart.', 'Zoom stays free in the mode. Leaving restores the zoom and price axis, the heatmap, the Footprint switch and the Bar stats rows you had.', "Applying a layout leaves the mode so the layout stands; saving a layout while in the mode records the mode's panels and rows, not those you had outside."]) {
+  for (const key of ["Entering switches Trades and Liquidations (the chart marks, not the liquidation levels column) off so they do not cover the numbers. Inside the mode their usual buttons and keys can switch either on; leaving restores what you had, or keeps a switch you left different from the mode's setting, and entering again switches both off.", 'Footprint mode', 'Enter footprint mode', 'Leave footprint mode', 'Leave', 'Heat behind', 'Candles across', 'Show statistics under the candles', 'Zones and untouched POC in the mode', 'Turn Stacked imbalance zones and Untouched points of control on while in the mode; off turns them off. Leaving restores the zone and point-of-control switches you had.', 'The map fitted to readable footprint candles on both axes, with the statistics under the chart.', 'Zoom stays free in the mode. Leaving restores the zoom and price axis, the heatmap, the Footprint switch and the Bar stats rows you had.', "Applying a layout leaves the mode so the layout stands; saving a layout while in the mode records the mode's panels and rows, not those you had outside."]) {
     const literal = key.replace(/'/g, "\\'");
     assert.ok(src.includes(`'${literal}'`), `keysInPage sees ${key}`);
   }

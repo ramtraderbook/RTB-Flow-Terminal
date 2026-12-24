@@ -12,6 +12,7 @@ import { priceGroupingRows } from './grouping-panel.ts'; // RTB: fixed price gro
 import { styleRows } from './style-panel.ts'; // RTB: footprint style row
 import { footprintStatsRows } from './stats-preset-panel.ts'; // RTB: Footprint statistics row
 import { footprintModeRows } from './mode-panel.ts'; // RTB: footprint mode section
+import { footprintSignalRows } from './signal-panel.ts'; // RTB: footprint signals section
 import { ours, oursNote } from '../../rtb/ui/ours.ts'; // RTB: mark fork-added control labels and foot note
 import { readNumberSize } from './number-size.ts'; // RTB: printed number size setting
 import { applyFootprintNumberSize } from '../../rtb/mode/footprint-mode-runtime.ts'; // RTB: mode-aware number size control
@@ -54,6 +55,7 @@ export function buildFootprintPanel(store: Store, flow: FlowBook | null, tools: 
     numberRow(t('Stacked rows'), t('Adjacent imbalanced rows on one side that count as a stack'), { min: 2, step: 1, value: o.stackedN }, v => setOptions({ stackedN: Math.max(2, Math.round(v)) })),
     note(t('The ratio, the minimum and the stacked rows are the bar statistics\' too. Imbalances are read on the rows shown: zooming changes the row size, and with it which rows stand out.')),
     ...candleLevelRows(fp, set), // RTB: per-candle point of control and value area settings
+    ...footprintSignalRows(store, rebuild), // RTB: footprint signals section
     heading(t('Running on')),
     switchRow(t('Stacked imbalance zones'), t('A band where a closed candle stacked imbalances on one side (support from buys, resistance from sells), until a later candle trades into it.'), fp.zones, zones => set({ zones })),
     switchRow(t('Untouched points of control'), t('Each closed candle\'s busiest row, dotted to the right edge while no later candle has traded through it.'), fp.nakedPoc, nakedPoc => set({ nakedPoc })),

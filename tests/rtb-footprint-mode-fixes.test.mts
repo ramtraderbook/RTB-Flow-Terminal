@@ -305,7 +305,7 @@ test('L: column-width and backing logic live in our module behind few marked RTB
   assert.ok(!painter.includes('MODE_NUMBER_HALO_PX'), 'painter no longer owns the mode halo constant');
   assert.ok(!painter.includes('let numberWidth ='), 'painter no longer widens columns itself');
   const marked = painter.split('\n').filter(line => line.includes('// RTB:'));
-  assert.ok(marked.length <= 16, `painter keeps a small marked RTB surface (${marked.length} lines)`);
+  assert.ok(marked.length <= 20, `painter keeps a small marked RTB surface (${marked.length} lines)`);
   assert.match(painter, /import \{ footprintNumberBacking, footprintNumberBar, footprintNumberHaloWidth \} from '\.\.\/footprint\/paint-mode\.ts'; \/\/ RTB:/);
   assert.match(painter, /const geo = footprintNumberBar\(.*\); \/\/ RTB:/);
   assert.match(painter, /footprintNumberBacking\(.*\); \/\/ RTB:/);

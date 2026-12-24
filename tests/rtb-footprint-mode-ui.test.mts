@@ -5,7 +5,7 @@ import path from 'node:path';
 import { LANGUAGES } from '../src/app/i18n.ts';
 import { SECTIONS } from '../src/app/guide/content.ts';
 import { guideStrings } from '../src/app/guide/strings.ts';
-import { RTB_MODE_SECTION, RTB_SECTIONS } from '../src/rtb/guide/sections.ts';
+import { RTB_MODE_SECTION, RTB_SECTIONS, RTB_SIGNALS_SECTION } from '../src/rtb/guide/sections.ts';
 
 const codes = LANGUAGES.map(l => l.code).filter(code => code !== 'en');
 const read = (file: string): string => fs.readFileSync(path.resolve(file), 'utf8');
@@ -35,10 +35,14 @@ test('the mode guide section is the fourth RTB section, joins SECTIONS and keeps
   assert.match(text, /Trades/);
   assert.match(text, /Liquidations/);
   assert.match(text, /not the liquidation levels column/);
+  assert.match(text, /Stacked imbalance zones/);
+  assert.match(text, /Untouched points of control/);
+  assert.match(text, /Zones and untouched POC in the mode/);
+  assert.match(text, /once per load|never every frame/i, 'the guide says the runs are cached per load');
 });
 
 test('the eleven RTB guide packs translate every mode section string and keep upstream guide keys out of the overlay', () => {
-  const strings = guideStrings([...RTB_SECTIONS, RTB_MODE_SECTION], '');
+  const strings = guideStrings([...RTB_SECTIONS, RTB_MODE_SECTION, RTB_SIGNALS_SECTION], '');
   const expected = [...new Set(strings)].sort();
   assert.ok(expected.includes(RTB_MODE_SECTION.title), 'title is a guide string');
   for (const code of codes) {
@@ -58,6 +62,8 @@ test('the page overlay packs carry every mode text in all eleven languages', () 
   const keys = [
     'Footprint mode', 'Enter footprint mode', 'Leave footprint mode', 'Leave', 'Heat behind', 'Candles across',
     'Show statistics under the candles',
+    'Zones and untouched POC in the mode',
+    'Turn Stacked imbalance zones and Untouched points of control on while in the mode; off turns them off. Leaving restores the zone and point-of-control switches you had.',
     "Entering switches Trades and Liquidations (the chart marks, not the liquidation levels column) off so they do not cover the numbers. Inside the mode their usual buttons and keys can switch either on; leaving restores what you had, or keeps a switch you left different from the mode's setting, and entering again switches both off.",
     'The map fitted to readable footprint candles on both axes, with the statistics under the chart.',
     'Zoom stays free in the mode. Leaving restores the zoom and price axis, the heatmap, the Footprint switch and the Bar stats rows you had.',
@@ -69,17 +75,21 @@ test('the page overlay packs carry every mode text in all eleven languages', () 
   ];
   const first = json(`src/rtb/i18n/${codes[0]!}.json`);
   for (const code of codes) {
-    const pack = json(`src/rtb/i18n/${code}.json`) as Record<string, string>;
+    const pack = json(`src/rtb/i18n/${code}.json`) as Record<string, string | Record<string, string>>;
     for (const key of keys) {
-      assert.equal(typeof pack[key], 'string', `${code}: ${key}`);
-      assert.ok(pack[key]!.trim().length > 0, `${code}: ${key} empty`);
-      assert.notEqual(pack[key], key, `${code}: ${key} left in English`);
+      const entry = pack[key];
+      assert.equal(typeof entry, 'string', `${code}: ${key}`);
+      assert.ok((entry as string).trim().length > 0, `${code}: ${key} empty`);
+      assert.notEqual(entry, key, `${code}: ${key} left in English`);
     }
     for (const [key, value] of Object.entries(pack)) {
       assert.ok(!key.endsWith('*'), `${code}: key ${key} ends with asterisk`);
       const a = [...key.matchAll(/\{(\w+)\}/g)].map(m => m[1]).sort();
-      const b = [...String(value).matchAll(/\{(\w+)\}/g)].map(m => m[1]).sort();
-      assert.deepEqual(b, a, `${code}: placeholders of ${key}`);
+      const texts = typeof value === 'string' ? [value] : Object.values(value);
+      for (const text of texts) {
+        const b = [...text.matchAll(/\{(\w+)\}/g)].map(m => m[1]).sort();
+        assert.deepEqual(b, a, `${code}: placeholders of ${key}`);
+      }
     }
     assert.deepEqual(Object.keys(pack).sort(), Object.keys(first).sort(), `${code}: same overlay key set`);
   }
@@ -113,6 +123,13 @@ test('upstream files gained exactly the marked lines for the mode seams and no o
   assert.ok(!dock.includes('footprint mode') && !dock.includes('footprint-mode'), 'dock.ts is untouched by this task');
   const mobile = read('src/app/mobile.css');
   assert.ok(!mobile.includes('rtb-fp') && !mobile.includes('footprint-mode'), 'no footprint mode rule in mobile.css');
+});
+
+test('the mode panel carries the remembered Zones and untouched POC switch with an ours() name and describes restoration', () => {
+  const panel = read('src/app/footprint/mode-panel.ts');
+  assert.ok(panel.includes("ours(t('Zones and untouched POC in the mode'))"), 'control name is marked as ours');
+  assert.ok(panel.includes("t('Turn Stacked imbalance zones and Untouched points of control on while in the mode; off turns them off. Leaving restores the zone and point-of-control switches you had.')"), 'description names both layers and restoration');
+  assert.match(panel, /switchRow\(\s*ours\(t\('Zones and untouched POC in the mode'\)\),[\s\S]*?mode\.zonesPoc,[\s\S]*?setFootprintModeSettings\(\{ zonesPoc \}\)/);
 });
 
 test('the documentation records the mode state, owner rule, layout and price-hold limits', () => {

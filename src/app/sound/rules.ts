@@ -25,6 +25,8 @@ export interface PanelSounds {
   depthPane: { extreme: boolean; range: number; pct: number; hours: number };
   /** Open interest: a candle closed with an unusual change in open interest (the sensitivity is Highlights'). */
   oi: { jump: boolean };
+  /** RTB: footprint signal alerts at the close of a fully recorded, settled candle (off until chosen). */
+  footprint: { exhaustion: boolean; unusual: boolean; orders: boolean; minOrderUsd: number };
 }
 
 export const DEFAULT_PANEL_SOUNDS: Readonly<PanelSounds> = Object.freeze({
@@ -35,6 +37,7 @@ export const DEFAULT_PANEL_SOUNDS: Readonly<PanelSounds> = Object.freeze({
   // The 99th percentile of six hours: on 36 hours of BTC (2026-10-10, ±20 %) that sounded 10 times, the 95th 18 times.
   depthPane: { extreme: false, range: 0.2, pct: 99, hours: 6 },
   oi: { jump: false },
+  footprint: { exhaustion: false, unusual: false, orders: false, minOrderUsd: 5_000_000 }, // RTB: off by default; $5M gives about 2.3 order alerts an hour at 5m on a live BTC day
 });
 /** The bands the depth sound can add up, as the Depth pane's Range offers them. */
 export const DEPTH_RANGES = [0.01, 0.02, 0.05, 0.1, 0.2] as const;
@@ -54,6 +57,7 @@ export function readPanelSounds(saved: unknown): PanelSounds {
     depthPane: { extreme: flag(o.depthPane?.extreme, d.depthPane.extreme), range: DEPTH_RANGES.includes(o.depthPane?.range as never) ? o.depthPane!.range as number : d.depthPane.range,
       pct: Math.round(bound(o.depthPane?.pct, 90, 99.9, d.depthPane.pct) * 10) / 10, hours: Math.round(bound(o.depthPane?.hours, 2, DEPTH_MAX_HOURS, d.depthPane.hours)) },
     oi: { jump: flag(o.oi?.jump, d.oi.jump) },
+    footprint: { exhaustion: flag(o.footprint?.exhaustion, d.footprint.exhaustion), unusual: flag(o.footprint?.unusual, d.footprint.unusual), orders: flag(o.footprint?.orders, d.footprint.orders), minOrderUsd: Math.round(bound(o.footprint?.minOrderUsd, 100_000, 1_000_000_000, d.footprint.minOrderUsd)) }, // RTB: field by field
   };
 }
 
@@ -246,7 +250,7 @@ export function chimeNotes(volume: number): Note[] {
 }
 
 /** What an alert sounds like. Each panel has its own register and wave, so the ear can tell the panel before the eye finds it. */
-export type AlertKind = 'flow-burst' | 'bar-delta' | 'wall-appeared' | 'wall-pulled' | 'imbalance' | 'depth-extreme' | 'oi-jump' | 'script';
+export type AlertKind = 'flow-burst' | 'bar-delta' | 'wall-appeared' | 'wall-pulled' | 'imbalance' | 'depth-extreme' | 'oi-jump' | 'script' | 'footprint-exhaustion' | 'footprint-unusual' | 'footprint-orders'; // RTB: footprint signals
 
 /**
  * The notes of a script's alert (`alert(text, sound=...)`), from the sounds the page already makes: the candle chime, the bar sound rising
@@ -282,5 +286,12 @@ export function alertNotes(kind: AlertKind, side: 'buy' | 'sell' | null, volume:
     case 'depth-extreme': return (up ? [220, 329.63] : [329.63, 220]).map((freq, i) => ({ freq, gain: (i ? 0.26 : 0.22) * v, decay: i ? 0.9 : 0.6, delay: i * 0.22, wave: 'sine' as const }));
     case 'oi-jump': return [{ freq: 1046.5, gain: 0.1 * v, decay: 0.12, delay: 0, wave: 'sine' }, { freq: 1046.5, gain: 0.1 * v, decay: 0.12, delay: 0.11, wave: 'sine' }];
     case 'script': return chimeNotes(v);
+    // RTB: footprint signals: neutral registers for exhaustion and unusual cells; large orders rise for buys, fall for sells, and with neither leading stay on one note.
+    case 'footprint-exhaustion': return [{ freq: 440, gain: 0.14 * v, decay: 0.5, delay: 0, wave: 'sine' }, { freq: 349.23, gain: 0.15 * v, decay: 0.65, delay: 0.16, wave: 'sine' }];
+    case 'footprint-unusual': return [{ freq: 659.25, gain: 0.13 * v, decay: 0.28, delay: 0, wave: 'triangle' }, { freq: 880, gain: 0.15 * v, decay: 0.4, delay: 0.11, wave: 'triangle' }];
+    case 'footprint-orders': if (side === null) return [{ freq: 493.88, gain: 0.15 * v, decay: 0.32, delay: 0, wave: 'triangle' }, { freq: 493.88, gain: 0.16 * v, decay: 0.45, delay: 0.1, wave: 'triangle' }];
+      return up
+      ? [{ freq: 392, gain: 0.15 * v, decay: 0.32, delay: 0, wave: 'triangle' }, { freq: 587.33, gain: 0.16 * v, decay: 0.45, delay: 0.1, wave: 'triangle' }]
+      : [{ freq: 587.33, gain: 0.16 * v, decay: 0.32, delay: 0, wave: 'triangle' }, { freq: 392, gain: 0.18 * v, decay: 0.45, delay: 0.1, wave: 'triangle' }];
   }
 }

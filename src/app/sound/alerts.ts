@@ -24,7 +24,7 @@ import { replaying } from '../replay/clock.ts';
 import { DepthWatch, depthMinutes } from './depth-watch.ts';
 import type { ColumnsFrame } from '../wire.ts';
 
-export type AlertPanel = 'flow' | 'bars' | 'book' | 'depth' | 'depthPane' | 'oi' | 'script' | 'drawing';
+export type AlertPanel = 'flow' | 'bars' | 'book' | 'depth' | 'depthPane' | 'oi' | 'script' | 'drawing' | 'footprint'; // RTB: footprint signals
 /**
  * The size an alert's words name, kept as numbers so the Recent list writes it in the page's units when it shows (units.ts, issue 9): its
  * dollars and its coins, both taken when it fired, in either units (a wall's: its dollars over its price; a flow's: `windowCoinDelta` over the
@@ -91,6 +91,8 @@ const LEVEL_COOLDOWN_MS = 60_000;
 const FRESH_MS = 4_000;
 /** A candle that closed longer ago than this is not news: it was loaded, or the tab slept through it. (A new candle shows when its first tick arrives, a few seconds after the close.) */
 export const BAR_FRESH_MS = 30_000;
+/** RTB: a gap between alert ticks this long is a sleeping or throttled tab: the footprint alerts disarm and arm afresh on return. */
+export const FOOTPRINT_SLEEP_GAP_MS = 5_000;
 /** The longest candle whose whole flow is asked for and summed (the page's flow history reaches back a day). */
 const BAR_HISTORY_MAX_MS = 24 * 3_600_000;
 const MINUTE = 60_000;
@@ -144,9 +146,12 @@ export class Alerts {
   readonly #depth = new DepthWatch();
   #depthKey = ''; #depthTo = 0; #depthBusy = false; #depthWait = 0; #depthGen = 0;
   /** Hours of the recorded history came in late: the depth sound's hours are read again (its usual balance was worked out without them). */
-  lateHours(): void { this.#depthKey = ''; this.#depthGen++; }
+  lateHours(): void { this.#depthKey = ''; this.#depthGen++; this.footprint?.lateHours?.(); } // RTB: footprint signals too
   /** For the Sounds panel: complete minutes the depth sound holds, and whether it is still loading the hours before. Null while it is off. */
   depthState: { minutes: number; loading: boolean } | null = null;
+  /** RTB: footprint signal alerts, ticked with the panel alerts (their loader and detector frame live in footprint/signals/alerts.ts). */
+  footprint: { tick(now: number): void; sleep?(): void; lateHours?(): void } | null = null;
+  #lastTick = Number.NaN;
   onChange: () => void = () => {};
 
   /**
@@ -161,10 +166,21 @@ export class Alerts {
 
   /** One look at everything (every second); `now` is the clock, so a test steps it. */
   tick(now: number): void {
-    if (replaying()) return;
+    if (replaying()) { this.#rtbFootprintTick(now); return; }
     this.#flow(now); this.#book(now); this.#bars(now); this.#depthPane(now); this.#oi(now);
+    this.#rtbFootprintTick(now); // RTB: footprint alerts run last, so an error there never silences the other panels' alerts
   }
 
+  /** RTB: footprint alerts see every tick (replay included), disarm after a sleeping gap, and their errors are their own. */
+  #rtbFootprintTick(now: number): void {
+    const foot = this.footprint;
+    if (!foot) return;
+    try {
+      if (Number.isFinite(this.#lastTick) && now - this.#lastTick > FOOTPRINT_SLEEP_GAP_MS) foot.sleep?.();
+      this.#lastTick = now;
+      foot.tick(now);
+    } catch (error) { console.error('footprint alert failed', error); }
+  }
   get #s(): AppState { return this.host.state; }
 
   /** Where alerts are sent besides a sound (Notify; main.ts sets it). Without it, or with Notify off, every alert is a sound as before. */
@@ -393,6 +409,12 @@ export class Alerts {
   script(now: number, text: string, sound: Parameters<typeof scriptNotes>[0], key: string): void {
     if (replaying()) return;
     this.#fire(now, 'script', 'script', null, text, `script:${key}`, SCRIPT_COOLDOWN_MS, scriptNotes(sound, this.#s.sounds.volume));
+  }
+
+  /** RTB: one alert of a footprint signal, under the same Sounds switch, cap, Recent list and Notify as the panels' alerts. */
+  footprintAlert(now: number, kind: AlertKind, side: 'buy' | 'sell' | null, text: string, key: string, size?: () => AlertSize): void {
+    if (replaying()) return;
+    this.#fire(now, 'footprint', kind, side, text, key, 0, undefined, size);
   }
 
   /** A level drawn on the map with its alert on was reached (draw/controller.ts): the chime, under the same Sounds switch, cap and list. */

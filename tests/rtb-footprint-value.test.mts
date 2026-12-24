@@ -368,13 +368,13 @@ test('the footprint help and panel expose the per-candle levels with their hones
   assert.match(helper, /no trade recorded on any of the markets counted/);
   assert.match(helper, /does not prove every market was recorded for every minute/);
   const hp = fs.readFileSync('src/app/panes/heat-pane.ts', 'utf8');
-  assert.match(hp, /withFootprintNumberSize\(ctx, fp, \(\) => numberFrameGeometry\(this\.#footprint, state\.timeframe, v, pw, ph\), c => \(footprintPainter\(fp\) \?\? paintFootprint\)\(c, this\.#footprint, this\.#lodFrame, state\.timeframe, v, pw, ph, p, this\.#trapMarks\(\), \{ marks, settings: fp, \.\.\.\(replaying\(\) \? \{ until: pageNow\(\) \} : \{\}\) \}\)\);/);
+  assert.match(hp, /withFootprintNumberSize\(ctx, fp, \(\) => numberFrameGeometry\(this\.#footprint, state\.timeframe, v, pw, ph\), c => \(footprintPainter\(fp\) \?\? paintFootprint\)\(c, this\.#footprint, this\.#lodFrame, state\.timeframe, v, pw, ph, p, this\.#trapMarks\(\), \{ marks, settings: fp, signals: signalFrame, \.\.\.\(replaying\(\) \? \{ until: pageNow\(\) \} : \{\}\) \}\)\);/);
   assert.match(hp, /import \{ withFootprintNumberSize, numberFrameGeometry \} from '\.\.\/footprint\/number-size\.ts'; \/\/ RTB: printed number size seam/);
   assert.ok(hp.indexOf('paintCandleLevels(') > hp.indexOf('this.#paintCandles('), 'paintCandleLevels comes after the candles are painted');
   assert.match(hp, /let venueLines = VENUE_LINES, lines = rowCellLines\(hit\.cell, hit\.bar, this\.footprintData\.step, state\.timeframe, diagonal, markets, venueLines\);/);
   assert.match(hp, /while \(venueLines >= 0 && layoutInfo\(\(\) => 0, lines\)\.height > ph - 8\) lines = rowCellLines\(hit\.cell, hit\.bar, this\.footprintData\.step, state\.timeframe, diagonal, markets, --venueLines\);/);
   assert.match(hp, /paintCandleLevels\([^\n]*\/\/ RTB:/);
-  assert.match(hp, /appendCandleLevelLines\(lines, hit\.cell, hit\.bar, venueLines, diagonal, markets, this\.footprintData\.step, state\.timeframe, this\.footprintData, TIMEFRAMES\[state\.timeframe\] \?\? 3_600_000, state\.footprint, ph - 8, undefined, this\.hub\.sourceNow\(\)\); \/\/ RTB:/);
+  assert.match(hp, /appendCandleLevelLines\(lines, hit\.cell, hit\.bar, venueLines, diagonal, markets, this\.footprintData\.step, state\.timeframe, this\.footprintData, TIMEFRAMES\[state\.timeframe\] \?\? 3_600_000, state\.footprint, ph - 8, undefined, this\.hub\.sourceNow\(\), this\.#signals\.hoverLines\(hit\.bar\.t, this\.footprintData\.step, hit\.cell\.low, state\.footprint\)\); \/\/ RTB:/);
   assert.ok(!/appendCandleLevelLines\([^\n]*=>/.test(hp), 'no closure built in the off state');
   const fp = fs.readFileSync('src/app/panes/footprint.ts', 'utf8');
   assert.ok(!fp.includes('paintCandleValues') && !fp.includes('candleValueLines') && !fp.includes('approx?: (bar'), 'panes/footprint.ts back to baseline');

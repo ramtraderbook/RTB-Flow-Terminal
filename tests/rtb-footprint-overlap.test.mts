@@ -1,0 +1,287 @@
+// Browser overlap probe for the footprint signal marks (optional tool; skipped unless RTB_OVERLAP_PROOF=1).
+// Runs a headless Chrome against Vite dev serving this worktree's page with a loopback live server proxied by vite.config.mts (GET/WS only).
+// No browser download: requires an installed Chrome/Chromium (FP_CHROME or a local headless-shell / Chrome path).
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { setTimeout as delay } from 'node:timers/promises';
+
+const runProof = process.env.RTB_OVERLAP_PROOF === '1';
+const chromeOf = (): string | null => {
+  if (process.env.FP_CHROME && fs.existsSync(process.env.FP_CHROME)) return process.env.FP_CHROME;
+  const local = process.env.LOCALAPPDATA;
+  if (local) {
+    const root = path.join(local, 'ms-playwright');
+    try {
+      for (const dir of fs.readdirSync(root)) {
+        if (!dir.startsWith('chromium_headless_shell')) continue;
+        const exe = path.join(root, dir, 'chrome-headless-shell-win64', 'chrome-headless-shell.exe');
+        if (fs.existsSync(exe)) return exe;
+      }
+    } catch { /* fall through */ }
+  }
+  for (const p of ['C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe']) if (fs.existsSync(p)) return p;
+  return null;
+};
+
+function installProbe(): void {
+  const w = window as unknown as Record<string, any>;
+  const probe = {
+    enabled: false, overlay: null as HTMLCanvasElement | null, cur: null as null | { textBoxes: { x: number; y: number; w: number; h: number; ink: boolean; text: string; font: string }[]; markBoxes: { x: number; y: number; w: number; h: number; stack: string }[]; figureCount: number },
+    totals: { frames: 0, framesWithMarks: 0, figures: 0, marks: 0, hits: 0 }, hitSamples: [] as unknown[], started: 0,
+    finishCurrent(): void {
+      const cur = probe.cur; probe.cur = null;
+      if (!cur) return;
+      probe.totals.frames++;
+      probe.totals.figures += cur.figureCount;
+      probe.totals.marks += cur.markBoxes.length;
+      if (cur.markBoxes.length) probe.totals.framesWithMarks++;
+      for (const m of cur.markBoxes) {
+        for (const t of cur.textBoxes) {
+          if (!t.ink || !/ui-monospace/.test(t.font)) continue;
+          if (m.x < t.x + t.w - 1e-6 && m.x + m.w > t.x + 1e-6 && m.y < t.y + t.h - 1e-6 && m.y + m.h > t.y + 1e-6) {
+            probe.totals.hits++;
+            if (probe.hitSamples.length < 20) probe.hitSamples.push({ mark: m, text: t, state: w.__fpState });
+          }
+        }
+      }
+    },
+  };
+  w.__fpProbe = probe;
+  const proto = CanvasRenderingContext2D.prototype;
+  type Box = { x: number; y: number; w: number; h: number };
+  const paths = new WeakMap<CanvasRenderingContext2D, Box | null>();
+  const merged = (a: Box | null, b: Box): Box | null => !a ? b : { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.max(a.x + a.w, b.x + b.w) - Math.min(a.x, b.x), h: Math.max(a.y + a.h, b.y + b.h) - Math.min(a.y, b.y) };
+  const point = (ctx: CanvasRenderingContext2D, x: number, y: number): void => {
+    const m = ctx.getTransform();
+    const X = m.a * x + m.c * y + m.e, Y = m.b * x + m.d * y + m.f;
+    paths.set(ctx, merged(paths.get(ctx) ?? null, { x: X, y: Y, w: 0, h: 0 }));
+  };
+  const boxOf = (ctx: CanvasRenderingContext2D, x0: number, y0: number, x1: number, y1: number): Box | null => {
+    const m = ctx.getTransform();
+    const pts = [[x0, y0], [x1, y0], [x0, y1], [x1, y1]].map(([x, y]) => [m.a * x! + m.c * y! + m.e, m.b * x! + m.d * y! + m.f] as [number, number]);
+    const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
+    const x = Math.min(...xs), y = Math.min(...ys);
+    return { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y };
+  };
+  const markStack = (): string => { const s = new Error().stack ?? ''; return /signal-draw\.ts|paintSignalMarks|drawMark|drawExhaustion|drawUnusual|drawOrders/.test(s) ? s.split('\n').slice(1, 5).join(' | ') : ''; };
+  const recordShape = (ctx: CanvasRenderingContext2D, box: Box | null, stroke: boolean): void => {
+    if (!probe.enabled || !probe.cur || ctx.canvas !== probe.overlay || !box) return;
+    const m = ctx.getTransform(), scale = Math.sqrt(Math.abs(m.a * m.d - m.b * m.c)) || 1;
+    const pad = stroke ? (ctx.lineWidth * scale) / 2 : 0;
+    const out = { x: box.x - pad, y: box.y - pad, w: box.w + 2 * pad, h: box.h + 2 * pad };
+    const stack = markStack();
+    if (stack) probe.cur.markBoxes.push({ ...out, stack });
+  };
+  const orig = {
+    clearRect: proto.clearRect,
+    beginPath: proto.beginPath, moveTo: proto.moveTo, lineTo: proto.lineTo, rect: proto.rect, roundRect: proto.roundRect,
+    arc: proto.arc, arcTo: proto.arcTo, quadraticCurveTo: proto.quadraticCurveTo, bezierCurveTo: proto.bezierCurveTo,
+    fill: proto.fill, stroke: proto.stroke, fillRect: proto.fillRect, strokeRect: proto.strokeRect,
+    fillText: proto.fillText, strokeText: proto.strokeText,
+  };
+  proto.clearRect = function (this: CanvasRenderingContext2D, x: number, y: number, w: number, h: number): void {
+    if (probe.overlay === this.canvas) {
+      probe.finishCurrent();
+      if (probe.enabled) { probe.cur = { textBoxes: [], markBoxes: [], figureCount: 0 }; probe.started++; }
+    }
+    return orig.clearRect.call(this, x, y, w, h);
+  };
+  proto.beginPath = function (this: CanvasRenderingContext2D): void { paths.set(this, null); return orig.beginPath.call(this); };
+  proto.moveTo = function (this: CanvasRenderingContext2D, x: number, y: number): void { point(this, x, y); return orig.moveTo.call(this, x, y); };
+  proto.lineTo = function (this: CanvasRenderingContext2D, x: number, y: number): void { point(this, x, y); return orig.lineTo.call(this, x, y); };
+  proto.rect = function (this: CanvasRenderingContext2D, x: number, y: number, w: number, h: number): void {
+    paths.set(this, merged(paths.get(this) ?? null, boxOf(this, x, y, x + w, y + h)!)); return orig.rect.call(this, x, y, w, h);
+  };
+  proto.roundRect = function (this: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r?: number | DOMPointInit | Iterable<number | DOMPointInit>): void {
+    paths.set(this, merged(paths.get(this) ?? null, boxOf(this, x, y, x + w, y + h)!)); return orig.roundRect.call(this, x, y, w, h, r as never);
+  };
+  proto.arc = function (this: CanvasRenderingContext2D, x: number, y: number, r: number, a: number, b: number, ccw?: boolean): void {
+    paths.set(this, merged(paths.get(this) ?? null, boxOf(this, x - r, y - r, x + r, y + r)!)); return orig.arc.call(this, x, y, r, a, b, ccw);
+  };
+  proto.arcTo = function (this: CanvasRenderingContext2D, x1: number, y1: number, x2: number, y2: number, r: number): void {
+    paths.set(this, merged(paths.get(this) ?? null, boxOf(this, Math.min(x1, x2) - r, Math.min(y1, y2) - r, Math.max(x1, x2) + r, Math.max(y1, y2) + r)!)); return orig.arcTo.call(this, x1, y1, x2, y2, r);
+  };
+  proto.quadraticCurveTo = function (this: CanvasRenderingContext2D, cx: number, cy: number, x: number, y: number): void {
+    point(this, cx, cy); point(this, x, y); return orig.quadraticCurveTo.call(this, cx, cy, x, y);
+  };
+  proto.bezierCurveTo = function (this: CanvasRenderingContext2D, a: number, b: number, c: number, d: number, x: number, y: number): void {
+    point(this, a, b); point(this, c, d); point(this, x, y); return orig.bezierCurveTo.call(this, a, b, c, d, x, y);
+  };
+  proto.fill = function (this: CanvasRenderingContext2D, fillRule?: CanvasFillRule | Path2D, ...rest: never[]): void {
+    recordShape(this, paths.get(this) ?? null, false);
+    return (orig.fill as (...a: never[]) => void).call(this, ...(fillRule !== undefined ? [fillRule as never, ...rest] : rest));
+  };
+  proto.stroke = function (this: CanvasRenderingContext2D, pathOrRule?: Path2D | CanvasFillRule, ...rest: never[]): void {
+    recordShape(this, paths.get(this) ?? null, true);
+    return (orig.stroke as (...a: never[]) => void).call(this, ...(pathOrRule !== undefined ? [pathOrRule as never, ...rest] : rest));
+  };
+  proto.fillRect = function (this: CanvasRenderingContext2D, x: number, y: number, w: number, h: number): void {
+    recordShape(this, boxOf(this, x, y, x + w, y + h), false); return orig.fillRect.call(this, x, y, w, h);
+  };
+  proto.strokeRect = function (this: CanvasRenderingContext2D, x: number, y: number, w: number, h: number): void {
+    recordShape(this, boxOf(this, x, y, x + w, y + h), true); return orig.strokeRect.call(this, x, y, w, h);
+  };
+  const recordText = (ctx: CanvasRenderingContext2D, kind: 'fill' | 'stroke', text: string, x: number, y: number): void => {
+    if (!probe.enabled || !probe.cur || ctx.canvas !== probe.overlay || !/ui-monospace/.test(ctx.font)) return;
+    const width = ctx.measureText(text).width;
+    const size = Number(/[0-9.]+(?=px)/.exec(ctx.font)?.[0] ?? 10.5);
+    const align = ctx.textAlign, baseline = ctx.textBaseline;
+    const x0 = align === 'right' || align === 'end' ? x - width : align === 'center' ? x - width / 2 : x;
+    const y0 = baseline === 'top' || baseline === 'hanging' ? y : baseline === 'bottom' || baseline === 'ideographic' ? y - size : y - size / 2;
+    const m = ctx.getTransform(), scale = Math.sqrt(Math.abs(m.a * m.d - m.b * m.c)) || 1;
+    const pad = kind === 'stroke' ? (ctx.lineWidth * scale) / 2 : 0;
+    const b = boxOf(ctx, x0, y0, x0 + width, y0 + size);
+    if (!b) return;
+    probe.cur.textBoxes.push({ x: b.x - pad, y: b.y - pad, w: b.w + 2 * pad, h: b.h + 2 * pad, ink: kind === 'fill', text, font: ctx.font });
+    if (kind === 'fill') probe.cur.figureCount++;
+  };
+  proto.fillText = function (this: CanvasRenderingContext2D, text: string, x: number, y: number, maxWidth?: number): void {
+    recordText(this, 'fill', String(text), x, y); return orig.fillText.call(this, text, x, y, maxWidth);
+  };
+  proto.strokeText = function (this: CanvasRenderingContext2D, text: string, x: number, y: number, maxWidth?: number): void {
+    recordText(this, 'stroke', String(text), x, y); return orig.strokeText.call(this, text, x, y, maxWidth);
+  };
+}
+
+class Cdp {
+  #ws: WebSocket; #n = 0; #pending = new Map<number, { ok: (v: any) => void; fail: (e: Error) => void; timer: ReturnType<typeof setTimeout> }>();
+  sessionId = '';
+  constructor(ws: WebSocket) {
+    this.#ws = ws;
+    ws.addEventListener('message', ev => { const m = JSON.parse(String(ev.data)) as { id?: number; error?: { message: string }; result?: unknown }; if (m.id && this.#pending.has(m.id)) { const p = this.#pending.get(m.id)!; this.#pending.delete(m.id); clearTimeout(p.timer); if (m.error) p.fail(new Error(m.error.message)); else p.ok(m.result); } });
+    ws.addEventListener('close', () => { for (const p of this.#pending.values()) { clearTimeout(p.timer); p.fail(new Error('CDP closed')); } this.#pending.clear(); });
+  }
+  send<T = unknown>(method: string, params: Record<string, unknown> = {}, useSession = true, timeoutMs = 180000): Promise<T> {
+    return new Promise((ok, fail) => {
+      const id = ++this.#n;
+      const timer = setTimeout(() => { this.#pending.delete(id); fail(new Error(`${method} timed out`)); }, timeoutMs);
+      this.#pending.set(id, { ok, fail, timer });
+      this.#ws.send(JSON.stringify({ id, method, params, ...(useSession && this.sessionId ? { sessionId: this.sessionId } : {}) }));
+    });
+  }
+  async eval<T>(expression: string): Promise<T> {
+    const r = await this.send<{ result: { value: T; description?: string }; exceptionDetails?: unknown }>('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
+    if (r.exceptionDetails) throw new Error(r.result.description ?? JSON.stringify(r.exceptionDetails));
+    return r.result.value;
+  }
+}
+
+test('real-page overlap sweep: no mark box meets a figure box across widths, sizes, styles, timeframes, units, closed and live candles', { skip: !runProof, timeout: 900000 }, async () => {
+  const chrome = chromeOf();
+  assert.ok(chrome, 'an installed Chrome/Chromium is needed (set FP_CHROME); no browser download is performed');
+  const cwd = process.cwd();
+  const vite = spawn(process.execPath, ['node_modules/vite/bin/vite.js', '--config', 'vite.config.mts', '--host', '127.0.0.1', '--port', '49331', '--strictPort'], { cwd, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+  let viteOut = '';
+  vite.stdout.on('data', d => { viteOut += String(d); });
+  vite.stderr.on('data', d => { viteOut += String(d); });
+  const waitServer = async (): Promise<void> => { const end = Date.now() + 30000; while (Date.now() < end) { const clean = viteOut.replace(/\x1b\[[0-9;]*m/g, ''); if (/localhost:49331\/|127\.0\.0\.1:49331\//.test(clean) && /ready in/.test(clean)) return; if (vite.exitCode !== null) throw new Error(`vite exited ${vite.exitCode}: ${viteOut.slice(-1000)}`); await delay(100); } throw new Error(`vite did not start: ${viteOut.slice(-1000)}`); };
+  let chromeChild: ReturnType<typeof spawn> | null = null;
+  let profile = '';
+  try {
+    await waitServer();
+    profile = fs.mkdtempSync(path.join(os.tmpdir(), 'rtb-fp-overlap-'));
+    chromeChild = spawn(chrome, [`--user-data-dir=${profile}`, '--remote-debugging-address=127.0.0.1', '--remote-debugging-port=0', '--disable-background-networking', '--disable-component-update', '--disable-sync', '--no-first-run', '--disable-domain-reliability', '--disable-quic', '--no-proxy-server', '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1', '--no-default-browser-check', '--window-size=1920,1080', 'about:blank'], { cwd, stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true });
+    const endpoint = await new Promise<string>((resolve, reject) => {
+      let log = ''; const timer = setTimeout(() => reject(new Error(`CDP endpoint timeout: ${log}`)), 15000);
+      chromeChild!.on('error', reject); chromeChild!.once('exit', code => { clearTimeout(timer); reject(new Error(`Chrome exited ${code}: ${log}`)); });
+      chromeChild!.stderr!.on('data', d => { log = (log + String(d)).slice(-4000); const m = /DevTools listening on (ws:\/\/127\.0\.0\.1:[0-9]+\/devtools\/browser\/[^\s]+)/.exec(log); if (m) { clearTimeout(timer); resolve(m[1]!); } });
+    });
+    const ws = new WebSocket(endpoint); await once(ws, 'open');
+    const cdp = new Cdp(ws);
+    const { targetInfos } = await cdp.send<{ targetInfos: { type: string; targetId: string }[] }>('Target.getTargets', {}, false);
+    const target = targetInfos.find(t => t.type === 'page'); assert.ok(target, 'page target');
+    const { sessionId } = await cdp.send<{ sessionId: string }>('Target.attachToTarget', { targetId: target.targetId, flatten: true }, false);
+    cdp.sessionId = sessionId;
+    await cdp.send('Page.enable'); await cdp.send('Runtime.enable'); await cdp.send('Page.bringToFront');
+    await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: `(${installProbe.toString()})()` });
+    const allWidths = [
+      { w: 360, h: 800, dpr: 3, mobile: true, tag: '360x800 DPR3 mobile' },
+      { w: 390, h: 844, dpr: 3, mobile: true, tag: '390x844 DPR3 mobile' },
+      { w: 412, h: 915, dpr: 3, mobile: true, tag: '412x915 DPR3 mobile' },
+      { w: 820, h: 1180, dpr: 2, mobile: false, tag: '820x1180 DPR2' },
+      { w: 1366, h: 768, dpr: 1, mobile: false, tag: '1366x768 DPR1' },
+      { w: 1920, h: 1080, dpr: 1, mobile: false, tag: '1920x1080 DPR1' },
+    ];
+    const onlyWidth = (process.env.RTB_OVERLAP_ONLY ?? '').split(',').filter(Boolean);
+    const widths = onlyWidth.length ? allWidths.filter(x => onlyWidth.includes(String(x.w))) : allWidths;
+    const results: { tag: string; frames: number; framesWithMarks: number; figures: number; marks: number; hits: number; samples: unknown[] }[] = [];
+    for (const cfg of widths) {
+      await cdp.send('Emulation.setDeviceMetricsOverride', { width: cfg.w, height: cfg.h, deviceScaleFactor: cfg.dpr, mobile: cfg.mobile });
+      await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: cfg.mobile, maxTouchPoints: cfg.mobile ? 5 : 1 });
+      const url = `http://127.0.0.1:49331/?source=server&coin=BTC&_fp=${Date.now()}`;
+      await cdp.send('Page.navigate', { url });
+      const ready = await cdp.eval<string>(`new Promise((resolve, reject) => {
+        const end = performance.now() + 30000;
+        const look = () => {
+          const h = window.__hlm;
+          if (h && h.heat && h.heat.overlay && h.store && h.hub && h.store.state.markets.length > 0 && document.visibilityState === 'visible') resolve(document.visibilityState);
+          else if (performance.now() > end) reject(new Error('page not ready: ' + document.visibilityState + ' ' + !!h));
+          else setTimeout(look, 100);
+        };
+        look();
+      })`);
+      assert.equal(ready, 'visible');
+      // Instrument the existing overlay context's prototype hooks (installed before page scripts, pointed at this overlay).
+      const summary = await cdp.eval<{ frames: number; framesWithMarks: number; figures: number; marks: number; hits: number; samples: unknown[]; configs: number }>(`(async () => {
+        const h = window.__hlm, probe = window.__fpProbe;
+        probe.overlay = h.heat.overlay;
+        const frames = (n = 2) => new Promise(resolve => { let left = n; const step = () => (--left <= 0 ? resolve() : requestAnimationFrame(step)); requestAnimationFrame(step); });
+        const waitFor = async (fn, ms = 20000) => { const end = performance.now() + ms; while (performance.now() < end) { try { if (fn()) return true; } catch {} await new Promise(r => setTimeout(r, 80)); } return false; };
+        const enter = document.querySelector('.rtb-fp-tool');
+        const click = enter && enter.offsetParent ? enter : document.querySelector('.rtb-fp-tab');
+        if (!click) throw new Error('no footprint mode entry on page');
+        click.click();
+        if (!await waitFor(() => h.heat.root.classList.contains('rtb-fp-active'), 10000)) throw new Error('mode did not enter');
+        await frames(3);
+        const ensureSignals = () => {
+          const fp = h.store.state.footprint;
+          h.store.set({ footprint: { ...fp, signalExhaustion: true, signalUnusual: true, signalOrders: true, signalPocPath: true, signalMinOrderUsd: 25000, markets: 'chart' } });
+        };
+        ensureSignals();
+        await waitFor(() => h.hub.prints.items.length > 0, 15000);
+        let configs = 0;
+        const tfs = ['1m', '5m', '15m', '1h'], units = ['usd', 'coin'], sizes = ['normal', 'medium', 'large'], styles = ['bars', 'delta', 'volume', 'cells'];
+        for (const tf of tfs) {
+          h.store.set({ timeframe: tf });
+          const loaded = await waitFor(() => h.store.state.timeframe === tf && h.heat.footprintData.bars.size > 0, 20000);
+          if (!loaded) throw new Error('no footprint bars for ' + tf);
+          ensureSignals();
+          await frames(3);
+          for (const unit of units) for (const size of sizes) for (const style of styles) {
+            const state = h.store.state, fp = state.footprint;
+            probe.enabled = true; probe.cur = null;
+            window.__fpState = { w: ${cfg.w}, h: ${cfg.h}, units: unit, numberSize: size, style, timeframe: tf };
+            h.store.set({
+              units: unit,
+              footprint: { ...fp, signalExhaustion: true, signalUnusual: true, signalOrders: true, signalPocPath: true, signalMinOrderUsd: 25000, markets: 'chart', style: style === 'bars' ? undefined : style, numberSize: size === 'normal' ? undefined : size },
+            });
+            h.heat.invalidate();
+            await frames(2);
+            probe.finishCurrent();
+            probe.enabled = false;
+            configs++;
+          }
+        }
+        return { frames: probe.totals.frames, framesWithMarks: probe.totals.framesWithMarks, figures: probe.totals.figures, marks: probe.totals.marks, hits: probe.totals.hits, samples: probe.hitSamples, configs };
+      })()`);
+      results.push({ tag: cfg.tag, ...summary });
+      console.log(`overlap ${cfg.tag}: configs=${summary.configs} frames=${summary.frames} framesWithMarks=${summary.framesWithMarks} figures=${summary.figures} marks=${summary.marks} hits=${summary.hits}`);
+      if (summary.hits) console.log(JSON.stringify(summary.samples.slice(0, 3)));
+    }
+    const total = results.reduce((a, r) => ({ frames: a.frames + r.frames, framesWithMarks: a.framesWithMarks + r.framesWithMarks, figures: a.figures + r.figures, marks: a.marks + r.marks, hits: a.hits + r.hits }), { frames: 0, framesWithMarks: 0, figures: 0, marks: 0, hits: 0 });
+    console.log('OVERLAP TOTAL ' + JSON.stringify(total));
+    assert.equal(total.hits, 0, 'no mark box may meet a figure box');
+    assert.ok(total.marks > 1000, `marks were checked (${total.marks})`);
+    assert.ok(total.figures > 1000, `figures were checked (${total.figures})`);
+    ws.close();
+  } finally {
+    try { vite.kill(); } catch { /* ignore */ }
+    if (chromeChild && chromeChild.exitCode === null) { try { chromeChild.kill(); } catch { /* ignore */ } await once(chromeChild, 'exit').catch(() => undefined); }
+    if (profile) { try { fs.rmSync(profile, { recursive: true, force: true }); } catch { /* ignore */ } }
+  }
+});

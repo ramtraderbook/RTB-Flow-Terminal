@@ -9,6 +9,8 @@ import type { View } from '../../view.ts';
 import { inCoins } from '../../units.ts';
 import type { FootprintSettings } from '../settings.ts';
 import { barAlpha, footprintText, MODE_NUMBER_BACKING_ALPHA, MODE_NUMBER_HALO_PX, numberContour } from '../ink.ts';
+import { signalRowLayout } from '../signal-geometry.ts'; // RTB: signal end piece reserve
+import { paintSignalMarks } from '../signal-draw.ts'; // RTB: footprint signals end piece
 
 /** The same signature as upstream `paintFootprint`, so the heat-pane seam is one call whichever style is chosen. */
 export type FootprintPainter = (
@@ -58,8 +60,9 @@ export function styleFrame(data: FootprintData, lod: LodFrame, tf: string, view:
   const step = data.step;
   if (!(step > 0) || lod.barAlpha <= STYLE_FADE_MIN || !(pw > 0) || !(view.t1 > view.t0)) return null;
   const tfMs = TIMEFRAMES[tf] ?? 3_600_000, slot = pw * tfMs / (view.t1 - view.t0);
-  const rowPx = Math.abs(view.yOf(0, ph) - view.yOf(step, ph)), layout = footprintLayout(slot);
+  const rowPx = Math.abs(view.yOf(0, ph) - view.yOf(step, ph));
   const settings = look?.settings;
+  const layout = signalRowLayout(footprintLayout(slot), settings); // RTB: signal end piece reserve
   const mode = settings?.text ?? 'split';
   return {
     tfMs, step, slot, rowPx, layout,
@@ -181,6 +184,14 @@ export function drawNumberBackings(
 export const neutralInk = (p: Palette): string => footprintText(p);
 /** Contour behind every number: the palette's background tone. */
 export const numberOutline = (p: Palette): string => numberContour(p);
+
+export function paintStyleSignals(
+  ctx: CanvasRenderingContext2D, data: FootprintData, lod: LodFrame, tf: string, view: View, pw: number, ph: number,
+  p: Palette, f: StyleFrame, look: FootprintLook | undefined,
+): void {
+  if (!look?.signals || !look.settings) return;
+  paintSignalMarks(ctx, data, lod, tf, view, pw, ph, p, f.layout, look.settings, look.signals, f.until);
+}
 
 export { rowText };
 

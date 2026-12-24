@@ -37,6 +37,16 @@ export interface FootprintSettings {
   style?: FootprintStyle;
   /** RTB: printed number size: absent is Normal (10.5 px), medium 12.5 px, large 14.5 px. */
   numberSize?: 'medium' | 'large'; // RTB: absent is Normal
+  /** RTB: exhaustion at the extremes mark, aggressive volume shrinking into an extreme (optional, absent = off). */
+  signalExhaustion?: boolean;
+  /** RTB: unusual cell mark, a row much busier than in recent candles (optional, absent = off). */
+  signalUnusual?: boolean;
+  /** RTB: large orders in their cell mark, recorded market orders from the floor (optional, absent = off). */
+  signalOrders?: boolean;
+  /** RTB: point-of-control path between candles (optional, absent = off). */
+  signalPocPath?: boolean;
+  /** RTB: smallest large order in BTC dollars; absent = $25,000 (validated from the page's size floor). */
+  signalMinOrderUsd?: number;
 }
 
 /** RTB: our footprint row styles, one per file under `styles/`; the original bars are the absence of this setting. */
@@ -54,6 +64,7 @@ export function readFootprint(saved: unknown): FootprintSettings {
   const levelColor = readLevelColor(s.levelColor); // RTB: #rrggbb only; anything else reads as absent (the theme's profile colour)
   const style = readStyle(s.style); // RTB: footprint style, absent for the original bars
   const numberSize = s.numberSize === 'medium' || s.numberSize === 'large' ? s.numberSize : undefined; // RTB: absent reads as Normal
+  const minOrder = typeof s.signalMinOrderUsd === 'number' && Number.isFinite(s.signalMinOrderUsd) && s.signalMinOrderUsd >= 25_000 && s.signalMinOrderUsd <= 1e10 ? s.signalMinOrderUsd : undefined;
   return {
     text: s.text === 'delta' || s.text === 'total' || s.text === 'none' ? s.text : 'split',
     diagonal: flag(s.diagonal, d.diagonal), zones: flag(s.zones, d.zones), nakedPoc: flag(s.nakedPoc, d.nakedPoc),
@@ -66,5 +77,11 @@ export function readFootprint(saved: unknown): FootprintSettings {
     ...(style ? { style } : {}), // RTB: omitted while the original bars are used, so old saves and defaults stay identical
     ...(levelColor ? { levelColor } : {}), // RTB: omitted while the theme's profile colour is used, so old saves and defaults stay identical
     ...(numberSize ? { numberSize } : {}), // RTB: omitted while Normal, so old saves and defaults stay identical
+    // RTB: signals off by default; false/absent adds no key
+    ...(s.signalExhaustion === true ? { signalExhaustion: true } : {}),
+    ...(s.signalUnusual === true ? { signalUnusual: true } : {}),
+    ...(s.signalOrders === true ? { signalOrders: true } : {}),
+    ...(s.signalPocPath === true ? { signalPocPath: true } : {}),
+    ...(minOrder !== undefined ? { signalMinOrderUsd: minOrder } : {}),
   };
 }

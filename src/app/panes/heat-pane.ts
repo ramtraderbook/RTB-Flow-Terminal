@@ -116,9 +116,11 @@ import { paintCandleLevels } from '../footprint/candle-draw.ts'; // RTB: per-can
 import { paintCandleUnderlay } from '../footprint/candle-underlay.ts'; // RTB: point-of-control row line under the rows
 import { appendCandleLevelLines } from '../footprint/value-lines.ts'; // RTB: append POC / VAH / VAL hover lines
 import { FootprintRuns, paintRuns } from '../footprint/runs.ts';
+import { publishSignalRowStep } from '../footprint/signal-row-step.ts'; // RTB: the alerts judge the marks' rows
 import { footprintRowStep } from '../footprint/grouping-status.ts'; // RTB: fixed price grouping seam (pure decision, hysteresis and notice in our module)
 import { footprintModeLiveFollow, footprintModeLod } from '../../rtb/mode/footprint-mode-lod.ts'; // RTB: footprint mode keeps the heat map at its own strength
 import { footprintPainter } from '../footprint/styles/index.ts'; // RTB: footprint style table seam
+import { SignalHost, signalPrintFloor, signalUnusualFrom } from '../footprint/signal-host.ts'; // RTB: footprint signals seam
 import { withFootprintNumberSize, numberFrameGeometry } from '../footprint/number-size.ts'; // RTB: printed number size seam
 import { cutForReplay, paintVwap, type VwapLine } from '../vwap/paint.ts';
 import { DRAG_MIN_PX, MINUTE, selects, type RangeSelection } from '../range/selection.ts';
@@ -1134,6 +1136,7 @@ export class HeatPane {
   #zoomDrag: { x: number; y: number; view: Bounds; moved: boolean; travelled: boolean } | null = null;
   #wasLoaded = false;
   #footprint = new FootprintData();
+  readonly #signals = new SignalHost(); // RTB: footprint signals frame and fine load
   /** The Flow history's bars: their statistics and minutes alone, without rows (FootprintData `sumsOnly`), loaded apart from the footprint's. */
   #sizes = new FootprintData(true);
   /**
@@ -1348,9 +1351,9 @@ export class HeatPane {
   /** The Flow history's bars, without rows (`#sizes`). */
   get sizesData(): FootprintData { return this.#sizes; }
   /** The source has more than it answered (a membership's older history, archive/chart-history.ts): the bars are asked for again. */
-  olderChanged(): void { for (const bars of [this.#footprint, this.#sizes, this.#statSums]) bars.forget(); this.invalidate(); }
+  olderChanged(): void { for (const bars of [this.#footprint, this.#sizes, this.#statSums, this.#signals.fine]) bars.forget(); this.invalidate(); } // RTB: also forget the fine exhaustion load
   /** Hours of the recorded history over [from, to) came in late: their bars are asked for again, and drawn as held until then. */
-  lateHours(from: number, to: number): void { for (const bars of [this.#footprint, this.#sizes, this.#statSums]) bars.again(from, to); this.invalidate(); }
+  lateHours(from: number, to: number): void { for (const bars of [this.#footprint, this.#sizes, this.#statSums, this.#signals.fine]) bars.again(from, to); this.invalidate(); } // RTB: also re-read the fine exhaustion load
   /** The Bar stats' bars without rows (`#statSums`). */
   get statSums(): FootprintData { return this.#statSums; }
   /**
@@ -2203,7 +2206,7 @@ export class HeatPane {
     if (this.#leftCss !== leftCss) { this.#leftCss = leftCss; this.root.style.setProperty('--gutter-left', leftCss); }
     this.#fitCorner(this.plotW);
     this.#manageRaster();
-    if (state.show.bubbles) this.hub.ensurePrints(this.view, scaledUsd(state.tradeBubbles.minUsd));
+    const printsFloor = signalPrintFloor(state); if (printsFloor !== null) this.hub.ensurePrints(this.view, printsFloor); // RTB: Trades and signal prints share one floor
     if (state.liquidations.on) this.hub.ensureLiquidations(this.view, scaledUsd(state.liquidations.minUsd));
     if (state.keyLevels.on && anyLine(state.keyLevels)) this.#ensureKeyLevels(state);
     if (state.vwap.on) this.#ensureVwap(state);
@@ -2304,7 +2307,7 @@ export class HeatPane {
     // without rows carry no coins): the row statistics read the view alone.
     const coinRun = coinRunOf(inCoins(), state.barStatOptions, this.#statSums.coins);
     const dayRows = state.show.stats && state.barStatOptions.cvdFrom === 'day' && enabledStats(state.barStats).some(def => def.running && readsRows(def, this.#statSums.totals, coinRun));
-    const from = dayRows ? Math.min(v.t0, dayStartOf(v.t0, resolveZone('page', state.timeZone))) : v.t0;
+    const from = signalUnusualFrom(dayRows ? Math.min(v.t0, dayStartOf(v.t0, resolveZone('page', state.timeZone))) : v.t0, state.footprint, TIMEFRAMES[state.timeframe] ?? 3_600_000); // RTB: unusual baseline bars loaded before the view
     const cuts = dayRows && coinRun ? linesToAsk([state.barStatOptions.retailUsd, state.barStatOptions.whaleUsd], scaledUsd) : [];
     // A map zoomed out past drawing its rows reads none of a membership's older history for them (weeks of files, for nothing seen).
     const tfMs = TIMEFRAMES[state.timeframe] ?? 3_600_000, unseen = this.hub.older?.first != null && this.plotW * tfMs / (v.t1 - v.t0) < OLDER_ROWS_PX && !this.statsReadRows(state);
@@ -2371,6 +2374,7 @@ export class HeatPane {
    * does not.
    */
   #stepFootprint(state: AppState): void {
+    publishSignalRowStep(this); // RTB: the alerts read the rows the footprint draws, or would draw at this zoom while hidden
     const v = this.view, pw = this.plotW, ph = this.plotH, now = performance.now(), drawn = state.show.footprint;
     if (v.t1 > v.t0) {
       // The Flow history's warm-up may ask for its bars while it does not show, so that switching it on draws at once (size-history/warm.ts).
@@ -2397,6 +2401,7 @@ export class HeatPane {
     if (!(drawn || this.statsReadRows(state)) || !(v.t1 > v.t0)) {
       // The footprint's fade-out still runs its frames, and a trap scan under way stops (review 2026-11-22: with the Flow history on, this return
       // used to come after them).
+      this.#signals.clearFine(); // RTB: drop the fine exhaustion load when nothing is drawn
       this.#lodFrame = this.#lod.step(now, { enabled: false, hasData: false, widthCss: 0, rowHeightCss: 0, factor: 0 });
       this.#traps.clear();
       if (this.#lodFrame.needsFrame) this.invalidate();
@@ -2406,6 +2411,7 @@ export class HeatPane {
     const { markets, window, rowStep, cuts } = this.#footprintAsk(state);
     if (!markets.length) this.#footprint.clear();
     if (markets.length) this.#footprint.ensure(markets.join(','), state.timeframe, window, rowStep, this.#footprintLoad, () => this.invalidate(), cuts, this.hub.sourceNow());
+    this.#signals.ensureFine({ data: this.#footprint, state, view: v, drawn, markets, tf: state.timeframe, tfMs, load: this.#footprintLoad, onLoad: () => this.invalidate(), sourceNow: this.hub.sourceNow() }); // RTB: fixed fine exhaustion load
     const rowH = rowStep > 0 ? Math.abs(v.yOf(0, ph) - v.yOf(rowStep, ph)) : 0;
     // The candles drawn, the exchange's before the chart's own among them: a view older than the chart's candles has its footprint too (Plus).
     const factor = visibilityFactor(this.candlesDrawn(state), tfMs, v, pw, ph, rowH || 1, rowStep || 1);
@@ -2483,7 +2489,8 @@ export class HeatPane {
     this.#pulseRects = [];
     if (state.show.footprint) {
       const marks = this.#footprintMarks.get(this.#footprint, state.barStatOptions), fp = state.footprint;
-      paintCandleUnderlay(ctx, this.#footprint, this.#lodFrame, TIMEFRAMES[state.timeframe] ?? 3_600_000, v, pw, ph, p, fp, undefined, this.hub.sourceNow()); // RTB: point-of-control row line under the rows
+      const signalFrame = this.#signals.frameFor({ data: this.#footprint, state, view: v, tfMs: TIMEFRAMES[state.timeframe] ?? 3_600_000, now: pageNow(), sourceNow: this.hub.sourceNow(), replaying: replaying(), markets: this.footprintMarkets(state), prints: this.hub }); // RTB: footprint signals frame
+      paintCandleUnderlay(ctx, this.#footprint, this.#lodFrame, TIMEFRAMES[state.timeframe] ?? 3_600_000, v, pw, ph, p, fp, undefined, this.hub.sourceNow(), signalFrame); // RTB: point-of-control row line under the rows
       // Zones and naked points of control only while the footprint itself shows, faded with it: zoomed out, its data is still loaded.
       if ((fp.zones || fp.nakedPoc) && this.#lodFrame.barAlpha > 0.05 && state.seriesInstrument === state.marketId) {
         const tfMs = TIMEFRAMES[state.timeframe] ?? 3_600_000;
@@ -2491,7 +2498,7 @@ export class HeatPane {
         const drawn = this.candlesDrawn(state), own = drawn.indexOf(state.candles[0]!), whole = own <= 0 || drawn[own - 1]![0] >= drawn[own]![0] - tfMs;
         paintRuns(ctx, this.#footprintRuns.get(this.#footprintMarks.key, marks, drawn, tfMs, this.#footprint.step, pageNow(), { zones: fp.zones, pocs: fp.nakedPoc && whole }, v.t1), v, pw, ph, p, this.#lodFrame.barAlpha);
       }
-      withFootprintNumberSize(ctx, fp, () => numberFrameGeometry(this.#footprint, state.timeframe, v, pw, ph), c => (footprintPainter(fp) ?? paintFootprint)(c, this.#footprint, this.#lodFrame, state.timeframe, v, pw, ph, p, this.#trapMarks(), { marks, settings: fp, ...(replaying() ? { until: pageNow() } : {}) })); // RTB: footprint style
+      withFootprintNumberSize(ctx, fp, () => numberFrameGeometry(this.#footprint, state.timeframe, v, pw, ph), c => (footprintPainter(fp) ?? paintFootprint)(c, this.#footprint, this.#lodFrame, state.timeframe, v, pw, ph, p, this.#trapMarks(), { marks, settings: fp, signals: signalFrame, ...(replaying() ? { until: pageNow() } : {}) })); // RTB: footprint style
     }
     this.#startPulse();
     this.#labels.clear(); // the frame's labels begin here: the profiles' captions first, then the lines'
@@ -7159,7 +7166,7 @@ export class HeatPane {
     if (!(step > 0) || this.#lodFrame.barAlpha < 0.3) return null;
     const tfMs = TIMEFRAMES[this.store.state.timeframe] ?? 3_600_000, start = Math.floor(t / tfMs) * tfMs, bar = data.bars.get(start);
     if (!bar || (replaying() && start + tfMs > pageNow())) return null;
-    const slot = pw * tfMs / (v.t1 - v.t0), layout = footprintLayout(slot), left = v.xOf(start, pw) + layout.colLeft;
+    const slot = pw * tfMs / (v.t1 - v.t0), layout = this.#signals.layout(footprintLayout(slot), this.store.state.footprint), left = v.xOf(start, pw) + layout.colLeft; // RTB: signal end piece reserves room
     if (x < left || x > left + layout.colWidth) return null;
     const cell = rowCellAt(bar, step, price);
     if (!cell) return null;
@@ -7178,7 +7185,7 @@ export class HeatPane {
     const markets = this.footprintMarkets(state).length;
     let venueLines = VENUE_LINES, lines = rowCellLines(hit.cell, hit.bar, this.footprintData.step, state.timeframe, diagonal, markets, venueLines);
     while (venueLines >= 0 && layoutInfo(() => 0, lines).height > ph - 8) lines = rowCellLines(hit.cell, hit.bar, this.footprintData.step, state.timeframe, diagonal, markets, --venueLines);
-    appendCandleLevelLines(lines, hit.cell, hit.bar, venueLines, diagonal, markets, this.footprintData.step, state.timeframe, this.footprintData, TIMEFRAMES[state.timeframe] ?? 3_600_000, state.footprint, ph - 8, undefined, this.hub.sourceNow()); // RTB: append POC / VAH / VAL lines when on and refit
+    appendCandleLevelLines(lines, hit.cell, hit.bar, venueLines, diagonal, markets, this.footprintData.step, state.timeframe, this.footprintData, TIMEFRAMES[state.timeframe] ?? 3_600_000, state.footprint, ph - 8, undefined, this.hub.sourceNow(), this.#signals.hoverLines(hit.bar.t, this.footprintData.step, hit.cell.low, state.footprint)); // RTB: append POC / VAH / VAL lines and signals when on and refit
     paintInfoBox(ctx, lines, x, y, { x0: 0, y0: 0, x1: pw, y1: ph }, p, { placement: touch ? 'up' : 'center' });
   }
 

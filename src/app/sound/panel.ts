@@ -11,6 +11,7 @@ import { usd as formatUsd } from '../format.ts';
 import { amount, inCoins } from '../units.ts';
 import { t, tn } from '../i18n.ts';
 import { scaledUsd, unscaledUsd } from '../coin.ts';
+import { footprintAlertRows } from '../footprint/signal-alert-panel.ts'; // RTB: footprint signal alerts in Sounds
 
 /** Reusable liquidation sound controls (Sounds panel and Tape settings share the same store state). */
 export function liqSoundRows(store: Store, sounds: Sounds | null, rerender: () => void): HTMLElement[] {
@@ -180,6 +181,8 @@ function panelSounds(store: Store, p: PanelSounds, alerts: Alerts, sounds: Sound
   body.append(heading(t('Open interest')),
     switchRow(t('Unusual open interest change'), t('A candle closed with an open-interest change that Highlights calls unusual. Two quick ticks.'), p.oi.jump, jump => change('oi', { jump })),
     tests('oi-jump', false));
+
+  body.append(...footprintAlertRows(store, rerender)); // RTB: footprint signals alerts and their smallest large order
 
   const recent = [
     // Written now, in the page's units (an alert keeps the numbers its words name: `Alerts.text`).
