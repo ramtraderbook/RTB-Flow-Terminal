@@ -2,7 +2,6 @@
 // size floors are) are placed in the candle and row where they started, per side. Swift: no drawing, no texts.
 import type { Bar } from '../types.ts';
 import { binOf } from '../../../shared/footprint.ts';
-import { PRINTS_PER_ANSWER } from '../../../shared/prints.ts';
 import { scaledUsd } from '../../coin.ts';
 import { candleExact, type SignalContext } from './common.ts';
 
@@ -23,8 +22,11 @@ export interface BigOrderLike {
 export interface BigOrdersOptions {
   /** Minimum order size in dollars; defaults to `scaledUsd(BIG_ORDER_FLOOR_USD)`. */
   minUsd?: number;
-  /** Whether the answer was cut at its 5,000-order cap for the window; defaults to `prints.length >= PRINTS_PER_ANSWER`. */
-  cut?: boolean;
+  /**
+   * Required: whether the answer was cut at its cap for the window. A caller knows how it asked (the page's print book tracks
+   * its floor and cut), so the detector no longer guesses from the array length after filtering.
+   */
+  cut: boolean;
 }
 
 export interface BigOrderSide {
@@ -48,11 +50,11 @@ export interface BigOrdersResult {
 }
 
 /** The detector over prints (it filters to the candle window `[start, start + tfMs)`, the floor, side and start price). */
-export function bigOrdersFrom(prints: readonly BigOrderLike[], start: number, tfMs: number, step: number, minUsd: number, cut: boolean, exact: boolean): BigOrdersResult {
+export function bigOrdersFrom(prints: readonly BigOrderLike[], start: number, tfMs: number, step: number, minUsd: number, cut: boolean, exact: boolean, now = Infinity): BigOrdersResult {
   if (!(step > 0) || !Number.isFinite(step)) return { exact, cut, rows: [] };
   const end = start + tfMs, byLow = new Map<number, BigOrderRow>();
   for (const p of prints) {
-    if (!p || !(p.t >= start && p.t < end)) continue;
+    if (!p || !(p.t >= start && p.t < end && p.t <= now)) continue;
     if (p.side !== 'buy' && p.side !== 'sell') continue;
     if (!(p.usd > 0 && p.usd >= minUsd) || !Number.isFinite(p.usd)) continue;
     const raw = p.side === 'buy' ? p.lo : p.hi;
@@ -72,12 +74,12 @@ export function bigOrdersFrom(prints: readonly BigOrderLike[], start: number, tf
 /**
  * Large recorded market orders of one candle, by row and side: count, sum and largest. An order belongs to the candle where it started
  * (`t`, its first fill's time) and the row of the price it started at: the recorder counts a buy at its lowest fill and a sell at its
- * highest (where it met resting orders), otherwise its recorded price. Several venues' prints are added together; orders smaller than
- * `minUsd` and prints outside [bar.t, bar.t + tfMs) are ignored. `cut` says an answer hit the 5,000 cap so the caller can say it; it is
- * independent of `exact`, which reports the candle's closure and coverage.
+ * highest (where it met resting orders), otherwise its recorded price. Orders after `ctx.now` (a replay) are ignored. Several venues'
+ * prints are added together; orders smaller than `minUsd` and prints outside [bar.t, bar.t + tfMs) are ignored. `cut` is required so
+ * the caller states whether the window's answer hit its cap; it is independent of `exact`, which reports the candle's closure and
+ * coverage.
  */
-export function bigOrdersOf(prints: readonly BigOrderLike[], bar: Pick<Bar, 't' | 'minutes'>, ctx: SignalContext, options: BigOrdersOptions = {}): BigOrdersResult {
+export function bigOrdersOf(prints: readonly BigOrderLike[], bar: Pick<Bar, 't' | 'minutes'>, ctx: SignalContext, options: BigOrdersOptions): BigOrdersResult {
   const minUsd = options.minUsd ?? scaledUsd(BIG_ORDER_FLOOR_USD);
-  const cut = options.cut ?? prints.length >= PRINTS_PER_ANSWER;
-  return bigOrdersFrom(prints, bar.t, ctx.tfMs, ctx.step, minUsd, cut, candleExact(bar, ctx));
+  return bigOrdersFrom(prints, bar.t, ctx.tfMs, ctx.step, minUsd, options.cut, candleExact(bar, ctx), ctx.now);
 }
