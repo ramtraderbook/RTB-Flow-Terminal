@@ -1,5 +1,9 @@
+import { closeSync, copyFileSync, existsSync, mkdtempSync, openSync, readSync, rmSync, statSync, statfsSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { basename, dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { pathToFileURL } from 'node:url';
+import { assertSafeTempDirs, assertSafeWriteTarget, canonicalPath } from './read-only-guard.mts';
 import { HOUR_MS, type HistoryColumn } from '../../shared/history-hour.ts';
 import { LT_LENGTH } from '../../shared/lt-sample.ts';
 import { COLUMN_MS } from '../../shared/recorder.ts';
@@ -75,7 +79,7 @@ const READ_ONLY = { open: true, readOnly: true, timeout: 500 } as const;
 
 /** Path must be a verified nightly backup, never the active recorder store. */
 export function openTerminalBackup(path: string): SqliteDepthSource {
-  const db = new DatabaseSync(path, READ_ONLY);
+  const db = new DatabaseSync(`${pathToFileURL(path).href}?mode=ro&immutable=1`, READ_ONLY);
   try {
     const hasTracker = db.prepare("SELECT 1 FROM sqlite_schema WHERE name = 'depth_lt' AND type = 'table'").get() !== undefined;
     const findBooks = db.prepare('SELECT DISTINCT inst FROM depth_columns ORDER BY inst');
@@ -114,10 +118,7 @@ export function openTerminalBackup(path: string): SqliteDepthSource {
   } catch (error) { db.close(); throw error; }
 }
 
-export function openFlowDepth(path: string): SqliteDepthSource {
-  const uri = pathToFileURL(path);
-  uri.searchParams.set('mode', 'ro');
-  const db = new DatabaseSync(uri.href, READ_ONLY);
+function flowDepthSource(db: DatabaseSync, cleanup: () => void): SqliteDepthSource {
   try {
     const coverage = db.prepare(`SELECT COUNT(DISTINCT timestamp / ${FLOW_SAMPLE_SECONDS}) AS n FROM depth_snapshots WHERE timestamp >= ? AND timestamp < ?`);
     const query = db.prepare(`SELECT s.id, s.timestamp, l.price_level AS priceLevel, l.bid_qty AS bidQty, l.ask_qty AS askQty
@@ -126,7 +127,7 @@ export function openFlowDepth(path: string): SqliteDepthSource {
     const counts = dbRows();
     return {
       provenance: [FLOW_PROVENANCE],
-      minBinUsd: 0, counts, close: () => db.close(), books: () => [FLOW_BOOK],
+      minBinUsd: 0, counts, close: () => { try { db.close(); } finally { cleanup(); } }, books: () => [FLOW_BOOK],
       observedSlots: (from, to) => countOf(coverage.get(from / 1000, to / 1000)),
       read(book, from, to) {
         if (book !== FLOW_BOOK) return [];
@@ -147,5 +148,122 @@ export function openFlowDepth(path: string): SqliteDepthSource {
         return out;
       },
     };
-  } catch (error) { db.close(); throw error; }
+  } catch (error) {
+    try { db.close(); } catch { /* preserve the original failure */ }
+    cleanup();
+    throw error;
+  }
+}
+
+function flowJournalMode(path: string): 'wal' | 'rollback' {
+  let fd: number | undefined;
+  try {
+    fd = openSync(path, 'r');
+    const header = Buffer.alloc(100);
+    const bytes = readSync(fd, header, 0, 100, 0);
+    if (bytes < 20 || header.toString('ascii', 0, 16) !== 'SQLite format 3\u0000') throw new Error(`Invalid SQLite database: ${path}`);
+    const writeVersion = header[18], readVersion = header[19];
+    if (writeVersion === 2 || readVersion === 2) return 'wal';
+    if (writeVersion !== 1 || readVersion !== 1) throw new Error(`Unsupported SQLite database format: ${path}`);
+    return 'rollback';
+  } finally { if (fd !== undefined) closeSync(fd); }
+}
+
+function fileSignature(path: string): string {
+  const st = statSync(path, { bigint: true });
+  return `${st.dev}:${st.ino}:${st.size}:${st.mtimeNs}:${st.ctimeNs}:${st.nlink}`;
+}
+
+function temporaryFreeBytes(directory: string): number {
+  const st = statfsSync(directory, { bigint: true });
+  return Number(st.bavail * st.bsize);
+}
+
+function waitBriefly(ms: number): void {
+  const wait = new Int32Array(new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT));
+  Atomics.wait(wait, 0, 0, ms);
+}
+
+export interface FlowDepthOpenOptions {
+  available?: (directory: string) => number;
+}
+
+export function openFlowDepth(path: string, options: FlowDepthOpenOptions = {}): SqliteDepthSource {
+  const resolved = canonicalPath(path);
+  const sourceRoots = [path, dirname(path), resolved, dirname(resolved)];
+  assertSafeTempDirs(sourceRoots);
+  const mode = flowJournalMode(path);
+  if (mode === 'rollback') {
+    const journal = `${path}-journal`;
+    if (existsSync(journal)) {
+      let hot = true;
+      try { hot = statSync(journal).size > 0; } catch { hot = true; }
+      if (hot) throw new Error(`Flow Data SQLite has a hot rollback journal (${journal}); refusing to read a database needing recovery`);
+    }
+    for (const sidecar of [`${path}-wal`, `${path}-shm`]) {
+      if (existsSync(sidecar)) throw new Error(`Flow Data SQLite has an unexpected WAL sidecar (${sidecar}) in rollback journal mode; refusing to open`);
+    }
+    const uri = pathToFileURL(path);
+    uri.searchParams.set('mode', 'ro');
+    const db = new DatabaseSync(uri.href, READ_ONLY);
+    return flowDepthSource(db, () => { /* opened read-only in place: no temp copy to remove */ });
+  }
+  const directory = mkdtempSync(join(tmpdir(), 'rtb-flow-depth-'));
+  assertSafeWriteTarget('Flow Data temp directory', directory, { roots: sourceRoots, directory: true });
+  const copy = join(directory, basename(path) || 'flow.sqlite');
+  const cleanup = (): void => { rmSync(directory, { recursive: true, force: true }); };
+  try {
+    assertSafeWriteTarget('Flow Data temp copy', copy, { roots: sourceRoots });
+    const walSource = `${path}-wal`, walCopy = `${copy}-wal`;
+    let lastError: unknown;
+    for (let attempt = 0; attempt < 5; attempt++) {
+      for (const temp of [copy, walCopy, `${copy}-shm`]) {
+        try { rmSync(temp, { force: true }); } catch { /* fresh copy next attempt */ }
+      }
+      try {
+        const mainBefore = fileSignature(path);
+        const walBefore = existsSync(walSource) ? fileSignature(walSource) : null;
+        const required = statSync(path).size + (walBefore ? statSync(walSource).size : 0);
+        const free = (options.available ?? temporaryFreeBytes)(directory);
+        if (!Number.isFinite(free) || free < required) {
+          throw new Error(`Flow Data temp copy: insufficient free space (${free} bytes available; need ${required} bytes)`);
+        }
+        copyFileSync(path, copy);
+        if (walBefore !== null) {
+          if (!existsSync(walSource)) throw Object.assign(new Error('Flow Data WAL changed while copying'), { retry: true });
+          assertSafeWriteTarget('Flow Data temp WAL copy', walCopy, { roots: sourceRoots });
+          copyFileSync(walSource, walCopy);
+        }
+        const mainAfter = existsSync(path) ? fileSignature(path) : null;
+        const walAfter = existsSync(walSource) ? fileSignature(walSource) : null;
+        if (mainAfter !== mainBefore || (walBefore === null) !== (walAfter === null) || (walBefore !== null && walAfter !== walBefore)) {
+          throw Object.assign(new Error('Flow Data SQLite changed while copying'), { retry: true });
+        }
+        const db = new DatabaseSync(copy);
+        let corrupt = false;
+        try {
+          const check = db.prepare('PRAGMA integrity_check').all() as unknown[];
+          const value = check.length === 1 ? Object.values(rowOf(check[0]))[0] : null;
+          if (value !== 'ok') {
+            corrupt = true;
+            throw new Error(`Flow Data SQLite temp copy failed integrity check: ${JSON.stringify(check).slice(0, 200)}`);
+          }
+          return flowDepthSource(db, cleanup);
+        } catch (error) {
+          try { db.close(); } catch { /* preserve error */ }
+          if (corrupt) throw Object.assign(error instanceof Error ? error : new Error(String(error)), { retry: true });
+          throw error;
+        }
+      } catch (error) {
+        lastError = error;
+        const retry = !!error && typeof error === 'object' && 'retry' in error && (error as { retry?: unknown }).retry === true;
+        if (!retry) throw error;
+        if (attempt < 4) waitBriefly(25 * 2 ** attempt);
+      }
+    }
+    throw new Error(`Flow Data SQLite could not be copied stably: ${lastError instanceof Error ? lastError.message : String(lastError)}`);
+  } catch (error) {
+    cleanup();
+    throw error;
+  }
 }

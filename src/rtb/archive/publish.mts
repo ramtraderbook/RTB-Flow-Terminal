@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { closeSync, existsSync, fsyncSync, linkSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, renameSync, rmSync, statfsSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
-import { dirname, join, relative } from 'node:path';
+import { closeSync, existsSync, fsyncSync, linkSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statfsSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import type { HistoryColumn } from '../../shared/history-hour.ts';
 import { MIN_BIN_USD } from '../../shared/recorder.ts';
@@ -8,6 +8,7 @@ import { buildTiles, DAY_MS, type DepthSource } from './build-tiles.mts';
 import { decodeDay, encodeDay } from './daily-input.mts';
 import { CRYPTOHFT_PROVENANCE, FLOW_PROVENANCE, TERMINAL_PROVENANCE } from './depth-sources.mts';
 import { ARCHIVE_POINTER, DATE, GENERATION, missing, readArchiveStatus, SNAPSHOTS, type PublishedArchive } from './location.mts';
+import { assertOutsideReadOnly, assertSafeWriteTarget, assertSafeWriterTree, containsPath, withReadOnlyRoots, withReadOnlyRootsAsync } from './read-only-guard.mts';
 
 export { readArchiveStatus as archiveStatus };
 export type DailyKind = 'terminal' | 'cryptohft' | 'flow';
@@ -59,10 +60,14 @@ export function archivedInputDays(root: string, kind: DailyKind): ReadonlySet<nu
 }
 
 export function atomicWrite(path: string, data: string | Uint8Array): void {
-  const pending = `${path}.${randomUUID()}.tmp`, fd = openSync(pending, 'wx');
+  assertSafeWriteTarget('Archive file write', path);
+  const pending = `${path}.${randomUUID()}.tmp`;
+  assertSafeWriteTarget('Archive file write temp', pending);
+  const fd = openSync(pending, 'wx');
   try {
     try { writeFileSync(fd, data); fsyncSync(fd); }
     finally { closeSync(fd); }
+    assertSafeWriteTarget('Archive file write', path);
     renameSync(pending, path);
   } finally { if (existsSync(pending)) unlinkSync(pending); }
 }
@@ -74,21 +79,31 @@ export function writeDaily(root: string, day: number, kind: DailyKind, rows: rea
   const existing = filesOf(root).find(file => file.day === day && file.kind === kind);
   if (existing && existing.name !== name) throw new Error(`Archive day already recorded: ${date} ${kind}`);
   const days = join(root, DAYS);
+  assertSafeWriteTarget('Archive days directory', days, { directory: true, allowSymlink: true });
   mkdirSync(days, { recursive: true });
   if (!existing) {
     admitSpace(root, RESERVE + bytes.byteLength);
+    assertSafeWriteTarget('Archive daily input', join(days, name));
     atomicWrite(join(days, name), bytes);
   }
   return { name, bytes: bytes.byteLength };
 }
 
 interface HeldLock { guard: DatabaseSync; lock: string }
-function acquireWriterLock(root: string): HeldLock {
+export function assertSafeWriterRoot(root: string, sourceRoots: readonly string[] = []): void {
+  assertSafeWriterTree('Archive writer', root, sourceRoots);
+}
+function acquireWriterLock(root: string, sourceRoots: readonly string[] = []): HeldLock {
+  assertSafeWriterRoot(root, sourceRoots);
   mkdirSync(root, { recursive: true });
+  assertSafeWriterRoot(root, sourceRoots);
   const lock = join(root, '.writer.lock');
   // An OS-backed transaction serializes writers and stale-marker recovery. The OS releases it on kill/reboot.
   // Keep the guard file: deleting a lock inode can let a second writer lock a different inode.
-  const guard = new DatabaseSync(join(root, '.writer.guard.sqlite'));
+  const guardPath = join(root, '.writer.guard.sqlite');
+  assertSafeWriteTarget('Archive writer guard', guardPath);
+  for (const suffix of ['-wal', '-shm', '-journal']) assertSafeWriteTarget(`Archive writer guard ${suffix}`, `${guardPath}${suffix}`);
+  const guard = new DatabaseSync(guardPath);
   try {
     try { guard.exec('BEGIN EXCLUSIVE'); }
     catch (error) { throw new Error('Cannot acquire archive writer lock', { cause: error }); }
@@ -105,6 +120,7 @@ function acquireWriterLock(root: string): HeldLock {
       unlinkSync(lock);
       console.warn('Recovered stale archive writer lock:', lock);
     }
+    assertSafeWriteTarget('Archive writer lock', lock);
     const fd = openSync(lock, 'wx');
     try { writeFileSync(fd, `guarded:${process.pid}:${Date.now()}\n`); }
     finally { closeSync(fd); }
@@ -114,14 +130,18 @@ function acquireWriterLock(root: string): HeldLock {
 function releaseWriterLock({ guard, lock }: HeldLock): void {
   try { unlinkSync(lock); } finally { guard.close(); }
 }
-export function withArchiveLock<T>(root: string, work: () => T): T {
-  const held = acquireWriterLock(root);
-  try { return work(); } finally { releaseWriterLock(held); }
+export function withArchiveLock<T>(root: string, work: () => T, options?: { readOnlyRoots?: readonly string[] }): T {
+  return withReadOnlyRoots(options?.readOnlyRoots, () => {
+    const held = acquireWriterLock(root, options?.readOnlyRoots ?? []);
+    try { return work(); } finally { releaseWriterLock(held); }
+  });
 }
 /** Async form for a batch importer: the writer lock stays held across awaits and refuses overlapping nightly writers. */
-export async function withArchiveLockAsync<T>(root: string, work: () => Promise<T>): Promise<T> {
-  const held = acquireWriterLock(root);
-  try { return await work(); } finally { releaseWriterLock(held); }
+export async function withArchiveLockAsync<T>(root: string, work: () => Promise<T>, options?: { readOnlyRoots?: readonly string[] }): Promise<T> {
+  return withReadOnlyRootsAsync(options?.readOnlyRoots, async () => {
+    const held = acquireWriterLock(root, options?.readOnlyRoots ?? []);
+    try { return await work(); } finally { releaseWriterLock(held); }
+  });
 }
 
 function readInput(root: string, input: Daily): HistoryColumn[] {
@@ -226,7 +246,9 @@ function renameSnapshot(staging: string, final: string): void {
 /** Publish the manifest and all packs as one generation. Readers never see a partially written snapshot. Caller holds the lock. */
 export function publishArchive(root: string, maxDays?: number, available = availableBytes): PublishedArchive | null {
   if (maxDays !== undefined && (!Number.isSafeInteger(maxDays) || maxDays < 1)) throw new Error('RTB_ARCHIVE_MAX_DAYS must be a positive whole number');
+  assertSafeWriterTree('Heatmap archive', root);
   const snapshots = join(root, SNAPSHOTS);
+  assertSafeWriteTarget('Heatmap archive snapshots', snapshots, { directory: true, allowSymlink: true });
   cleanArchiveStaging(snapshots);
   const all = filesOf(root);
   if (!all.length) return readArchiveStatus(root);
@@ -239,6 +261,7 @@ export function publishArchive(root: string, maxDays?: number, available = avail
     return previous;
   }
   mkdirSync(snapshots, { recursive: true });
+  assertSafeWriteTarget('Heatmap archive snapshots', snapshots, { directory: true, allowSymlink: true });
   const seen = new Set(previous?.inputs), kept = new Set(names);
   const changed = new Set(inputs.filter(file => !seen.has(file.name)).map(file => file.day));
   for (const name of seen) if (!kept.has(name)) changed.add(Date.parse(name.slice(0, 10)));
@@ -250,8 +273,10 @@ export function publishArchive(root: string, maxDays?: number, available = avail
   const estimate = metadataOnly ? 0 : inputs.filter(f => !reuse || changed.has(f.day) || Math.abs(f.day - boundary) <= 3 * DAY_MS)
     .reduce((sum, file) => sum + inputBytes(file), 0);
   admitSpace(root, Math.max(RESERVE, 3 * estimate), available);
+  assertSafeWriteTarget('Heatmap archive snapshots', snapshots, { directory: true, allowSymlink: true });
   const staging = mkdtempSync(join(snapshots, 'staging-'));
   try {
+    assertSafeWriteTarget('Heatmap archive staging', staging, { directory: true });
     const books = new Set(previous?.books);
     for (const file of inputs) if (!seen.has(file.name)) for (const row of readInput(root, file)) books.add(row.inst);
     const built = buildTiles({ outDir: staging, from: inputs[0]!.day, to: last + DAY_MS, books: [...books],
@@ -276,13 +301,19 @@ export function publishArchive(root: string, maxDays?: number, available = avail
     const manifest = `${JSON.stringify(pointer)}\n`;
     admitSpace(root, RESERVE + Buffer.byteLength(manifest), available);
     const final = join(snapshots, generation);
+    assertSafeWriteTarget('Heatmap archive snapshot', final, { directory: true });
     // Recover a complete directory left behind if the writer stopped between directory rename and pointer commit.
     if (!existsSync(final)) renameSnapshot(staging, final);
     atomicWrite(join(root, ARCHIVE_POINTER), manifest);
     archiveCleanup('heatmap input retention', () => pruneInputs(root, all, names));
     archiveCleanup('heatmap snapshot retention', () => pruneSnapshots(snapshots, generation, previous?.generation));
     return pointer;
-  } finally { archiveCleanup('heatmap staging cleanup', () => rmSync(staging, { recursive: true, force: true })); }
+  } finally {
+    archiveCleanup('heatmap staging cleanup', () => {
+      assertSafeWriteTarget('Heatmap archive staging', staging, { directory: true });
+      rmSync(staging, { recursive: true, force: true });
+    });
+  }
 }
 
 export function archiveCleanup(action: string, work: () => void): void {
@@ -296,7 +327,11 @@ export function cleanArchiveStaging(snapshots: string): void {
     try { entries = readdirSync(snapshots, { withFileTypes: true }); }
     catch (error) { if (missing(error)) return; throw error; }
     for (const entry of entries) if (entry.isDirectory() && !entry.isSymbolicLink() && /^staging-[A-Za-z0-9]{6}$/.test(entry.name)) {
-      archiveCleanup('abandoned staging cleanup', () => rmSync(join(snapshots, entry.name), { recursive: true, force: true }));
+      archiveCleanup('abandoned staging cleanup', () => {
+        const path = join(snapshots, entry.name);
+        assertSafeWriteTarget('Abandoned staging cleanup', path, { directory: true });
+        rmSync(path, { recursive: true, force: true });
+      });
     }
   });
 }
@@ -305,7 +340,9 @@ export function cleanArchiveStaging(snapshots: string): void {
 export function pruneSnapshots(snapshots: string, generation: string, previous?: string): void {
   for (const entry of readdirSync(snapshots, { withFileTypes: true })) {
     if (entry.isDirectory() && GENERATION.test(entry.name) && entry.name !== generation && entry.name !== previous) {
-      rmSync(join(snapshots, entry.name), { recursive: true });
+      const path = join(snapshots, entry.name);
+      assertSafeWriteTarget('Heatmap archive snapshot retention', path, { directory: true });
+      rmSync(path, { recursive: true });
     }
   }
 }
@@ -314,6 +351,8 @@ function pruneInputs(root: string, all: readonly Daily[], keep: readonly string[
   const names = new Set(keep);
   for (const file of all) if (!names.has(file.name)) {
     if (!DATE.test(utcDay(file.day))) throw new Error('Invalid retention date');
-    unlinkSync(join(root, DAYS, file.name));
+    const path = join(root, DAYS, file.name);
+    assertSafeWriteTarget('Heatmap archive input retention', path);
+    unlinkSync(path);
   }
 }

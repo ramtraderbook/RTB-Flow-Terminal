@@ -66,8 +66,8 @@ if (Get-Command Select-RtbEnv -ErrorAction SilentlyContinue) {
 }
 Assert-Equal ($null -ne $filtered -and $filtered['PORT'] -eq '9001' -and -not $filtered.Contains('PATH') -and -not $filtered.Contains('NODE_OPTIONS')) $true 'env: allowlist rejects PATH and NODE_OPTIONS'
 Assert-Equal ($null -ne $rejected -and $rejected.Count -eq 2) $true 'env: rejected keys are warned'
-$crypto = Select-RtbEnv -Config ([ordered]@{ RTB_CRYPTOHFT_L2_ROOT = 'l2'; RTB_FLOW_LIQUIDATIONS_DIR = 'liq'; RTB_CRYPTOHFT_PYTHON = 'py'; PATH = 'unsafe' }) -WarningAction SilentlyContinue
-Assert-Equal ($crypto['RTB_CRYPTOHFT_L2_ROOT'] -eq 'l2' -and $crypto['RTB_FLOW_LIQUIDATIONS_DIR'] -eq 'liq' -and $crypto['RTB_CRYPTOHFT_PYTHON'] -eq 'py' -and -not $crypto.Contains('PATH')) $true 'env: CryptoHFT keys are allowed'
+$crypto = Select-RtbEnv -Config ([ordered]@{ RTB_CRYPTOHFT_L2_ROOT = 'l2'; RTB_FLOW_LIQUIDATIONS_DIR = 'liq'; RTB_CRYPTOHFT_PYTHON = 'py'; RTB_FLOW_AGGTRADES_DIR = 'agg'; PATH = 'unsafe' }) -WarningAction SilentlyContinue # RTB: includes aggTrades source key
+Assert-Equal ($crypto['RTB_CRYPTOHFT_L2_ROOT'] -eq 'l2' -and $crypto['RTB_FLOW_LIQUIDATIONS_DIR'] -eq 'liq' -and $crypto['RTB_CRYPTOHFT_PYTHON'] -eq 'py' -and $crypto['RTB_FLOW_AGGTRADES_DIR'] -eq 'agg' -and -not $crypto.Contains('PATH')) $true 'env: CryptoHFT keys are allowed'
 
 # --- port resolution --------------------------------------------------------
 Assert-Equal (Resolve-RtbPort -Config ([ordered]@{}) -ProcessPort $null) 8787 'port: default 8787'
@@ -104,6 +104,9 @@ $taskOutput = (& powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-P
 Assert-Equal ($taskOutput -match 'Priority:\s+4') $true 'task: normal priority shown'
 $nodePath = (Get-Command node -ErrorAction Stop).Source
 Assert-Equal ($taskOutput.Contains($nodePath)) $true 'task: absolute Node path shown'
+Assert-Equal ($taskOutput.Contains('-Supervise')) $true 'task: managed action runs the supervisor'
+Assert-Equal ($taskOutput -match 'RTB Flow Terminal Watchdog') $true 'install: -WhatIf previews the watchdog task'
+Assert-Equal ($taskOutput.Contains(' watch')) $true 'install: watchdog action runs the watch command'
 
 $backupTaskOutput = (& powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'rtb.ps1') install-backup -WhatIf | Out-String)
 Assert-Equal ($backupTaskOutput.Contains('backup -NoArchive')) $false 'backup task: scheduled action omits -NoArchive'
@@ -111,11 +114,18 @@ Assert-Equal ($backupTaskOutput.Contains('backup -NodePath')) $true 'backup task
 
 $helpOutput = (& powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'rtb.ps1') help | Out-String)
 Assert-Equal ($helpOutput.Contains('rtb backup [-NoArchive]')) $true 'help: backup documents -NoArchive'
+Assert-Equal ($helpOutput.Contains('-ImportAggTrades')) $true 'help: archive documents -ImportAggTrades'
+Assert-Equal ($helpOutput.Contains('-Check')) $true 'help: archive documents -Check'
+Assert-Equal ($helpOutput.Contains('-WhatIf works only with -ImportAggTrades')) $true 'help: archive documents -WhatIf scope'
 
 $helpNoArchive = (& powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'rtb.ps1') help -NoArchive 2>&1 | Out-String)
 $helpNoArchiveCode = $LASTEXITCODE
 Assert-Equal $helpNoArchiveCode 1 'backup: -NoArchive rejected for help command'
 Assert-Equal ($helpNoArchive -match 'NoArchive') $true 'backup: help rejection names -NoArchive'
+
+$dryRunAlone = (& powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'rtb.ps1') archive -DryRun 2>&1 | Out-String)
+Assert-Equal $LASTEXITCODE 1 'archive: -DryRun without -ImportAggTrades rejected'
+Assert-Equal ($dryRunAlone -match 'ImportAggTrades') $true 'archive: -DryRun rejection names -ImportAggTrades'
 
 $archiveNoArchive = (& powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'rtb.ps1') archive -NoArchive 2>&1 | Out-String)
 $archiveNoArchiveCode = $LASTEXITCODE
@@ -123,10 +133,47 @@ Assert-Equal $archiveNoArchiveCode 1 'backup: -NoArchive rejected for archive co
 Assert-Equal ($archiveNoArchive -match 'NoArchive') $true 'backup: archive rejection names -NoArchive'
 Assert-Equal ($archiveNoArchive -match 'Heatmap archive') $false 'backup: archive rejection skips archive path'
 
+# -WhatIf must never write: only -ImportAggTrades has a CLI dry-run; other archive modes reject it before starting.
+$archiveWhatIf = (& powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'rtb.ps1') archive -WhatIf 2>&1 | Out-String)
+$archiveWhatIfCode = $LASTEXITCODE
+Assert-Equal $archiveWhatIfCode 1 'archive: -WhatIf without -ImportAggTrades rejected'
+Assert-Equal ($archiveWhatIf -match 'WhatIf' -and $archiveWhatIf -match 'ImportAggTrades') $true 'archive: -WhatIf rejection names the supported mode'
+Assert-Equal ($archiveWhatIf -match 'Heatmap archive') $false 'archive: -WhatIf rejection skips archive path'
+
+$archiveFlowWhatIf = (& powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'rtb.ps1') archive -ImportFlowData -WhatIf 2>&1 | Out-String)
+$archiveFlowWhatIfCode = $LASTEXITCODE
+Assert-Equal $archiveFlowWhatIfCode 1 'archive: -ImportFlowData -WhatIf rejected'
+Assert-Equal ($archiveFlowWhatIf -match 'WhatIf' -and $archiveFlowWhatIf -match 'ImportAggTrades') $true 'archive: -ImportFlowData -WhatIf rejection names the supported mode'
+Assert-Equal ($archiveFlowWhatIf -match 'Heatmap archive') $false 'archive: -ImportFlowData -WhatIf rejection skips archive path'
+
+$archiveCryptoWhatIf = (& powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'rtb.ps1') archive -ImportCryptoHft -WhatIf 2>&1 | Out-String)
+$archiveCryptoWhatIfCode = $LASTEXITCODE
+Assert-Equal $archiveCryptoWhatIfCode 1 'archive: -ImportCryptoHft -WhatIf rejected'
+Assert-Equal ($archiveCryptoWhatIf -match 'WhatIf' -and $archiveCryptoWhatIf -match 'ImportAggTrades') $true 'archive: -ImportCryptoHft -WhatIf rejection names the supported mode'
+Assert-Equal ($archiveCryptoWhatIf -match 'Heatmap archive') $false 'archive: -ImportCryptoHft -WhatIf rejection skips archive path'
+
+$archiveMixedWhatIf = (& powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'rtb.ps1') archive -ImportAggTrades -ImportFlowData -WhatIf 2>&1 | Out-String)
+$archiveMixedWhatIfCode = $LASTEXITCODE
+Assert-Equal $archiveMixedWhatIfCode 1 'archive: mixed modes with -WhatIf rejected'
+Assert-Equal ($archiveMixedWhatIf -match 'WhatIf' -and $archiveMixedWhatIf -match 'ImportAggTrades') $true 'archive: mixed -WhatIf rejection names the supported mode'
+Assert-Equal ($archiveMixedWhatIf -match 'Heatmap archive') $false 'archive: mixed -WhatIf rejection skips archive path'
+
+$previousErrorAction = $ErrorActionPreference
+$ErrorActionPreference = 'Continue'
+$checkEmptyFrom = (& powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "& '$(Join-Path $PSScriptRoot 'rtb.ps1')' archive -Check -From ''" 2>&1 | Out-String)
+$checkEmptyFromCode = $LASTEXITCODE
+$ErrorActionPreference = $previousErrorAction
+Assert-Equal $checkEmptyFromCode 1 'archive: -Check rejects a supplied empty -From'
+Assert-Equal ($checkEmptyFrom -match 'combines') $true 'archive: -Check empty -From rejection names the combination'
+
 $rtbSource = [System.IO.File]::ReadAllText((Join-Path $PSScriptRoot 'rtb.ps1'))
 $hasSwitch = $rtbSource -match '(?s)\[switch\]\$NoArchive'
 $hasForward = $rtbSource.Contains("'backup' { exit (Invoke-RtbBackup -NoArchive:`$NoArchive) }")
 Assert-Equal ($hasSwitch -and $hasForward) $true 'backup: command forwards -NoArchive'
+Assert-Equal ($rtbSource -match '\[switch\]\$ImportAggTrades') $true 'archive: -ImportAggTrades switch exists'
+Assert-Equal ($rtbSource.Contains("if (`$WhatIf -and `$cmd -eq 'archive')")) $true 'archive: -WhatIf guard runs before dispatch'
+Assert-Equal ($rtbSource.Contains('$archiveDryRun = $true')) $true 'archive: -WhatIf becomes a dry run for -ImportAggTrades'
+Assert-Equal ($rtbSource.Contains('-AggTrades:$ImportAggTrades -DryRun:$archiveDryRun')) $true 'archive: forwards -ImportAggTrades and effective dry-run'
 
 & {
     . (Join-Path $PSScriptRoot 'Backup.ps1')
@@ -135,7 +182,7 @@ Assert-Equal ($hasSwitch -and $hasForward) $true 'backup: command forwards -NoAr
     function Get-RtbConfigOrExit { return @{} }
     function Apply-RtbConfigToProcess { param($Config) }
     function Get-RtbBackupRoot { return $PSScriptRoot }
-    function Write-RtbInfo { param($Message, $Color) $archiveStatus.Add($Message) }
+    function Write-RtbInfo { param($Message, $Color, [switch]$Log) $archiveStatus.Add($Message) }
     function MockBackupNode {
         $global:LASTEXITCODE = $backupExit
         if ($backupExit -eq 0) { 'verified 2026-01-01_0300: fixture' }
@@ -143,26 +190,192 @@ Assert-Equal ($hasSwitch -and $hasForward) $true 'backup: command forwards -NoAr
     function Invoke-RtbHeatmapArchive {
         param($BackupName, $ArchiveNode, [switch]$Configured)
         $archiveCalls.Add($BackupName)
-        return 2
+        return $archiveExit
+    }
+    function Invoke-RtbOrderflowCheckProcess {
+        param($Node, $TimeoutMs)
+        $checkCalls.Add($Node)
+        return $checkResult
     }
     $archiveCalls = [Collections.Generic.List[string]]::new()
+    $checkCalls = [Collections.Generic.List[string]]::new()
     $archiveStatus = [Collections.Generic.List[string]]::new()
     $backupExit = 0
+    $archiveExit = 2
+    $checkResult = [pscustomobject]@{ Missing = $false; TimedOut = $false; ExitCode = 0; Output = @('Order-flow check: complete, 1 days (2026-01-01 -> 2026-01-01), 1 compared in full') }
     Assert-Equal (Invoke-RtbBackup) 0 'backup: archive failure does not fail a verified backup'
-    Assert-Equal ($archiveStatus -join '; ') 'Archive: failed (exit 2); verified backup kept.' 'backup: archive failure reported separately'
+    Assert-Equal ($archiveStatus -join '; ') 'Archive: failed (exit 2); verified backup kept.; Order-flow check: complete, 1 days (2026-01-01 -> 2026-01-01), 1 compared in full' 'backup: archive failure reported separately and check runs after failed archive'
+    Assert-Equal $checkCalls.Count 1 'backup: check runs after failed archive'
     $backupExit = 3
     Assert-Equal (Invoke-RtbBackup) 3 'backup: original failure retained'
     Assert-Equal ($archiveCalls -join ',') '2026-01-01_0300' 'backup: archive only called for a verified backup'
+    Assert-Equal $checkCalls.Count 1 'backup: failed backup skips check'
     $backupExit = 0
     Assert-Equal (Invoke-RtbBackup -NoArchive) 0 'backup: -NoArchive succeeds without archive'
     Assert-Equal ($archiveStatus[$archiveStatus.Count - 1]) 'Archive: skipped (-NoArchive)' 'backup: -NoArchive logged'
     Assert-Equal ($archiveCalls -join ',') '2026-01-01_0300' 'backup: -NoArchive does not call archive'
+    Assert-Equal $checkCalls.Count 1 'backup: -NoArchive does not call check'
     $statusCountBefore = $archiveStatus.Count
     $backupExit = 3
     Assert-Equal (Invoke-RtbBackup -NoArchive) 3 'backup: -NoArchive retains backup failure code'
     Assert-Equal $archiveStatus.Count $statusCountBefore 'backup: -NoArchive failure logs no skip'
     Assert-Equal ($archiveCalls -join ',') '2026-01-01_0300' 'backup: -NoArchive failure calls no archive'
+    $backupExit = 0; $archiveExit = 0
+    $archiveStatus.Clear()
+    Assert-Equal (Invoke-RtbBackup) 0 'backup: success returns 0'
+    Assert-Equal $checkCalls.Count 2 'backup: check runs after successful archive'
+    Assert-Equal ($archiveStatus -join '; ') 'Archive: completed.; Order-flow check: complete, 1 days (2026-01-01 -> 2026-01-01), 1 compared in full' 'backup: successful archive logs check result'
+    foreach ($case in @(
+        @{ Name = 'failing'; Result = [pscustomobject]@{ Missing = $false; TimedOut = $false; ExitCode = 1; Output = @('Order-flow check: INCOMPLETE, 1 day(s)') }; Expected = 'Order-flow check: INCOMPLETE, 1 day(s)' },
+        @{ Name = 'hanging'; Result = [pscustomobject]@{ Missing = $false; TimedOut = $true; ExitCode = 1; Output = @() }; Expected = 'Order-flow check: timed out after 5 minutes.' },
+        @{ Name = 'missing'; Result = [pscustomobject]@{ Missing = $true; TimedOut = $false; ExitCode = 1; Output = @(); Reason = 'archive CLI not built' }; Expected = 'Order-flow check: not run (archive CLI not built).' },
+        @{ Name = 'crashing'; Result = [pscustomobject]@{ Missing = $false; TimedOut = $false; ExitCode = 2; Output = @() }; Expected = 'Order-flow check: failed (exit 2).' }
+    )) {
+        $checkResult = $case.Result
+        $archiveStatus.Clear()
+        Assert-Equal (Invoke-RtbBackup) 0 ('backup: ' + $case.Name + ' check leaves exit 0')
+        Assert-Equal (($archiveStatus -join '; ').Contains($case.Expected)) $true ('backup: ' + $case.Name + ' check logs a clear line')
+    }
 }
+
+& {
+    . (Join-Path $PSScriptRoot 'Backup.ps1')
+    $nodeExe = (Get-Command node -ErrorAction Stop).Source
+    $realBase = Join-Path ([IO.Path]::GetTempPath()) ('rtb check real ' + [guid]::NewGuid().ToString('N'))
+    $oldRepoRoot = $script:RtbRepoRoot
+    $oldTimeout = $script:RtbOrderflowCheckTimeoutMs
+    $checkLogs = [Collections.Generic.List[string]]::new()
+    function Write-RtbInfo { param($Message, $Color, [switch]$Log) $checkLogs.Add([string]$Message) }
+    try {
+        $one = Join-Path $realBase 'one spaced root'
+        $dirOne = Join-Path $one 'build/tools/scripts/rtb/archive'
+        New-Item -ItemType Directory -Path $dirOne -Force | Out-Null
+        $entryOne = Join-Path $dirOne 'cli.mjs'
+        $scriptOne = @'
+import { writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+const dir = dirname(fileURLToPath(import.meta.url));
+writeFileSync(join(dir, 'argv.txt'), JSON.stringify(process.argv.slice(2)));
+process.stdout.write('Order-flow check: INCOMPLETE, 1 day(s)\n');
+process.exit(5);
+'@
+        [IO.File]::WriteAllText($entryOne, $scriptOne)
+        $script:RtbRepoRoot = $one
+        $result = Invoke-RtbOrderflowCheckProcess -Node $nodeExe -TimeoutMs 5000
+        $argv = (Get-Content -LiteralPath (Join-Path $dirOne 'argv.txt') -Raw) | ConvertFrom-Json
+        Assert-Equal ($argv -join '|') (@('archive', $one, '--check-orderflow') -join '|') 'backup check: real node gets built entry, spaced repo and check flag'
+        Assert-Equal $result.ExitCode 5 'backup check: real script exit code propagated'
+        Assert-Equal ($result.Output -join '|') 'Order-flow check: INCOMPLETE, 1 day(s)' 'backup check: real script output captured'
+        $checkLogs.Clear()
+        Invoke-RtbOrderflowCheck -Node $nodeExe
+        Assert-Equal ($checkLogs -join '; ') 'Order-flow check: INCOMPLETE, 1 day(s)' 'backup check: real script result logged exactly'
+
+        $two = Join-Path $realBase 'two spaced root'
+        $dirTwo = Join-Path $two 'build/tools/scripts/rtb/archive'
+        New-Item -ItemType Directory -Path $dirTwo -Force | Out-Null
+        $entryTwo = Join-Path $dirTwo 'cli.mjs'
+        $scriptTwo = @'
+import { spawn } from 'node:child_process';
+import { writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+const self = fileURLToPath(import.meta.url), dir = dirname(self);
+if (process.argv[2] === 'child') { setInterval(() => {}, 1000); }
+else {
+  const child = spawn(process.execPath, [self, 'child'], { stdio: 'ignore' });
+  writeFileSync(join(dir, 'pids.txt'), process.pid + ' ' + child.pid);
+  setInterval(() => {}, 1000);
+}
+'@
+        [IO.File]::WriteAllText($entryTwo, $scriptTwo)
+        $script:RtbRepoRoot = $two
+        $script:RtbOrderflowCheckTimeoutMs = 2000
+        $checkLogs.Clear()
+        Invoke-RtbOrderflowCheck -Node $nodeExe
+        Assert-Equal ($checkLogs -join '; ') 'Order-flow check: timed out after 5 minutes.' 'backup check: real timeout logs its line'
+        $pids = (Get-Content -LiteralPath (Join-Path $dirTwo 'pids.txt') -Raw).Trim() -split '\s+'
+        Start-Sleep -Milliseconds 500
+        Assert-Equal ($null -eq (Get-Process -Id ([int]$pids[0]) -ErrorAction SilentlyContinue)) $true 'backup check: timed out parent process ended'
+        Assert-Equal ($null -eq (Get-Process -Id ([int]$pids[1]) -ErrorAction SilentlyContinue)) $true 'backup check: timed out descendant process ended'
+    } finally {
+        if ($null -ne $pids) { foreach ($pidText in $pids) { Stop-Process -Id ([int]$pidText) -Force -ErrorAction SilentlyContinue } }
+        $script:RtbRepoRoot = $oldRepoRoot
+        $script:RtbOrderflowCheckTimeoutMs = $oldTimeout
+        if (Test-Path -LiteralPath $realBase) { Remove-Item -LiteralPath $realBase -Recurse -Force }
+    }
+}
+
+# --- supervision and watchdog policy (pure helpers) -------------------------
+$day = [datetime]::new(2026, 12, 23, 13, 46, 0, [DateTimeKind]::Utc)
+$first = Get-RtbRestartPlan -State $null -ExitCode 134 -RunDurationMs 120000 -Now $day
+Assert-Equal $first.ShouldRestart $true 'watchdog: crash triggers a restart'
+Assert-Equal $first.DelayMs 15000 'watchdog: first crash retry is 15 s'
+Assert-Equal $first.State.count 1 'watchdog: first crash counted as restart 1'
+Assert-Equal $first.State.lastExitCode 134 'watchdog: crash exit code saved'
+$firstLine = Format-RtbRestartLogLine -State $first.State -DelayMs $first.DelayMs
+Assert-Equal ($firstLine -match '134') $true 'watchdog: restart log line names exit code'
+Assert-Equal ($firstLine -match '2026-12-23 13:46:00') $true 'watchdog: restart log line names time'
+Assert-Equal ($firstLine -match 'restart #1') $true 'watchdog: restart log line names count'
+
+$state = $null
+$delays = @()
+for ($i = 1; $i -le 8; $i++) {
+    $plan = Get-RtbRestartPlan -State $state -ExitCode 134 -RunDurationMs 1000 -Now $day.AddMinutes($i)
+    $delays += [string]$plan.DelayMs
+    $state = $plan.State
+}
+Assert-Equal ($delays -join ',') '15000,30000,60000,120000,240000,300000,300000,300000' 'watchdog: repeated crashes back off to 5 minutes'
+Assert-Equal $state.count 8 'watchdog: repeated crashes keep counting restarts'
+$recovered = Get-RtbRestartPlan -State $state -ExitCode 134 -RunDurationMs 300001 -Now $day.AddHours(1)
+Assert-Equal $recovered.DelayMs 15000 'watchdog: healthy stretch resets backoff to 15 s'
+Assert-Equal $recovered.State.consecutive 1 'watchdog: healthy stretch resets consecutive attempts'
+
+$stoppedDecision = Get-RtbWatchdogDecision -TaskInstalled $true -TaskState 'Ready' -TaskEnabled $true -DeliberateStop $true -PortListening $false -PortIsRtb $false -HealthOk $true -Now $day
+Assert-Equal $stoppedDecision.Action 'none' 'watchdog: deliberate stop is never undone'
+Assert-Equal $stoppedDecision.Reason 'deliberate-stop' 'watchdog: deliberate stop decision reason'
+$disabledDecision = Get-RtbWatchdogDecision -TaskInstalled $true -TaskState 'Disabled' -TaskEnabled $false -DeliberateStop $false -PortListening $false -PortIsRtb $false -HealthOk $true -Now $day
+Assert-Equal $disabledDecision.Action 'none' 'watchdog: disabled task is never started'
+Assert-Equal $disabledDecision.Reason 'task-disabled' 'watchdog: disabled task decision reason'
+$disabledFlagDecision = Get-RtbWatchdogDecision -TaskInstalled $true -TaskState 'Ready' -TaskEnabled $false -DeliberateStop $false -PortListening $false -PortIsRtb $false -HealthOk $true -Now $day
+Assert-Equal $disabledFlagDecision.Action 'none' 'watchdog: task with enabled flag off is never started'
+Assert-Equal (Test-RtbTaskDisabled -State 'Ready' -Enabled $false) $true 'watchdog: disabled flag detected'
+$runningDecision = Get-RtbWatchdogDecision -TaskInstalled $true -TaskState 'Running' -TaskEnabled $true -DeliberateStop $false -PortListening $false -PortIsRtb $false -HealthOk $true -Now $day
+Assert-Equal $runningDecision.Action 'none' 'watchdog: already-running task is left alone'
+$queuedDecision = Get-RtbWatchdogDecision -TaskInstalled $true -TaskState 'Queued' -TaskEnabled $true -DeliberateStop $false -PortListening $false -PortIsRtb $false -HealthOk $true -Now $day
+Assert-Equal $queuedDecision.Action 'none' 'watchdog: queued task is left alone'
+$launcherDecision = Get-RtbWatchdogDecision -TaskInstalled $true -TaskState 'Ready' -TaskEnabled $true -DeliberateStop $false -LauncherAlive $true -PortListening $false -PortIsRtb $false -HealthOk $true -Now $day
+Assert-Equal $launcherDecision.Action 'none' 'watchdog: already-starting launcher is left alone'
+$listeningDecision = Get-RtbWatchdogDecision -TaskInstalled $true -TaskState 'Ready' -TaskEnabled $true -DeliberateStop $false -PortListening $true -PortIsRtb $true -HealthOk $true -Now $day
+Assert-Equal $listeningDecision.Action 'none' 'watchdog: already-listening server is left alone'
+$unhealthyDecision = Get-RtbWatchdogDecision -TaskInstalled $true -TaskState 'Ready' -TaskEnabled $true -DeliberateStop $false -PortListening $true -PortIsRtb $true -HealthOk $false -Now $day
+Assert-Equal $unhealthyDecision.Action 'report-unhealthy' 'watchdog: port open but not answering is reported only'
+$otherPortDecision = Get-RtbWatchdogDecision -TaskInstalled $true -TaskState 'Ready' -TaskEnabled $true -DeliberateStop $false -PortListening $true -PortIsRtb $false -HealthOk $false -Now $day
+Assert-Equal $otherPortDecision.Action 'none' 'watchdog: foreign port owner is never disturbed'
+$missingDecision = Get-RtbWatchdogDecision -TaskInstalled $false -TaskState '' -TaskEnabled $false -DeliberateStop $false -PortListening $false -PortIsRtb $false -HealthOk $true -Now $day
+Assert-Equal $missingDecision.Action 'none' 'watchdog: uninstalled task is not recreated'
+$backoffDecision = Get-RtbWatchdogDecision -TaskInstalled $true -TaskState 'Ready' -TaskEnabled $true -DeliberateStop $false -PortListening $false -PortIsRtb $false -HealthOk $true -NextAttemptAt $day.AddSeconds(30).ToString('o') -Now $day
+Assert-Equal $backoffDecision.Action 'none' 'watchdog: future retry is left to backoff'
+Assert-Equal $backoffDecision.Reason 'backoff' 'watchdog: backoff decision reason'
+$readyDecision = Get-RtbWatchdogDecision -TaskInstalled $true -TaskState 'Ready' -TaskEnabled $true -DeliberateStop $false -PortListening $false -PortIsRtb $false -HealthOk $true -Now $day
+Assert-Equal $readyDecision.Action 'start' 'watchdog: stopped eligible task is started'
+
+$fakeProcesses = @(
+    [pscustomobject]@{ Name = 'node'; Id = 4321; PrivateMemorySize64 = [int64]2GB },
+    [pscustomobject]@{ Name = 'python'; Id = 1234; PrivateMemorySize64 = [int64]57GB }
+)
+$largest = Select-RtbLargestProcess -Processes $fakeProcesses
+Assert-Equal $largest.Name 'python' 'memory: largest process selected by commit'
+Assert-Equal $largest.Pid 1234 'memory: largest process pid selected'
+$lowLine = Get-RtbLowMemoryWarning -FreeCommitMB 400 -ThresholdMB 2048 -LargestProcess $largest
+Assert-Equal ($lowLine -match 'python') $true 'memory: low commit warning names largest process'
+Assert-Equal ($lowLine -match '1234') $true 'memory: low commit warning names largest pid'
+Assert-Equal ($lowLine -match 'read-only') $true 'memory: low commit warning is read-only'
+Assert-Equal ($null -eq (Get-RtbLowMemoryWarning -FreeCommitMB 4096 -ThresholdMB 2048 -LargestProcess $largest)) $true 'memory: no warning when commit is free'
+$statusLine = Format-RtbRestartStatus -State ([pscustomobject]@{ count = 2; lastAt = '2026-12-23T13:46:00.0000000Z'; lastExitCode = 134 })
+Assert-Equal ($statusLine -match '2') $true 'status: reports restart count'
+Assert-Equal ($statusLine -match '134') $true 'status: reports last restart exit code'
+Assert-Equal (Format-RtbRestartStatus -State $null) 'Automatic restarts: 0' 'status: reports zero restarts'
 
 if ($script:Failures -gt 0) {
     Write-Host "SELFTEST FAILED: $($script:Failures) failed, $($script:Passed) passed"

@@ -46,7 +46,7 @@ function Select-RtbEnv {
         'HLM_RETAINED_BUDGET_INTERVAL_MS', 'STATE_PUBLISH_MIN_MS', 'STATE_PERSIST_MIN_MS', 'HLM_MCP',
         'QUOTA_FILE', 'SLOW_LOG', 'SLOW_SLICE_MS', 'SLOW_LOG_MAX_MB', 'LS_TRACE', 'HLM_DOWNLOADS',
         'RTB_ARCHIVE_DIR', 'RTB_ORDERFLOW_ARCHIVE_DIR', 'RTB_ARCHIVE_MAX_DAYS', 'RTB_FLOW_DEPTH_DB', 'RTB_EXPORTS_MAX_GB',
-        'RTB_CRYPTOHFT_L2_ROOT', 'RTB_FLOW_LIQUIDATIONS_DIR', 'RTB_CRYPTOHFT_PYTHON'
+        'RTB_CRYPTOHFT_L2_ROOT', 'RTB_FLOW_LIQUIDATIONS_DIR', 'RTB_CRYPTOHFT_PYTHON', 'RTB_FLOW_AGGTRADES_DIR' # RTB: aggTrades import source
     )
     $selected = [ordered]@{}
     foreach ($key in @($Config.Keys)) {
@@ -138,4 +138,245 @@ function Format-RtbDuration {
     $seconds = [int][math]::Floor($Span.TotalSeconds % 60)
     if ($days -gt 0) { return ('{0}d {1:00}:{2:00}:{3:00}' -f $days, $hours, $minutes, $seconds) }
     return ('{0:00}:{1:00}:{2:00}' -f $hours, $minutes, $seconds)
+}
+
+# --- watchdog supervision policy (pure helpers) -----------------------------
+function Get-RtbRestartDelayMs {
+    param(
+        [int]$Attempt,
+        [int]$InitialDelayMs = 15000,
+        [int]$MaxDelayMs = 300000
+    )
+    if ($InitialDelayMs -lt 0) { $InitialDelayMs = 0 }
+    if ($MaxDelayMs -lt $InitialDelayMs) { $MaxDelayMs = $InitialDelayMs }
+    if ($Attempt -lt 1) { $Attempt = 1 }
+    [double]$delay = $InitialDelayMs
+    for ($i = 1; $i -lt $Attempt; $i++) {
+        if ($delay -ge $MaxDelayMs) { return $MaxDelayMs }
+        $delay = [math]::Min([double]$MaxDelayMs, $delay * 2)
+    }
+    return [int][math]::Min([double]$MaxDelayMs, $delay)
+}
+
+function ConvertTo-RtbSafeInt {
+    param($Value)
+    if ($null -eq $Value) { return 0 }
+    if ($Value -is [int]) { return [int]$Value }
+    $parsed = 0
+    try {
+        if ([int]::TryParse(([string]$Value).Trim(), [ref]$parsed)) { return $parsed }
+    } catch { }
+    return 0
+}
+
+function Get-RtbRestartPlan {
+    param(
+        $State,
+        $ExitCode,
+        [double]$RunDurationMs,
+        [int]$HealthyAfterMs = 300000,
+        [int]$InitialDelayMs = 15000,
+        [int]$MaxDelayMs = 300000,
+        [datetime]$Now = (Get-Date)
+    )
+    $previousCount = 0
+    $previousConsecutive = 0
+    if ($null -ne $State) {
+        if ($State -is [System.Collections.IDictionary]) {
+            if ($State.Contains('count')) { $previousCount = ConvertTo-RtbSafeInt -Value $State['count'] }
+            if ($State.Contains('consecutive')) { $previousConsecutive = ConvertTo-RtbSafeInt -Value $State['consecutive'] }
+        } else {
+            $countProp = $State.PSObject.Properties['count']
+            if ($null -ne $countProp -and $null -ne $countProp.Value) { $previousCount = ConvertTo-RtbSafeInt -Value $countProp.Value }
+            $consecutiveProp = $State.PSObject.Properties['consecutive']
+            if ($null -ne $consecutiveProp -and $null -ne $consecutiveProp.Value) { $previousConsecutive = ConvertTo-RtbSafeInt -Value $consecutiveProp.Value }
+        }
+    }
+    $healthy = ($RunDurationMs -ge $HealthyAfterMs)
+    if ($healthy) { $attempt = 1 } else { $attempt = $previousConsecutive + 1 }
+    if ($attempt -lt 1) { $attempt = 1 }
+    $delayMs = Get-RtbRestartDelayMs -Attempt $attempt -InitialDelayMs $InitialDelayMs -MaxDelayMs $MaxDelayMs
+    $utc = $Now.ToUniversalTime()
+    $next = $utc.AddMilliseconds($delayMs)
+    $newState = [pscustomobject]@{
+        count = $previousCount + 1
+        consecutive = $attempt
+        lastAt = $utc.ToString('o')
+        lastExitCode = $ExitCode
+        nextAttemptAt = $next.ToString('o')
+    }
+    return [pscustomobject]@{
+        ShouldRestart = $true
+        DelayMs = $delayMs
+        Attempt = $attempt
+        State = $newState
+    }
+}
+
+function Get-RtbStateField {
+    param($State, [string]$Name)
+    if ($null -eq $State) { return $null }
+    if ($State -is [System.Collections.IDictionary]) {
+        if ($State.Contains($Name)) { return $State[$Name] }
+        return $null
+    }
+    $prop = $State.PSObject.Properties[$Name]
+    if ($null -ne $prop) { return $prop.Value }
+    return $null
+}
+
+function Format-RtbRestartTime {
+    param($Value)
+    if ($null -eq $Value -or [string]::IsNullOrWhiteSpace([string]$Value)) { return 'unknown time' }
+    try {
+        $parsed = [datetimeoffset]::Parse([string]$Value).UtcDateTime
+        return $parsed.ToString('yyyy-MM-dd HH:mm:ss') + ' UTC'
+    } catch {
+        return [string]$Value
+    }
+}
+
+function Format-RtbRestartLogLine {
+    param($State, [int]$DelayMs = 0)
+    $count = Get-RtbStateField -State $State -Name 'count'
+    $attempt = Get-RtbStateField -State $State -Name 'consecutive'
+    $exitCode = Get-RtbStateField -State $State -Name 'lastExitCode'
+    $lastAt = Get-RtbStateField -State $State -Name 'lastAt'
+    $countText = if ($null -ne $count) { [string]$count } else { '0' }
+    $attemptText = if ($null -ne $attempt) { [string]$attempt } else { '0' }
+    $exitText = if ($null -ne $exitCode) { [string]$exitCode } else { 'unknown' }
+    $when = Format-RtbRestartTime -Value $lastAt
+    $seconds = [double]$DelayMs / 1000.0
+    return ('Watchdog: server exited with code {0}; restart #{1} (attempt {2}) at {3}; next retry in {4:0} s' -f $exitText, $countText, $attemptText, $when, $seconds)
+}
+
+function Format-RtbWatchdogStartLogLine {
+    param($State)
+    $count = Get-RtbStateField -State $State -Name 'count'
+    $exitCode = Get-RtbStateField -State $State -Name 'lastExitCode'
+    $lastAt = Get-RtbStateField -State $State -Name 'lastAt'
+    $countText = if ($null -ne $count) { [string]$count } else { '0' }
+    $exitText = if ($null -ne $exitCode) { [string]$exitCode } else { 'unknown' }
+    $when = Format-RtbRestartTime -Value $lastAt
+    return ('Watchdog: restarting startup task after exit code {0}; restart #{1} at {2}' -f $exitText, $countText, $when)
+}
+
+function Format-RtbRestartStatus {
+    param($State)
+    $count = Get-RtbStateField -State $State -Name 'count'
+    $lastAt = Get-RtbStateField -State $State -Name 'lastAt'
+    $exitCode = Get-RtbStateField -State $State -Name 'lastExitCode'
+    $countValue = ConvertTo-RtbSafeInt -Value $count
+    if ($countValue -le 0) { return 'Automatic restarts: 0' }
+    $when = Format-RtbRestartTime -Value $lastAt
+    try { $when = ([datetimeoffset]::Parse([string]$lastAt)).ToLocalTime().ToString('yyyy-MM-dd HH:mm:ss') } catch { }
+    $exitText = if ($null -ne $exitCode) { [string]$exitCode } else { 'unknown' }
+    return ('Automatic restarts: {0}, last {1} (exit code {2})' -f $countValue, $when, $exitText)
+}
+
+function Test-RtbTaskDisabled {
+    param([string]$State, $Enabled = $null)
+    if (-not [string]::IsNullOrWhiteSpace($State) -and $State -ieq 'Disabled') { return $true }
+    if ($null -ne $Enabled -and -not [bool]$Enabled) { return $true }
+    return $false
+}
+
+function Get-RtbWatchdogDecision {
+    param(
+        [bool]$TaskInstalled,
+        [string]$TaskState = '',
+        $TaskEnabled = $true,
+        [bool]$DeliberateStop = $false,
+        [bool]$LauncherAlive = $false,
+        [bool]$PortListening = $false,
+        [bool]$PortIsRtb = $false,
+        [bool]$HealthOk = $true,
+        $NextAttemptAt = $null,
+        [bool]$TaskQueryFailed = $false,
+        [datetime]$Now = (Get-Date)
+    )
+    if ($TaskQueryFailed) {
+        return [pscustomobject]@{ Action = 'none'; Reason = 'task-query-failed' }
+    }
+    if (-not $TaskInstalled) {
+        return [pscustomobject]@{ Action = 'none'; Reason = 'task-not-installed' }
+    }
+    if (Test-RtbTaskDisabled -State $TaskState -Enabled $TaskEnabled) {
+        return [pscustomobject]@{ Action = 'none'; Reason = 'task-disabled' }
+    }
+    if ($DeliberateStop) {
+        return [pscustomobject]@{ Action = 'none'; Reason = 'deliberate-stop' }
+    }
+    if ($TaskState -ieq 'Running' -or $TaskState -ieq 'Queued') {
+        return [pscustomobject]@{ Action = 'none'; Reason = 'task-running' }
+    }
+    if ($LauncherAlive) {
+        return [pscustomobject]@{ Action = 'none'; Reason = 'launcher-alive' }
+    }
+    if ($PortListening) {
+        if ($PortIsRtb) {
+            if (-not $HealthOk) {
+                return [pscustomobject]@{ Action = 'report-unhealthy'; Reason = 'port-open-not-answering' }
+            }
+            return [pscustomobject]@{ Action = 'none'; Reason = 'server-listening' }
+        }
+        return [pscustomobject]@{ Action = 'none'; Reason = 'port-in-use-other' }
+    }
+    if ($null -ne $NextAttemptAt -and -not [string]::IsNullOrWhiteSpace([string]$NextAttemptAt)) {
+        try {
+            $when = [datetimeoffset]::Parse([string]$NextAttemptAt).UtcDateTime
+            if ($when -gt $Now.ToUniversalTime()) {
+                return [pscustomobject]@{ Action = 'none'; Reason = 'backoff' }
+            }
+        } catch { }
+    }
+    return [pscustomobject]@{ Action = 'start'; Reason = 'not-running' }
+}
+
+function Select-RtbLargestProcess {
+    param([object[]]$Processes)
+    $bestName = $null
+    $bestPid = $null
+    [double]$bestBytes = -1
+    foreach ($p in @($Processes)) {
+        if ($null -eq $p) { continue }
+        [double]$bytes = 0
+        $private = $null
+        $working = $null
+        try { $private = $p.PrivateMemorySize64 } catch { }
+        try { $working = $p.WorkingSet64 } catch { }
+        if ($null -ne $private) { $bytes = [double]$private }
+        elseif ($null -ne $working) { $bytes = [double]$working }
+        if ($bytes -gt $bestBytes) {
+            $bestBytes = $bytes
+            $nameValue = $null
+            try { $nameValue = $p.Name } catch { }
+            if ([string]::IsNullOrWhiteSpace([string]$nameValue)) { try { $nameValue = $p.ProcessName } catch { } }
+            $idValue = $null
+            try { $idValue = $p.Id } catch { }
+            if ($null -eq $idValue) { try { $idValue = $p.Pid } catch { } }
+            $bestName = $nameValue
+            $bestPid = $idValue
+        }
+    }
+    if ($bestBytes -lt 0) { return $null }
+    return [pscustomobject]@{ Name = $bestName; Pid = $bestPid; Bytes = $bestBytes }
+}
+
+function Get-RtbLowMemoryWarning {
+    param(
+        [double]$FreeCommitMB,
+        [double]$ThresholdMB = 2048,
+        $LargestProcess = $null
+    )
+    if ($FreeCommitMB -ge $ThresholdMB) { return $null }
+    $name = 'unknown'
+    $pidValue = 'unknown'
+    [double]$largestMB = 0
+    if ($null -ne $LargestProcess) {
+        $name = [string]$LargestProcess.Name
+        $pidValue = [string]$LargestProcess.Pid
+        if ($null -ne $LargestProcess.Bytes) { $largestMB = [double]$LargestProcess.Bytes / 1MB }
+    }
+    return ('Warning: low free commit memory ({0:N0} MB free, threshold {1:N0} MB); largest process: {2} (PID {3}, {4:N0} MB) - read-only, no process was touched.' -f $FreeCommitMB, $ThresholdMB, $name, $pidValue, $largestMB)
 }

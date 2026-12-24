@@ -3,8 +3,8 @@ import { heatmapSourceOf, inScope, kindOf } from '../../app/scope.ts';
 import type { AppState } from '../../app/store.ts';
 import { wrapText } from '../../app/text-fit.ts';
 
-import { localArchiveNotice, type ArchiveCoverage } from './notice-coverage.ts';
-export { watchArchiveNotice } from './notice-coverage.ts';
+import { localArchiveNotice, orderflowArchiveNotice, orderflowNoticeSpans, type ArchiveCoverage } from './notice-coverage.ts';
+export { watchArchiveNotice, orderflowArchiveCoverage, orderflowArchiveNotice, orderflowManifestCoverage, registerOrderflowArchive, orderflowArchiveManifestArrived } from './notice-coverage.ts'; // RTB: order-flow notice wiring
 
 export interface NoticeView { t0: number; t1: number }
 export interface NoticeOptions { lang: string; ids: readonly string[]; scopeControls?: { both: string; perp: string }; label?: (id: string) => string }
@@ -62,22 +62,32 @@ type NoticeState = Pick<AppState, 'markets' | 'scope' | 'disabledVenues' | 'leve
 export function withArchiveNotice(source: object, state: NoticeState, view: NoticeView, enabled: () => readonly string[], measure: (text: string) => number,
   legendRoom: number, corner: () => number | undefined, depth: DepthRow | null): DepthRow | null {
   const archive = localArchiveNotice(source);
-  if (!archive || !state.levels || state.layer === 'liquidation') return depth;
-  const span = importedSpan(archive.coverage, view);
-  if (!span) return depth;
+  if (!archive) return depth;
+  const span = state.levels && state.layer !== 'liquidation' ? importedSpan(archive.coverage, view) : undefined;
+  const orderSpans = orderflowNoticeSpans(archive.orderflow, view); // RTB: order-flow days reconstructed from aggTrades
+  if (!span && !orderSpans.length) return depth;
   const active = enabled(), ids = active.join(','), lang = language();
-  const hint = state.scope === 'spot' && heatmapSourceOf(state) === 'aggregated' && state.levels.books.some(b => span.books.some(a => a.id === b.id) &&
+  const hint = !!span && state.scope === 'spot' && heatmapSourceOf(state) === 'aggregated' && state.levels!.books.some(b => span.books.some(a => a.id === b.id) &&
     !state.disabledVenues.includes(b.venue) && inScope('perp', state.markets, b.id));
   const x = corner(), room = Math.round(Math.max(40, Math.min(legendRoom, x === undefined ? Infinity : x - 20) - 12));
+  const orderKey = orderSpans.map(item => `${item.from}:${item.to}:${item.provenance.join(' + ')}`).join('|');
   let held = archive.held;
-  if (!held || held.span !== span || held.lang !== lang || held.markets !== state.markets || held.hint !== hint || held.ids !== ids || held.room !== room) {
-    const label = (id: string): string => {
-      const venue = state.markets.find(m => (m.instrumentId ?? m.id) === id)?.venue, kind = kindOf(state.markets, id);
-      return venue && kind ? `${venue.charAt(0).toUpperCase()}${venue.slice(1)} ${kind === 'perp' ? t('Perp').toLocaleLowerCase(lang) : t('Spot').toLocaleLowerCase(lang)}` : id;
-    };
-    const text = describe(span, useCutoff(archive.coverage, span), { ids: active, lang, label, scopeControls: hint ? { both: t('Both'), perp: t('Perp') } : undefined });
-    const lines = wrapText(measure, text, room, 5);
-    archive.held = held = { span, lang, markets: state.markets, ids, hint, room, lines, width: 12 + Math.max(...lines.map(measure)) };
+  if (!held || held.depth !== span || held.orderflow !== orderKey || held.lang !== lang || held.markets !== state.markets || held.hint !== hint || held.ids !== ids || held.room !== room) {
+    const lines: string[] = [];
+    if (span && state.levels) {
+      const label = (id: string): string => {
+        const venue = state.markets.find(m => (m.instrumentId ?? m.id) === id)?.venue, kind = kindOf(state.markets, id);
+        return venue && kind ? `${venue.charAt(0).toUpperCase()}${venue.slice(1)} ${kind === 'perp' ? t('Perp').toLocaleLowerCase(lang) : t('Spot').toLocaleLowerCase(lang)}` : id;
+      };
+      const text = describe(span, useCutoff(archive.coverage, span), { ids: active, lang, label, scopeControls: hint ? { both: t('Both'), perp: t('Perp') } : undefined });
+      lines.push(...wrapText(measure, text, room, 5));
+    }
+    if (orderSpans.length) {
+      const text = orderflowArchiveNotice(archive.orderflow, view, { lang });
+      if (text) lines.push(...wrapText(measure, text, room, 5));
+    }
+    archive.held = held = { depth: span, orderflow: orderKey, lang, markets: state.markets, ids, hint, room, lines,
+      width: 12 + Math.max(0, ...lines.map(measure)) };
   }
   return depth ? { lines: [...depth.lines, ...held.lines], width: Math.max(depth.width, held.width) } : held;
 }

@@ -67,10 +67,78 @@ function Invoke-RtbBackup {
             else { Write-RtbInfo "Archive: failed (exit $code); verified backup kept." 'Yellow' -Log }
         }
     } catch { Write-RtbInfo ("Archive: failed; verified backup kept. " + $_.Exception.Message) 'Yellow' -Log }
+    try { Invoke-RtbOrderflowCheck -Node $node }
+    catch { Write-RtbInfo ('Order-flow check: not run (' + $_.Exception.Message + ').') 'Yellow' -Log }
     return 0
 }
+$script:RtbOrderflowCheckTimeoutMs = 300000
+function Invoke-RtbOrderflowCheck {
+    param([string]$Node)
+    try {
+        $effectiveNode = $Node
+        if ([string]::IsNullOrWhiteSpace($effectiveNode)) {
+            $cmd = Get-Command node -ErrorAction SilentlyContinue
+            if ($null -ne $cmd) { $effectiveNode = $cmd.Source }
+        }
+        $result = Invoke-RtbOrderflowCheckProcess -Node $effectiveNode -TimeoutMs $script:RtbOrderflowCheckTimeoutMs
+        $lines = @($result.Output | Where-Object { -not [string]::IsNullOrWhiteSpace([string]$_) })
+        foreach ($line in $lines) { Write-RtbInfo ([string]$line) -Log }
+        if ($result.Missing) { Write-RtbInfo ('Order-flow check: not run (' + $result.Reason + ').') 'Yellow' -Log; return }
+        if ($result.TimedOut) { Write-RtbInfo 'Order-flow check: timed out after 5 minutes.' 'Yellow' -Log; return }
+        if ([int]$result.ExitCode -ne 0 -and -not ($lines | Where-Object { $_ -match 'Order-flow check:' })) {
+            Write-RtbInfo ('Order-flow check: failed (exit ' + [int]$result.ExitCode + ').') 'Yellow' -Log
+        }
+    } catch {
+        Write-RtbInfo ('Order-flow check: not run (' + $_.Exception.Message + ').') 'Yellow' -Log
+    }
+}
+function Invoke-RtbOrderflowCheckProcess {
+    param([string]$Node, [int]$TimeoutMs)
+    $entry = Join-Path $script:RtbRepoRoot 'build/tools/scripts/rtb/archive/cli.mjs'
+    if ([string]::IsNullOrWhiteSpace($Node) -or -not (Test-Path -LiteralPath $Node -PathType Leaf)) {
+        return [pscustomobject]@{ Missing = $true; Reason = 'Node.js executable not found'; TimedOut = $false; ExitCode = 1; Output = @() }
+    }
+    if (-not (Test-Path -LiteralPath $entry -PathType Leaf)) {
+        return [pscustomobject]@{ Missing = $true; Reason = 'archive CLI not built'; TimedOut = $false; ExitCode = 1; Output = @() }
+    }
+    $proc = $null
+    try {
+        $psi = New-Object System.Diagnostics.ProcessStartInfo
+        $psi.FileName = $Node
+        $psi.Arguments = '"' + $entry.Replace('"', '\"') + '" archive "' + $script:RtbRepoRoot.Replace('"', '\"') + '" --check-orderflow'
+        $psi.WorkingDirectory = $script:RtbRepoRoot
+        $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true; $psi.RedirectStandardOutput = $true; $psi.RedirectStandardError = $true
+        $proc = New-Object System.Diagnostics.Process; $proc.StartInfo = $psi; [void]$proc.Start()
+        try { $proc.PriorityClass = [System.Diagnostics.ProcessPriorityClass]::BelowNormal } catch { }
+        $outTask = $proc.StandardOutput.ReadToEndAsync(); $errTask = $proc.StandardError.ReadToEndAsync()
+        $exited = $proc.WaitForExit($TimeoutMs)
+        if (-not $exited) {
+            try {
+                $killInfo = New-Object System.Diagnostics.ProcessStartInfo
+                $killInfo.FileName = 'taskkill.exe'; $killInfo.Arguments = '/PID ' + $proc.Id + ' /T /F'
+                $killInfo.UseShellExecute = $false; $killInfo.CreateNoWindow = $true
+                $killer = [System.Diagnostics.Process]::Start($killInfo)
+                if ($null -ne $killer) { [void]$killer.WaitForExit(3000); $killer.Dispose() }
+            } catch { }
+            try { if (-not $proc.HasExited) { $proc.Kill() } } catch { }
+            try { [void]$proc.WaitForExit(500) } catch { }
+        }
+        $stdout = if ($outTask.Wait(500)) { $outTask.Result } else { '' }; $stderr = if ($errTask.Wait(500)) { $errTask.Result } else { '' }
+        $code = if ($exited) { $proc.ExitCode } else { 1 }; $lines = @()
+        foreach ($text in @($stdout, $stderr)) {
+            if (-not [string]::IsNullOrEmpty($text)) {
+                foreach ($line in ($text -split "`r?`n")) { if (-not [string]::IsNullOrWhiteSpace($line)) { $lines += $line.TrimEnd() } }
+            }
+        }
+        return [pscustomobject]@{ Missing = $false; Reason = ''; TimedOut = (-not $exited); ExitCode = $code; Output = $lines }
+    } catch {
+        return [pscustomobject]@{ Missing = $true; Reason = $_.Exception.Message; TimedOut = $false; ExitCode = 1; Output = @() }
+    } finally {
+        if ($null -ne $proc) { try { $proc.Dispose() } catch { } }
+    }
+}
 function Invoke-RtbHeatmapArchive {
-    param([string]$BackupName, [string]$ArchiveNode, [switch]$Configured, [switch]$Flow, [switch]$CryptoHft, [string]$RangeFrom, [string]$RangeTo)
+    param([string]$BackupName, [string]$ArchiveNode, [switch]$Configured, [switch]$Flow, [switch]$CryptoHft, [switch]$AggTrades, [switch]$Check, [switch]$DryRun, [string]$RangeFrom, [string]$RangeTo)
     if (-not $Configured) { Apply-RtbConfigToProcess -Config (Get-RtbConfigOrExit) }
     $entry = Join-Path $script:RtbRepoRoot 'build/tools/scripts/rtb/archive/cli.mjs'
     if (-not (Test-Path -LiteralPath $entry -PathType Leaf)) { Write-RtbInfo 'Heatmap archive command not built. Run npm run build:tools.' 'Red'; return 1 }
@@ -78,11 +146,14 @@ function Invoke-RtbHeatmapArchive {
     $args = @('archive', $script:RtbRepoRoot)
     if ($BackupName) { $args += @('--backup', $BackupName) }
     if ($Flow) { $args += '--import-flow-data' }
-    if ($CryptoHft) {
-        $args += '--import-cryptohft'
+    if ($CryptoHft) { $args += '--import-cryptohft' }
+    if ($AggTrades) { $args += '--import-aggtrades' }
+    if ($Check) { $args += '--check-orderflow' }
+    if ($CryptoHft -or $AggTrades) {
         if ($RangeFrom) { $args += @('--from', $RangeFrom) }
         if ($RangeTo) { $args += @('--to', $RangeTo) }
     }
+    if ($DryRun) { $args += '--dry-run' }
     & $ArchiveNode $entry @args | ForEach-Object { Write-Host $_ }
     return [int]$LASTEXITCODE
 }
