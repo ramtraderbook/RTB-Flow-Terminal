@@ -209,7 +209,10 @@ $5M 2.6 %. The default is $1.5M (BTC-sized).
   settlement time. Only a candle that **settles while the alerts are active and watched** alerts: a page opened before the close is
   armed from its opening; a return from replay, another coin, market set or timeframe, all switches or sounds off, or a sleep
   (`FootprintAlerts.sleep`, called when the tab is hidden or a tick gap exceeds `FOOTPRINT_SLEEP_GAP_MS`) arms afresh from the
-  source's now, so a candle that settled while away never alerts. Nothing fires in a replay. A handled key
+  source's now, so a candle that settled while away never alerts. **A candle that closed before the page opened never alerts,
+  whatever re-arms**: the page's opening is kept on the source's clock (`startedAt`, moved onto `sourceNow` on the first tick) and
+  every candidate must close strictly after it, so a market list, coin or timeframe change after the first tick cannot bring an
+  older candle back. Nothing fires in a replay. A handled key
   `coin|markets|timeframe|kind|bar time` persists for the session, so switching timeframe away and back does not fire the same
   candle twice.
 - The alerts judge **the very rows the marks do**: exhaustion on its fixed fine load, unusual cells and large orders on the drawn
@@ -222,8 +225,11 @@ $5M 2.6 %. The default is $1.5M (BTC-sized).
   - the price span is the typical range of the recent contiguous chart candles, taken with the map `fit`'s own rule (up to 110
     contiguous candles, gaps over three candles left out, `fitPrices` around the current price);
   - the plot's likely height is the screen's height less the page's bars (measured where the page is laid out, else the page's own
-    minimum heights: toolbar, status bar on desktop or tab bar on phone, and the 22 px time axis); the map's footprint LOD coarsens the
-    rows to 12-16 px and the number size's Auto rule coarsens them further (`footprintRowStep`);
+    minimum heights: toolbar, status bar on desktop or tab bar on phone, and the 22 px time axis). On an upright phone at <= 680 px a
+    tab that covers the map hides the compact bar's timeframe row (`.tb-time`, 44 px), but the map it stands for has that row on the
+    Map tab: the fallback takes the row off the plot too, measuring it where it can and otherwise using its stylesheet height, so at
+    360x640, 390x844 and 412x915 the fallback sees 474, 678 and 749 px like the map (not 518, 722 and 793). The map's footprint LOD
+    coarsens the rows to 12-16 px and the number size's Auto rule coarsens them further (`footprintRowStep`);
   - the saved grouping setting applies as on the map: `auto`, or a fixed multiple of the fine step, subject to the same 3 px minimum
     row height and 5,000-row cap with the map's fallback to Auto (its own hysteresis, never the map's). The Footprint mode's number size
     reaches the state's `numberSize`, so it is what the fallback reads.

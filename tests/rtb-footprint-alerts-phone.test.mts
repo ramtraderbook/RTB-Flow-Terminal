@@ -10,7 +10,8 @@ import { FootprintData, FOOTPRINT_SETTLE_MS } from '../src/app/panes/footprint.t
 import type { FootprintResponse } from '../src/app/source.ts';
 import { FOOTPRINT_DEFAULTS, type FootprintSettings } from '../src/app/footprint/settings.ts';
 import { footprintFineAt, type PriceGrouping } from '../src/app/footprint/grouping.ts';
-import { publishSignalRowStep, signalRowStep } from '../src/app/footprint/signal-row-step.ts';
+import { publishSignalRowStep, readSignalScreen, likelyPlotHeight, signalRowStep } from '../src/app/footprint/signal-row-step.ts';
+import { startDevice } from '../src/app/device.ts';
 import { SignalsView } from '../src/app/footprint/signal-view.ts';
 import { signalRowLines } from '../src/app/footprint/signal-hover.ts';
 import { FootprintAlerts, type FootprintAlertOut } from '../src/app/footprint/signals/alerts.ts';
@@ -247,6 +248,44 @@ test('4 all eleven overlay packs carry the order count in the plural forms their
     assert.ok(bought.other && bought.many, 'Spanish has many too');
     assert.notEqual(tn(1, 'bought {n} order, {sum} total, largest {largest}', 'bought {n} orders, {sum} total, largest {largest}', { sum: '$1', largest: '$1' }), tn(2, 'bought {n} order, {sum} total, largest {largest}', 'bought {n} orders, {sum} total, largest {largest}', { sum: '$1', largest: '$1' }));
   } finally { setLanguage('en'); }
+});
+
+test('1 a covering tab counts the compact bar timeframe row in the map plot height', () => {
+  const g = globalThis as Record<string, unknown>;
+  const saved: Record<string, unknown> = { window: g.window, document: g.document, matchMedia: g.matchMedia, screen: g.screen, innerWidth: g.innerWidth, innerHeight: g.innerHeight };
+  const stub = (width: number, height: number, coarse: boolean, tab: string, toolbarH: number, timeRowH: number): void => {
+    g.innerWidth = width; g.innerHeight = height;
+    g.window = { innerWidth: width, innerHeight: height, addEventListener: () => {}, removeEventListener: () => {} };
+    g.screen = { orientation: { type: width > height ? 'landscape-primary' : 'portrait-primary', addEventListener: () => {} } };
+    g.matchMedia = () => ({ matches: coarse, addEventListener: () => {}, removeEventListener: () => {} });
+    const main = { dataset: { tab }, getAttribute: (name: string) => name === 'data-tab' ? tab : null };
+    const el = (h: number) => ({ getBoundingClientRect: () => ({ height: h }) });
+    g.document = {
+      documentElement: { dataset: {} },
+      querySelector: (sel: string) => sel === '.toolbar' ? el(toolbarH) : sel === '.tb-time' ? el(timeRowH) : sel === '.dock' ? el(52) : sel === 'main' ? main : null,
+    };
+    startDevice();
+  };
+  try {
+    // Covering tab on a 390x844 phone: the compact bar measures 48 (its timeframe row is hidden by the covering tab).
+    stub(390, 844, true, 'flow', 48, 0);
+    const covering = readSignalScreen();
+    assert.equal(covering.topBar, 92, 'compact bar 48 + its stylesheet timeframe row 44');
+    assert.equal(likelyPlotHeight(covering), 678, 'the map plot at 390x844 is 678, not 722');
+    // Map tab: the measured bar already holds the timeframe row.
+    stub(390, 844, true, 'map', 92, 44);
+    const map = readSignalScreen();
+    assert.equal(map.topBar, 92);
+    assert.equal(likelyPlotHeight(map), 678);
+    // A narrower phone with its own height, and a phone landscape (one bar row, no extra row).
+    stub(360, 640, true, 'book', 48, 0);
+    assert.equal(likelyPlotHeight(readSignalScreen()), 474);
+    stub(844, 390, true, 'flow', 48, 0);
+    assert.equal(readSignalScreen().topBar, 48, 'landscape: hiding the timeframe controls does not remove a row');
+  } finally {
+    stub(1280, 720, false, 'map', 72, 0);
+    for (const key of Object.keys(saved)) { if (saved[key] === undefined) delete g[key]; else g[key] = saved[key]; }
+  }
 });
 
 // The map drawn later test publishes the module step provider: keep it last in this file (fallback cases run with none).

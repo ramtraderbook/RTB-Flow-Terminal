@@ -106,8 +106,9 @@ recomputed everything. An unchanged frame with a fine load now returns the same 
 Unusual cells and large orders are read from the drawn rows; `signal-row-step.ts` publishes that step (or, with the footprint
 hidden, the one it would draw) so their alerts judge the same rows. When no map step has been published yet (a phone opened on a tab
 that covers the map), the alerts work out a sound step of their own (`fallbackSignalRowStep`) from the fine step for the price, the
-recent contiguous candles' fitted price span, the plot's likely height on the screen, the number size and the grouping setting
-(`docs/rtb/footprint-signals.md`); the map's published step rules as soon as it draws.
+recent contiguous candles' fitted price span, the plot's likely height on the screen (counting the compact bar's hidden timeframe row
+on an upright phone covering tab), the number size and the grouping setting (`docs/rtb/footprint-signals.md`); the map's published
+step rules as soon as it draws.
 
 ## Alerts in the Sounds panel (T21)
 

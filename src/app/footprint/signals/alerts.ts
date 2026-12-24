@@ -121,6 +121,8 @@ export class FootprintAlerts {
   #running = false;
   #initialDone = false;
   #ran = false;
+  /** The page's opening on the source's clock: a candle must close after it whatever re-arms. */
+  #openedAt: number | null = null;
 
   constructor(deps: FootprintAlertDeps) {
     this.#deps = deps;
@@ -174,6 +176,7 @@ export class FootprintAlerts {
     // context that was not watched (another coin, market set or timeframe, replay, sounds off, sleep) arms from now.
     const pageStart = !this.#initialDone && !this.#running;
     const elapsed = Math.max(0, now - (this.#deps.startedAt ?? now - 0));
+    const openedAt = this.#openedAt ?? (this.#openedAt = sourceNow - elapsed);
     this.#context = ctx; this.#running = true; this.#initialDone = true; this.#ran = true;
     for (const kind of FOOTPRINT_ALERT_KINDS) {
       if (!active.includes(kind)) { this.#wasOn[kind] = false; continue; }
@@ -190,7 +193,8 @@ export class FootprintAlerts {
       if (this.#isHandled(ctx, kind, t)) continue;
       const arm = this.#armed[kind];
       // Only a candle that settles while the alerts are active and watched alerts (a page open before the close, at start).
-      if (settleAt < arm.at || (arm.close && !(t + tfMs > arm.at))) { this.#mark(ctx, kind, t); continue; }
+      // And a candle that closed before the page opened never alerts, even after another context re-arms.
+      if (settleAt < arm.at || (arm.close && !(t + tfMs > arm.at)) || !(t + tfMs > openedAt)) { this.#mark(ctx, kind, t); continue; }
       if (sourceNow - settleAt > BAR_FRESH_MS) { this.#mark(ctx, kind, t); continue; }
       eligible.push(kind);
     }

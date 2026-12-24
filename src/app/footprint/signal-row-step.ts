@@ -9,6 +9,7 @@ import { currentCoin } from '../coin.ts';
 import { FootprintLod } from '../panes/footprint.ts';
 import { fitPrices } from '../panes/heat-zoom.ts';
 import { layoutMode, type LayoutMode } from '../device.ts';
+import { axisOf, fillsArea, type DockTab } from '../dock.ts';
 
 let provider: ((state: AppState) => number) | null = null;
 
@@ -85,12 +86,47 @@ function cssHeight(selector: string): number {
   const h = el && typeof (el as HTMLElement).getBoundingClientRect === 'function' ? (el as HTMLElement).getBoundingClientRect().height : 0;
   return Number.isFinite(h) && h > 0 ? h : 0;
 }
+/** The phone compact bar's second row (the timeframes) at <= 680 px: mobile.css `.tb-time`'s border-box min-height. */
+export const SIGNAL_PHONE_TIME_ROW_H = 44;
+/** The covering tab this phone page opens on, from the page's own `<main data-tab>`; empty when no page or dock is there. */
+function currentTab(): string {
+  if (typeof document === 'undefined') return '';
+  const main = document.querySelector('main');
+  if (!main) return '';
+  const dataset = (main as HTMLElement).dataset;
+  if (dataset?.tab) return dataset.tab;
+  return typeof (main as Element).getAttribute === 'function' ? (main as Element).getAttribute('data-tab') ?? '' : '';
+}
+/** The hidden timeframe row's height: its computed stylesheet height where the browser gives one, else mobile.css's 44 px. */
+function stylesheetTimeRowHeight(): number {
+  if (typeof document !== 'undefined' && typeof getComputedStyle === 'function') {
+    const el = document.querySelector('.tb-time');
+    if (el) {
+      const cs = getComputedStyle(el);
+      for (const value of [cs.minHeight, cs.height]) {
+        const px = parseFloat(value);
+        if (Number.isFinite(px) && px > 0 && px < 400) return px;
+      }
+    }
+  }
+  return SIGNAL_PHONE_TIME_ROW_H;
+}
 /** The screen as the page arranges it: measured bars where the page is laid out, else the page's own minimum heights. */
 export function readSignalScreen(): SignalScreen {
   const width = typeof window !== 'undefined' && Number.isFinite(window.innerWidth) && window.innerWidth > 0 ? window.innerWidth : 1280;
   const height = typeof window !== 'undefined' && Number.isFinite(window.innerHeight) && window.innerHeight > 0 ? window.innerHeight : 720;
   const layout = layoutMode();
-  const topBar = cssHeight('.toolbar') || (layout === 'desktop' ? 72 : layout === 'phone' && width <= 680 ? 96 : 46);
+  const measuredBar = cssHeight('.toolbar');
+  const timeRow = cssHeight('.tb-time');
+  const tab = currentTab();
+  // On an upright phone at <= 680 px the compact bar has two rows; a tab that covers the map hides the timeframe row in the
+  // stylesheet, but the map it stands for (Map tab) has that row: count it so the fallback measures the map's plot, not the bar's.
+  const covered = layout === 'phone' && width <= 680 && tab !== '' && fillsArea(tab as DockTab, axisOf(layout)) && !(timeRow > 0);
+  const topBar = layout === 'desktop'
+    ? measuredBar || 72
+    : layout === 'phone' && width <= 680
+      ? (measuredBar > 0 ? measuredBar + (covered ? stylesheetTimeRowHeight() : 0) : 48 + SIGNAL_PHONE_TIME_ROW_H)
+      : measuredBar || 46;
   const bottomBar = layout === 'desktop' ? cssHeight('.statusbar') || 24 : layout === 'phone' ? cssHeight('.dock') || 52 : 0;
   return { width, height, layout, topBar, bottomBar };
 }
