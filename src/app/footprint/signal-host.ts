@@ -12,7 +12,7 @@ import { signalFineStep, signalFineWant } from './signal-fine.ts';
 import { footprintFineAt } from './grouping.ts';
 import { unusualLoadFrom } from './signals/unusual.ts';
 import { scaledUsd } from '../coin.ts';
-import { printsStateOf } from './signals/print-windows.ts';
+import { printsEvidenceOf, rememberPrintsSource } from './signals/print-windows.ts';
 
 export class SignalHost {
   readonly view = new SignalsView();
@@ -25,7 +25,7 @@ export class SignalHost {
     let seen = this.#printsSeen;
     if (seen?.of !== src) seen = this.#printsSeen = { of: src, get prints() { return src.prints; }, printsRevision: '', printsFrom: (a, b) => src.printsFrom(a, b), printsWithin: (a, b) => src.printsWithin(a, b) };
     // The hub's own book says how many answers it took: an empty answer that widens coverage is a new answer.
-    const st = printsStateOf(src.prints);
+    const st = printsEvidenceOf(src.prints);
     seen.printsRevision = st ? `${src.printsRevision}|${st.answers}` : `${src.printsRevision}|${src.printsFrom(from, to)}|${src.printsWithin(from, to)}`;
     return seen;
   }
@@ -58,6 +58,7 @@ export class SignalHost {
     replaying: boolean; markets: readonly string[]; prints: SignalPrintSource | null;
   }): SignalsFrame | null {
     if (!signalAnyOn(o.state.footprint)) { this.view.clear(); return null; }
+    if (o.prints) rememberPrintsSource(o.prints);
     const orders = signalSwitches(o.state.footprint).orders;
     return this.view.frame({
       data: o.data, fineData: this.fine, settings: o.state.footprint, view: { t0: o.view.t0, t1: o.view.t1 },
@@ -80,7 +81,8 @@ export function signalUnusualFrom(from: number, settings: { readonly signalUnusu
 }
 
 /** The shared print floor required by the view: Trades' bubbles and/or large-order signals (min of the two). */
-export function signalPrintFloor(state: Pick<AppState, 'show' | 'footprint' | 'tradeBubbles'>): number | null {
+export function signalPrintFloor(state: Pick<AppState, 'show' | 'footprint' | 'tradeBubbles'>, hub?: unknown): number | null {
+  if (hub) rememberPrintsSource(hub); // RTB: the alerts' print loader reaches the hub's source through this
   const floors: number[] = [];
   if (state.show.bubbles) floors.push(scaledUsd(state.tradeBubbles.minUsd));
   if (state.show.footprint && state.footprint.signalOrders === true) floors.push(scaledUsd(signalMinOrderUsd(state.footprint)));

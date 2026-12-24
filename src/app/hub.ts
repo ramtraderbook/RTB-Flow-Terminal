@@ -29,7 +29,7 @@ import { ABSORPTION_RETENTION_MS, MAX_ABSORPTION_INSTRUMENTS } from '../shared/a
 import { measureDef, type MetricFlags, type ProfileMetric } from './measures/registry.ts';
 import { NO_FLAGS, type Thresholds } from './measures/measure.ts';
 import { PRINTS_PER_ANSWER, type PrintsOnly } from '../shared/prints.ts';
-import { rtbHubPrints } from './footprint/signals/print-windows.ts'; // RTB: print windows and answers for the footprint signals
+import { rtbPrintsTaken } from './footprint/signals/print-windows.ts'; // RTB: print windows and answers for the footprint signals
 import { MAX_COVERAGE_INSTRUMENTS, MAX_COVERAGE_SPAN_MS } from '../shared/coverage.ts';
 import { SEAM_SLACK_MS, TNS_HOLE_MS, recordedStretch } from './tns/model.ts';
 import { readCandles, webGet } from '../shared/history.ts';
@@ -787,7 +787,6 @@ export class Hub {
 
   constructor(readonly store: Store, readonly source: DataSource, options: { paced?: boolean } = {}) {
     this.#paced = options.paced === true;
-    rtbHubPrints(this); // RTB: print windows and answers for the footprint signals
     this.priceHistory = new ChartPriceHistory((id, tf, from, to, signal) => {
       if (!source.priceHistory) return Promise.reject(new Error('Price history is unavailable'));
       return source.priceHistory(id, tf, from, to, signal);
@@ -1626,7 +1625,7 @@ export class Hub {
     const connection = this.#connection, revision = this.printsRevision;
     // An answer may add its prints whenever it comes, but it covers the window only for the connection it was asked on, and where nothing was forgotten since.
     // The book keeps a live window open-ended, so the orders the stream adds after it are kept like the window's own.
-    this.source.prints(from, to, minUsd).then(rows => { this.prints.add(rows, { from, to: live ? Infinity : to }); if (connection === this.#connection && revision === this.printsRevision) this.#printsWindow = { t0: from, t1: to, min: minUsd, cut: rows.length >= PRINTS_PER_ANSWER, live, floor: wholeFrom(rows, minUsd) }; this.onPrintsChanged(); }, () => { /* the next frame retries */ }).finally(() => { this.#printsLoading = false; });
+    this.source.prints(from, to, minUsd).then(rows => { this.prints.add(rows, { from, to: live ? Infinity : to }); if (connection === this.#connection && revision === this.printsRevision) this.#printsWindow = { t0: from, t1: to, min: minUsd, cut: rows.length >= PRINTS_PER_ANSWER, live, floor: wholeFrom(rows, minUsd) }; rtbPrintsTaken(this, from, to, minUsd, live, rows, connection === this.#connection && revision === this.printsRevision); this.onPrintsChanged(); }, () => { /* the next frame retries */ }).finally(() => { this.#printsLoading = false; });
   }
 
   /**

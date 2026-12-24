@@ -1,108 +1,75 @@
-// RTB: the hub's print windows and answers, wrapped around the hub from outside. The map's own window stays the hub's
-// (`ensurePrints` and its reads untouched); the footprint alerts load their candle windows here with `source.prints`,
-// never replacing the map's. hub.ts carries only one import and one constructor call of this module.
+// RTB: print evidence for the footprint signals, with no wrapper on the hub.
+// - `rtbPrintsTaken` is called from hub.ts at the one place the hub itself takes a prints answer; it records what the hub
+//   already has there (its window, whether the answer was full, live as judged when asking) and a stamp that changes with
+//   every answer, and remembers the hub so the alert loader can reach `source.prints`.
+// - The marks read the hub's own book, `printsFrom` and `printsWithin`, plus that evidence.
+// - The alert's orders are its own: `ensureOwnPrints` asks `source.prints` (looked up when called) for a candle's window
+//   and keeps its rows privately (at most four candles). Nothing here touches `hub.prints`, its windows, floors or trimming.
 import { PRINTS_PER_ANSWER } from '../../../shared/prints.ts';
 import { wholeFrom, type Print, type PrintBook } from '../../prints.ts';
 
-/** RTB: a print window the alert loader filled (the map's is the hub's own). */
+/** RTB: one print window: the map's held window or an alert's own candle window. */
 export interface PrintsWindow { t0: number; t1: number; min: number; cut: boolean; live: boolean; floor: number }
-interface MainWindow extends PrintsWindow { revision: number }
-export interface PrintsState {
-  readonly book: PrintBook;
-  /** Answers taken (the hub's own and the alert loader's): changes whenever a prints answer lands. */
-  answers: number;
-  own: PrintsWindow[];
-  main: MainWindow | null;
-  ownBusy: boolean;
-}
-const MAX_OWN = 4;
-const states = new WeakMap<object, PrintsState & {
-  fetch: (from: number, to: number, minUsd: number) => Promise<Print[]>;
-  setOwn: (windows: PrintsWindow[], busy: boolean) => void;
-  setMain: (w: MainWindow) => void;
-  revision: () => number;
-  onChange: () => void;
-}>();
-
-/** RTB: what the footprint signals read of a hub's print book (the hub's book, keyed by identity); undefined for other books. */
-export function printsStateOf(book: object): (PrintsState & {
-  fetch: (from: number, to: number, minUsd: number) => Promise<Print[]>;
-  setOwn: (windows: PrintsWindow[], busy: boolean) => void;
-  setMain: (w: MainWindow) => void;
-  revision: () => number;
-  onChange: () => void;
-}) | undefined { return states.get(book); }
-
-interface RtbHub {
+/** RTB: an alert's own candle window and its rows (never in the hub's book). */
+export interface OwnPrints extends PrintsWindow { rows: readonly Print[] }
+export interface PrintsEvidence { /** Answers the hub has taken (its tray stamp): changes with each one. */ answers: number; /** The window the hub holds from its latest accepted answer, if any. */ main: PrintsWindow | null }
+export interface HubPrintsLike {
   readonly prints: PrintBook;
-  readonly source: { prints(from: number, to: number, minUsd?: number): Promise<Print[]> };
-  printsRevision: number;
-  printsFrom(from: number, to: number): number;
-  printsWithin(from: number, to: number): number;
-  ensurePrints(view: { t0: number; t1: number }, minUsd?: number): void;
+  readonly source: unknown;
   sourceNow(): number;
-  onPrintsChanged(): void;
+}
+interface PrintsLookup { prints?: (from: number, to: number, minUsd?: number) => Promise<Print[]> }
+interface HubState { readonly hub: HubPrintsLike; answers: number; main: PrintsWindow | null; own: OwnPrints[]; ownBusy: boolean }
+const MAX_OWN = 4;
+const hubs = new WeakMap<object, HubState>();
+
+/** RTB: remember a hub for its print book (no source is read here); callable anytime, e.g. from the map's frame. */
+export function rememberPrintsHub(hub: HubPrintsLike): void {
+  if (!hubs.has(hub.prints)) hubs.set(hub.prints, { hub, answers: 0, main: null, own: [], ownBusy: false });
+}
+/** RTB: remember a hub passed where a print source is expected (the map hands its hub to the signals frame). */
+export function rememberPrintsSource(source: unknown): void {
+  if (!source || typeof source !== 'object') return;
+  const hub = source as Partial<HubPrintsLike>;
+  if (hub.prints && typeof hub.sourceNow === 'function' && 'source' in hub) rememberPrintsHub(hub as HubPrintsLike);
+}
+/** RTB: called from hub.ts where the hub itself takes a prints answer, passing what the hub already has there. */
+export function rtbPrintsTaken(hub: HubPrintsLike, from: number, to: number, minUsd: number, live: boolean, rows: readonly Print[], accepted: boolean): void {
+  rememberPrintsHub(hub);
+  const st = hubs.get(hub.prints)!;
+  st.answers++;
+  // No guessing by call order: the window is recorded only when the hub accepted this answer as the window it holds.
+  if (accepted) st.main = { t0: from, t1: to, min: minUsd, cut: rows.length >= PRINTS_PER_ANSWER, live, floor: wholeFrom(rows, minUsd) };
+}
+/** RTB: the hub's answer stamp and the held window evidence for the marks' coverage. */
+export function printsEvidenceOf(book: object): PrintsEvidence | undefined {
+  const st = hubs.get(book);
+  return st ? { answers: st.answers, main: st.main } : undefined;
 }
 
-/** RTB: attach to a hub (called once from its constructor): count its answers, remember its window and let the alerts' loader read beside it. */
-export function rtbHubPrints(hub: RtbHub): void {
-  const book = hub.prints;
-  if (states.has(book)) return;
-  const fetch = hub.source.prints.bind(hub.source);
-  let fromEnsure = 0;
-  const state = {
-    book, answers: 0, own: [] as PrintsWindow[], main: null as MainWindow | null, ownBusy: false, fetch,
-    setOwn: (windows: PrintsWindow[], busy: boolean): void => { state.own = windows; state.ownBusy = busy; },
-    setMain: (w: MainWindow): void => { state.main = w; },
-    revision: (): number => hub.printsRevision,
-    onChange: (): void => { hub.onPrintsChanged(); },
-  };
-  states.set(book, state);
-  // Every answer the hub takes (through its ensurePrints, or the alert loader): counted, and the map's window remembered while the book keeps its revision.
-  const ensure = hub.ensurePrints.bind(hub);
-  hub.ensurePrints = (view: { t0: number; t1: number }, minUsd = 25_000): void => { fromEnsure++; try { ensure(view, minUsd); } finally { fromEnsure--; } };
-  hub.source.prints = (from: number, to: number, minUsd?: number): Promise<Print[]> => {
-    const viaEnsure = fromEnsure > 0, revision = hub.printsRevision;
-    return fetch(from, to, minUsd).then(rows => {
-      state.answers++;
-      if (viaEnsure) {
-        const min = minUsd ?? 25_000;
-        state.setMain({ t0: from, t1: to, min, cut: rows.length >= PRINTS_PER_ANSWER, live: to >= Date.now(), floor: wholeFrom(rows, min), revision });
-      }
-      return rows;
-    });
-  };
-  // The hub's public reads keep answering from the map's window and answer from the alert windows beside it.
-  const ownFloor = (w: PrintsWindow): number => Math.max(w.floor + (w.cut ? 0.01 : 0), book.whole);
-  const origFrom = hub.printsFrom.bind(hub), origWithin = hub.printsWithin.bind(hub);
-  hub.printsFrom = (from: number, to: number): number => {
-    let best = origFrom(from, to);
-    const now = hub.sourceNow();
-    for (const w of state.own) if (w.t0 <= from && (w.live || w.t1 >= Math.min(to, now))) best = Math.min(best, ownFloor(w));
-    return best;
-  };
-  hub.printsWithin = (from: number, to: number): number => {
-    let best = origWithin(from, to);
-    for (const w of state.own) if (w.t0 < to && (w.live || w.t1 > from)) best = Math.min(best, ownFloor(w));
-    return best;
-  };
+const ownFor = (st: HubState, from: number, to: number, minUsd: number): OwnPrints | undefined =>
+  st.own.find(w => w.min === minUsd && w.t0 === from && w.t1 === to);
+/** RTB: the alert's private window for one candle, once its answer is in. */
+export function ownPrintsFor(book: object, from: number, to: number, minUsd: number): OwnPrints | undefined {
+  const st = hubs.get(book);
+  return st ? ownFor(st, from, to, minUsd) : undefined;
 }
-
-/** RTB: ask the source for one candle's own print window: bounded, one request in flight, one per window and size; kept beside the map's. */
-export function ensureCandlePrints(book: object, from: number, to: number, minUsd: number): void {
-  const st = states.get(book);
-  if (!st || st.ownBusy || !(to > from)) return;
-  if (st.own.some(w => w.min === minUsd && w.t0 <= from && (w.live || w.t1 >= to))) return;
+/** RTB: make sure the alert's private window for one candle is asked; bounded (one request in flight, at most four candles kept). */
+export function ensureOwnPrints(book: object, from: number, to: number, minUsd: number): 'ready' | 'waiting' | 'unavailable' {
+  const st = hubs.get(book);
+  if (!st || !(to > from)) return 'unavailable';
+  if (ownFor(st, from, to, minUsd)) return 'ready';
+  if (st.ownBusy) return 'waiting';
+  // Look `source.prints` up at the call: a source attached or replaced after the hub was made (ChartHistory) is seen.
+  const source = st.hub.source as PrintsLookup | null | undefined, prints = source?.prints;
+  if (typeof prints !== 'function') return 'unavailable';
+  let answer: Promise<Print[]>;
+  try { answer = Promise.resolve(prints.call(source, from, to, minUsd)); } catch { return 'unavailable'; }
   st.ownBusy = true;
-  const live = to >= Date.now();
-  st.fetch(from, to, minUsd).then(rows => {
-    st.answers++;
-    const whole = st.book.whole, main = st.main && st.main.revision === st.revision() ? st.main : null;
-    st.book.add(rows, main
-      ? { from: Math.min(main.t0, from), to: Math.max(main.live ? Infinity : main.t1, live ? Infinity : to) }
-      : { from, to: live ? Infinity : to });
-    if (whole > 0) st.book.whole = Math.max(st.book.whole, whole);
-    st.setOwn([...st.own.filter(w => !(w.t0 === from && w.t1 === to && w.min === minUsd)), { t0: from, t1: to, min: minUsd, cut: rows.length >= PRINTS_PER_ANSWER, live, floor: wholeFrom(rows, minUsd) }].slice(-MAX_OWN), false);
-    st.onChange();
-  }, () => { /* the alert asks again on its next tick */ }).finally(() => { if (st.ownBusy) st.setOwn(st.own, false); });
+  const live = to >= Date.now(); // judged when asking, never when the answer comes
+  answer.then(rows => {
+    const w: OwnPrints = { t0: from, t1: to, min: minUsd, cut: rows.length >= PRINTS_PER_ANSWER, live, floor: wholeFrom(rows, minUsd), rows };
+    st.own = [...st.own.filter(x => !(x.t0 === from && x.t1 === to && x.min === minUsd)), w].slice(-MAX_OWN);
+  }, () => { /* the alert asks again on its next tick */ }).finally(() => { st.ownBusy = false; });
+  return 'waiting';
 }

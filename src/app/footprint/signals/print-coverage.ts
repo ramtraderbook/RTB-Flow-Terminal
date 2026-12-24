@@ -1,7 +1,7 @@
 // RTB: the print book's coverage of one candle, from the evidence the hub keeps (its answer count and windows):
 // covered, cut (an answer said it was full at its limit above the requested size), or not reached (no window covers
 // the candle, the answer was asked from a larger size, or the page book let small orders go).
-import { printsStateOf, type PrintsWindow } from './print-windows.ts';
+import { printsEvidenceOf, type PrintsWindow } from './print-windows.ts';
 
 export interface PrintCoverageSource {
   readonly prints?: { readonly items: readonly unknown[]; readonly whole?: number };
@@ -25,11 +25,11 @@ export function printCoverage(src: PrintCoverageSource | null | undefined, t: nu
   if (!book) return { state: 'none', floor: Infinity };
   const whole = typeof book.whole === 'number' && Number.isFinite(book.whole) ? book.whole : 0;
   const to = t + tfMs;
-  const st = printsStateOf(book);
+  const st = printsEvidenceOf(book);
   if (st) {
     const from = src.printsFrom(t, to);
     if (!finite(from)) return { state: st.answers > 0 ? 'missing' : 'none', floor: Infinity };
-    const wins = [...(st.main && st.main.revision === st.revision() ? [st.main] : []), ...st.own].filter(w => w.t0 <= t && (w.live || w.t1 >= to));
+    const wins = (st.main ? [st.main] : []).filter(w => w.t0 <= t && (w.live || w.t1 >= to));
     const eff = (w: PrintsWindow): number => Math.max(w.floor + (w.cut ? 0.01 : 0), whole);
     let best: PrintsWindow | null = null, bestFloor = Infinity;
     for (const w of wins) { const f = eff(w); if (f < bestFloor) { bestFloor = f; best = w; } }

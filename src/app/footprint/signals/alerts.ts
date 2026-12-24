@@ -9,7 +9,7 @@ import { candleExact, type SignalContext } from './common.ts';
 import { exhaustionOfDetailed, type ExhaustionBandFigures } from './exhaustion.ts';
 import { unusualOf, unusualCanJudge, unusualLoadFrom } from './unusual.ts';
 import { printCoverage } from './print-coverage.ts';
-import { ensureCandlePrints, printsStateOf } from './print-windows.ts';
+import { ensureOwnPrints, ownPrintsFor, printsEvidenceOf } from './print-windows.ts';
 import { signalRowStep } from '../signal-row-step.ts';
 import { bigOrdersOf, type BigOrderLike, type BigOrderSide } from './big-orders.ts';
 import { signalFineStep } from '../signal-fine.ts';
@@ -121,6 +121,7 @@ export class FootprintAlerts {
   #context = '';
   #running = false;
   #initialDone = false;
+  #ran = false;
 
   constructor(deps: FootprintAlertDeps) {
     this.#deps = deps;
@@ -131,10 +132,11 @@ export class FootprintAlerts {
   #drop(): void { this.data.clear(); this.rows.clear(); }
   /** Ticks were not running (a sleeping or hidden tab): disarm; on return only candles that settle from then on alert. */
   sleep(): void { this.#stop(); }
-  #stop(): void {
+  #stop(markInitial = true): void {
     this.#running = false;
     this.#context = '';
-    this.#initialDone = true;
+    // Markets not yet arrived at the page's start do not lose the page's opening time; once active, any stop arms afresh.
+    if (markInitial || this.#ran) this.#initialDone = true;
     for (const kind of FOOTPRINT_ALERT_KINDS) { this.#armed[kind] = { at: Infinity, close: false }; this.#wasOn[kind] = false; }
     this.#drop();
   }
@@ -161,8 +163,9 @@ export class FootprintAlerts {
     const markets = this.#deps.markets(s);
     const can = this.#deps.canRun ? this.#deps.canRun() : true;
     const tf = s.timeframe, tfMs = TIMEFRAMES[tf] ?? 0;
-    // Replay, no active switch, no market, unable to run: ticks are not running for any context.
-    if (replaying() || !active.length || !markets.length || !can || !(tfMs > 0)) { this.#stop(); return; }
+    // Replay, no active switch, unable to run: ticks are not running. No market yet before the first run keeps the page's opening.
+    if (replaying() || !active.length || !can || !(tfMs > 0)) { this.#stop(); return; }
+    if (!markets.length) { this.#stop(this.#ran); return; }
     const coin = this.#deps.coin ? this.#deps.coin() : currentCoin().coin;
     const ctx = `${coin}|${markets.join(',')}|${tf}`;
     const entered = !this.#running || ctx !== this.#context;
@@ -171,7 +174,7 @@ export class FootprintAlerts {
     // context that was not watched (another coin, market set or timeframe, replay, sounds off, sleep) arms from now.
     const pageStart = !this.#initialDone && !this.#running;
     const elapsed = Math.max(0, now - (this.#deps.startedAt ?? now - 0));
-    this.#context = ctx; this.#running = true; this.#initialDone = true;
+    this.#context = ctx; this.#running = true; this.#initialDone = true; this.#ran = true;
     for (const kind of FOOTPRINT_ALERT_KINDS) {
       if (!active.includes(kind)) { this.#wasOn[kind] = false; continue; }
       if (entered || !this.#wasOn[kind]) this.#armed[kind] = pageStart ? { at: sourceNow - elapsed, close: true } : { at: sourceNow, close: false };
@@ -201,14 +204,14 @@ export class FootprintAlerts {
     }
     if (!need.length) return;
 
-    // Only the candle's own window, asked as the alert's own (the hub keeps it apart from the map's window).
+    // Orders: the alert's own candle window (private rows), never the hub's book or windows. Fake print sources without a hub keep the old road.
     const prints = this.#deps.prints;
     if (need.includes('orders') && prints) {
-      const pre = printCoverage(prints, t, tfMs, minUsd);
-      if (pre.state === 'none' || pre.state === 'missing' || pre.state === 'uncovered') {
-        const book = prints.book();
-        if (printsStateOf(book)) ensureCandlePrints(book, Math.floor(t), Math.ceil(t + tfMs), minUsd);
-        else this.#deps.ensurePrints?.({ t0: t, t1: t + tfMs, p0: 0, p1: 1 }, minUsd);
+      const book = prints.book();
+      if (printsEvidenceOf(book)) ensureOwnPrints(book, Math.floor(t), Math.ceil(t + tfMs), minUsd);
+      else {
+        const pre = printCoverage(prints, t, tfMs, minUsd);
+        if (pre.state === 'none' || pre.state === 'missing' || pre.state === 'uncovered') this.#deps.ensurePrints?.({ t0: t, t1: t + tfMs, p0: 0, p1: 1 }, minUsd);
       }
     }
 
@@ -288,14 +291,25 @@ export class FootprintAlerts {
         this.#mark(ctx, kind, t);
       } else {
         const prints = this.#deps.prints!;
-        const cov = printCoverage(prints, t, tfMs, minUsd);
-        if (cov.state === 'none' || cov.state === 'missing') continue; // not in yet: wait while the candle is still fresh
-        // A cap is only what an answer said was full; every other gap is coverage not reaching this size or candle.
-        const trimmed = cov.state === 'trimmed';
-        const cut = cov.state === 'cut';
-        const uncovered = cov.state === 'uncovered';
+        const book = prints.book();
+        let items: readonly AlertPrint[];
+        let cut = false, trimmed = false, uncovered = false;
+        if (printsEvidenceOf(book)) {
+          // The alert's own private rows for this candle; the hub's book, floors and windows are never read or touched here.
+          const from = Math.floor(t), to = Math.ceil(t + tfMs);
+          ensureOwnPrints(book, from, to, minUsd);
+          const own = ownPrintsFor(book, from, to, minUsd);
+          if (!own) continue; // its own window is not in yet: wait while the candle is still fresh
+          if (own.floor + (own.cut ? 0.01 : 0) > minUsd + 1e-9) { if (own.cut) cut = true; else uncovered = true; }
+          items = own.rows;
+        } else {
+          const cov = printCoverage(prints, t, tfMs, minUsd);
+          if (cov.state === 'none' || cov.state === 'missing') continue; // not in yet: wait while the candle is still fresh
+          // A cap is only what an answer said was full; every other gap is coverage not reaching this size or candle.
+          trimmed = cov.state === 'trimmed'; cut = cov.state === 'cut'; uncovered = cov.state === 'uncovered';
+          items = book.items;
+        }
         const ids = new Set(markets);
-        const items = prints.book().items;
         const rows: AlertPrint[] = [];
         for (const p of items) if (p && p.id !== undefined && ids.has(p.id) && p.t >= t && p.t < t + tfMs) rows.push(p);
         const result = bigOrdersOf(rows, bar, signalCtx, { minUsd, cut: cut || trimmed });

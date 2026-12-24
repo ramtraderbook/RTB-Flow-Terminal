@@ -166,16 +166,21 @@ export class Alerts {
 
   /** One look at everything (every second); `now` is the clock, so a test steps it. */
   tick(now: number): void {
-    // RTB: the footprint alerts see every tick, replay included, and a long gap since the last tick is a sleep: they disarm.
-    if (this.footprint) {
-      if (Number.isFinite(this.#lastTick) && now - this.#lastTick > FOOTPRINT_SLEEP_GAP_MS) this.footprint.sleep?.();
-      this.#lastTick = now;
-      this.footprint.tick(now);
-    }
-    if (replaying()) return;
+    if (replaying()) { this.#rtbFootprintTick(now); return; }
     this.#flow(now); this.#book(now); this.#bars(now); this.#depthPane(now); this.#oi(now);
+    this.#rtbFootprintTick(now); // RTB: footprint alerts run last, so an error there never silences the other panels' alerts
   }
 
+  /** RTB: footprint alerts see every tick (replay included), disarm after a sleeping gap, and their errors are their own. */
+  #rtbFootprintTick(now: number): void {
+    const foot = this.footprint;
+    if (!foot) return;
+    try {
+      if (Number.isFinite(this.#lastTick) && now - this.#lastTick > FOOTPRINT_SLEEP_GAP_MS) foot.sleep?.();
+      this.#lastTick = now;
+      foot.tick(now);
+    } catch (error) { console.error('footprint alert failed', error); }
+  }
   get #s(): AppState { return this.host.state; }
 
   /** Where alerts are sent besides a sound (Notify; main.ts sets it). Without it, or with Notify off, every alert is a sound as before. */

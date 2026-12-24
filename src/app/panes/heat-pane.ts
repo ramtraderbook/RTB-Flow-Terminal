@@ -2206,7 +2206,7 @@ export class HeatPane {
     if (this.#leftCss !== leftCss) { this.#leftCss = leftCss; this.root.style.setProperty('--gutter-left', leftCss); }
     this.#fitCorner(this.plotW);
     this.#manageRaster();
-    const printsFloor = signalPrintFloor(state); if (printsFloor !== null) this.hub.ensurePrints(this.view, printsFloor); // RTB: Trades and signal prints share one floor
+    const printsFloor = signalPrintFloor(state, this.hub); if (printsFloor !== null) this.hub.ensurePrints(this.view, printsFloor); // RTB: Trades and signal prints share one floor
     if (state.liquidations.on) this.hub.ensureLiquidations(this.view, scaledUsd(state.liquidations.minUsd));
     if (state.keyLevels.on && anyLine(state.keyLevels)) this.#ensureKeyLevels(state);
     if (state.vwap.on) this.#ensureVwap(state);

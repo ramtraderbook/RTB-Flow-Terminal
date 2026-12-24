@@ -218,11 +218,13 @@ $5M 2.6 %. The default is $1.5M (BTC-sized).
   a zoom or grouping change after that does not re-judge it. The order alert has its own sensitivity threshold, **Smallest order to
   alert (USD)** in the Sounds panel (default BTC-sized `$5,000,000`, scaled with the coin); raising the marks' own
   `signalMinOrderUsd` also raises what the alert can see. Its side is that of the named row's larger sum (none when even, which
-  plays one repeated note). The order alert asks for the candle's own window only, as its own window when the map's window does
-  not cover it at the needed floor: `signals/print-windows.ts` wraps the hub from outside (one import and one constructor call in
-  `hub.ts`), loads up to four such windows with `source.prints` apart from the map's, and answers `printsFrom`/`printsWithin`
-  beside the hub's own. The map and the alert thus never evict each other, each window is asked once, and the same module gives
-  the signals the book's answer count and windows (the map's kept while the book's revision holds).
+  plays one repeated note). The order alert's orders are its own: `signals/print-windows.ts` asks `source.prints` (looked up
+  when called, so a source attached or replaced after the hub was made, like `ChartHistory`, is seen) for the candle's window
+  and keeps its rows privately for at most four candles; nothing of it touches `hub.prints`, `printsFrom`, `printsWithin`, the
+  floors or trimming, so the map, Tapes and bubbles read exactly what they read without the alerts whatever the alerts do. The
+  marks read the hub's book and coverage, and what the hub does not expose (the window it holds, its floor, whether the answer
+  was full, a stamp per answer, live as judged when asked) comes from one marked `RTB:` call in `hub.ts` where the hub itself
+  takes an answer (`rtbPrintsTaken`), passing what it already has there; the hub constructor is untouched.
 - Candle close, settlement, staleness and arming are all on the source's clock (page arm times are moved onto it), so a page clock
   ahead of or behind the server's neither silences nor replays alerts.
 - Data loading is gated: with every footprint alert switch off (or while this tab can neither hear a sound nor send a Panel alert)
