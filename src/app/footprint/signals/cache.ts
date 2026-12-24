@@ -10,16 +10,15 @@ import { binRows, candleExact, type BinRow, type SignalContext } from './common.
 import { exhaustionFrom, EXHAUSTION_DEFAULTS, type ExhaustionOptions, type ExhaustionResult } from './exhaustion.ts';
 import { pocPathOf, type PocPathResult, type PocPoint } from './poc-path.ts';
 import { unfinishedFrom, UNFINISHED_DEFAULTS, type UnfinishedOptions, type UnfinishedResult } from './unfinished.ts';
-import { unusualFromCells, judgeWindow, UNUSUAL_DEFAULTS, type UnusualCell, type UnusualOptions, type UnusualResult } from './unusual.ts';
+import { unusualFromVolumes, unusualBaselineCutoff, UNUSUAL_DEFAULTS, type UnusualOptions, type UnusualResult } from './unusual.ts';
 import { scaledUsd } from '../../coin.ts';
-import { PRINTS_PER_ANSWER } from '../../../shared/prints.ts';
 
 interface ParsedRows { step: number; map: Map<number, BinRow>; cells: BinRow[] }
 interface UnusualSlot { result: UnusualResult | undefined; baselineTimes: number[] | null; baselineSigs: number[] | null; builtData: number; builtClock: number }
 interface BigOrderSlot { result: BigOrdersResult; token: string }
 interface Entry {
   t: number; bar: Bar; sig: number; rowSig: number; seenTag: number;
-  rowsRef: Bar['rows']; rowsLen: number; minutes: number | undefined;
+  rowsRef: Bar['rows']; rowsLen: number; partsRef: Bar['parts']; minutes: number | undefined;
   parsed?: ParsedRows;
   exact?: { tfMs: number; clockEpoch: number; value: boolean };
   unfinished?: Map<string, UnfinishedResult>;
@@ -32,6 +31,8 @@ interface PrintIndex {
   printsRef: readonly BigOrderLike[]; rev: number | string; tfMs: number; structureEpoch: number;
   slices: Map<number, BigOrderLike[]>;
   tokens: Map<number, string>;
+  maxTs: Map<number, number>;
+  maxT: number;
 }
 interface CachedObject { epoch: number; printEpoch: number; value: unknown }
 
@@ -61,11 +62,16 @@ function hashBar(bar: Bar, rowSig: number): number {
 }
 
 const EMPTY_PRINTS: readonly BigOrderLike[] = Object.freeze([]);
-const resolvedUnfinished = (o: Partial<UnfinishedOptions> = {}) => ({ minShare: Math.max(0, o.minShare ?? UNFINISHED_DEFAULTS.minShare) });
+const resolvedUnfinished = (o: Partial<UnfinishedOptions> = {}) => ({
+  minShare: Math.max(0, o.minShare ?? UNFINISHED_DEFAULTS.minShare),
+  bandShare: Math.max(0, o.bandShare ?? UNFINISHED_DEFAULTS.bandShare ?? 0.1),
+});
 const resolvedExhaustion = (o: Partial<ExhaustionOptions> = {}) => ({
   minRows: Math.max(1, Math.floor(o.minRows ?? EXHAUSTION_DEFAULTS.minRows)),
   minStartShare: Math.max(0, o.minStartShare ?? EXHAUSTION_DEFAULTS.minStartShare),
   strict: o.strict ?? EXHAUSTION_DEFAULTS.strict,
+  zoneShare: Math.max(0, o.zoneShare ?? EXHAUSTION_DEFAULTS.zoneShare ?? 0.15),
+  minShrink: Math.max(1, o.minShrink ?? EXHAUSTION_DEFAULTS.minShrink ?? 3),
 });
 const resolvedUnusual = (o: Partial<UnusualOptions> = {}) => ({
   length: Math.max(1, Math.floor(o.length ?? UNUSUAL_DEFAULTS.length)),
@@ -94,8 +100,6 @@ export class SignalsCache {
   #printEpoch = 0;
   #cached = new Map<string, CachedObject>();
   #changeLog: { epoch: number; minT: number }[] = [];
-  #scratchByBin = new Map<number, number[]>();
-  #scratchUsed: number[] = [];
   #syncTag = 0;
 
   // ---- sync: data changes (content/keys/step) and clock boundary crossings only ------------------------------------------
@@ -111,7 +115,7 @@ export class SignalsCache {
       let e = this.#entries.get(t);
       if (!e) {
         const rowSig = hashRows(bar.rows), sig = hashBar(bar, rowSig);
-        e = { t, bar, sig, rowSig, seenTag: tag, rowsRef: bar.rows, rowsLen: bar.rows.length, minutes: bar.minutes };
+        e = { t, bar, sig, rowSig, seenTag: tag, rowsRef: bar.rows, rowsLen: bar.rows.length, partsRef: bar.parts, minutes: bar.minutes };
         this.#entries.set(t, e);
         structural = true; content = true;
         if (t < changedMin) changedMin = t;
@@ -120,18 +124,19 @@ export class SignalsCache {
       if (!sameShape) e.seenTag = tag;
       // Bars in FootprintData are immutable (an answer replaces changed bars); unchanged bars are skipped without hashing.
       const rowsRefChanged = e.rowsRef !== bar.rows || e.rowsLen !== bar.rows.length;
+      const partsRefChanged = e.partsRef !== bar.parts;
       const minutesChanged = e.minutes !== bar.minutes;
-      if (e.bar === bar && !rowsRefChanged && !minutesChanged) continue;
+      if (e.bar === bar && !rowsRefChanged && !partsRefChanged && !minutesChanged) continue;
       const rowSig = rowsRefChanged ? hashRows(bar.rows) : e.rowSig;
       const rowsChanged = rowSig !== e.rowSig;
       const sig = hashBar(bar, rowSig);
-      e.bar = bar; e.rowsRef = bar.rows; e.rowsLen = bar.rows.length; e.minutes = bar.minutes;
-      if (rowsChanged || minutesChanged || sig !== e.sig) {
+      e.bar = bar; e.rowsRef = bar.rows; e.rowsLen = bar.rows.length; e.partsRef = bar.parts; e.minutes = bar.minutes;
+      if (rowsChanged || partsRefChanged || minutesChanged || sig !== e.sig) {
         e.sig = sig; e.rowSig = rowSig; e.exact = undefined;
-        if (rowsChanged) {
-          e.parsed = undefined; e.poc = undefined;
-          e.unfinished = undefined; e.exhaustion = undefined; e.unusual = undefined;
+        if (rowsChanged || partsRefChanged) {
+          e.parsed = undefined; e.unfinished = undefined; e.exhaustion = undefined;
         }
+        if (rowsChanged) { e.poc = undefined; e.unusual = undefined; }
         content = true;
         if (t < changedMin) changedMin = t;
       }
@@ -201,14 +206,14 @@ export class SignalsCache {
   #parsedOf(entry: Entry): ParsedRows {
     const step = this.#step;
     if (!entry.parsed || entry.parsed.step !== step) {
-      const map = binRows(entry.bar.rows, step);
+      const map = binRows(entry.bar.rows, step, entry.bar.parts);
       entry.parsed = { step, map, cells: [...map.values()] };
     }
     return entry.parsed;
   }
 
   #unfinishedAtSynced(entry: Entry, ctx: SignalContext, options: UnfinishedOptions): UnfinishedResult {
-    const key = `${ctx.tfMs}|${options.minShare}`;
+    const key = `${ctx.tfMs}|${options.minShare}|${options.bandShare ?? 0.1}`;
     let held = entry.unfinished?.get(key);
     if (!held) {
       this.work.unfinished++;
@@ -223,7 +228,7 @@ export class SignalsCache {
   }
 
   #exhaustionAtSynced(entry: Entry, ctx: SignalContext, options: ExhaustionOptions): ExhaustionResult {
-    const key = `${ctx.tfMs}|${options.minRows}|${options.minStartShare}|${options.strict}`;
+    const key = `${ctx.tfMs}|${options.minRows}|${options.minStartShare}|${options.strict}|${options.zoneShare ?? 0.15}|${options.minShrink ?? 3}`;
     let held = entry.exhaustion?.get(key);
     if (!held) {
       this.work.exhaustion++;
@@ -238,14 +243,16 @@ export class SignalsCache {
     return held;
   }
 
-  /** The previous `length` exact closed bars before `t`, chronological, or null when fewer exist. */
+  /** The previous `length` exact closed bars before `t` inside the recent stretch, chronological, or null. */
   #findBaseline(t: number, length: number, ctx: SignalContext): Entry[] | null {
-    const times = this.#sortedTimes;
+    const times = this.#sortedTimes, cutoff = unusualBaselineCutoff(t, length, ctx.tfMs);
     let lo = 0, hi = times.length;
     while (lo < hi) { const mid = (lo + hi) >> 1; if (times[mid]! < t) lo = mid + 1; else hi = mid; }
     const picked: Entry[] = [];
     for (let i = lo - 1; i >= 0 && picked.length < length; i--) {
-      const e = this.#entries.get(times[i]!);
+      const tt = times[i]!;
+      if (tt < cutoff) break;
+      const e = this.#entries.get(tt);
       if (!e || !this.#exactOf(e, ctx)) continue;
       picked.push(e);
     }
@@ -254,15 +261,17 @@ export class SignalsCache {
     return picked;
   }
 
-  /** Whether the previous `length` exact bars still are the stored baseline (times and row-content hashes), without allocating. */
+  /** Whether the previous `length` exact bars inside the time window still are the stored baseline (times and row-content hashes). */
   #baselineMatches(t: number, length: number, ctx: SignalContext, storedTimes: readonly number[], storedSigs: readonly number[]): boolean {
     if (storedTimes.length !== length) return false;
-    const times = this.#sortedTimes;
+    const times = this.#sortedTimes, cutoff = unusualBaselineCutoff(t, length, ctx.tfMs);
     let lo = 0, hi = times.length;
     while (lo < hi) { const mid = (lo + hi) >> 1; if (times[mid]! < t) lo = mid + 1; else hi = mid; }
     let k = length - 1;
     for (let i = lo - 1; i >= 0 && k >= 0; i--) {
-      const e = this.#entries.get(times[i]!);
+      const tt = times[i]!;
+      if (tt < cutoff) return false;
+      const e = this.#entries.get(tt);
       if (!e || !this.#exactOf(e, ctx)) continue;
       if (e.t !== storedTimes[k] || e.rowSig !== storedSigs[k]) return false;
       k--;
@@ -271,12 +280,14 @@ export class SignalsCache {
   }
 
   #hasFullBaseline(t: number, length: number, ctx: SignalContext): boolean {
-    const times = this.#sortedTimes;
+    const times = this.#sortedTimes, cutoff = unusualBaselineCutoff(t, length, ctx.tfMs);
     let lo = 0, hi = times.length;
     while (lo < hi) { const mid = (lo + hi) >> 1; if (times[mid]! < t) lo = mid + 1; else hi = mid; }
     let found = 0;
     for (let i = lo - 1; i >= 0 && found < length; i--) {
-      const e = this.#entries.get(times[i]!);
+      const tt = times[i]!;
+      if (tt < cutoff) break;
+      const e = this.#entries.get(tt);
       if (e && this.#exactOf(e, ctx)) found++;
     }
     return found >= length;
@@ -286,6 +297,8 @@ export class SignalsCache {
   #dataChangeAffects(t: number, builtData: number): boolean {
     if (builtData >= this.#dataEpoch) return false;
     const log = this.#changeLog;
+    // The bounded log may have dropped entries since `builtData`; conservatively treat such a baseline as affected.
+    if (!log.length || log[0]!.epoch > builtData + 1) return true;
     for (let i = log.length - 1; i >= 0; i--) {
       const entry = log[i]!;
       if (entry.epoch <= builtData) break;
@@ -324,22 +337,14 @@ export class SignalsCache {
     if (base) {
       baselineTimes = base.map(e => e.t);
       baselineSigs = base.map(e => e.rowSig);
-      const byBin = this.#scratchByBin, used = this.#scratchUsed;
-      for (const bin of used) this.#scratchByBin.get(bin)!.length = 0;
-      used.length = 0;
-      let rowsSeen = 0;
+      const baselineVolumes: number[] = [];
       for (const be of base) {
         for (const cell of this.#parsedOf(be).cells) {
           const volume = cell.buy + cell.sell;
-          if (!(volume > 0)) continue;
-          let list = byBin.get(cell.bin);
-          if (!list) { list = []; byBin.set(cell.bin, list); }
-          if (list.length === 0) used.push(cell.bin);
-          list.push(volume);
-          rowsSeen++;
+          if (volume > 0) baselineVolumes.push(volume);
         }
       }
-      result = unusualFromCells(this.#parsedOf(entry).cells, byBin, rowsSeen, this.#exactOf(entry, ctx), options.mult);
+      result = unusualFromVolumes(this.#parsedOf(entry).cells, baselineVolumes, 0, this.#exactOf(entry, ctx), options.mult);
     }
     map.set(key, { result, baselineTimes, baselineSigs, builtData: this.#dataEpoch, builtClock: this.#clockEpoch });
     return result;
@@ -354,48 +359,50 @@ export class SignalsCache {
   }
 
   /**
-   * Batch unusual pass for a sorted list of requested bars: keeps one rolling baseline window (last K exact bars, per-bin value
-   * arrays with a head index) for the whole pass, so a full day reads each baseline row once instead of rebuilding K bars per candle.
-   * Cached slots still valid are reused; only missing/stale bars are recomputed and counted.
+   * Batch unusual pass for a sorted list of requested bars: keeps one rolling baseline window (last K exact bars inside the time
+   * window, pooled row volumes with a head index) for the whole pass, so a full day reads each baseline row once instead of rebuilding
+   * K bars per candle. Cached slots still valid are reused; only missing/stale bars are recomputed and counted. Requested times that
+   * are not loaded are skipped and never move the bounds of the pass.
    */
   #unusualBatch(ctx: SignalContext, options: UnusualOptions, list: readonly number[], all: boolean): Map<number, UnusualResult | undefined> {
     const out = new Map<number, UnusualResult | undefined>();
     if (!list.length) return out;
     const times = this.#sortedTimes, K = options.length, key = `${ctx.tfMs}|${K}|${options.mult}`;
     const wanted = all ? null : new Set(list);
-    const startT = all ? times[0]! : list[0]!, endT = all ? times[times.length - 1]! : list[list.length - 1]!;
-    if (startT === undefined || endT === undefined) return out;
-    const firstIdx = this.#indexOfTime(startT), lastIdx = this.#indexOfTime(endT);
-    if (firstIdx < 0) return out;
-    interface BinWindow { values: number[]; head: number }
-    const bins = new Map<number, BinWindow>(), queue: Entry[] = [];
-    let rowsSeen = 0;
+    const loadedRequested: number[] = [];
+    for (const t of list) if (this.#indexOfTime(t) >= 0) loadedRequested.push(t);
+    if (!loadedRequested.length) return out;
+    const firstIdx = this.#indexOfTime(loadedRequested[0]!), lastIdx = this.#indexOfTime(loadedRequested[loadedRequested.length - 1]!);
+    if (firstIdx < 0 || lastIdx < 0) return out;
+    const queue: Entry[] = [], baselineValues: number[] = [];
+    let head = 0;
+    const removeOld = (): void => {
+      const old = queue.shift()!;
+      for (const cell of this.#parsedOf(old).cells) {
+        const volume = cell.buy + cell.sell;
+        if (volume > 0) head++;
+      }
+      if (head > 4096 && head * 2 >= baselineValues.length) {
+        baselineValues.splice(0, head);
+        head = 0;
+      }
+    };
     const addEntry = (e: Entry): void => {
       for (const cell of this.#parsedOf(e).cells) {
         const volume = cell.buy + cell.sell;
-        if (!(volume > 0)) continue;
-        let win = bins.get(cell.bin);
-        if (!win) { win = { values: [], head: 0 }; bins.set(cell.bin, win); }
-        win.values.push(volume);
-        rowsSeen++;
+        if (volume > 0) baselineValues.push(volume);
       }
       queue.push(e);
-      if (queue.length > K) {
-        const old = queue.shift()!;
-        for (const cell of this.#parsedOf(old).cells) {
-          const volume = cell.buy + cell.sell;
-          if (!(volume > 0)) continue;
-          const win = bins.get(cell.bin)!;
-          win.head++;
-          rowsSeen--;
-          if (win.head === win.values.length) { win.values.length = 0; win.head = 0; }
-        }
-      }
+      if (queue.length > K) removeOld();
     };
-    // Seed the rolling window with the last K exact bars before the first requested bar.
+    // Seed the rolling window with the last up-to-K exact bars before the first requested bar, inside its time window.
+    const firstEntry = this.#entries.get(times[firstIdx]!)!;
+    const seedCutoff = unusualBaselineCutoff(firstEntry.t, K, ctx.tfMs);
     const seed: Entry[] = [];
     for (let i = firstIdx - 1; i >= 0 && seed.length < K; i--) {
-      const e = this.#entries.get(times[i]!);
+      const tt = times[i]!;
+      if (tt < seedCutoff) break;
+      const e = this.#entries.get(tt);
       if (e && this.#exactOf(e, ctx)) seed.push(e);
     }
     seed.reverse();
@@ -403,6 +410,8 @@ export class SignalsCache {
     for (let i = firstIdx; i <= lastIdx; i++) {
       const entry = this.#entries.get(times[i]!);
       if (!entry) continue;
+      const cutoff = unusualBaselineCutoff(entry.t, K, ctx.tfMs);
+      while (queue.length && queue[0]!.t < cutoff) removeOld();
       const exact = this.#exactOf(entry, ctx);
       const asked = wanted === null || wanted.has(entry.t);
       if (asked) {
@@ -438,21 +447,9 @@ export class SignalsCache {
           const baselineTimes = queue.length === K ? queue.map(e => e.t) : null;
           const baselineSigs = queue.length === K ? queue.map(e => e.rowSig) : null;
           let result: UnusualResult | undefined;
-          if (queue.length === K && rowsSeen >= WARMUP) {
-            const flagged: UnusualCell[] = [];
-            for (const cell of this.#parsedOf(entry).cells) {
-              const volume = cell.buy + cell.sell;
-              if (!(volume > 0)) continue;
-              const win = bins.get(cell.bin);
-              if (!win) continue;
-              if (win.values.length - win.head < WARMUP) continue;
-              const found = judgeWindow(win.values, win.head, volume, options.mult);
-              if (found) flagged.push({ low: cell.low, volume, threshold: found.threshold, sigma: found.sigma });
-            }
-            if (flagged.length > 1) flagged.sort((a, b) => a.low - b.low);
-            result = { exact, cells: flagged };
+          if (queue.length === K) {
+            result = unusualFromVolumes(this.#parsedOf(entry).cells, baselineValues, head, exact, options.mult);
           }
-          if (!map) { map = new Map(); entry.unusual = map; }
           map.set(key, { result, baselineTimes, baselineSigs, builtData: this.#dataEpoch, builtClock: this.#clockEpoch });
           out.set(entry.t, result);
         }
@@ -503,39 +500,54 @@ export class SignalsCache {
       }
       return `${list.length}:${h >>> 0}`;
     };
-    let slices: Map<number, BigOrderLike[]>, tokens: Map<number, string>;
+    const maxOf = (list: readonly BigOrderLike[]): number => {
+      let max = -Infinity;
+      for (const p of list) if (Number.isFinite(p.t) && p.t > max) max = p.t;
+      return max;
+    };
+    let slices: Map<number, BigOrderLike[]>, tokens: Map<number, string>, maxTs: Map<number, number>, maxT = -Infinity;
     // Append-only fast path: live prints grow with the old prefix unchanged; only tail slices change.
     if (held && held.tfMs === tfMs && held.structureEpoch === this.#structureEpoch && prints.length > held.printsRef.length && prints.length <= held.printsRef.length + 64) {
       const old = held.printsRef, oldLen = old.length;
       let prefix = true;
       for (let i = 0; i < oldLen; i++) if (prints[i] !== old[i]) { prefix = false; break; }
       if (prefix) {
-        const slices = held.slices, tokens = held.tokens;
+        const slices = held.slices, tokens = held.tokens, maxTs = held.maxTs;
         const touched = new Set<number>();
+        let maxT = held.maxT;
         for (let i = oldLen; i < prints.length; i++) {
-          const t = place(slices, prints[i]!);
+          const p = prints[i]!;
+          if (Number.isFinite(p.t) && p.t > maxT) maxT = p.t;
+          const t = place(slices, p);
           if (t !== null) touched.add(t);
         }
-        for (const t of touched) { const list = slices.get(t); if (list) tokens.set(t, hashSlice(list)); }
-        this.#printIndex = { printsRef: prints, rev, tfMs, structureEpoch: this.#structureEpoch, slices, tokens };
+        for (const t of touched) {
+          const list = slices.get(t);
+          if (list) { tokens.set(t, hashSlice(list)); maxTs.set(t, maxOf(list)); }
+        }
+        this.#printIndex = { printsRef: prints, rev, tfMs, structureEpoch: this.#structureEpoch, slices, tokens, maxTs, maxT };
         this.#printEpoch++;
         return this.#printIndex;
       }
     }
-    slices = new Map(); tokens = new Map();
+    slices = new Map(); tokens = new Map(); maxTs = new Map();
     let sorted = true;
     for (let i = 1; i < prints.length; i++) if (prints[i]!.t < prints[i - 1]!.t) { sorted = false; break; }
     if (sorted) {
       let j = -1;
       for (const p of prints) {
+        if (Number.isFinite(p.t) && p.t > maxT) maxT = p.t;
         while (j + 1 < times.length && times[j + 1]! <= p.t) j++;
         if (j >= 0 && p.t < times[j]! + tfMs) add(slices, times[j]!, p);
       }
     } else {
-      for (const p of prints) place(slices, p);
+      for (const p of prints) {
+        if (Number.isFinite(p.t) && p.t > maxT) maxT = p.t;
+        place(slices, p);
+      }
     }
-    for (const [t, list] of slices) tokens.set(t, hashSlice(list));
-    this.#printIndex = { printsRef: prints, rev, tfMs, structureEpoch: this.#structureEpoch, slices, tokens };
+    for (const [t, list] of slices) { tokens.set(t, hashSlice(list)); maxTs.set(t, maxOf(list)); }
+    this.#printIndex = { printsRef: prints, rev, tfMs, structureEpoch: this.#structureEpoch, slices, tokens, maxTs, maxT };
     this.#printEpoch++;
     return this.#printIndex;
   }
@@ -543,8 +555,11 @@ export class SignalsCache {
   #bigOrdersAtSynced(entry: Entry, ctx: SignalContext, prints: readonly BigOrderLike[], rev: number | string, options: BigOrdersOptions): BigOrdersResult {
     const index = this.#ensurePrintIndex(prints, rev, ctx.tfMs);
     const minUsd = options.minUsd ?? scaledUsd(BIG_ORDER_FLOOR_USD);
-    const cut = options.cut ?? prints.length >= PRINTS_PER_ANSWER;
-    const token = index.tokens.get(entry.t) ?? '';
+    const cut = options.cut;
+    const slice = index.slices.get(entry.t) ?? EMPTY_PRINTS;
+    const sliceMaxT = index.maxTs.get(entry.t);
+    const baseToken = index.tokens.get(entry.t) ?? '';
+    const token = sliceMaxT !== undefined && ctx.now < sliceMaxT ? `${baseToken}@${ctx.now}` : baseToken;
     const key = `${ctx.tfMs}|${this.#step}|${minUsd}`;
     let map = entry.bigOrders;
     if (!map) { map = new Map(); entry.bigOrders = map; }
@@ -555,7 +570,7 @@ export class SignalsCache {
       return slot.result;
     }
     this.work.bigOrders++;
-    const result = bigOrdersFrom(index.slices.get(entry.t) ?? EMPTY_PRINTS, entry.t, ctx.tfMs, this.#step, minUsd, cut, exact);
+    const result = bigOrdersFrom(slice, entry.t, ctx.tfMs, this.#step, minUsd, cut, exact, ctx.now);
     map.set(key, { result, token });
     return result;
   }
@@ -598,7 +613,7 @@ export class SignalsCache {
     const entry = this.#entries.get(t);
     return entry ? this.#pocPoint(entry, ctx) : undefined;
   }
-  bigOrdersAt(data: Pick<FootprintData, 'version' | 'step' | 'bars'>, t: number, prints: readonly BigOrderLike[], printsRevision: number | string, ctx: SignalContext, options: BigOrdersOptions = {}): BigOrdersResult | undefined {
+  bigOrdersAt(data: Pick<FootprintData, 'version' | 'step' | 'bars'>, t: number, prints: readonly BigOrderLike[], printsRevision: number | string, ctx: SignalContext, options: BigOrdersOptions): BigOrdersResult | undefined {
     this.#sync(data, ctx);
     const entry = this.#entries.get(t);
     return entry ? this.#bigOrdersAtSynced(entry, ctx, prints, printsRevision, options) : undefined;
@@ -607,7 +622,7 @@ export class SignalsCache {
   unfinished(data: Pick<FootprintData, 'version' | 'step' | 'bars'>, ctx: SignalContext, options: Partial<UnfinishedOptions> = {}, times?: readonly number[]): ReadonlyMap<number, UnfinishedResult> {
     this.#sync(data, ctx);
     const opt = resolvedUnfinished(options), list = this.#requestedTimes(times);
-    const key = `unfinished|${ctx.tfMs}|${opt.minShare}|${times ? list.join(',') : '*'}`;
+    const key = `unfinished|${ctx.tfMs}|${opt.minShare}|${opt.bandShare}|${times ? list.join(',') : '*'}`;
     return this.#object(key, 0, () => {
       const map = new Map<number, UnfinishedResult>();
       for (const t of list) {
@@ -620,7 +635,7 @@ export class SignalsCache {
   exhaustion(data: Pick<FootprintData, 'version' | 'step' | 'bars'>, ctx: SignalContext, options: Partial<ExhaustionOptions> = {}, times?: readonly number[]): ReadonlyMap<number, ExhaustionResult> {
     this.#sync(data, ctx);
     const opt = resolvedExhaustion(options), list = this.#requestedTimes(times);
-    const key = `exhaustion|${ctx.tfMs}|${opt.minRows}|${opt.minStartShare}|${opt.strict}|${times ? list.join(',') : '*'}`;
+    const key = `exhaustion|${ctx.tfMs}|${opt.minRows}|${opt.minStartShare}|${opt.strict}|${opt.zoneShare}|${opt.minShrink}|${times ? list.join(',') : '*'}`;
     return this.#object(key, 0, () => {
       const map = new Map<number, ExhaustionResult>();
       for (const t of list) {
@@ -645,6 +660,8 @@ export class SignalsCache {
         if (slot.builtData === this.#dataEpoch && slot.builtClock === this.#clockEpoch) continue;
         if (slot.builtClock === this.#clockEpoch && !this.#dataChangeAffects(e.t, slot.builtData)) {
           slot.builtData = this.#dataEpoch;
+          const exact = this.#exactOf(e, ctx);
+          if (slot.result && slot.result.exact !== exact) slot.result = { ...slot.result, exact };
           continue;
         }
         needsWork++;
@@ -670,7 +687,13 @@ export class SignalsCache {
       for (const e of entries) {
         if (mini && mini.has(e.t)) { map.set(e.t, mini.get(e.t)); continue; }
         const slot = e.unusual?.get(slotKey);
-        if (slot) { map.set(e.t, slot.result); continue; }
+        if (slot) {
+          let r = slot.result;
+          const exact = this.#exactOf(e, ctx);
+          if (r && r.exact !== exact) { r = { ...r, exact }; slot.result = r; }
+          map.set(e.t, r);
+          continue;
+        }
         map.set(e.t, this.#unusualAtSynced(e, ctx, opt));
       }
       return map;
@@ -698,11 +721,12 @@ export class SignalsCache {
       return { exact: allExact, points, segments };
     });
   }
-  bigOrders(data: Pick<FootprintData, 'version' | 'step' | 'bars'>, prints: readonly BigOrderLike[], printsRevision: number | string, ctx: SignalContext, options: BigOrdersOptions = {}, times?: readonly number[]): ReadonlyMap<number, BigOrdersResult> {
+  bigOrders(data: Pick<FootprintData, 'version' | 'step' | 'bars'>, prints: readonly BigOrderLike[], printsRevision: number | string, ctx: SignalContext, options: BigOrdersOptions, times?: readonly number[]): ReadonlyMap<number, BigOrdersResult> {
     this.#sync(data, ctx);
-    this.#ensurePrintIndex(prints, printsRevision, ctx.tfMs);
-    const list = this.#requestedTimes(times), minUsd = options.minUsd ?? scaledUsd(BIG_ORDER_FLOOR_USD), cut = options.cut ?? prints.length >= PRINTS_PER_ANSWER;
-    const key = `bigOrders|${ctx.tfMs}|${this.#step}|${minUsd}|${cut}|${this.#printEpoch}|${times ? list.join(',') : '*'}`;
+    const index = this.#ensurePrintIndex(prints, printsRevision, ctx.tfMs);
+    const list = this.#requestedTimes(times), minUsd = options.minUsd ?? scaledUsd(BIG_ORDER_FLOOR_USD), cut = options.cut;
+    const cutoffKey = ctx.now < index.maxT ? ctx.now : '';
+    const key = `bigOrders|${ctx.tfMs}|${this.#step}|${minUsd}|${cut}|${this.#printEpoch}|${cutoffKey}|${times ? list.join(',') : '*'}`;
     return this.#object(key, this.#printEpoch, () => {
       const map = new Map<number, BigOrdersResult>();
       for (const t of list) {
