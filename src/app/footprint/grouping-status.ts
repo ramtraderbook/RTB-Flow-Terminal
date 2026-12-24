@@ -83,6 +83,8 @@ export interface RowStepContext {
   canSay: boolean;
   /** Called only on a fallback transition that is actually said (visible, no note, not replaying). */
   say?: (text: string) => void;
+  /** Report the status for the panel/notice (false for a fallback step the alerts work out without the map). */
+  report?: boolean;
 }
 
 interface CapMemo { candles: readonly GroupingCandle[] | undefined; length: number; step: number; viewKey: string; rows: number | null }
@@ -153,7 +155,7 @@ export function footprintRowStep(owner: object, autoStep: number, input: RowStep
   if (entered) st.pending = result.why ?? null;
   if (result.mode !== 'fallback') { st.pending = null; st.announced = null; }
   st.lastMode = result.mode; st.lastWhy = result.why;
-  reportStatus(result, input.fine, key, input.state.show.footprint);
+  if (input.report !== false) reportStatus(result, input.fine, key, input.state.show.footprint);
   if (st.pending && !replaying() && input.visible && input.canSay && input.say) {
     input.say(groupingFallbackText(st.pending));
     st.announced = st.pending; st.pending = null;

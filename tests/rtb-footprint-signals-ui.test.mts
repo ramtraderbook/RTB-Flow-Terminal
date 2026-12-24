@@ -310,7 +310,7 @@ test('real signals view finds exhaustion, unusual and order marks on the drawn r
   const hover = signalRowLines(frame, T, 1, 104, settings(allSignals));
   assert.ok(signalRowLines(frame, T, 1, 119, settings(allSignals)).some(l => l.label === 'Exhaustion at the extremes' && l.text?.includes('all markets counted together')));
   assert.ok(signalRowLines(frame, T, 1, 100, settings(allSignals)).some(l => l.label === 'Unusual cells' && l.text?.includes('much more volume than the rows of recent candles')));
-  assert.ok(hover.some(l => l.label === 'Large orders in their cell' && l.text?.includes('bought 1 orders') && l.text?.includes('$2.0M')));
+  assert.ok(hover.some(l => l.label === 'Large orders in their cell' && l.text?.includes('bought 1 order,') && l.text?.includes('$2.0M')));
   assert.ok(!signalRowLines(frame, T, 1, 100, settings(allSignals)).some(l => /unfinished|auction/i.test(l.label + (l.text ?? ''))));
   assert.ok(!hover.some(l => /unfinished|auction/i.test(l.label + (l.text ?? ''))));
   const cutFrame = view.frame({ ...req, prints: { ...prints, printsWithin: () => 1_500_001, printsFrom: () => 1_500_001 } });

@@ -126,7 +126,7 @@ function alertRig(bars: Map<number, Bar>, o: RigOptions = {}) {
   state.markets = [{ instrumentId: 'binance:BTCUSDT:perp', venue: 'binance', marketType: 'perpetual' }];
   state.footprint = { ...state.footprint, signalMinOrderUsd: 1_500_000 };
   state.sounds = readSounds({ on: true, volume: 1, panels: { ...DEFAULT_PANEL_SOUNDS, footprint: { ...DEFAULT_PANEL_SOUNDS.footprint, unusual: o.unusual === true, orders: o.orders === true, minOrderUsd: 5_000_000 } } });
-  const fired: FootprintAlertOut[] = [], asked: number[] = [], printViews: Array<{ t0: number; t1: number }> = [];
+  const fired: FootprintAlertOut[] = [], asked: number[] = [], ownRequests: Array<{ from: number; to: number; min: number | undefined }> = [];
   const load: FootprintLoad = async (_inst, tf, from, to, rowStep, _cuts, budget): Promise<FootprintResponse> => {
     if (budget === 0) return { step: rowStep > 0 ? rowStep : 1, fine: 0.25, bars: [] };
     asked.push(from);
@@ -136,18 +136,27 @@ function alertRig(bars: Map<number, Bar>, o: RigOptions = {}) {
     return { step: rowStep > 0 ? rowStep : 1, fine: 0.25, bars: out, from };
   };
   const prints = o.prints ?? [];
+  const book = { items: prints, version: 1, whole: o.whole ?? 0 };
+  const hub = {
+    prints: book,
+    source: { prints: async (from: number, to: number, min?: number) => {
+      ownRequests.push({ from, to, min });
+      return prints.filter(p => p.t >= from && p.t < to && p.usd >= (min ?? 0));
+    } },
+    sourceNow: () => Date.now(),
+  };
   let now = 0;
   const deps = {
     state: () => state, startedAt: o.startedAt ?? T0, coin: () => 'BTC', markets: () => ['binance:BTCUSDT:perp'], load,
     rowStep: () => o.step ?? STEP,
-    prints: { book: () => ({ items: prints, version: 1, whole: o.whole ?? 0 }), revision: () => 1, printsFrom: () => o.covered ?? o.floor ?? 25_000, printsWithin: () => o.floor ?? 25_000 },
-    ensurePrints: (view: { t0: number; t1: number }) => { printViews.push(view); },
+    prints: { book: () => book, revision: () => 1, printsFrom: () => o.covered ?? o.floor ?? 25_000, printsWithin: () => o.floor ?? 25_000 },
+    hub: hub as never,
     ...(o.sourceNow ? { sourceNow: () => o.sourceNow!(now) } : {}),
     fire: (a: FootprintAlertOut) => fired.push(a),
   };
   const engine = new FootprintAlerts(deps);
   const tick = async (at: number): Promise<void> => { now = at; engine.tick(at); await flush(); engine.tick(at); await flush(); };
-  return { state, engine, fired, asked, printViews, tick };
+  return { state, engine, fired, asked, ownRequests, tick };
 }
 
 const SETTLED = T0 + TF5 + SETTLE + 1_000;
@@ -198,14 +207,11 @@ test('JD-A-003 the alerts wait while no row step is known', async () => {
 
 // ---- W3, W5, W6, W8 ----------------------------------------------------------------------------------------------------
 
-test('W3 the order alert asks prints for the candle\'s own window only, and none when the book already holds it', async () => {
+test('W3 the order alert asks prints for the candle\'s own window only', async () => {
   const bars = withCurrent([row(100, 10, 0)]);
   const missing = alertRig(bars, { orders: true, unusual: true, covered: Infinity });
   await missing.tick(SETTLED);
-  assert.deepEqual(missing.printViews[0] && [missing.printViews[0].t0, missing.printViews[0].t1], [T0, T0 + TF5]);
-  const held = alertRig(bars, { orders: true });
-  await held.tick(SETTLED);
-  assert.equal(held.printViews.length, 0);
+  assert.deepEqual(missing.ownRequests.map(r => [r.from, r.to]), [[T0, T0 + TF5]]);
 });
 
 test('W5 an unusual baseline is never asked beyond what the recording keeps', async () => {
@@ -236,14 +242,15 @@ test('W6 the orders alert takes the side of the row it names, and no side plays 
   assert.equal(new Set(freqs(null)).size, 1, 'neither rising nor falling');
 });
 
-test('W8 a page book that let small orders go is not called a 5,000 cap; a capped answer still is', async () => {
+test('W8 a full own answer is called a 5,000 cap; an ordinary own answer is not', async () => {
   const bars = withCurrent([row(100, 10, 0)]);
   const print: Print = { t: T0 + 1_000, id: 'binance:BTCUSDT:perp', side: 'buy', price: 105, usd: 6_000_000 };
-  const trimmed = alertRig(bars, { orders: true, prints: [print], floor: 2_000_000, whole: 2_000_000 });
-  await trimmed.tick(SETTLED);
-  assert.doesNotMatch(trimmed.fired[0]!.text, /5,000/);
-  assert.match(trimmed.fired[0]!.text, /let its smallest orders go/);
-  const capped = alertRig(bars, { orders: true, prints: [print], floor: 2_000_000 });
+  const normal = alertRig(bars, { orders: true, prints: [print] });
+  await normal.tick(SETTLED);
+  assert.doesNotMatch(normal.fired[0]!.text, /5,000/);
+  assert.doesNotMatch(normal.fired[0]!.text, /let its smallest orders go/);
+  const full = Array.from({ length: 5_000 }, (_, i) => ({ ...print, t: T0 + 1_000 + i, usd: 6_000_000 + i }));
+  const capped = alertRig(bars, { orders: true, prints: full });
   await capped.tick(SETTLED);
   assert.match(capped.fired[0]!.text, /cut at 5,000 orders/);
 });

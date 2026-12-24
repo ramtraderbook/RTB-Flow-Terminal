@@ -826,7 +826,7 @@ async function main(): Promise<void> {
     state: () => store.state, startedAt: Date.now(), coin: () => currentCoin().coin, markets: s => heat.footprintMarkets(s),
     load: (inst, tf, from, to, rowStep, cuts, budget, venues, sums, priority) => hub.footprint(inst, tf, from, to, rowStep, cuts, budget, venues, sums, priority),
     prints: { book: () => hub.prints, revision: () => hub.printsRevision, printsFrom: (from, to) => hub.printsFrom(from, to), printsWithin: (from, to) => hub.printsWithin(from, to) },
-    ensurePrints: (view, minUsd) => hub.ensurePrints(view, minUsd), sourceNow: () => hub.sourceNow(),
+    hub, sourceNow: () => hub.sourceNow(), // RTB: hand the hub to the alert print loader when the alerts are made, before the map's first frame
     canRun: () => store.state.sounds.on || alerts.out?.sends('footprint') === true,
     fire: a => alerts.footprintAlert(a.at, a.kind === 'exhaustion' ? 'footprint-exhaustion' : a.kind === 'unusual' ? 'footprint-unusual' : 'footprint-orders', a.side, a.text, a.key, () => a.size),
   });

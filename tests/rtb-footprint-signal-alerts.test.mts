@@ -44,6 +44,7 @@ interface FakePrints {
   floor: number;
   asked: number[];
   ensureCalls: number;
+  ownRequests: Array<{ from: number; to: number; min: number | undefined }>;
   from: number;
   within: number;
   fromFn?: (from: number, to: number) => number;
@@ -82,8 +83,17 @@ function makeWorld(opts: {
     return { step: rowStep > 0 ? rowStep : 1, fine: 0.25, bars, from };
   };
   const prints: FakePrints = {
-    items: opts.prints ?? [], version: 1, floor: opts.printsFloor ?? 1_500_000, asked: [], ensureCalls: 0,
+    items: opts.prints ?? [], version: 1, floor: opts.printsFloor ?? 1_500_000, asked: [], ensureCalls: 0, ownRequests: [],
     from: opts.printsFloor ?? 1_500_000, within: opts.printsFloor ?? 1_500_000,
+  };
+  const book = { items: prints.items, version: prints.version };
+  const hub = {
+    prints: book,
+    source: { prints: async (from: number, to: number, min?: number) => {
+      prints.ownRequests.push({ from, to, min });
+      return prints.items.filter(p => p.t >= from && p.t < to && p.usd >= (min ?? 0));
+    } },
+    sourceNow: () => Date.now(),
   };
   let coin = opts.coin ?? 'BTC';
   const fired: FootprintAlertOut[] = [];
@@ -95,12 +105,12 @@ function makeWorld(opts: {
     load,
     rowStep: st => signalFineStep(TIMEFRAMES[st.timeframe] ?? TF5, 0.25, st.mark.price), // the drawn rows of these tests
     prints: opts.printWindow === false ? null : {
-      book: () => ({ items: prints.items, version: prints.version }),
+      book: () => book,
       revision: () => prints.version,
       printsFrom: (from, to) => prints.fromFn ? prints.fromFn(from, to) : prints.from,
       printsWithin: () => prints.within,
     },
-    ensurePrints: _view => { prints.ensureCalls++; },
+    ...(opts.printWindow === false ? {} : { hub: hub as never }),
     ...(opts.canRun ? { canRun: opts.canRun } : {}),
     fire: a => fired.push(a),
   });
@@ -126,7 +136,7 @@ test('all three footprint alerts are off by default, load nothing and fire nothi
   state.sounds = readSounds({ on: true, volume: 1, panels: { ...DEFAULT_PANEL_SOUNDS, footprint: { exhaustion: false, unusual: false, orders: false, minOrderUsd: 5_000_000 } } });
   await settleTick(w, T0 + TF5 + SETTLE + 1_000);
   assert.equal(w.asked.length, 0, 'no footprint load while every alert switch is off');
-  assert.equal(w.prints.ensureCalls, 0, 'no prints load either');
+  assert.equal(w.prints.ownRequests.length, 0, 'no prints load either');
   assert.equal(w.fired.length, 0);
 });
 
@@ -181,7 +191,8 @@ test('large orders fire once with the side colour, figures and price; two sides 
   const a = w.fired[0]!;
   assert.equal(a.kind, 'orders'); assert.equal(a.side, 'buy');
   assert.match(a.text, /\$6\.0M|6M/); assert.match(a.text, /bought|compra/);
-  assert.equal(w.prints.ensureCalls, 0, 'a book that already holds the candle is not asked again');
+  assert.equal(w.prints.ownRequests.length, 1, 'the alert asks its own candle window once');
+  assert.deepEqual([w.prints.ownRequests[0]!.from, w.prints.ownRequests[0]!.to], [T0, T0 + TF5]);
   // Both sides in different rows: the side of the row the alert names (the larger sum).
   const both = makeWorld({ panel: { orders: true }, bars: { '5m': map, '15m': new Map() }, prints: [print, { ...print, side: 'sell', price: 102, usd: 5_500_000 }] });
   await settleTick(both, T0 + TF5 + SETTLE + 1_000);

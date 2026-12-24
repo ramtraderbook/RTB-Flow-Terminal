@@ -78,8 +78,16 @@
  "volume of all markets counted together": "volume de tous les marchés comptés ensemble",
  "Unusual cells": "Cellules inhabituelles",
  "{volume} is {ratio} the usual row, {sigma}σ above the mean: much more volume than the rows of recent candles (threshold {threshold})": "{volume} vaut {ratio} de la ligne habituelle, {sigma}σ au-dessus de la moyenne : beaucoup plus de volume que les lignes des bougies récentes (seuil {threshold})",
- "bought {n} orders, {sum} total, largest {largest}": "{n} achats, {sum} au total, le plus grand {largest}",
- "sold {n} orders, {sum} total, largest {largest}": "{n} ventes, {sum} au total, la plus grande {largest}",
+ "bought {n} orders, {sum} total, largest {largest}": {
+  "one": "{n} achat, {sum} au total, le plus grand {largest}",
+  "many": "{n} achats, {sum} au total, le plus grand {largest}",
+  "other": "{n} achats, {sum} au total, le plus grand {largest}"
+ },
+ "sold {n} orders, {sum} total, largest {largest}": {
+  "one": "{n} vente, {sum} au total, la plus grande {largest}",
+  "many": "{n} ventes, {sum} au total, la plus grande {largest}",
+  "other": "{n} ventes, {sum} au total, la plus grande {largest}"
+ },
  "Large orders in their cell": "Grosses ordres dans leur cellule",
  "Point-of-control path": "Chemin du POC",
  "POC at {price}: joins the path to its neighbours": "POC à {price} : relie le chemin à ses voisins",

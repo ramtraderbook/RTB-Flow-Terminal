@@ -78,8 +78,14 @@
  "volume of all markets counted together": "sayılan tüm piyasaların toplam hacmi",
  "Unusual cells": "Olağan dışı hücreler",
  "{volume} is {ratio} the usual row, {sigma}σ above the mean: much more volume than the rows of recent candles (threshold {threshold})": "{volume} olağan satırın {ratio} kadarı, ortalamanın {sigma}σ üstünde: son mumların satırlarından çok daha fazla hacim (eşik {threshold})",
- "bought {n} orders, {sum} total, largest {largest}": "{n} alım, toplam {sum}, en büyük {largest}",
- "sold {n} orders, {sum} total, largest {largest}": "{n} satım, toplam {sum}, en büyük {largest}",
+ "bought {n} orders, {sum} total, largest {largest}": {
+  "one": "{n} alım, toplam {sum}, en büyük {largest}",
+  "other": "{n} alım, toplam {sum}, en büyük {largest}"
+ },
+ "sold {n} orders, {sum} total, largest {largest}": {
+  "one": "{n} satım, toplam {sum}, en büyük {largest}",
+  "other": "{n} satım, toplam {sum}, en büyük {largest}"
+ },
  "Large orders in their cell": "Hücresindeki büyük emirler",
  "Point-of-control path": "POC yolu",
  "POC at {price}: joins the path to its neighbours": "{price} POC'si: yolu komşularına bağlar",

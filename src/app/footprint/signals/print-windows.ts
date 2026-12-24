@@ -19,13 +19,15 @@ export interface HubPrintsLike {
   sourceNow(): number;
 }
 interface PrintsLookup { prints?: (from: number, to: number, minUsd?: number) => Promise<Print[]> }
-interface HubState { readonly hub: HubPrintsLike; answers: number; main: PrintsWindow | null; own: OwnPrints[]; ownBusy: boolean }
+interface HubState { readonly hub: HubPrintsLike; answers: number; main: PrintsWindow | null; own: OwnPrints[]; busy: { id: number; at: number } | null; seq: number }
 const MAX_OWN = 4;
+/** RTB: how long one of the alert's own print requests holds the loader before the next may ask (a late answer is dropped). */
+export const OWN_PRINT_TIMEOUT_MS = 20_000;
 const hubs = new WeakMap<object, HubState>();
 
 /** RTB: remember a hub for its print book (no source is read here); callable anytime, e.g. from the map's frame. */
 export function rememberPrintsHub(hub: HubPrintsLike): void {
-  if (!hubs.has(hub.prints)) hubs.set(hub.prints, { hub, answers: 0, main: null, own: [], ownBusy: false });
+  if (!hubs.has(hub.prints)) hubs.set(hub.prints, { hub, answers: 0, main: null, own: [], busy: null, seq: 0 });
 }
 /** RTB: remember a hub passed where a print source is expected (the map hands its hub to the signals frame). */
 export function rememberPrintsSource(source: unknown): void {
@@ -54,22 +56,32 @@ export function ownPrintsFor(book: object, from: number, to: number, minUsd: num
   const st = hubs.get(book);
   return st ? ownFor(st, from, to, minUsd) : undefined;
 }
-/** RTB: make sure the alert's private window for one candle is asked; bounded (one request in flight, at most four candles kept). */
+/** RTB: make sure the alert's private window for one candle is asked; bounded (one request in flight, at most four candles kept).
+ * A request still unanswered after OWN_PRINT_TIMEOUT_MS no longer holds the loader: the next may ask and a late answer is dropped. */
 export function ensureOwnPrints(book: object, from: number, to: number, minUsd: number): 'ready' | 'waiting' | 'unavailable' {
   const st = hubs.get(book);
   if (!st || !(to > from)) return 'unavailable';
   if (ownFor(st, from, to, minUsd)) return 'ready';
-  if (st.ownBusy) return 'waiting';
+  const now = Date.now();
+  if (st.busy) {
+    if (now - st.busy.at < OWN_PRINT_TIMEOUT_MS) return 'waiting';
+    st.busy = null; // timed out: the old answer, if it ever comes, no longer matches the current request
+  }
   // Look `source.prints` up at the call: a source attached or replaced after the hub was made (ChartHistory) is seen.
   const source = st.hub.source as PrintsLookup | null | undefined, prints = source?.prints;
   if (typeof prints !== 'function') return 'unavailable';
   let answer: Promise<Print[]>;
   try { answer = Promise.resolve(prints.call(source, from, to, minUsd)); } catch { return 'unavailable'; }
-  st.ownBusy = true;
-  const live = to >= Date.now(); // judged when asking, never when the answer comes
+  const id = ++st.seq;
+  st.busy = { id, at: now };
+  const live = to >= now; // judged when asking, never when the answer comes
   answer.then(rows => {
+    if (!st.busy || st.busy.id !== id) return; // a late answer from a timed-out request is dropped
+    const askedAt = st.busy.at;
+    st.busy = null;
+    if (Date.now() - askedAt >= OWN_PRINT_TIMEOUT_MS) return; // answered too late: dropped
     const w: OwnPrints = { t0: from, t1: to, min: minUsd, cut: rows.length >= PRINTS_PER_ANSWER, live, floor: wholeFrom(rows, minUsd), rows };
     st.own = [...st.own.filter(x => !(x.t0 === from && x.t1 === to && x.min === minUsd)), w].slice(-MAX_OWN);
-  }, () => { /* the alert asks again on its next tick */ }).finally(() => { st.ownBusy = false; });
+  }, () => { /* the alert asks again on its next tick */ if (st.busy?.id === id) st.busy = null; });
   return 'waiting';
 }

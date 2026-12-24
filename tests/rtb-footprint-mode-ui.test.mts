@@ -75,17 +75,21 @@ test('the page overlay packs carry every mode text in all eleven languages', () 
   ];
   const first = json(`src/rtb/i18n/${codes[0]!}.json`);
   for (const code of codes) {
-    const pack = json(`src/rtb/i18n/${code}.json`) as Record<string, string>;
+    const pack = json(`src/rtb/i18n/${code}.json`) as Record<string, string | Record<string, string>>;
     for (const key of keys) {
-      assert.equal(typeof pack[key], 'string', `${code}: ${key}`);
-      assert.ok(pack[key]!.trim().length > 0, `${code}: ${key} empty`);
-      assert.notEqual(pack[key], key, `${code}: ${key} left in English`);
+      const entry = pack[key];
+      assert.equal(typeof entry, 'string', `${code}: ${key}`);
+      assert.ok((entry as string).trim().length > 0, `${code}: ${key} empty`);
+      assert.notEqual(entry, key, `${code}: ${key} left in English`);
     }
     for (const [key, value] of Object.entries(pack)) {
       assert.ok(!key.endsWith('*'), `${code}: key ${key} ends with asterisk`);
       const a = [...key.matchAll(/\{(\w+)\}/g)].map(m => m[1]).sort();
-      const b = [...String(value).matchAll(/\{(\w+)\}/g)].map(m => m[1]).sort();
-      assert.deepEqual(b, a, `${code}: placeholders of ${key}`);
+      const texts = typeof value === 'string' ? [value] : Object.values(value);
+      for (const text of texts) {
+        const b = [...text.matchAll(/\{(\w+)\}/g)].map(m => m[1]).sort();
+        assert.deepEqual(b, a, `${code}: placeholders of ${key}`);
+      }
     }
     assert.deepEqual(Object.keys(pack).sort(), Object.keys(first).sort(), `${code}: same overlay key set`);
   }

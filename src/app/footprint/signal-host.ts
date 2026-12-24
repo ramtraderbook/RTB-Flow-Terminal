@@ -81,8 +81,7 @@ export function signalUnusualFrom(from: number, settings: { readonly signalUnusu
 }
 
 /** The shared print floor required by the view: Trades' bubbles and/or large-order signals (min of the two). */
-export function signalPrintFloor(state: Pick<AppState, 'show' | 'footprint' | 'tradeBubbles'>, hub?: unknown): number | null {
-  if (hub) rememberPrintsSource(hub); // RTB: the alerts' print loader reaches the hub's source through this
+export function signalPrintFloor(state: Pick<AppState, 'show' | 'footprint' | 'tradeBubbles'>): number | null {
   const floors: number[] = [];
   if (state.show.bubbles) floors.push(scaledUsd(state.tradeBubbles.minUsd));
   if (state.show.footprint && state.footprint.signalOrders === true) floors.push(scaledUsd(signalMinOrderUsd(state.footprint)));

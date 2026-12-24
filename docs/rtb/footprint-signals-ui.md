@@ -104,7 +104,10 @@ The fine load has its own `SignalsCache`: sharing one with the drawn rows reset 
 recomputed everything. An unchanged frame with a fine load now returns the same frame object.
 
 Unusual cells and large orders are read from the drawn rows; `signal-row-step.ts` publishes that step (or, with the footprint
-hidden, the one it would draw) so their alerts judge the same rows.
+hidden, the one it would draw) so their alerts judge the same rows. When no map step has been published yet (a phone opened on a tab
+that covers the map), the alerts work out a sound step of their own (`fallbackSignalRowStep`) from the fine step for the price, the
+recent contiguous candles' fitted price span, the plot's likely height on the screen, the number size and the grouping setting
+(`docs/rtb/footprint-signals.md`); the map's published step rules as soon as it draws.
 
 ## Alerts in the Sounds panel (T21)
 
@@ -116,6 +119,8 @@ the footprint need not be shown, that bars load only while a switch is on, that 
 like other candle-close alerts, that nothing fires in a replay, and that unusual cells need 30 recorded candles (not on
 1d). Returning from replay, another coin, market set or timeframe, sounds off or sleep arms afresh, so only candles that settle
 while the alerts are active and watched alert; the order alert's orders are private rows of its own (it never touches the hub's
-book or floors), coverage and the per-answer stamp come from the hub's own answer evidence, and a flat baseline omits sigma. The alert switches are also
+book or floors), the hub is handed to the loader when `main.ts` builds the alerts (one marked line), an unanswered request stops
+holding the loader after 20 s and its late answer is dropped, the hover and the alerts say one order or several with `tn()`, coverage
+and the per-answer stamp come from the hub's own answer evidence, and a flat baseline omits sigma. The alert switches are also
 persisted in `state.sounds` (read field by field by `readPanelSounds`) and obey the
 master Sounds switch, the four-sounds cap, the Recent list and Notify's Panel alerts switch and sender lock.

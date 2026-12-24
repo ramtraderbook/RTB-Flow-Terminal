@@ -74,7 +74,7 @@ test('large orders mark at most the 3 strongest rows by sum of large orders; all
   assert.deepEqual(orderLows, [101, 103, 104], 'drawn facts carry only the 3 marked rows');
   for (const low of [100, 102, 105]) {
     const lines = signalRowLines(frame, T, 1, low, settings({ signalOrders: true, signalMinOrderUsd: 25_000 }));
-    assert.ok(lines.some(l => l.label === 'Large orders in their cell' && /orders/.test(l.text ?? '')), `hover still tells the large orders of unmarked row ${low}`);
+    assert.ok(lines.some(l => l.label === 'Large orders in their cell' && /orders?/.test(l.text ?? '')), `hover still tells the large orders of unmarked row ${low}`);
   }
   const hoverMarked = signalRowLines(frame, T, 1, 101, settings({ signalOrders: true }));
   assert.ok(hoverMarked.some(l => l.label === 'Large orders in their cell' && l.text?.includes('$300.0k')));

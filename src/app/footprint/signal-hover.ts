@@ -1,6 +1,6 @@
 // RTB: plain hover lines for the footprint signals (T18/T19, S20 honesty phrases).
 import type { InfoLine } from '../infobox.ts';
-import { t } from '../i18n.ts';
+import { t, tn } from '../i18n.ts';
 import { amount, inCoins } from '../units.ts';
 import { price as fmtPrice } from '../format.ts';
 import { volText } from '../panes/footprint.ts';
@@ -69,8 +69,8 @@ function unusualLine(f: NonNullable<SignalRowInput['unusual']>, step: number): I
 
 function ordersLine(f: NonNullable<SignalRowInput['orders']>, low: number, step: number): InfoLine {
   const parts: string[] = [];
-  if (f.buy && f.buy.count > 0) parts.push(t('bought {n} orders, {sum} total, largest {largest}', { n: f.buy.count, sum: sizeAt(f.buy.sum, low, step), largest: sizeAt(f.buy.largest, low, step) }));
-  if (f.sell && f.sell.count > 0) parts.push(t('sold {n} orders, {sum} total, largest {largest}', { n: f.sell.count, sum: sizeAt(f.sell.sum, low, step), largest: sizeAt(f.sell.largest, low, step) }));
+  if (f.buy && f.buy.count > 0) parts.push(tn(f.buy.count, 'bought {n} order, {sum} total, largest {largest}', 'bought {n} orders, {sum} total, largest {largest}', { sum: sizeAt(f.buy.sum, low, step), largest: sizeAt(f.buy.largest, low, step) }));
+  if (f.sell && f.sell.count > 0) parts.push(tn(f.sell.count, 'sold {n} order, {sum} total, largest {largest}', 'sold {n} orders, {sum} total, largest {largest}', { sum: sizeAt(f.sell.sum, low, step), largest: sizeAt(f.sell.largest, low, step) }));
   return { label: t('Large orders in their cell'), text: `${approx(f.exact)}${parts.join(' · ')}`, wrap: true };
 }
 

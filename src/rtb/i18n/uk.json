@@ -78,8 +78,18 @@
  "volume of all markets counted together": "обсяг усіх врахованих ринків разом",
  "Unusual cells": "Незвичні клітинки",
  "{volume} is {ratio} the usual row, {sigma}σ above the mean: much more volume than the rows of recent candles (threshold {threshold})": "{volume} становить {ratio} звичайного рядка, на {sigma}σ вище середнього: набагато більше обсягу, ніж у рядках недавніх свічок (поріг {threshold})",
- "bought {n} orders, {sum} total, largest {largest}": "куплено {n} ордерів, всього {sum}, найбільший {largest}",
- "sold {n} orders, {sum} total, largest {largest}": "продано {n} ордерів, всього {sum}, найбільший {largest}",
+ "bought {n} orders, {sum} total, largest {largest}": {
+  "one": "куплено {n} ордер, всього {sum}, найбільший {largest}",
+  "few": "куплено {n} ордери, всього {sum}, найбільший {largest}",
+  "many": "куплено {n} ордерів, всього {sum}, найбільший {largest}",
+  "other": "куплено {n} ордери, всього {sum}, найбільший {largest}"
+ },
+ "sold {n} orders, {sum} total, largest {largest}": {
+  "one": "продано {n} ордер, всього {sum}, найбільший {largest}",
+  "few": "продано {n} ордери, всього {sum}, найбільший {largest}",
+  "many": "продано {n} ордерів, всього {sum}, найбільший {largest}",
+  "other": "продано {n} ордери, всього {sum}, найбільший {largest}"
+ },
  "Large orders in their cell": "Великі ордери в їхній клітинці",
  "Point-of-control path": "Шлях POC",
  "POC at {price}: joins the path to its neighbours": "POC на {price}: з'єднує шлях із сусідами",

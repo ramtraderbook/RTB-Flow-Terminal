@@ -278,7 +278,7 @@ test('4 map and alert print windows are asked once each, never evicting each oth
     const fired: FootprintAlertOut[] = [];
     const engine = new FootprintAlerts({
       state: () => state, startedAt: T0 - M, coin: () => 'BTC', markets: s => s.markets.map(m => m.instrumentId ?? ''), load,
-      rowStep: () => 10, prints, ensurePrints: (v, m) => hub.ensurePrints(v, m), sourceNow: () => hub.sourceNow(), fire: a => fired.push(a),
+      rowStep: () => 10, prints, sourceNow: () => hub.sourceNow(), fire: a => fired.push(a),
     });
     engine.tick(tickNow); await flush();
     assert.equal(asked.length, 2, 'the alert asked its own candle window');
@@ -452,7 +452,7 @@ test('B4 a full (5,000) map answer does not stop the alert asking its own candle
     const engine = new FootprintAlerts({
       state: () => state, startedAt: T0 - M, coin: () => 'BTC', markets: s => s.markets.map(m => m.instrumentId ?? ''), load, rowStep: () => 10,
       prints: { book: () => hub.prints, revision: () => hub.printsRevision, printsFrom: (a, b) => hub.printsFrom(a, b), printsWithin: (a, b) => hub.printsWithin(a, b) },
-      ensurePrints: (v, m) => hub.ensurePrints(v, m), sourceNow: () => hub.sourceNow(), fire: a => fired.push(a),
+      sourceNow: () => hub.sourceNow(), fire: a => fired.push(a),
     });
     engine.tick(tickNow); await flush();
     assert.equal(asked.length, 2, 'the alert asks its own candle window even when the map window was full');
@@ -493,7 +493,6 @@ test('B2/B3/B11 hub book and floors are the same with alerts on and off, also af
     const engine = new FootprintAlerts({
       state: () => A.state, startedAt: T0 - M, coin: () => 'BTC', markets: s => s.markets.map(m => m.instrumentId ?? ''), load, rowStep: () => 10,
       prints: { book: () => A.hub.prints, revision: () => A.hub.printsRevision, printsFrom: (a, b) => A.hub.printsFrom(a, b), printsWithin: (a, b) => A.hub.printsWithin(a, b) },
-      ensurePrints: () => { throw new Error('the alert must not ask the hub for prints'); },
       sourceNow: () => A.hub.sourceNow(), fire: () => {},
     });
     engine.tick(tickNow); await flush();
@@ -542,10 +541,10 @@ test('B6 live is judged when asking, not when the answer comes (hub window and a
     assert.equal(typeof mod.ensureOwnPrints, 'function', 'the own print loader exists');
     const ensureOwn = mod.ensureOwnPrints as (book: object, from: number, to: number, min: number) => string;
     const ownFor = mod.ownPrintsFor as (book: object, from: number, to: number, min: number) => { live: boolean } | undefined;
-    Date.now = () => T0;
+    Date.now = () => T0 + M - 10_000;
     assert.equal(ensureOwn(hub.prints, T0, T0 + M, 25_000), 'waiting');
     assert.equal(asked.length, 2);
-    Date.now = () => T0 + 10 * M;
+    Date.now = () => T0 + M + 5_000; // after the window's end, within the request's 20 s limit
     asked[1]!.settle([{ t: T0 + 1_000, id: 'binance:BTCUSDT:perp', side: 'buy', price: 100, usd: 30_000 }]); await turn();
     assert.equal(ownFor(hub.prints, T0, T0 + M, 25_000)?.live, true, 'the alert window was live when asked');
   } finally { Date.now = realNow; }

@@ -78,8 +78,16 @@
  "volume of all markets counted together": "volume di tutti i mercati contati insieme",
  "Unusual cells": "Celle insolite",
  "{volume} is {ratio} the usual row, {sigma}σ above the mean: much more volume than the rows of recent candles (threshold {threshold})": "{volume} è {ratio} della riga solita, {sigma}σ sopra la media: molto più volume che nelle righe delle candele recenti (soglia {threshold})",
- "bought {n} orders, {sum} total, largest {largest}": "{n} acquisti, {sum} totale, il più grande {largest}",
- "sold {n} orders, {sum} total, largest {largest}": "{n} vendite, {sum} totale, la più grande {largest}",
+ "bought {n} orders, {sum} total, largest {largest}": {
+  "one": "{n} acquisto, {sum} totale, il più grande {largest}",
+  "many": "{n} acquisti, {sum} totale, il più grande {largest}",
+  "other": "{n} acquisti, {sum} totale, il più grande {largest}"
+ },
+ "sold {n} orders, {sum} total, largest {largest}": {
+  "one": "{n} vendita, {sum} totale, la più grande {largest}",
+  "many": "{n} vendite, {sum} totale, la più grande {largest}",
+  "other": "{n} vendite, {sum} totale, la più grande {largest}"
+ },
  "Large orders in their cell": "Ordini grandi nella loro cella",
  "Point-of-control path": "Percorso del POC",
  "POC at {price}: joins the path to its neighbours": "POC a {price}: unisce il percorso ai vicini",

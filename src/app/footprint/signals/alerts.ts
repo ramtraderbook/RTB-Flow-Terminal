@@ -8,9 +8,8 @@ import { TIMEFRAMES } from '../../hub.ts';
 import { candleExact, type SignalContext } from './common.ts';
 import { exhaustionOfDetailed, type ExhaustionBandFigures } from './exhaustion.ts';
 import { unusualOf, unusualCanJudge, unusualLoadFrom } from './unusual.ts';
-import { printCoverage } from './print-coverage.ts';
-import { ensureOwnPrints, ownPrintsFor, printsEvidenceOf } from './print-windows.ts';
-import { signalRowStep } from '../signal-row-step.ts';
+import { ensureOwnPrints, ownPrintsFor, rememberPrintsHub, type HubPrintsLike } from './print-windows.ts';
+import { signalRowStep, fallbackSignalRowStep } from '../signal-row-step.ts';
 import { bigOrdersOf, type BigOrderLike, type BigOrderSide } from './big-orders.ts';
 import { signalFineStep } from '../signal-fine.ts';
 import { footprintFineAt } from '../grouping.ts';
@@ -20,8 +19,7 @@ import { BAR_FRESH_MS, type AlertSize } from '../../sound/alerts.ts';
 import { replaying } from '../../replay/clock.ts';
 import { price as fmtPrice } from '../../format.ts';
 import { amount, figure, inCoins } from '../../units.ts';
-import { t } from '../../i18n.ts';
-import type { Bounds } from '../../view.ts';
+import { t, tn } from '../../i18n.ts';
 
 export type FootprintAlertKind = 'exhaustion' | 'unusual' | 'orders';
 export const FOOTPRINT_ALERT_KINDS: readonly FootprintAlertKind[] = Object.freeze(['exhaustion', 'unusual', 'orders']);
@@ -49,10 +47,11 @@ export interface FootprintAlertDeps {
   coin?: () => string;
   markets: (state: AppState) => string[];
   load: FootprintLoad;
-  /** The marks' row step for unusual cells and large orders (default: the one the map publishes). */
+  /** The marks' row step for unusual cells and large orders (default: the one the map publishes, else the engine's own fallback). */
   rowStep?: (state: AppState) => number;
   prints?: FootprintAlertPrints | null;
-  ensurePrints?: (view: Bounds, minUsd: number) => void;
+  /** The page's Hub, remembered when the alerts are made (main.ts's marked line) so the alert's own print loader knows it before the map's first frame. */
+  hub?: HubPrintsLike;
   /** Whether this tab can hear or send the alert (Sounds on, or Notify wants and this tab sends the panel). */
   canRun?: () => boolean;
   sourceNow?: () => number;
@@ -93,8 +92,8 @@ function buildUnusualText(coin: string, tf: string, f: UnusualFigure, step: numb
 interface OrderFigure { price: number; buy?: BigOrderSide; sell?: BigOrderSide; cut: boolean; trimmed: boolean; uncovered: boolean }
 function buildOrdersText(coin: string, tf: string, f: OrderFigure, step: number): string {
   const parts: string[] = [];
-  if (f.buy && f.buy.count > 0) parts.push(t('bought {n} orders, {sum} total, largest {largest}', { n: String(f.buy.count), sum: amount(toUnits(f.buy.sum, f.price)), largest: amount(toUnits(f.buy.largest, f.price)) }));
-  if (f.sell && f.sell.count > 0) parts.push(t('sold {n} orders, {sum} total, largest {largest}', { n: String(f.sell.count), sum: amount(toUnits(f.sell.sum, f.price)), largest: amount(toUnits(f.sell.largest, f.price)) }));
+  if (f.buy && f.buy.count > 0) parts.push(tn(f.buy.count, 'bought {n} order, {sum} total, largest {largest}', 'bought {n} orders, {sum} total, largest {largest}', { sum: amount(toUnits(f.buy.sum, f.price)), largest: amount(toUnits(f.buy.largest, f.price)) }));
+  if (f.sell && f.sell.count > 0) parts.push(tn(f.sell.count, 'sold {n} order, {sum} total, largest {largest}', 'sold {n} orders, {sum} total, largest {largest}', { sum: amount(toUnits(f.sell.sum, f.price)), largest: amount(toUnits(f.sell.largest, f.price)) }));
   const text = t('{label} · {coin} {timeframe} · {price} · {parts}', { label: KIND_LABEL.orders(), coin, timeframe: tf, price: fmtPrice(f.price, step), parts: parts.join(' · ') });
   if (f.cut) return `${text} · ${t('Not complete: the answer was cut at 5,000 orders')}`;
   if (f.trimmed) return `${text} · ${t('Not complete: the page let its smallest orders go to make room')}`;
@@ -125,6 +124,7 @@ export class FootprintAlerts {
 
   constructor(deps: FootprintAlertDeps) {
     this.#deps = deps;
+    if (deps.hub) rememberPrintsHub(deps.hub);
   }
 
   /** Late-recorded history came in: reload the bars for the next settled candle with them. */
@@ -204,16 +204,9 @@ export class FootprintAlerts {
     }
     if (!need.length) return;
 
-    // Orders: the alert's own candle window (private rows), never the hub's book or windows. Fake print sources without a hub keep the old road.
+    // Orders: the alert's own candle window (private rows), never the hub's book or windows.
     const prints = this.#deps.prints;
-    if (need.includes('orders') && prints) {
-      const book = prints.book();
-      if (printsEvidenceOf(book)) ensureOwnPrints(book, Math.floor(t), Math.ceil(t + tfMs), minUsd);
-      else {
-        const pre = printCoverage(prints, t, tfMs, minUsd);
-        if (pre.state === 'none' || pre.state === 'missing' || pre.state === 'uncovered') this.#deps.ensurePrints?.({ t0: t, t1: t + tfMs, p0: 0, p1: 1 }, minUsd);
-      }
-    }
+    if (need.includes('orders') && prints) ensureOwnPrints(prints.book(), Math.floor(t), Math.ceil(t + tfMs), minUsd);
 
     // Candle exactness and what is loaded are judged on the source's clock, like the candle's own times.
     const exactAt = (data: FootprintData, from: number): { bar: Bar; ctx: SignalContext } | null => {
@@ -238,7 +231,9 @@ export class FootprintAlerts {
       fineReady = load(this.data, t, signalFineStep(tfMs, fine, s.mark.price));
     }
     if (need.some(k => k !== 'exhaustion')) {
-      const step = this.#deps.rowStep ? this.#deps.rowStep(s) : signalRowStep(s);
+      const published = this.#deps.rowStep ? this.#deps.rowStep(s) : signalRowStep(s);
+      // RTB: a map that never drew (a phone opened on a tab that covers the map) published no step: the engine works out the one the map would draw.
+      const step = published > 0 || this.#deps.rowStep ? published : fallbackSignalRowStep(s, coin);
       if (step > 0) {
         // Another zoom or grouping is another set of rows: those held are not judged in its place.
         if (step !== this.#rowsStep) { this.rows.clear(); this.#rowsStep = step; }
@@ -292,26 +287,16 @@ export class FootprintAlerts {
       } else {
         const prints = this.#deps.prints!;
         const book = prints.book();
-        let items: readonly AlertPrint[];
+        // The alert's own private rows for this candle; the hub's book, floors and windows are never read or touched here.
+        const from = Math.floor(t), to = Math.ceil(t + tfMs);
+        ensureOwnPrints(book, from, to, minUsd);
+        const own = ownPrintsFor(book, from, to, minUsd);
+        if (!own) continue; // its own window is not in yet: wait while the candle is still fresh
         let cut = false, trimmed = false, uncovered = false;
-        if (printsEvidenceOf(book)) {
-          // The alert's own private rows for this candle; the hub's book, floors and windows are never read or touched here.
-          const from = Math.floor(t), to = Math.ceil(t + tfMs);
-          ensureOwnPrints(book, from, to, minUsd);
-          const own = ownPrintsFor(book, from, to, minUsd);
-          if (!own) continue; // its own window is not in yet: wait while the candle is still fresh
-          if (own.floor + (own.cut ? 0.01 : 0) > minUsd + 1e-9) { if (own.cut) cut = true; else uncovered = true; }
-          items = own.rows;
-        } else {
-          const cov = printCoverage(prints, t, tfMs, minUsd);
-          if (cov.state === 'none' || cov.state === 'missing') continue; // not in yet: wait while the candle is still fresh
-          // A cap is only what an answer said was full; every other gap is coverage not reaching this size or candle.
-          trimmed = cov.state === 'trimmed'; cut = cov.state === 'cut'; uncovered = cov.state === 'uncovered';
-          items = book.items;
-        }
+        if (own.floor + (own.cut ? 0.01 : 0) > minUsd + 1e-9) { if (own.cut) cut = true; else uncovered = true; }
         const ids = new Set(markets);
         const rows: AlertPrint[] = [];
-        for (const p of items) if (p && p.id !== undefined && ids.has(p.id) && p.t >= t && p.t < t + tfMs) rows.push(p);
+        for (const p of own.rows) if (p && p.id !== undefined && ids.has(p.id) && p.t >= t && p.t < t + tfMs) rows.push(p);
         const result = bigOrdersOf(rows, bar, signalCtx, { minUsd, cut: cut || trimmed });
         const alertMinUsd = scaledUsd(sw.minOrderUsd ?? 5_000_000);
         const qualifying = result.exact ? result.markedRows.filter(r => Math.max(r.buy.largest, r.sell.largest) >= alertMinUsd - 1e-9) : [];

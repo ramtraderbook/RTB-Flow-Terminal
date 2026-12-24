@@ -215,14 +215,31 @@ $5M 2.6 %. The default is $1.5M (BTC-sized).
 - The alerts judge **the very rows the marks do**: exhaustion on its fixed fine load, unusual cells and large orders on the drawn
   grouping's row step (`signal-row-step.ts`, published by the map; with the footprint hidden, the step it would draw at this
   zoom), with the same detector defaults, `signalMinOrderUsd` and strongest-3-rows cap. The step is read when the candle settles, so
-  a zoom or grouping change after that does not re-judge it. The order alert has its own sensitivity threshold, **Smallest order to
+  a zoom or grouping change after that does not re-judge it. **A map that never drew publishes no step** (a phone opened on a tab that
+  covers the map, the map suspended before its first frame), so the engine works out a sound step of its own
+  (`fallbackSignalRowStep`), never a fixed constant:
+  - the fine step is the recording's for this coin price (`footprintFineAt`);
+  - the price span is the typical range of the recent contiguous chart candles, taken with the map `fit`'s own rule (up to 110
+    contiguous candles, gaps over three candles left out, `fitPrices` around the current price);
+  - the plot's likely height is the screen's height less the page's bars (measured where the page is laid out, else the page's own
+    minimum heights: toolbar, status bar on desktop or tab bar on phone, and the 22 px time axis); the map's footprint LOD coarsens the
+    rows to 12-16 px and the number size's Auto rule coarsens them further (`footprintRowStep`);
+  - the saved grouping setting applies as on the map: `auto`, or a fixed multiple of the fine step, subject to the same 3 px minimum
+    row height and 5,000-row cap with the map's fallback to Auto (its own hysteresis, never the map's). The Footprint mode's number size
+    reaches the state's `numberSize`, so it is what the fallback reads.
+  The alert's price is the middle of the row it judged at that step. Once the map draws, its published step rules over the fallback.
+  The step is still read once when the candle settles: the map drawing later never fires that candle again. The order alert has its own sensitivity threshold, **Smallest order to
   alert (USD)** in the Sounds panel (default BTC-sized `$5,000,000`, scaled with the coin); raising the marks' own
   `signalMinOrderUsd` also raises what the alert can see. Its side is that of the named row's larger sum (none when even, which
   plays one repeated note). The order alert's orders are its own: `signals/print-windows.ts` asks `source.prints` (looked up
   when called, so a source attached or replaced after the hub was made, like `ChartHistory`, is seen) for the candle's window
   and keeps its rows privately for at most four candles; nothing of it touches `hub.prints`, `printsFrom`, `printsWithin`, the
-  floors or trimming, so the map, Tapes and bubbles read exactly what they read without the alerts whatever the alerts do. The
-  marks read the hub's book and coverage, and what the hub does not expose (the window it holds, its floor, whether the answer
+  floors or trimming, so the map, Tapes and bubbles read exactly what they read without the alerts whatever the alerts do. There is
+  no fallback to the hub's book before the first map frame: `main.ts` hands the hub to the alerts when they are made (one marked
+  line, `hub,`, where `FootprintAlerts` is built), so the loader knows its source and book from the start. **One request holds the
+  loader for 20 s** (`OWN_PRINT_TIMEOUT_MS`): after that the next candle may ask, and an answer that arrives late (after the limit
+  or after its request was superseded) is dropped; a refused request frees the loader at once for the next tick. The marks read the
+  hub's book and coverage, and what the hub does not expose (the window it holds, its floor, whether the answer
   was full, a stamp per answer, live as judged when asked) comes from one marked `RTB:` call in `hub.ts` where the hub itself
   takes an answer (`rtbPrintsTaken`), passing what it already has there; the hub constructor is untouched.
 - Candle close, settlement, staleness and arming are all on the source's clock (page arm times are moved onto it), so a page clock
@@ -243,8 +260,10 @@ $5M 2.6 %. The default is $1.5M (BTC-sized).
   alerts: covered, cut at 5,000 only when the answer said it was full, coverage does not reach this candle or size when asked
   from a larger size or the page book let small orders go); large orders report the strongest
   marked row's price and bought/sold counts, totals and largest, with the cut note only when the print answer hit its 5,000 cap
-  (when the page's print book let small orders go to make room, or coverage does not reach the size, their own sentences). Side
-  colour (`AlertEntry.side`) is set only for large orders; exhaustion and unusual cells always use `null`.
+  (a full own answer at 5,000 orders is called a confirmed cap; an ordinary answer is not). Side
+  colour (`AlertEntry.side`) is set only for large orders; exhaustion and unusual cells always use `null`. Counts of orders use
+  `tn()` (`1 order`, `2 orders`) in both the hover and the alerts, with the eleven RTB overlay packs carrying each language's plural
+  forms (Russian and Ukrainian one/few/many/other included).
 - Where the panel says what it needs: Sound panel notes state the two-minute wait, that the page must stay open and timers running,
   that no alert fires in replay, that hidden/sleeping tabs may miss one, and that unusual cells need 30 recorded candles and are not
   judged on 1d.
