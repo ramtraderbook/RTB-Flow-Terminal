@@ -1,6 +1,6 @@
 {
- "id": "2026-12-23-bar-stats-presets",
- "date": "2026-12-23",
+ "id": "2026-12-24-bar-stats-presets",
+ "date": "2026-12-24",
  "kind": "new",
  "text": {
   "en": "Show footprint statistics in the Footprint panel switches Bar stats on with the Footprint preset, and Bar stats settings offers Footprint and Buy / sell detail presets. One press applies a preset, and Back to my rows restores the rows you had.",

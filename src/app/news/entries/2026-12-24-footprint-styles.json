@@ -1,6 +1,6 @@
 {
- "id": "2026-12-23-footprint-styles",
- "date": "2026-12-23",
+ "id": "2026-12-24-footprint-styles",
+ "date": "2026-12-24",
  "kind": "new",
  "text": {
   "en": "Style in the Footprint panel draws each price row as Delta profile, Volume profile per candle, Cells by intensity or the original Bars · sold × bought. Number size sets the printed numbers to Normal, Medium or Large outside Footprint mode.",

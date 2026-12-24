@@ -1,6 +1,6 @@
 {
- "id": "2026-12-23-fixed-price-grouping",
- "date": "2026-12-23",
+ "id": "2026-12-24-fixed-price-grouping",
+ "date": "2026-12-24",
  "kind": "new",
  "text": {
   "en": "Price grouping in the Footprint panel can fix the row price step to a multiple of the coin's grid step instead of Auto regrouping with zoom. When a fixed size would be too fine or hold too many rows, the map says so and falls back to Auto at this zoom.",

@@ -1,6 +1,6 @@
 {
- "id": "2026-12-23-fork-asterisk",
- "date": "2026-12-23",
+ "id": "2026-12-24-fork-asterisk",
+ "date": "2026-12-24",
  "kind": "better",
  "text": {
   "en": "Control names added by this fork end with an asterisk (*), such as Number size*, Style* and FP*, so they stand apart from the original page; option values stay plain. A foot line reads * added by RTB Flow Terminal.",

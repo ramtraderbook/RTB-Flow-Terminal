@@ -1,6 +1,6 @@
 {
- "id": "2026-12-23-candle-levels",
- "date": "2026-12-23",
+ "id": "2026-12-24-candle-levels",
+ "date": "2026-12-24",
  "kind": "new",
  "text": {
   "en": "Candle levels in the Footprint panel adds Point of control per candle, a block beside the candle with a line under its row, and Value area per candle, a bracket from VAL to VAH. Candle levels colour sets their colour; approximate candles draw them hollow or dashed.",
