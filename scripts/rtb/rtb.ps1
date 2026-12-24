@@ -369,10 +369,12 @@ function Get-RtbMarkerInfo {
 }
 
 function Set-RtbDeliberateStop {
+    param([switch]$ByCommand)
     if (-not (Test-Path -LiteralPath $script:StateDir -PathType Container)) {
         New-Item -ItemType Directory -Path $script:StateDir -Force -ErrorAction Stop | Out-Null
     }
-    $token = [datetime]::UtcNow.ToString('o')
+    # 'rtb stop' and 'rtb restore' write +00:00, the supervisor writes Z; readers parse both alike.
+    $token = if ($ByCommand) { [datetimeoffset]::UtcNow.ToString('o') } else { [datetime]::UtcNow.ToString('o') }
     [System.IO.File]::WriteAllText($script:StoppedMarkerFile, $token)
     return $token
 }
@@ -872,12 +874,29 @@ function Wait-RtbStartup {
     return $false
 }
 
+# Only inside 'rtb restart': has another command's stop marker been seen since it began?
+function Test-RtbOtherStop {
+    if ($null -eq $script:RtbRestartStops) { return $false }
+    $raw = (Get-RtbMarkerInfo).Raw
+    if ($raw -like '*+00:00' -and $script:RtbRestartStops -cnotcontains $raw) { $script:RtbOtherStopSeen = $true }
+    return [bool]$script:RtbOtherStopSeen
+}
+
+function Clear-RtbStartMarker {
+    if (Test-RtbOtherStop) {
+        Write-RtbInfo "Not starting: another 'rtb stop' or 'rtb restore' ran during this restart; its deliberate-stop marker is left in place." 'Red'
+        return $false
+    }
+    try { Clear-RtbDeliberateStop; return $true }
+    catch { Write-RtbInfo ("Could not clear deliberate-stop marker: " + $_.Exception.Message) 'Red'; return $false }
+}
+
 function Start-RtbServer {
     param([switch]$StartVisible)
 
     $config = Get-RtbConfigOrExit
     $port = Get-RtbEffectivePort -Config $config
-    try { Clear-RtbDeliberateStop } catch { Write-RtbInfo ("Could not clear deliberate-stop marker: " + $_.Exception.Message) 'Red'; return 1 }
+    if (-not (Clear-RtbStartMarker)) { return 1 }
     if (-not (Assert-PortFreeAndNoInstance -Port $port)) { return 1 }
 
     $logPath = Initialize-RtbLogs
@@ -888,7 +907,7 @@ function Start-RtbServer {
         $argString = '-NoProfile -ExecutionPolicy Bypass -File "' + $script:RtbScript + '" run -Managed'
         $oldEcho = $env:RTB_ECHO
         $env:RTB_ECHO = '1'
-        try { Clear-RtbDeliberateStop } catch { Write-RtbInfo ("Could not clear deliberate-stop marker: " + $_.Exception.Message) 'Red'; return 1 }
+        if (-not (Clear-RtbStartMarker)) { return 1 }
         try {
             $proc = Start-Process -FilePath 'powershell.exe' -ArgumentList $argString -WorkingDirectory $script:RtbRepoRoot -WindowStyle Normal -PassThru
         } finally {
@@ -934,7 +953,7 @@ function Start-RtbServer {
         $taskNow = Get-ScheduledTaskSafe
         $listeningNow = (Get-ListenerInfo -Port $port).Listening
         if (-not $listeningNow -and ($null -eq $taskNow -or [string]$taskNow.State -ne 'Running')) {
-            try { Clear-RtbDeliberateStop } catch { Write-RtbInfo ("Could not clear deliberate-stop marker: " + $_.Exception.Message) 'Red'; return 1 }
+            if (-not (Clear-RtbStartMarker)) { return 1 }
             try {
                 Start-ScheduledTask -TaskName $script:TaskName -ErrorAction Stop
             } catch {
@@ -1092,7 +1111,7 @@ function Invoke-RtbStopCore {
 }
 
 function Stop-RtbServer {
-    param([switch]$ForceStop)
+    param([switch]$ForceStop, [switch]$FromRestart)
     $config = Get-RtbConfigOrExit
     $port = Get-RtbEffectivePort -Config $config
     $priorMarkerExisted = $false
@@ -1106,7 +1125,8 @@ function Stop-RtbServer {
     $markerError = $null
     $markerToken = $null
     try {
-        $markerToken = Set-RtbDeliberateStop
+        $markerToken = Set-RtbDeliberateStop -ByCommand
+        if ($FromRestart) { $script:RtbRestartStops += $markerToken }
     } catch {
         $markerError = $_.Exception.Message
         Write-RtbInfo ("Could not write deliberate-stop marker: " + $markerError) 'Red'
@@ -1130,17 +1150,34 @@ function Stop-RtbServer {
             } catch { Write-RtbInfo ("Could not clear deliberate-stop marker: " + $_.Exception.Message) 'Yellow' }
         }
     }
+    # The supervisor rewrites the marker when the server exits 0: once it is down, record this command's stop again.
+    if (-not $FromRestart -and $null -ne $markerToken -and ($code -eq 0 -or (-not $stillListening -and $null -eq $stillLauncher))) {
+        try { $null = Set-RtbDeliberateStop -ByCommand } catch { Write-RtbInfo ("Could not write deliberate-stop marker: " + $_.Exception.Message) 'Yellow' }
+    }
     if ($null -ne $markerError) { return 1 }
     return $code
 }
 
 function Restart-RtbServer {
     param([switch]$StartVisible)
-    $stopCode = Stop-RtbServer
+    $port = Get-RtbEffectivePort -Config (Get-RtbConfigOrExit)
+    $script:RtbRestartStops = @((Get-RtbMarkerInfo).Raw)
+    $stopCode = Stop-RtbServer -FromRestart
     if ($stopCode -ne 0) {
-        Write-RtbInfo "Restart aborted because stop failed." 'Red'
-        return $stopCode
+        # A server that is still closing gets about 60 s more; only one that is gone is started again.
+        $deadline = (Get-Date).AddSeconds(60)
+        do {
+            Start-Sleep -Milliseconds 500
+            $null = Test-RtbOtherStop
+            $running = (Get-ListenerInfo -Port $port).Listening -or $null -ne (Get-RtbManagedLauncher)
+        } while ($running -and (Get-Date) -lt $deadline)
+        if ($running) {
+            Write-RtbInfo "Restart aborted because stop failed and the server is still running; nothing was started. Run 'rtb status'." 'Red'
+            return $stopCode
+        }
+        Write-RtbInfo 'Stop reported a failure, but the server is down; starting it.' 'Yellow'
     }
+    Start-Sleep -Milliseconds 1000 # lets a concurrent 'rtb stop' record itself after the server exits
     return (Start-RtbServer -StartVisible:$StartVisible)
 }
 
