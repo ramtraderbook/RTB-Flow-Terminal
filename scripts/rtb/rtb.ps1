@@ -162,6 +162,11 @@ Commands:
   rtb install-backup [-WhatIf] / uninstall-backup [-WhatIf]  Manage daily backup and archive task.
   rtb help                 Show this help.
 
+  -WhatIf works only with backup, archive, install, uninstall, install-backup,
+  uninstall-backup, install-upstream-check and uninstall-upstream-check, plus read-only
+  help, status (without -Fetch), logs, backups and plain exports; other commands refuse
+  it without doing anything.
+
 Before rebooting or updating, run .\rtb stop. Windows shutdown, Task Scheduler End
 or Stop-ScheduledTask can kill the process without closing SQLite stores.
 Never close the -Visible window with X; use .\rtb stop or Ctrl+C.
@@ -1777,6 +1782,42 @@ if ($WhatIf -and $cmd -eq 'archive') {
 if ($DryRun -and -not $ImportAggTrades) {
     Write-RtbInfo "-DryRun is only valid with -ImportAggTrades." 'Red'
     exit 1
+}
+# Allow-list for -WhatIf: only commands with a real dry run, help, and read-only views.
+$whatIfAllowedCommands = @(
+    'backup', 'archive', 'install', 'uninstall',
+    'install-backup', 'uninstall-backup',
+    'install-upstream-check', 'uninstall-upstream-check',
+    'help', '-h', '--help', 'status', 'logs', 'backups'
+)
+if ($WhatIf) {
+    $whatIfAllowedHere = ($whatIfAllowedCommands -contains $cmd)
+    if ($cmd -eq 'status' -and $Fetch) { $whatIfAllowedHere = $false }
+    if ($cmd -eq 'exports') { $whatIfAllowedHere = -not ($Prune -or $Remove) }
+    if (-not $whatIfAllowedHere) {
+        $switchCommandNames = $null
+        try {
+            $dispatchSwitch = $MyInvocation.MyCommand.ScriptBlock.Ast.Find({
+                param($node)
+                if ($node -isnot [System.Management.Automation.Language.SwitchStatementAst]) { return $false }
+                $variable = $node.Condition.Find({ param($expression) $expression -is [System.Management.Automation.Language.VariableExpressionAst] -and $expression.VariablePath.UserPath -eq 'cmd' }, $true)
+                return ($null -ne $variable)
+            }, $true)
+            if ($null -ne $dispatchSwitch) {
+                $names = New-Object 'System.Collections.Generic.List[string]'
+                foreach ($clause in $dispatchSwitch.Clauses) {
+                    $label = $clause.Item1
+                    if ($label -is [System.Management.Automation.Language.StringConstantExpressionAst]) { $names.Add([string]$label.Value) }
+                }
+                if ($names.Count -gt 0) { $switchCommandNames = $names.ToArray() }
+            }
+        } catch { $switchCommandNames = $null }
+        $knownCommand = if ($null -eq $switchCommandNames) { $true } else { ($switchCommandNames -contains $cmd) }
+        if ($knownCommand) {
+            Write-RtbInfo ("-WhatIf is not supported by 'rtb " + $cmd + "': it has no dry run. Nothing was started, stopped or changed.") 'Red'
+            exit 1
+        }
+    }
 }
 switch ($cmd) {
     'export' { exit (Invoke-RtbCsv -Action export -Dataset $PSBoundParameters['Dataset']) }

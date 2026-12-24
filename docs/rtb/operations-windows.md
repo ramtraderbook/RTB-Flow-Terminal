@@ -31,6 +31,12 @@ Run from a terminal in the repository folder (`rtb ...` in `cmd.exe` or
 | `rtb install-upstream-check [-WhatIf]` / `rtb uninstall-upstream-check [-WhatIf]` | Installs or removes the separate weekly report task; requires elevation except for `-WhatIf`. |
 | `rtb help` | Prints usage. |
 
+`-WhatIf` works only with `backup`, `archive`, `install`, `uninstall`,
+`install-backup`, `uninstall-backup`, `install-upstream-check` and
+`uninstall-upstream-check`; read-only `help`, `status` (without `-Fetch`), `logs`,
+`backups` and plain `exports` stay harmless, and other commands refuse `-WhatIf`
+with an error without doing anything.
+
 The port is never shared: `rtb start` and `rtb run` refuse to start when the
 configured port is already listening (or an rtb launcher is already starting),
 printing the owning PID and command line. Before starting its child, the
