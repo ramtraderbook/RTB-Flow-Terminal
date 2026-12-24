@@ -17,6 +17,7 @@ import { drawVenueMark } from '../venue-marks.ts';
 import { amount, coinText, inCoins } from '../units.ts';
 import { footprintNumberBacking, footprintNumberBar, footprintNumberHaloWidth } from '../footprint/paint-mode.ts'; // RTB: number-column fit, backing and mode halo
 import { barAlpha, deltaInk, footprintText, numberContour, numberInk } from '../footprint/ink.ts';
+import { cachedCoinText, cachedText } from '../footprint/text-cache.ts'; // RTB: cached row figures
 
 export type { Bar, TradeStats, VenuePart };
 
@@ -450,7 +451,7 @@ export function volText(value: number): string {
 }
 
 /** A row's figure in the page's units (app/units.ts): `volText` in dollars, the coin's own three figures in coins (0.0523, 13.2), 0.00 for none. */
-export const rowText = (value: number): string => inCoins() ? (value > 0 ? coinText(value) : '0.00') : volText(value);
+export const rowText = (value: number): string => inCoins() ? cachedCoinText(value) : cachedText(volText, value); // RTB: cached row figures (same old semantics)
 
 /**
  * A bar in coins (app/units.ts): each row's dollars over the price in its middle (`low + step / 2`, the row's own price to within half a row),
@@ -514,6 +515,8 @@ export function paintFootprint(ctx: CanvasRenderingContext2D, data: FootprintDat
   const numberWidth = ctx.measureText('999.9M').width, textColor = footprintText(p), mode = look?.settings.text ?? 'split';
   // RTB: number colours, bar intensity and the background-tone contour behind each number.
   const numberColors = look?.settings.numbers ?? 'sides', intensity = look?.settings.bars ?? 'medium', contour = numberContour(p);
+  const haloWidth = footprintNumberHaloWidth(NUMBER_HALO_PX); // RTB: mode halo width
+  const rtbMode = haloWidth !== NUMBER_HALO_PX; // RTB: soft backing only in the mode
   const diagonal = look?.settings.diagonal !== false ? look?.marks ?? null : null;
   for (const bar of data.bars.values()) {
     if (bar.t + tfMs > until) continue;
@@ -529,7 +532,7 @@ export function paintFootprint(ctx: CanvasRenderingContext2D, data: FootprintDat
       const own = bar.rows[r]!, [low, buy, sell] = said[r]!;
       const yTop = view.yOf(low + step, ph), h = Math.max(1, rowPx - 1);
       if (yTop + h < 0 || yTop > ph) continue;
-      footprintNumberBacking(ctx, geo, mode, yTop, h, p, lod.sellBuyAlpha); // RTB: soft backing under bars, only where numbers print
+      if (rtbMode) footprintNumberBacking(ctx, geo, mode, yTop, h, p, lod.sellBuyAlpha); // RTB: soft backing under bars, only where numbers print
       // Every row with volume has a bar as long as its volume (sold and bought), in the colour of a side that traded at least
       // IMBALANCE_RATIO times the other, grey where neither did: a bar only on imbalanced rows left gaps that moved as the rows regrouped.
       const side = imbalance(own[1], own[2]), fraction = barFraction(own[1] + own[2], busiest, widths);
@@ -557,7 +560,7 @@ export function paintFootprint(ctx: CanvasRenderingContext2D, data: FootprintDat
       if (lod.sellBuyAlpha > 0.01 && mode !== 'none') {
         ctx.globalAlpha = lod.sellBuyAlpha;
         // RTB: every number gets a thin contour in the background tone, then its fill (no blur).
-        ctx.lineJoin = 'round'; ctx.lineWidth = footprintNumberHaloWidth(NUMBER_HALO_PX); ctx.strokeStyle = contour; // RTB: mode halo width
+        ctx.lineJoin = 'round'; ctx.lineWidth = haloWidth; ctx.strokeStyle = contour; // RTB: mode halo width
         const y = yTop + h / 2;
         const writeNumber = (label: string, x: number, ink: string): void => { ctx.strokeText(label, x, y); ctx.fillStyle = ink; ctx.fillText(label, x, y); };
         if (mode === 'split') {

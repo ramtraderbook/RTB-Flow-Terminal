@@ -119,7 +119,7 @@ import { FootprintRuns, paintRuns } from '../footprint/runs.ts';
 import { footprintRowStep } from '../footprint/grouping-status.ts'; // RTB: fixed price grouping seam (pure decision, hysteresis and notice in our module)
 import { footprintModeLiveFollow, footprintModeLod } from '../../rtb/mode/footprint-mode-lod.ts'; // RTB: footprint mode keeps the heat map at its own strength
 import { footprintPainter } from '../footprint/styles/index.ts'; // RTB: footprint style table seam
-import { numberCtxFor, numberFrameGeometry } from '../footprint/number-size.ts'; // RTB: printed number size seam
+import { withFootprintNumberSize, numberFrameGeometry } from '../footprint/number-size.ts'; // RTB: printed number size seam
 import { cutForReplay, paintVwap, type VwapLine } from '../vwap/paint.ts';
 import { DRAG_MIN_PX, MINUTE, selects, type RangeSelection } from '../range/selection.ts';
 import { distancePct } from './ladder-info.ts';
@@ -2491,7 +2491,7 @@ export class HeatPane {
         const drawn = this.candlesDrawn(state), own = drawn.indexOf(state.candles[0]!), whole = own <= 0 || drawn[own - 1]![0] >= drawn[own]![0] - tfMs;
         paintRuns(ctx, this.#footprintRuns.get(this.#footprintMarks.key, marks, drawn, tfMs, this.#footprint.step, pageNow(), { zones: fp.zones, pocs: fp.nakedPoc && whole }, v.t1), v, pw, ph, p, this.#lodFrame.barAlpha);
       }
-      (footprintPainter(fp) ?? paintFootprint)(numberCtxFor(ctx, fp, () => numberFrameGeometry(this.#footprint, state.timeframe, v, pw, ph)), this.#footprint, this.#lodFrame, state.timeframe, v, pw, ph, p, this.#trapMarks(), { marks, settings: fp, ...(replaying() ? { until: pageNow() } : {}) }); // RTB: footprint style
+      withFootprintNumberSize(ctx, fp, () => numberFrameGeometry(this.#footprint, state.timeframe, v, pw, ph), c => (footprintPainter(fp) ?? paintFootprint)(c, this.#footprint, this.#lodFrame, state.timeframe, v, pw, ph, p, this.#trapMarks(), { marks, settings: fp, ...(replaying() ? { until: pageNow() } : {}) })); // RTB: footprint style
     }
     this.#startPulse();
     this.#labels.clear(); // the frame's labels begin here: the profiles' captions first, then the lines'

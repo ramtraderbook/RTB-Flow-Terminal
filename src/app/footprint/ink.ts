@@ -60,22 +60,30 @@ function modeInks(p: Palette): ModeInks {
   return made;
 }
 
+const outsideInkCache = new WeakMap<Palette, ModeInks>();
+
+/** The three inks a frame's numbers use, resolved once per palette/frame (outside: the theme's candle colours and neutral text). */
+export function numberInks(p: Palette): ModeInks {
+  if (footprintModeHeat() !== null) return modeInks(p);
+  let held = outsideInkCache.get(p);
+  if (!held) { held = { buy: p.candleUp, sell: p.candleDown, neutral: baseFootprintText(p) }; outsideInkCache.set(p, held); }
+  return held;
+}
+
 /** The neutral number colour: in the mode it is the theme's text tone adjusted against the heat; outside unchanged. */
-export const footprintText = (p: Palette): string => footprintModeHeat() === null ? baseFootprintText(p) : modeInks(p).neutral;
+export const footprintText = (p: Palette): string => numberInks(p).neutral;
 
 /** A split row's number colour: its side's candle colour with `sides`, else the neutral text colour; a flagged half keeps its side colour. */
 export function numberInk(side: 'sell' | 'buy', numbers: FootprintSettings['numbers'], p: Palette, flagged = false): string {
-  if (flagged || numbers === 'sides') {
-    if (footprintModeHeat() === null) return side === 'buy' ? p.candleUp : p.candleDown;
-    return side === 'buy' ? modeInks(p).buy : modeInks(p).sell;
-  }
-  return footprintText(p);
+  const inks = numberInks(p);
+  if (flagged || numbers === 'sides') return side === 'buy' ? inks.buy : inks.sell;
+  return inks.neutral;
 }
 
 /** A delta's colour: its sign's candle colour, or neutral at zero (never changed by the number colours setting). */
 export const deltaInk = (value: number, p: Palette): string => {
-  if (footprintModeHeat() !== null) return value > 0 ? modeInks(p).buy : value < 0 ? modeInks(p).sell : modeInks(p).neutral;
-  return value > 0 ? p.candleUp : value < 0 ? p.candleDown : baseFootprintText(p);
+  const inks = numberInks(p);
+  return value > 0 ? inks.buy : value < 0 ? inks.sell : inks.neutral;
 };
 
 /**

@@ -171,3 +171,234 @@ export function numberCtxFor(ctx: CanvasRenderingContext2D, settings: { readonly
   if (readNumberSize(settings.numberSize) === 'normal') return ctx;
   return numberCtx(ctx, settings, geometry());
 }
+
+
+// ---- Native-context scaling for the real page ---------------------------------------------------------------
+// On a real CanvasRenderingContext2D, wrapping the context in a Proxy makes every canvas property read, write and
+// method call in the footprint painter pass a JS trap (a few percent of main-thread time in the mode). Instead the
+// context's own accessors intercept only the state the painter writes repeatedly: font and lineWidth are scaled, and
+// font, fillStyle, strokeStyle and lineWidth skip a repeated identical write (native CSS font/colour setters parse
+// their string each time). An own measureText caches exact native measurements while a scaled paint is active. save
+// and restore keep those caches true; everything else reaches the browser directly. Normal settings never install
+// or use any of this, and the own accessors are removed in finally after every paint, so they never stay on the
+// map's context after leaving the mode, switching the footprint off or an exception.
+
+type PropGet = (this: CanvasRenderingContext2D) => unknown;
+type PropSet = (this: CanvasRenderingContext2D, value: unknown) => void;
+type Method = (this: CanvasRenderingContext2D, ...args: never[]) => unknown;
+
+interface NativeScale {
+  installed: boolean;
+  props: Record<string, PropertyDescriptor> | null;
+  sizePx: number;
+  fonts: Map<string, string>;
+  widths: Map<string, Map<string, TextMetrics>>;
+  nativeMeasure: (this: CanvasRenderingContext2D, text: string) => TextMetrics;
+  fontGet: (this: CanvasRenderingContext2D) => string;
+  fontSet: (this: CanvasRenderingContext2D, value: string) => void;
+  lwGet: (this: CanvasRenderingContext2D) => number;
+  lwSet: (this: CanvasRenderingContext2D, value: number) => void;
+  fill: { get: PropGet; set: PropSet } | null;
+  stroke: { get: PropGet; set: PropSet } | null;
+  nativeSave: Method | null;
+  nativeRestore: Method | null;
+  lastFont: string;
+  lastLw: number;
+  lastFill: unknown;
+  lastStroke: unknown;
+  stack: { font: string; lw: number; fill: unknown; stroke: unknown }[];
+}
+
+const nativeScales = new WeakMap<CanvasRenderingContext2D, NativeScale>();
+
+function protoAccessor(ctx: CanvasRenderingContext2D, prop: string): { get?: PropGet; set?: PropSet; value?: unknown; data?: boolean } | null {
+  let cur: object | null = ctx;
+  while (cur && cur !== Object.prototype) {
+    const desc = Object.getOwnPropertyDescriptor(cur, prop);
+    if (desc) {
+      if ('value' in desc) return { value: desc.value, data: true };
+      return { get: desc.get as PropGet | undefined, set: desc.set as PropSet | undefined };
+    }
+    cur = Object.getPrototypeOf(cur) as object | null;
+  }
+  return null;
+}
+
+function resetNativeCache(scale: NativeScale, ctx: CanvasRenderingContext2D): void {
+  scale.lastFont = scale.fontGet.call(ctx);
+  scale.lastLw = scale.lwGet.call(ctx);
+  scale.lastFill = scale.fill ? scale.fill.get.call(ctx) : undefined;
+  scale.lastStroke = scale.stroke ? scale.stroke.get.call(ctx) : undefined;
+  scale.stack.length = 0;
+}
+
+function buildNativeProps(ctx: CanvasRenderingContext2D, scale: NativeScale): Record<string, PropertyDescriptor> {
+  const props: Record<string, PropertyDescriptor> = {
+    font: {
+      configurable: true, enumerable: true, get: () => scale.fontGet.call(ctx),
+      set: (value: string) => {
+        if (!scale.sizePx || typeof value !== 'string') { scale.fontSet.call(ctx, value); return; }
+        let scaled = scale.fonts.get(value);
+        if (scaled === undefined) {
+          scaled = scaledNumberFont(value, scale.sizePx);
+          if (scale.fonts.size >= 64) scale.fonts.clear();
+          scale.fonts.set(value, scaled);
+        }
+        if (scaled === scale.lastFont) return;
+        scale.fontSet.call(ctx, scaled);
+        scale.lastFont = scaled;
+      },
+    },
+    lineWidth: {
+      configurable: true, enumerable: true, get: () => scale.lwGet.call(ctx),
+      set: (value: number) => {
+        let next = value;
+        if (scale.sizePx && typeof value === 'number' && (value === NUMBER_HALO_PX || value === MODE_NUMBER_HALO_PX)) next = value * scale.sizePx / NUMBER_SIZE_PX.normal;
+        if (scale.sizePx && next === scale.lastLw) return;
+        scale.lwSet.call(ctx, next);
+        if (scale.sizePx) scale.lastLw = next;
+      },
+    },
+    measureText: {
+      configurable: true, enumerable: true, writable: true,
+      value: (text: string): TextMetrics => {
+        if (!scale.sizePx) return scale.nativeMeasure.call(ctx, text);
+        const fontKey = scale.lastFont;
+        let byFont = scale.widths.get(fontKey);
+        if (!byFont) {
+          if (scale.widths.size >= 32) scale.widths.clear();
+          byFont = new Map();
+          scale.widths.set(fontKey, byFont);
+        }
+        let metrics = byFont.get(text);
+        if (metrics === undefined) {
+          if (byFont.size >= 2048) byFont.clear();
+          metrics = scale.nativeMeasure.call(ctx, text);
+          byFont.set(text, metrics);
+        }
+        return metrics;
+      },
+    },
+  };
+  if (scale.fill) {
+    const fill = scale.fill;
+    props.fillStyle = {
+      configurable: true, enumerable: true, get: () => fill.get.call(ctx),
+      set: (value: unknown) => {
+        if (scale.sizePx && value === scale.lastFill) return;
+        fill.set.call(ctx, value);
+        if (scale.sizePx) scale.lastFill = value;
+      },
+    };
+  }
+  if (scale.stroke) {
+    const stroke = scale.stroke;
+    props.strokeStyle = {
+      configurable: true, enumerable: true, get: () => stroke.get.call(ctx),
+      set: (value: unknown) => {
+        if (scale.sizePx && value === scale.lastStroke) return;
+        stroke.set.call(ctx, value);
+        if (scale.sizePx) scale.lastStroke = value;
+      },
+    };
+  }
+  if (scale.nativeSave && scale.nativeRestore) {
+    const nativeSave = scale.nativeSave, nativeRestore = scale.nativeRestore;
+    props.save = {
+      configurable: true, enumerable: true, writable: true,
+      value: function (): void {
+        if (scale.sizePx) scale.stack.push({ font: scale.lastFont, lw: scale.lastLw, fill: scale.lastFill, stroke: scale.lastStroke });
+        nativeSave.call(ctx);
+      },
+    };
+    props.restore = {
+      configurable: true, enumerable: true, writable: true,
+      value: function (): void {
+        nativeRestore.call(ctx);
+        if (!scale.sizePx) return;
+        const held = scale.stack.pop();
+        if (held) { scale.lastFont = held.font; scale.lastLw = held.lw; scale.lastFill = held.fill; scale.lastStroke = held.stroke; }
+        else resetNativeCache(scale, ctx);
+      },
+    };
+  }
+  return props;
+}
+
+function installNativeScale(ctx: CanvasRenderingContext2D): NativeScale | null {
+  let scale = nativeScales.get(ctx);
+  if (!scale) {
+    const font = protoAccessor(ctx, 'font'), lw = protoAccessor(ctx, 'lineWidth'), measure = protoAccessor(ctx, 'measureText');
+    if (font?.data || lw?.data || !font?.get || !font?.set || !lw?.get || !lw?.set || measure?.data !== true || typeof measure.value !== 'function') return null;
+    const own = (name: string): { get: PropGet; set: PropSet } | null => {
+      const d = protoAccessor(ctx, name);
+      return d && !d.data && d.get && d.set ? { get: d.get, set: d.set } : null;
+    };
+    const save = protoAccessor(ctx, 'save'), restore = protoAccessor(ctx, 'restore');
+    scale = {
+      installed: false, props: null, sizePx: 0, fonts: new Map(), widths: new Map(),
+      nativeMeasure: measure.value as (this: CanvasRenderingContext2D, text: string) => TextMetrics,
+      fontGet: font.get as (this: CanvasRenderingContext2D) => string,
+      fontSet: font.set as (this: CanvasRenderingContext2D, value: string) => void,
+      lwGet: lw.get as (this: CanvasRenderingContext2D) => number,
+      lwSet: lw.set as (this: CanvasRenderingContext2D, value: number) => void,
+      fill: own('fillStyle'), stroke: own('strokeStyle'),
+      nativeSave: save?.data === true && typeof save.value === 'function' ? save.value as Method : null,
+      nativeRestore: restore?.data === true && typeof restore.value === 'function' ? restore.value as Method : null,
+      lastFont: '', lastLw: 0, lastFill: undefined, lastStroke: undefined, stack: [],
+    };
+    nativeScales.set(ctx, scale);
+  }
+  if (scale.installed) return scale;
+  if (!scale.props) scale.props = buildNativeProps(ctx, scale);
+  try { Object.defineProperties(ctx, scale.props); } catch { return null; }
+  scale.installed = true;
+  return scale;
+}
+
+/** Remove the own accessors so an inactive context is native again (no per-write JS wrapper outside a paint scope). */
+function uninstallNativeScale(ctx: CanvasRenderingContext2D, scale: NativeScale): void {
+  if (!scale.installed) return;
+  for (const name of Object.keys(scale.props ?? {})) {
+    try { delete (ctx as unknown as Record<string, unknown>)[name]; } catch { /* not configurable: leaves a pass-through */ }
+  }
+  scale.installed = false;
+  scale.sizePx = 0;
+  scale.stack.length = 0;
+}
+
+/**
+ * Run `paint` with the footprint's chosen number size applied to the real context without wrapping every canvas call.
+ * Normal (or a fallback to Normal) is the plain call with no geometry work. A larger effective size reaches the canvas
+ * through a few own accessors rather than a JavaScript Proxy on every property and method; exact measured widths are
+ * cached while the paint is active. The own accessors are removed in `finally`, so they never stay on the map's
+ * context after leaving the mode, switching the footprint off, or an exception. A CanvasRenderingContext2D.reset()
+ * called inside the painter is not supported by these caches (the footprint painters do not call it). Targets without
+ * native prototype accessors (test doubles) fall back to the existing Proxy wrapper.
+ */
+export function withFootprintNumberSize<T>(
+  ctx: CanvasRenderingContext2D,
+  settings: { readonly numberSize?: unknown },
+  geometry: () => NumberGeometry | undefined,
+  paint: (ctx: CanvasRenderingContext2D) => T,
+): T {
+  const chosen = readNumberSize(settings.numberSize);
+  const suspended = (): void => { const held = nativeScales.get(ctx); if (held?.installed) uninstallNativeScale(ctx, held); };
+  if (chosen === 'normal') { suspended(); return paint(ctx); }
+  const geom = geometry();
+  const size = effectiveNumberSize(chosen, geom);
+  if (size === 'normal') { suspended(); return paint(ctx); }
+  const scale = installNativeScale(ctx);
+  if (!scale) return paint(numberCtx(ctx, settings, geom));
+  const previous = scale.sizePx, nextPx = numberSizePx(size);
+  // Fonts and measured widths are keyed by the effective font string, so caches stay valid across frames;
+  // the accessors exist only for the duration of the paint scope.
+  if (previous !== nextPx) { scale.sizePx = nextPx; scale.fonts.clear(); }
+  resetNativeCache(scale, ctx);
+  try { return paint(ctx); }
+  finally {
+    scale.stack.length = 0;
+    if (scale.sizePx !== previous) { scale.sizePx = previous; scale.fonts.clear(); }
+    uninstallNativeScale(ctx, scale);
+  }
+}

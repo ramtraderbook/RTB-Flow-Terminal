@@ -48,6 +48,7 @@ export function footprintNumberBar(
   const left = view.xOf(bar.t, pw) + layout.colLeft;
   const split = left + Math.min(numberWidth + 5.5, layout.colWidth / 2);
   const right = Math.min(left + layout.colWidth, split + numberWidth + 5.5);
+  if (footprintModeHeat() === null) return { left, split, right, backLeft: left, backW: 0 };
   const center = (left + right) / 2;
   const backLeft = mode === 'split' ? Math.max(left, split - numberWidth - 4) : Math.max(left, center - numberWidth / 2 - 4);
   const backRight = mode === 'split' ? Math.min(right, split + numberWidth + 4) : Math.min(right, center + numberWidth / 2 + 4);
@@ -68,11 +69,11 @@ export function footprintNumberBacking(
   sellBuyAlpha: number,
 ): void {
   if (footprintModeHeat() === null || mode === 'none' || !(sellBuyAlpha > 0.01) || !(geo.backW > 0)) return;
-  ctx.save();
+  // RTB: no save/restore per row. The painter sets globalAlpha and fillStyle before every drawing it makes next
+  // (bar, outline or number), so writing the two directly leaves the same state for the rest of the frame.
   ctx.globalAlpha = MODE_NUMBER_BACKING_ALPHA * sellBuyAlpha;
   ctx.fillStyle = palette.panel;
   ctx.fillRect(geo.backLeft, yTop, geo.backW, h);
-  ctx.restore();
 }
 
 /** Halo width behind printed footprints: upstream's contour outside the mode, thicker solid halo in the mode. */

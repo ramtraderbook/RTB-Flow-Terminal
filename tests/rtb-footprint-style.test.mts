@@ -139,8 +139,8 @@ test('style setting is additive, read field by field, absent by default and carr
 test('the heat-pane seam is one marked line and one import, with upstream arguments unchanged when default', () => {
   const src = fs.readFileSync(path.resolve('src/app/panes/heat-pane.ts'), 'utf8');
   assert.match(src, /import \{ footprintPainter \} from '\.\.\/footprint\/styles\/index\.ts'; \/\/ RTB: footprint style table seam/);
-  assert.match(src, /import \{ numberCtxFor, numberFrameGeometry \} from '\.\.\/footprint\/number-size\.ts'; \/\/ RTB: printed number size seam/);
-  const seam = '(footprintPainter(fp) ?? paintFootprint)(numberCtxFor(ctx, fp, () => numberFrameGeometry(this.#footprint, state.timeframe, v, pw, ph)), this.#footprint, this.#lodFrame, state.timeframe, v, pw, ph, p, this.#trapMarks(), { marks, settings: fp, ...(replaying() ? { until: pageNow() } : {}) }); // RTB: footprint style';
+  assert.match(src, /import \{ withFootprintNumberSize, numberFrameGeometry \} from '\.\.\/footprint\/number-size\.ts'; \/\/ RTB: printed number size seam/);
+  const seam = 'withFootprintNumberSize(ctx, fp, () => numberFrameGeometry(this.#footprint, state.timeframe, v, pw, ph), c => (footprintPainter(fp) ?? paintFootprint)(c, this.#footprint, this.#lodFrame, state.timeframe, v, pw, ph, p, this.#trapMarks(), { marks, settings: fp, ...(replaying() ? { until: pageNow() } : {}) })); // RTB: footprint style';
   assert.ok(src.includes(seam), 'seam line with exactly upstream paintFootprint arguments');
   assert.equal((src.match(/footprintPainter\(/g) ?? []).length, 1, 'one seam call');
 });
