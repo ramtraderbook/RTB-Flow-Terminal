@@ -4,7 +4,7 @@ import { numberInk } from '../ink.ts';
 import { pixelRatio } from '../../pixel-ratio.ts';
 import {
   STYLE_COLUMN_PAD, STYLE_FONT, STYLE_NUMBER_GAP, columnLeft, countedBar, drawnBar, drawNumberBackings, fillRects, neutralInk,
-  numberOutline, paintedHeight, printedRows, rowOpacity, rowTop, signedText, styleFrame, writeNumbers,
+  numberOutline, paintedHeight, paintStyleSignals, printedRows, rowOpacity, rowTop, signedText, styleFrame, writeNumbers,
   type FootprintPainter, type PendingFill,
 } from './shared.ts';
 
@@ -81,4 +81,5 @@ export const paintDeltaProfile: FootprintPainter = (ctx, data, lod, tf, view, pw
   fillRects(ctx, fills);
   writeNumbers(ctx, texts, contour, f.textAlpha);
   ctx.restore();
+  paintStyleSignals(ctx, data, lod, tf, view, pw, ph, p, f, look); // RTB: footprint signals
 };

@@ -9,10 +9,12 @@ export interface UnusualOptions {
   length: number;
   /** Standard deviations above the recent rows' mean (the shared anomaly rule's sensitivity). */
   mult: number;
+  /** Keep at most this many strongest cells per candle (default 3) so one spike never lights a third of a candle's rows. */
+  maxCells: number;
 }
 
 /** Measured on 3 days of live BTC perps (2026-12-21..24): 1.3–1.9 % of positive cells at 1m, 1.2–1.6 % at 5m, 1.0–1.6 % at 15m, 0.1–0.5 % at 1h (about half the 1h cells had a full baseline); see docs/rtb/footprint-signals.md. */
-export const UNUSUAL_DEFAULTS: Readonly<UnusualOptions> = Object.freeze({ length: 30, mult: 3.5 });
+export const UNUSUAL_DEFAULTS: Readonly<UnusualOptions> = Object.freeze({ length: 30, mult: 3.5, maxCells: 3 });
 
 /** The baseline's time limit: the previous `length` exact candles must lie within this many times `length` candle slots before the bar. */
 export const UNUSUAL_SPAN_FACTOR = 2;
@@ -58,7 +60,7 @@ export function judgeWindow(values: readonly number[], start: number, volume: nu
  * judged against it, so a price row never seen before is judged like any other. Returns undefined while the baseline holds fewer
  * than `WARMUP` row values.
  */
-export function unusualFromVolumes(cells: readonly BinRow[], values: readonly number[], start: number, exact: boolean, mult: number): UnusualResult | undefined {
+export function unusualFromVolumes(cells: readonly BinRow[], values: readonly number[], start: number, exact: boolean, mult: number, maxCells = UNUSUAL_DEFAULTS.maxCells): UnusualResult | undefined {
   const n = values.length - start;
   if (n < WARMUP) return undefined;
   let sum = 0;
@@ -74,12 +76,22 @@ export function unusualFromVolumes(cells: readonly BinRow[], values: readonly nu
     if (!(volume > 0) || !(volume > threshold)) continue;
     flagged.push({ low: cell.low, volume, threshold, sigma: sd > 0 ? (volume - mean) / sd : 0 });
   }
-  if (flagged.length > 1) flagged.sort((a, b) => a.low - b.low);
-  return { exact, cells: flagged };
+  return { exact, cells: strongestCells(flagged, maxCells) };
+}
+
+/** Keep at most  strongest flagged cells (largest sigma, then volume), returned ascending by low price. */
+function strongestCells(flagged: UnusualCell[], maxCells: number): UnusualCell[] {
+  const cap = Math.max(1, Math.floor(Number.isFinite(maxCells) ? maxCells : UNUSUAL_DEFAULTS.maxCells));
+  let kept = flagged;
+  if (kept.length > cap) {
+    kept = [...kept].sort((a, b) => b.sigma - a.sigma || b.volume - a.volume || a.low - b.low).slice(0, cap);
+  }
+  if (kept.length > 1) kept.sort((a, b) => a.low - b.low);
+  return kept;
 }
 
 /** Backwards-compatible helper: judge current cells against per-bin value arrays (old same-price baseline shape). */
-export function unusualFromCells(cells: readonly BinRow[], byBin: ReadonlyMap<number, readonly number[]>, rowsSeen: number, exact: boolean, mult: number): UnusualResult | undefined {
+export function unusualFromCells(cells: readonly BinRow[], byBin: ReadonlyMap<number, readonly number[]>, rowsSeen: number, exact: boolean, mult: number, maxCells = UNUSUAL_DEFAULTS.maxCells): UnusualResult | undefined {
   if (rowsSeen < WARMUP) return undefined;
   const flagged: UnusualCell[] = [];
   for (const cell of cells) {
@@ -91,8 +103,7 @@ export function unusualFromCells(cells: readonly BinRow[], byBin: ReadonlyMap<nu
     if (!found) continue;
     flagged.push({ low: cell.low, volume, threshold: found.threshold, sigma: found.sigma });
   }
-  if (flagged.length > 1) flagged.sort((a, b) => a.low - b.low);
-  return { exact, cells: flagged };
+  return { exact, cells: strongestCells(flagged, maxCells) };
 }
 
 /**
@@ -106,6 +117,7 @@ export function unusualFromCells(cells: readonly BinRow[], byBin: ReadonlyMap<nu
 export function unusualOf(bar: Pick<Bar, 't' | 'rows' | 'minutes'>, history: Iterable<Pick<Bar, 't' | 'rows' | 'minutes'>>, ctx: SignalContext, options: Partial<UnusualOptions> = {}): UnusualResult | undefined {
   const length = Math.max(1, Math.floor(options.length ?? UNUSUAL_DEFAULTS.length));
   const mult = Number.isFinite(options.mult ?? UNUSUAL_DEFAULTS.mult) ? (options.mult ?? UNUSUAL_DEFAULTS.mult) : UNUSUAL_DEFAULTS.mult;
+  const maxCells = Math.max(1, Math.floor(options.maxCells ?? UNUSUAL_DEFAULTS.maxCells));
   const cutoff = unusualBaselineCutoff(bar.t, length, ctx.tfMs);
   const exactBaseline: Pick<Bar, 't' | 'rows' | 'minutes'>[] = [];
   for (const other of history) {
@@ -123,5 +135,5 @@ export function unusualOf(bar: Pick<Bar, 't' | 'rows' | 'minutes'>, history: Ite
       if (volume > 0) baselineVolumes.push(volume);
     }
   }
-  return unusualFromVolumes([...binRows(bar.rows, ctx.step).values()], baselineVolumes, 0, candleExact(bar, ctx), mult);
+  return unusualFromVolumes([...binRows(bar.rows, ctx.step).values()], baselineVolumes, 0, candleExact(bar, ctx), mult, maxCells);
 }

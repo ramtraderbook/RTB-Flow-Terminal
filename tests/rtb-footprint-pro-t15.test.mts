@@ -242,7 +242,7 @@ test('B: frame geometry and seam call numberCtx with it; source keeps the seam t
   assert.ok(g && g.rowPx > 0 && g.slotPx > 0);
   assert.equal(numberFrameGeometry(new FootprintData(), '5m', view, 300, 400), undefined);
   const src = read('src/app/panes/heat-pane.ts');
-  const seam = /withFootprintNumberSize\(ctx, fp, \(\) => numberFrameGeometry\(this\.#footprint, state\.timeframe, v, pw, ph\), c => \(footprintPainter\(fp\) \?\? paintFootprint\)\(c, this\.#footprint, this\.#lodFrame, state\.timeframe, v, pw, ph, p, this\.#trapMarks\(\), \{ marks, settings: fp, \.\.\.\(replaying\(\) \? \{ until: pageNow\(\) \} : \{\}\) \}\)\); \/\/ RTB: footprint style/;
+  const seam = /withFootprintNumberSize\(ctx, fp, \(\) => numberFrameGeometry\(this\.#footprint, state\.timeframe, v, pw, ph\), c => \(footprintPainter\(fp\) \?\? paintFootprint\)\(c, this\.#footprint, this\.#lodFrame, state\.timeframe, v, pw, ph, p, this\.#trapMarks\(\), \{ marks, settings: fp, signals: signalFrame, \.\.\.\(replaying\(\) \? \{ until: pageNow\(\) \} : \{\}\) \}\)\); \/\/ RTB: footprint style/;
   assert.match(src, seam);
   assert.equal((src.match(/withFootprintNumberSize\(/g) ?? []).length, 1);
 });

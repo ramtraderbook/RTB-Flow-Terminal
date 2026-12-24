@@ -45,13 +45,31 @@ export interface BigOrdersResult {
   exact: boolean;
   /** The answer was cut at its cap for the window, so some orders may be missing. */
   cut: boolean;
-  /** Rows with at least one large order in this candle, ascending by low price. */
+  /** Every row with at least one large order in this candle, ascending by low price (kept for the hover). */
   rows: BigOrderRow[];
+  /**
+   * At most the strongest `BIG_ORDER_MARK_MAX_ROWS` rows of the candle by the sum of their large orders
+   * (`buy.sum + sell.sum`; ties keep the lower price first), ascending by low price: what the end piece marks.
+   */
+  markedRows: BigOrderRow[];
+}
+
+/** The unusual-cells rule for large orders: at most the strongest 3 rows of a candle are marked, by the sum of its large orders. */
+export const BIG_ORDER_MARK_MAX_ROWS = 3;
+
+/** Keep at most the strongest `max` rows by `buy.sum + sell.sum`, returned ascending by low price. */
+export function strongestBigOrderRows(rows: readonly BigOrderRow[], max = BIG_ORDER_MARK_MAX_ROWS): BigOrderRow[] {
+  const cap = Math.max(1, Math.floor(Number.isFinite(max) ? max : BIG_ORDER_MARK_MAX_ROWS));
+  if (rows.length <= cap) return [...rows].sort((a, b) => a.low - b.low);
+  return [...rows]
+    .sort((a, b) => (b.buy.sum + b.sell.sum) - (a.buy.sum + a.sell.sum) || a.low - b.low)
+    .slice(0, cap)
+    .sort((a, b) => a.low - b.low);
 }
 
 /** The detector over prints (it filters to the candle window `[start, start + tfMs)`, the floor, side and start price). */
 export function bigOrdersFrom(prints: readonly BigOrderLike[], start: number, tfMs: number, step: number, minUsd: number, cut: boolean, exact: boolean, now = Infinity): BigOrdersResult {
-  if (!(step > 0) || !Number.isFinite(step)) return { exact, cut, rows: [] };
+  if (!(step > 0) || !Number.isFinite(step)) return { exact, cut, rows: [], markedRows: [] };
   const end = start + tfMs, byLow = new Map<number, BigOrderRow>();
   for (const p of prints) {
     if (!p || !(p.t >= start && p.t < end && p.t <= now)) continue;
@@ -68,18 +86,19 @@ export function bigOrdersFrom(prints: readonly BigOrderLike[], start: number, tf
     side.sum += p.usd;
     if (p.usd > side.largest) side.largest = p.usd;
   }
-  return { exact, cut, rows: [...byLow.values()].sort((a, b) => a.low - b.low) };
+  const rows = [...byLow.values()].sort((a, b) => a.low - b.low);
+  return { exact, cut, rows, markedRows: strongestBigOrderRows(rows) };
 }
 
 /**
  * Large recorded market orders of one candle, by row and side: count, sum and largest. An order belongs to the candle where it started
  * (`t`, its first fill's time) and the row of the price it started at: the recorder counts a buy at its lowest fill and a sell at its
- * highest (where it met resting orders), otherwise its recorded price. Orders after `ctx.now` (a replay) are ignored. Several venues'
+ * highest (where it met resting orders), otherwise its recorded price. Only in a replay (`ctx.replay: true`) are orders after `ctx.now` ignored; live pages keep every held print even if the PC clock is behind it. Several venues'
  * prints are added together; orders smaller than `minUsd` and prints outside [bar.t, bar.t + tfMs) are ignored. `cut` is required so
  * the caller states whether the window's answer hit its cap; it is independent of `exact`, which reports the candle's closure and
  * coverage.
  */
 export function bigOrdersOf(prints: readonly BigOrderLike[], bar: Pick<Bar, 't' | 'minutes'>, ctx: SignalContext, options: BigOrdersOptions): BigOrdersResult {
   const minUsd = options.minUsd ?? scaledUsd(BIG_ORDER_FLOOR_USD);
-  return bigOrdersFrom(prints, bar.t, ctx.tfMs, ctx.step, minUsd, options.cut, candleExact(bar, ctx), ctx.now);
+  return bigOrdersFrom(prints, bar.t, ctx.tfMs, ctx.step, minUsd, options.cut, candleExact(bar, ctx), ctx.replay === true ? ctx.now : Infinity);
 }

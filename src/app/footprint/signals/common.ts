@@ -12,6 +12,8 @@ export interface SignalContext {
   now: number;
   /** The source clock; defaults to `now`. */
   sourceNow?: number;
+  /** True while replaying: only then does the page clock cut large orders (`ctx.now`); live pages keep every held print. */
+  replay?: boolean;
 }
 
 /** One market's volume in a price bin. */
@@ -28,8 +30,7 @@ export interface BinRow {
 }
 
 /**
- * A row under this share of the candle's total volume is dust and is ignored when finding the extreme rows (both the unfinished
- * auction and exhaustion): a $0.01 trade one row beyond the high must not move the extreme. 0.01 %.
+ * A row under this share of the candle's total volume is dust and is ignored when finding the extreme rows of exhaustion: a $0.01 trade one row beyond the high must not move the extreme. 0.01 %.
  */
 export const EXTREME_MIN_SHARE = 0.0001;
 

@@ -5,7 +5,7 @@ import path from 'node:path';
 import { LANGUAGES } from '../src/app/i18n.ts';
 import { SECTIONS } from '../src/app/guide/content.ts';
 import { guideStrings } from '../src/app/guide/strings.ts';
-import { RTB_MODE_SECTION, RTB_SECTIONS } from '../src/rtb/guide/sections.ts';
+import { RTB_MODE_SECTION, RTB_SECTIONS, RTB_SIGNALS_SECTION } from '../src/rtb/guide/sections.ts';
 
 const codes = LANGUAGES.map(l => l.code).filter(code => code !== 'en');
 const read = (file: string): string => fs.readFileSync(path.resolve(file), 'utf8');
@@ -42,7 +42,7 @@ test('the mode guide section is the fourth RTB section, joins SECTIONS and keeps
 });
 
 test('the eleven RTB guide packs translate every mode section string and keep upstream guide keys out of the overlay', () => {
-  const strings = guideStrings([...RTB_SECTIONS, RTB_MODE_SECTION], '');
+  const strings = guideStrings([...RTB_SECTIONS, RTB_MODE_SECTION, RTB_SIGNALS_SECTION], '');
   const expected = [...new Set(strings)].sort();
   assert.ok(expected.includes(RTB_MODE_SECTION.title), 'title is a guide string');
   for (const code of codes) {

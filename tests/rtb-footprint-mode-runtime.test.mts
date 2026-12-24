@@ -14,6 +14,7 @@ import {
   MIN_MODE_PLOT_W, MODE_OWNER_STALE_MS, targetView, zoomTarget, type FootprintModeState, type ModeSnapshot,
 } from '../src/rtb/mode/footprint-mode.ts';
 import { numberSlotWidth } from '../src/app/footprint/number-size.ts';
+import { SIGNAL_END_PIECE_PX } from '../src/app/footprint/signal-settings.ts';
 import { footprintModeHeat, footprintModeLiveFollow, resetFootprintModeLiveFollow, setFootprintModeHeat } from '../src/rtb/mode/footprint-mode-lod.ts';
 import { modeHeatStrength } from '../src/rtb/mode/footprint-mode-heat.ts';
 import { paletteOf } from '../src/app/theme.ts';
@@ -1537,7 +1538,7 @@ test('entering fits the price axis to the candles of the target time window and 
     assert.equal(heat.modeCalls.length, 1);
     const call = heat.modeCalls[0]!;
     const span = call.view.t1 - call.view.t0;
-    assert.ok(Math.abs(span - 412 / (numberSlotWidth('medium') + AUTO_WIDTH_MARGIN_PX) * TF) < 1, 'time zoom fits Medium numbers');
+    assert.ok(Math.abs(span - 412 / (numberSlotWidth('medium', SIGNAL_END_PIECE_PX) + AUTO_WIDTH_MARGIN_PX) * TF) < 1, 'time zoom fits Medium numbers');
     const pad = (120 - 105) * 0.15;
     assert.ok(Math.abs(call.view.p0 - (105 - pad)) < 1e-6, `p0 ${call.view.p0}`);
     assert.ok(Math.abs(call.view.p1 - (120 + pad)) < 1e-6, `p1 ${call.view.p1}`);
@@ -1626,7 +1627,7 @@ test('late candles fit the price once, not on every tick, and a timeframe change
     // A timeframe change refits the time zoom; the candles still belong to the old timeframe until the new ones arrive.
     store.set({ timeframe: '15m' });
     const timeRefit = heat.modeCalls[heat.modeCalls.length - 1]!;
-    assert.ok(Math.abs((timeRefit.view.t1 - timeRefit.view.t0) - 412 / (numberSlotWidth('medium') + AUTO_WIDTH_MARGIN_PX) * 900_000) < 1, 'new timeframe span');
+    assert.ok(Math.abs((timeRefit.view.t1 - timeRefit.view.t0) - 412 / (numberSlotWidth('medium', SIGNAL_END_PIECE_PX) + AUTO_WIDTH_MARGIN_PX) * 900_000) < 1, 'new timeframe span');
     assert.equal(heat.modeCalls.length, calls + 2);
     store.set({ candles: [candle(AT, 200, 210), candle(AT + 900_000, 205, 220)], candlesTimeframe: '15m' });
     const priceRefit = heat.modeCalls[heat.modeCalls.length - 1]!;

@@ -18,6 +18,7 @@ import { amount, coinText, inCoins } from '../units.ts';
 import { footprintNumberBacking, footprintNumberBar, footprintNumberHaloWidth } from '../footprint/paint-mode.ts'; // RTB: number-column fit, backing and mode halo
 import { barAlpha, deltaInk, footprintText, numberContour, numberInk } from '../footprint/ink.ts';
 import { cachedCoinText, cachedText } from '../footprint/text-cache.ts'; // RTB: cached row figures
+import { signalRowLayout, paintSignalMarks, type SignalsFrame } from '../footprint/signal-seam.ts'; // RTB: signal end piece seam
 
 export type { Bar, TradeStats, VenuePart };
 
@@ -487,7 +488,7 @@ export function barVwap(bar: Bar, step: number): number {
 export interface RowMarks { wants(barT: number, mid: number, side: 'buy' | 'sell'): boolean; add(x: number, y: number, w: number, h: number, barT: number): void }
 
 /** What the footprint draws besides its rows' bars: each candle's imbalance marks, and how it is set (what a row prints, whether diagonal imbalances are outlined). */
-export interface FootprintLook { marks: ReadonlyMap<number, BarMarks> | null; settings: FootprintSettings; /** Replay: only candles that ended by then. */ until?: number }
+export interface FootprintLook { marks: ReadonlyMap<number, BarMarks> | null; settings: FootprintSettings; /** Replay: only candles that ended by then. */ until?: number; /** RTB: signals drawn in the end piece for this frame. */ signals?: SignalsFrame | null }
 
 const FONT = '10.5px ui-monospace, SFMono-Regular, Menlo, monospace', BOLD = `600 ${FONT}`;
 /** RTB: the thin contour width behind each printed number, in CSS px. */
@@ -502,7 +503,7 @@ const NUMBER_HALO_PX = 2.5;
 export function paintFootprint(ctx: CanvasRenderingContext2D, data: FootprintData, lod: LodFrame, tf: string, view: View, pw: number, ph: number, p: Palette, marks?: RowMarks, look?: FootprintLook): void {
   const tfMs = TIMEFRAMES[tf] ?? 3_600_000, step = data.step;
   if (!(step > 0) || lod.barAlpha <= 0.005) return;
-  const slot = pw * tfMs / (view.t1 - view.t0), rowPx = Math.abs(view.yOf(0, ph) - view.yOf(step, ph)), layout = footprintLayout(slot);
+  const slot = pw * tfMs / (view.t1 - view.t0), rowPx = Math.abs(view.yOf(0, ph) - view.yOf(step, ph)), layout = signalRowLayout(footprintLayout(slot), look?.settings), signalFit = layout.endPiece !== undefined; // RTB: signal end piece reserve and room in number fit
   // The rows are laid out from their dollars (bars, sides, venue pieces), so the picture is the same in either units; what a row prints is in
   // the page's units (app/units.ts: `barCoins`, each row over the price in its middle).
   const coins = inCoins();
@@ -562,7 +563,7 @@ export function paintFootprint(ctx: CanvasRenderingContext2D, data: FootprintDat
         // RTB: every number gets a thin contour in the background tone, then its fill (no blur).
         ctx.lineJoin = 'round'; ctx.lineWidth = haloWidth; ctx.strokeStyle = contour; // RTB: mode halo width
         const y = yTop + h / 2;
-        const writeNumber = (label: string, x: number, ink: string): void => { ctx.strokeText(label, x, y); ctx.fillStyle = ink; ctx.fillText(label, x, y); };
+        const writeNumber = (label: string, x: number, ink: string): void => { const room = ctx.textAlign === 'right' ? x - left : ctx.textAlign === 'left' ? right - x : right - left; if (!(signalFit && ctx.measureText(label).width > room + 1e-6)) { ctx.strokeText(label, x, y); ctx.fillStyle = ink; ctx.fillText(label, x, y); } };
         if (mode === 'split') {
           // RTB: sold and bought numbers follow the Number colours setting (flagged halves keep their side colour).
           ctx.font = flag?.sell !== undefined ? BOLD : FONT; ctx.textAlign = 'right';
@@ -577,7 +578,7 @@ export function paintFootprint(ctx: CanvasRenderingContext2D, data: FootprintDat
       }
     }
   }
-  ctx.globalAlpha = 1; ctx.font = '11px ui-sans-serif, system-ui, sans-serif'; ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; ctx.lineWidth = 1; ctx.lineJoin = 'miter'; // RTB: restore stroke state for later map paint
+  if (look?.signals) paintSignalMarks(ctx, data, lod, tf, view, pw, ph, p, layout, look.settings, look.signals, until); ctx.globalAlpha = 1; ctx.font = '11px ui-sans-serif, system-ui, sans-serif'; ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; ctx.lineWidth = 1; ctx.lineJoin = 'miter'; // RTB: footprint signals end piece and restore stroke state for later map paint
 }
 
 /** The most venues a footprint row's popup names one by one. */

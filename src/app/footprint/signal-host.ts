@@ -1,0 +1,72 @@
+// RTB: host that keeps the footprint's signal frame, fine exhaustion load, hover lines and layout seams in one module,
+// so upstream panes carry only tiny marked hooks (S1).
+import type { AppState } from '../store.ts';
+import type { Bounds } from '../view.ts';
+import { FootprintData, type FootprintLoad } from '../panes/footprint.ts';
+import type { SignalPrintSource, SignalsFrame } from './signal-view.ts';
+import { SignalsView } from './signal-view.ts';
+import { signalRowLines } from './signal-hover.ts';
+import { signalRowLayout, type BaseRowLayout } from './signal-geometry.ts';
+import { signalAnyOn, signalMinOrderUsd, signalSwitches } from './signal-settings.ts';
+import { signalFineStep, signalFineWant } from './signal-fine.ts';
+import { footprintFineAt } from './grouping.ts';
+import { UNUSUAL_DEFAULTS } from './signals/unusual.ts';
+import { scaledUsd } from '../coin.ts';
+
+export class SignalHost {
+  readonly view = new SignalsView();
+  /** The fixed fine-step load for the exhaustion detector only. */
+  readonly fine = new FootprintData();
+
+  /** Ensure the fine exhaustion load for the drawn view plus its small margin, or clear it when exhaustion is off. */
+  ensureFine(o: {
+    data: FootprintData; state: AppState; view: Bounds; drawn: boolean; markets: readonly string[];
+    tf: string; tfMs: number; load: FootprintLoad; onLoad: () => void; sourceNow: number;
+  }): void {
+    const sw = signalSwitches(o.state.footprint);
+    const on = o.drawn && sw.exhaustion && o.markets.length > 0;
+    if (on) {
+      const fine = o.data.fine > 0 ? o.data.fine : footprintFineAt(o.state.mark.price);
+      const step = signalFineStep(o.tfMs, fine, o.state.mark.price);
+      if (step > 0) {
+        const want = signalFineWant(o.view, o.tfMs);
+        this.fine.ensure(o.markets.join(','), o.tf, { t0: want.from, t1: want.to, p0: o.view.p0, p1: o.view.p1 }, step, o.load, o.onLoad, [], o.sourceNow);
+        return;
+      }
+    }
+    if (this.fine.bars.size) this.fine.clear();
+  }
+
+  /** The signals frame for this render, or null when every signal switch is off. */
+  frameFor(o: {
+    data: FootprintData; state: AppState; view: Bounds; tfMs: number; now: number; sourceNow: number;
+    replaying: boolean; markets: readonly string[]; prints: SignalPrintSource | null;
+  }): SignalsFrame | null {
+    if (!signalAnyOn(o.state.footprint)) return null;
+    return this.view.frame({
+      data: o.data, fineData: this.fine, settings: o.state.footprint, view: { t0: o.view.t0, t1: o.view.t1 },
+      tfMs: o.tfMs, now: o.now, sourceNow: o.sourceNow, replaying: o.replaying, markets: o.markets, prints: o.prints,
+    });
+  }
+
+  layout<T extends BaseRowLayout>(base: T, settings: AppState['footprint']): T & { endPiece?: number } {
+    return signalRowLayout(base, settings);
+  }
+
+  hoverLines(barT: number, step: number, low: number, settings: AppState['footprint']) {
+    return signalRowLines(this.view.current(), barT, step, low, settings);
+  }
+}
+
+/** Start of the loaded bars needed as the unusual-cells baseline (previous 30 exact candles plus margin), or  when unusual is off. */
+export function signalUnusualFrom(from: number, settings: { readonly signalUnusual?: boolean }, tfMs: number): number {
+  return settings.signalUnusual === true && tfMs > 0 ? from - (UNUSUAL_DEFAULTS.length + 1) * tfMs : from;
+}
+
+/** The shared print floor required by the view: Trades' bubbles and/or large-order signals (min of the two). */
+export function signalPrintFloor(state: Pick<AppState, 'show' | 'footprint' | 'tradeBubbles'>): number | null {
+  const floors: number[] = [];
+  if (state.show.bubbles) floors.push(scaledUsd(state.tradeBubbles.minUsd));
+  if (state.show.footprint && state.footprint.signalOrders === true) floors.push(scaledUsd(signalMinOrderUsd(state.footprint)));
+  return floors.length ? Math.min(...floors) : null;
+}

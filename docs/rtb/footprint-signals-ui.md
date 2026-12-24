@@ -1,0 +1,93 @@
+# Footprint signals UI (T18, T19)
+
+Pure detectors and their incremental cache live in `src/app/footprint/signals/` (`docs/rtb/footprint-signals.md`). This fork's
+drawing, settings, hover, legend and status modules live beside them but outside that directory:
+
+- `signal-settings.ts` — optional additive `FootprintSettings` fields (`signalExhaustion`, `signalUnusual`, `signalOrders`,
+  `signalPocPath`, `signalMinOrderUsd`), absent by default and validated field by field in `readFootprint`, carried in layouts.
+  `signalReserve` is 14 px while any of the three end-piece mark switches is on (0 for the path alone, 0 with every switch off).
+  The default smallest large order is `SIGNAL_DEFAULT_ORDER_USD = 1_500_000` (BTC-sized, scaled with the coin), chosen from live
+  data (see `docs/rtb/footprint-signals.md`); the recording floor remains $25,000.
+- `signal-geometry.ts` — reserves the 14 px end piece in `signalRowLayout` (identity with switches off, S3) and places each row's
+  marks. A single mark uses its full size: side pennant ~8 x 7.6 px (`SIGNAL_SHAPE.orders`), exhaustion tabs 8.2 x 8.9 px,
+  unusual tab 7.6 x 8 px. A row with both order sides draws two pennants: alone on its row the mark grows
+  from 9 px up to 13 px (two 6 px pennants) where the row has room. When marks are stacked (including a candle row's two order sides), they keep full size where the
+  row has room and otherwise scale down together (never below 0.5) so all fit, otherwise lower priorities drop (`orders > exhaustion > unusual`) and never shrink into
+  the number column. Every placed mark carries a `halo` box expanded by `SIGNAL_HALO_PX = 1` px on every side; halo boxes of
+  stacked marks stay at least `SIGNAL_STACK_GAP_PX = 1` px apart, so ink shapes are 3 px apart (clear pixel between stacked
+  marks, including exhaustion tabs and the pennant), and both halo and ink stay wholly inside the row and the candle's own end
+  piece (`colRight` includes `view.xOf(t, pw)`). The outer halo starts at the old ink x offsets (1.0/1.3/1.5 px), so a halo is
+  never nearer to a figure than the old mark ink and the ink itself is 1 px farther. `exhaustionTabWidth` shrinks tabs toward
+  the extreme.
+- `signal-view.ts` — `SignalsView` builds the view's `SignalsFrame` on the detectors' incremental cache (bars in view only; print
+  book filtered to counted markets and, in replay only, orders up to the moment shown; per-bar cut/uncovered coverage;
+  not-judged answers kept apart from nothing found; live orders never cut by a slow PC clock). An unchanged frame returns the same
+  maps/objects with zero detector work. `SignalsFrame` has `exhaustion`, `unusual`, `orders`, `coverage`, `unjudged`, `path`.
+- `signal-draw.ts` — draws the three marks after bars and numbers in every painter (default bars and the three styles): shrinking
+  tabs (exhaustion), solid neutral tab (unusual), solid side-coloured pennants (large orders buy/sell, both stacked with a 1 px
+  ink gap). Every shape is painted over a **solid panel-colour halo** (the panel colour, `candleHalo(p)` = `p.panel`, `SIGNAL_HALO_PX = 1` px
+  outside the ink, opaque at full presence) before its ink; neutral ink uses `footprintText`; side pennants use `numberInk`, which
+  in Footprint mode is the heat-adjusted 4.5:1 ink. Marks fade with `lod.barAlpha` (presence = clamp(barAlpha/0.25)) and are
+  omitted when numbers do not print unless the row is still at least 9 px tall. Approximate candles draw hollow/outlined forms
+  (halo stroke wider than the ink stroke). Only `markedRows` (at most the strongest 3 rows / the 3 strongest rows per candle by sum of large orders) are
+  marked; the hover still reads all rows. The mark's absolute x is the candle's own column right plus the end-piece offset (never
+  a fixed x shared by all candles).
+- `signal-path.ts` — point-of-control path between candles: thin line in `levelColorOf(settings.levelColor, p)` along each exact
+  candle's POC row base (through the reserved end piece when present), connectors in the free gap between columns with nodes;
+  incomplete/missing POC breaks it. Drawn in `candle-underlay.ts` before rows and candles, so it never crosses a figure.
+- `signal-hover.ts` — row hover lines in plain words with figures: thinning exhaustion bands with all counted markets together
+  (or “Range too small to judge” / Spanish “rango demasiado chico para juzgar” where not judged), unusual volume/ratio/sigma/
+  threshold with "more than usual at this price", large orders count/sum/largest, POC path, not-judged reason, and cut/uncovered
+  order coverage. `appendCandleLevelLines` accepts the signal lines as a tail so the popup refits venue lines to fit.
+- `signal-status.ts` / `signal-panel.ts` — the Footprint panel **Signals*** section: four switches (exhaustion, unusual cells,
+  large orders in their cell, POC path), the page's size row for the smallest large order (floor $25,000, default $1.5M, coin-
+  scaled), the six-item legend drawn like the system B artboard, and two live one-line notes (not judged; large orders
+  cut/uncovered) plus the honesty note and the data-chosen default note. The legend CSS lives only in
+  `src/rtb/mode/footprint-mode.css`.
+- Mode: entering applies the one remembered `signals` switch (default true) to all four fields, leaving restores each still equal
+  to what the mode applied, boot restore uses the same guard, and layouts carrying footprint settings drop the mode's signal patch.
+  The mode's Auto width uses `numberSlotWidth(size, 14)` while its signals switch is on; number fit (`numberFitSlotPx`,
+  `numberFits`, `effectiveNumberSize`) accounts for the reserve.
+
+Contrast: `tests/rtb-footprint-signals-final.test.mts` checks every palette's neutral, buy and sell mark inks against the panel
+halo (>=3:1 outside the mode, >=4.5:1 for the mode's heat-adjusted inks) and, at every heat strength (off/faint/soft/medium) and
+every ramp position, against the opaque panel halo over the heat, as the numbers are checked.
+
+Honesty: forming/incomplete candles are approximate (hollow/outlined, omitted from path), detectors' cut/uncovered and not-judged
+answers are displayed, and no claim of a pull, hidden order, delta at the extreme or intra-minute path is made. Outside all
+switches the drawing is identical to upstream's (S3 golden fixture).
+
+## Fixed fine load for exhaustion
+
+`signal-fine.ts` holds the pure rule: `signalFineStep(tfMs, fine, price)` scales the target with the coin's price like the
+page's own 1-2-5 grid (`gridStepFor(price)`), rounded to a whole multiple of the recorded fine step. At BTC's $10 grid this gives
+**$1 at 1m, $2 at 5m and 15m, $5 at 1h, $10 at 4h, $20 at 1d**; at ETH around $3,000 (grid $0.50, fine $0.025) it gives $0.05,
+$0.10, $0.10 and $0.25. It never depends on zoom or the grouping. `signalFineWant(view, tfMs, margin)` asks only for the view's
+whole candles plus `SIGNAL_FINE_MARGIN_BARS` (2) candles on each side.
+
+`SignalHost` (new module, keeping upstream hooks tiny) keeps a second `FootprintData` (`fine`) loaded through the same footprint
+route with that fixed row step, only while **Exhaustion at the extremes** is on and the footprint draws, with its own budget and
+settled bars kept; it is cleared when exhaustion is off and follows `olderChanged`/`lateHours` like the other loads.
+`signalUnusualFrom` extends the footprint load backward by 31 candles (previous 30 exact closed candles plus margin) while
+**Unusual cells** is on, so the live map actually holds the baseline those cells are judged against. `SignalsView.frame`
+reads exhaustion from that fine data (falling back to the drawn data only when no fine load is supplied, e.g. old adapter tests),
+draws the mark at the drawn row that holds the fine extreme (by the middle of the fine row, never the nearest row boundary), and passes the fine step so hover figures and prices are the fine
+ones. When the fine load is absent (step 0 / no bars — an older server or not yet answered), or the detector answers
+`judged: false`, the row is reported as **not judged** (reason `fine-missing`, `range` or `history`), apart from “judged, nothing
+found”: the panel's one-line note says `Not judged on some candles:` plus the plain reasons, and the row hover says “Range too
+small to judge” where the range cannot resolve the bands.
+
+Measured on the live local server `http://127.0.0.1:8787` with GET only (Hyperliquid BTC-PERP, 16 candles per question: a
+12-candle mode view plus the 2-candle margin each side): 5m at the fixed $2 step returned 29,114 bytes in 2.2 ms (1.8 ms repeat);
+1m at $1 returned 13,070 bytes in 1.2 ms; 1h at $5 returned 45,324 bytes in 4.2 ms. The mode's 2–12 visible candles are therefore
+a small question, well inside the signal load's own budget.
+
+## Real painter overlap sweep
+
+`tests/rtb-footprint-signals-ui.test.mts` records every figure box and every mark box through the real `footprintLayout` /
+`signalRowLayout` and the real painters (default bars and the three styles), across all styles, all three number sizes, every
+integer slot 109–400 px, one closed and one forming candle, checking every mark stays in its candle's end piece and never
+overlaps a printed figure. This replaced the earlier test that accepted marks drawn at a fixed x.
+
+The fine load has its own `SignalsCache`: sharing one with the drawn rows reset both on every frame, so an unchanged frame
+recomputed everything. An unchanged frame with a fine load now returns the same frame object.

@@ -2,7 +2,7 @@
 import { barFraction, imbalance } from '../../panes/footprint.ts';
 import {
   STYLE_COLUMN_PAD, STYLE_FONT, columnLeft, countedBar, drawnBar, drawNumberBackings, fillRects, neutralInk, numberOutline,
-  paintedHeight, printedRows, rowOpacity, rowText, rowTop, signedText, styleFrame, writeNumbers,
+  paintedHeight, paintStyleSignals, printedRows, rowOpacity, rowText, rowTop, signedText, styleFrame, writeNumbers,
   type FootprintPainter, type PendingFill,
 } from './shared.ts';
 
@@ -62,4 +62,5 @@ export const paintVolumeProfile: FootprintPainter = (ctx, data, lod, tf, view, p
   fillRects(ctx, fills);
   writeNumbers(ctx, texts, contour, f.textAlpha);
   ctx.restore();
+  paintStyleSignals(ctx, data, lod, tf, view, pw, ph, p, f, look); // RTB: footprint signals
 };

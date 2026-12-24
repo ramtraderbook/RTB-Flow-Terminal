@@ -1,10 +1,11 @@
-// RTB: exhaustion-at-the-extremes detector (pure). Aggressive volume thins across price bands toward a candle's extreme.
-// Swift: no drawing, no texts.
+// RTB: exhaustion-at-the-extremes detector (pure). Aggressive volume thins across EQUAL PRICE BANDS toward a candle's extreme;
+// a row straddling a band edge is split by the share of its price range in each band, so the answer does not depend on how
+// finely the same prices happen to be binned. Swift: no drawing, no texts.
 import type { Bar } from '../types.ts';
-import { binRows, candleExact, hasParts, tradedCells, type BinRow, type SignalContext } from './common.ts';
+import { binRows, candleExact, hasParts, tradedCells, type BinRow, type PartVolume, type SignalContext } from './common.ts';
 
 export interface ExhaustionOptions {
-  /** Minimum number of price bands (each at least one row wide) the shrinking run spans; default 3. */
+  /** Number of equal price bands the shrinking run spans; each must be at least one loaded row wide. Default 3. */
   minRows: number;
   /** The run's starting (inside-most) aggressor volume as a share of the candle's total volume. */
   minStartShare: number;
@@ -29,13 +30,13 @@ export interface ExhaustionRow {
 }
 
 export interface ExhaustionRun {
-  /** From the inside-most row toward the extreme row (highs ascending, lows descending): the rows inside the outer zone. */
+  /** Rows overlapping the outer zone, from the inside-most side toward the extreme. */
   rows: ExhaustionRow[];
 }
 
 export interface ExhaustionResult {
   exact: boolean;
-  /** False when rows are too coarse to resolve the bands: not judged, apart from judged-and-nothing-found. */
+  /** False when the rows cannot resolve equal one-row-wide bands (one row or too narrow a price span): not judged. */
   judged: boolean;
   /** Whether the bar carried per-market parts, checked so that at least half the aggressor volume thins in its own market. */
   partsChecked: boolean;
@@ -44,7 +45,7 @@ export interface ExhaustionResult {
 }
 
 /** The detector over already-binned rows (the cache reuses them across frames). */
-export function exhaustionFrom(map: ReadonlyMap<number, BinRow>, exact: boolean, options: ExhaustionOptions): ExhaustionResult {
+export function exhaustionFrom(map: ReadonlyMap<number, BinRow>, exact: boolean, options: ExhaustionOptions, stepHint = 0): ExhaustionResult {
   const bands = Math.max(1, Math.floor(options.minRows));
   const minStartShare = Math.max(0, options.minStartShare);
   const strict = options.strict;
@@ -62,28 +63,47 @@ export function exhaustionFrom(map: ReadonlyMap<number, BinRow>, exact: boolean,
   if (!traded.length) return { exact, judged: true, partsChecked, high: null, low: null };
   let lo = traded[0]!, hi = traded[0]!;
   for (const c of traded) { if (c.bin < lo.bin) lo = c; if (c.bin > hi.bin) hi = c; }
-  const spanBins = hi.bin - lo.bin;
-  if (spanBins <= 0) return { exact, judged: false, partsChecked, high: null, low: null };
-  const widthBins = spanBins * zoneShare / bands;
-  if (!(widthBins >= 1)) return { exact, judged: false, partsChecked, high: null, low: null };
-  const zoneBins = spanBins * zoneShare;
+  const rowStep = stepHint > 0 && Number.isFinite(stepHint) ? stepHint : binStep(cells);
+  const rows = hi.bin - lo.bin + 1;
+  if (!(rows > 1) || !(rowStep > 0)) return { exact, judged: false, partsChecked, high: null, low: null };
+  // The traded range runs from the bottom of the lowest traded row to the top of the highest; the outer zone is a share of
+  // that price span and is split into equal price bands (not equal counts of whatever rows happen to exist).
+  const spanPrice = rows * rowStep;
+  const zonePrice = spanPrice * zoneShare;
+  const bandPrice = zonePrice / bands;
+  if (!(bandPrice > 0) || bandPrice + 1e-9 < rowStep) return { exact, judged: false, partsChecked, high: null, low: null };
+
   const run = (fromHigh: boolean, side: 'buy' | 'sell'): ExhaustionRun | null => {
     const aggs = new Array<number>(bands).fill(0);
     const byVenue = partsChecked ? new Map<string, number[]>() : null;
     const zoneRows: BinRow[] = [];
+    const topPrice = (hi.bin + 1) * rowStep, bottomPrice = lo.bin * rowStep;
     for (const c of traded) {
-      const dist = fromHigh ? hi.bin - c.bin : c.bin - lo.bin;
-      if (dist < 0 || dist > zoneBins + 1e-9) continue;
-      let k = Math.floor(dist / widthBins);
-      if (k >= bands) k = bands - 1;
-      const bi = bands - 1 - k;
-      const aggressor = side === 'buy' ? c.buy : c.sell;
-      aggs[bi] += aggressor;
+      const rowLow = c.bin * rowStep, rowHigh = rowLow + rowStep;
+      // Distance from the extreme edge (0 at the extreme), clipped to the outer zone.
+      const rawA = fromHigh ? topPrice - rowHigh : rowLow - bottomPrice;
+      const rawB = fromHigh ? topPrice - rowLow : rowHigh - bottomPrice;
+      const d0 = Math.max(0, Math.min(zonePrice, rawA));
+      const d1 = Math.max(0, Math.min(zonePrice, rawB));
+      if (!(d1 > d0)) continue;
       zoneRows.push(c);
-      if (byVenue && c.parts) for (const [id, v] of c.parts) {
-        let arr = byVenue.get(id);
-        if (!arr) { arr = new Array<number>(bands).fill(0); byVenue.set(id, arr); }
-        arr[bi] += side === 'buy' ? v.buy : v.sell;
+      const aggressor = side === 'buy' ? c.buy : c.sell;
+      if (!(aggressor > 0)) continue;
+      const fracTotal = (d1 - d0) / rowStep;
+      if (!(fracTotal > 0)) continue;
+      // Equal bands from the extreme inward: k = 0 is the extreme band, k = bands - 1 the inside-most.
+      for (let k = 0; k < bands; k++) {
+        const b0 = k * bandPrice, b1 = (k + 1) * bandPrice;
+        const overlap = Math.min(d1, b1) - Math.max(d0, b0);
+        if (!(overlap > 0)) continue;
+        const bi = bands - 1 - k;
+        aggs[bi] += aggressor * (overlap / rowStep);
+        if (byVenue && c.parts) for (const [id, v] of c.parts) {
+          let arr = byVenue.get(id);
+          if (!arr) { arr = new Array<number>(bands).fill(0); byVenue.set(id, arr); }
+          const venueAgg = side === 'buy' ? v.buy : v.sell;
+          if (venueAgg > 0) arr[bi] += venueAgg * (overlap / rowStep);
+        }
       }
     }
     if (!(aggs[0]! >= minStartShare * total)) return null;
@@ -111,14 +131,28 @@ export function exhaustionFrom(map: ReadonlyMap<number, BinRow>, exact: boolean,
   return { exact, judged: true, partsChecked, high: run(true, 'buy'), low: run(false, 'sell') };
 }
 
+/** The bin width implied by the cells actually present (adjacent bins differ by one step); zero if unknown. */
+function binStep(cells: readonly BinRow[]): number {
+  // Every BinRow.low is on the same step grid; adjacent bins are separated by `step`. Recover it from the low prices.
+  if (cells.length < 2) return 0;
+  let lo = Infinity, hi = -Infinity;
+  for (const c of cells) { if (c.bin < lo) lo = c.bin; if (c.bin > hi) hi = c.bin; }
+  const a = cells.find(c => c.bin === lo)!, b = cells.find(c => c.bin === hi)!;
+  const diff = b.low - a.low, bins = hi - lo;
+  if (bins > 0 && diff > 0 && Number.isFinite(diff / bins)) return diff / bins;
+  return 0;
+}
+
+
 /**
- * Exhaustion at a candle's high or low: aggressive volume (buys into the high, sells into the low) shrinks across `minRows` equal
- * price bands (default 3) over the outer `zoneShare` (15 %) of the candle's traded price span. Each band toward the extreme must be
- * positive and shrink (strict by default; `strict: false` allows ties), the inside-most band must hold at least `minStartShare` (5 %)
- * of the candle's total volume, and the inside-most band must be at least `minShrink` (3×) the extreme band. Where the bar carries
- * per-market parts, markets whose own aggressor volume shrinks in every band must hold at least half the zone's aggressor volume
- * (so price offsets between markets alone do not make a run). When a band is narrower than a price row, the candle is not judged
- * (`judged: false`). Rows under 0.01 % of the candle's volume are dust and never set the extreme.
+ * Exhaustion at a candle's high or low: aggressive volume (buys into the high, sells into the low) shrinks across `minRows`
+ * equal price bands (default 3) over the outer `zoneShare` (15 %) of the candle's traded price span. A row straddling a band
+ * edge contributes by the share of its price range in each band (so a 21-row and a 26-row candle with the same profile judge
+ * alike). Each band toward the extreme must be positive and shrink (strict by default; `strict: false` allows ties), the
+ * inside-most band must hold at least `minStartShare` (5 %) of the candle's total volume and `minShrink` (3×) the extreme
+ * band. Where the bar carries per-market parts, markets whose own aggressor volume shrinks in every band must hold at least
+ * half the zone's aggressor volume. A one-row candle or one whose span cannot give every band a row is not judged
+ * (`judged: false`). Dust rows (under 0.01 % of the candle) never set the extreme.
  */
 export function exhaustionOf(bar: Pick<Bar, 't' | 'rows' | 'minutes' | 'parts'>, ctx: SignalContext, options: Partial<ExhaustionOptions> = {}): ExhaustionResult {
   const exact = candleExact(bar, ctx);
@@ -128,5 +162,5 @@ export function exhaustionOf(bar: Pick<Bar, 't' | 'rows' | 'minutes' | 'parts'>,
     strict: options.strict ?? EXHAUSTION_DEFAULTS.strict,
     zoneShare: options.zoneShare ?? EXHAUSTION_DEFAULTS.zoneShare,
     minShrink: options.minShrink ?? EXHAUSTION_DEFAULTS.minShrink,
-  });
+  }, ctx.step);
 }

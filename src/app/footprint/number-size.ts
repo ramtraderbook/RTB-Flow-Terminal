@@ -2,6 +2,7 @@
 import { FOOTPRINT_POLICY, footprintLayout, type FootprintData } from '../panes/footprint.ts';
 import { MODE_NUMBER_HALO_PX } from './ink.ts';
 import { TIMEFRAMES } from '../hub.ts';
+import { signalReserve, type SignalSettingsShape } from './signal-settings.ts'; // RTB: signal end piece room in number fit
 
 export type FootprintNumberSize = 'normal' | 'medium' | 'large';
 export type StoredNumberSize = 'medium' | 'large';
@@ -46,44 +47,57 @@ export function numberMinRowPx(size: FootprintNumberSize): number { return numbe
 /** Estimated width of the sample the split number alignment measures (`999.9M`) at `size`. */
 export function numberTextWidth(size: FootprintNumberSize): number { return NUMBER_TEXT_SAMPLE.length * NUMBER_CHAR_EM * numberSizePx(size); }
 
-const fitSlots = new Map<FootprintNumberSize, number>();
-/** The narrowest slot whose column holds both split numbers and gaps: column width >= 2 * width + 8. */
-export function numberFitSlotPx(size: FootprintNumberSize): number {
-  const held = fitSlots.get(size);
+const fitSlots = new Map<string, number>();
+/** The narrowest slot whose column holds both split numbers and gaps: column width >= 2 * width + 8, less any signal end piece. */
+export function numberFitSlotPx(size: FootprintNumberSize, reserve = 0): number {
+  const r = Math.max(0, Number.isFinite(reserve) ? reserve : 0), key = `${size}|${r}`;
+  const held = fitSlots.get(key);
   if (held !== undefined) return held;
-  if (size === 'normal') { fitSlots.set(size, FOOTPRINT_POLICY.sellBuyEnterWidth); return FOOTPRINT_POLICY.sellBuyEnterWidth; }
-  const need = 2 * numberTextWidth(size) + NUMBER_SLOT_PAD;
-  let lo = 1, hi = 10_000;
+  if (r === 0 && size === 'normal') { fitSlots.set(key, FOOTPRINT_POLICY.sellBuyEnterWidth); return FOOTPRINT_POLICY.sellBuyEnterWidth; }
+  if (r === 0) {
+    const need = 2 * numberTextWidth(size) + NUMBER_SLOT_PAD;
+    let lo = 1, hi = 10_000;
+    for (let i = 0; i < 80 && hi - lo > 1e-7; i++) {
+      const mid = (lo + hi) / 2;
+      if (footprintLayout(mid).colWidth >= need - 1e-12) hi = mid; else lo = mid;
+    }
+    fitSlots.set(key, hi);
+    return hi;
+  }
+  // With the end piece reserved, keep at least the same column room the size's threshold had without it.
+  const targetCol = size === 'normal' ? footprintLayout(FOOTPRINT_POLICY.sellBuyEnterWidth).colWidth : 2 * numberTextWidth(size) + NUMBER_SLOT_PAD;
+  let lo: number = FOOTPRINT_POLICY.sellBuyEnterWidth, hi: number = Math.max(10_000, FOOTPRINT_POLICY.sellBuyEnterWidth * 4);
+  while (footprintLayout(hi).colWidth - r < targetCol && hi < 1e7) hi *= 2;
   for (let i = 0; i < 80 && hi - lo > 1e-7; i++) {
     const mid = (lo + hi) / 2;
-    if (footprintLayout(mid).colWidth >= need - 1e-12) hi = mid; else lo = mid;
+    if (footprintLayout(mid).colWidth - r >= targetCol - 1e-12) hi = mid; else lo = mid;
   }
-  fitSlots.set(size, hi);
+  fitSlots.set(key, hi);
   return hi;
 }
 
-/** The slot width Auto framing aims for at a number size: Normal keeps upstream's 120 px, larger sizes need their fit width. */
-export function numberSlotWidth(size: FootprintNumberSize): number {
-  if (size === 'normal') return FOOTPRINT_POLICY.sellBuyEnterWidth;
-  return Math.max(FOOTPRINT_POLICY.sellBuyEnterWidth, numberFitSlotPx(size));
+/** The slot width Auto framing aims for at a number size: Normal keeps 120 px without signals, larger sizes need their fit width. */
+export function numberSlotWidth(size: FootprintNumberSize, reserve = 0): number {
+  if (size === 'normal' && !(reserve > 0)) return FOOTPRINT_POLICY.sellBuyEnterWidth;
+  return Math.max(FOOTPRINT_POLICY.sellBuyEnterWidth, numberFitSlotPx(size, reserve));
 }
 
 export interface NumberGeometry { rowPx: number; slotPx: number }
 
 /** Whether a size's numbers fit both the row height and the slot width (Normal is the baseline identity). */
-export function numberFits(size: FootprintNumberSize, geom: NumberGeometry): boolean {
+export function numberFits(size: FootprintNumberSize, geom: NumberGeometry, reserve = 0): boolean {
   if (size === 'normal') return true;
   if (!(geom.rowPx + 1e-9 >= numberMinRowPx(size))) return false;
-  if (!(geom.slotPx + 1e-9 >= numberFitSlotPx(size))) return false;
+  if (!(geom.slotPx + 1e-9 >= numberFitSlotPx(size, reserve))) return false;
   return true;
 }
 
 /** Largest size no larger than `chosen` that fits the geometry, Normal at worst (the truthful fallback for fixed grouping/zoom). */
-export function effectiveNumberSize(chosen: FootprintNumberSize, geom?: NumberGeometry | null): FootprintNumberSize {
+export function effectiveNumberSize(chosen: FootprintNumberSize, geom?: NumberGeometry | null, reserve = 0): FootprintNumberSize {
   if (chosen === 'normal' || !geom) return chosen;
   for (const size of DESCENDING) {
     if (RANK[size] > RANK[chosen]) continue;
-    if (numberFits(size, geom)) return size;
+    if (numberFits(size, geom, reserve)) return size;
   }
   return 'normal';
 }
@@ -152,10 +166,10 @@ const ctxCache = new WeakMap<CanvasRenderingContext2D, Map<FootprintNumberSize, 
  * The context the footprint painter draws its numbers with: `ctx` itself (identity) when the chosen size is Normal or falls back to it,
  * otherwise a cached thin delegating wrapper per context and effective size. Normal does no allocation and no lookup.
  */
-export function numberCtx(ctx: CanvasRenderingContext2D, settings: { readonly numberSize?: unknown }, geom?: NumberGeometry | null): CanvasRenderingContext2D {
-  const chosen = readNumberSize(settings.numberSize);
+export function numberCtx(ctx: CanvasRenderingContext2D, settings: SignalSettingsShape, geom?: NumberGeometry | null): CanvasRenderingContext2D {
+  const chosen = readNumberSize(settings?.numberSize);
   if (chosen === 'normal' || !geom) return ctx;
-  const size = effectiveNumberSize(chosen, geom);
+  const size = effectiveNumberSize(chosen, geom, signalReserve(settings));
   if (size === 'normal') return ctx;
   let perCtx = ctxCache.get(ctx);
   if (!perCtx) ctxCache.set(ctx, perCtx = new Map());
@@ -167,8 +181,8 @@ export function numberCtx(ctx: CanvasRenderingContext2D, settings: { readonly nu
 }
 
 /** Lazy variant for the paint seam: Normal returns `ctx` immediately and never runs the geometry factory. */
-export function numberCtxFor(ctx: CanvasRenderingContext2D, settings: { readonly numberSize?: unknown }, geometry: () => NumberGeometry | undefined): CanvasRenderingContext2D {
-  if (readNumberSize(settings.numberSize) === 'normal') return ctx;
+export function numberCtxFor(ctx: CanvasRenderingContext2D, settings: SignalSettingsShape, geometry: () => NumberGeometry | undefined): CanvasRenderingContext2D {
+  if (readNumberSize(settings?.numberSize) === 'normal') return ctx;
   return numberCtx(ctx, settings, geometry());
 }
 
@@ -378,15 +392,15 @@ function uninstallNativeScale(ctx: CanvasRenderingContext2D, scale: NativeScale)
  */
 export function withFootprintNumberSize<T>(
   ctx: CanvasRenderingContext2D,
-  settings: { readonly numberSize?: unknown },
+  settings: SignalSettingsShape,
   geometry: () => NumberGeometry | undefined,
   paint: (ctx: CanvasRenderingContext2D) => T,
 ): T {
-  const chosen = readNumberSize(settings.numberSize);
+  const chosen = readNumberSize(settings?.numberSize);
   const suspended = (): void => { const held = nativeScales.get(ctx); if (held?.installed) uninstallNativeScale(ctx, held); };
   if (chosen === 'normal') { suspended(); return paint(ctx); }
   const geom = geometry();
-  const size = effectiveNumberSize(chosen, geom);
+  const size = effectiveNumberSize(chosen, geom, signalReserve(settings));
   if (size === 'normal') { suspended(); return paint(ctx); }
   const scale = installNativeScale(ctx);
   if (!scale) return paint(numberCtx(ctx, settings, geom));

@@ -4,6 +4,7 @@ import { TIME_SPAN_MS } from '../../app/panes/heat-zoom.ts';
 import { footprintFineAt, readGrouping } from '../../app/footprint/grouping.ts';
 import { numberSlotWidth, numberSizeFromSetting, numberSizeSetting, readNumberSize, type FootprintNumberSize } from '../../app/footprint/number-size.ts';
 import { HEAT_FACTORS, type HeatBehind } from './footprint-mode-heat.ts';
+import { SIGNAL_END_PIECE_PX } from '../../app/footprint/signal-settings.ts'; // RTB: end-piece room in the mode's Auto width
 import { gridStepFor } from '../../shared/grid.ts';
 import type { CandleRow } from '../../app/types.ts';
 
@@ -65,6 +66,11 @@ export interface ModeSnapshot {
   /** The person's Trades (`show.bubbles`) and chart liquidation marks (`liquidations.on`) before entering; absent in older snapshots. */
   bubbles?: boolean;
   liquidations?: boolean;
+  /** The person's four footprint signal switches before entering; absent in older snapshots. */
+  signalExhaustion?: boolean;
+  signalUnusual?: boolean;
+  signalOrders?: boolean;
+  signalPocPath?: boolean;
 }
 export interface FootprintModeState {
   heatBehind: HeatBehind;
@@ -73,6 +79,8 @@ export interface FootprintModeState {
   candleLevels: boolean;
   /** Whether the mode switches the stacked-imbalance-zones and untouched-points-of-control layers on (true) or off (false). */
   zonesPoc: boolean;
+  /** Whether the mode switches the footprint signals and POC path on (true) or off (false); on by default. */
+  signals: boolean;
   /** The number size used inside the mode (Medium by default); outside the person's own footprint.numberSize applies. */
   numberSize: ModeNumberSize;
   /** Whether entering the mode switches Bar stats on. */
@@ -94,6 +102,15 @@ export interface ModeRunsPatch {
   zones?: boolean;
   nakedPoc?: boolean;
 }
+/** The four footprint signal switches the mode takes over and gives back. */
+export interface ModeSignalsPatch {
+  signalExhaustion?: boolean;
+  signalUnusual?: boolean;
+  signalOrders?: boolean;
+  signalPocPath?: boolean;
+}
+export const MODE_SIGNAL_KEYS = ['signalExhaustion', 'signalUnusual', 'signalOrders', 'signalPocPath'] as const;
+export type ModeSignalKey = (typeof MODE_SIGNAL_KEYS)[number];
 export interface ModePatch {
   show: { footprint: boolean; stats?: boolean; bubbles?: boolean };
   /** Whether the chart's liquidation marks (`liquidations.on`) change. */
@@ -102,6 +119,8 @@ export interface ModePatch {
   footprint?: ModeFootprintPatch;
   /** Whether the stacked-imbalance-zones and untouched-points-of-control switches change. */
   runs?: ModeRunsPatch;
+  /** Whether the footprint signal switches change. */
+  signals?: ModeSignalsPatch;
   layer?: ModeLayer;
 }
 export interface ZoomTarget { candles: number; slotPx: number; spanMs: number; dpr: number }
@@ -111,7 +130,7 @@ export interface LeaveResult { state: FootprintModeState; patch: ModePatch | nul
 export interface ViewTarget { view: BoundsView; liveMargin: number }
 
 export function defaultModeState(): FootprintModeState {
-  return { heatBehind: 'soft', candles: 'auto', candleLevels: true, zonesPoc: true, numberSize: 'medium', showStats: true, rows: [...DEFAULT_MODE_ROWS], active: false, snapshot: null };
+  return { heatBehind: 'soft', candles: 'auto', candleLevels: true, zonesPoc: true, signals: true, numberSize: 'medium', showStats: true, rows: [...DEFAULT_MODE_ROWS], active: false, snapshot: null };
 }
 
 export function parseHeatBehind(value: unknown): HeatBehind {
@@ -150,6 +169,10 @@ const readSnapshot = (value: unknown): ModeSnapshot | null => {
     ...(s.numberSize !== undefined ? { numberSize: readNumberSize(s.numberSize) } : {}),
     ...(typeof s.bubbles === 'boolean' ? { bubbles: s.bubbles } : {}),
     ...(typeof s.liquidations === 'boolean' ? { liquidations: s.liquidations } : {}),
+    ...(typeof s.signalExhaustion === 'boolean' ? { signalExhaustion: s.signalExhaustion } : {}),
+    ...(typeof s.signalUnusual === 'boolean' ? { signalUnusual: s.signalUnusual } : {}),
+    ...(typeof s.signalOrders === 'boolean' ? { signalOrders: s.signalOrders } : {}),
+    ...(typeof s.signalPocPath === 'boolean' ? { signalPocPath: s.signalPocPath } : {}),
     ...(s.layer === 'liquidity' || s.layer === 'liquidation' ? { layer: s.layer } : {}),
   };
 };
@@ -164,6 +187,7 @@ export function readModeState(raw: unknown): FootprintModeState {
     candles: parseCandleFit(s.candles),
     candleLevels: typeof s.candleLevels === 'boolean' ? s.candleLevels : true,
     zonesPoc: typeof s.zonesPoc === 'boolean' ? s.zonesPoc : true,
+    signals: typeof s.signals === 'boolean' ? s.signals : true,
     numberSize: parseModeNumberSize(s.numberSize),
     showStats: typeof s.showStats === 'boolean' ? s.showStats : true,
     rows: Array.isArray(s.rows) ? s.rows.filter((row): row is string => typeof row === 'string').slice(0, 64) : [...DEFAULT_MODE_ROWS],
@@ -178,6 +202,7 @@ export function modeStateToJson(state: FootprintModeState): unknown {
     candles: state.candles,
     candleLevels: state.candleLevels,
     zonesPoc: state.zonesPoc,
+    signals: state.signals,
     numberSize: state.numberSize,
     showStats: state.showStats,
     rows: [...state.rows],
@@ -187,7 +212,7 @@ export function modeStateToJson(state: FootprintModeState): unknown {
 }
 
 /** What entering saves from the page state and the map view. */
-export function modeSnapshotOf(state: { show: { footprint: boolean; stats: boolean; bubbles?: boolean }; barStats: readonly string[]; liquidations?: { on?: unknown }; footprint?: { candlePoc?: unknown; candleValue?: unknown; zones?: unknown; nakedPoc?: unknown; numberSize?: unknown }; layer?: unknown }, view: BoundsView, follow: boolean, at: number, place: ModePlace): ModeSnapshot {
+export function modeSnapshotOf(state: { show: { footprint: boolean; stats: boolean; bubbles?: boolean }; barStats: readonly string[]; liquidations?: { on?: unknown }; footprint?: { candlePoc?: unknown; candleValue?: unknown; zones?: unknown; nakedPoc?: unknown; signalExhaustion?: unknown; signalUnusual?: unknown; signalOrders?: unknown; signalPocPath?: unknown; numberSize?: unknown }; layer?: unknown }, view: BoundsView, follow: boolean, at: number, place: ModePlace): ModeSnapshot {
   const fp = state.footprint ?? {};
   return {
     footprint: state.show.footprint, stats: state.show.stats, barStats: [...state.barStats],
@@ -197,6 +222,8 @@ export function modeSnapshotOf(state: { show: { footprint: boolean; stats: boole
     candlePoc: fp.candlePoc === true, candleValue: fp.candleValue === true,
     zones: fp.zones === true, nakedPoc: fp.nakedPoc === true,
     numberSize: numberSizeFromSetting(fp.numberSize),
+    signalExhaustion: fp.signalExhaustion === true, signalUnusual: fp.signalUnusual === true,
+    signalOrders: fp.signalOrders === true, signalPocPath: fp.signalPocPath === true,
     ...(state.layer === 'liquidity' || state.layer === 'liquidation' ? { layer: state.layer } : {}),
   };
 }
@@ -216,10 +243,10 @@ export function heatFactor(state: Pick<FootprintModeState, 'heatBehind'>): numbe
  * narrower slots with none. A phone portrait uses the same readable-width rule. Explicit choices fit 2, 3, 5 or 8.
  * The result is in CSS pixels; DPR is carried only for callers and never changes the layout.
  */
-export function zoomTarget(o: { plotW: number; tfMs: number; setting: CandleFit; phonePortrait: boolean; dpr?: number; numberSize?: unknown }): ZoomTarget {
+export function zoomTarget(o: { plotW: number; tfMs: number; setting: CandleFit; phonePortrait: boolean; dpr?: number; numberSize?: unknown; signals?: boolean }): ZoomTarget {
   const plotW = finite(o.plotW) && o.plotW > 0 ? o.plotW : 360;
   const tfMs = finite(o.tfMs) && o.tfMs > 0 ? o.tfMs : 3_600_000;
-  const readable = numberSlotWidth(readNumberSize(o.numberSize));
+  const readable = numberSlotWidth(readNumberSize(o.numberSize), o.signals === true ? SIGNAL_END_PIECE_PX : 0);
   // A small margin above the readable width keeps the slot strictly above the threshold after span/count arithmetic (1000/120 used to land at 119.99999999999999).
   let count = o.setting === 'auto' ? Math.max(1, plotW / (readable + AUTO_WIDTH_MARGIN_PX)) : Math.max(1, o.setting);
   const spanMs = Math.max(TIME_SPAN_MS.min, Math.min(TIME_SPAN_MS.max, count * tfMs));
@@ -232,16 +259,25 @@ export function enter(state: FootprintModeState, snapshot: ModeSnapshot, options
   if (state.active) return { state, patch: null, zoom: null, heatFactor: heatFactor(state) };
   const saved = cloneSnapshot(snapshot);
   const next: FootprintModeState = { ...state, active: true, snapshot: saved, rows: [...state.rows] };
-  const zoom = zoomTarget({ plotW: options.plotW, tfMs: options.tfMs, setting: state.candles, phonePortrait: options.phonePortrait, ...(options.dpr !== undefined ? { dpr: options.dpr } : {}), numberSize: state.numberSize });
+  const zoom = zoomTarget({ plotW: options.plotW, tfMs: options.tfMs, setting: state.candles, phonePortrait: options.phonePortrait, ...(options.dpr !== undefined ? { dpr: options.dpr } : {}), numberSize: state.numberSize, signals: state.signals });
   const patch: ModePatch = {
     show: { footprint: true, ...(state.showStats ? { stats: true } : {}), bubbles: false },
     liquidations: { on: false },
     ...(state.showStats ? { barStats: [...state.rows] } : {}),
     footprint: { candlePoc: state.candleLevels, candleValue: state.candleLevels, numberSize: numberSizeSetting(state.numberSize) ?? null },
     runs: { zones: state.zonesPoc, nakedPoc: state.zonesPoc },
+    ...(signalSnapshotDefined(saved) ? { signals: modeSignalsPatch(state.signals) } : {}),
     layer: 'liquidity',
   };
   return { state: next, patch, zoom, heatFactor: heatFactor(next) };
+}
+
+function signalSnapshotDefined(snapshot: ModeSnapshot): boolean {
+  return MODE_SIGNAL_KEYS.some(key => typeof snapshot[key] === 'boolean');
+}
+/** All four signal switches set to the mode switch value. */
+export function modeSignalsPatch(value: boolean): ModeSignalsPatch {
+  return { signalExhaustion: value, signalUnusual: value, signalOrders: value, signalPocPath: value };
 }
 
 /** Leave the mode: the exact inverse patch of the snapshot and the view to put back (shifted to the live edge when it followed). */
@@ -259,13 +295,17 @@ export function leave(state: FootprintModeState, now: number): LeaveResult {
   const runsPatch: ModeRunsPatch = {};
   if (snapshot.zones !== undefined) runsPatch.zones = snapshot.zones;
   if (snapshot.nakedPoc !== undefined) runsPatch.nakedPoc = snapshot.nakedPoc;
+  const signalsPatch: ModeSignalsPatch = {};
+  for (const key of MODE_SIGNAL_KEYS) if (typeof snapshot[key] === 'boolean') signalsPatch[key] = snapshot[key];
   return {
     state: next,
     patch: {
       show: { footprint: snapshot.footprint, stats: snapshot.stats, ...(snapshot.bubbles !== undefined ? { bubbles: snapshot.bubbles } : {}) },
       ...(snapshot.liquidations !== undefined ? { liquidations: { on: snapshot.liquidations } } : {}),
       barStats: [...snapshot.barStats], ...(Object.keys(fpPatch).length ? { footprint: fpPatch } : {}),
-      ...(Object.keys(runsPatch).length ? { runs: runsPatch } : {}), ...(snapshot.layer !== undefined ? { layer: snapshot.layer } : {}),
+      ...(Object.keys(runsPatch).length ? { runs: runsPatch } : {}),
+      ...(Object.keys(signalsPatch).length ? { signals: signalsPatch } : {}),
+      ...(snapshot.layer !== undefined ? { layer: snapshot.layer } : {}),
     },
     view, follow: snapshot.follow, liveMargin,
   };
@@ -282,13 +322,14 @@ export function rememberModeRows(state: FootprintModeState, rows: readonly strin
 }
 
 /** Apply validated preference changes, keeping active and snapshot as they are. */
-export function updateModeSettings(state: FootprintModeState, patch: Partial<Pick<FootprintModeState, 'heatBehind' | 'candles' | 'showStats' | 'candleLevels' | 'zonesPoc' | 'numberSize'>>): FootprintModeState {
+export function updateModeSettings(state: FootprintModeState, patch: Partial<Pick<FootprintModeState, 'heatBehind' | 'candles' | 'showStats' | 'candleLevels' | 'zonesPoc' | 'signals' | 'numberSize'>>): FootprintModeState {
   return {
     ...state,
     heatBehind: patch.heatBehind !== undefined ? parseHeatBehind(patch.heatBehind) : state.heatBehind,
     candles: patch.candles !== undefined ? parseCandleFit(patch.candles) : state.candles,
     candleLevels: typeof patch.candleLevels === 'boolean' ? patch.candleLevels : state.candleLevels,
     zonesPoc: typeof patch.zonesPoc === 'boolean' ? patch.zonesPoc : state.zonesPoc,
+    signals: typeof patch.signals === 'boolean' ? patch.signals : state.signals,
     numberSize: patch.numberSize !== undefined ? parseModeNumberSize(patch.numberSize) : state.numberSize,
     showStats: typeof patch.showStats === 'boolean' ? patch.showStats : state.showStats,
   };

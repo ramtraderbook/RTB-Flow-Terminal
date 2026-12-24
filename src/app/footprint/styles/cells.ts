@@ -2,7 +2,7 @@
 import { imbalance } from '../../panes/footprint.ts';
 import {
   STYLE_COLUMN_PAD, STYLE_FONT, STYLE_NUMBER_GAP, columnLeft, countedBar, drawnBar,
-  drawNumberBackings, fillRects, neutralInk, numberOutline, paintedHeight, printedRows, rowText, rowTop, sideColor, signedText,
+  drawNumberBackings, fillRects, neutralInk, numberOutline, paintedHeight, paintStyleSignals, printedRows, rowText, rowTop, sideColor, signedText,
   styleFrame, writeNumbers, type FootprintPainter, type PendingFill,
 } from './shared.ts';
 
@@ -93,4 +93,5 @@ export const paintCells: FootprintPainter = (ctx, data, lod, tf, view, pw, ph, p
   }
   writeNumbers(ctx, texts, contour, f.textAlpha);
   ctx.restore();
+  paintStyleSignals(ctx, data, lod, tf, view, pw, ph, p, f, look); // RTB: footprint signals
 };

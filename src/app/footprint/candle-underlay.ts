@@ -10,6 +10,9 @@ import { candleValueCache, type CandleValueCache } from './value-cache.ts';
 import { valueApprox } from './value.ts';
 import { levelColorOf } from './candle-colour.ts';
 import { LINE_ALPHA, candleFrame, dashFor, markPresence, paintedRow } from './candle-draw.ts';
+import { paintSignalPocPath } from './signal-path.ts'; // RTB: point-of-control path between candles
+import { signalsCache } from './signals/cache.ts'; // RTB: cached POC values for the path fallback
+import type { SignalsFrame } from './signal-view.ts'; // RTB: shared signal frame
 
 interface UnderlayLine { x0: number; x1: number; top: number; bottom: number; dash: number[] }
 
@@ -24,18 +27,19 @@ interface UnderlayLine { x0: number; x1: number; top: number; bottom: number; da
  * `CandleValueCache`; with `candlePoc` off it makes zero canvas calls and computes nothing.
  */
 export function paintCandleUnderlay(ctx: CanvasRenderingContext2D, data: FootprintData, lod: LodFrame, tfMs: number, view: View, pw: number, ph: number,
-  p: Palette, settings: FootprintSettings, cache: CandleValueCache = candleValueCache, sourceNow = pageNow()): void {
-  if (!settings.candlePoc) return;
-  const frame = candleFrame(data, lod, tfMs, view, pw, ph);
+  p: Palette, settings: FootprintSettings, cache: CandleValueCache = candleValueCache, sourceNow = pageNow(), signalsFrame?: SignalsFrame | null): void {
+  if (!settings.candlePoc && !settings.signalPocPath) return;
+  const frame = candleFrame(data, lod, tfMs, view, pw, ph, settings);
   if (!frame) return;
-  const values = cache.get(data, settings);
-  if (!values.size) return;
   const { step, rowPx, layout } = frame;
   if (!(rowPx >= 2)) return;
   const ratio = pixelRatio(), mark = wickMost(ratio), color = levelColorOf(settings.levelColor, p);
   const now = pageNow(), settleNow = replaying() ? Infinity : sourceNow;
   const alpha = LINE_ALPHA * markPresence(lod), lines: UnderlayLine[] = [];
+  const values = settings.candlePoc ? cache.get(data, settings) : new Map();
+  if (settings.candlePoc && !values.size && !settings.signalPocPath) return;
   for (const bar of data.bars.values()) {
+    if (!settings.candlePoc) break;
     if (bar.t + tfMs > (replaying() ? now : Infinity) || bar.t + tfMs < view.t0 || bar.t > view.t1) continue;
     const v = values.get(bar.t);
     if (!v) continue;
@@ -46,19 +50,36 @@ export function paintCandleUnderlay(ctx: CanvasRenderingContext2D, data: Footpri
     const x0 = view.xOf(bar.t, pw) + layout.colLeft;
     lines.push({ x0, x1: x0 + layout.colWidth, top, bottom, dash: dashFor(mark, ratio, approx) });
   }
-  if (!lines.length) return;
-  ctx.save();
-  ctx.globalAlpha = alpha;
-  ctx.strokeStyle = color;
-  ctx.lineWidth = mark / ratio;
-  ctx.lineCap = 'butt';
-  for (const line of lines) {
-    ctx.setLineDash(line.dash);
-    ctx.beginPath();
-    const y = (line.top + line.bottom) / 2;
-    ctx.moveTo(line.x0, y);
-    ctx.lineTo(line.x1, y);
-    ctx.stroke();
+  if (lines.length) {
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = mark / ratio;
+    ctx.lineCap = 'butt';
+    for (const line of lines) {
+      ctx.setLineDash(line.dash);
+      ctx.beginPath();
+      const y = (line.top + line.bottom) / 2;
+      ctx.moveTo(line.x0, y);
+      ctx.lineTo(line.x1, y);
+      ctx.stroke();
+    }
+    ctx.restore();
   }
-  ctx.restore();
+  if (settings.signalPocPath) {
+    let path = signalsFrame?.path ?? null;
+    if (!signalsFrame) {
+      const times: number[] = [];
+      for (const bar of data.bars.values()) {
+        if (bar.t + tfMs > (replaying() ? now : Infinity) || bar.t + tfMs < view.t0 || bar.t > view.t1) continue;
+        times.push(bar.t);
+      }
+      times.sort((a, b) => a - b);
+      if (times.length && data.bars.has(times[0]! - tfMs)) times.unshift(times[0]! - tfMs);
+      path = signalsCache.pocPath(data, { step, tfMs, now, sourceNow: settleNow === Infinity ? now : sourceNow }, times);
+    }
+    const exact = new Set<number>();
+    if (path) for (const pt of path.points) if (pt.exact) exact.add(pt.t);
+    paintSignalPocPath(ctx, path, lod, tfMs, view, pw, ph, p, settings, layout, settings.candlePoc ? (t => exact.has(t)) : undefined);
+  }
 }
