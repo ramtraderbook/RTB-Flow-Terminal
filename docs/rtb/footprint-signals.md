@@ -127,9 +127,10 @@ cache.bigOrdersAt(data, t, prints, printsRevision, ctx, options) // options.cut 
 fine $0.025) it gives $0.05, $0.10, $0.10 and $0.25. It never depends on zoom or grouping. `signalFineWant(view, tfMs, margin)`
 asks only for the view's whole candles plus `SIGNAL_FINE_MARGIN_BARS` (2) candles on each side, never a day. Exhaustion reads this
 second load while it is on and the footprint draws, asked only while its marks can draw (level of detail) and for at most
-`signalFineMaxCandles(plotW)` candles: at least `SIGNAL_FINE_MAX_CANDLES` (150), `floor(plotW / 20)` px candle slots on a known
-map width, and the hard safety cap `SIGNAL_FINE_SAFETY_CANDLES` (1,000), so 125 candles of 22 px on a 2,758 px map ask while a
-zoomed-out view over a week (1m, 5m or 1h) asks nothing. The load has a 60 s deadline in our code
+`signalFineMaxCandles(plotW)` candles: one per `SIGNAL_FINE_MIN_CANDLE_PX` (12 px, the width where marks start to draw) of
+map width plus `SIGNAL_FINE_VIEW_MARGIN` (6, the 2-candle padding each side and rounding), capped at `SIGNAL_FINE_SAFETY_CANDLES`
+(1,000), with `SIGNAL_FINE_MAX_CANDLES` (150) only when no width is known; 15-22 px candles on a 2,758 px map ask, while a
+zoomed-out week at 5m (2,016 candles) asks nothing. The load has a 60 s deadline in our code
 (`withFootprintDeadline`), a 5 s backoff doubling to 30 s, at most two live slots, abort propagation through `hub.footprint`, the
 source and `ChartHistory` (a shared grid answer is never rejected for another caller), immediate slot release for a cancellable
 request and slot abandonment after 5 s for a source that ignores the signal; a late answer is dropped (JD-A-101). Unusual cells, large orders and the POC path stay on the drawn rows. The mark
@@ -305,8 +306,9 @@ $5M 2.6 %. The default is $1.5M (BTC-sized).
   that no alert fires in replay, what a throttled hidden tab does (the 90 s gap is a heuristic; a phone in a pocket or a suspended
   tab may miss alerts) and that a sleeping one misses old candles, that the order alert's size is its own above the marks'
   (default $5M against $1.5M), and that unusual cells need 30 recorded candles and are not judged on 1d.
-- The fine load is asked only while its marks can draw and for a bounded stretch (`signalFineMaxCandles`: map width / 20 px slots,
-  at least 150 and at most 1,000 safety candles); a zoomed-out view over a week asks nothing. The hover and panel note tell fine rows still loading (`fine-loading`) apart from no fine rows from the source
+- The fine load is asked only while its marks can draw and for a bounded stretch (`signalFineMaxCandles`: one candle per 12 px
+  of map width plus 6 margin candles, at most 1,000 safety candles; 150 when no width is known); a zoomed-out week at 5m asks
+  nothing, while 15-22 px candles on a 2,758 px map ask. The hover and panel note tell fine rows still loading (`fine-loading`) apart from no fine rows from the source
   (`fine-missing`) (JD-B-106). The exhaustion rule uses exactly three equal price bands, said as three in panel and guide
   (JD-B-107).
 

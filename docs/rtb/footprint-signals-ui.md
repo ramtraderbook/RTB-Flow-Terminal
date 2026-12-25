@@ -68,8 +68,9 @@ whole candles plus `SIGNAL_FINE_MARGIN_BARS` (2) candles on each side.
 `SignalHost` (new module, keeping upstream hooks tiny) keeps a second `FootprintData` (`fine`) loaded through the same footprint
 route with that fixed row step, only while **Exhaustion at the extremes** is on, the footprint draws, its marks can draw at the
 current level of detail (bars present and numbers or tall enough rows) and the view spans at most `signalFineMaxCandles(plotW)`
-candles (`SIGNAL_FINE_MAX_CANDLES` 150 without a width, `floor(plotW / 20)` px slots, hard safety cap `SIGNAL_FINE_SAFETY_CANDLES`
-1,000): 125 candles of 22 px on a 2,758 px map ask, while a zoomed-out view over a week (including 1h) asks nothing
+candles (`signalFineMaxCandles(plotW)`: one candle per `SIGNAL_FINE_MIN_CANDLE_PX` 12 px of map width plus `SIGNAL_FINE_VIEW_MARGIN`
+6, hard safety cap `SIGNAL_FINE_SAFETY_CANDLES` 1,000; `SIGNAL_FINE_MAX_CANDLES` 150 without a width): 15-22 px candles on a
+2,758 px map ask, while a zoomed-out week at 5m (2,016 candles) asks nothing
 The load is bounded by `withFootprintDeadline` (60 s deadline, 5 s backoff doubling to 30 s): on timeout the request's own signal
 is aborted (the map's fine load carries it through `hub.footprint`, the source and `ChartHistory`; one caller's abort never cancels
 the shared grid answer), a cancellable source frees its slot at once, a non-cancellable one (the browser engine) has its slot

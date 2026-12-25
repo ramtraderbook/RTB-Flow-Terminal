@@ -189,7 +189,7 @@ test('wide map bounds: 125 candles at 22 px ask, a week on a wide map asks nothi
   };
   assert.equal(run(125, 2758), 1, '125 candles of 22 px on a 2,758 px map ask');
   assert.equal(run(2016, 2758, '5m'), 0, 'a week of 5m candles asks nothing');
-  assert.equal(run(168, 2758, '1h'), 0, 'a week of 1h candles on a 2,758 px map asks nothing');
+  assert.equal(run(168, 2758, '1h'), 1, 'a week of 1h candles at 16 px on a 2,758 px map asks (marks draw)');
 });
 
 test('outage: the alert print loader abandons a hanging uncancellable source and answers again after an hour', async t => {

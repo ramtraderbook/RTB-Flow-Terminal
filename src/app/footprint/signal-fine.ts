@@ -10,12 +10,14 @@ export const SIGNAL_FINE_MARGIN_BARS = 2;
 export const SIGNAL_FINE_MAX_CANDLES = 150;
 /** Hard safety cap for very wide maps, so even an extreme window stays bounded. */
 export const SIGNAL_FINE_SAFETY_CANDLES = 1000;
-/** A candle slot needs about this much width for the footprint and its end-piece exhaustion marks to be readable. */
-export const SIGNAL_FINE_MIN_CANDLE_PX = 20;
-/** How many candles the fine exhaustion load may ask for: bounded by the visible map width and the high safety cap.
- * A zoomed-out week still asks nothing; 125 candles of 22 px on a 2,758 px map are allowed (the old 120 hid them). */
+/** A candle slot wider than this (12 px) draws its footprint marks, so exhaustion may load its fine rows. */
+export const SIGNAL_FINE_MIN_CANDLE_PX = 12;
+/** The fine window's 2-candle padding each side plus whole-candle rounding at both ends: about 6 candles. */
+export const SIGNAL_FINE_VIEW_MARGIN = 6;
+/** How many candles the fine exhaustion load may ask for: one per 12 px of map width plus the view margin, under the hard
+ * safety cap. On 2,758 px maps 15-22 px candles ask; a zoomed-out week of 5m (2,016 candles) still asks nothing. */
 export function signalFineMaxCandles(plotW?: number): number {
-  if (plotW && plotW > 0) return Math.max(SIGNAL_FINE_MAX_CANDLES, Math.min(SIGNAL_FINE_SAFETY_CANDLES, Math.floor(plotW / SIGNAL_FINE_MIN_CANDLE_PX)));
+  if (plotW && plotW > 0) return Math.min(SIGNAL_FINE_SAFETY_CANDLES, Math.floor(plotW / SIGNAL_FINE_MIN_CANDLE_PX) + SIGNAL_FINE_VIEW_MARGIN);
   return SIGNAL_FINE_MAX_CANDLES;
 }
 
