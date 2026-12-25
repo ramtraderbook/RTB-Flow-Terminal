@@ -57,6 +57,7 @@ const SETS = { cflow: 8 * DAY, cwide: 8 * DAY, cbars: DAY, crowswide: DAY, crows
 
 async function world() {
   const files = new Map<string, ArrayBuffer>(), own: string[] = [];
+  let hold: Promise<void> | null = null;
   const oldHour = OPEN - 10 * DAY + 2 * HOUR; // older than the server's week
   const t = oldHour + 30 * MINUTE;
   files.set(`cbars/${Math.floor(oldHour / SETS.cbars) * SETS.cbars}.bin`, file(Math.floor(oldHour / SETS.cbars) * SETS.cbars, [cbarsBlock(oldHour)]));
@@ -67,8 +68,9 @@ async function world() {
   (globalThis as { Worker?: unknown }).Worker = FakeWorker;
   const source = {
     kind: 'server', bootstrap: async () => ({}),
-    footprint: async (inst: string, tf: string, from: number, to: number, rowStep: number, _cuts: unknown, budget?: number): Promise<FootprintResponse> => {
-      own.push(`footprint|${from}|${to}|${budget ?? ''}`);
+    footprint: async (inst: string, tf: string, from: number, to: number, rowStep: number, _cuts: unknown, budget?: number, _venues?: boolean, _sums?: boolean, _priority?: string, signal?: AbortSignal): Promise<FootprintResponse> => {
+      own.push(`footprint|${from}|${to}|${budget ?? ''}|${signal ? 'signal' : ''}`);
+      if (hold) await hold;
       return { step: rowStep > 0 ? rowStep : 1, fine: 0.25, bars: [], from };
     },
     printsOf: async (from: number, to: number, min: number): Promise<{ prints: Print[]; floor: number; final: boolean }> => {
@@ -95,18 +97,18 @@ async function world() {
   });
   hub.older = history;
   await flush();
-  return { hub, store, state, source, own, oldHour, t, printHour, history };
+  return { hub, store, state, source, own, oldHour, t, printHour, history, setHold: (p: Promise<void> | null) => { hold = p; } };
 }
 
 test('RED/GREEN: map fine load goes through the Hub source (ChartHistory archive) and judges exhaustion on old archive rows', async () => {
   const heat = fs.readFileSync('src/app/panes/heat-pane.ts', 'utf8');
   assert.doesNotMatch(heat, /footprintLoadForSignals/, 'heat-pane must not bypass source wrappers with the direct alert loader');
-  assert.match(heat, /readonly #footprintLoad: FootprintLoad = \(inst, tf, from, to, rows, lines, budget, venues, sums, priority\) => this\.hub\.footprint\(inst, tf, from, to, rows, lines, budget, venues, sums, priority\);/, 'Karl\'s #footprintLoad form restored');
+  assert.match(heat, /readonly #footprintLoad: FootprintLoad = \(inst, tf, from, to, rows, lines, budget, venues, sums, priority, signal\) => this\.hub\.footprint\(inst, tf, from, to, rows, lines, budget, venues, sums, priority, signal\);/, 'the map fine load carries the signal through hub.footprint');
 
   const w = await world();
   const host = new SignalHost();
   const data = new FootprintData(); data.step = 1; data.fine = 0.25;
-  const load: FootprintLoad = (inst, tf, from, to, rowStep, cuts, budget, venues, sums, priority) => w.hub.footprint(inst, tf, from, to, rowStep, cuts, budget, venues, sums, priority);
+  const load: FootprintLoad = (inst, tf, from, to, rowStep, cuts, budget, venues, sums, priority, signal) => w.hub.footprint(inst, tf, from, to, rowStep, cuts, budget, venues, sums, priority, signal);
   let loads = 0;
   host.ensureFine({
     data, state: w.state, view: { t0: w.t, t1: w.t + MINUTE, p0: 99, p1: 121 }, drawn: true, markets: [PERP], tf: '1m', tfMs: MINUTE,
@@ -141,4 +143,33 @@ test('prints for large orders still go through ChartHistory attached after the H
   const own = ownPrintsFor(w.hub.prints, from, to, 100_000, [PERP]);
   assert.ok(own, 'private print window answered');
   assert.ok(own!.rows.some(p => p.id === PERP && p.usd === 1_000_000), `archive print held: ${JSON.stringify(own!.rows)}`);
+});
+
+test('map fine load carries the AbortSignal through Hub and ChartHistory; aborting one shared-grid caller does not reject another', async () => {
+  const w = await world();
+  const recentFrom = OPEN - 5 * MINUTE, recentTo = OPEN - 4 * MINUTE;
+  const one = new AbortController();
+  await w.hub.footprint(PERP, '1m', recentFrom, recentTo, 1, [], 5000, false, false, undefined, one.signal);
+  assert.ok(w.own.some(x => x.includes('signal')), 'the signal reaches the source for a direct footprint call');
+
+  const hour = Math.min(OPEN, Math.floor((NOW - 7 * DAY) / MINUTE) * MINUTE);
+  const from = hour - 2 * MINUTE, to = hour - MINUTE;
+  let release!: () => void;
+  w.setHold(new Promise<void>(ok => { release = ok; }));
+  const before = w.own.length;
+  const a = new AbortController();
+  let rejected: unknown = null, doneB = false;
+  const pa = w.hub.footprint(PERP, '1m', from, to, 1, [], 5000, false, false, undefined, a.signal).catch(e => { rejected = e; });
+  const pb = w.hub.footprint(PERP, '1m', from, to, 1, [], 5000, false, false, undefined, new AbortController().signal).then(() => { doneB = true; });
+  await flush(10);
+  assert.equal(w.own.length, before + 1, 'both callers share one grid answer');
+  a.abort();
+  await flush(10);
+  assert.ok(rejected, 'the aborted caller rejects while the shared grid request is still pending');
+  assert.equal(doneB, false, 'the other caller is still waiting on the shared answer');
+  w.setHold(null);
+  release();
+  await pb;
+  await pa;
+  assert.equal(doneB, true, 'the other caller resolves with the shared grid answer');
 });

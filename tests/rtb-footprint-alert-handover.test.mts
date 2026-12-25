@@ -48,15 +48,15 @@ test('the map never draws: one alert at a step of its own', () => at(S - 5000, a
   assert.equal(r.fired.length, 1); assert.ok(r.steps.every(x => x > 0));
 }));
 
-test('a request that hangs: asked again after 20 s, the alert comes inside the 30 s, the late answer adds none', () => at(S - 5000, async set => {
+test('a request that hangs: asked again after 60 s, the alert comes before the pending bound, the late answer adds none', () => at(S - 5000, async set => {
   const out: ((rows: Print[]) => void)[] = [], r = rig(() => out.length ? (out.push(() => {}), Promise.resolve([order(T + M)])) : new Promise(ok => out.push(ok)));
   await r.tick();
-  for (let i = 1; i < 20; i++) { set(S + i * 1000); await r.tick(); }
+  for (let i = 1; i < 60; i++) { set(S + i * 1000); await r.tick(); }
   assert.equal(r.fired.length, 0); assert.equal(out.length, 1);
-  set(S + 22_000); await r.tick(); // timeout detected: abort and back off
-  set(S + 28_000); await r.tick(); await r.tick();
+  set(S + 61_000); await r.tick(); // timeout detected: abort and back off
+  set(S + 67_000); await r.tick(); await r.tick();
   assert.equal(r.fired.length, 1); assert.equal(out.length, 2);
-  out[0]!([order(T + 2 * M), order(T + 3 * M)]); await turn(); set(S + 23_000); await r.tick();
+  out[0]!([order(T + 2 * M), order(T + 3 * M)]); await turn(); set(S + 68_000); await r.tick();
   assert.equal(r.fired.length, 1); assert.match(r.fired[0]!.text, /bought 1 order,/);
 }));
 
@@ -79,7 +79,7 @@ test('a request refused at 19 s frees the loader at once', () => at(S - 5000, as
 
 test('a source that never answers: two requests a candle, no alert', () => at(S - 5000, async set => {
   let n = 0; const r = rig(() => { n++; return never(); });
-  await r.tick(); for (let i = 1; i < 60; i++) { set(S + i * 1000); await r.tick(); }
+  await r.tick(); for (let i = 1; i < 130; i++) { set(S + i * 1000); await r.tick(); }
   assert.equal(n, 2); assert.equal(r.fired.length, 0);
 }));
 

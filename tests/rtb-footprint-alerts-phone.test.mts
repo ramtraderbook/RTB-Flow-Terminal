@@ -140,7 +140,7 @@ function ownPrintsWorld() {
   return { hub, queue };
 }
 
-test('2 a print request that never settles does not stop later order alerts: after 20 s the next may ask, a late answer is dropped', async () => {
+test('2 a print request that never settles does not stop later order alerts: after 60 s the next may ask, a late answer is dropped', async () => {
   const realNow = Date.now;
   let now = T0;
   Date.now = () => now;
@@ -152,10 +152,10 @@ test('2 a print request that never settles does not stop later order alerts: aft
     now = T0 + 10_000;
     assert.equal(ensureOwnPrints(book, T0, T0 + TF5, 25_000), 'waiting', 'still within the limit: only one request in flight');
     assert.equal(queue.length, 1);
-    now = T0 + 20_001;
+    now = T0 + 60_001;
     assert.equal(ensureOwnPrints(book, T0, T0 + TF5, 25_000), 'waiting', 'timed out: backs off before asking again');
     assert.equal(queue.length, 1);
-    now = T0 + 26_000;
+    now = T0 + 67_000;
     assert.equal(ensureOwnPrints(book, T0, T0 + TF5, 25_000), 'waiting', 'after the backoff the next request may go');
     assert.equal(queue.length, 2);
     const fresh: Print = { t: T0 + 2_000, id: MARKET, side: 'buy', price: 48_000, usd: 6_000_000 };

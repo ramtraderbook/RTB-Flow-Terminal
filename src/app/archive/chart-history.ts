@@ -49,6 +49,17 @@ const ROW_STEP = 4;
 /** The markets the recorder records. */
 const MARKETS = ARCHIVED_MARKETS;
 
+/** RTB: reject one caller's wait on abort without cancelling a shared request other callers may still need. */
+function abortable<T>(value: Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (!signal) return value;
+  if (signal.aborted) return Promise.reject(signal.reason ?? new Error('aborted'));
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = (): void => reject(signal.reason ?? new Error('aborted'));
+    signal.addEventListener('abort', onAbort, { once: true });
+    value.then(v => { signal.removeEventListener('abort', onAbort); resolve(v); }, e => { signal.removeEventListener('abort', onAbort); reject(e); });
+  });
+}
+
 export type ChartHistoryOptions = {
   /** BTC folder containing latest.json. */
   base: string;
@@ -121,7 +132,7 @@ export class ChartHistory {
       ...(source.flowMinutes ? { flowMinutes: source.flowMinutes.bind(source) } : {}),
       ...(source.kind === 'server' && source.flow ? { flow: source.flow.bind(source) } : {}),
     };
-    source.footprint = (inst, tf, from, to, rowStep, cuts, budget, venues, sums, priority) => this.#footprint(inst, tf, from, to, rowStep, cuts, budget, venues, sums, priority);
+    source.footprint = (inst, tf, from, to, rowStep, cuts, budget, venues, sums, priority, signal) => this.#footprint(inst, tf, from, to, rowStep, cuts, budget, venues, sums, priority, signal); // RTB: pass the optional AbortSignal
     source.prints = async (from, to, min) => { const all = await this.#prints(from, to, min); return all.floor > (min ?? 0) ? wholeOnlyFrom(all.prints, all.floor) : all.prints; };
     if (this.#own.printsOf) source.printsOf = (from, to, min, only, signal) => this.#prints(from, to, min, only, signal);
     if (this.#own.printsAt) source.printsAt = (starts, ms, min) => this.#printsAt(starts, ms, min);
@@ -347,42 +358,44 @@ export class ChartHistory {
   // ---- The questions ---------------------------------------------------------------------------------------------------------------------
 
   async #footprint(...args: Parameters<DataSource['footprint']>): Promise<FootprintResponse> {
-    const [inst, tf, from, to, rowStep, cuts, budget, venues, sums, priority] = args, info = this.#known(), tfMs = TIMEFRAMES[tf];
+    const [inst, tf, from, to, rowStep, cuts, budget, venues, sums, priority, signal] = args, info = this.#known(), tfMs = TIMEFRAMES[tf];
     // Rows asked with no budget are about the source's own recording alone (the traps read it on its finest).
     if (!info || !tfMs || (budget === undefined && rowStep < SUMS_STEP) || to <= info.first || !(to > from)) return this.#own.footprint(...args);
-    const hour = await this.#split(info), bar = Math.ceil(hour / tfMs) * tfMs, split = bar <= info.through ? bar : hour;
+    const hour = await abortable(this.#split(info), signal), bar = Math.ceil(hour / tfMs) * tfMs, split = bar <= info.through ? bar : hour;
     const ids = inst.split(',').filter(Boolean);
     if (this.options.local) {
       if (from >= hour) return this.#own.footprint(...args);
       // Partition the minute input, not the candle output. Both sources may contribute to the seam candle.
-      const live = to <= hour ? await this.#grid(args) : await this.#own.footprint(inst, tf, hour, to, rowStep, cuts, budget, venues, sums, priority);
+      const live = to <= hour ? await abortable(this.#grid(args), signal) : await this.#own.footprint(inst, tf, hour, to, rowStep, cuts, budget, venues, sums, priority, signal);
       if (to > hour && live.from !== undefined && live.from > hour) return live;
-      try { return { ...live, ...await this.#older(info, ids, tfMs, from, Math.min(to, hour), rowStep, sums === true, live) }; }
-      catch { return this.#own.footprint(...args); }
+      try { return { ...live, ...await abortable(this.#older(info, ids, tfMs, from, Math.min(to, hour), rowStep, sums === true, live), signal) }; }
+      catch (error) { if (signal?.aborted) throw error; return this.#own.footprint(...args); }
     }
     let answer: FootprintResponse;
     if (from >= split) {
       answer = await this.#own.footprint(...args);
     } else {
       const past = to <= split;
-      const live = past ? await this.#grid(args) : await this.#own.footprint(inst, tf, split, to, rowStep, cuts, budget, venues, sums, priority);
+      const live = past ? await abortable(this.#grid(args), signal) : await this.#own.footprint(inst, tf, split, to, rowStep, cuts, budget, venues, sums, priority, signal);
       // The source answered only its newest part: what is before it is asked for next.
       if (!past && live.from !== undefined && live.from > split) {
         answer = live;
       } else {
         try {
-          const older = await this.#older(info, ids, tfMs, from, past ? to : split, rowStep, sums === true, live);
+          const older = await abortable(this.#older(info, ids, tfMs, from, past ? to : split, rowStep, sums === true, live), signal);
           answer = { ...live, ...older };
         } catch (error) {
+          if (signal?.aborted) throw error;
           if (past) throw error;
           answer = { ...live, from: split };
         }
       }
     }
+    if (signal?.aborted) throw signal.reason ?? new Error('aborted');
     if (!this.#gaps) return answer;
     const ownFrom = Math.max(from, split, answer.from ?? from);
     if (!(to > ownFrom)) return answer;
-    return this.#healFootprint(info, answer, ids, tfMs, ownFrom, to, rowStep, sums === true);
+    return abortable(this.#healFootprint(info, answer, ids, tfMs, ownFrom, to, rowStep, sums === true), signal);
   }
 
   async #healFootprint(

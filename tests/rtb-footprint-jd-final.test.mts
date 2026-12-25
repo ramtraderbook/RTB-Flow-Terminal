@@ -47,7 +47,7 @@ function makeState(tf = '5m', panel: Partial<{ exhaustion: boolean; unusual: boo
 
 // ---- A101: a footprint load that never settles stops holding the loader after 20 s -----------------------------
 
-test('A101 a hanging footprint load of the alerts is rejected after 20 s: the next tick asks again and alerts inside freshness', async (t) => {
+test('A101 a hanging footprint load of the alerts is rejected after 60 s: the next tick asks again and alerts inside the pending bound', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const realPerf = Object.getOwnPropertyDescriptor(globalThis, 'performance')!;
   const realNow = Date.now;
@@ -74,11 +74,11 @@ test('A101 a hanging footprint load of the alerts is rejected after 20 s: the ne
     assert.equal(calls, 1, 'first request hangs');
     clock += 10_000; perf = clock; engine.tick(clock); await flush();
     assert.equal(calls, 1, 'still inside the limit: no second request');
-    clock += 11_000; perf = clock;
+    clock += 51_000; perf = clock;
     engine.tick(clock); await flush();
-    t.mock.timers.tick(20_000); await flush();
+    t.mock.timers.tick(60_000); await flush();
     assert.equal(engine.rows.busy, false, 'the timed-out request no longer holds FootprintData');
-    clock += 5_000; perf = clock;
+    clock += 6_000; perf = clock;
     engine.tick(clock); await flush();
     engine.tick(clock); await flush();
     assert.equal(calls, 2, 'the next tick after the retry pause asks again');
@@ -93,7 +93,7 @@ test('A101 a hanging footprint load of the alerts is rejected after 20 s: the ne
   }
 });
 
-test('A101 the map\'s fine exhaustion load is bounded too: after 20 s it is free and the next frame asks again', async (t) => {
+test('A101 the map\'s fine exhaustion load is bounded too: after 60 s it is free and the next frame asks again', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const realPerf = Object.getOwnPropertyDescriptor(globalThis, 'performance')!;
   const realNow = Date.now;
@@ -116,11 +116,11 @@ test('A101 the map\'s fine exhaustion load is bounded too: after 20 s it is free
     const req = { data, state, view: { t0: T0, t1: T0 + M, p0: 0, p1: 1 }, drawn: true, markets: [MARKET], tf: '1m', tfMs: M, load, onLoad: () => { loaded++; }, sourceNow: T0 + M };
     host.ensureFine(req);
     assert.equal(calls, 1); assert.equal(host.fine.busy, true);
-    perf += 10_000; host.ensureFine(req); assert.equal(calls, 1, 'still inside 20 s');
-    perf += 11_000;
-    t.mock.timers.tick(20_000); await flush();
+    perf += 10_000; host.ensureFine(req); assert.equal(calls, 1, 'still inside 60 s');
+    perf += 51_000;
+    t.mock.timers.tick(60_000); await flush();
     assert.equal(host.fine.busy, false, 'timed out: the fine loader is free');
-    perf += 5_000;
+    perf += 6_000;
     host.ensureFine(req); await flush();
     assert.equal(calls, 2, 'the next frame asks again');
     assert.equal(host.fine.bars.size, 1); assert.equal(loaded, 1);

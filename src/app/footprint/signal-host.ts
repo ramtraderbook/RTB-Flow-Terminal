@@ -8,7 +8,7 @@ import { SignalsView } from './signal-view.ts';
 import { signalRowLines } from './signal-hover.ts';
 import { signalRowLayout, signalRowHitWidth, type BaseRowLayout } from './signal-geometry.ts';
 import { signalAnyOn, signalMinOrderUsd, signalSwitches } from './signal-settings.ts';
-import { signalFineStep, signalFineWant, SIGNAL_FINE_MAX_CANDLES } from './signal-fine.ts';
+import { signalFineStep, signalFineWant, signalFineMaxCandles } from './signal-fine.ts';
 import { footprintFineAt } from './grouping.ts';
 import { unusualLoadFrom } from './signals/unusual.ts';
 import { footprintLayout } from '../panes/footprint.ts';
@@ -50,7 +50,7 @@ export class SignalHost {
   ensureFine(o: {
     data: FootprintData; state: AppState; view: Bounds; drawn: boolean; markets: readonly string[];
     tf: string; tfMs: number; load: FootprintLoad; onLoad: () => void; sourceNow: number;
-    lod?: { readonly barAlpha: number; readonly sellBuyAlpha: number }; rowPx?: number;
+    lod?: { readonly barAlpha: number; readonly sellBuyAlpha: number }; rowPx?: number; plotW?: number;
   }): void {
     const sw = signalSwitches(o.state.footprint);
     const on = o.drawn && sw.exhaustion && o.markets.length > 0;
@@ -63,7 +63,7 @@ export class SignalHost {
       if (step > 0 && marksCanDraw) {
         const want = signalFineWant(o.view, o.tfMs);
         const candles = o.tfMs > 0 ? Math.ceil((want.to - want.from) / o.tfMs) : Infinity;
-        if (candles <= SIGNAL_FINE_MAX_CANDLES) {
+        if (candles <= signalFineMaxCandles(o.plotW)) {
           this.fine.ensure(o.markets.join(','), o.tf, { t0: want.from, t1: want.to, p0: o.view.p0, p1: o.view.p1 }, step, this.#boundedFineLoad(o.load), o.onLoad, [], o.sourceNow);
           return;
         }

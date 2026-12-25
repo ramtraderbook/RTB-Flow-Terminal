@@ -28,20 +28,23 @@ interface PrintsLookup {
 }
 interface HubState {
   readonly hub: HubPrintsLike; answers: number; main: PrintsWindow | null; own: OwnPrints[];
-  busy: { id: number; at: number; controller: AbortController } | null; seq: number;
-  outstanding: number; backoffUntil: number; backoffMs: number;
+  busy: { id: number; at: number; controller: AbortController; release?: () => void } | null; seq: number;
+  outstanding: number; backoffUntil: number; backoffMs: number; serialized: boolean;
 }
 const MAX_OWN = 4;
 /** RTB: how long one of the alert's own print requests holds the loader before the next may ask (a late answer is dropped). */
-export const OWN_PRINT_TIMEOUT_MS = 20_000;
-/** First pause after a timed-out print request; doubled after each timeout up to a cap. */
+export const OWN_PRINT_TIMEOUT_MS = 60_000;
+/** First pause after a timed-out print request; doubled up to 30 s so alerts return within 90 s of the server. */
 const OWN_PRINT_BACKOFF_MS = 5_000;
-const OWN_PRINT_BACKOFF_MAX_MS = 300_000;
+export const OWN_PRINT_BACKOFF_MAX_MS = 30_000;
+/** A source that ignores its AbortSignal has its outstanding slot abandoned after this stated wait. */
+export const OWN_PRINT_ABANDON_MS = 5_000;
+export const OWN_PRINT_MAX_OUTSTANDING = 2;
 const hubs = new WeakMap<object, HubState>();
 
 /** RTB: remember a hub for its print book (no source is read here); callable anytime, e.g. from the map's frame. */
 export function rememberPrintsHub(hub: HubPrintsLike): void {
-  if (!hubs.has(hub.prints)) hubs.set(hub.prints, { hub, answers: 0, main: null, own: [], busy: null, seq: 0, outstanding: 0, backoffUntil: 0, backoffMs: 0 });
+  if (!hubs.has(hub.prints)) hubs.set(hub.prints, { hub, answers: 0, main: null, own: [], busy: null, seq: 0, outstanding: 0, backoffUntil: 0, backoffMs: 0, serialized: false });
 }
 /** RTB: remember a hub passed where a print source is expected (the map hands its hub to the signals frame). */
 export function rememberPrintsSource(source: unknown): void {
@@ -84,12 +87,14 @@ export function ensureOwnPrints(book: object, from: number, to: number, minUsd: 
   const now = Date.now();
   if (st.busy) {
     if (now - st.busy.at < OWN_PRINT_TIMEOUT_MS) return 'waiting';
-    st.busy.controller.abort();
+    const timedOut = st.busy;
     st.busy = null;
+    timedOut.controller.abort();
+    timedOut.release?.();
     st.backoffMs = st.backoffMs > 0 ? Math.min(st.backoffMs * 2, OWN_PRINT_BACKOFF_MAX_MS) : OWN_PRINT_BACKOFF_MS;
     st.backoffUntil = now + st.backoffMs;
   }
-  if (st.outstanding >= 2 || now < st.backoffUntil) return 'waiting';
+  if (st.outstanding >= (st.serialized ? 1 : OWN_PRINT_MAX_OUTSTANDING) || now < st.backoffUntil) return 'waiting';
   // Look `source.prints` up at the call: a source attached or replaced after the hub was made (ChartHistory) is seen.
   const source = st.hub.source as PrintsLookup | null | undefined;
   if (typeof source?.printsOf !== 'function' && typeof source?.prints !== 'function') return 'unavailable';
@@ -113,10 +118,18 @@ export function ensureOwnPrints(book: object, from: number, to: number, minUsd: 
   const run = <T>(call: () => Promise<T>, ok: (value: T) => void, no: () => void): void => {
     st.outstanding++;
     let down = false;
+    let abandon: ReturnType<typeof setTimeout> | null = null;
     const release = (): void => { if (!down) { down = true; st.outstanding = Math.max(0, st.outstanding - 1); } };
+    const scheduleAbandon = (): void => {
+      if (down || abandon) return;
+      abandon = setTimeout(() => { abandon = null; st.serialized = true; release(); }, OWN_PRINT_ABANDON_MS);
+      (abandon as { unref?: () => void }).unref?.();
+    };
+    if (st.busy) st.busy.release = scheduleAbandon;
+    const done = (fn: () => void): void => { if (abandon) { clearTimeout(abandon); abandon = null; } release(); fn(); };
     let answer: Promise<T>;
-    try { answer = Promise.resolve(call()); } catch { release(); no(); return; }
-    answer.then(value => { release(); ok(value); }, () => { release(); no(); });
+    try { answer = Promise.resolve(call()); } catch { done(no); return; }
+    answer.then(value => done(() => ok(value)), () => done(no));
   };
   try {
     if (typeof source?.printsOf === 'function' && idsKey) {

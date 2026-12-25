@@ -2290,7 +2290,7 @@ export class HeatPane {
   }
 
   /** The source's question for the footprint's bars. */
-  readonly #footprintLoad: FootprintLoad = (inst, tf, from, to, rows, lines, budget, venues, sums, priority) => this.hub.footprint(inst, tf, from, to, rows, lines, budget, venues, sums, priority);
+  readonly #footprintLoad: FootprintLoad = (inst, tf, from, to, rows, lines, budget, venues, sums, priority, signal) => this.hub.footprint(inst, tf, from, to, rows, lines, budget, venues, sums, priority, signal); // RTB: carries the fine load's AbortSignal
 
   /**
    * What the footprint's bars are asked for while the footprint shows or a Bar stats statistic reads rows (`statsReadRows`): the markets, the
@@ -2417,7 +2417,7 @@ export class HeatPane {
     // The table alone draws nothing on the map: the footprint's level of detail stays off, and with it the heatmap's dimming and the traps.
     this.#lodFrame = this.#lod.step(now, { enabled: drawn, hasData: this.#footprint.bars.size > 0, widthCss: pw * tfMs / (v.t1 - v.t0), rowHeightCss: rowH, factor });
     this.#lodFrame = footprintModeLod(this.#lodFrame); // RTB: footprint mode keeps the heat map at its own strength
-    this.#signals.ensureFine({ data: this.#footprint, state, view: v, drawn, markets, tf: state.timeframe, tfMs, load: this.#footprintLoad, onLoad: () => this.invalidate(), sourceNow: this.hub.sourceNow(), lod: this.#lodFrame, rowPx: rowH }); // RTB: fixed fine exhaustion load, only while marks can draw
+    this.#signals.ensureFine({ data: this.#footprint, state, view: v, drawn, markets, tf: state.timeframe, tfMs, load: this.#footprintLoad, onLoad: () => this.invalidate(), sourceNow: this.hub.sourceNow(), lod: this.#lodFrame, rowPx: rowH, plotW: pw }); // RTB: fixed fine exhaustion load, only while marks can draw
     // A trap needs the candles and the footprint to be the same market's; a chart showing a reference series instead says nothing about this market's flow.
     // Only while the footprint shows: switched off with the table still on, its fade must not start another scan.
     if (drawn && this.#lodFrame.barAlpha > 0.05 && state.seriesInstrument === state.marketId && !replaying()) {

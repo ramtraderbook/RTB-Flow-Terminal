@@ -67,10 +67,14 @@ whole candles plus `SIGNAL_FINE_MARGIN_BARS` (2) candles on each side.
 
 `SignalHost` (new module, keeping upstream hooks tiny) keeps a second `FootprintData` (`fine`) loaded through the same footprint
 route with that fixed row step, only while **Exhaustion at the extremes** is on, the footprint draws, its marks can draw at the
-current level of detail (bars present and numbers or tall enough rows) and the view spans at most `SIGNAL_FINE_MAX_CANDLES`
-(120) candles; a zoomed-out view over a week asks nothing. The load is bounded by `withFootprintDeadline` (20 s), which aborts the request's own signal
-(our server load reaches `net.getFootprint`/fetch), backs off, caps a non-cancellable source at two unsettled requests per loader and
-drops a late answer (JD-A-101, JD-B-103). It keeps its own budget
+current level of detail (bars present and numbers or tall enough rows) and the view spans at most `signalFineMaxCandles(plotW)`
+candles (`SIGNAL_FINE_MAX_CANDLES` 150 without a width, `floor(plotW / 20)` px slots, hard safety cap `SIGNAL_FINE_SAFETY_CANDLES`
+1,000): 125 candles of 22 px on a 2,758 px map ask, while a zoomed-out view over a week (including 1h) asks nothing
+The load is bounded by `withFootprintDeadline` (60 s deadline, 5 s backoff doubling to 30 s): on timeout the request's own signal
+is aborted (the map's fine load carries it through `hub.footprint`, the source and `ChartHistory`; one caller's abort never cancels
+the shared grid answer), a cancellable source frees its slot at once, a non-cancellable one (the browser engine) has its slot
+abandoned after 5 s so the loader always asks again, at most two slots are live (probes are serialized after an abandoned slot),
+and a late answer is dropped (JD-A-101, JD-B-103). It keeps its own budget
 and settled bars, is cleared when exhaustion is off, and follows `olderChanged`/`lateHours` like the other loads.
 `signalUnusualFrom` extends the footprint load backward by the allowed recent stretch (`length × span factor` = 60 slots, never beyond the week kept; nothing extra on 1d) while
 **Unusual cells** is on, so the live map actually holds the baseline those cells are judged against even with holes in the recording. `SignalsView.frame`
@@ -131,10 +135,11 @@ last tick while the 90 s gap is only a heuristic and a phone in a pocket or a su
 minutes misses those candles (JD-B-104), that nothing fires in a replay, and that unusual cells need 30 recorded candles (not on 1d). Returning from replay, another coin, market set or timeframe, sounds off or sleep arms afresh, so only candles that settle
 while the alerts are active and watched alert; the order alert's orders are private rows of its own (it never touches the hub's
 book or floors), the hub is handed to the loader when `main.ts` builds the alerts (one marked line), an unanswered request stops
-holding the loader after 20 s and its late answer is dropped, the alert's print call asks `printsOf` for the chart's markets alone
+holding the loader after 60 s and its late answer is dropped, the alert's print call asks `printsOf` for the chart's markets alone
 where available, else narrows a cut answer by size and judges the 5,000 cap on the answer before filtering by market (so an old
-server's cut still warns in Recent; JD-A-104), the footprint bars and alert print requests have the same aborting 20 s deadline
-and backoff (JD-A-101), the hover and the alerts say one order or several with `tn()` (the
+server's cut still warns in Recent; JD-A-104), the footprint bars and alert print requests have the same aborting 60 s deadline,
+30 s backoff cap and 5 s abandonment for a source that ignores the signal (JD-A-101), and a pending candle stays judgeable until
+120 s after settlement so a 20-45 s answer still alerts it once, late and with its own candle, the hover and the alerts say one order or several with `tn()` (the
 unusual alert's `marked {n}` included; JD-B-108), coverage
 and the per-answer stamp come from the hub's own answer evidence, and a flat baseline omits sigma. The alert switches are also
 persisted in `state.sounds` (read field by field by `readPanelSounds`) and obey the

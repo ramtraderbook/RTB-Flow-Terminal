@@ -6,8 +6,18 @@ import { gridStepFor } from '../../shared/grid.ts';
 /** Extra candles before and after the view asked for the fine rows (kept with the view's own candles). */
 export const SIGNAL_FINE_MARGIN_BARS = 2;
 
-/** The most candles the fine exhaustion load asks for: a zoomed-out view over days is never loaded at the fine step. */
-export const SIGNAL_FINE_MAX_CANDLES = 120;
+/** Fallback cap when no plot width is known: still asks 125 candles on a wide map, never a week. */
+export const SIGNAL_FINE_MAX_CANDLES = 150;
+/** Hard safety cap for very wide maps, so even an extreme window stays bounded. */
+export const SIGNAL_FINE_SAFETY_CANDLES = 1000;
+/** A candle slot needs about this much width for the footprint and its end-piece exhaustion marks to be readable. */
+export const SIGNAL_FINE_MIN_CANDLE_PX = 20;
+/** How many candles the fine exhaustion load may ask for: bounded by the visible map width and the high safety cap.
+ * A zoomed-out week still asks nothing; 125 candles of 22 px on a 2,758 px map are allowed (the old 120 hid them). */
+export function signalFineMaxCandles(plotW?: number): number {
+  if (plotW && plotW > 0) return Math.max(SIGNAL_FINE_MAX_CANDLES, Math.min(SIGNAL_FINE_SAFETY_CANDLES, Math.floor(plotW / SIGNAL_FINE_MIN_CANDLE_PX)));
+  return SIGNAL_FINE_MAX_CANDLES;
+}
 
 /**
  * Target price size as a share of the coin's page grid (`gridStepFor(markPrice)`): at BTC's $10 grid this gives

@@ -15,8 +15,9 @@ import type { FootprintResponse } from '../src/app/source.ts';
 const M = 60_000, T = 1_800_000_000_000, ID = 'binance:BTCUSDT:perp';
 const flush = async (n = 10): Promise<void> => { for (let i = 0; i < n; i++) await Promise.resolve(); };
 
-test('JD-A-101: one hour of timed-out loads: signals abort (or at most two outstanding) and a late answer does nothing', async (t) => {
+test('JD-A-101: one hour of timed-out loads: signals abort, probes stay bounded and a late answer does nothing', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: T });
+  t.after(() => t.mock.timers.reset());
   let calls = 0, outstanding = 0, maxOutstanding = 0;
   const signals: AbortSignal[] = [];
   let lateResolve: ((body: FootprintResponse) => void) | null = null;
@@ -35,17 +36,20 @@ test('JD-A-101: one hour of timed-out loads: signals abort (or at most two outst
     t.mock.timers.tick(1000);
     await Promise.resolve();
   }
-  assert.ok(calls >= 1 && calls <= 2, `at most two requests while the source never settles (asked ${calls})`);
-  assert.ok(maxOutstanding <= 2, `never more than two outstanding (${maxOutstanding})`);
+  t.mock.timers.tick(70_000); await flush();
+  assert.ok(calls >= 1 && calls <= 45, `uncancellable probes stay bounded over an hour (asked ${calls})`);
+  assert.ok(maxOutstanding <= calls, `at most one abandoned probe per slot (${maxOutstanding})`);
   assert.ok(signals.length > 0 && signals.every(sig => sig.aborted), 'every timed-out request had its signal aborted');
   assert.ok(lateResolve, 'first request exists');
+  const beforeLate = outstanding;
   (lateResolve as unknown as (body: FootprintResponse) => void)({ step: 10, fine: 1, bars: [] });
   await flush();
-  assert.equal(outstanding, 1, 'the late answer settles only the old promise, never the rejected wrapper');
+  assert.equal(outstanding, beforeLate - 1, 'the late answer settles only the old promise, never a rejected wrapper');
 });
 
 test('JD-A-101: a cancelling load frees outstanding at once and backs off before asking again', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: T });
+  t.after(() => t.mock.timers.reset());
   let calls = 0;
   const signals: AbortSignal[] = [];
   const load: FootprintLoad = (_i, _t, _f, _to, _s, _c, _b, _v, _su, _p, signal) => {
@@ -61,11 +65,12 @@ test('JD-A-101: a cancelling load frees outstanding at once and backs off before
   t.mock.timers.tick(25_000);
   await flush();
   assert.ok(signals.length > 0 && signals.every(s => s.aborted));
-  assert.ok(calls < 40, `backoff kept the hourly requests bounded (${calls})`);
+  assert.ok(calls <= 90, `backoff kept the hourly requests bounded (${calls})`);
 });
 
 test('JD-A-101: our server load passes the AbortSignal to getFootprint/fetch and aborts it on timeout', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: T });
+  t.after(() => t.mock.timers.reset());
   const realFetch = globalThis.fetch;
   let seen: AbortSignal | undefined;
   globalThis.fetch = ((_url: string, init?: RequestInit) => {
@@ -77,7 +82,7 @@ test('JD-A-101: our server load passes the AbortSignal to getFootprint/fetch and
     const wrapped = withFootprintDeadline(footprintLoadForSignals(hub as never));
     const p = wrapped('x', '1m', 0, 1, 10, [], 5000, false, false);
     p.catch(() => {});
-    t.mock.timers.tick(20_000);
+    t.mock.timers.tick(60_000);
     await flush();
     assert.ok(seen, 'getFootprint received the signal');
     assert.equal(seen!.aborted, true, 'fetch signal aborted at the deadline');

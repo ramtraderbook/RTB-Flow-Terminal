@@ -21,6 +21,8 @@ import { amount, figure, inCoins } from '../../units.ts';
 import { t, tn } from '../../i18n.ts';
 import { withFootprintDeadline } from '../signal-load.ts';
 import { FOOTPRINT_SLEEP_GAP_MS } from '../signal-tick.ts';
+/** A pending candle stays judgeable at least this long after settlement while its own slow request is out (item 3). */
+export const FOOTPRINT_PENDING_STALE_MS = 120_000;
 
 export type FootprintAlertKind = 'exhaustion' | 'unusual' | 'orders';
 export const FOOTPRINT_ALERT_KINDS: readonly FootprintAlertKind[] = Object.freeze(['exhaustion', 'unusual', 'orders']);
@@ -276,7 +278,7 @@ export class FootprintAlerts {
             if (!sincePrev) break;
             if (age > maxAge && !atWake) break;
             if (t + tfMs <= openedAt) break;
-            if (!this.#pending.some(e => e.t === t)) fresh.unshift({ t, settleAt, expiresAt: settleAt + maxAge, pick: null });
+            if (!this.#pending.some(e => e.t === t)) fresh.unshift({ t, settleAt, expiresAt: settleAt + Math.max(FOOTPRINT_PENDING_STALE_MS, maxAge), pick: null });
             count++;
             if (atWake || (prev !== null && settleAt <= prev)) break;
             if (prev === null && age > BAR_FRESH_MS) break;

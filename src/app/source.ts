@@ -208,7 +208,7 @@ export interface DataSource {
    * `cuts`: size lines (USD, from the print floor) whose orders each bar carries in `over` where the source has them (an older server leaves them
    * out). `priority`: where a source that queues requests puts this one (the server's: Fetch Priority among the browser's six connections).
    */
-  footprint(inst: string, tf: string, from: number, to: number, rowStep: number, cuts?: readonly number[], budget?: number, venues?: boolean, sums?: boolean, priority?: 'high' | 'low'): Promise<FootprintResponse>;
+  footprint(inst: string, tf: string, from: number, to: number, rowStep: number, cuts?: readonly number[], budget?: number, venues?: boolean, sums?: boolean, priority?: 'high' | 'low', signal?: AbortSignal): Promise<FootprintResponse>; // RTB: optional AbortSignal
   /**
    * The trades of `ids` added together by size over each of the last `windows` minutes (up to and including the open one), in one answer: the
    * minutes two answers saw cannot be added, so a long list is never asked in parts. Rejects when the source cannot say (an older server).
