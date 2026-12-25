@@ -122,10 +122,11 @@ import { appendCandleLevelLines } from '../footprint/value-lines.ts'; // RTB: ap
 import { FootprintRuns, paintRuns } from '../footprint/runs.ts';
 import { publishSignalRowStep } from '../footprint/signal-row-step.ts'; // RTB: the alerts judge the marks' rows
 import { footprintRowStep } from '../footprint/grouping-status.ts'; // RTB: fixed price grouping seam (pure decision, hysteresis and notice in our module)
-import { footprintModeLiveFollow, footprintModeLod } from '../../rtb/mode/footprint-mode-lod.ts'; // RTB: footprint mode keeps the heat map at its own strength
+import { footprintModeHeat, footprintModeLiveFollow, footprintModeLod } from '../../rtb/mode/footprint-mode-lod.ts'; // RTB: footprint mode keeps the heat map at its own strength
 import { footprintPainter } from '../footprint/styles/index.ts'; // RTB: footprint style table seam
 import { SignalHost } from '../footprint/signal-host.ts'; // RTB: footprint signals seam
 import { withFootprintNumberSize, numberFrameGeometry } from '../footprint/number-size.ts'; // RTB: printed number size seam
+import { footprintColumnBoxes, modeExtremeTag } from '../footprint/extreme-tag.ts'; // RTB: mode price tags clear of footprint figures/marks/badges
 import { cutForReplay, paintVwap, type VwapLine } from '../vwap/paint.ts';
 import { DRAG_MIN_PX, MINUTE, selects, type RangeSelection } from '../range/selection.ts';
 import { distancePct } from './ladder-info.ts';
@@ -1790,7 +1791,7 @@ export class HeatPane {
     this.#rasteredKey = ''; this.onView(); this.invalidate();
   }
   setModeView(v: Bounds, follow: boolean, liveMargin: number): void { this.#demo = null; this.#stopFling(); this.#roomAsked = 0; this.#roomMove = null; if (this.#roomTimer) { clearTimeout(this.#roomTimer); this.#roomTimer = null; } this.#blockAt = null; this.view.set(v); this.#priceFit = null; this.#liveMargin = liveMargin; this.#priceHeld = false; this.#panDx = 0; this.#panDy = 0; this.#settlePending = false; this.#followPaused = false; this.#handled = true; if (this.store.state.followLive !== follow) this.store.set({ followLive: follow }); this.#rasteredKey = ''; this.#atCandles = null; this.onView(); this.invalidate(); } // RTB: footprint mode view and follow hook
-  modeLiveShare(): number { return this.#liveShare(); } // RTB: footprint mode keeps the map's lane room right of the live edge
+  modeLiveShare(): number { return this.#lanesAsked(this.store.state) >= 2 ? this.#liveShare() : 0; } // RTB: footprint mode keeps lane room only when two or more lanes draw
 
   /**
    * The rule TradingView's charts keep: the map follows the market while the live edge is on it, at the zoom it has, and stays where it was left
@@ -2353,7 +2354,7 @@ export class HeatPane {
       else {
         const shift = pageNow() + this.#liveMargin - this.view.t1;
         if (Math.abs(shift) > 0) { this.view.t0 += shift; this.view.t1 += shift; }
-        footprintModeLiveFollow(this.view, pageNow(), TIMEFRAMES[state.timeframe] ?? 3_600_000, replaying(), this.#liveMargin, this.plotW, lanes, this.#liveShare()); // RTB: keep the live candle's whole slot in the mode
+        footprintModeLiveFollow(this.view, pageNow(), TIMEFRAMES[state.timeframe] ?? 3_600_000, replaying(), this.#liveMargin, this.plotW, lanes, this.modeLiveShare()); // RTB: keep the live candle's whole slot in the mode
         // And the price (`followPrice`): the live candle stays on the map however far the market runs, unless a hand put it at an edge or off the map.
         const price = followPrice({ p0: this.view.p0, p1: this.view.p1, mark: state.mark.price, held: this.#priceHeld });
         if (price.p0 !== this.view.p0) { this.view.p0 = price.p0; this.view.p1 = price.p1; this.#rasteredKey = ''; }
@@ -4997,10 +4998,28 @@ export class HeatPane {
     const place = this.#candlePlace(len, zoomed ? 0 : this.#lodFrame.narrowing, type === 'bars'), xOf = closes ? place.x : place.middle;
     const gap = closes ? 4 : Math.max(2, place.shape.body / this.#dpr / 2) + 3;
     const tags = found.high.price === found.low.price ? [found.high] : [found.high, found.low];
+    // RTB: in Footprint mode the tags must never cover footprint figures, marks or venue badges; outside it nothing changes.
+    const modeFootprint = footprintModeHeat() !== null && state.show.footprint && this.#lodFrame.barAlpha > 0.005 && this.#footprint.step > 0;
+    const avoid: { x: number; y: number; w: number; h: number }[] = [];
+    if (modeFootprint) {
+      const tfMs = TIMEFRAMES[state.timeframe] ?? 3_600_000, slot = pw * tfMs / (v.t1 - v.t0), lay = this.#signals.rowLayout(slot, state.footprint);
+      avoid.push(...footprintColumnBoxes(this.#footprint.bars.values(), { tfMs, pw, ph, step: this.#footprint.step, xOf: (t, w) => v.xOf(t, w), yOf: (q, h) => v.yOf(q, h), colLeft: lay.colLeft, colWidth: lay.colWidth + (lay.endPiece ?? 0), from: v.t0, to: v.t1 }));
+    }
     ctx.save();
     ctx.font = '10px ui-sans-serif, system-ui, sans-serif'; ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; ctx.lineWidth = 1;
     for (const e of tags) {
-      const text = fmtPrice(e.price), w = Math.ceil(ctx.measureText(text).width) + 8, at = extremeTagPlace(xOf(e.t), v.yOf(e.price, ph), w, this.#plotEnd(pw), ph, gap);
+      const text = fmtPrice(e.price), w = Math.ceil(ctx.measureText(text).width) + 8;
+      if (modeFootprint) {
+        const placed = modeExtremeTag({ x: xOf(e.t), y: v.yOf(e.price, ph), w, h: EXTREME_TAG_H, pw: this.#plotEnd(pw), ph, gap, high: e === found.high, avoid });
+        if (!placed) continue;
+        ctx.strokeStyle = p.muted; ctx.beginPath(); ctx.moveTo(placed.leader.x0, placed.leader.y0); ctx.lineTo(placed.leader.x1, placed.leader.y1); ctx.stroke();
+        ctx.globalAlpha = 0.92; ctx.fillStyle = p.bg; ctx.fillRect(placed.left, placed.top, placed.w, placed.h); ctx.globalAlpha = 1;
+        ctx.strokeStyle = p.line; ctx.strokeRect(placed.left + 0.5, placed.top + 0.5, placed.w - 1, placed.h - 1);
+        ctx.fillStyle = p.text; ctx.fillText(text, placed.left + 4, placed.top + placed.h / 2 + 0.5);
+        avoid.push({ x: placed.left, y: placed.top, w: placed.w, h: placed.h });
+        continue;
+      }
+      const at = extremeTagPlace(xOf(e.t), v.yOf(e.price, ph), w, this.#plotEnd(pw), ph, gap);
       if (!at) continue;
       const ly = Math.round(at.y) + 0.5;
       ctx.strokeStyle = p.muted; ctx.beginPath(); ctx.moveTo(at.from, ly); ctx.lineTo(at.to, ly); ctx.stroke();

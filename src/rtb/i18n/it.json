@@ -142,5 +142,9 @@
     "many": "{price}: volume {volume} contro soglia {threshold} · {n} marcate",
     "other": "{price}: volume {volume} contro soglia {threshold} · {n} marcate"
   },
-  "Still loading fine rows…": "Caricamento delle righe fini…"
+  "Still loading fine rows…": "Caricamento delle righe fini…",
+  "high [footprint extreme]": "massimo",
+  "low [footprint extreme]": "minimo",
+  "Medium [footprint strength]": "Medio",
+  "Leave [footprint mode]": "Esci"
 }

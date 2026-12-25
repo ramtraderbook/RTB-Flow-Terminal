@@ -7,12 +7,13 @@ import { DEFAULT_TAB, DOCK_TABS, fillsArea, tabsFor } from '../src/app/dock.ts';
 import { FOOTPRINT_POLICY } from '../src/app/panes/footprint.ts';
 import { TIMEFRAMES } from '../src/app/hub.ts';
 import { FootprintRuns } from '../src/app/footprint/runs.ts';
+import { liveShare } from '../src/app/liq-split.ts';
 import type { BarMarks } from '../src/app/footprint/marks.ts';
 import { settingsOf, settingsToApply } from '../src/app/layouts/layouts.ts';
 import {
   DEFAULT_MODE_ROWS, FOOTPRINT_MODE_KEY, FOOTPRINT_MODE_TAB, HEAT_FACTORS,
   defaultModeState, enter, fitPriceRange, footprintTabVisible, heatFactor, leave, modeChangeAction, modeSnapshotOf, PRICE_FIT_MIN_GRID_STEPS, PRICE_FIT_MIN_ROW_PX, PRICE_FIT_PAD,
-  modeStateToJson, modeTabAction, readModeState, rememberModeRows, restoreAfterBoot, sameSnapshotPlace, targetView,
+  modeLaneShare, modeStateToJson, modeTabAction, readModeState, rememberModeRows, restoreAfterBoot, sameSnapshotPlace, targetView,
   updateModeSettings, zoomTarget, type FootprintModeState,
 } from '../src/rtb/mode/footprint-mode.ts';
 
@@ -530,4 +531,19 @@ test('a Skiron layer snapshot is read, taken and restored like the other layers'
   // Older/bad layer strings are still dropped.
   const junk = readModeState({ active: false, snapshot: { ...snapshot, layer: 'nope' } });
   assert.equal(junk.snapshot!.layer, undefined);
+});
+
+
+test('1: one lane or none gives no liveShare floor: targetView equals the plain call on desktop and phone', () => {
+  const tf = 300_000, now = 1_700_000_000_000 + tf * 0.57, span = tf * 6;
+  const v = { t0: now - span, t1: now, p0: 100, p1: 120 };
+  for (const [plotW, compact] of [[800, false], [322, true]] as const) {
+    for (const lanes of [0, 1]) {
+      const share = modeLaneShare(lanes, liveShare(lanes, plotW, compact));
+      assert.equal(share, 0, `${compact ? 'phone' : 'desktop'} ${lanes} lanes: no floor`);
+      assert.deepEqual(targetView(v, true, now, span, tf, share), targetView(v, true, now, span, tf), `${compact ? 'phone' : 'desktop'} ${lanes} lanes`);
+    }
+    assert.ok(modeLaneShare(2, liveShare(2, plotW, compact)) > 0, 'two lanes keep their share');
+    assert.ok(modeLaneShare(3, liveShare(3, plotW, compact)) > 0, 'three lanes keep their share');
+  }
 });

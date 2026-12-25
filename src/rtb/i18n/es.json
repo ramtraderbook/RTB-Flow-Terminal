@@ -142,5 +142,9 @@
     "many": "{price}: volumen {volume} frente al umbral {threshold} · {n} marcadas",
     "other": "{price}: volumen {volume} frente al umbral {threshold} · {n} marcadas"
   },
-  "Still loading fine rows…": "Cargando todavía las filas finas…"
+  "Still loading fine rows…": "Cargando todavía las filas finas…",
+  "high [footprint extreme]": "máximo",
+  "low [footprint extreme]": "mínimo",
+  "Medium [footprint strength]": "Media",
+  "Leave [footprint mode]": "Salir"
 }

@@ -623,3 +623,27 @@ test('D: number column widening applies only in the mode or at a non-Normal size
     assert.ok(large.measured.includes('1000.0M'), 'a non-Normal number size widens its column outside the mode too');
   } finally { setUnits('usd'); }
 });
+
+
+test('4: contextual words restore the 9116d6a3 meanings in all eleven packs for high, low, Medium and Leave', () => {
+  const codes = ['de', 'es', 'fr', 'it', 'ja', 'ko', 'pt', 'ru', 'tr', 'uk', 'zh'];
+  const old: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+    'high [footprint extreme]': { de: 'Hoch', es: 'máximo', fr: 'haut', it: 'massimo', ja: '高値', ko: '고점', pt: 'máximo', ru: 'максимум', tr: 'yüksek', uk: 'максимум', zh: '最高' },
+    'low [footprint extreme]': { de: 'Tief', es: 'mínimo', fr: 'bas', it: 'minimo', ja: '安値', ko: '저점', pt: 'mínimo', ru: 'минимум', tr: 'düşük', uk: 'мінімум', zh: '最低' },
+    'Medium [footprint strength]': { de: 'Mittel', es: 'Media', fr: 'Moyen', it: 'Medio', ja: '中', ko: '중간', pt: 'Médio', ru: 'Средний', tr: 'Orta', uk: 'Середній', zh: '中' },
+    'Leave [footprint mode]': { de: 'Verlassen', es: 'Salir', fr: 'Quitter', it: 'Esci', ja: '終了', ko: '나가기', pt: 'Sair', ru: 'Выйти', tr: 'Çık', uk: 'Вийти', zh: '退出' },
+  };
+  for (const code of codes) {
+    const pack = JSON.parse(read(`src/rtb/i18n/${code}.json`)) as Record<string, string>;
+    for (const [key, values] of Object.entries(old)) assert.equal(pack[key], values[code], `${code}: ${key}`);
+  }
+  const alerts = read('src/app/footprint/signals/alerts.ts'), hover = read('src/app/footprint/signal-hover.ts');
+  const modePanel = read('src/app/footprint/mode-panel.ts'), panel = read('src/app/footprint/panel.ts');
+  assert.match(alerts, /tc\('high', 'footprint extreme'\)/);
+  assert.match(alerts, /tc\('low', 'footprint extreme'\)/);
+  assert.match(hover, /tc\('high', 'footprint extreme'\)/);
+  assert.match(hover, /tc\('low', 'footprint extreme'\)/);
+  assert.match(modePanel, /tc\('Medium', 'footprint strength'\)/);
+  assert.match(modePanel, /tc\('Leave', 'footprint mode'\)/);
+  assert.match(panel, /tc\('Medium', 'footprint strength'\)/);
+});

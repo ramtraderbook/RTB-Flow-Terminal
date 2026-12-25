@@ -338,9 +338,9 @@ export function createFootprintModeRuntime(deps: FootprintModeDeps, env: Footpri
   }
 
   function startHeartbeat(): void {
-    if (heartbeat || isResting()) return;
+    if (heartbeat) return;
     if (typeof window === 'undefined' || typeof window.setInterval !== 'function') return;
-    heartbeat = window.setInterval(() => { if (state.active && !destroyed && !isResting()) persist(); }, MODE_HEARTBEAT_MS);
+    heartbeat = window.setInterval(() => { if (state.active && !destroyed) persist(); }, MODE_HEARTBEAT_MS);
   }
   function stopHeartbeat(): void {
     if (!heartbeat) return;
@@ -358,7 +358,7 @@ export function createFootprintModeRuntime(deps: FootprintModeDeps, env: Footpri
     }
     return next;
   }
-  function applyPatch(patch: PartialModePatch): void {
+  function applyPatch(patch: PartialModePatch, temporaryLayer = false): void {
     const next: Partial<AppState> = {};
     if (patch.show && Object.keys(patch.show).length) next.show = { ...store.state.show, ...patch.show };
     if (patch.liquidations && Object.keys(patch.liquidations).length) next.liquidations = { ...store.state.liquidations, ...patch.liquidations };
@@ -372,14 +372,18 @@ export function createFootprintModeRuntime(deps: FootprintModeDeps, env: Footpri
       if (patch.signals) for (const key of MODE_SIGNAL_KEYS) if (patch.signals[key] !== undefined) fp[key] = patch.signals[key];
       next.footprint = fp as unknown as AppState['footprint'];
     }
-    if (patch.layer !== undefined) next.layer = patch.layer;
+    if (patch.layer !== undefined) {
+      const drawLayer = (store as unknown as { rtbDrawLayer?: (layer: ModeLayer) => void }).rtbDrawLayer;
+      if (temporaryLayer && typeof drawLayer === 'function') drawLayer.call(store, patch.layer);
+      else next.layer = patch.layer;
+    }
     if (Object.keys(next).length) store.set(next);
   }
 
   /** RTB: patch the mode's rows with the row-change resize held until the store's subscribers have run. */
-  function applyModePatch(patch: PartialModePatch): void {
+  function applyModePatch(patch: PartialModePatch, temporaryLayer = false): void {
     const release = holdBarStatsRowsResize();
-    applyPatch(patch);
+    applyPatch(patch, temporaryLayer);
     queueMicrotask(release);
   }
 
@@ -613,7 +617,6 @@ export function createFootprintModeRuntime(deps: FootprintModeDeps, env: Footpri
     if (next === resting) return;
     resting = next;
     if (resting) {
-      stopHeartbeat();
       if (pendingRaf && typeof cancelAnimationFrame === 'function') { cancelAnimationFrame(pendingRaf); pendingRaf = 0; }
       return;
     }
@@ -708,6 +711,9 @@ export function createFootprintModeRuntime(deps: FootprintModeDeps, env: Footpri
     syncSettingsFromStorage();
     const now = pageNow();
     const snapshot = modeSnapshotOf(store.state, heat.view, store.state.followLive, now, { coin: currentCoin().coin, marketId: store.state.marketId });
+    // RTB: the snapshot keeps the person's saved layer choice, not the coin's drawn stand-in (ETH, or Skiron while its pass loads).
+    const savedLayer = (store as unknown as { rtbLayerChoice?: () => string }).rtbLayerChoice?.();
+    if (savedLayer === 'liquidity' || savedLayer === 'liquidation' || savedLayer === 'skiron') snapshot.layer = savedLayer;
     const ready = plotReady();
     const entered = enter(state, snapshot, {
       plotW: ready ? heat.plotW : MIN_MODE_PLOT_W,
@@ -722,7 +728,7 @@ export function createFootprintModeRuntime(deps: FootprintModeDeps, env: Footpri
     resetFootprintModeLiveFollow(snapshot.follow);
     // The snapshot is written before the patch: a reload inside the mode restores it first and stays outside.
     persist();
-    applyModePatch(entered.patch);
+    applyModePatch(entered.patch, true);
     if (ready) {
       const view = targetView(snapshot.view, snapshot.follow, now, entered.zoom.spanMs, currentTfMs(), modeLiveShare());
       heat.setModeView(fittedView(view.view), snapshot.follow, view.liveMargin);
@@ -1015,6 +1021,12 @@ export function createFootprintModeRuntime(deps: FootprintModeDeps, env: Footpri
 
   const offLayoutMode = onLayoutMode(() => { if (isResting()) return; updateVisuals(); if (pendingFit) tryPendingFit(); });
 
+  // RTB: any data-view change (including Macro failing back to Live without dock.onChange) clears or sets resting.
+  let viewObserver: MutationObserver | null = null;
+  if (typeof MutationObserver === 'function' && typeof document !== 'undefined' && document.documentElement) {
+    viewObserver = new MutationObserver(() => { if (runtime && !destroyed) syncResting(); });
+    viewObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-view'] });
+  }
   let plotObserver: ResizeObserver | null = null;
   let dockObserver: ResizeObserver | null = null;
   if (typeof ResizeObserver === 'function') {
@@ -1059,6 +1071,7 @@ export function createFootprintModeRuntime(deps: FootprintModeDeps, env: Footpri
       plotObserver?.disconnect();
       dockObserver?.disconnect();
       statsColumnObserver?.disconnect();
+      viewObserver?.disconnect(); viewObserver = null;
       runtime?.toolsObserver?.disconnect();
       runtime?.barObserver?.disconnect();
       runtime?.rootObserver?.disconnect();

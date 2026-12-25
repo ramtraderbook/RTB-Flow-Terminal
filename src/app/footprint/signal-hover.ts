@@ -1,6 +1,6 @@
 // RTB: plain hover lines for the footprint signals (T18/T19, S20 honesty phrases).
 import type { InfoLine } from '../infobox.ts';
-import { t, tn } from '../i18n.ts';
+import { t, tc, tn } from '../i18n.ts';
 import { amount, inCoins } from '../units.ts';
 import { price as fmtPrice } from '../format.ts';
 import { volText } from '../panes/footprint.ts';
@@ -23,7 +23,7 @@ function sizeAt(usd: number, low: number, step: number): string {
 const approx = (exact: boolean): string => exact ? '' : '≈ ';
 
 function exhaustionLine(f: NonNullable<SignalRowInput['exhaustion']>, step: number, priceStep: number): InfoLine {
-  const side = f.side === 'buy' ? t('high') : t('low');
+  const side = f.side === 'buy' ? tc('high', 'footprint extreme') : tc('low', 'footprint extreme');
   const run = f.run ?? [];
   const prices = run.length ? `${fmtPrice(Math.min(...run.map(r => r.low)), priceStep)}–${fmtPrice(Math.max(...run.map(r => r.low)), priceStep)}` : '';
   const bands = f.bands ?? [];

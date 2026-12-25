@@ -13,7 +13,7 @@ import { PRESETS } from '../src/app/layouts/presets.ts';
 import { useClocks } from '../src/app/replay/clock.ts';
 import {
   AUTO_WIDTH_MARGIN_PX, defaultModeState, enter, modeSnapshotOf, modeStateToJson, readModeState,
-  MIN_MODE_PLOT_W, MODE_OWNER_STALE_MS, targetView, updateModeSettings, zoomTarget, type FootprintModeState, type ModeSnapshot,
+  MIN_MODE_PLOT_W, MODE_HEARTBEAT_MS, MODE_OWNER_STALE_MS, targetView, updateModeSettings, zoomTarget, type FootprintModeState, type ModeSnapshot,
 } from '../src/rtb/mode/footprint-mode.ts';
 import { numberSlotWidth } from '../src/app/footprint/number-size.ts';
 import { SIGNAL_END_PIECE_PX } from '../src/app/footprint/signal-settings.ts';
@@ -323,7 +323,7 @@ function flushRaf(): void {
 }
 
 function installFakes(options: { width?: number; height?: number; dpr?: number; coarse?: boolean } = {}): {
-  html: FakeElement; storage: FakeStorage; session: FakeStorage; restore: () => void; width: number; height: number;
+  html: FakeElement; storage: FakeStorage; session: FakeStorage; restore: () => void; width: number; height: number; intervals: Map<number, { fn: () => void; ms: number }>;
 } {
   layoutReads = 0;
   const width = options.width ?? 390, height = options.height ?? 844, dpr = options.dpr ?? 2, coarse = options.coarse ?? false;
@@ -346,13 +346,15 @@ function installFakes(options: { width?: number; height?: number; dpr?: number; 
       return null;
     },
   };
+  const intervals = new Map<number, { fn: () => void; ms: number }>(); let intervalSeq = 0;
   const fakeWindow = {
     innerWidth: width, innerHeight: height, devicePixelRatio: dpr,
     localStorage: storage, sessionStorage: session,
     addEventListener() { /* none */ }, removeEventListener() { /* none */ },
     setTimeout: (fn: () => void, ms?: number) => { const t = setTimeout(fn, ms ?? 0); t.unref?.(); return t as unknown as number; },
     clearTimeout: (id: number) => clearTimeout(id),
-    clearInterval: () => { /* no heartbeat in fake */ },
+    setInterval: (fn: () => void, ms?: number) => { const id = ++intervalSeq; intervals.set(id, { fn, ms: ms ?? 0 }); return id; },
+    clearInterval: (id: number) => { intervals.delete(id); },
   };
   const fakeScreen = { orientation: { type: width > height ? 'landscape-primary' : 'portrait-primary', addEventListener() { /* none */ }, removeEventListener() { /* none */ } } };
   const fakeMatchMedia = () => ({ matches: coarse, addEventListener() { /* none */ }, removeEventListener() { /* none */ } });
@@ -369,7 +371,7 @@ function installFakes(options: { width?: number; height?: number; dpr?: number; 
   put('Element', FakeElement);
   startDevice();
   return {
-    html, storage, session, width, height,
+    html, storage, session, width, height, intervals,
     restore: () => {
       names.forEach((name, i) => {
         const d = saved[i];
@@ -1993,7 +1995,7 @@ test('new dock: FP tab mounts after Map before the other views, More stays, defa
   } finally { fakes.restore(); }
 });
 
-test('Macro view: the mode, its tab, observers and alerts rest while Macro shows and come back on return; mode stays active', () => {
+test('Macro view: the mode, its tab and observers rest while Macro shows and come back on return; mode stays active; panel/footprint alerts keep running', () => {
   const env = setupDom();
   try {
     const { dock, store, controller, heat, fakes } = env;
@@ -2023,9 +2025,11 @@ test('Macro view: the mode, its tab, observers and alerts rest while Macro shows
     assert.equal(dock.ink.style.getPropertyValue('--ink-at'), inkAt(dock, 'fp'), 'the mark is back on FP');
     triggerResize(dock.root);
     assert.equal(dock.ink.style.getPropertyValue('--ink-at'), inkAt(dock, 'fp'));
-    // Footprint alerts rest with Macro in the real page.
+    // Footprint alerts keep running while Macro shows, as upstream's panel alerts and Argus do.
     const main = fs.readFileSync('src/app/main.ts', 'utf8');
-    assert.match(main, /canRun: \(\) => !inMacro\(\) && \(store\.state\.sounds\.on \|\| alerts\.out\?\.sends\('footprint'\) === true\), \/\/ RTB: footprint alerts rest while Macro shows/);
+    const canRun = main.split('\n').find(line => line.includes('canRun:')) ?? '';
+    assert.ok(!canRun.includes('inMacro'), 'footprint alerts do not stop for Macro');
+    assert.match(canRun, /canRun: \(\) => store\.state\.sounds\.on \|\| alerts\.out\?\.sends\('footprint'\) === true/);
     controller.leave();
   } finally { env.fakes.restore(); }
 });
@@ -2069,5 +2073,122 @@ test('the mode live margin keeps at least the map liveShare room (new phone lane
     assert.ok(call.liveMargin >= span * share - 1e-6, `liveMargin ${call.liveMargin} keeps room for the lanes (${span * share})`);
     assert.equal(call.view.t1 - call.view.t0, span);
     controller.leave();
+  } finally { env.fakes.restore(); }
+});
+
+
+test('2: the saved BTC liquidation/skiron layer survives entering, leaving, a reload in the mode and a coin change in it', async () => {
+  const fakes = installFakes({ width: 1400, height: 900 });
+  const flush = async (n = 8): Promise<void> => { for (let i = 0; i < n; i++) await Promise.resolve(); };
+  const savedLayer = (): unknown => (JSON.parse(fakes.storage.getItem('hlm-app-v2') ?? '{}') as { layer?: unknown }).layer;
+  const runtime = (store: RealStore, pageId: string) => createFootprintModeRuntime({ store, dock: new FakeDock() as unknown as Dock, heat: new FakeHeat() as unknown as HeatPane, refreshPanel: () => {} }, { storage: fakes.storage, session: fakes.session, now: () => AT, pageId });
+  try {
+    // BTC: Liquidation heat map chosen, then the mode entered and left.
+    const btc = new RealStore(initialState(false, false), true);
+    btc.set({ layer: 'liquidation' }); await flush();
+    assert.equal(savedLayer(), 'liquidation');
+    const c1 = runtime(btc, 'layer-A');
+    c1.toggle(); await flush();
+    assert.equal(c1.active(), true);
+    assert.equal(savedLayer(), 'liquidation', 'entering the mode keeps the saved liquidation choice');
+    c1.leave(); await flush();
+    assert.equal(savedLayer(), 'liquidation', 'leaving keeps the saved liquidation choice');
+    assert.equal(btc.state.layer, 'liquidation');
+    c1.toggle(); await flush();
+    assert.equal(savedLayer(), 'liquidation', 'active again');
+    c1.destroy();
+    // Reload inside the mode (same page id/session): the next page restores outside and keeps the saved choice.
+    const reloaded = new RealStore(initialState(false, false), true);
+    await flush();
+    assert.equal(savedLayer(), 'liquidation');
+    const c2 = runtime(reloaded, 'layer-A'); await flush();
+    assert.equal(c2.active(), false, 'reload inside the mode restores outside');
+    assert.equal(savedLayer(), 'liquidation', 'saved liquidation survives a reload inside the mode');
+    assert.equal(reloaded.state.layer, 'liquidation');
+    // Coin change in the mode (ETH has no liquidation heat map; the Store maps the drawn layer to liquidity).
+    c2.toggle(); await flush();
+    assert.equal(c2.active(), true);
+    c2.destroy();
+    const eth = new RealStore(initialState(false, false), false);
+    await flush();
+    assert.equal(eth.state.layer, 'liquidity', 'ETH draws liquidity');
+    const c3 = runtime(eth, 'layer-A'); await flush();
+    assert.equal(c3.active(), false);
+    assert.equal(savedLayer(), 'liquidation', 'saved liquidation survives a coin change inside the mode');
+    c3.destroy();
+
+    // Skiron while its pass is still loading (not offered yet): the saved skiron survives enter/leave/reload/coin change.
+    btc.set({ layer: 'skiron' }); await flush();
+    assert.equal(savedLayer(), 'skiron');
+    assert.equal(btc.state.layer, 'liquidity');
+    const c4 = runtime(btc, 'layer-B');
+    c4.toggle(); await flush();
+    assert.equal(c4.active(), true);
+    assert.equal(savedLayer(), 'skiron', 'entering keeps saved skiron while its pass is loading');
+    c4.leave(); await flush();
+    assert.equal(savedLayer(), 'skiron', 'leaving keeps saved skiron');
+    c4.toggle(); await flush();
+    assert.equal(savedLayer(), 'skiron');
+    c4.destroy();
+    const skReload = new RealStore(initialState(false, false), true);
+    await flush();
+    const c5 = runtime(skReload, 'layer-B'); await flush();
+    assert.equal(c5.active(), false);
+    assert.equal(savedLayer(), 'skiron', 'saved skiron survives a reload inside the mode');
+    assert.equal(skReload.state.layer, 'liquidity');
+    c5.toggle(); await flush(); c5.destroy();
+    const skEth = new RealStore(initialState(false, false), false);
+    await flush();
+    const c6 = runtime(skEth, 'layer-B'); await flush();
+    assert.equal(c6.active(), false);
+    assert.equal(savedLayer(), 'skiron', 'saved skiron survives a coin change inside the mode');
+    c6.destroy();
+  } finally { fakes.restore(); }
+});
+
+test('6: opening straight in Macro and Macro failing back to Live clears resting and mounts the FP* entry', () => {
+  const fakes = installFakes({ width: 1400, height: 900 });
+  try {
+    (fakes.html.dataset as Record<string, string>).view = 'macro';
+    const store = fakeStore();
+    const heat = new FakeHeat(), dock = new FakeDock();
+    const controller = createFootprintModeRuntime({ store: store as unknown as Store, dock: dock as unknown as Dock, heat: heat as unknown as HeatPane, refreshPanel: () => {} },
+      { storage: fakes.storage, session: fakes.session, now: () => AT, pageId: 'macro-fail' });
+    assert.equal(heat.root.all().find(el => el.classList.contains('rtb-fp-tool')), undefined, 'no FP* mounted while the page starts in Macro');
+    delete (fakes.html.dataset as Record<string, string>).view;
+    triggerMutation(fakes.html);
+    const tool = heat.root.all().find(el => el.classList.contains('rtb-fp-tool'));
+    assert.ok(tool, 'FP* mounts when Macro falls back to Live without a dock.onChange call');
+    assert.equal(tool!.dataset.state, 'off');
+    controller.destroy();
+  } finally { fakes.restore(); }
+});
+
+test('7: phone-landscape mode hides the Stats tab so the six remaining tabs fit the rail without scrolling', () => {
+  const css = fs.readFileSync('src/rtb/mode/footprint-mode.css', 'utf8');
+  assert.match(css, /html\[data-rtb-fp\]\[data-layout="phone-landscape"\] \.dock \.dock-tab\[data-tab="stats"\] \{ display: none; \}/);
+  assert.ok(6 * 56 <= 343, 'Map, FP, Liq, Flow, Book and More at upstream 56 px fit the 343 px rail');
+});
+
+test('8: the mode heartbeat keeps beating while Macro rests it', async () => {
+  let now = AT;
+  const env = setup({ width: 390, height: 844, now: () => now });
+  try {
+    const { controller, dock, fakes } = env;
+    const beat = (): unknown => (JSON.parse(fakes.storage.getItem('hlm-footprint-mode-v1') ?? '{}') as { beat?: unknown }).beat;
+    controller.toggle(); await Promise.resolve();
+    assert.equal(beat(), AT);
+    assert.equal(fakes.intervals.size, 1, 'heartbeat running in the mode');
+    (fakes.html.dataset as Record<string, string>).view = 'macro';
+    dock.onChange('map');
+    assert.equal(fakes.intervals.size, 1, 'heartbeat keeps running while Macro shows');
+    now = AT + MODE_HEARTBEAT_MS;
+    for (const timer of fakes.intervals.values()) timer.fn();
+    assert.equal(beat(), AT + MODE_HEARTBEAT_MS, 'heartbeat wrote the owner beat while resting in Macro');
+    delete (fakes.html.dataset as Record<string, string>).view;
+    dock.onChange('map');
+    controller.leave();
+    controller.destroy();
+    assert.equal(fakes.intervals.size, 0, 'leaving the mode stops the heartbeat');
   } finally { env.fakes.restore(); }
 });

@@ -142,5 +142,9 @@
     "many": "{price} : volume {volume} contre le seuil {threshold} · {n} marquées",
     "other": "{price} : volume {volume} contre le seuil {threshold} · {n} marquées"
   },
-  "Still loading fine rows…": "Chargement des lignes fines…"
+  "Still loading fine rows…": "Chargement des lignes fines…",
+  "high [footprint extreme]": "haut",
+  "low [footprint extreme]": "bas",
+  "Medium [footprint strength]": "Moyen",
+  "Leave [footprint mode]": "Quitter"
 }

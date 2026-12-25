@@ -126,5 +126,9 @@
   "Signals* in its panel marks rows: exhaustion at a candle's extremes, rows with much more volume than usual, the rows of its large orders, and a path between points of control. Each mark has its words on the row's hover. Sounds, under Footprint signals, can alert exhaustion, unusual cells and large orders when a candle closes; these are readings of recorded volume, not signals tested against what followed.": "パネルの Signals* は行にマークします：ローソク足の極値での枯渇、通常よりずっと出来高の多い行、大きな注文の行、そしてPOCをつなぐパスです。各マークは行にカーソルを合わせると説明されます。Sounds の Footprint シグナルは、ローソク足の確定時に枯渇、異常なセル、大きな注文を通知できます。これは記録された出来高の読み取りであり、その後の動きで検証されたシグナルではありません。",
   "{volume} is {ratio} the usual row: much more volume than the rows of recent candles (threshold {threshold})": "{volume} は通常の行の {ratio}：最近のローソク足の行よりずっと多い出来高（しきい値 {threshold}）",
   "{price}: volume {volume} against threshold {threshold} · marked {n}": "{price}: 出来高 {volume}、しきい値 {threshold} · {n} 件",
-  "Still loading fine rows…": "細かい行を読み込み中…"
+  "Still loading fine rows…": "細かい行を読み込み中…",
+  "high [footprint extreme]": "高値",
+  "low [footprint extreme]": "安値",
+  "Medium [footprint strength]": "中",
+  "Leave [footprint mode]": "終了"
 }

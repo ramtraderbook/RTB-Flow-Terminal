@@ -138,5 +138,9 @@
     "one": "{price}: Volumen {volume} gegen Schwelle {threshold} · {n} markiert",
     "other": "{price}: Volumen {volume} gegen Schwelle {threshold} · {n} markiert"
   },
-  "Still loading fine rows…": "Feine Zeilen werden noch geladen…"
+  "Still loading fine rows…": "Feine Zeilen werden noch geladen…",
+  "high [footprint extreme]": "Hoch",
+  "low [footprint extreme]": "Tief",
+  "Medium [footprint strength]": "Mittel",
+  "Leave [footprint mode]": "Verlassen"
 }

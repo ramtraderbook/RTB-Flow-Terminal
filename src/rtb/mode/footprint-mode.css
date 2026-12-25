@@ -28,6 +28,9 @@ html[data-bar="compact"] .toolbar .rtb-fp-bar:hover { border-color: var(--text);
 html[data-bar="compact"] .toolbar .rtb-fp-bar[data-state="on"] { color: var(--ui); border-color: var(--ui); background: color-mix(in srgb, var(--ui) 16%, var(--panel)); box-shadow: inset 0 0 0 1px var(--ui); }
 @media (max-width: 819px) { html[data-bar="compact"] .toolbar .rtb-fp-bar { padding: 0 8px; } }
 
+/* RTB: held sideways in the mode the Stats rows already sit under the map; keep its dock tab out so Map, FP, Liq, Flow, Book and More fit the 343 px rail without scrolling. */
+html[data-rtb-fp][data-layout="phone-landscape"] .dock .dock-tab[data-tab="stats"] { display: none; }
+
 /* No restyling of upstream's dock tabs here: with twelve tabs at 360-430 px upstream lays the bar out as equal flex tabs whose labels
    shorten with the bar's own font size; our short FP label fits in the same box without touching the other tabs' spans. */
 

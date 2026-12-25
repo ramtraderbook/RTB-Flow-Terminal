@@ -340,6 +340,9 @@ export function updateModeSettings(state: FootprintModeState, patch: Partial<Pic
  * slot of the candle under way inside the plot (its candle body and printed numbers), with a small pad inside the span;
  * without `tfMs` it keeps the live edge's share of the span as before. The price window is untouched.
  */
+/** RTB: only two or more drawn lane levels need the map's liveShare room in the mode; one or none keep 9116d6a3's framing. */
+export function modeLaneShare(lanes: number, share: number): number { return lanes >= 2 ? share : 0; }
+
 export function targetView(current: BoundsView, follow: boolean, now: number, spanMs: number, tfMs?: number, minLiveShare = 0): ViewTarget {
   const span = spanMs > 0 ? spanMs : 1;
   if (follow) {

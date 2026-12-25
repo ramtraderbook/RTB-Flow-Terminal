@@ -138,5 +138,9 @@
     "one": "{price}: hacim {volume}, eşik {threshold} · {n} işaretli",
     "other": "{price}: hacim {volume}, eşik {threshold} · {n} işaretli"
   },
-  "Still loading fine rows…": "İnce satırlar hâlâ yükleniyor…"
+  "Still loading fine rows…": "İnce satırlar hâlâ yükleniyor…",
+  "high [footprint extreme]": "yüksek",
+  "low [footprint extreme]": "düşük",
+  "Medium [footprint strength]": "Orta",
+  "Leave [footprint mode]": "Çık"
 }

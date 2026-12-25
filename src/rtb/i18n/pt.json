@@ -142,5 +142,9 @@
     "many": "{price}: volume {volume} contra o limiar {threshold} · {n} marcadas",
     "other": "{price}: volume {volume} contra o limiar {threshold} · {n} marcadas"
   },
-  "Still loading fine rows…": "A carregar ainda as linhas finas…"
+  "Still loading fine rows…": "A carregar ainda as linhas finas…",
+  "high [footprint extreme]": "máximo",
+  "low [footprint extreme]": "mínimo",
+  "Medium [footprint strength]": "Médio",
+  "Leave [footprint mode]": "Sair"
 }

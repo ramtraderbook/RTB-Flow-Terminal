@@ -146,5 +146,9 @@
     "many": "{price}: объём {volume} против порога {threshold} · отмечено {n}",
     "other": "{price}: объём {volume} против порога {threshold} · отмечено {n}"
   },
-  "Still loading fine rows…": "Мелкие строки ещё загружаются…"
+  "Still loading fine rows…": "Мелкие строки ещё загружаются…",
+  "high [footprint extreme]": "максимум",
+  "low [footprint extreme]": "минимум",
+  "Medium [footprint strength]": "Средний",
+  "Leave [footprint mode]": "Выйти"
 }

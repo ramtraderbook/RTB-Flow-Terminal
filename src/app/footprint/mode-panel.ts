@@ -11,7 +11,7 @@ export function footprintModeRows(): HTMLElement[] {
   const toggle = el('div', { class: 'layout-tools' }, button(
     ours(active ? t('Leave footprint mode') : t('Enter footprint mode')),
     () => toggleFootprintMode(),
-    active ? t('Leave') : t('The map fitted to readable footprint candles on both axes, with the statistics under the chart.'),
+    active ? tc('Leave', 'footprint mode') : t('The map fitted to readable footprint candles on both axes, with the statistics under the chart.'),
     active ? 'on' : '',
   ));
   const candleOptions: [string, string][] = [
@@ -24,7 +24,7 @@ export function footprintModeRows(): HTMLElement[] {
     selectRow(
       ours(t('Heat behind')),
       t('How much of the heatmap stays visible behind the footprint while the mode is active.'),
-      [['off', t('Off')], ['faint', t('Faint')], ['soft', t('Soft')], ['medium', t('Medium')]],
+      [['off', t('Off')], ['faint', t('Faint')], ['soft', t('Soft')], ['medium', tc('Medium', 'footprint strength')]],
       mode.heatBehind,
       v => setFootprintModeSettings({ heatBehind: v === 'off' || v === 'faint' || v === 'medium' ? v : 'soft' }),
     ),

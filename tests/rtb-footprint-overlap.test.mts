@@ -31,15 +31,31 @@ const chromeOf = (): string | null => {
 function installProbe(): void {
   const w = window as unknown as Record<string, any>;
   const probe = {
-    enabled: false, overlay: null as HTMLCanvasElement | null, cur: null as null | { textBoxes: { x: number; y: number; w: number; h: number; ink: boolean; text: string; font: string }[]; markBoxes: { x: number; y: number; w: number; h: number; stack: string }[]; figureCount: number },
-    totals: { frames: 0, framesWithMarks: 0, figures: 0, marks: 0, hits: 0 }, hitSamples: [] as unknown[], started: 0,
+    enabled: false, overlay: null as HTMLCanvasElement | null, cur: null as null | { textBoxes: { x: number; y: number; w: number; h: number; ink: boolean; text: string; font: string }[]; markBoxes: { x: number; y: number; w: number; h: number; stack: string }[]; tagBoxes: { x: number; y: number; w: number; h: number; stack: string }[]; figureCount: number },
+    totals: { frames: 0, framesWithMarks: 0, figures: 0, marks: 0, tags: 0, tagHits: 0, hits: 0 }, hitSamples: [] as unknown[], started: 0,
     finishCurrent(): void {
       const cur = probe.cur; probe.cur = null;
       if (!cur) return;
       probe.totals.frames++;
       probe.totals.figures += cur.figureCount;
       probe.totals.marks += cur.markBoxes.length;
+      probe.totals.tags += cur.tagBoxes.length;
       if (cur.markBoxes.length) probe.totals.framesWithMarks++;
+      for (const tag of cur.tagBoxes) {
+        for (const t of cur.textBoxes) {
+          if (!t.ink || !/ui-monospace/.test(t.font)) continue;
+          if (tag.x < t.x + t.w - 1e-6 && tag.x + tag.w > t.x + 1e-6 && tag.y < t.y + t.h - 1e-6 && tag.y + tag.h > t.y + 1e-6) {
+            probe.totals.tagHits++;
+            if (probe.hitSamples.length < 20) probe.hitSamples.push({ tag, figure: t, state: w.__fpState });
+          }
+        }
+        for (const m of cur.markBoxes) {
+          if (tag.x < m.x + m.w - 1e-6 && tag.x + tag.w > m.x + 1e-6 && tag.y < m.y + m.h - 1e-6 && tag.y + tag.h > m.y + 1e-6) {
+            probe.totals.tagHits++;
+            if (probe.hitSamples.length < 20) probe.hitSamples.push({ tag, mark: m, state: w.__fpState });
+          }
+        }
+      }
       for (const m of cur.markBoxes) {
         for (const t of cur.textBoxes) {
           if (!t.ink || !/ui-monospace/.test(t.font)) continue;
@@ -68,13 +84,19 @@ function installProbe(): void {
     const x = Math.min(...xs), y = Math.min(...ys);
     return { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y };
   };
-  const markStack = (): string => { const s = new Error().stack ?? ''; return /signal-draw\.ts|paintSignalMarks|drawMark|drawExhaustion|drawUnusual|drawOrders/.test(s) ? s.split('\n').slice(1, 5).join(' | ') : ''; };
+  const rawStack = (): string => new Error().stack ?? '';
+  const markStack = (raw = rawStack()): string => /signal-draw\.ts|paintSignalMarks|drawMark|drawExhaustion|drawUnusual|drawOrders|venue-marks\.ts|drawVenueMark/.test(raw) ? raw.split('\n').slice(1, 5).join(' | ') : '';
   const recordShape = (ctx: CanvasRenderingContext2D, box: Box | null, stroke: boolean): void => {
     if (!probe.enabled || !probe.cur || ctx.canvas !== probe.overlay || !box) return;
     const m = ctx.getTransform(), scale = Math.sqrt(Math.abs(m.a * m.d - m.b * m.c)) || 1;
     const pad = stroke ? (ctx.lineWidth * scale) / 2 : 0;
     const out = { x: box.x - pad, y: box.y - pad, w: box.w + 2 * pad, h: box.h + 2 * pad };
-    const stack = markStack();
+    const raw = rawStack();
+    if (/paintExtremes/.test(raw)) {
+      if (!stroke) probe.cur.tagBoxes.push({ ...out, stack: raw.split('\n').slice(1, 5).join(' | ') });
+      return;
+    }
+    const stack = markStack(raw);
     if (stack) probe.cur.markBoxes.push({ ...out, stack });
   };
   const orig = {
@@ -87,7 +109,7 @@ function installProbe(): void {
   proto.clearRect = function (this: CanvasRenderingContext2D, x: number, y: number, w: number, h: number): void {
     if (probe.overlay === this.canvas) {
       probe.finishCurrent();
-      if (probe.enabled) { probe.cur = { textBoxes: [], markBoxes: [], figureCount: 0 }; probe.started++; }
+      if (probe.enabled) { probe.cur = { textBoxes: [], markBoxes: [], tagBoxes: [], figureCount: 0 }; probe.started++; }
     }
     return orig.clearRect.call(this, x, y, w, h);
   };
@@ -127,7 +149,9 @@ function installProbe(): void {
     recordShape(this, boxOf(this, x, y, x + w, y + h), true); return orig.strokeRect.call(this, x, y, w, h);
   };
   const recordText = (ctx: CanvasRenderingContext2D, kind: 'fill' | 'stroke', text: string, x: number, y: number): void => {
-    if (!probe.enabled || !probe.cur || ctx.canvas !== probe.overlay || !/ui-monospace/.test(ctx.font)) return;
+    if (!probe.enabled || !probe.cur || ctx.canvas !== probe.overlay) return;
+    if (/paintExtremes/.test(rawStack())) return; // the tag's background rectangle already records its full box
+    if (!/ui-monospace/.test(ctx.font)) return;
     const width = ctx.measureText(text).width;
     const size = Number(/[0-9.]+(?=px)/.exec(ctx.font)?.[0] ?? 10.5);
     const align = ctx.textAlign, baseline = ctx.textBaseline;
@@ -209,7 +233,7 @@ test('real-page overlap sweep: no mark box meets a figure box across widths, siz
     ];
     const onlyWidth = (process.env.RTB_OVERLAP_ONLY ?? '').split(',').filter(Boolean);
     const widths = onlyWidth.length ? allWidths.filter(x => onlyWidth.includes(String(x.w))) : allWidths;
-    const results: { tag: string; frames: number; framesWithMarks: number; figures: number; marks: number; hits: number; samples: unknown[] }[] = [];
+    const results: { tag: string; frames: number; framesWithMarks: number; figures: number; marks: number; tags: number; tagHits: number; hits: number; samples: unknown[] }[] = [];
     for (const cfg of widths) {
       await cdp.send('Emulation.setDeviceMetricsOverride', { width: cfg.w, height: cfg.h, deviceScaleFactor: cfg.dpr, mobile: cfg.mobile });
       await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: cfg.mobile, maxTouchPoints: cfg.mobile ? 5 : 1 });
@@ -227,7 +251,7 @@ test('real-page overlap sweep: no mark box meets a figure box across widths, siz
       })`);
       assert.equal(ready, 'visible');
       // Instrument the existing overlay context's prototype hooks (installed before page scripts, pointed at this overlay).
-      const summary = await cdp.eval<{ frames: number; framesWithMarks: number; figures: number; marks: number; hits: number; samples: unknown[]; configs: number }>(`(async () => {
+      const summary = await cdp.eval<{ frames: number; framesWithMarks: number; figures: number; marks: number; tags: number; tagHits: number; hits: number; samples: unknown[]; configs: number }>(`(async () => {
         const h = window.__hlm, probe = window.__fpProbe;
         probe.overlay = h.heat.overlay;
         const frames = (n = 2) => new Promise(resolve => { let left = n; const step = () => (--left <= 0 ? resolve() : requestAnimationFrame(step)); requestAnimationFrame(step); });
@@ -267,15 +291,17 @@ test('real-page overlap sweep: no mark box meets a figure box across widths, siz
             configs++;
           }
         }
-        return { frames: probe.totals.frames, framesWithMarks: probe.totals.framesWithMarks, figures: probe.totals.figures, marks: probe.totals.marks, hits: probe.totals.hits, samples: probe.hitSamples, configs };
+        return { frames: probe.totals.frames, framesWithMarks: probe.totals.framesWithMarks, figures: probe.totals.figures, marks: probe.totals.marks, tags: probe.totals.tags, tagHits: probe.totals.tagHits, hits: probe.totals.hits, samples: probe.hitSamples, configs };
       })()`);
       results.push({ tag: cfg.tag, ...summary });
-      console.log(`overlap ${cfg.tag}: configs=${summary.configs} frames=${summary.frames} framesWithMarks=${summary.framesWithMarks} figures=${summary.figures} marks=${summary.marks} hits=${summary.hits}`);
-      if (summary.hits) console.log(JSON.stringify(summary.samples.slice(0, 3)));
+      console.log(`overlap ${cfg.tag}: configs=${summary.configs} frames=${summary.frames} framesWithMarks=${summary.framesWithMarks} figures=${summary.figures} marks=${summary.marks} tags=${summary.tags} tagHits=${summary.tagHits} hits=${summary.hits}`);
+      if (summary.hits || summary.tagHits) console.log(JSON.stringify(summary.samples.slice(0, 5)));
     }
-    const total = results.reduce((a, r) => ({ frames: a.frames + r.frames, framesWithMarks: a.framesWithMarks + r.framesWithMarks, figures: a.figures + r.figures, marks: a.marks + r.marks, hits: a.hits + r.hits }), { frames: 0, framesWithMarks: 0, figures: 0, marks: 0, hits: 0 });
+    const total = results.reduce((a, r) => ({ frames: a.frames + r.frames, framesWithMarks: a.framesWithMarks + r.framesWithMarks, figures: a.figures + r.figures, marks: a.marks + r.marks, tags: a.tags + r.tags, tagHits: a.tagHits + r.tagHits, hits: a.hits + r.hits }), { frames: 0, framesWithMarks: 0, figures: 0, marks: 0, tags: 0, tagHits: 0, hits: 0 });
     console.log('OVERLAP TOTAL ' + JSON.stringify(total));
     assert.equal(total.hits, 0, 'no mark box may meet a figure box');
+    assert.equal(total.tagHits, 0, 'no extreme tag may meet a footprint figure, mark or venue badge');
+    assert.ok(total.tags > 20, `extreme tags were checked (${total.tags})`);
     assert.ok(total.marks > 1000, `marks were checked (${total.marks})`);
     assert.ok(total.figures > 1000, `figures were checked (${total.figures})`);
     ws.close();

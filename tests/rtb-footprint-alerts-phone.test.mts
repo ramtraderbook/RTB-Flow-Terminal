@@ -353,6 +353,28 @@ test('1 the phone fallback row step frames fewer, wider candles (fitCandles), no
   assert.ok(phone < desk, `phone rows use the recent candles only and are finer than desktop's: ${phone} vs ${desk}`);
 });
 
+test('3 alerts keep judging while Macro shows: fallback row step, no candle doubled or lost across Macro enter/leave or opening straight in it', async () => {
+  const g = globalThis as Record<string, unknown>;
+  const saved = g.document;
+  try {
+    g.document = { documentElement: { dataset: { view: 'macro' } }, querySelector: () => null };
+    const w = makeWorld();
+    await w.tick(S + 1_000);
+    assert.equal(w.fired.length, 2, 'candles alert while the page opens in Macro');
+    assert.equal(w.fired.filter(a => a.kind === 'orders').length, 1);
+    assert.equal(w.fired.filter(a => a.kind === 'unusual').length, 1);
+    // Enter/leave Macro between ticks: the same candle is never judged twice and no handled candle is lost.
+    (g.document as { documentElement: { dataset: { view: string } } }).documentElement.dataset.view = 'live';
+    await w.tick(S + 2_000);
+    assert.equal(w.fired.length, 2, 'leaving Macro neither doubles nor loses the candle');
+    (g.document as { documentElement: { dataset: { view: string } } }).documentElement.dataset.view = 'macro';
+    await w.tick(S + 2_500);
+    assert.equal(w.fired.length, 2, 'entering Macro again does not double it');
+    const steps = [...new Set(w.asked.filter(a => a.budget > 0 && a.rowStep > 0).map(a => a.rowStep))];
+    assert.ok(steps.length >= 1 && steps[0]! > 0, 'the fallback row step is a real step while no map drew in Macro');
+  } finally { if (saved === undefined) delete g.document; else g.document = saved; }
+});
+
 // The map drawn later test publishes the module step provider: keep it last in this file (fallback cases run with none).
 test('1 the engine keeps one alert only when the map draws later and its step rules from then on', async () => {
   const w = makeWorld();

@@ -743,6 +743,17 @@ export class Store {
    */
   #layerOnBtc: Layer | null = null;
   #skiron = false;
+  /** RTB: Footprint mode draws liquidity temporarily without changing the person's saved layer choice. */
+  #rtbHeldLayer: Layer | null = null;
+  #rtbTemporaryLayer = false;
+  /** RTB: the person's saved layer choice, even while the mode draws another on this coin. */
+  rtbLayerChoice(): Layer { return this.#rtbHeldLayer ?? this.#layerOnBtc ?? this.state.layer; }
+  /** RTB: draw the mode's resting-order heat without updating the saved layer choice. */
+  rtbDrawLayer(layer: Layer): void {
+    if (this.#rtbHeldLayer === null) this.#rtbHeldLayer = this.#layerOnBtc ?? this.state.layer;
+    this.#rtbTemporaryLayer = true;
+    try { this.set({ layer }); } finally { this.#rtbTemporaryLayer = false; }
+  }
   /** `liqMap`: whether this page has a liquidation heat map (liq-map.ts `liqMapHere`); its coin is the page's for its whole life. */
   constructor(state: AppState, private readonly liqMap = true) {
     this.state = state;
@@ -774,7 +785,12 @@ export class Store {
     if (patch.look) patch = { ...patch, look: readLook(patch.look, RTB_LEGACY_LOOK) }; // RTB: look patches validate against the RTB legacy fallback.
     if (patch.glass) patch = { ...patch, glass: readGlass(patch.glass) };
     if (patch.hand) patch = { ...patch, hand: readHand(patch.hand) };
-    if (patch.layer) patch = { ...patch, layer: this.#layerDrawn(patch.layer) };
+    if (patch.layer) {
+      // RTB: our mode's temporary draw keeps the saved layer; any other layer write is the person's choice and keeps it.
+      if (!this.#rtbTemporaryLayer && this.#rtbHeldLayer !== null) this.#rtbHeldLayer = null;
+      if (this.#rtbTemporaryLayer) { const here = patch.layer === 'skiron' ? this.skironOffered : this.liqMap; patch = { ...patch, layer: here ? patch.layer : 'liquidity' }; }
+      else patch = { ...patch, layer: this.#layerDrawn(patch.layer) };
+    }
     for (const key of Object.keys(patch) as (keyof AppState)[]) { (this.state as unknown as Record<string, unknown>)[key] = patch[key]; this.#pending.add(key); }
     if (this.#scheduled) return;
     this.#scheduled = true;
@@ -783,7 +799,7 @@ export class Store {
       const changed = this.#pending; this.#pending = new Set();
       for (const listener of this.#listeners) listener(this.state, changed);
       if (this.#saving && [...changed].some(key => PERSISTED.includes(key))) {
-        try { window.localStorage.setItem('hlm-app-v2', JSON.stringify(Object.fromEntries(PERSISTED.map(key => [key, key === 'layer' ? this.#layerOnBtc ?? this.state.layer : this.state[key]])))); } catch { /* storage unavailable */ }
+        try { window.localStorage.setItem('hlm-app-v2', JSON.stringify(Object.fromEntries(PERSISTED.map(key => [key, key === 'layer' ? this.#rtbHeldLayer ?? this.#layerOnBtc ?? this.state.layer : this.state[key]])))); } catch { /* storage unavailable */ }
       }
     });
   }

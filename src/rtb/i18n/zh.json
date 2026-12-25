@@ -126,5 +126,9 @@
   "Signals* in its panel marks rows: exhaustion at a candle's extremes, rows with much more volume than usual, the rows of its large orders, and a path between points of control. Each mark has its words on the row's hover. Sounds, under Footprint signals, can alert exhaustion, unusual cells and large orders when a candle closes; these are readings of recorded volume, not signals tested against what followed.": "其面板中的 Signals* 标记各行：K线极端处的衰竭、成交量远高于平常的行、大单所在的行，以及控制点之间的路径。悬停在行上即可看到每个标记的说明。“声音”中的 Footprint 信号可在K线收盘时提醒衰竭、异常单元格和大单；这些是对已记录成交量的读取，并非经后续走势检验的信号。",
   "{volume} is {ratio} the usual row: much more volume than the rows of recent candles (threshold {threshold})": "{volume} 是通常行的 {ratio} 倍：比近期K线的各行多得多的成交量（阈值 {threshold}）",
   "{price}: volume {volume} against threshold {threshold} · marked {n}": "{price}: 成交量 {volume}，阈值 {threshold} · 标记 {n} 个",
-  "Still loading fine rows…": "仍在加载细分行…"
+  "Still loading fine rows…": "仍在加载细分行…",
+  "high [footprint extreme]": "最高",
+  "low [footprint extreme]": "最低",
+  "Medium [footprint strength]": "中",
+  "Leave [footprint mode]": "退出"
 }

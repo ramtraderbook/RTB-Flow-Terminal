@@ -18,7 +18,7 @@ import { BAR_FRESH_MS, type AlertSize } from '../../sound/alerts.ts';
 import { replaying } from '../../replay/clock.ts';
 import { price as fmtPrice } from '../../format.ts';
 import { amount, figure, inCoins } from '../../units.ts';
-import { t, tn } from '../../i18n.ts';
+import { t, tc, tn } from '../../i18n.ts';
 import { withFootprintDeadline } from '../signal-load.ts';
 import { FOOTPRINT_SLEEP_GAP_MS } from '../signal-tick.ts';
 /** A pending candle stays judgeable at least this long after settlement while its own slow request is out (item 3). */
@@ -75,7 +75,7 @@ function buildExhaustionText(coin: string, tf: string, sides: readonly Exhaustio
   const header = t('{label} · {coin} {timeframe}', { label: KIND_LABEL.exhaustion(), coin, timeframe: tf });
   const pieces = sides.map(({ side, price, bands, coins }) => {
     const values = (inCoins() ? coins : bands).map(v => figure(Number.isFinite(v) ? v : Number.NaN)).join(' → ');
-    return t('{side} {price}: {values} {unit}', { side: side === 'high' ? t('high') : t('low'), price: fmtPrice(price, step), values, unit: unitOf(coin) });
+    return t('{side} {price}: {values} {unit}', { side: side === 'high' ? tc('high', 'footprint extreme') : tc('low', 'footprint extreme'), price: fmtPrice(price, step), values, unit: unitOf(coin) });
   });
   return `${header} · ${pieces.join(' · ')}`;
 }

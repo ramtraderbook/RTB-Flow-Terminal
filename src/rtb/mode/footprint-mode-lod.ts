@@ -96,8 +96,9 @@ export function footprintModeLiveFollow(
   const pad = tfMs * 0.04;
   if (span < tfMs + pad) { liveFollow.initialized = true; return 0; }
   const end = (Math.floor(now / tfMs) + 1) * tfMs;
-  // RTB: the map's own room right of the live edge (lanes of levels, upstream liveShare) is kept as a floor under the candle slot.
-  const share = typeof laneShare === 'number' && Number.isFinite(laneShare) && laneShare > 0 ? Math.min(1, laneShare) : 0;
+  // RTB: the map's own room right of the live edge (two or more lanes of levels, upstream liveShare) is kept as a floor under the candle slot.
+  const oneLane = typeof lanes === 'number' && Number.isFinite(lanes) && lanes < 2;
+  const share = !oneLane && typeof laneShare === 'number' && Number.isFinite(laneShare) && laneShare > 0 ? Math.min(1, laneShare) : 0;
   const want = Math.max(end + pad, now + span * share);
   if (!liveFollow.initialized && liveFollow.lastRightEdge === null && !liveFollow.alignFirst && Math.abs(view.t1 - want) > tol) {
     liveFollow.manual = true;

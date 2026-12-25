@@ -146,5 +146,9 @@
     "many": "{price}: обсяг {volume} проти порогу {threshold} · позначено {n}",
     "other": "{price}: обсяг {volume} проти порогу {threshold} · позначено {n}"
   },
-  "Still loading fine rows…": "Дрібні рядки ще завантажуються…"
+  "Still loading fine rows…": "Дрібні рядки ще завантажуються…",
+  "high [footprint extreme]": "максимум",
+  "low [footprint extreme]": "мінімум",
+  "Medium [footprint strength]": "Середній",
+  "Leave [footprint mode]": "Вийти"
 }
