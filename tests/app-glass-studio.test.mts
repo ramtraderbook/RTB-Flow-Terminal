@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { FakeElement, FakePage } from './fake-dom.mts';
+import { FakeElement, FakeEvent, FakePage } from './fake-dom.mts';
 import {
   GLASS_DEFAULTS, GLASS_OWN, SURFACE_GLASSES, lightOf, readGlass,
   type GlassSettings, type SurfaceGlass,
@@ -20,6 +20,8 @@ import { createLookPreview } from '../src/app/look-preview.ts';
 import { previewPricePoint } from '../src/app/look-preview-map.ts';
 import { createPreviewWaves, previewGlassParams, type PreviewGlassRect } from '../src/app/look-preview-waves.ts';
 import { closeLookStudio, glassSwatchVars, isLookStudioOpen, openLookStudio } from '../src/app/look-studio.ts';
+import type { StudioPart, StudioPartTell, StudioTell, StudioView } from '../src/app/look-view.ts';
+import { stripePart } from '../src/app/inner/stripe/studio.ts';
 import { TAKE_MS, createStudioGlass, sheetOf } from '../src/app/studio-glass.ts';
 import { LIFE_MS, createSheetWaves, ringAt } from '../src/app/glass/sheet-waves.ts';
 import { feedTape, setOrderSink, sheetTakes } from '../src/app/glass/sheet-feed.ts';
@@ -830,4 +832,245 @@ test('the sheet is fed each large order once, only while it takes them', () => {
     feedTape(ring as TapeRing, spot, 50_000);
     assert.equal(got.length, 2);
   } finally { setOrderSink(null); h.teardown(); }
+});
+
+/** Another view's part of the Studio, as plain as one can be, and what the Studio asked of it, in order. */
+function plainView(barBottom = 0): { view: StudioView; asked: string[]; tell(): StudioTell; choose(on: boolean): void } {
+  const asked: string[] = [];
+  let told: StudioTell | null = null, chosen = false;
+  const part = (cls: string): HTMLElement => { const e = document.createElement('div'); e.className = cls; return e; };
+  const bar = part('their-bar'), root = part('their-picture');
+  bar.getBoundingClientRect = () => ({ left: 0, top: 0, right: 1280, bottom: barBottom, width: 1280, height: barBottom }) as DOMRect;
+  const view: StudioView = {
+    word: 'Macro', bar,
+    build: tell => { told = tell; return part('their-tab'); },
+    mini: {
+      root, glass: { bar: part('their-mini-bar'), panel: part('their-mini-panel'), map: document.createElement('canvas') },
+      wear: p => { asked.push(`wear ${p.dark ? 'dark' : 'light'}`); }, focus: on => { asked.push(`focus ${on}`); }, destroy: () => { asked.push('destroy'); },
+    },
+    more: { label: 'Their tools', applies: 'Apply and their tools', tip: 'What they do', run: () => { asked.push('run'); } },
+    dirty: () => chosen, modified: () => chosen,
+    compare: on => { asked.push(`compare ${on}`); }, reset: () => { chosen = false; asked.push('reset'); }, close: keep => { asked.push(`close ${keep}`); },
+  };
+  return { view, asked, tell: () => told!, choose: on => { chosen = on; told!.changed(true); } };
+}
+/** The Studio opened over a page in the look it comes with: `other` is the view that shows there, null the page's own. */
+function studioOver(h: StudioHarness, other: StudioView | null): { store: Store; applied(): number; one(selector: string): FakeElement; all(selector: string): FakeElement[]; again(): void } {
+  const anchor = document.createElement('button'), store = new Store(Object.assign(initialState(), { theme: 'nightfall', themePicked: true, look: { ...DEFAULT_LOOK }, material: 'solid', glass: { ...GLASS_DEFAULTS } }));
+  let n = 0;
+  document.body.append(anchor);
+  const again = (): void => openLookStudio(anchor, store, { onApplied: () => { n++; }, onEditCustomTheme: () => {}, onCustomizeBar: () => {}, view: other });
+  again();
+  return { store, applied: () => n, one: s => h.pg.body.querySelector(s)!, all: s => h.pg.body.querySelectorAll(s), again };
+}
+
+test('over another view the Studio has that view\'s tab and picture first, and calls its own picture Live; over its own nothing is other than it was', () => {
+  const h = installStudioHarness(false);
+  try {
+    const { view, asked } = plainView(), { one, all } = studioOver(h, view);
+    assert.deepEqual(all('.ls-tab').map(b => b.dataset.tab), ['view', 'style', 'glass', 'customize']);
+    assert.equal(one('.ls-tabs').dataset.count, '4', 'the four share the row');
+    assert.deepEqual(all('.ls-tab').map(b => b.getAttribute('aria-selected')), ['true', 'false', 'false', 'false']);
+    assert.ok(one('.ls-pane-view').querySelector('.their-tab'));
+    assert.deepEqual(['view', 'style', 'glass', 'customize'].map(p => one(`.ls-pane-${p}`).hidden), [false, true, true, true]);
+    assert.deepEqual(all('.ls-mode-seg button').map(b => b.textContent), ['Macro', 'Live', 'Panel', 'States & menu']);
+    assert.equal(one('.ls-mini-scope').dataset.miniMode, 'view');
+    assert.equal(one('.ls-bar-btn').textContent, 'Their tools');
+    // The keys go round all four, and back to the first.
+    const tabs = one('.ls-tabs') as unknown as { onkeydown(e: object): void }, step = (key: string): string => { tabs.onkeydown({ key, preventDefault() {} }); return all('.ls-tab').find(b => b.getAttribute('aria-selected') === 'true')!.dataset.tab!; };
+    assert.deepEqual([step('ArrowRight'), step('ArrowRight'), step('ArrowRight'), step('ArrowRight'), step('ArrowLeft')], ['style', 'glass', 'customize', 'view', 'customize']);
+    one('.ls-tab[data-tab="view"]').click();
+    assert.deepEqual(['view', 'style', 'glass', 'customize'].map(p => one(`.ls-pane-${p}`).hidden), [false, true, true, true]);
+    closeLookStudio();
+    assert.deepEqual(asked.slice(-2), ['destroy', 'close false']);
+  } finally { h.teardown(); }
+  const own = installStudioHarness(false);
+  try {
+    const { one, all } = studioOver(own, null);
+    assert.deepEqual(all('.ls-tab').map(b => b.dataset.tab), ['style', 'glass', 'customize']);
+    assert.equal(all('.ls-pane-view').length, 0);
+    assert.deepEqual(all('.ls-mode-seg button').map(b => b.textContent), ['App', 'Panel', 'States & menu']);
+    assert.equal(one('.ls-mini-scope').dataset.miniMode, 'app');
+    assert.equal(one('.ls-bar-btn').textContent, 'Customize top bar…');
+    assert.equal(one('.look-studio-backdrop').dataset.clear, '0');
+  } finally { own.teardown(); }
+});
+
+test('the other view\'s picture takes the place of the live one with the page\'s own arrangement, foot and waves, and wears every theme and design tried', () => {
+  const h = installStudioHarness(false);
+  try {
+    h.pg.html.dataset.layout = 'phone';
+    h.pg.html.dataset.bar = 'compact';
+    const { view, asked } = plainView(), { one, all } = studioOver(h, view), scope = one('.ls-mini-scope'), within = (cls: string): string => one(cls).parent!.className.split(' ')[0]!;
+    assert.deepEqual([scope.dataset.layout, scope.dataset.bar], ['phone', 'compact']);
+    assert.deepEqual([within('.ls-mini-status'), within('.ls-mini-waves')], ['their-picture', 'their-picture']);
+    all('.ls-mode-seg button')[1]!.click();
+    assert.deepEqual([scope.dataset.miniMode, scope.dataset.layout, scope.dataset.bar], ['app', 'desktop', undefined], 'the live one has its own again');
+    assert.deepEqual([within('.ls-mini-status'), within('.ls-mini-waves')], ['look-studio', 'look-studio']);
+    all('.ls-mode-seg button')[0]!.click();
+    assert.equal(within('.ls-mini-status'), 'their-picture');
+    asked.length = 0;
+    all('.ls-theme-chip').find(c => PALETTES[c.dataset.themeId as 'nightfall'].dark === false)?.click();
+    h.flushRaf();
+    one('.ls-pill[data-preset="frosted"]').click();
+    h.flushRaf();
+    assert.ok(asked.filter(a => a.startsWith('wear')).length >= 1);
+    // The ring a key has under the keyboard is tried on it too, while it is the one in sight.
+    one('.ls-tab[data-tab="customize"]').click();
+    const rings = all('.ls-anatomy-list .ls-seg')[3]!.querySelectorAll('button') as unknown as { onpointerenter(e: object): void }[];
+    rings[1]!.onpointerenter({ pointerType: 'mouse' });
+    assert.equal(asked.filter(a => a.startsWith('focus')).at(-1), 'focus true');
+    all('.ls-mode-seg button')[1]!.click();
+    assert.equal(asked.filter(a => a.startsWith('focus')).at(-1), 'focus false');
+  } finally { h.teardown(); }
+});
+
+test('what is chosen in the other view\'s tab counts as a change of its own: Apply keeps it there and leaves the page\'s look unwritten', () => {
+  const h = installStudioHarness(false);
+  try {
+    const { view, asked, tell, choose } = plainView(), { store, applied, one, again } = studioOver(h, view);
+    let writes = 0;
+    store.subscribe(() => { writes++; });
+    const design = one('.ls-design-desc').textContent;
+    tell().say('A needle that goes up and over');
+    assert.equal(one('.ls-design-desc').textContent, 'A needle that goes up and over');
+    tell().say(null);
+    assert.equal(one('.ls-design-desc').textContent, design);
+    tell().changed(false);
+    assert.equal(one('.ls-dirty-pip').dataset.dirty, '0', 'something tried is no change');
+    choose(true);
+    assert.deepEqual([one('.ls-dirty-pip').dataset.dirty, one('.ls-tab[data-tab="view"]').dataset.modified, one('.ls-bar-btn').textContent], ['1', '1', 'Apply and their tools']);
+    asked.length = 0;
+    one('.ls-apply-btn').click();
+    assert.equal(isLookStudioOpen(), false);
+    assert.equal(asked.at(-1), 'close true');
+    assert.deepEqual([writes, applied()], [0, 0], 'the page\'s own look was not touched');
+    // The other way round: a design chosen, and nothing of the view's.
+    choose(false);
+    again();
+    one('.ls-pill[data-preset="frosted"]').click();
+    one('.ls-apply-btn').click();
+    assert.equal(asked.at(-1), 'close false');
+    assert.deepEqual([store.state.look.design, applied()], ['frosted', 1]);
+    // Let go of: neither.
+    again();
+    choose(true);
+    one('.ls-cancel-btn').click();
+    assert.equal(asked.at(-1), 'close false');
+    assert.equal(applied(), 1);
+    // The view's own tools open once what was chosen is kept.
+    again();
+    one('.ls-bar-btn').click();
+    assert.deepEqual(asked.slice(-2), ['close true', 'run']);
+  } finally { h.teardown(); }
+});
+
+test('Hold to compare and Reset reach the other view as well', () => {
+  const h = installStudioHarness(false);
+  try {
+    const { view, asked, choose } = plainView(), { one } = studioOver(h, view), hold = one('.ls-compare-btn') as unknown as FakeElement & { onpointerdown(e: object): void; onpointerup(e: object): void };
+    assert.equal(hold.disabled, true);
+    choose(true);
+    assert.equal(hold.disabled, false, 'a gauge alone is something to compare');
+    hold.onpointerdown({ pointerType: 'mouse', button: 0, pointerId: 1 });
+    assert.equal(asked.at(-1), 'compare true');
+    hold.onpointerup({ pointerType: 'mouse' });
+    assert.equal(asked.at(-1), 'compare false');
+    one('.ls-reset-btn').click();
+    assert.ok(asked.includes('reset'));
+    assert.equal(one('.ls-tab[data-tab="view"]').dataset.modified, '0');
+  } finally { h.teardown(); }
+});
+
+test('the Studio stands under the other view\'s bar where the window has the height for both, and a press on that bar does nothing', () => {
+  for (const [height, clear] of [[800, true], [600, false]] as const) {
+    const h = installStudioHarness(false);
+    try {
+      window.innerHeight = height;
+      const { view, asked } = plainView(79), { one } = studioOver(h, view), backdrop = one('.look-studio-backdrop'), root = one('.look-studio');
+      const press = (clientY: number): void => { backdrop.dispatchEvent(Object.assign(new FakeEvent('click'), { clientY })); };
+      assert.equal(backdrop.dataset.clear, clear ? '1' : '0', `${height}px`);
+      assert.equal(parseInt(root.style.top!, 10) >= 79 + 8, clear);
+      assert.ok(parseInt(root.style.top!, 10) + parseInt(root.style.height!, 10) <= height, 'and ends inside the window');
+      if (clear) {
+        assert.equal(backdrop.style['--ls-clear'], '79px');
+        press(40);
+        assert.equal(isLookStudioOpen(), true, 'the bar is there to be looked at');
+      }
+      press(clear ? 90 : 40);
+      assert.equal(isLookStudioOpen(), false);
+      assert.equal(asked.at(-1), 'close false');
+    } finally { h.teardown(); }
+  }
+});
+
+/** The Studio on the page of a member who has the stripe (inner/stripe/studio.ts), or of anyone else (`member` false); `worn`: what the bar's own was told to wear. */
+function stripeStudio(h: StudioHarness, member: boolean, stripe?: 'flap'): { store: Store; worn: string[]; one(s: string): FakeElement; all(s: string): FakeElement[]; key(kind: string): FakeElement & { onpointerenter(e: object): void }; again(): void; ends(): void } {
+  const anchor = document.createElement('button'), bar = document.createElement('div'), worn: string[] = [], store = new Store(Object.assign(initialState(), { theme: 'nightfall', themePicked: true, look: { ...DEFAULT_LOOK, ...(stripe ? { stripe } : {}) }, material: 'solid', glass: { ...GLASS_DEFAULTS } }));
+  let ended: (() => void) | null = null;
+  bar.getBoundingClientRect = () => ({ left: 400, top: 772, right: 828, bottom: 796, width: 428, height: 24 }) as DOMRect;
+  document.body.append(anchor, bar);
+  const part = (tell: StudioPartTell): StudioPart => stripePart(tell, { bar, stands: () => 'shown', wear: (kind, plays) => { worn.push(`${kind ?? 'kept'}${plays ? ' plays' : ''}`); }, ended: then => { ended = then; } });
+  const again = (): void => openLookStudio(anchor, store, { onApplied: () => {}, onEditCustomTheme: () => {}, ...(member ? { part } : { part: () => null }) });
+  again();
+  const all = (s: string): FakeElement[] => h.pg.body.querySelectorAll(s);
+  return { store, worn, again, all, one: s => h.pg.body.querySelector(s)!, key: kind => all('.ls-stripe').find(b => b.dataset.stripe === kind)! as FakeElement & { onpointerenter(e: object): void }, ends: () => { ended!(); } };
+}
+
+test('without the stripe the Studio does not speak of it, whatever the look that is worn says', () => {
+  for (const stripe of [undefined, 'flap'] as const) {
+    const h = installStudioHarness(false);
+    try {
+      const { all, one, store } = stripeStudio(h, false, stripe);
+      assert.deepEqual([all('.ls-stripe').length, all('.ls-stripe-part').length, all('.ls-mini-stripe').length], [0, 0, 0]);
+      const said = h.pg.body.textContent + all('button').map(b => b.getAttribute('aria-label') ?? '').join();
+      assert.doesNotMatch(said, /argus|stripe|ticker|split-flap|neon/i);
+      assert.deepEqual([one('.ls-tab[data-tab="customize"]').dataset.modified, one('.ls-dirty-pip').dataset.dirty, one('.look-studio-backdrop').dataset.clear], ['0', '0', '0'], 'not as a change either');
+      // What it does not know of, it keeps.
+      one('.ls-pill[data-preset="swiss"]').click();
+      one('.ls-apply-btn').click();
+      assert.deepEqual([store.state.look.design, store.state.look.stripe], ['swiss', stripe]);
+    } finally { h.teardown(); }
+  }
+});
+
+test('a member finds every kind of stripe first on Customize: pointed at, the bar wears it; Apply keeps it, Cancel and Reset do not', () => {
+  const h = installStudioHarness(false);
+  try {
+    const { store, worn, one, all, key, again } = stripeStudio(h, true), pressed = (): string[] => all('.ls-stripe').filter(b => b.getAttribute('aria-pressed') === 'true').map(b => b.dataset.stripe!), modified = (): string => one('.ls-tab[data-tab="customize"]').dataset.modified!;
+    assert.deepEqual(all('.ls-stripe').map(b => b.dataset.stripe), ['lamps', 'ticker', 'flap', 'tube', 'crystal', 'neon', 'plain']);
+    assert.equal(one('.ls-pane-customize').children[0], one('.ls-stripe-part'), 'above the other choices');
+    assert.equal(new Set(all('.ls-stripe').map(b => b.getAttribute('aria-label'))).size, 7);
+    assert.ok(all('.ls-stripe').every(b => b.querySelectorAll('canvas').length === 1), 'each is shown, not only named');
+    assert.equal(all('.ls-mini-status .ls-mini-stripe').length, 1);
+    assert.deepEqual([one('.look-studio-backdrop').dataset.clear, one('.look-studio-backdrop').style['--ls-clear-foot']], ['1', '28px'], 'the page\'s bar stays in sight');
+    assert.deepEqual([pressed(), modified(), worn.splice(0)], [['lamps'], '0', ['lamps']]);
+    key('flap').onpointerenter({ pointerType: 'mouse' }); h.flushRaf();
+    assert.deepEqual([worn.splice(0), pressed(), one('.ls-dirty-pip').dataset.dirty], [['flap plays'], ['lamps'], '0'], 'tried, not chosen');
+    (one('.ls-stripes') as unknown as { onpointerleave(): void }).onpointerleave(); h.flushRaf();
+    assert.deepEqual(worn.splice(0), ['lamps plays']);
+    key('tube').click();
+    assert.deepEqual([worn.splice(0), pressed(), modified(), one('.ls-dirty-pip').dataset.dirty], [['tube plays'], ['tube'], '1', '1']);
+    // Held to compare, what is kept shows again.
+    const hold = one('.ls-compare-btn') as unknown as { onpointerdown(e: object): void; onpointerup(e: object): void };
+    hold.onpointerdown({ pointerType: 'mouse', button: 0 }); assert.deepEqual(worn.splice(0), ['lamps plays']); hold.onpointerup({ pointerType: 'mouse' }); assert.deepEqual(worn.splice(0), ['tube plays']);
+    one('.ls-cancel-btn').click();
+    assert.deepEqual([worn.splice(0), store.state.look.stripe], [['kept'], undefined]);
+    again(); key('crystal').click(); one('.ls-apply-btn').click();
+    assert.deepEqual([store.state.look.stripe, worn.splice(0).at(-1)], ['crystal', 'kept']);
+    again(); assert.deepEqual([pressed(), modified()], [['crystal'], '1']);
+    one('.ls-reset-btn').click(); assert.deepEqual([pressed(), modified()], [['lamps'], '0']);
+    one('.ls-apply-btn').click(); assert.ok(!('stripe' in store.state.look), 'the usual one is not written down');
+  } finally { h.teardown(); }
+});
+
+test('a pass that ends while the Studio is open takes the stripe out of it, and what was chosen of it, but nothing else', () => {
+  const h = installStudioHarness(false);
+  try {
+    const { store, worn, one, all, key, ends } = stripeStudio(h, true);
+    one('.ls-pill[data-preset="swiss"]').click(); key('neon').click(); worn.length = 0; ends();
+    assert.deepEqual([all('.ls-stripe').length, all('.ls-stripe-part').length, all('.ls-mini-stripe').length, one('.ls-tab[data-tab="customize"]').dataset.modified, one('.look-studio-backdrop').dataset.clear], [0, 0, 0, '0', '0']);
+    assert.deepEqual(worn.splice(0), ['kept']); assert.ok(isLookStudioOpen()); assert.doesNotMatch(h.pg.body.textContent, /argus|stripe/i);
+    one('.ls-apply-btn').click(); assert.deepEqual([store.state.look.design, store.state.look.stripe, worn], ['swiss', undefined, []]);
+  } finally { h.teardown(); }
 });

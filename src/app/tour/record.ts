@@ -4,6 +4,8 @@
  * (a private window, blocked storage) the page still offers the tour only once per load.
  */
 export const TOUR_KEY = 'hlm-tour-v1', TOUR_VERSION = 1;
+/** The Macro view's tour, remembered by itself (macro/tour/door.ts). */
+export const MACRO_TOUR_KEY = 'hlm-macro-tour-v1';
 /** `seen`: the invitation was shown; `dismissed`: it was declined, or the tour left before its end; `done`: the tour was taken to its end (each a time, ms). */
 export interface TourRecord { v: number; seen?: number; dismissed?: number; done?: number }
 export type TourEvent = 'seen' | 'dismissed' | 'done';
@@ -30,14 +32,15 @@ export function mark(rec: TourRecord | null, what: TourEvent, now: number, versi
   return { ...(rec && rec.v === version ? rec : { v: version }), [what]: now };
 }
 
-let memory: TourRecord | null = null;
-export function loadRecord(): TourRecord | null {
-  try { const raw = window.localStorage.getItem(TOUR_KEY); return raw ? readRecord(JSON.parse(raw)) ?? memory : memory; } catch { return memory; }
+const memory = new Map<string, TourRecord>();
+/** The live view's tour, or another one by its key (the Macro view has its own, macro/tour/door.ts). */
+export function loadRecord(key = TOUR_KEY): TourRecord | null {
+  const held = memory.get(key) ?? null; try { const raw = window.localStorage.getItem(key); return raw ? readRecord(JSON.parse(raw)) ?? held : held; } catch { return held; }
 }
 /** Note that `what` happened now, and keep it. */
-export function record(what: TourEvent, now: number = Date.now()): TourRecord {
-  const next = mark(loadRecord(), what, now);
-  memory = next;
-  try { window.localStorage.setItem(TOUR_KEY, JSON.stringify(next)); } catch { /* not kept: the page remembers it until it is reloaded */ }
+export function record(what: TourEvent, now: number = Date.now(), key = TOUR_KEY): TourRecord {
+  const next = mark(loadRecord(key), what, now);
+  memory.set(key, next);
+  try { window.localStorage.setItem(key, JSON.stringify(next)); } catch { /* not kept: the page remembers it until it is reloaded */ }
   return next;
 }

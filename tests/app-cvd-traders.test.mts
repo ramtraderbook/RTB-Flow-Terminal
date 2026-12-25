@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildTraderModel, traderHover, traderLanes, traderRanges, traderRowLabel, traderStep, traderTopLabel, TRADER_MINUTES_MS, type TraderInput } from '../src/app/cvd/traders.ts';
-import { flowWindows } from '../src/app/cvd/text.ts';
+import { buildTraderModel, everyoneNet, traderHeroLabel, traderHover, traderLanes, traderRanges, traderRowLabel, traderStep, traderTopLabel, TRADER_MINUTES_MS, type TraderInput } from '../src/app/cvd/traders.ts';
+import { LABEL_LINE, flowWindows } from '../src/app/cvd/text.ts';
+import { signedAmount } from '../src/app/units.ts';
 import { CVD_DEFAULTS, readCvd } from '../src/app/cvd/settings.ts';
 import { readFlowView, linesView } from '../src/app/tns/model.ts';
 import { sumSlot, type FlowSlot } from '../src/app/live-lanes.ts';
@@ -118,6 +119,22 @@ test('the labels fit their height, and the top row names the venue so nobody rea
   assert.equal(traderRowLabel(m.rows[0]!, m, w, 32).length, 2, 'the share gives way first');
   for (const h of [44, 60, 92, 140]) { const top = traderTopLabel(m, w, h); assert.equal(top[0]!.text, 'HYPERLIQUID'); assert.ok(top.length * 12 <= Math.max(36, h - 6)); }
   assert.ok(traderHover(m.rows[0]!, m, w, { column: 0, time: T0 + M }, false)[0]!.text.includes('Hyperliquid BTC'));
+});
+
+test('the phone\'s chart is named for Everyone with the price under it, and for the price alone where there is no line', () => {
+  const m = buildTraderModel(input([slot(row(T0, [{ band: 0, size: 0, buy: 9, sell: 4 }]))]));
+  const w = flowWindows({ t0: T0, t1: T0 + 10 * M, live: true, chip: null, rankSec: 3600, rankEnd: T0 + 10 * M, rankLive: true, rebase: true, bare: false, now: T0 + 10 * M, merge: true });
+  const label = traderHeroLabel(m, w, 46_533.7, 160), top = traderTopLabel(m, w, 160 - LABEL_LINE);
+  assert.deepEqual(label.slice(0, -1), top, 'the top row\'s label, less the price\'s line');
+  assert.deepEqual(label.at(-1), { text: '46,533.7', tone: 'text', swatch: 'price' });
+  assert.deepEqual(traderHeroLabel(null, w, 46_533.7, 160), [label.at(-1)], 'without Plus, or on another coin');
+  assert.deepEqual(traderHeroLabel(null, w, NaN, 160), [], 'no price yet: no words');
+});
+
+test('the phone\'s line under the header says Everyone\'s net, and ≈ where a minute of it is missing or not read yet', () => {
+  assert.equal(everyoneNet({ short: false, pending: false }, 5), signedAmount(5));
+  assert.equal(everyoneNet({ short: true, pending: false }, -5), `≈${signedAmount(-5)}`);
+  assert.equal(everyoneNet({ short: false, pending: true }, 5), `≈${signedAmount(5)}`);
 });
 
 test('an account size has a short name for a narrow label', () => {

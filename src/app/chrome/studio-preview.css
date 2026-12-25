@@ -30,6 +30,24 @@
   content: none;
   display: none;
 }
+/* Another view's picture of itself in its place (look-view.ts): made of that view's own parts, and styled by that view. */
+.ls-mini-scope > .ls-mini-view {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--text);
+  pointer-events: none;
+  user-select: none;
+}
+:root.ls-mini-scope[data-mini-mode="view"] > .look-studio.ls-mini-shell,
+.ls-mini-scope:not([data-mini-mode="view"]) > .ls-mini-view { display: none; }
+/* The page's foot goes under it, without the price there: that is the live view's coin. A low stage has no room for it. */
+.ls-mini-view > .statusbar.ls-mini-status > .ls-mini-mark,
+.ls-mini-scope[data-mini-compact="1"] .ls-mini-view > .statusbar.ls-mini-status { display: none; }
 
 /* ---- 1. Mini Cockpit Toolbar (fixed single-band height, zero wrapping across all LED styles) ---- */
 .ls-mini-scope .toolbar.cockpit.ls-mini-bar {
@@ -674,7 +692,8 @@
    (z-index 3) with zero `backdrop-filter` so the Canvas 2D `lightOf`-driven frost, smoked tint, fluted reeds,
    chromatic ripples, and edge-lit rim light render cleanly, while Flow, Order Book, compact strip, and hovercards
    stay opaque with open-screen wave crests rippling over them. */
-:root.ls-mini-scope[data-ls-glass="1"] .ls-mini-shell :is(.ls-mini-bar, .ls-mini-status) {
+:root.ls-mini-scope[data-ls-glass="1"] .ls-mini-shell :is(.ls-mini-bar, .ls-mini-status),
+:root.ls-mini-scope[data-ls-glass="1"] .ls-mini-view > :is(.toolbar, .statusbar) {
   background: transparent;
   box-shadow: none;
   -webkit-backdrop-filter: none;

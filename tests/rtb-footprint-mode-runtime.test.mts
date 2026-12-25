@@ -4,7 +4,9 @@ import fs from 'node:fs';
 import { startDevice, layoutMode } from '../src/app/device.ts';
 import type { Store, AppState } from '../src/app/store.ts';
 import { Store as RealStore, initialState, readSettings } from '../src/app/store.ts';
-import type { Dock } from '../src/app/dock.ts';
+import { DEFAULT_TAB, DOCK_TABS as REAL_DOCK_TABS, keepOldTab, moreFor, tabsFor, type Dock } from '../src/app/dock.ts';
+import { backedKey, collectItems, readBackup, backupFile } from '../src/app/backup.ts';
+import { liveShare } from '../src/app/liq-split.ts';
 import type { HeatPane } from '../src/app/panes/heat-pane.ts';
 import { LayoutActions } from '../src/app/layouts/actions.ts';
 import { PRESETS } from '../src/app/layouts/presets.ts';
@@ -26,7 +28,7 @@ import {
 interface FakeView { t0: number; t1: number; p0: number; p1: number }
 interface FakeState {
   show: { footprint: boolean; stats: boolean; [key: string]: unknown };
-  liquidations: { on: boolean };
+  liquidations: { on: boolean; near?: boolean };
   barStats: string[];
   timeframe: string;
   followLive: boolean;
@@ -1906,4 +1908,166 @@ test('T: a panes-only layout in the mode restores the person\'s switches after n
   const store = fakeStore({ show: { footprint: true, stats: true, bubbles: false }, liquidations: { on: false }, barStats: ['delta', 'cvd', 'vol'], footprint: modeApplied });
   restoreModeAfterBoot({ store: store as unknown as Store, heat: new FakeHeat() as unknown as HeatPane }, loaded, AT + 1000, PLACE);
   assert.deepEqual(expected(store.state.footprint), want, 'boot restore gives the normalized switches and number size back');
+});
+
+
+// ---- Upstream merge: new dock (More, order, default, returning), Macro rest, Skiron layer and liquidations near ----------
+
+test('new dock: FP tab mounts after Map before the other views, More stays, default unchanged, FP not under More, its entry needs no switch, returning keeps the saved tab', () => {
+  const fakes = installFakes();
+  try {
+    // A saved tab from before (flow) is kept; show switches default-like for the dock.
+    const storage = fakes.storage; storage.setItem('hlm-dock-tab-v4', 'flow');
+    const store = new FakeStore({
+      show: { footprint: false, stats: false, bubbles: true, cvd: true, book: true, depth: false, oi: false, delta: false, ls: false, script: false, liq: false, tape: false, profile: true },
+      barStats: ['vol'], timeframe: '1h', followLive: false, marketId: 'binance:BTCUSDT:perp', layer: 'liquidity', theme: 'daylight', footprint: {}, liquidations: { on: true, near: true },
+    });
+    const heat = new FakeHeat();
+    const buttons = new Map<string, FakeElement>();
+    class NewDock {
+      root = new FakeElement('nav'); ink = new FakeElement('i'); tab = 'map'; savedTab: string | null = null;
+      onChange: (tab: string) => void = () => {}; #wanted = 'flow'; #show: Record<string, unknown> = {};
+      readonly more = new FakeElement('button');
+      constructor() {
+        this.more.className = 'dock-more'; this.more.dataset.more = '1';
+        for (const spec of REAL_DOCK_TABS) { const b = new FakeElement('button'); b.dataset.tab = spec.id; b.setAttribute('role', 'tab'); this.root.append(b); buttons.set(spec.id, b); }
+        this.root.append(this.more, this.ink);
+        this.sync(store.state.show as unknown as Record<string, unknown>);
+      }
+      button(tab: string): FakeElement | null { return buttons.get(tab) ?? null; }
+      show(tab: string): void { this.#wanted = tab; this.#apply(tab); }
+      select(tab: string): void { const next = tab === this.tab && tab !== 'map' ? 'map' : tab; this.savedTab = next; storage.setItem('hlm-dock-tab-v4', next); this.#wanted = next; this.#apply(next); }
+      sync(show: Record<string, unknown>): void {
+        this.#show = show;
+        const own = new Set(tabsFor(show as never)); const more = new Set(moreFor(show as never));
+        for (const [id, b] of buttons) b.hidden = !own.has(id as never);
+        this.more.hidden = !more.size;
+        const wanted = own.has(this.#wanted as never) || more.has(this.#wanted as never) ? this.#wanted : DEFAULT_TAB;
+        this.#apply(wanted);
+      }
+      #apply(tab: string): void {
+        const changed = tab !== this.tab; this.tab = tab;
+        for (const [id, b] of buttons) { const on = id === tab; b.classList.toggle('on', on); b.setAttribute('aria-selected', String(on)); }
+        this.#moveInk(); if (changed) this.onChange(tab);
+      }
+      #moveInk(): void {
+        const own = buttons.get(this.tab)!, fromMore = !own || own.hidden, on = fromMore ? this.more : own;
+        if (!on || on.hidden || !on.offsetParent) return;
+        this.ink.style.setProperty('--ink-at', `${on.offsetLeft}px`); this.ink.style.setProperty('--ink-len', `${on.offsetWidth}px`);
+      }
+    }
+    const dock = new NewDock();
+    store.subscribe((_s, changed) => { if (changed.has('show')) dock.sync(store.state.show as unknown as Record<string, unknown>); });
+    const controller = createFootprintModeRuntime({ store: store as unknown as Store, dock: dock as unknown as Dock, heat: heat as unknown as HeatPane, refreshPanel: () => {} },
+      { storage: fakes.storage, session: fakes.session, now: () => AT, pageId: 'new-dock' });
+    assert.equal(DEFAULT_TAB, 'map');
+    assert.equal(REAL_DOCK_TABS.some(t => (t.id as string) === 'fp'), false, 'FP is our own tab, not an upstream DockTab');
+    assert.equal((moreFor(store.state.show as never) as string[]).includes('fp'), false, 'never under More');
+    const tabs = dock.root.all().filter(el => el.dataset.tab !== undefined).map(el => el.dataset.tab!);
+    assert.equal(tabs[0], 'map');
+    assert.equal(tabs[1], 'fp', 'FP comes right after Map');
+    assert.ok(tabs.indexOf('flow') > tabs.indexOf('fp'), 'and before the other views');
+    const fp = dock.root.querySelector('button[data-tab="fp"]')!;
+    assert.ok(fp && !fp.hidden, 'FP entry has no pane switch and is visible with the footprint off');
+    assert.equal(dock.root.children[dock.root.children.indexOf(dock.more) - 1] !== dock.ink, true);
+    assert.equal(dock.root.children.indexOf(dock.more), dock.root.children.indexOf(dock.ink) - 1, 'More stays the last key before the ink');
+    assert.equal(dock.tab, 'flow', 'the saved tab is opened, not reset by our tab');
+    storage.setItem('hlm-dock-tab-v4', 'flow');
+    fp.click();
+    assert.equal(controller.active(), true);
+    assert.equal(fp.classList.contains('on'), true);
+    assert.equal(dock.tab, 'map', 'entering keeps the dock on Map');
+    assert.equal(storage.getItem('hlm-dock-tab-v4'), 'flow', 'entering never overwrites the saved tab');
+    // Leaving to a tab under More puts the mark on More, not on the hidden tab button or FP.
+    dock.select('oi');
+    assert.equal(controller.active(), false);
+    assert.equal(dock.tab, 'oi');
+    assert.equal(dock.root.children.indexOf(dock.more) >= 0, true);
+    assert.equal(dock.ink.style.getPropertyValue('--ink-at'), `${dock.more.offsetLeft}px`, 'the ink follows More for a More tab');
+    assert.equal(dock.ink.style.getPropertyValue('--ink-len'), `${dock.more.offsetWidth}px`);
+    assert.equal(storage.getItem('hlm-dock-tab-v4'), 'oi');
+    // Returning: what was saved is still what a phone opens on; keepOldTab still reads the Tape flag.
+    const old: Record<string, string> = { 'hlm-dock-tab-v4': 'candle' };
+    assert.equal(keepOldTab({ getItem: k => old[k] ?? null, setItem: (k, v) => { old[k] = v; } }, true, true), true);
+    controller.destroy();
+  } finally { fakes.restore(); }
+});
+
+test('Macro view: the mode, its tab, observers and alerts rest while Macro shows and come back on return; mode stays active', () => {
+  const env = setupDom();
+  try {
+    const { dock, store, controller, heat, fakes } = env;
+    controller.toggle();
+    const fp = dock.button('fp')!;
+    assert.equal(controller.active(), true);
+    assert.equal(heat.modeCalls.length, 1);
+    // Macro enters as ViewSwitch does: dataset then changed -> dock.onChange.
+    (fakes.html.dataset as Record<string, string>).view = 'macro';
+    dock.onChange('map');
+    assert.equal(controller.active(), true, 'the mode is kept while Macro shows');
+    assert.equal(fp.classList.contains('on'), true, 'the tab keeps its state for the return');
+    layoutReads = 0; dock.ink.style.writes = 0; const invalidates = heat.invalidates, calls = heat.modeCalls.length;
+    const paletteBefore = heat.root.style.getPropertyValue('--rtb-fp-heat');
+    triggerResize(heat.root); triggerResize(dock.root);
+    store.set({ theme: 'terminal' });
+    assert.ok(layoutReads <= 3, `our dock observer rests while Macro shows (only the dock's own resize read: ${layoutReads})`);
+    assert.equal(heat.invalidates, invalidates, 'no map redraw asked while Macro shows');
+    assert.equal(heat.modeCalls.length, calls, 'no view refit while Macro shows');
+    assert.equal(heat.root.style.getPropertyValue('--rtb-fp-heat'), paletteBefore);
+    // Back to Live: the runtime wakes and catches up with the theme and the mark.
+    delete (fakes.html.dataset as Record<string, string>).view;
+    dock.onChange('map');
+    assert.equal(controller.active(), true);
+    assert.equal(heat.invalidates > invalidates, true, 'the map is asked to draw again on return');
+    assert.equal(heat.root.style.getPropertyValue('--rtb-fp-heat'), String(modeHeatStrength(paletteOf('terminal'), 'soft')), 'the changed theme is picked up');
+    assert.equal(dock.ink.style.getPropertyValue('--ink-at'), inkAt(dock, 'fp'), 'the mark is back on FP');
+    triggerResize(dock.root);
+    assert.equal(dock.ink.style.getPropertyValue('--ink-at'), inkAt(dock, 'fp'));
+    // Footprint alerts rest with Macro in the real page.
+    const main = fs.readFileSync('src/app/main.ts', 'utf8');
+    assert.match(main, /canRun: \(\) => !inMacro\(\) && \(store\.state\.sounds\.on \|\| alerts\.out\?\.sends\('footprint'\) === true\), \/\/ RTB: footprint alerts rest while Macro shows/);
+    controller.leave();
+  } finally { env.fakes.restore(); }
+});
+
+test('Skiron layer is restored after the mode, and the liquidations zoomed-in-only setting is left alone', () => {
+  const env = setup({ width: 1400, height: 900, initial: { layer: 'skiron', liquidations: { on: true, near: false } } });
+  try {
+    const { store, controller } = env;
+    controller.toggle();
+    assert.equal(store.state.layer, 'liquidity', 'the mode shows resting-order heat');
+    assert.equal(store.state.liquidations.on, false, 'chart liquidation marks off in the mode');
+    assert.equal(store.state.liquidations.near, false, 'the near setting is not touched');
+    controller.leave();
+    assert.equal(store.state.layer, 'skiron', 'the person Skiron layer comes back');
+    assert.equal(store.state.liquidations.on, true);
+    assert.equal(store.state.liquidations.near, false);
+  } finally { env.fakes.restore(); }
+});
+
+test('My data carries our mode settings key in a whole backup and restore', () => {
+  assert.equal(backedKey('hlm-footprint-mode-v1'), true);
+  const items: Record<string, string> = { 'hlm-app-v2': '{}', 'hlm-footprint-mode-v1': '{"heatBehind":"faint","active":false,"snapshot":null}' };
+  const storage = { length: Object.keys(items).length, key: (i: number) => Object.keys(items)[i] ?? null, getItem: (k: string) => items[k] ?? null };
+  assert.equal(collectItems(storage)['hlm-footprint-mode-v1'], items['hlm-footprint-mode-v1']);
+  const file = backupFile(items, AT);
+  const read = readBackup(file);
+  assert.ok('items' in read && read.items['hlm-footprint-mode-v1'] === items['hlm-footprint-mode-v1']);
+});
+
+test('the mode live margin keeps at least the map liveShare room (new phone lanes and margins)', () => {
+  const env = setup({ width: 390, height: 844, initial: { followLive: true } });
+  try {
+    const { heat, controller } = env;
+    heat.plotW = 322;
+    const share = liveShare(3, 322, true);
+    (heat as unknown as { modeLiveShare: () => number }).modeLiveShare = () => share;
+    controller.toggle();
+    assert.equal(controller.active(), true);
+    const call = heat.modeCalls[0]!;
+    const span = call.view.t1 - call.view.t0;
+    assert.ok(call.liveMargin >= span * share - 1e-6, `liveMargin ${call.liveMargin} keeps room for the lanes (${span * share})`);
+    assert.equal(call.view.t1 - call.view.t0, span);
+    controller.leave();
+  } finally { env.fakes.restore(); }
 });

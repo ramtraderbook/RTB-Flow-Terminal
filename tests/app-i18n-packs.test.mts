@@ -5,7 +5,8 @@ import path from 'node:path';
 import ts from 'typescript';
 import { LANGUAGES, type Entry } from '../src/app/i18n.ts';
 import { mergePacks } from '../src/rtb/i18n/overlay.ts'; // RTB: merge overlay packs
-import { appRoot, keysInSource, sources, template } from '../scripts/i18n-keys.mts';
+import { appRoot, keysInSource, plainTexts, sources, template } from '../scripts/i18n-keys.mts';
+import { INDICATORS } from '../src/app/macro/catalog.ts';
 
 const packsDir = path.join(appRoot, 'i18n');
 const overlayDir = path.join(appRoot, '..', 'rtb', 'i18n'); // RTB: RTB-owned text overlays
@@ -98,12 +99,17 @@ test('a count that changes the wording has the forms its language needs', () => 
   }
 });
 
+test('a text asked for as it stands is one plain text in every pack, not a count\'s forms (t() would show it in English)', () => {
+  const plain = plainTexts();
+  for (const [code, pack] of packs()) assert.deepEqual([...plain].filter(key => typeof pack[key] === 'object'), [], `${code}: give these to tn(), or one text in the pack`);
+});
+
 /** ---- text the page shows that is not going through t() ---------------------------------------------------------------------------- */
 
 const proseLike = (s: string): boolean => /[A-Za-z]{2}/.test(s) && (/\s/.test(s.trim()) ? /[a-z]{2}/i.test(s) : /^[A-Z][a-z]{2,}/.test(s));
 // The live levels' attribution is the data's credit line, matched against what the levels service writes; like "Powered by HyperTracker" it
 // stands in English in every language (2026-11-24).
-const EXCLUDE = new Set(['chip blocked faulty', 'chip blocked', 'muted blocked', 'LiquidityMapperFast', 'RTB Flow Terminal', 'RTB Flow', 'RTB FLOW', 'Karl', 'Plus', 'Powered by MarketLens and HyperTracker']);
+const EXCLUDE = new Set(['chip blocked faulty', 'chip blocked', 'muted blocked', 'LiquidityMapperFast', 'RTB Flow Terminal', 'RTB Flow', 'RTB FLOW', 'Karl', 'Plus', 'Pro', 'Skiron', 'Argus', 'Powered by MarketLens and HyperTracker']);
 // A KeyboardEvent.code (BracketLeft, Digit1, KeyF) is the name of a place on the keyboard: the shortcuts table matches by it, and no one reads it.
 const KEY_CODE = /^(Bracket|Digit|Key|Numpad|Arrow|Shift|Control|Alt|Meta)([A-Z]|d)/;
 const notText = (s: string): boolean => EXCLUDE.has(s) || KEY_CODE.test(s) && !/s/.test(s) || /[<>{}]|;[^ ]|^[^ ]*;|=>|^[.#[]|https?:|\.(png|svg|css|json|ts)$|^\d+(\.\d+)?px |monospace|sans-serif|^[a-z]+(-[a-z0-9]+)+( [a-z0-9-]+)*$|^[a-z]+ [a-z]$|^(M|L|C|A|Z)[\d\s.,-]/.test(s) || /^[a-z]+(-[a-z]+)* (current|on|off|v|h|in|open|plain)$/.test(s);
@@ -143,13 +149,19 @@ function untranslated(): string[] {
 
 /** Words that are deliberately the same in every language: names, abbreviations, the status words a server sends and code reads. */
 const ALLOWED = new Set<string>();
+/** Who published an indicator of the Macro view, the service its on-chain figures are from, and the letters of a pattern's points. */
+const MACRO_NAMES = new Set([...INDICATORS.map(i => i.since.by), 'Bitview', 'B / XA', 'D / BC', 'D / XA']), macroName = (line: string): boolean => /^(macro\/|draw\/kit\/)/.test(line) && MACRO_NAMES.has(line.slice(line.indexOf('  ') + 2));
 /** Files that hold only such names: the trader groups' nicknames, HyperTracker's own, the same in every language. */
-const NAME_FILES = ['trader-names.ts:'];
+const NAME_FILES = ['trader-names.ts:',
+  // Words a tool of the drawing toolbox is also found by when someone types them, in the English they are known by everywhere; never shown.
+  'draw/kit/aliases.ts:'];
+/** The two bots' names, standing alone: a name is the same in every language. */
+const BOT_NAME = /^\S+  (?:Skiron|Argus)$/;
 /** Words of the scripts' language, the same in every language: the places of table.place. What a person reads of them is said through t(). */
 const SCRIPT_WORDS = / {2}(top|bottom) (left|middle|right)$/;
 
 test('no text a person reads is left outside t() (add a new sentence to the page the way the others are: t(\'...\'))', () => {
-  const left = untranslated().filter(line => !ALLOWED.has(line) && !NAME_FILES.some(file => line.startsWith(file)) && !SCRIPT_WORDS.test(line));
+  const left = untranslated().filter(line => !ALLOWED.has(line) && !macroName(line) && !NAME_FILES.some(file => line.startsWith(file)) && !BOT_NAME.test(line) && !SCRIPT_WORDS.test(line));
   assert.deepEqual(left, []);
 });
 

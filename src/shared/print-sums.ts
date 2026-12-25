@@ -51,6 +51,15 @@ export class PrintSums {
     if (p.t < this.#since) this.#since = p.t;
   }
 
+  /** Take back a print that was counted (`PrintStream.drop`). */
+  remove(p: SummedPrint): void {
+    const band = this.bandOf(p.usd), sums = this.#byInst.get(p.id)?.get(Math.floor(p.t / MINUTE) * MINUTE);
+    if (band < 0 || !sums) return;
+    const at = band * 4 + (p.side === 'buy' ? 0 : 2), usd = sums[at]! - p.usd;
+    // Nothing is left but the rounding once the last print of a minute is taken back.
+    if (usd < 1) { sums[at] = 0; sums[at + 1] = 0; } else { sums[at] = usd; sums[at + 1]! -= p.usd / p.price; }
+  }
+
   /**
    * The sums of `ids` in [from, to), from the band starting at `minUsd` up (it must be a band's edge: null otherwise), in steps of `stepMs`
    * (whole minutes), oldest first; steps with nothing are left out.

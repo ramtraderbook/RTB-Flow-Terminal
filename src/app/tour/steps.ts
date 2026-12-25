@@ -64,7 +64,7 @@ export function stepsFor(arrangement: Arrangement, coarse: boolean): Step[] {
     return [
       {
         id: 'tabs', targets: ['tabs'], side: 'above', title: () => t('Views'),
-        body: () => t('Each tab in this bar is another view of the same market: Map, Liq, Flow and Book. Panels you switch on in Settings join it.'),
+        body: () => t('Each tab in this bar is another view of the same market: Map, Liq, Flow and Book. More has the others: depth, open interest, delta, long/short, statistics and the tape.'),
       },
       {
         id: 'map-tab', targets: ['mapTab'], side: 'above', title: () => t('The map'),

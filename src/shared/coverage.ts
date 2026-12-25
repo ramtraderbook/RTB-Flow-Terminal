@@ -35,8 +35,11 @@ export interface CoverageRow extends CoverSpan { inst: string; metric: CoverageM
 /** Where the stretches outlive the page or the process (IndexedDB in the browser, SQLite on the server). */
 export interface CoverageStore { load(since: number): Iterable<CoverageRow>; save(rows: CoverageRow[], expireBefore: number): void; insertMissing?(rows: readonly CoverageRow[]): CoverageRow[]; close(): void }
 
-/** A stretch in memory: `prev` is the last trade of a minute before `last`'s, what the stored copy names when it is cut at the open minute. */
-interface Held extends CoverSpan { prev?: SeamTrade }
+/**
+ * A stretch in memory: `prev` is the last trade of a minute before `last`'s, what the stored copy names when it is cut at the open minute;
+ * `elsewhere`: recorded elsewhere and taken while this record runs (`adopt`), so its trades came with it and not from this page's feeds.
+ */
+interface Held extends CoverSpan { prev?: SeamTrade; elsewhere?: true }
 
 /** A stretch the recording did not cover, with the trades that bound it: the last before (none: from a window's edge, by time) and the first after (none: up to now). */
 export interface CoverGap { from: number; to: number; before: SeamTrade | null; after: SeamTrade | null }
@@ -85,6 +88,8 @@ export class TradeCoverage {
     this.#close(id);
   }
 
+  /** The instruments it holds stretches of. */
+  get instruments(): string[] { return [...this.#spans.keys()]; }
   /** Whether `id`'s trades are being recorded now (a stretch is open). */
   isOpen(id: string): boolean { return this.#open.has(id); }
   /** Where the open stretch of `id` began, or null when none is open. */
@@ -132,12 +137,23 @@ export class TradeCoverage {
   adopt(rows: readonly CoverageRow[]): void {
     for (const row of rows) {
       if (row.metric !== 'trades' || !(row.to > row.from)) continue;
-      const span: Held = { from: row.from, to: row.to, kind: row.kind, ...(row.first ? { first: row.first } : {}), ...(row.last ? { last: row.last } : {}) };
+      const span: Held = { from: row.from, to: row.to, kind: row.kind, ...(row.first ? { first: row.first } : {}), ...(row.last ? { last: row.last } : {}), elsewhere: true };
       const list = this.#list(row.inst), open = this.#open.get(row.inst)?.span, at = list.findIndex(s => s.from === row.from && s !== open);
       if (at < 0) { list.push(span); list.sort((a, b) => a.from - b.from); }
       else if (row.to > list[at]!.to) { this.#dirty.delete(list[at]!); list[at] = span; }
     }
   }
+
+  /**
+   * Whether a trade of `id` stamped `t`, come at `now`, falls in time this page listened to itself: a stretch of its own, or since the one
+   * under way began. One whose loop has missed its beat is under way no longer (`trade`): it reaches as far as its last pass.
+   */
+  listened(id: string, t: number, now: number): boolean {
+    const open = this.#open.get(id);
+    return (open !== undefined && t >= open.span.from && now - open.at <= MAX_PASS_GAP_MS) || (this.#spans.get(id) ?? []).some(s => !s.elsewhere && t >= s.from && t < s.to);
+  }
+  /** Whether a stretch recorded elsewhere (`adopt`) holds the trades of `id` at `t`. */
+  adopted(id: string, t: number): boolean { return (this.#spans.get(id) ?? []).some(s => s.elsewhere === true && t >= s.from && t < s.to); }
 
   /**
    * Persist and install recovered trade coverage strictly inside uncovered time for `id`.

@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-24-liquidation-marks",
+ "date": "2026-12-24",
+ "kind": "better",
+ "text": {
+  "en": "The liquidation diamonds are smaller and appear as you zoom in. To see them at any zoom, open Liquidations settings and turn off Only when zoomed in.",
+  "de": "Die Liquidations-Rauten sind kleiner und erscheinen beim Hineinzoomen. Um sie bei jedem Zoom zu sehen, öffne die Einstellungen von Liquidationen und schalte Nur beim Hineinzoomen aus.",
+  "es": "Los rombos de liquidación son más pequeños y aparecen al acercar el zoom. Para verlos con cualquier zoom, abre los ajustes de Liquidaciones y desactiva Solo al acercar el zoom.",
+  "fr": "Les losanges de liquidation sont plus petits et apparaissent quand vous zoomez. Pour les voir à tous les zooms, ouvrez les réglages de Liquidations et désactivez Seulement en zoomant.",
+  "it": "I rombi delle liquidazioni sono più piccoli e compaiono quando ingrandisci. Per vederli a ogni zoom, apri le impostazioni di Liquidazioni e disattiva Solo ingrandendo.",
+  "ja": "清算のひし形が小さくなり、拡大すると現れるようになりました。どの倍率でも表示するには、清算の設定を開いて「拡大したときだけ」をオフにします。",
+  "ko": "청산 마름모가 작아졌고 확대하면 나타납니다. 어떤 배율에서도 보려면 청산 설정을 열어 '확대했을 때만'를 끄세요.",
+  "pt": "Os losangos de liquidação são menores e aparecem ao aproximar. Para os ver em qualquer zoom, abra as definições de Liquidações e desligue Só ao aproximar.",
+  "ru": "Ромбы ликвидаций стали меньше и появляются при приближении. Чтобы видеть их при любом масштабе, откройте настройки «Ликвидации» и выключите «Только при приближении».",
+  "tr": "Tasfiye baklavaları daha küçük ve yakınlaştırınca beliriyor. Her yakınlıkta görmek için Tasfiyeler ayarlarını açıp Yalnızca yakınlaştırınca seçeneğini kapatın.",
+  "uk": "Ромби ліквідацій стали меншими й з'являються при наближенні. Щоб бачити їх за будь-якого масштабу, відкрийте налаштування «Ліквідації» і вимкніть «Лише при наближенні».",
+  "zh": "强平菱形标记更小，放大后才会出现。若想在任何缩放级别都看到它们，请打开“强平”的设置并关闭“仅在放大时”。"
+ }
+}

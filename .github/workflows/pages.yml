@@ -6,8 +6,8 @@ name: Pages
 on:
   push:
     branches: [master]
-  # Once a day the coin list is rebuilt from the markets' lists and the site published again with it (GitHub stops a schedule after
-  # 60 days without a push to the repository; a push or a manual run starts it again).
+  # Once a day the coin list is rebuilt from the markets' lists, the Macro view's files get the day that has ended, and the site is published
+  # again with them (GitHub stops a schedule after 60 days without a push to the repository; a push or a manual run starts it again).
   schedule:
     - cron: '17 3 * * *'
   workflow_dispatch:
@@ -51,6 +51,12 @@ jobs:
       # A failure here never stops the deploy: the copy built into dist stays.
       - run: npm run build:tools && node build/tools/scripts/coins.mjs --previous https://liquiditymapper.com/coins.json --fallback src/app/public/coins.json --out dist/coins.json
         continue-on-error: true
+      # The Macro view's files (scripts/macro-files.mts, compiled in the step before): the site's own copies with the finished days since, so that a
+      # visitor's page asks the free sources for the day under way alone. A push does it too, or it would bring back the older copies in the repository.
+      # A file nothing newer can be had for stays as it was, with a warning in the log; a failure here never stops the deploy.
+      - run: node build/tools/scripts/macro-files.mjs --previous https://liquiditymapper.com/macro/ --fallback src/app/public/macro --out dist/macro
+        continue-on-error: true
+        timeout-minutes: 5
       # The site, for Cloudflare.
       - uses: actions/upload-pages-artifact@v3
         with:

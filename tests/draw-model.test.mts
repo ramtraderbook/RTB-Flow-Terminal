@@ -44,7 +44,7 @@ test('a document keeps each coin\'s valid drawings once, at most a coin\'s cap, 
   const doc = readDoc({ version: 1, coins: { BTC: [b, a, a, { junk: true }], 'bad coin!': [a], ETH: 'no' } })!;
   assert.deepEqual(doc.coins.BTC!.map(d => d.id), [a.id, b.id], 'oldest first, each once, junk dropped');
   assert.deepEqual(Object.keys(doc.coins), ['BTC']);
-  assert.equal(readDoc({ version: 4, coins: {} }), null, 'a newer page wrote it: left alone');
+  assert.equal(readDoc({ version: 5, coins: {} }), null, 'a newer page wrote it: left alone');
   assert.deepEqual(readDoc(null), { version: 1, coins: {} });
   const many = Array.from({ length: MAX_PER_COIN + 5 }, (_, i) => newDrawing('level', [at(i, 1)], T + i));
   assert.equal(readDoc({ version: 1, coins: { BTC: many } })!.coins.BTC!.length, MAX_PER_COIN, 'the newest kept');
@@ -122,7 +122,7 @@ test('a document holding a position is version 2, which pages from before positi
   const olderPageReads = (raw: { version?: unknown }): boolean => !(typeof raw.version === 'number' && raw.version > 1);
   assert.equal(olderPageReads(JSON.parse(exportText(doc))), false);
   assert.equal(olderPageReads(JSON.parse(exportText({ version: 1, coins: { BTC: [level] } }))), true);
-  assert.equal(readDoc({ version: 4, coins: {} }), null, 'a version above this page\'s still is not read');
+  assert.equal(readDoc({ version: 5, coins: {} }), null, 'a version above this page\'s still is not read');
   const read = importInto({ version: 1, coins: {} }, exportText(doc), T + 5);
   assert.equal(read.error, null); assert.equal(read.added, 2); assert.equal(read.doc.version, 2);
 });

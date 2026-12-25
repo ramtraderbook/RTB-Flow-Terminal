@@ -27,7 +27,7 @@ export const DEFAULT_MODE_ROWS: readonly string[] = Object.freeze(['delta', 'cvd
 
 export type CandleFit = 'auto' | 2 | 3 | 5 | 8;
 export type ModeNumberSize = FootprintNumberSize;
-export type ModeLayer = 'liquidity' | 'liquidation';
+export type ModeLayer = 'liquidity' | 'liquidation' | 'skiron'; // RTB: upstream's Skiron layer is restored too
 export type ModeChange = 'timeframe' | 'market' | 'replay' | 'goTo' | 'bars';
 
 export { HEAT_FACTORS, type HeatBehind } from './footprint-mode-heat.ts';
@@ -173,7 +173,7 @@ const readSnapshot = (value: unknown): ModeSnapshot | null => {
     ...(typeof s.signalUnusual === 'boolean' ? { signalUnusual: s.signalUnusual } : {}),
     ...(typeof s.signalOrders === 'boolean' ? { signalOrders: s.signalOrders } : {}),
     ...(typeof s.signalPocPath === 'boolean' ? { signalPocPath: s.signalPocPath } : {}),
-    ...(s.layer === 'liquidity' || s.layer === 'liquidation' ? { layer: s.layer } : {}),
+    ...(s.layer === 'liquidity' || s.layer === 'liquidation' || s.layer === 'skiron' ? { layer: s.layer } : {}), // RTB: preserve Skiron too
   };
 };
 const cloneSnapshot = (snapshot: ModeSnapshot): ModeSnapshot => ({ ...snapshot, barStats: [...snapshot.barStats], view: { ...snapshot.view } });
@@ -224,7 +224,7 @@ export function modeSnapshotOf(state: { show: { footprint: boolean; stats: boole
     numberSize: numberSizeFromSetting(fp.numberSize),
     signalExhaustion: fp.signalExhaustion === true, signalUnusual: fp.signalUnusual === true,
     signalOrders: fp.signalOrders === true, signalPocPath: fp.signalPocPath === true,
-    ...(state.layer === 'liquidity' || state.layer === 'liquidation' ? { layer: state.layer } : {}),
+    ...(state.layer === 'liquidity' || state.layer === 'liquidation' || state.layer === 'skiron' ? { layer: state.layer } : {}), // RTB: preserve Skiron too
   };
 }
 
@@ -340,7 +340,7 @@ export function updateModeSettings(state: FootprintModeState, patch: Partial<Pic
  * slot of the candle under way inside the plot (its candle body and printed numbers), with a small pad inside the span;
  * without `tfMs` it keeps the live edge's share of the span as before. The price window is untouched.
  */
-export function targetView(current: BoundsView, follow: boolean, now: number, spanMs: number, tfMs?: number): ViewTarget {
+export function targetView(current: BoundsView, follow: boolean, now: number, spanMs: number, tfMs?: number, minLiveShare = 0): ViewTarget {
   const span = spanMs > 0 ? spanMs : 1;
   if (follow) {
     const tf = finite(tfMs) && tfMs > 0 ? tfMs : 0;
@@ -353,6 +353,8 @@ export function targetView(current: BoundsView, follow: boolean, now: number, sp
       const frac = oldSpan > 0 && Number.isFinite(oldSpan) ? Math.max(0, Math.min(1, (current.t1 - now) / oldSpan)) : 0.08;
       margin = Math.max(0, Math.min(span, frac * span));
     }
+    // RTB: keep at least the map's own room right of the live edge (lanes of liquidation levels; upstream liveShare).
+    if (finite(minLiveShare) && minLiveShare > 0) margin = Math.max(margin, Math.min(span, span * minLiveShare));
     const t1 = now + margin;
     return { view: { t0: t1 - span, t1, p0: current.p0, p1: current.p1 }, liveMargin: margin };
   }

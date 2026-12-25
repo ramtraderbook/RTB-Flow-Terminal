@@ -73,7 +73,7 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 /* Where aligning would widen a deck: each row's controls share the room to its end (the coin's button keeps its size). */
 .toolbar .deck.deck-flush > .deck-row > :is(button, select, .seg, .split, .scale):not(.coin-btn) { flex: 1 1 auto; }
 .toolbar .deck.deck-flush .split > button:first-child { flex: 1 1 auto; }
-.toolbar .deck.deck-flush .seg:not(.toggles) > button { flex: 1 1 0; }
+.toolbar .deck.deck-flush .seg:not(.toggles) > button { flex: 1 1 0; } .toolbar .deck.deck-flush .seg.scope > button { min-width: max-content; white-space: nowrap; }
 .toolbar.cockpit.fitting { zoom: var(--fit-zoom, 1); flex-wrap: nowrap; }
 .toolbar.cockpit.fitting > .deck { flex: none; }
 /* Priority responsive deck collapse: hide the deck's rows and show its compact trigger button while preserving deck framing and height. */
@@ -288,6 +288,11 @@ html[data-layout="desktop"] .statusbar { display: flex; }
 .statusbar .status-venues[data-state="none"] { color: var(--warn); font-weight: 600; }
 .statusbar .status-save[data-state="off"], .statusbar .status-save[data-state="failed"] { color: var(--warn); }
 .statusbar .status-save[data-state="failed"] { font-weight: 600; }
+/* The place of a wide display in the bar's middle, for the members' features that have one (status-led.ts): dark glass until they draw on it, as tall as the bar inside. */
+.statusbar .status-led { flex: none; align-self: flex-end; height: 24px; margin: -2px 0; border-radius: 2px; background: #0b0e0c; }
+/* The words that make its room, also in the frames that lay every word out as a field. */
+:root .statusbar[data-brief] .status-item[hidden] { display: none; }
+.statusbar .status-led[hidden] { display: none; }
 .statusbar .status-controls { display: inline-flex; align-items: center; gap: 6px; }
 .statusbar .status-controls button { padding: 0 6px; min-height: 20px; font-size: 11px; }
 .statusbar .status-controls .led-btn { padding-left: 18px; }
@@ -1003,6 +1008,8 @@ dialog.guide::backdrop { background: rgba(8, 10, 14, .5);  }
 .guide-part:first-child { margin-top: 2px; }
 .guide-side { position: relative; display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--line); }
 .guide-side > .guide-toc { flex: 1 1 auto; min-height: 0; border-right: 0; }
+/* The guide of which view: over the contents, on a narrow window beside the search. */
+.guide-books { flex: none; margin: 10px 10px 0; } .guide-books > button { flex: 1 1 0; height: 28px; font-weight: 600; }
 .guide-search { position: relative; flex: none; padding: 10px 10px 6px; }
 .guide-q { width: 100%; box-sizing: border-box; height: 30px; padding: 0 28px 0 10px; font: inherit; font-size: 12.5px; }
 .guide-q-x { position: absolute; right: 14px; top: 14px; width: 22px; height: 22px; padding: 0; border: 0; background: transparent; color: var(--muted); cursor: pointer;
@@ -1016,6 +1023,7 @@ dialog.guide::backdrop { background: rgba(8, 10, 14, .5);  }
 .guide-hit:hover, .guide-hit:focus-visible { background: color-mix(in srgb, var(--ui) 12%, transparent); }
 .guide-hit-t { display: grid; gap: 2px; min-width: 0; }
 .guide-hit-t > b { font-size: 12.5px; font-weight: 650; line-height: 1.3; }
+.guide-hit-b { color: var(--muted); font-size: 10.5px; font-weight: 650; }
 .guide-hit-s { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; overflow-wrap: anywhere; color: var(--muted); font-size: 11.5px; line-height: 1.4; }
 .guide-hit mark { padding: 0 1px; border-radius: 2px; background: color-mix(in srgb, var(--caution) 20%, transparent); color: var(--text); }
 .guide-scroll:focus { outline: none; }
@@ -1031,11 +1039,20 @@ dialog.guide::backdrop { background: rgba(8, 10, 14, .5);  }
 .guide-scroll { position: relative; overflow-y: auto; scroll-behavior: auto; scrollbar-width: thin; padding: 6px 0 60px; }
 .guide-article { max-width: 780px; margin: 0 auto; padding: 0 36px; }
 .guide-section { padding-top: 26px; }
+.guide-section[hidden] { display: none; }
 .guide-section h2 { display: flex; align-items: center; gap: 11px; margin: 0 0 12px; font-size: 22px; letter-spacing: -.005em; }
 .guide-section h2 .num { width: 26px; height: 26px; font-size: 12px; background: var(--text); color: var(--bg); }
 .guide-section p, .guide-section li { font-size: 14px; line-height: 1.68; }
 .guide-section p { margin: 0 0 12px; }
 .guide-section ul { margin: 0 0 14px; padding-left: 20px; display: grid; gap: 7px; }
+/* "Show me", at the end of a line of the Macro view's guide: the tour plays what the line says on the page itself. */
+.guide-show { display: inline-flex; align-items: center; gap: 6px; height: 22px; margin-left: 4px; padding: 0 9px 0 8px; font-size: 11.5px; font-weight: 650; line-height: 1; white-space: nowrap; vertical-align: 1px; }
+.guide-show::before { content: ""; flex: none; width: 7px; height: 9px; background: var(--ui); clip-path: polygon(0 0, 100% 50%, 0 100%); }
+dialog.guide:not([data-book="macro"]) .guide-show { display: none; }
+/* What a paragraph starts, on a line of its own under it: the tour, and the course. The tour's key at the top is the live view's: in the Macro view's guide it stands here. */
+.guide-section p > :is(.guide-tour, .guide-go) { display: flex; width: fit-content; margin: 9px 0 16px; } button.guide-tour[hidden] { display: none; }
+.guide-go { align-items: center; gap: 6px; height: 28px; padding: 0 12px; font-weight: 700; }
+.guide-go::before { content: ""; flex: none; width: 8px; height: 10px; background: var(--ui); clip-path: polygon(0 0, 100% 50%, 0 100%); }
 .guide-section kbd, .keys-list kbd { display: inline-block; min-width: 20px; padding: 1px 6px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: var(--radius); background: color-mix(in srgb, var(--text) 5%, var(--panel)); font: 600 11.5px ui-monospace, SFMono-Regular, Menlo, monospace; text-align: center; }
 .guide-section code { padding: 1px 5px; border-radius: var(--radius); background: color-mix(in srgb, var(--text) 7%, transparent); font: 12.5px ui-monospace, SFMono-Regular, Menlo, monospace; }
 .guide-section .note { display: block; margin: 14px 0; padding: 11px 14px; border-left: 3px solid var(--ui); border-radius: 0 var(--radius) var(--radius) 0; background: color-mix(in srgb, var(--ui) 8%, transparent); font-size: 13px; line-height: 1.6; }
@@ -1044,23 +1061,19 @@ dialog.guide::backdrop { background: rgba(8, 10, 14, .5);  }
 table.keys { width: 100%; margin: 4px 0 16px; border-collapse: collapse; font-size: 13.5px; }
 table.keys td { padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
 table.keys td:first-child { width: 34%; white-space: nowrap; }
-.fig { margin: 18px 0 20px; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; background: var(--bg); }
-.fig-canvas { display: block; width: 100%; background: var(--bg); }
-.fig-bar { display: flex; align-items: center; gap: 12px; padding: 7px 12px; border-top: 1px solid var(--line); background: var(--panel); }
-.fig-play { width: 30px; height: 24px; padding: 0; border-radius: var(--radius); font-size: 10px; flex: 0 0 auto; }
-.fig-scrub { flex: 1; height: 4px; accent-color: var(--ui); }
-.fig figcaption { padding: 9px 14px 11px; color: var(--muted); font-size: 12.5px; line-height: 1.5; border-top: 1px solid var(--line); }
-.fig-hover { min-height: 38px; padding: 0 14px 10px; font-size: 12.5px; line-height: 1.5; color: var(--text); }
 .guide-end { margin-top: 36px; padding: 18px 0; border-top: 1px solid var(--line); color: var(--muted); }
 @media (max-width: 860px) {
   .guide-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
   .guide-toc { display: none; }
-  .guide-side { border-right: 0; border-bottom: 1px solid var(--line); }
+  .guide-side { flex-flow: row wrap; align-items: center; border-right: 0; border-bottom: 1px solid var(--line); }
+  .guide-books { margin: 0 0 0 10px; } .guide-books > button { min-width: 58px; } .guide-search { flex: 1 1 0; min-width: 0; }
   /* A result chosen on a narrow window puts the answer away so the text shows; it stays away only while the window is narrow. */
   .guide-results.away { display: none !important; }
   .guide-side[data-searching] > .guide-results { position: absolute; top: 100%; left: 0; right: 0; z-index: 5; max-height: min(60vh, 420px); background: var(--panel); border: 1px solid var(--line); box-shadow: 2px 2px 0 var(--shadow); }
   /* The picker takes a row of its own: left to its longest section name (a wide text-mode font made it 415 px) it pushed the close button off the window. */
   .guide-head { flex-wrap: wrap; row-gap: 8px; }
+  /* Without the tour's key beside it, the name still takes the first row, and the section picker the second. */
+  .guide[data-book="macro"] .guide-head > div { flex-basis: 60%; }
   .guide-jump { display: block; flex: 1 1 100%; width: 100%; min-width: 0; max-width: none; }
   .guide-article { padding: 0 18px; }
 }
@@ -1073,9 +1086,26 @@ table.keys td:first-child { width: 34%; white-space: nowrap; }
 :is(button.tour-btn, button.guide-tour, .tour-invite-go) { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
 :is(button.tour-btn, button.guide-tour, .tour-invite-go)::before { content: ""; flex: none; width: 8px; height: 10px; background: currentColor; clip-path: polygon(0 0, 100% 50%, 0 100%); }
 .sheet-tiles > button.tour-btn:hover { background: color-mix(in srgb, var(--ui) 86%, var(--text)); border-color: color-mix(in srgb, var(--ui) 86%, var(--text)); }
-/* Plus (plus/): its button in the bar is lit (`on`) while this browser has Plus, and a lit button does not change under the pointer or while held: held, it
-   fades a little, so that a press answers in every frame. */
+/* Plus (plus/): what the key of the two bars says of the plan. None: a plain key (on the compact bar with an accent edge and word, mobile.css). Plus: the
+   accent, solid. Pro: a night plate with light rising along its lower edge. An accent outline alone is what every key that is switched on wears, and
+   it could not tell a member's key from a visitor's (Karl, 2026-12-24: "it seems there is no difference"). `plus-btn` stands three times in
+   the selector to stay above the frames' and materials' rules for keys. */
+.toolbar .plus-btn.plus-btn.plus-btn.on {
+  position: relative; isolation: isolate; overflow: hidden; color: var(--on-ui, #fff); font-weight: 700; text-shadow: none; border-color: color-mix(in srgb, var(--ui) 72%, #000); border-image: none;
+  background: linear-gradient(var(--ui), var(--ui)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .32), inset 0 -1px 0 rgba(0, 0, 0, .18);
+}
+.toolbar .plus-btn.plus-btn.plus-btn.on[data-tier="pro"] {
+  --dawn: color-mix(in srgb, var(--ui) 62%, #7fb2ff); color: #fff; font-weight: 800; letter-spacing: .09em; text-indent: .09em; text-shadow: 0 0 7px color-mix(in srgb, var(--dawn) 85%, transparent), 0 1px 2px rgba(0, 0, 0, .55);
+  border-color: color-mix(in srgb, var(--dawn) 88%, #fff); background: linear-gradient(#0a0e16, color-mix(in srgb, var(--dawn) 24%, #0a0e16)); box-shadow: 0 0 7px color-mix(in srgb, var(--dawn) 48%, transparent), inset 0 1px 0 rgba(255, 255, 255, .16);
+}
+.toolbar .plus-btn.on[data-tier="pro"]::after {
+  content: ""; position: absolute; z-index: -1; inset: 0; transform-origin: 50% 100%; opacity: .92; transition: opacity .2s; animation: plus-dawn 1.1s cubic-bezier(.2, .7, .2, 1) 1 backwards;
+  background: linear-gradient(90deg, transparent 6%, color-mix(in srgb, var(--dawn) 45%, #fff) 38% 62%, transparent 94%) 50% 100% / 100% 1.5px no-repeat, radial-gradient(82% 64% at 50% 106%, var(--dawn), transparent);
+}
+@keyframes plus-dawn { from { opacity: 0; transform: scaleY(.15); } }
+.toolbar .plus-btn.plus-btn.plus-btn.on:is(:hover, :focus-visible):not(:disabled) { filter: brightness(1.1); }
 .toolbar .plus-btn.on:active:not(:disabled) { opacity: .75; }
+@media (prefers-reduced-motion: reduce) { .toolbar .plus-btn.on[data-tier="pro"]::after { animation: none; } }
 /* The lock on a pane whose older history is Plus (the Depth pane's Liquidation levels): a small page element over the drawing, so that it can be
    pressed and read like any button. */
 .pane .plus-lock { position: absolute; z-index: 4; display: inline-flex; align-items: center; gap: 5px; height: 20px; padding: 0 8px; font-size: 11px; white-space: nowrap; }
@@ -1110,7 +1140,7 @@ table.keys td:first-child { width: 34%; white-space: nowrap; }
 .pane.heat .liq-kind::after { content: ""; position: absolute; right: 8px; top: 50%; width: 9px; height: 9px; margin-top: -4.5px; background: currentColor; -webkit-mask: var(--mark-chevron) center / contain no-repeat; mask: var(--mark-chevron) center / contain no-repeat; }
 .pane.heat .liq-kind.locked { padding-left: 24px; }
 /* A phone's, under the map's legend (heat-pane.ts `#placeLiqPhone`): a finger's height. */
-.pane.heat .liq-kind.liq-phone, :root[data-frame="bevel"] .pane.heat .liq-kind.liq-phone { left: 8px; max-width: calc(100% - var(--gutter, 0px) - 84px); height: 34px; padding: 0 28px 0 11px; font-size: 13px; line-height: 32px; }
+.pane.heat .liq-kind.liq-phone, :root[data-frame="bevel"] .pane.heat .liq-kind.liq-phone { background-color: var(--face); left: 8px; max-width: calc(100% - var(--gutter, 0px) - 84px); height: 34px; padding: 0 28px 0 11px; font-size: 13px; line-height: 32px; }
 .pane.heat .liq-kind.liq-phone.locked { padding-left: 28px; }
 .pane.heat .liq-kind.liq-phone::after { right: 11px; }
 .pane.heat .liq-kind.locked::before, .plus-tag.locked::before, .menu-item .tag.locked::before { content: ""; background: currentColor; -webkit-mask: var(--mark-lock) center / contain no-repeat; mask: var(--mark-lock) center / contain no-repeat; }
@@ -2045,7 +2075,7 @@ html[data-layout^="phone"] .script-row-tool > button { width: 26px; height: 22px
 .pane.heat .map-draw::before { left: 7px; }
 .draw-glyph, .chart-type-glyph { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; flex: 0 0 auto; }
 .pane.heat .map-draw .draw-glyph { width: 14px; height: 14px; }
-.pane.heat .map-draw-phone { display: none; }
+.pane.heat :is(.map-draw-phone, .map-heat-keys) { display: none; }
 .draw-rail, .draw-editor, .draw-say { position: absolute; z-index: 3; background: color-mix(in srgb, var(--panel) 94%, transparent); border: 1px solid var(--line);
   border-radius: var(--radius); box-shadow: 3px 3px 0 var(--shadow); font-size: 11px; }
 .draw-rail[hidden], .draw-editor[hidden], .draw-say[hidden] { display: none; }
@@ -2088,6 +2118,19 @@ html[data-layout^="phone"] .script-row-tool > button { width: 26px; height: 22px
 html:is([data-layout^="phone"], [data-bar="compact"]) .pane.heat .map-draw-phone { display: inline-flex; position: absolute; z-index: 3; top: 8px; right: calc(var(--gutter, 0px) + 8px); width: 42px; height: 36px; padding: 0 0 0 14px;
   align-items: center; justify-content: center; border-radius: var(--radius); background: color-mix(in srgb, var(--panel) 90%, transparent); box-shadow: 3px 3px 0 var(--shadow); }
 html:is([data-layout^="phone"], [data-bar="compact"]) .pane.heat .map-draw-phone::before { left: 7px; }
+/* The switch between the two heat maps (heat-pane.ts `#layerKey`): one key in two halves at the left end of the map's foot, on the time row, 16 px of
+   it over the oldest volume bars' feet; the half of the map drawn is lit (each theme's own rule, overlays.css). The drawing strip and a selected
+   drawing's bar take the foot while they are out; Replay's bar stands over it. */
+html:is([data-layout^="phone"], [data-bar="compact"]) .pane.heat .map-heat-keys { display: inline-flex; position: absolute; z-index: 3; left: calc(var(--gutter-left, 0px) + 8px); bottom: 4px; }
+html:is([data-layout^="phone"], [data-bar="compact"]) .pane.heat .map-heat-phone { display: inline-flex; height: 34px; padding: 0 9px;
+  align-items: center; white-space: nowrap; font-size: 12.5px; color: var(--text); border-radius: var(--radius) 0 0 var(--radius); background: color-mix(in srgb, var(--panel) 90%, transparent); box-shadow: 3px 3px 0 var(--shadow); }
+html:is([data-layout^="phone"], [data-bar="compact"]) .pane.heat .map-heat-phone + .map-heat-phone { margin-left: -1px; border-radius: 0 var(--radius) var(--radius) 0; }
+html:is([data-layout^="phone"], [data-bar="compact"]) .pane.heat .map-heat-phone[data-state="on"] { position: relative; background: color-mix(in srgb, var(--ui) 18%, var(--panel)); border-color: var(--ui); font-weight: 600; }
+html:is([data-layout^="phone"], [data-bar="compact"]) .pane.heat:has(> :is(.draw-rail, .draw-editor).phone:not([hidden])) .map-heat-keys,
+html:is([data-layout^="phone"], [data-bar="compact"]) .pane.heat .map-heat-keys[hidden] { display: none; }
+html:is([data-layout^="phone"], [data-bar="compact"]) .pane.heat:has(> .map-heat-keys:not([hidden])) .replay-bar { bottom: 44px; }
+/* The narrowest phones: a longer language's name reaches Live at the foot's other end, so Live stands over the key's height. */
+@media (max-width: 340px) { html[data-layout="phone"] .pane.heat:has(> .map-heat-keys:not([hidden])) .map-live { bottom: var(--draw-foot, 44px); } }
 .draw-rail.phone { flex-direction: row; flex-wrap: wrap; left: 6px; right: 6px; bottom: 28px; top: auto; max-height: none; overflow: visible; }
 .draw-rail.phone .draw-icon { flex: 0 0 auto; width: 38px; height: 38px; }
 .draw-rail.phone .draw-magnet, .draw-rail.phone .draw-list-btn { height: 38px; }

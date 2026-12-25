@@ -1,0 +1,15 @@
+/* The stripe's part of the Design Studio (studio.ts): a key for each kind of stripe, which is the stripe itself, and a small one on the stage's bottom bar. */
+.ls-stripes { display: flex; flex-direction: column; gap: 4px; }
+.look-studio .ls-stripe { display: block; width: 100%; min-width: 0; height: auto; min-height: 32px; padding: 3px; text-align: left; }
+.ls-stripe-pic { display: block; height: 24px; border-radius: 2px; overflow: hidden; }
+.ls-stripe-pic > canvas { display: block; width: 100%; height: 100%; }
+/* Without a display of its own it stands on the bar: on the picture of one, for the key has another colour. */
+.ls-stripe-pic.bare { background: var(--panel); }
+.look-studio .ls-stripe.on { outline: 2px solid var(--ui); outline-offset: -1px; }
+.look-studio .ls-stripe[data-staged="1"]:not(.on) { outline: 1px dashed var(--ui); outline-offset: -1px; }
+/* A finger's keys are as high as its other ones. */
+.look-studio:is([data-ls-layout="narrow"], [data-ls-touch="1"]) .ls-stripe { min-height: 40px; padding: 7px 5px; }
+/* On the stage's bar, in what its words leave free. */
+.ls-mini-status > .ls-mini-stripe { flex: 1 1 300px; min-width: min(300px, 60%); max-width: 560px; height: 24px; margin: -2px auto; border-radius: 2px; overflow: hidden; align-self: center; }
+.ls-mini-stripe > canvas { display: block; width: 100%; height: 100%; }
+.ls-mini-stripe + .spacer { display: none; }

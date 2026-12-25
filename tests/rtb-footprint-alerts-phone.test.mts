@@ -9,6 +9,8 @@ import type { FootprintLoad } from '../src/app/panes/footprint.ts';
 import { FootprintData, FOOTPRINT_SETTLE_MS } from '../src/app/panes/footprint.ts';
 import type { FootprintResponse } from '../src/app/source.ts';
 import { FOOTPRINT_DEFAULTS, type FootprintSettings } from '../src/app/footprint/settings.ts';
+import { fallbackSignalRowStep, SIGNAL_PHONE_MAIN_ROW_H, SIGNAL_PHONE_TIME_ROW_H } from '../src/app/footprint/signal-row-step.ts';
+import { fitCandles } from '../src/app/phone-map.ts';
 import { footprintFineAt, type PriceGrouping } from '../src/app/footprint/grouping.ts';
 import { publishSignalRowStep, readSignalScreen, likelyPlotHeight, signalRowStep } from '../src/app/footprint/signal-row-step.ts';
 import { startDevice } from '../src/app/device.ts';
@@ -289,6 +291,66 @@ test('1 a covering tab counts the compact bar timeframe row in the map plot heig
     stub(1280, 720, false, 'map', 72, 0);
     for (const key of Object.keys(saved)) { if (saved[key] === undefined) delete g[key]; else g[key] = saved[key]; }
   }
+});
+
+test('1 the new phone bar rows and More tabs: measured bars, covering tabs and the fallback height', () => {
+  const g = globalThis as Record<string, unknown>;
+  const saved: Record<string, unknown> = { window: g.window, document: g.document, matchMedia: g.matchMedia, screen: g.screen, innerWidth: g.innerWidth, innerHeight: g.innerHeight };
+  const stub = (width: number, height: number, coarse: boolean, tab: string, toolbarH: number, timeRowH: number): void => {
+    g.innerWidth = width; g.innerHeight = height;
+    g.window = { innerWidth: width, innerHeight: height, addEventListener: () => {}, removeEventListener: () => {} };
+    g.screen = { orientation: { type: width > height ? 'landscape-primary' : 'portrait-primary', addEventListener: () => {} } };
+    g.matchMedia = () => ({ matches: coarse, addEventListener: () => {}, removeEventListener: () => {} });
+    const main = { dataset: { tab }, getAttribute: (name: string) => name === 'data-tab' ? tab : null };
+    const el = (h: number) => ({ getBoundingClientRect: () => ({ height: h }) });
+    g.document = {
+      documentElement: { dataset: {} },
+      querySelector: (sel: string) => sel === '.toolbar' ? el(toolbarH) : sel === '.tb-time' ? el(timeRowH) : sel === '.dock' ? el(52) : sel === 'main' ? main : null,
+    };
+    startDevice();
+  };
+  try {
+    assert.equal(SIGNAL_PHONE_MAIN_ROW_H, 46);
+    assert.equal(SIGNAL_PHONE_TIME_ROW_H, 44);
+    // A covering tab (Book upright, Liq): measured bar is .tb-main alone (46), its hidden timeframe row counts 44.
+    stub(390, 844, true, 'book', 46, 0);
+    const book = readSignalScreen();
+    assert.equal(book.topBar, 90, 'book hides the timeframe row; the map it stands for still has it');
+    assert.equal(likelyPlotHeight(book), 680);
+    stub(390, 844, true, 'liq', 46, 0);
+    assert.equal(readSignalScreen().topBar, 90);
+    // A More tab (open interest from the More tray) keeps the map and its measured bar has both rows already.
+    stub(390, 844, true, 'oi', 90, 44);
+    const more = readSignalScreen();
+    assert.equal(more.topBar, 90, 'a More tab does not add a second timeframe row');
+    assert.equal(likelyPlotHeight(more), 680);
+    // No layout yet: the stylesheet minimums of the two new rows.
+    stub(390, 844, true, 'map', 0, 0);
+    assert.equal(readSignalScreen().topBar, 90, '46 + 44 when nothing is measured');
+  } finally {
+    stub(1280, 720, false, 'map', 72, 0);
+    for (const key of Object.keys(saved)) { if (saved[key] === undefined) delete g[key]; else g[key] = saved[key]; }
+  }
+});
+
+test('1 the phone fallback row step frames fewer, wider candles (fitCandles), not the desktop 110', () => {
+  const state = initialState();
+  state.mark.price = 48_000; state.timeframe = '5m';
+  const tf = 300_000, t0 = T0 - 110 * tf;
+  // Oldest candles make a huge price range; the newest 70 are tight around 48,000. A phone frames only the recent run (fitCandles),
+  // so its price span is much smaller and its rows much finer than a desktop framed on all 110.
+  state.candles = Array.from({ length: 110 }, (_, i) => {
+    const old = i < 40;
+    return [t0 + i * tf, old ? 1 : 47_995, old ? 2 : 48_005, old ? 1 : 47_995, old ? 2 : 48_000, 1] as CandleRow;
+  });
+  const phoneScreen = { width: 390, height: 844, layout: 'phone' as const, topBar: 90, bottomBar: 52 };
+  const deskScreen = { width: 1400, height: 900, layout: 'desktop' as const, topBar: 72, bottomBar: 24 };
+  const phonePlotW = 390 - 18 - 16;
+  assert.equal(fitCandles(phonePlotW, true) < 110, true);
+  const phone = fallbackSignalRowStep(state, 'BTC', phoneScreen);
+  const desk = fallbackSignalRowStep(state, 'BTC', deskScreen);
+  assert.ok(phone > 0 && desk > 0);
+  assert.ok(phone < desk, `phone rows use the recent candles only and are finer than desktop's: ${phone} vs ${desk}`);
 });
 
 // The map drawn later test publishes the module step provider: keep it last in this file (fallback cases run with none).

@@ -321,7 +321,7 @@ test('the view takes the tape only while it shows, and asks no source', () => {
   // On screen: the column shown and not folded, and on a phone its Flow tab or its Tape tab showing the list (a phone hides tabs by its
   // stylesheet, not by `hidden`); a phone's view is its tab's, never the saved one (2026-11-14).
   assert.match(main, /const tradesShown = \(\): boolean => !cvd\.root\.hidden && !cvd\.covered\(\) && cvd\.activeView === 'trades';/);
-  assert.match(main, /cvd\.covered = \(\) => isPhone\(\) && !\(dock\.tab === 'flow' \|\| tapeList\(\)\);/);
+  assert.match(main, /cvd\.covered = \(\) => inMacro\(\) \|\| \(isPhone\(\) && !\(dock\.tab === 'flow' \|\| tapeList\(\)\)\);/);
   assert.match(main, /cvd\.phoneView = \(\) => isPhone\(\) \? \(dock\.tab === 'candle' \? 'trades' : store\.state\.phoneFlow\) : null;/);
   assert.match(main, /\|\| tradesShown\(\);/);
   assert.match(main, /cvd\.trades\.tapeArrived\(\)/);

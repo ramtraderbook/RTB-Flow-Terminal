@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-24-macro-coins-cost",
+ "date": "2026-12-24",
+ "kind": "new",
+ "text": {
+  "en": "In Macro, Coins' cost shows every Bitcoin behind the candles at the price where it last moved: teal is in profit, purple is at a loss. 57 indicators each have a gauge, and All signals combines 33 of them into one reading.",
+  "de": "In Macro zeigt Kostenbasis der Coins jeden Bitcoin hinter den Kerzen bei dem Preis, bei dem er zuletzt bewegt wurde: Türkis ist im Gewinn, Violett im Verlust. 57 Indikatoren haben je eine Anzeige, und Alle Signale fasst 33 davon zu einem Messwert zusammen.",
+  "es": "En Macro, Coste de las monedas muestra cada bitcoin detrás de las velas al precio al que se movió por última vez: el turquesa está en ganancias y el morado en pérdidas. Cada uno de los 57 indicadores tiene un medidor, y Todas las señales reúne 33 de ellos en una sola lectura.",
+  "fr": "Dans Macro, Coût des bitcoins montre chaque bitcoin derrière les bougies au prix où il a été déplacé pour la dernière fois : turquoise en profit, violet en perte. 57 indicateurs ont chacun une jauge, et Tous les signaux en réunit 33 en un seul relevé.",
+  "it": "In Macro, Costo delle coin mostra dietro le candele ogni Bitcoin al prezzo a cui è stato spostato l'ultima volta: il turchese è in profitto, il viola in perdita. 57 indicatori hanno ciascuno un quadrante, e Tutti i segnali ne unisce 33 in un'unica lettura.",
+  "ja": "マクロでは、コインのコストがすべてのビットコインを、最後に移動した価格の位置でローソク足の後ろに表示します。ターコイズは含み益、紫は含み損です。57の指標それぞれにゲージがあり、総合シグナルはそのうち33を1つの指標値にまとめます。",
+  "ko": "매크로에서 코인 원가는 모든 비트코인을 마지막으로 이동한 가격에 맞춰 캔들 뒤에 보여 줍니다. 청록색은 수익 상태, 보라색은 손실 상태입니다. 지표 57개에 각각 게이지가 있고, 전체 신호는 그중 33개를 하나의 지표값으로 합칩니다.",
+  "pt": "Na Macro, Custo das moedas mostra cada Bitcoin atrás das velas no preço em que foi movimentado pela última vez: turquesa está em lucro, roxo está em prejuízo. Cada um dos 57 indicadores tem um medidor, e Todos os sinais reúne 33 deles em uma única leitura.",
+  "ru": "В виде Макро «Себестоимость монет» показывает за свечами каждый биткоин по цене, на которой он последний раз перемещался: бирюзовый — в прибыли, фиолетовый — в убытке. У каждого из 57 индикаторов есть прибор, а «Все сигналы» объединяет 33 из них в одно показание.",
+  "tr": "Macro'da Coin maliyeti, her Bitcoin'i mumların arkasında en son hareket ettiği fiyatta gösterir: camgöbeği kârda, mor zararda. 57 göstergenin her birinin bir kadranı var; Tüm sinyaller bunların 33 tanesini tek bir gösterge değerinde birleştirir.",
+  "uk": "У «Макро» «Собівартість монет» показує за свічками кожен біткоїн на ціні, за якої він востаннє переміщувався: бірюзові в прибутку, фіолетові в збитку. Кожен із 57 індикаторів має прилад, а «Усі сигнали» зводить 33 з них в один показник.",
+  "zh": "在宏观视图中，“筹码成本”把每一枚比特币按最后转移时的价格画在 K 线后面：青色为盈利，紫色为亏损。57 个指标各有一个仪表，“综合信号”把其中 33 个合成一个读数。"
+ }
+}

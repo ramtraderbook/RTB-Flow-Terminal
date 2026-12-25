@@ -1,0 +1,410 @@
+{
+  "format": "liquiditymapperfast-layouts",
+  "version": 1,
+  "layouts": [
+    {
+      "name": "Morning",
+      "savedAt": 1791532800000,
+      "settings": {
+        "timeframe": "1h",
+        "layer": "liquidity",
+        "show": {
+          "profile": true,
+          "traded": false,
+          "depth": true,
+          "oi": true,
+          "delta": false,
+          "candles": true,
+          "footprint": false,
+          "lt": false,
+          "mirror": true,
+          "volume": true,
+          "bubbles": true,
+          "cvd": true,
+          "book": true
+        },
+        "cvd": {
+          "span": "map",
+          "rank": "1h",
+          "top": 0,
+          "v": 2,
+          "heights": "golden",
+          "auto": true,
+          "refreshMin": 1,
+          "pinned": [],
+          "quietFlag": true,
+          "rebase": true,
+          "strip": true,
+          "stripRetailMax": 2,
+          "stripWhaleMin": 5,
+          "stripSmall": true,
+          "stripBlink": true
+        },
+        "scope": "all",
+        "highlight": {
+          "on": true,
+          "mult": 2,
+          "length": 72
+        },
+        "absorption": {
+          "on": true,
+          "mode": "auto",
+          "k": 10,
+          "sdMinutes": 30,
+          "fixedUsd": 250000,
+          "volume": true
+        },
+        "tradeBubbles": {
+          "minUsd": 25000,
+          "side": "both",
+          "scale": 1,
+          "opacity": 0.5,
+          "labels": false,
+          "marks": true
+        },
+        "liquidations": {
+          "on": true,
+          "minUsd": 1000,
+          "side": "both",
+          "scale": 1,
+          "labels": true
+        },
+        "keyLevels": {
+          "on": false,
+          "day": {
+            "prev": true,
+            "mid": true,
+            "open": true,
+            "sofar": false
+          },
+          "week": {
+            "prev": false,
+            "mid": false,
+            "open": false,
+            "sofar": false
+          },
+          "month": {
+            "prev": false,
+            "mid": false,
+            "open": false,
+            "sofar": false
+          },
+          "untouched": true,
+          "labels": true,
+          "tags": true
+        },
+        "vwap": {
+          "on": false,
+          "session": true,
+          "period": "day",
+          "bands": 0,
+          "labels": true,
+          "tags": true,
+          "whale": false,
+          "whaleUsd": 1000000
+        },
+        "footprint": {
+          "text": "split",
+          "diagonal": true,
+          "zones": false,
+          "nakedPoc": false
+        },
+        "delta": {
+          "style": "candles",
+          "reset": "none",
+          "divergence": true,
+          "pivot": 3
+        },
+        "heat": {
+          "style": "size",
+          "auto": true,
+          "contrast": 50,
+          "smooth": "auto"
+        },
+        "lt": {
+          "halfLifeBp": 10,
+          "minUsd": 0,
+          "maxUsd": 0,
+          "average": false,
+          "view": "lines"
+        },
+        "barStats": [
+          "vol",
+          "delta",
+          "cvd"
+        ],
+        "barStatOptions": {
+          "imbRatio": 3,
+          "imbMinUsd": 0,
+          "stackedN": 3,
+          "imbZeros": false,
+          "retailMax": 2,
+          "whaleMin": 5,
+          "oiUnits": "base",
+          "cells": "filled"
+        },
+        "grouping": "auto",
+        "ladderMode": "aggregated",
+        "ladderShow": "both",
+        "pullStack": 0,
+        "traded": {
+          "bars": "split",
+          "valueArea": true,
+          "share": 70,
+          "rows": 1,
+          "poc": true,
+          "va": true,
+          "labels": true,
+          "period": "view",
+          "count": 5,
+          "naked": true,
+          "sessions": [
+            {
+              "name": "Asia",
+              "zone": "Asia/Tokyo",
+              "start": "09:00",
+              "end": "18:00",
+              "weekdays": false,
+              "id": "s1",
+              "on": true
+            },
+            {
+              "name": "London",
+              "zone": "Europe/London",
+              "start": "08:00",
+              "end": "17:00",
+              "weekdays": false,
+              "id": "s2",
+              "on": true
+            },
+            {
+              "name": "New York",
+              "zone": "America/New_York",
+              "start": "08:00",
+              "end": "17:00",
+              "weekdays": false,
+              "id": "s3",
+              "on": true
+            }
+          ]
+        }
+      },
+      "panes": {
+        "order": [
+          "map",
+          "delta",
+          "oi",
+          "depth"
+        ],
+        "heights": {
+          "delta": 120,
+          "oi": 140
+        },
+        "sideW": 420,
+        "flowW": 300
+      }
+    },
+    {
+      "name": "Footprint 4h",
+      "savedAt": 1791536400000,
+      "settings": {
+        "timeframe": "4h",
+        "layer": "liquidity",
+        "show": {
+          "profile": true,
+          "traded": false,
+          "depth": true,
+          "oi": false,
+          "delta": false,
+          "candles": true,
+          "footprint": true,
+          "lt": false,
+          "mirror": true,
+          "volume": true,
+          "bubbles": true,
+          "cvd": true,
+          "book": true
+        },
+        "cvd": {
+          "span": "map",
+          "rank": "1h",
+          "top": 0,
+          "v": 2,
+          "heights": "golden",
+          "auto": true,
+          "refreshMin": 1,
+          "pinned": [],
+          "quietFlag": true,
+          "rebase": true,
+          "strip": true,
+          "stripRetailMax": 2,
+          "stripWhaleMin": 5,
+          "stripSmall": true,
+          "stripBlink": true
+        },
+        "scope": "all",
+        "highlight": {
+          "on": true,
+          "mult": 2,
+          "length": 72
+        },
+        "absorption": {
+          "on": true,
+          "mode": "auto",
+          "k": 10,
+          "sdMinutes": 30,
+          "fixedUsd": 250000,
+          "volume": true
+        },
+        "tradeBubbles": {
+          "minUsd": 25000,
+          "side": "both",
+          "scale": 1,
+          "opacity": 0.5,
+          "labels": false,
+          "marks": true
+        },
+        "liquidations": {
+          "on": true,
+          "minUsd": 1000,
+          "side": "both",
+          "scale": 1,
+          "labels": true
+        },
+        "keyLevels": {
+          "on": false,
+          "day": {
+            "prev": true,
+            "mid": true,
+            "open": true,
+            "sofar": false
+          },
+          "week": {
+            "prev": false,
+            "mid": false,
+            "open": false,
+            "sofar": false
+          },
+          "month": {
+            "prev": false,
+            "mid": false,
+            "open": false,
+            "sofar": false
+          },
+          "untouched": true,
+          "labels": true,
+          "tags": true
+        },
+        "vwap": {
+          "on": false,
+          "session": true,
+          "period": "day",
+          "bands": 0,
+          "labels": true,
+          "tags": true,
+          "whale": false,
+          "whaleUsd": 1000000
+        },
+        "footprint": {
+          "text": "split",
+          "diagonal": true,
+          "zones": false,
+          "nakedPoc": false
+        },
+        "delta": {
+          "style": "candles",
+          "reset": "none",
+          "divergence": true,
+          "pivot": 3
+        },
+        "heat": {
+          "style": "size",
+          "auto": true,
+          "contrast": 50,
+          "smooth": "auto"
+        },
+        "lt": {
+          "halfLifeBp": 10,
+          "minUsd": 0,
+          "maxUsd": 0,
+          "average": false,
+          "view": "lines"
+        },
+        "barStats": [
+          "vol",
+          "delta",
+          "cvd"
+        ],
+        "barStatOptions": {
+          "imbRatio": 3,
+          "imbMinUsd": 0,
+          "stackedN": 3,
+          "imbZeros": false,
+          "retailMax": 2,
+          "whaleMin": 5,
+          "oiUnits": "base",
+          "cells": "filled"
+        },
+        "grouping": "auto",
+        "ladderMode": "aggregated",
+        "ladderShow": "both",
+        "pullStack": 0,
+        "traded": {
+          "bars": "split",
+          "valueArea": true,
+          "share": 70,
+          "rows": 1,
+          "poc": true,
+          "va": true,
+          "labels": true,
+          "period": "view",
+          "count": 5,
+          "naked": true,
+          "sessions": [
+            {
+              "name": "Asia",
+              "zone": "Asia/Tokyo",
+              "start": "09:00",
+              "end": "18:00",
+              "weekdays": false,
+              "id": "s1",
+              "on": true
+            },
+            {
+              "name": "London",
+              "zone": "Europe/London",
+              "start": "08:00",
+              "end": "17:00",
+              "weekdays": false,
+              "id": "s2",
+              "on": true
+            },
+            {
+              "name": "New York",
+              "zone": "America/New_York",
+              "start": "08:00",
+              "end": "17:00",
+              "weekdays": false,
+              "id": "s3",
+              "on": true
+            }
+          ]
+        }
+      },
+      "panes": {
+        "order": [
+          "delta",
+          "map",
+          "oi",
+          "depth"
+        ],
+        "heights": {
+          "delta": 120,
+          "oi": 140
+        },
+        "sideW": 420,
+        "flowW": 300
+      }
+    }
+  ]
+}

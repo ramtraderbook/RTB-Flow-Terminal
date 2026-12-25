@@ -6,7 +6,7 @@ import path from 'node:path';
 import { BinanceLiquidations, BybitConnector, BybitSpotConnector, DeribitConnector, OkxConnector, OkxSpotConnector } from '../src/shared/venues.ts';
 import { LiquidationStream, fromWire, largestLiquidations, toWire, type Liquidation, type LiquidationEvent, type LiquidationStore } from '../src/shared/liquidations.ts';
 import { LiquidationStream as SqliteLiquidations } from '../src/server/v2/liquidations.mts';
-import { LiquidationBook, coverageLines, liquidationHidden, liquidationLines, readLiquidations, LIQUIDATION_DEFAULTS } from '../src/app/liquidations.ts';
+import { LiquidationBook, coverageLines, forcedMarks, liquidationHidden, liquidationLines, readLiquidations, LIQUIDATION_DEFAULTS } from '../src/app/liquidations.ts';
 import { rangeLines, type RangeInput } from '../src/app/range/stats.ts';
 
 // Frames recorded live on 2026-10-09 (scratchpad probe, 20 min): one per venue, as the exchange sent it.
@@ -120,7 +120,7 @@ test('the wire row carries every field and a malformed one is dropped', () => {
 
 test('the page: settings checked field by field, the side and size filter, and the book without duplicates', () => {
   assert.deepEqual(readLiquidations(undefined), LIQUIDATION_DEFAULTS);
-  assert.deepEqual(readLiquidations({ on: false, minUsd: 7_000, side: 'short', scale: 3, labels: false }), { on: false, minUsd: 7_000, side: 'short', scale: 2, labels: false }, 'any size from the $100 floor');
+  assert.deepEqual(readLiquidations({ on: false, minUsd: 7_000, side: 'short', scale: 3, labels: false }), { on: false, minUsd: 7_000, side: 'short', scale: 2, labels: false, near: true }, 'any size from the $100 floor');
   assert.equal(readLiquidations({ minUsd: 100 }).minUsd, 100); assert.equal(readLiquidations({ minUsd: 5e10 }).minUsd, LIQUIDATION_DEFAULTS.minUsd);
   assert.deepEqual(readLiquidations({ side: 'both ways', scale: 'big', minUsd: 1 }), { ...LIQUIDATION_DEFAULTS, minUsd: LIQUIDATION_DEFAULTS.minUsd });
   const l: Liquidation = { t: 5, id: 'bybit:BTCUSDT', side: 'long', price: 80_000, usd: 2_000, reported: 80_000, kind: 'fill' };
@@ -195,4 +195,17 @@ test('a window is found in memory by a binary search: the same answers as a walk
     const walked = largestLiquidations(ordered.filter(l => l.t >= from && l.t < to && l.usd >= min), limit);
     assert.deepEqual(stream.query(from, to, min, limit).map(key), walked.map(key), `[${from}, ${to}) from ${min}, ${limit}`);
   }
+});
+
+test('zoomed far out the map has no diamonds; they grow in as it comes closer, and stand at every zoom where that is switched off', () => {
+  const minute = 60_000, at = (minutes: number, near = true, marks = 1) => forcedMarks(minutes * minute, near, marks);
+  assert.deepEqual(at(5), { size: 0, alpha: 0 }, 'an hour in 12 px: none');
+  const sizes = [2.4, 1.8, 1.2, 0.75, 0.2].map(m => at(m).size), alphas = [2.4, 1.8, 1.2, 0.75, 0.2].map(m => at(m).alpha);
+  assert.ok(sizes.every((s, i) => i === 0 || s >= sizes[i - 1]!) && sizes[0]! > 0.5, 'larger the closer, never a jump to full size');
+  assert.ok(alphas[0]! < 0.5 && alphas.every((a, i) => i === 0 || a >= alphas[i - 1]!));
+  assert.deepEqual(at(0.2), { size: 1, alpha: 1 });
+  assert.ok(at(5, false).size > 0.5 && at(5, false).alpha === 1, 'switched off, a wide view has them too, at the small size');
+  assert.ok(at(0.2, true, 0.5).size < 1, 'a phone\'s are smaller, as its circles are');
+  assert.equal(readLiquidations({ on: true }).near, true, 'settings saved before the switch existed have it on');
+  assert.equal(readLiquidations({ near: false }).near, false);
 });

@@ -166,7 +166,8 @@ export function buildNotifyPanel(notify: Notify, draw: DrawController, store: St
     switchRow(t('Bells on drawings'), t('A level, a zone or a trend line with its bell on, when the price reaches it.'), s.send.bells, bells => { notify.set({ send: { ...s.send, bells } }); rerender(); }),
     switchRow(t('Script alerts'), t('What your scripts\' alert(...) calls say, while Scripts is on.'), s.send.scripts, scripts => { notify.set({ send: { ...s.send, scripts } }); rerender(); }),
     // RTB: our signal alerts go with the panels'.
-    switchRow(t('Panel alerts'), [t('The alerts switched on in Sounds: bursts of flow, big candle deltas, walls, the balance, extreme depth. The open interest alert is not sent.'), t('The Footprint signals alerts (exhaustion, unusual cells, large orders) are sent with them.')].join(' '), s.send.panels, panels => { notify.set({ send: { ...s.send, panels } }); rerender(); }));
+    switchRow(t('Panel alerts'), [t('The alerts switched on in Sounds: bursts of flow, big candle deltas, walls, the balance, extreme depth. The open interest alert is not sent.'), t('The Footprint signals alerts (exhaustion, unusual cells, large orders) are sent with them.')].join(' '), s.send.panels, panels => { notify.set({ send: { ...s.send, panels } }); rerender(); }),
+    ...(notify.more?.(rerender) ?? []));
 
   // ---- The bells ------------------------------------------------------------------------------------------------------------------
   body.append(heading(t('Your bells')));

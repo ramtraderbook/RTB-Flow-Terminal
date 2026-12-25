@@ -5,20 +5,23 @@ import { helpButton } from '../help.ts';
 import { setTip } from '../tip.ts';
 import { t, tn } from '../i18n.ts';
 import { addTune } from '../pane-tune.ts';
+import { PaneHead, byDefault, leverOf, rowOf, type Answer, type Reading, type Row } from '../pane-head.ts';
+import { oiMarketsText, tableReading, takersLead, takersWidest, whoAnswer, whoReading, whoWidest, toneOf } from '../pane-answers.ts';
+import { isPhone } from '../device.ts';
 import { clock, usd } from '../format.ts';
-import { inCoins, signedAmount, unitFloor, unitName } from '../units.ts';
+import { inCoins, signedAmount, signedFigure, unitFloor, unitName } from '../units.ts';
 import { HoverCard } from '../hovercard.ts';
 import type { InfoLine } from '../infobox.ts';
 import { flowLoadIds } from '../cvd/ids.ts';
 import { resolveZone } from '../traded/settings.ts';
-import { AXIS_W, leftGutter } from './heat-pane.ts';
+import { leftGutter, scaleW } from './heat-pane.ts';
 import { TimePane, bookNames, setHtml, tableSigned, tableText } from './lower-panes.ts';
 import { FlowCache, candleFlow, candleStarts, deltaCandles, resetKeys, type CandleFlow, type DeltaCandle, type DeltaTrack } from '../delta/candles.ts';
 import { PaneTable, headed, ratioCell, tableInk, tableLines, tableRowCap, type TableCell } from './pane-table.ts';
 import { el } from '../dom.ts';
 import type { Palette } from '../theme.ts';
 import { deltaFlows, deltaIds, ensureDeltaFlow } from '../delta/flows.ts';
-import { PIVOTS, type DeltaSettings } from '../delta/settings.ts';
+import { DELTA_DEFAULTS, PIVOTS, type DeltaSettings } from '../delta/settings.ts';
 import { divergences, inView, paintDivergence, type Divergence } from '../delta/divergence.ts';
 import { coinText, nlnsCardLines, type NlnsCandle } from '../delta/nlns.ts';
 import type { NlnsSource } from '../delta/nlns-source.ts';
@@ -93,6 +96,9 @@ export class DeltaPane extends TimePane {
   candles: DeltaCandle[] = [];
   /** The price/CVD divergences in view, newest last (the map draws them too); none while the pane is not drawn. */
   divergences: readonly Divergence[] = [];
+  /** Its row, plate and drawer on a phone (pane-head.ts), and the figures behind what the row says, as last drawn. */
+  readonly #phone: PaneHead;
+  #reading: (() => Reading) | null = null;
   /** Called when `divergences` changed, so the map draws them again. */
   onDivergences: () => void = () => {};
   #divKey = '';
@@ -107,12 +113,13 @@ export class DeltaPane extends TimePane {
     const patch = (change: Partial<DeltaSettings>): void => this.store.set({ delta: { ...d(), ...change } });
     // One group, so the header's rule that puts its last control at the right edge moves them all together.
     const group = document.createElement('span'); group.className = 'ctl ctl-group'; this.head.append(group);
+    const lists = new Map<string, HTMLSelectElement>();
     const select = (label: string, title: string, options: [string, string][], get: () => string, set: (value: string) => void): HTMLElement => {
       const wrap = document.createElement('label'); wrap.className = 'ctl'; setTip(wrap, title); wrap.append(label);
       const control = document.createElement('select');
       for (const [value, text] of options) control.append(new Option(text, value));
       control.value = get(); control.onchange = () => set(control.value);
-      wrap.append(control); group.append(wrap);
+      wrap.append(control); group.append(wrap); lists.set(label, control);
       this.#sync.push(() => { if (control.value !== get()) control.value = get(); });
       return wrap;
     };
@@ -145,8 +152,25 @@ export class DeltaPane extends TimePane {
     // NL/NS is the open interest's markets', each one's in the OI pane's table: the taker table is the CVD's and the bars'.
     const showCvd = (): void => { box.hidden = d().style === 'nlns'; swing.hidden = d().style === 'nlns'; table.hidden = d().style === 'nlns'; };
     showCvd(); this.#sync.push(showCvd);
-    // On a phone what is shown stays in the row; the rest waits behind the key (pane-tune.ts).
     addTune(this.head, [split, markets, from, box, swing, table], t('Delta'), { fold: true });
+    // On a phone what is shown is the row's slot; the rest is in the drawer, only what the view shown uses (pane-head.ts).
+    const list = (label: string): HTMLSelectElement => lists.get(label)!, d0 = DELTA_DEFAULTS;
+    this.#phone = new PaneHead(this.root, this.head, {
+      name: t('Delta'), tab: 'delta', help: 'deltaPane',
+      slot: { label: t('Show'), options: () => [{ value: 'candles', label: 'CVD' }, { value: 'bars', label: t('Delta') }, { value: 'nlns', label: 'NL/NS' }], value: () => d().style, set: v => patch({ style: v === 'bars' || v === 'nlns' ? v : 'candles' }) },
+      rows: (): (Row | null)[] => d().style === 'nlns'
+        ? [{ kind: 'key', label: t('Markets'), text: oiMarketsText(this.store.state.oiMarkets), press: () => markets.click(), more: true },
+          rowOf(list(t('As')), t('As'), d0.nlns), d().nlns === 'split' ? rowOf(list(t('CVD from')), t('CVD from'), d0.reset) : null]
+        : [rowOf(list(t('CVD from')), t('CVD from'), d0.reset), leverOf(check, t('Divergences'), d0.divergence), d().divergence ? rowOf(list(t('Swing')), t('Swing'), String(d0.pivot)) : null, leverOf(this.#tableBox, t('Table'), byDefault().deltaTable)],
+      reading: () => this.#reading?.() ?? null,
+      widest: () => [...takersWidest('+1.29K'), ...whoWidest()], narrow: () => takersWidest('+1.29K'),
+    });
+    this.#sync.push(() => this.#phone.sync());
+  }
+  /** What the row says, and what opens behind it; nothing drawn: a dash, and nothing to open. */
+  #say(answer: Answer | null, reading: (() => Reading) | null): void {
+    if (!isPhone()) return;
+    this.#reading = reading; if (answer) this.#phone.say(answer); else this.#phone.nothing();
   }
 
   /** Reflect the settings in the header's controls and draw again. */
@@ -257,7 +281,7 @@ export class DeltaPane extends TimePane {
     if (!visible.length) {
       ctx.fillStyle = p.muted; ctx.textAlign = 'left';
       ctx.fillText(!aggregated && (!oiInst || !state.oi.length) ? t('No open interest for this market.') : t('No change of open interest is held for these candles yet.'), 12, ph / 2);
-      setHtml(readout, ''); return;
+      setHtml(readout, ''); this.#say(null, null); return;
     }
     // Split: the longs' and the shorts' running sums as two lines on one scale, no bars (what each candle added is in the popup).
     const split = s.nlns === 'split';
@@ -325,15 +349,19 @@ export class DeltaPane extends TimePane {
     }
     ctx.restore();
     ctx.fillStyle = p.muted; ctx.textAlign = 'left';
-    ctx.fillText(coinText(hi, coin), this.w - AXIS_W + 6, 10); ctx.fillText(coinText(lo, coin), this.w - AXIS_W + 6, ph - 10);
+    // The coin stands on the plate on a phone, whose strip holds a figure alone.
+    this.scaleSays(coinText(hi, isPhone() ? '' : coin), 10); this.scaleSays(coinText(lo, isPhone() ? '' : coin), ph - 10);
     const hover = state.hover, newest = candles[candles.length - 1]!;
     let shown = newest;
     if (hover) { const under = [...candles].reverse().find(c => c.t <= hover.t); if (under) shown = under; }
     if (hover && this.pointer && shown === newest && hover.t >= newest.t + tf) this.cursorT = newest.t + tf / 2;
     this.reads(shown.t, shown.t + tf);
     if (hover && this.pointer) this.#lines = nlnsCardLines(shown, state.timeframe, coin, market, count);
+    const byPriced = visible.some(c => c.byPrice), open = shown.oiStart > 0 ? shown.oiStart + shown.dOi : null, when = clock(shown.t, true), read = shown;
+    this.#say({ ...whoAnswer(shown, shown.dOi, open), scope: `${aggregated ? tn(count, '{n} venue', '{n} venues') : market} · ${coin}`, at: hover && shown !== newest ? when : null },
+      () => whoReading(read, read.dOi, open, when, [...(split ? [`${t('Longs')} ${coinText(read.cumLongs, '')}, ${t('Shorts')} ${coinText(read.cumShorts, '')} ${t('since the start')}`] : []), ...(byPriced ? [t('Where a market\'s flow is not recorded, the way the price went decides.')] : [])]));
     const tone = (x: number): string => x > 0 ? 'bid' : x < 0 ? 'ask' : '';
-    const byPrice = visible.some(c => c.byPrice) ? ` · ${t('side by price where no flow is recorded')}` : '';
+    const byPrice = byPriced ? ` · ${t('side by price where no flow is recorded')}` : '';
     const where = `<span class="muted">${aggregated ? market : t('from {venue}', { venue: market })}${byPrice}</span>`;
     // Split: the longs' sum is good for longs when it rises, the shorts' for shorts.
     if (split) setHtml(readout, `NL/NS ${t('since the start')} ${t('Longs')} <b class="${tone(shown.cumLongs)}">${coinText(shown.cumLongs, coin)}</b> ${t('Shorts')} <b class="${tone(-shown.cumShorts)}">${coinText(shown.cumShorts, coin)}</b> ${where}`);
@@ -359,7 +387,7 @@ export class DeltaPane extends TimePane {
     if (!visible.length) {
       ctx.fillStyle = p.muted; ctx.textAlign = 'left';
       ctx.fillText(earliest === null ? t('No flow recorded for these candles yet.') : t('Flow is recorded from {time}: the candles before it have none.', { time: clock(earliest, true) }), 12, ph / 2);
-      setHtml(readout, ''); return;
+      setHtml(readout, ''); this.#say(null, null); return;
     }
     const asBars = s.style === 'bars';
     let lo = 0, hi = 0;
@@ -406,7 +434,11 @@ export class DeltaPane extends TimePane {
     }
     ctx.restore();
     ctx.fillStyle = p.muted; ctx.textAlign = 'left';
-    ctx.fillText(signed(hi), this.w - AXIS_W + 6, 10); ctx.fillText(signed(lo), this.w - AXIS_W + 6, ph - 10);
+    const scale = isPhone() ? signedFigure : signed;
+    const end = visible[visible.length - 1]!;
+    if (!asBars && end === drawn[drawn.length - 1]) this.endTags([{ y: y(end.close), text: scale(end.close), color: end.close >= 0 ? p.bid : p.ask }]);
+    this.scaleSays(scale(hi), 10); this.scaleSays(scale(lo), ph - 10);
+    if (isPhone() && Math.abs(y(0) - 10) > 14 && Math.abs(y(0) - ph + 10) > 14) this.scaleSays('0', y(0));
     // Readout and popup: the candle under the pointer (past the newest, the newest), else the newest.
     const hover = state.hover, newest = drawn[drawn.length - 1]!;
     let shown = newest;
@@ -414,25 +446,36 @@ export class DeltaPane extends TimePane {
     if (hover && this.pointer && shown === newest && hover.t >= newest.t + tf) this.cursorT = newest.t + tf / 2;
     this.reads(shown.t, shown.t + tf);
     if (hover && this.pointer) this.#lines = deltaCardLines(shown, state.timeframe);
+    const base = hover && shown !== newest ? clock(shown.t, true) : null, k = starts.indexOf(shown.t), counted = support[k] ?? ids.length, most = support[support.length - 1] ?? ids.length, read = shown, gross = (this.#coinParts?.flows ?? flows)[k]?.gross ?? 0;
+    this.#say({
+      lead: takersLead(shown.delta, Math.max(Math.abs(shown.delta), gross)), rest: [{ text: `${t('CVD')} ${signedFigure(shown.close)}` }],
+      scope: `${ids.length === 1 ? bookNames(ids, state.markets)[0] : t('{n} markets', { n: most })} · ${unitName()}`, at: base,
+      caveat: counted < most ? t('{n} of {total} markets', { n: counted, total: most }) : earliest !== null && earliest > v.t0 ? t('since {time}', { time: clock(earliest, true) }) : null,
+    }, () => {
+      const rows = this.#tableRows(state, ids, read.t, tf, now, visible, 24), sum = (of: (r: DeltaRow) => number): number => rows.reduce((a, r) => a + of(r), 0);
+      const table = deltaTableRows(rows, p).map(cells => cells.slice(0, 4));
+      const out = tableReading(['', t('Buys'), t('Sells'), 'Δ'], table, clock(read.t, true), rows.length > 1 ? { name: t('Total'), cells: [tableText(sum(r => r.buys)), tableText(sum(r => r.sells)), { text: tableSigned(read.delta), tone: toneOf(read.delta) }] } : undefined);
+      return { ...out, rows: [...out.rows, { name: t('CVD at the close'), cells: [{ text: tableSigned(read.close), tone: toneOf(read.close) }], strong: true }] };
+    });
     const since = earliest !== null && earliest > v.t0 ? ` <span class="muted">${t('flow recorded since {time}', { time: clock(earliest, true) })}</span>` : '';
     setHtml(readout, `Δ <b class="${shown.delta > 0 ? 'bid' : shown.delta < 0 ? 'ask' : ''}">${signed(shown.delta)}</b> ${t('CVD')} <b class="${shown.close > 0 ? 'bid' : shown.close < 0 ? 'ask' : ''}">${signed(shown.close)}</b>${since}`);
     // Each market's part of the candle read (the readout's), and under them the card's lines (the candle's delta and CVD): with Table on, keep
     // the table drawn on gap candles too (muted dashes) and never pop up a duplicate floating card beside a drawn table.
     if (state.deltaTable && ids.length > 1) {
-      const rows = this.#tableRows(state, ids, shown.t, tf, now, visible, ph);
+      const rows = this.#tableRows(state, ids, shown.t, tf, now, visible, tableRowCap(ph));
       const foot = `${hover ? clock(shown.t, true) : `${t('newest')} ${clock(shown.t)}`} · ${state.timeframe} · ${unitName()}`, lines = headed(t('Total'), tableLines(this.#lines ?? deltaCardLines(shown, state.timeframe)));
       const names = bookNames(ids, state.markets), cap = tableRowCap(ph);
       const cells = rows.length ? deltaTableRows(rows, p) : (this.#rank?.order ?? []).slice(0, cap).map(m => [{ text: names[m] ?? '' }, { text: '–', color: p.muted }, { text: '–', color: p.muted }, { text: '–', color: p.muted }, { text: '–', color: p.muted }, { text: '–', color: p.muted }]);
-      if (cells.length && this.#table.draw(ctx, p, { w: this.w, h: ph, plotW: pw, axisW: AXIS_W, pointing: this.pointer !== null, rest: !hover }, { heads: ['', t('Buys'), t('Sells'), 'Δ', t('Share'), '×'], minCols: 4, plateMin: 5, cardCols: 1, focus: -1, foot, rows: cells, lines, restKey: `${state.marketId}\u0001${state.timeframe}` })) this.#lines = null;
+      if (cells.length && this.#table.draw(ctx, p, { w: this.w, h: ph, plotW: pw, axisW: scaleW(this.store.state), pointing: this.pointer !== null, rest: !hover }, { heads: ['', t('Buys'), t('Sells'), 'Δ', t('Share'), '×'], minCols: 4, plateMin: 5, cardCols: 1, focus: -1, foot, rows: cells, lines, restKey: `${state.marketId}\u0001${state.timeframe}` })) this.#lines = null;
     }
   }
 
   /**
    * The table's rows for the candle from `start`: each market's own flow of it (`candleFlow`, the rule the candles are added up by: a market
    * counts from the candle whose start its flow reaches back to), the most traded over the candles in view first, as many as the pane holds
-   * (`tableRowCap`), the rest added up in the last row. A market that does not count in that candle has no row (and is not among the rest).
+   * (`cap`), the rest added up in the last row. A market that does not count in that candle has no row (and is not among the rest).
    */
-  #tableRows(state: AppState, ids: readonly string[], start: number, tf: number, now: number, visible: readonly DeltaCandle[], h: number): DeltaRow[] {
+  #tableRows(state: AppState, ids: readonly string[], start: number, tf: number, now: number, visible: readonly DeltaCandle[], cap: number): DeltaRow[] {
     // The order (the most traded first) is the dollars'; each row's figures are its market's coin track's in coins (units.ts), so its
     // buys, sells, Δ, share and × agree with each other.
     const flow = this.hub.flow, tracks = ids.map(id => flow.track(id)), coins = inCoins(), shownTracks = coins ? ids.map(id => flow.track(id, true)) : tracks;
@@ -442,7 +485,6 @@ export class DeltaPane extends TimePane {
       const traded = tracks.map(track => (track ? viewGross(track, from, to) : -1));
       rank = this.#rank = { key, order: ids.map((_, m) => m).filter(m => traded[m]! >= 0).sort((a, b) => traded[b]! - traded[a]! || a - b) };
     }
-    const cap = tableRowCap(h);
     if (cap < 1) return [];
     const flows = new Map<number, CandleFlow>();
     for (const m of rank.order) { const track = shownTracks[m]; const f = track ? candleFlow([track], start, tf, now, 1) : null; if (f) flows.set(m, f); }

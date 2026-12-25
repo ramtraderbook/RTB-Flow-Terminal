@@ -1,5 +1,5 @@
 import { context2d, intersect, paintLayers, surface, type Box, type Ctx2D, type Layer, type LiveCanvas } from './capture.ts';
-import { drawShape, paintMark, type Shape } from './shapes.ts';
+import { drawShape, paintCredit, paintMark, type Shape } from './shapes.ts';
 import { GIF_LIMIT, type GifPlan } from './gif-budget.ts';
 import { isLiveCanvas } from '../live-canvas.ts';
 import type { FromCoordinator, GifStats, ToCoordinator, ToPoolWorker } from './gif-protocol.ts';
@@ -58,6 +58,8 @@ export interface GifRequest {
   shapes: readonly Shape[];
   /** The address for the corner mark, or null for none. */
   mark: string | null;
+  /** Where the figures are from, the fullest words first; empty where the picture says it already. */
+  credit: readonly string[];
   onProgress(progress: GifProgress): void;
 }
 
@@ -125,7 +127,8 @@ export function recordGif(request: GifRequest): GifRecording {
   octx.save(); octx.translate(-area.x * s, -area.y * s);
   for (const shape of request.shapes) if (shape.kind !== 'pixelate' && shape.kind !== 'blur') drawShape(octx, shape, overlay, s);
   octx.restore();
-  if (request.mark) { octx.save(); octx.scale(s, s); paintMark(octx, { x: 0, y: 0, w: area.w, h: area.h }, request.mark); octx.restore(); }
+  const whole = { x: 0, y: 0, w: area.w, h: area.h };
+  octx.save(); octx.scale(s, s); if (request.mark) paintMark(octx, whole, request.mark); paintCredit(octx, whole, request.credit, request.mark); octx.restore();
 
   const watches = new Map<HTMLCanvasElement, Watch>();
   let layers: Layer[] = [], paintMs = 0, paintWorst = 0;

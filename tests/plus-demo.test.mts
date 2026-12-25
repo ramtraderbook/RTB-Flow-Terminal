@@ -8,6 +8,8 @@ import { bucketsOf, depthColumns, depthTable, levelsAt, weightsOf, windowEnd } f
 import { Player, SCENES, idleCaption, type SceneStep } from '../src/app/plus/demo/scenes.ts';
 import { mountDemo } from '../src/app/plus/demo/demo.ts';
 import { mountVisuals } from '../src/app/plus/demo/visuals.ts';
+import { ASKS, ENDS, LINE, SUPPOSED, TODAY, knownAt, lineAt, needleAt, passes, signals, zoneAt } from '../src/app/plus/demo/compass-line.ts';
+import { ENDS_AT, INNER, OUTER, PAST, inside, opened, wayAt } from '../src/app/plus/demo/horizon-ways.ts';
 import { TIERS_SCENES } from '../src/app/plus/demo/scenes.ts';
 import { emptyLevels, lessLevels } from '../src/app/plus/demo/model.ts';
 import { BLOCK_HH, BLOCKS, demoPositions, dotRadius, sizeClass } from '../src/app/plus/demo/positions.ts';
@@ -1097,7 +1099,7 @@ test('the module asks nothing of the network and touches none of the app\'s sett
   const dir = path.join(process.cwd(), 'src', 'app', 'plus', 'demo');
   const files = fs.readdirSync(dir).filter(f => /\.(ts|css)$/.test(f));
   assert.ok(files.includes('demo.ts') && files.includes('demo.css') && files.includes('data.ts'));
-  const allowed = new Set(['../../i18n.ts', '../../format.ts', '../name.ts', './demo.css']);
+  const allowed = new Set(['../../i18n.ts', '../../format.ts', '../name.ts', '../../macro/compass-words.ts', '../../macro/meter-shape.ts', './demo.css']);
   for (const file of files) {
     const text = fs.readFileSync(path.join(dir, file), 'utf8');
     const code = text.replace(/http:\/\/www\.w3\.org\/2000\/svg/g, '');
@@ -1111,9 +1113,9 @@ test('the module asks nothing of the network and touches none of the app\'s sett
     }
   }
   // What it borrows from the app imports nothing more.
-  for (const borrowed of ['src/app/i18n.ts', 'src/app/format.ts', 'src/app/plus/name.ts']) {
+  for (const borrowed of ['src/app/i18n.ts', 'src/app/format.ts', 'src/app/plus/name.ts', 'src/app/macro/compass-words.ts', 'src/app/macro/meter-shape.ts']) {
     const imports = [...fs.readFileSync(borrowed, 'utf8').matchAll(/^import[^'"]*['"]([^'"]+)['"]/gm)].map(m => m[1]);
-    assert.ok(imports.every(s => s === './i18n.ts'), `${borrowed}: ${imports.join(', ')}`);
+    assert.ok(imports.every(s => /^\.\.?\/i18n\.ts$/.test(s!)), `${borrowed}: ${imports.join(', ')}`);
   }
 });
 
@@ -1270,6 +1272,61 @@ test('the trade history on the chart picture mounts with illustrative label and 
     v.destroy();
     assert.equal(host.children.length, 0);
   } finally { page.uninstall(); }
+});
+
+test('the Compass\'s picture is an example: zones as tall as one another, one mark of each signal, a needle that goes where the line goes; and it stands still for who asked for that', () => {
+  demoData();
+  for (const still of [false, true]) {
+    const page = new FakePage();
+    page.install();
+    const had = Object.getOwnPropertyDescriptor(globalThis, 'matchMedia');
+    Object.defineProperty(globalThis, 'matchMedia', { configurable: true, value: (q: string) => ({ matches: still && q.includes('reduce') }) });
+    try {
+      const host = new FakeElement('div', page), v = mountVisuals({ compass: host } as unknown as { compass: HTMLElement });
+      const svg = host.all().find(e => e.tagName === 'svg')!, of = (cls: string): FakeElement[] => svg.all().filter(e => e.classList.contains(cls));
+      assert.equal(byClass(host, 'pd-vis-tag').textContent, 'Illustrative data');
+      const bands = of('pd-cband').map(e => Number(e.getAttribute('height'))); assert.equal(bands.length, 7); assert.ok(bands.every(h => h === bands[0]), 'nothing of where the real zones meet');
+      assert.deepEqual(of('pd-cname').map(e => e.textContent), ['Deep value', 'Value', 'Value watch', 'Balanced', 'Risk watch', 'Cycle risk', 'Extreme risk']);
+      assert.equal(of('pd-csign').length, 4); assert.deepEqual(of('pd-chere').filter(e => e.getAttribute('opacity') === '1').map(e => e.textContent), ['Value'], 'at rest: the end of the line');
+      const moving = svg.all().filter(e => /^animate/.test(e.tagName)); assert.equal(moving.length > 0, !still);
+      for (const a of moving) {
+        const times = a.getAttribute('keyTimes')!.split(';').map(Number), n = a.getAttribute('values')!.split(';').length; assert.equal(times.length, n); assert.equal(times[0], 0); assert.ok(times.every((t, i) => i === 0 || t >= times[i - 1]!));
+        if (a.getAttribute('calcMode') !== 'discrete') assert.equal(times.at(-1), 1); if (a.getAttribute('calcMode') === 'spline') assert.equal(a.getAttribute('keySplines')!.split(';').length, n - 1);
+      }
+      assert.equal(page.frames.size + page.timers.size + page.resizes.size + page.views.size, 0, 'nothing timed or watched in JS'); assert.deepEqual(page.network, []);
+      v.destroy(); assert.equal(host.children.length, 0);
+    } finally { if (had) Object.defineProperty(globalThis, 'matchMedia', had); else delete (globalThis as { matchMedia?: unknown }).matchMedia; page.uninstall(); }
+  }
+  // Until today the needle is where the line is, then where the price asked about stands; the names change where it crosses from one zone into the next.
+  for (let k = 0; k <= 50; k++) { const u = ENDS * k / 50; assert.ok(Math.abs(needleAt(u) - lineAt(knownAt(u))) < 1e-9, `at ${u}`); } assert.equal(lineAt(1), TODAY); assert.equal(needleAt(ASKS), TODAY); assert.equal(needleAt(0.9), SUPPOSED); assert.equal(knownAt(0.99), 0);
+  const all = passes(); for (let u = 0; u < 1; u += 0.013) assert.equal(zoneAt(needleAt(u)), all.filter(p => p.at <= u).at(-1)!.zone, `the name at ${u}`); assert.equal(LINE[0], SUPPOSED, 'so the round begins where it ends');
+  const zones = passes().map(p => p.zone); assert.deepEqual(zones, [3, 4, 3, 4, 5, 6, 5, 4, 3, 2, 3, 2, 1, 0, 1, 2, 3]); assert.deepEqual(signals().map(s => s.deep), [false, true, false, true]);
+});
+
+test('Horizon\'s picture is an example: a fan as wide on both sides, ten ways from today that end where its ranges mean them to; and it stands still for who asked for that', () => {
+  demoData();
+  // What the two ranges mean, said by the ten ends; every way starts from today's price, as the days before it end there.
+  assert.equal(ENDS_AT.length, 10); assert.equal(ENDS_AT.filter(v => inside(v, OUTER)).length, 8); assert.equal(ENDS_AT.filter(v => inside(v, INNER)).length, 5); assert.equal(PAST.at(-1), 0);
+  ENDS_AT.forEach((v, way) => { assert.equal(wayAt(way, 0), 0); assert.ok(Math.abs(wayAt(way, 1) - v) < 1e-12); for (let u = 0; u <= 1; u += 0.01) assert.ok(Math.abs(wayAt(way, u)) < 1.75, `way ${way} at ${u} stays in the picture`); });
+  assert.equal(opened(0), 0); assert.equal(opened(1), 1);
+  for (const still of [false, true]) {
+    const page = new FakePage();
+    page.install();
+    const had = Object.getOwnPropertyDescriptor(globalThis, 'matchMedia');
+    Object.defineProperty(globalThis, 'matchMedia', { configurable: true, value: (q: string) => ({ matches: still && q.includes('reduce') }) });
+    try {
+      const host = new FakeElement('div', page), v = mountVisuals({ horizon: host } as unknown as { horizon: HTMLElement });
+      const svg = host.all().find(e => e.tagName === 'svg')!, of = (cls: string): FakeElement[] => svg.all().filter(e => e.classList.contains(cls));
+      assert.equal(byClass(host, 'pd-vis-tag').textContent, 'Illustrative data');
+      assert.equal(of('pd-zend').length, 10); assert.equal(of('pd-zend').filter(e => e.classList.contains('pd-zout')).length, 2, 'a hollow end for whoever is outside');
+      assert.deepEqual(of('pd-zcount').map(e => e.textContent), ['5/10', '8/10']); assert.ok(svg.textContent.includes('8 end inside the outer range, 5 inside the inner one'));
+      assert.ok(!/[$€]/.test(svg.textContent), 'no price in it: it would be taken for a forecast');
+      const moving = svg.all().filter(e => /^animate/.test(e.tagName)); assert.equal(moving.length > 0, !still);
+      for (const a of moving) { const times = a.getAttribute('keyTimes')!.split(';').map(Number); assert.equal(times.length, a.getAttribute('values')!.split(';').length); assert.equal(times[0], 0); assert.equal(times.at(-1), 1); assert.ok(times.every((q, i) => i === 0 || q >= times[i - 1]!)); }
+      assert.equal(page.frames.size + page.timers.size + page.resizes.size + page.views.size, 0, 'nothing timed or watched in JS'); assert.deepEqual(page.network, []);
+      v.destroy(); assert.equal(host.children.length, 0);
+    } finally { if (had) Object.defineProperty(globalThis, 'matchMedia', had); else delete (globalThis as { matchMedia?: unknown }).matchMedia; page.uninstall(); }
+  }
 });
 
 test('the self-healing local history picture mounts with illustrative label and zero network or timers', () => {

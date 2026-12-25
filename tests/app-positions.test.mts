@@ -171,7 +171,11 @@ test('without the tiers the page builds nothing of it: no button, no pane, no ho
   assert.match(main, /const positionFiles = plusTiers\(\) \? new PositionsSource\([\s\S]*const positions = positionFiles && followed \? new Positions\(/);
   assert.match(main, /if \(positions && positionsToggle\) \{\n\s+toolbar\.placePositions\(positionsToggle\.root\);\n\s+toolbar\.positionsOffered = \(\) => positions\.offered;[^\n]*\n\s+heat\.positionsLayer = /, 'the button and the dots only under the tiers');
   assert.match(main, /if \(positions\) \{\n\s+const pane = positionsPane = new PositionsPane\(/, 'the pane only under the tiers');
-  assert.match(toolbar, /\.\.\.\(this\.#positionsDeckShown \? \[deck\('plus', PLUS_NAME, \[this\.#positions!\]\)\] : \[\]\)/, 'Plus deck only appears for Plus subscribers when the page hands a button over');
+  assert.match(toolbar, /\.\.\.\(this\.#plusDeckShown \? \[deck\('plus', PLUS_NAME, this\.#hasPositions\(\) \? \[this\.#positions!\] : \[\], INNER_CONTROLS\.flatMap\(id => this\.#innerNode\(id\) \?\? \[\]\)\)\] : \[\]\)/, 'Plus deck only appears for Plus subscribers when the page hands a button over');
+  assert.match(toolbar, /#hasPositions\(\): boolean \{ return this\.#positions !== null && this\.positionsOffered\?\.\(\) === true; \}/, 'it stands there for a member alone');
+  // The $100 plan's two buttons (inner/): only where the page says that plan is open, and their code is fetched only then.
+  assert.match(toolbar, /#innerNode\(id: InnerControl\): HTMLElement \| null \{ return this\.innerOffered\?\.\(\) === true \? this\.#inner\[id\] : null; \}/);
+  assert.match(main, /if \(begun \|\| !inner\.open\) return; begun = true;\n\s+void lazy\(\(\) => import\('\.\/inner\/live\.ts'\)\)/, 'no code of it for anyone else'); assert.match(main, /toolbar\.innerOffered = \(\) => inner\.open;/);
   assert.match(toolbar, /#positions: HTMLElement \| null = null;/, 'empty until the page hands a button over');
   // A setting saved as on draws nothing without the tiers, and the reader asks nothing without a pass of Plus's level.
   let asked = 0;
@@ -185,7 +189,8 @@ test('without the tiers the page builds nothing of it: no button, no pane, no ho
 test('while the dots are drawn the candles are hollow, as under the trade dust, and filled again wherever they are not', () => {
   const main = fs.readFileSync('src/app/main.ts', 'utf8'), heat = fs.readFileSync('src/app/panes/heat-pane.ts', 'utf8');
   assert.match(main, /heat\.positionsDrawn = \(\) => positions\.drawn;/, 'the page tells the map whether the dots are drawn');
-  assert.match(heat, /hollow = \(this\.#dustOn\(state\) && !this\.#dustFailed\) \|\| this\.positionsDrawn\?\.\(\) === true;/, 'one rule for the dust and the dots');
+  assert.match(heat, /over = \(this\.#dustOn\(state\) && !this\.#dustFailed\) \|\| this\.positionsDrawn\?\.\(\) === true;/, 'one rule for the dust and the dots');
+  assert.match(heat, /hollow = over && hollowFits\(candleBody\(bar\), isPhone\(\)\)/, 'and a phone\'s narrow candle stays filled (app-phone-map.test.mts)');
   assert.match(heat, /hollow \? 'bare' : 'filled'/, 'and a hollow candle is its outline alone');
   const source = new PositionsSource({ pass: () => null, urls: () => positionsUrls('https://levels.liquiditymapper.com/v1/btc/liquidations.json'), fetch: async () => ({ status: 200, body: null }) });
   const drawn = (o: Parameters<typeof env>[0], on = true): boolean => new Positions(env(o), new PositionsPrefs(memory(JSON.stringify({ v: 1, on, group: 'all' }))), source).drawn;
@@ -1314,7 +1319,7 @@ test('the help topic and the guide section: the pane and the panel have a "?", a
   for (const f of ['src/app/panes/positions-pane.ts', 'src/app/positions/toggle.ts']) assert.match(fs.readFileSync(f, 'utf8'), /helpButton\('positions'\)/, f);
   const on = sectionsShown(true), off = sectionsShown(false);
   assert.ok(on.some(s => s.id === 'positions') && !off.some(s => s.id === 'positions'));
-  assert.deepEqual(off.map(s => s.id), SECTIONS.filter(s => !s.tiers).map(s => s.id), 'without the tiers, the guide it showed before them');
+  assert.deepEqual(off.map(s => s.id), SECTIONS.filter(s => !s.tiers && !s.members).map(s => s.id), 'without the tiers, the guide it showed before them');
   assert.deepEqual(SECTIONS.filter(s => s.tiers).map(s => s.id), ['flow-traders', 'positions', 'trader-card', 'market-orders']);
   // Market orders, the pane's second view, has its own topic, picture and chapter, and the pane its own "?" for that view.
   assert.equal(HELP.marketOrders.guide, 'market-orders');

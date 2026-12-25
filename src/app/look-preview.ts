@@ -22,8 +22,10 @@ import { drawScope } from './fps/scope.ts';
 import { SAMPLE_SCENE, createPreviewMap, previewRampCss } from './look-preview-map.ts';
 import type { MiniBookRow, MiniFigures, MiniFlowRow, MiniLive } from './look-scene.ts';
 import { createPreviewWaves, type PreviewGlassRect, type PreviewWaveSource } from './look-preview-waves.ts';
+import type { StudioMini } from './look-view.ts';
 
-export type PreviewMode = 'app' | 'panel' | 'states';
+/** `view`: the small picture of the other view that shows on the page, where there is one. */
+export type PreviewMode = 'view' | 'app' | 'panel' | 'states';
 
 export interface LookPreviewOptions {
   /** Shared rewritten production stylesheet bundle (reused from parent Design Studio). */
@@ -38,6 +40,10 @@ export interface LookPreviewOptions {
   live?: () => MiniLive | null;
   /** Told once the page's own chart is on the miniature: until then it is a sample. */
   onLive?: () => void;
+  /** Another view's picture of itself (look-view.ts), in the miniature's place in the mode `view`. */
+  view?: StudioMini;
+  /** Something that stands in the middle of its bottom bar (look-view.ts `StudioPart`). */
+  foot?: HTMLElement;
 }
 
 export interface LookPreviewController {
@@ -483,6 +489,7 @@ export function createLookPreview(opts: LookPreviewOptions): LookPreviewControll
     el('div', { class: 'fps-meter ls-mini-fps' }, fpsCanvas),
     connItem,
     venuesItem,
+    ...(opts.foot ? [opts.foot] : []),
     el('span', { class: 'spacer' }),
     markItem,
   );
@@ -497,7 +504,9 @@ export function createLookPreview(opts: LookPreviewOptions): LookPreviewControll
     statusbar,
     waves.canvas,
   );
-  candidateScope.append(shell);
+  const view = opts.view ?? null;
+  view?.root.classList.add('ls-mini-view');
+  candidateScope.append(shell, ...(view ? [view.root] : []));
 
   // ---- State & Caches ----
   let destroyed = false;
@@ -564,8 +573,18 @@ export function createLookPreview(opts: LookPreviewOptions): LookPreviewControll
     return { x: r.left - origin.left, y: r.top - origin.top, w: r.width, h: r.height };
   };
 
+  /** The other view's glass: its bar, the foot they share, and its pop-up over its chart. */
+  const measureViewGlass = (mini: StudioMini): void => {
+    const box = mini.root.getBoundingClientRect(), { bar, panel, map } = mini.glass, at = relRect(map, box), bars = [relRect(bar, box), relRect(statusbar, box)], p = relRect(panel, box);
+    shellW = Math.round(box.width); shellH = Math.round(box.height);
+    if (at) cachedMapRect = at;
+    cachedFlowEnds = [];
+    cachedGlassRects = [...bars.flatMap(b => (b ? [{ ...b, kind: 'bar' as const, radius: 0 }] : [])), ...(p ? [{ ...p, kind: 'panel' as const, radius: 6 }] : [])];
+  };
+
   const measureGlassGeometry = (): void => {
     glassRectsDirty = false;
+    if (view && currentMode === 'view') { measureViewGlass(view); return; }
     const rootRect = typeof shell.getBoundingClientRect === 'function' ? shell.getBoundingClientRect() : null;
     if (rootRect && rootRect.width >= 40 && rootRect.height >= 40) {
       shellW = Math.round(rootRect.width);
@@ -649,8 +668,9 @@ export function createLookPreview(opts: LookPreviewOptions): LookPreviewControll
       flowEnds: cachedFlowEnds,
       scene,
       glass: activeGlass,
-      mapCanvas,
-      mapRevision,
+      ...(view && currentMode === 'view'
+        ? { mapCanvas: view.glass.map, mapRevision: `view|${lastThemeKey}|${cachedMapRect.w}|${cachedMapRect.h}` }
+        : { mapCanvas, mapRevision }),
     });
     const fc = String(waves.frameCount);
     if (waves.canvas.dataset.frames !== fc) waves.canvas.dataset.frames = fc;
@@ -660,7 +680,7 @@ export function createLookPreview(opts: LookPreviewOptions): LookPreviewControll
   // The pointer over the miniature's bars, splitters and pop-ups leaves a wake, and a press a ring, as on the page's glass; its chart takes none.
   const handOn = (e: PointerEvent): { x: number; y: number } | null => {
     if (destroyed || activeMaterial !== 'glass' || reducedMotionQuery?.matches) return null;
-    const r = shell.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+    const r = (view && currentMode === 'view' ? view.root : shell).getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
     return cachedGlassRects.some(g => x >= g.x - 2 && x <= g.x + g.w + 2 && y >= g.y && y <= g.y + g.h) ? { x, y } : null;
   };
   host.onpointermove = e => {
@@ -755,6 +775,7 @@ export function createLookPreview(opts: LookPreviewOptions): LookPreviewControll
       if (!destroyed) measureAndRender();
     });
     ro.observe(mapPane);
+    if (view) for (const part of [view.glass.bar, view.glass.panel]) ro.observe(part);
   }
 
   // The page behind goes on, and the miniature with it; a hidden page's stands still, and one that has nothing to give keeps the last there was.
@@ -790,6 +811,8 @@ export function createLookPreview(opts: LookPreviewOptions): LookPreviewControll
       activeFpsMode = applied.resolved.fps;
       fpsLastSeg = 0;
     }
+
+    if (view) { view.wear(applied.palette); glassRectsDirty = true; }
 
     // Palette-only chart & ramp repaint gate: Design, LED, glow, finish, focus, cap, Waves, Pop-up glass, backlight never redraw the map!
     // Paint the map BEFORE drawing Waves so frosted panels always sample the current theme's map on Frame 0 (including reduced motion).
@@ -853,14 +876,27 @@ export function createLookPreview(opts: LookPreviewOptions): LookPreviewControll
     if (liqKey.main.classList.contains('ls-sim-focus') !== showApp) liqKey.main.classList.toggle('ls-sim-focus', showApp);
     if (panelNum.classList.contains('ls-sim-focus') !== showPanelNum) panelNum.classList.toggle('ls-sim-focus', showPanelNum);
     if (panelSpotBtn.classList.contains('ls-sim-focus') !== showPanelSeg) panelSpotBtn.classList.toggle('ls-sim-focus', showPanelSeg);
+    view?.focus(focusPreviewActive && currentMode === 'view');
     const attr = focusPreviewActive ? '1' : '0';
     if (candidateScope.dataset.miniFocus !== attr) candidateScope.dataset.miniFocus = attr;
   };
 
+  /** The live miniature is always the full bar's arrangement, made narrow by its own rules; another view's is made of that view's parts, so it has the page's. */
+  const syncArrangement = (): void => {
+    if (!view) return;
+    const page = document.documentElement.dataset, other = currentMode === 'view';
+    candidateScope.dataset.layout = other && page.layout ? page.layout : 'desktop';
+    if (other && page.bar) candidateScope.dataset.bar = page.bar;
+    else delete candidateScope.dataset.bar;
+  };
+
   const setMode = (mode: PreviewMode): void => {
-    if (destroyed || mode === currentMode) return;
+    if (destroyed || mode === currentMode || (mode === 'view' && !view)) return;
     currentMode = mode;
     candidateScope.dataset.miniMode = mode;
+    syncArrangement();
+    // The foot, with the meter and the page's connection, stays under both views on the page, so it does here.
+    (mode === 'view' && view ? view.root : shell).append(statusbar, waves.canvas);
     syncOverlayVisibility();
     syncFocusTarget();
     glassRectsDirty = true;
@@ -902,6 +938,7 @@ export function createLookPreview(opts: LookPreviewOptions): LookPreviewControll
     else candidateScope.removeAttribute('lang');
     if (docEl.dir) candidateScope.dir = docEl.dir;
     else candidateScope.removeAttribute('dir');
+    syncArrangement();
   };
 
   const resize = (): void => {
@@ -918,6 +955,7 @@ export function createLookPreview(opts: LookPreviewOptions): LookPreviewControll
     }
     ro?.disconnect();
     ro = null;
+    view?.destroy();
     fpsSprites = null;
     waves.clear();
     mapRenderer.clearCache();

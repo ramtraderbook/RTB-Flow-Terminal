@@ -6,7 +6,7 @@ store or buy can be (a copy of the code cannot remove a lock the server keeps).
 
 ## What is Plus today
 
-Since the launch of the tiers (`PLUS_TIERS`, below) Plus is $10 a month through Patreon, and included in the $100 "Inner Circle" tier
+Since the launch of the tiers (`PLUS_TIERS`, below) Plus is $10 a month through Patreon, and included in Pro, the $100 tier
 (`config.ts` `PATREON`). The levels service's `Gate::Tiers` decides what a pass of level 10 opens; the page knows the rule to say it.
 
 | What | Who |
@@ -18,6 +18,9 @@ Since the launch of the tiers (`PLUS_TIERS`, below) Plus is $10 a month through 
 | The BTC liquidation-level history before the free days (today and the 7 UTC days before), and the four-hour rollups a view wider than 120 days reads (`/v1/plus/btc/*-4h.json`) | Plus |
 | The PnL positions, on a computer (the Chart deck's "PnL positions"): a dot per BTC position still open at its day's closing snapshot, at average entry price and recorded opening minute, and a pane of the new positions per 6 hours; the +PnL traders' by default, the −PnL traders' and everyone's too (the levels service's `/v1/plus/btc/positions*` routes) | Plus |
 | The trade history on the chart: BTC's footprint, Bar stats, flow and delta, Flow history, volume, large trades and liquidations from before what the page holds itself, back to early November 2026 (`src/app/archive/`; the history recorder's files behind secret links, `/v1/data/btc/latest.json`) | Plus |
+| The Compass, in the Macro view: how far Bitcoin's price stands from a balance of its own, for every day since 2011, in seven zones (`/v1/plus/btc/compass.json`) | Plus |
+| Horizon, in the Macro view: the range Bitcoin's price could move in over the next two years, made anew after every daily close, with its record (`/v1/plus/btc/horizon.json`) | Pro |
+| Skiron (where liquidations would land in the next hour), Argus's warnings and the strip of lights with its news, the recorded data to download | Pro |
 
 Before the launch (Plus free, 2026-11-24 to the launch) everything above was open to everyone, except the PnL positions, which came with
 the tiers.
@@ -140,6 +143,16 @@ which comes back with Plus (`effectiveView` in `src/app/liq-view.ts`).
   gate's refusal, or a 403 whose body is not JSON: one cut short, or a firewall's page) is replaced once; the same link again, a second
   refusal, no link (a failed request stops the asking for five minutes, a link that ran out on its way for 30 seconds, a refused pass for
   one minute), a file on another origin (a local stand-in) or a link that cannot be reached reads the file the old way, with the pass.
+- **The Macro view's files** (the Compass and Horizon, `src/app/macro/compass-source.ts`, `horizon-source.ts`): the whole answer in one
+  file each, worked out by the levels service just after midnight UTC, the Compass read through the data link and Horizon through the
+  $100 tier's (`HORIZON_ENT` in `src/app/plus/config.ts`: with 10 there and `horizon_to_plus` on the service it is Plus's). They are asked for while a member has
+  them on, once a day; until the day that has just ended is in the file, again every five minutes, and every half hour where a
+  service has none. Every member gets the same file, made beforehand: nothing of a request enters the calculation. What was read is
+  dropped the moment the pass ends.
+- **The $100 tier's own files** (`src/app/inner/`): a pass of level 100 gets a second link for them (`/v1/plus/btc/live-link.json`, the
+  service's own answer, never kept by anybody), and neither link opens the other's files. The code that draws them is a file of its own,
+  fetched with the first such pass; nobody else's page asks for them, names them or shows that there is such a thing, as with the data
+  files (`src/app/data/`).
 
 `FREE_DAYS` (7) is one constant in `src/app/plus/config.ts`, and one variable of the server's. A day file is free when its UTC day starts
 at or after `floor(now / 86,400,000) * 86,400,000 - FREE_DAYS * 86,400,000`.
@@ -177,6 +190,10 @@ at or after `floor(now / 86,400,000) * 86,400,000 - FREE_DAYS * 86,400,000`.
 
 ## The presentation, and the key in the app
 
+- **What the Plus button looks like** (`button.ts`, `styles.css`; the same in the Live and the Macro bar, on a phone and a computer): `data-tier` on the key says
+  which plan's pass is in force. `none`: a plain key, on the compact bar with an accent edge and word. `plus`: solid in the accent. `pro`: the word PRO on a night
+  plate, a light rising along its lower edge (once as it comes on; still with reduced motion). While a pass is being checked a light runs under the word on the
+  compact bar (`data-light`).
 - **The Plus button** (the toolbar's, a tile of a phone's Settings): a browser without a key opens the presentation; one with a key, a
   small status pop-up: on, "Plus is on in this browser, until <date>.", the key masked (Reveal holds for the key it was pressed for; Copy,
   or the key shown selected where the browser gives no clipboard), Replace key, and Remove from this browser, which asks first and says it
@@ -194,6 +211,13 @@ at or after `floor(now / 86,400,000) * 86,400,000 - FREE_DAYS * 86,400,000`.
   Paddle's Merchant-of-Record line right under it, and in its place a waiting payment's note and "Set up Plus", or the words of a tab or
   browser that cannot buy (`page-flow.ts` `topRow`); nothing is sold further down. While it is not on sale the hero keeps "Gift keys only
   today" and "Activate a key", and the "Not on sale yet" section stays under it.
+- **Plus | Pro** (Karl, 2026-12-24: one button with a sub menu inside, "so that people don't have to endlessly scroll in plus and then are
+  confused where plus ends and Pro starts"). Under the tiers the sheet's head is a switch (`present.ts` `sideSwitch`), one side in sight at
+  a time, each with its own hero, sections, price and place in its scroll; the Plus page has the same (`#pro` in the address opens it on
+  Pro). Pro's side (`proFeatures`, its pictures `pro-pictures.ts`) says first that all of Plus is included. The order is the view's it is opened
+  from: in the Macro view the Compass comes first on Plus's side and Horizon first on Pro's, in the Live view the next hour does. A section
+  asked for that is one of Pro's (`PRO_SECTIONS`, Horizon while it is not in Plus) opens the sheet on that side; a member of Plus is not
+  asked to log in there again, and their status pop-up has "See what Pro adds" beside "See what Plus adds". A member of Pro reads Pro as its title, with Skiron, Argus and the data to download first in its list, each a way to it.
 - **A key entered in the app** or on the Plus page goes to the renewal (`POST /v1/pass/renew`), in the same masked field with Reveal (the
   page's key box is the app's form, kept through the page's redraws and fresh each time the box comes back).
   Its grant is taken only for the membership it was sent under (`Plus.capture` when it is sent, `Plus.acceptIf` when the grant comes), so a
@@ -492,7 +516,7 @@ Plus through Patreon: $10 a month, logged in with Patreon instead of a key typed
   computer reads these files alone from there, without a pass; any other page or address is left out (`livesPreview`).
 - **The launch words** (wave 2). Under the tiers the Plus page and the presentation say "$10 a month through Patreon", name the three
   things Plus adds (the whole BTC liquidation-level history, trader groups side by side, and the PnL positions, named as the Chart deck's
-  button; no section for stops and take profits, which are free), give the offer with the Inner Circle tier and a "Join on Patreon" link to
+  button; no section for stops and take profits, which are free), give the offer with Pro and a "Join on Patreon" link to
   the membership page (a new tab, on the visitor's click) beside "Already a member?" and the login, and list what stays free; the foot says
   payments and refunds are Patreon's. Off the tiers the app's words are those of Plus free ("Free for now"). The About panel, the toolbar's
   Plus tip and the help say the split in either state. The terms, privacy and refund pages, the guide's Plus section and the README

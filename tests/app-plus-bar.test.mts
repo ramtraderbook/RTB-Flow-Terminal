@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
 const read = (path: string): string => readFileSync(path, 'utf8').replace(/\r\n/g, '\n');
-const toolbar = read('src/app/toolbar.ts'), css = read('src/app/mobile.css');
+const toolbar = read('src/app/toolbar.ts'), button = read('src/app/plus/button.ts'), css = read('src/app/mobile.css');
 
 test('the fold arrow goes only on a phone with the Plus key, and there alone Settings folds the bar', () => {
   // The same two conditions: the phone arrangement (device.ts isPhone: data-layout phone or phone-landscape) and Plus placed (`.has-plus`).
@@ -24,11 +24,13 @@ test('Plus ends the compact bar\'s row and keeps one width, on or off', () => {
   assert.doesNotMatch(toolbar, /sheet-tiles' \}, \.\.\.\(plusPlaced\(\) \? \[this\.#plus\]/);
 });
 
-test('the key says Plus with its light, never by a lit face on the compact bar: it looks the same on, off and while asked but for the light', () => {
-  assert.match(toolbar, /this\.#plus\.classList\.toggle\('on', on && !compactBar\(\)\);/);
-  assert.match(toolbar, /this\.#plus\.dataset\.light = on \? 'on' : m\.state === 'checking' && !m\.unverified \? 'checking' : 'off';/);
-  // Judged again whenever the bar is laid out: a tablet's window that goes from the full bar to the compact one leaves the lit face behind.
-  assert.match(toolbar, /#arrange\(\): void \{\n\s+this\.#lightPlus\(\);/);
+test('the key shows which plan is on, the same on both bars: plain without one, solid with Plus, a plate of its own with Pro', () => {
+  const styles = read('src/app/styles.css'), rule = (sel: string): string => { const i = styles.indexOf(`\n${sel} {`); assert.ok(i >= 0, sel); return styles.slice(i, styles.indexOf('}', i)); };
+  assert.match(button, /key\.classList\.toggle\('on', on\); key\.dataset\.tier = pro \? 'pro' : on \? 'plus' : 'none';/);
+  assert.match(button, /key\.dataset\.light = on \? 'on' : m\.state === 'checking' && !m\.unverified \? 'checking' : 'off';/);
+  const key = '.toolbar .plus-btn.plus-btn.plus-btn.on'; assert.match(rule(key), /background: linear-gradient\(var\(--ui\), var\(--ui\)\)/); assert.match(rule(`${key}[data-tier="pro"]`), /color: #fff;.*background: linear-gradient\(#0a0e16/s);
+  // The light that rises when it comes on stands still where motion is not wanted, and nothing of a member's look is left to a visitor's key.
+  assert.match(styles, /prefers-reduced-motion: reduce\) \{ \.toolbar \.plus-btn\.on\[data-tier="pro"\]::after \{ animation: none; \} \}/); assert.doesNotMatch(css, /plus-btn[^{]*::after/);
 });
 
 test('the phone Plus sheet under the tiers: pictures and words that scroll, the price and the ways in always in sight under them', () => {

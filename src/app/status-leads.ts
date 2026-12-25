@@ -25,6 +25,8 @@ export function leadWords(count: number, need: (words: number) => number, have: 
  */
 export class StatusLeads {
   #frame = 0;
+  /** Told after each measuring: how wide the bar's buttons are is settled then (status-led.ts). */
+  onFit: () => void = () => {};
 
   constructor(private bar: StatusBar, private leads: readonly HTMLElement[]) {
     leads.forEach((lead, i) => { lead.dataset.lead = String(i); });
@@ -36,7 +38,8 @@ export class StatusLeads {
     new ResizeObserver(refit).observe(bar.controls);
   }
 
-  fit(): void {
+  fit(): void { this.#words(); this.onFit(); }
+  #words(): void {
     if (!this.leads.some(lead => lead.isConnected)) return;
     const words = leadWords(this.leads.length, shown => {
       const controls = this.bar.controls.cloneNode(true) as HTMLElement;

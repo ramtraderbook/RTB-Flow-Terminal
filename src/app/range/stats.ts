@@ -73,8 +73,8 @@ export interface RangeInput {
   oiPane?: boolean;
   /** The chart market's price across the selection, from its finest candles that fit (`tf`); 'asking' while asked for, null when it has none. */
   price?: { market: string; tf: string; open: number; close: number; high: number; low: number } | null | 'asking';
-  /** The map's layer: under the Liquidations layer a box reads the liquidation levels the map draws, not the book's resting orders. */
-  layer?: 'liquidity' | 'liquidation';
+  /** The map's layer: under the Liquidations layer a box reads the liquidation levels the map draws, not the book's resting orders; under Skiron's hourly maps neither is drawn. */
+  layer?: 'liquidity' | 'liquidation' | 'skiron';
   /** Those levels inside the box (liq-map.ts `liqBoxSum`): 'none' where the map holds none there, null where it is not drawn over the box. */
   liqBox?: LiqBoxSum | 'none' | null;
 }
@@ -348,8 +348,9 @@ export function rangeLines(input: RangeInput): RangeLine[] {
   }
   lines.push(...oiLines(input, box));
   lines.push(...absorptionLines(input, answer ? totals(answer) : null, coinRates));
-  // A box says what the map draws in it: the book's resting orders, or under the Liquidations layer the levels that stood there.
-  if (box) lines.push(...(input.layer === 'liquidation' ? liqBoxLines(input.liqBox ?? null) : restingLines(input.resting, input.books, (sel.p0! + sel.p1!) / 2)));
+  // A box says what the map draws in it: the book's resting orders, or under the Liquidations layer the levels that stood there. The shares of
+  // Skiron's hourly maps are each of its own hour and do not add up over a box.
+  if (box && input.layer !== 'skiron') lines.push(...(input.layer === 'liquidation' ? liqBoxLines(input.liqBox ?? null) : restingLines(input.resting, input.books, (sel.p0! + sel.p1!) / 2)));
   return lines;
 }
 

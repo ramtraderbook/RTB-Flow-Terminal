@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { arrowHead, blockArrow, clampRect, fileName, hitHandle, inside, markPlacement, markText, rectFrom, resizeRect, snapAngle, squareTo, toolbarPlacement, worthKeeping, type Shape } from '../src/app/screenshot/shapes.ts';
-import { borderSides, clear, cleared, clipPolygon, contentText, fadeStops, cssLength, cssMatrix, flexStarts, gradientPlace, maskPlace, maskUrl, outerShadows, solidGradient, splitTop, topWords, svgAlign, svgBaseline, svgDash, svgPaintOrder, svgPaints, unturnedCorner } from '../src/app/screenshot/capture.ts';
+import { borderSides, clear, cleared, clipPolygon, contentText, fadeStops, cssLength, cssMatrix, flexStarts, gradientFor, gradientPlace, maskPlace, maskUrl, outerShadows, solidGradient, splitTop, topWords, svgAlign, svgBaseline, svgDash, svgPaintOrder, svgPaints, unturnedCorner } from '../src/app/screenshot/capture.ts';
 
 const screen = { w: 1200, h: 800 };
 
@@ -261,4 +261,11 @@ test('a gradient that fades to clear fades its own colour, as CSS mixes it, not 
   assert.deepEqual(fadeStops([{ at: 0, color: 'rgb(255, 0, 0)' }, { at: 0.5, color: 'transparent' }, { at: 1, color: 'rgb(0, 0, 255)' }]),
     [{ at: 0, color: 'rgb(255, 0, 0)' }, { at: 0.5, color: 'rgba(255, 0, 0, 0)' }, { at: 0.5, color: 'rgba(0, 0, 255, 0)' }, { at: 1, color: 'rgb(0, 0, 255)' }]);
   assert.deepEqual(fadeStops([{ at: 0, color: 'transparent' }, { at: 1, color: 'transparent' }]), [{ at: 0, color: 'transparent' }, { at: 1, color: 'transparent' }], 'all clear: left as it is');
+});
+
+test('a gradient\'s stops stand where the page puts them: at a share, at a length, or at a sum of both', () => {
+  const stopsOf = (image: string): [number, string][] => { const out: [number, string][] = []; gradientFor({ createLinearGradient: () => ({ addColorStop: (at: number, color: string) => { out.push([Math.round(at * 1000) / 1000, color]); } }) } as unknown as CanvasRenderingContext2D, image, { x: 0, y: 0, w: 300, h: 60 }); return out; };
+  assert.deepEqual(stopsOf('linear-gradient(to top, rgb(1, 2, 3) calc(100% - 12px), rgb(4, 5, 6))'), [[0.8, 'rgb(1, 2, 3)'], [1, 'rgb(4, 5, 6)']], 'the foot of a panel that fades over its last 12 px');
+  assert.deepEqual(stopsOf('linear-gradient(rgb(1, 2, 3) 0%, rgb(4, 5, 6) 25%, rgb(7, 8, 9) 100%)'), [[0, 'rgb(1, 2, 3)'], [0.25, 'rgb(4, 5, 6)'], [1, 'rgb(7, 8, 9)']]);
+  assert.deepEqual(stopsOf('linear-gradient(90deg, rgb(1, 2, 3) 30px, rgb(4, 5, 6))'), [[0.1, 'rgb(1, 2, 3)'], [1, 'rgb(4, 5, 6)']]); assert.deepEqual(stopsOf('linear-gradient(rgb(1, 2, 3), rgb(4, 5, 6))'), [[0, 'rgb(1, 2, 3)'], [1, 'rgb(4, 5, 6)']]);
 });

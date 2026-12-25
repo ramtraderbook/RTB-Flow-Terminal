@@ -224,8 +224,8 @@ export function installTips(doc: Document = document, keyCaps: (shortcut: string
     if (event.pointerType === 'touch') return;
     // Every element the pointer enters is told to the guard, those without a tip too (moving on to the map ends it).
     const node = target(event);
-    // A control drawn again by its own press comes under a pointer that has not moved: it is still the one just pressed.
-    if (node !== null && pressedAt !== null && Math.hypot(event.clientX - pressedAt.x, event.clientY - pressedAt.y) <= 4) guard.renew(node, was => !was.isConnected);
+    // A control drawn again by its own press, or its twin in the view that press opened, comes under a pointer that has not moved: it is still the one just pressed.
+    if (node !== null && pressedAt !== null && Math.hypot(event.clientX - pressedAt.x, event.clientY - pressedAt.y) <= 4) guard.renew(node, was => !was.isConnected || was.checkVisibility?.({ visibilityProperty: true }) === false);
     const allowed = guard.over(node);
     // Onto an element without a tip while one is still on its way (`current` is null until a tip shows): its timer goes too, or a button the
     // pointer only crossed on its way to the map opened its tip there, with nothing left to close it.

@@ -1,4 +1,5 @@
 import type { AppState } from './store.ts';
+import { paneOn } from './pane-on.ts';
 import type { OiPart } from './oi-change.ts';
 import { HISTORY_CAP_MS } from './delta/flows.ts';
 import { FLOW_STORE_MS } from '../shared/flow.ts';
@@ -39,15 +40,17 @@ export function partsOnScreen(state: Pick<AppState, 'oi' | 'oiParts' | 'oiInstru
   return state.oiParts.length > 1 ? state.oiParts : state.oiInstrument && state.oi.length ? [{ id: state.oiInstrument, bars: state.oi, ...(state.oiPrice ? { usdAt: state.oiPrice } : {}) }] : [];
 }
 
+/** What the rules below read: the panes on the screen and how they are set. */
+type Wanting = Pick<AppState, 'show' | 'oiChange' | 'delta' | 'fundingVenue'> & Partial<Pick<AppState, 'morePane'>>;
 /**
  * What wants minute readings: every market counted (`all`: the OI pane's bars split by who, NL/NS in the Delta pane), Hyperliquid's perpetual
  * alone (`hyperliquid`: only the Funding pane, while it shows Hyperliquid, for its share of new positions buyers opened hour by hour), or
  * nothing (null; always on a one-minute chart, where the candle is the minute). Apart from which markets are on screen: a timeframe or market
  * switch clears those for a moment, and what is held must not be let go then.
  */
-export function fineWant(state: Pick<AppState, 'show' | 'oiChange' | 'delta' | 'fundingVenue'>, tfMs: number): 'all' | 'hyperliquid' | null {
+export function fineWant(state: Wanting, tfMs: number): 'all' | 'hyperliquid' | null {
   if (tfMs <= 60_000) return null;
-  if ((state.show.oi && state.oiChange === 'who') || (state.show.delta && state.delta.style === 'nlns')) return 'all';
+  if ((paneOn(state, 'oi') && state.oiChange === 'who') || (paneOn(state, 'delta') && state.delta.style === 'nlns')) return 'all';
   // Every venue at once draws no who-opened bars (Hyperliquid's alone stand under its own funding).
   if (!state.show.funding) return null;
   const coin = currentCoin();
@@ -56,7 +59,7 @@ export function fineWant(state: Pick<AppState, 'show' | 'oiChange' | 'delta' | '
 }
 
 /** The markets on screen whose minute readings are read (`fineWant`); none while it wants none, or while the markets are being read again. */
-export function fineTargets(state: Pick<AppState, 'show' | 'oiChange' | 'delta' | 'fundingVenue' | 'oi' | 'oiParts' | 'oiInstrument' | 'oiPrice'>, tfMs: number): OiPart[] {
+export function fineTargets(state: Wanting & Pick<AppState, 'oi' | 'oiParts' | 'oiInstrument' | 'oiPrice'>, tfMs: number): OiPart[] {
   const want = fineWant(state, tfMs);
   if (!want) return [];
   const parts = partsOnScreen(state);
@@ -70,7 +73,7 @@ export function fineTargets(state: Pick<AppState, 'show' | 'oiChange' | 'delta' 
  * Funding pane wants them, whether it is counted or not; every market wanted while some are on screen; all of them while none are (a timeframe
  * or market switch has cleared the markets on screen for a moment, and they are the same markets after it).
  */
-export function fineKept(state: Pick<AppState, 'show' | 'oiChange' | 'delta' | 'fundingVenue'>, tfMs: number, targets: readonly OiPart[]): Set<string> | null {
+export function fineKept(state: Wanting, tfMs: number, targets: readonly OiPart[]): Set<string> | null {
   const want = fineWant(state, tfMs);
   if (want === 'hyperliquid') { const id = instrumentIdFor('hyperliquid', currentCoin()); return new Set(id ? [id] : []); }
   return want && targets.length ? new Set(targets.map(part => part.id)) : null;

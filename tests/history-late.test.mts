@@ -1,18 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BookConnector, type TradeEvent } from '../src/shared/connector.ts';
-import { Engine, type EngineStores, type OiReading } from '../src/shared/engine.ts';
-import type { BrowserVenue } from '../src/shared/venues.ts';
-import type { FootprintMinuteRow } from '../src/shared/footprint.ts';
-import type { FlowMinuteRow } from '../src/shared/flow.ts';
 import type { Print } from '../src/shared/prints.ts';
-import type { Liquidation } from '../src/shared/liquidations.ts';
-import type { AbsorptionGroup, AbsorptionMinute } from '../src/shared/absorption.ts';
-import type { CoverageRow } from '../src/shared/coverage.ts';
-import { openRecordings, type Recordings } from '../src/app/browser/idb.ts';
+import { openRecordings } from '../src/app/browser/idb.ts';
 import { clipStretch } from '../src/shared/history-hour.ts';
-import { heldOf, hoursToRead, importHistory, within, type HistoryColumn, type HistoryLatest, type HistoryRows, type ImportFound } from '../src/app/browser/history-import.ts';
+import { heldOf, hoursToRead, importHistory, within, type HistoryColumn, type HistoryLatest, type ImportFound } from '../src/app/browser/history-import.ts';
 import { printsFile } from './fixtures/hour-file.mts';
+import { HOUR, IDS, KEYS, MIN, START, STEP, VISIT, answers, database, difference, grid, keyRange, open, recordedOn, second, traded, type Row } from './fixtures/recorded-day.mts';
 
 /**
  * Hours of the recorded history that come in after the page opened (browser/history-import.ts `ImportDone.rest`): the running engine takes
@@ -20,182 +13,12 @@ import { printsFile } from './fixtures/hour-file.mts';
  * Until 2026-12-16 an hour that had not come within five seconds stayed missing until the page was opened again.
  */
 
-const MIN = 60_000, HOUR = 3_600_000;
-const NAMES = ['binance', 'bybit'], IDS = NAMES.map(n => `${n}:BTCUSDT`);
-
-/** A connector with no socket: the test says what it trades and quotes. */
-class Fake extends BookConnector {
-  readonly name: string; readonly symbol = 'BTCUSDT'; readonly quote = 'USDT'; readonly marketType = 'perpetual' as const;
-  constructor(readonly id: string) { super(); this.name = id; }
-  override start(): void { this.state = 'connecting'; }
-  override stop(): void { this.state = 'stopped'; }
-  protected url() { return 'ws://127.0.0.1:1'; }
-  protected open() {}
-  onMessage() {}
-  book(mid: number, size: number) { this.replace(this.bids, [[mid - 10, size], [mid - 110, size * 2]]); this.replace(this.asks, [[mid + 10, size], [mid + 110, size * 3]]); this.touch(); }
-  trade(t: Omit<TradeEvent, 'instrumentId' | 'notionalUsd'>) { this.onTrade({ instrumentId: this.instrumentId, ...t, notionalUsd: t.price * t.amount }); }
-  oi(t: number, base: number) { this.onOi({ instrumentId: this.instrumentId, t, base }); }
-  liquidated(t: number, price: number, amount: number) { this.onLiquidation({ instrumentId: this.instrumentId, t, side: t % 2 ? 'long' : 'short', price, amount, notionalUsd: price * amount, kind: 'fill' }); }
-}
-
-/** What an engine writes, kept as it writes it. */
-function collected() {
-  const columns: HistoryColumn[] = [], flow = new Map<string, FlowMinuteRow>(), footprint = new Map<string, FootprintMinuteRow>(), prints: Print[] = [], liquidations: Liquidation[] = [], oi = new Map<string, OiReading>();
-  const coverage = new Map<string, CoverageRow>(), groups: AbsorptionGroup[] = [], minutes: AbsorptionMinute[] = [];
-  const stores: EngineStores = {
-    columns: { load: () => [], save: (inst, column, step) => { columns.push({ inst, step, column: structuredClone(column) }); }, prune() {} },
-    flow: { load: () => [], save: rows => { for (const r of rows) flow.set(`${r.inst}|${r.t}`, structuredClone(r)); }, close() {} },
-    footprint: { load: () => [], save: rows => { for (const r of rows) footprint.set(`${r.inst}|${r.t}`, structuredClone(r)); }, close() {} },
-    prints: { load: () => [], save: rows => { prints.push(...rows.map(r => ({ ...r }))); }, close() {} },
-    liquidations: { load: () => [], save: rows => { liquidations.push(...rows.map(r => ({ ...r }))); }, close() {} },
-    oi: { load: () => [], save: rows => { for (const r of rows) oi.set(`${r.venue}|${r.t}`, { ...r }); }, close() {} },
-    coverage: { load: () => [], save: rows => { for (const r of rows) coverage.set(`${r.inst}|${r.metric}|${r.from}`, structuredClone(r)); }, close() {} },
-    absorption: { load: () => ({ groups: [], minutes: [] }), save: (g, m) => { groups.push(...structuredClone(g)); minutes.push(...m.map(x => ({ ...x }))); }, query: () => [], minutes: () => [], eachHour: async () => {}, close() {} },
-  };
-  return { stores, columns, rows: () => ({ flow: [...flow.values()], footprint: [...footprint.values()], prints, liquidations, oi: [...oi.values()], coverage: [...coverage.values()], absorption: groups, absorptionMinutes: minutes }) };
-}
-
-function open(clock: { now: number }, options: { stores?: EngineStores; deferred?: boolean; gridSteps?: ReadonlyMap<string, number> }) {
-  const made = new Map<string, Fake>();
-  const venues: BrowserVenue[] = NAMES.map(id => ({ id, name: id, kind: 'perp', recommended: true, listed: true, probe: { url: `https://${id}.example/ping` }, make: () => { const book = new Fake(id); made.set(id, book); return { book, feeds: [] }; } }));
-  const engine = new Engine({ venues, now: () => clock.now, ping: async () => true, get: async () => { throw new Error('offline'); }, ...(options.stores ?? {}), deferred: options.deferred ?? false, ...(options.gridSteps ? { gridSteps: options.gridSteps } : {}) });
-  engine.select(NAMES);
-  for (const venue of made.values()) venue.state = 'live';
-  return { engine, venues: [...made.values()] };
-}
-type Page = ReturnType<typeof open>;
-
-const midAt = (k: number): number => 60_000 + 40 * Math.round(5 * Math.sin(k / 400));
-/** Both venues' trades of the second that ends at `t`, those before `from` left out. */
-function traded({ venues }: Page, t: number, from = -Infinity): void {
-  const k = Math.round(t / 1_000), mid = midAt(k);
-  venues.forEach((venue, v) => {
-    if ((k + v) % 2 === 0 && t - 700 >= from) venue.trade({ tradeId: `${venue.id}-${k}`, side: k % 3 ? 'buy' : 'sell', price: mid + 20 * (k % 7), amount: (k % 97 === 0 ? 2 : 0.01) * (1 + v), t: t - 700 });
-    // A burst of fills at one price within ten milliseconds: an absorption group.
-    if (k % 17 === v) for (let i = 0; i < 4; i++) if (t - 500 + i * 2 >= from) venue.trade({ tradeId: `${venue.id}-${k}b${i}`, side: v ? 'sell' : 'buy', price: mid + 20, amount: 0.2 + (k % 5) / 10, t: t - 500 + i * 2 });
-  });
-}
-/** What both venues do in the second that ends at `t`: the same for every engine told of it. */
-function second(page: Page, t: number): void {
-  const k = Math.round(t / 1_000), mid = midAt(k), { engine, venues } = page;
-  traded(page, t);
-  venues.forEach((venue, v) => {
-    if (k % 5 === 0) venue.book(mid + v * 4, 1 + (k % 50) / 10 + v);
-    if (k % 31 === v) venue.liquidated(t - 300, mid, 0.05 + v);
-    if (k % 20 === 0) venue.oi(t - 200, 80_000 + (k % 600) + 1_000 * v);
-  });
-  engine.step(t);
-}
-
-const withoutLists = (stats: NonNullable<FootprintMinuteRow['stats']>): NonNullable<FootprintMinuteRow['stats']> => { const { big: _big, ...rest } = stats; return rest; };
-
-const START = Date.UTC(2026, 11, 16, 10), VISIT = START + 3 * HOUR + 20 * MIN + 30_000;
-/** The books' price step, as the service names it in its latest.json: what a page picks by the price, too. */
-const STEP = 10, grid = (step: number): ReadonlyMap<string, number> => new Map(IDS.map(id => [id, step]));
-/** Three and a half hours recorded by the service on `step`, an hour at a time as its files hold them, oldest first. */
-const recordedOn = (step: number) => {
-  const clock = { now: START }, kept = collected(), recorder = open(clock, { stores: kept.stores, gridSteps: grid(step) });
-  for (let t = START + 1_000; t <= VISIT + 10 * MIN; t += 1_000) { clock.now = t; second(recorder, t); }
-  recorder.engine.stop();
-  const rows = kept.rows(), hours: { hour: number; columns: HistoryColumn[]; rows: HistoryRows }[] = [];
-  for (let hour = START; hour < VISIT; hour += HOUR) {
-    const inside = (t: number): boolean => t >= hour && t < hour + HOUR;
-    hours.push({ hour, columns: kept.columns.filter(c => inside(c.column.t)), rows: {
-      // The second hour's footprint minutes came without their lists of large orders, as a service from before kept them: the trades beside them make them.
-      hour, flow: rows.flow.filter(r => inside(r.t)), footprint: rows.footprint.filter(r => inside(r.t)).map(r => hour === START + HOUR && r.stats ? { ...r, stats: withoutLists(r.stats) } : r), prints: rows.prints.filter(r => inside(r.t)), liquidations: rows.liquidations.filter(r => inside(r.t)), oi: rows.oi.filter(r => inside(r.t)),
-      // As the service writes them: every hour names the stretch by where the run began, hours before it too, and ends it at its own end.
-      coverage: rows.coverage.flatMap(r => r.metric === 'trades' && r.from < hour + HOUR && r.to > hour ? [{ ...r, to: Math.min(r.to, hour + HOUR) }] : []),
-      absorption: rows.absorption.filter(g => inside(g.t0)), absorptionMinutes: rows.absorptionMinutes.filter(m => inside(m.t)),
-    } });
-  }
-  return hours;
-};
 const service = recordedOn(STEP);
-
-// ---- The recordings over a stand-in for IndexedDB that keeps what is written ------------------------------------------------------------
-
-const KEYS: Record<string, string[]> = { columns: ['inst', 't'], flow: ['inst', 't'], footprint: ['inst', 't'], prints: ['k'], liquidations: ['k'], oi: ['venue', 't'], coverage: ['inst', 'metric', 'from'], absorption: ['id', 'side', 'price', 't0'], absorptionMinutes: ['inst', 't'] };
-class Range {
-  constructor(readonly lower: unknown, readonly upper: unknown, readonly lowerOpen = false, readonly upperOpen = false) {}
-  includes(key: unknown): boolean {
-    const a = compare(key, this.lower), b = compare(key, this.upper);
-    return (this.lower === undefined || (this.lowerOpen ? a > 0 : a >= 0)) && (this.upper === undefined || (this.upperOpen ? b < 0 : b <= 0));
-  }
-}
-const compare = (a: unknown, b: unknown): number => {
-  if (Array.isArray(a) && Array.isArray(b)) { for (let i = 0; i < Math.min(a.length, b.length); i++) { const c = compare(a[i], b[i]); if (c) return c; } return a.length - b.length; }
-  return (a as number) < (b as number) ? -1 : (a as number) > (b as number) ? 1 : 0;
-};
-const keyRange = { bound: (a: unknown, b: unknown, lo = false, uo = false) => new Range(a, b, lo, uo), lowerBound: (a: unknown, o = false) => new Range(a, undefined, o), upperBound: (b: unknown, o = false) => new Range(undefined, b, false, o), only: (a: unknown) => new Range(a, a) };
-type Row = Record<string, unknown>;
-/** The stores by name, each row under the key the recordings give it. */
-function database() {
-  const stores = new Map<string, Map<string, Row>>(Object.keys(KEYS).map(name => [name, new Map<string, Row>()]));
-  const request = <T,>(result: () => T) => {
-    const r: { result?: T; error: null; onsuccess: (() => void) | null; onerror: (() => void) | null } = { error: null, onsuccess: null, onerror: null };
-    setTimeout(() => { r.result = result(); r.onsuccess?.(); }, 0);
-    return r;
-  };
-  const keyOf = (name: string, row: Row): string => JSON.stringify(KEYS[name]!.map(k => row[k]));
-  const access = (name: string) => {
-    const held = stores.get(name)!;
-    const matching = (range: Range | undefined, key: (row: Row) => unknown): Row[] => [...held.values()].filter(row => range === undefined || range.includes(key(row)));
-    const own = (row: Row): unknown => { const parts = KEYS[name]!.map(k => row[k]); return parts.length === 1 ? parts[0] : parts; };
-    const cursor = (rows: () => Row[]) => {
-      const r: { result?: unknown; onsuccess: (() => void) | null; onerror: null } = { onsuccess: null, onerror: null };
-      let list: Row[] = [], i = 0;
-      const give = (): void => { const row = list[i]; r.result = row ? { value: row, primaryKey: own(row), key: row.t, delete: () => { held.delete(keyOf(name, row)); return request(() => undefined); }, update: (next: Row) => { held.set(keyOf(name, next), structuredClone(next)); return request(() => undefined); }, continue: () => { i++; setTimeout(give, 0); } } : null; r.onsuccess?.(); };
-      setTimeout(() => { list = rows(); give(); }, 0);
-      return r;
-    };
-    return {
-      put: (row: Row) => { held.set(keyOf(name, row), structuredClone(row)); return request(() => undefined); },
-      get: (key: unknown) => request(() => { const row = held.get(JSON.stringify(Array.isArray(key) ? key : [key])); return row && structuredClone(row); }),
-      delete: (key: unknown) => { if (key instanceof Range) for (const row of matching(key, own)) held.delete(keyOf(name, row)); else held.delete(JSON.stringify(Array.isArray(key) ? key : [key])); return request(() => undefined); },
-      getAll: (range?: Range) => request(() => matching(range, own).map(row => structuredClone(row))),
-      openCursor: (range?: Range) => cursor(() => matching(range, own)),
-      index: (index: string) => ({
-        getAll: (range?: Range) => request(() => matching(range, row => row[index === 't' || index === 'byTime' ? 't' : index] ?? row.t).sort((a, b) => (a.t as number) - (b.t as number)).map(row => structuredClone(row))),
-        openCursor: (range?: Range) => cursor(() => matching(range, row => row.t)), openKeyCursor: (range?: Range) => cursor(() => matching(range, row => row.t)),
-      }),
-    };
-  };
-  const db = {
-    objectStoreNames: { contains: () => true }, onversionchange: null, onclose: null, close() {},
-    transaction: () => { const tx: { oncomplete: (() => void) | null; onerror: null; onabort: null; objectStore: typeof access; abort(): void; commit(): void } = { oncomplete: null, onerror: null, onabort: null, objectStore: access, abort() {}, commit() {} }; setTimeout(() => setTimeout(() => setTimeout(() => setTimeout(() => tx.oncomplete?.(), 0), 0), 0), 0); return tx; },
-  };
-  return { indexedDB: { open: () => request(() => db) }, stores };
-}
 
 // ---- One visit ----------------------------------------------------------------------------------------------------------------------------
 
 type HourFile = (typeof service)[number];
 const same = async (): Promise<void> => {};
-/** Rows without the key the recordings keep them under, which those read back at the opening still carry. */
-const unkeyed = <T extends object>(rows: readonly T[]): T[] => rows.map(row => { const { k: _k, ...rest } = row as T & { k?: string }; return rest as T; });
-/** The absorption groups, the largest first as answered, those of one size (and their order is not said) by time. */
-async function absorbed(engine: Engine, from: number, to: number) {
-  const answer = await engine.absorptionHistory(IDS, [0, 0], from, to, 1_000_000, from), key = (g: AbsorptionGroup): string => `${g.t0}|${g.id}|${g.side}`;
-  return { ...answer, groups: [...answer.groups].sort((a, b) => key(a) < key(b) ? -1 : 1) };
-}
-/** What every pane asks of the engine over the day, as plain values. */
-async function answers(engine: Engine, now: number): Promise<Record<string, unknown>> {
-  const from = START, to = Math.floor(now / MIN) * MIN, list = (a: ArrayLike<number>): number[] => Array.from(a);
-  const columns = (step: number) => engine.columns(IDS, from, to, step).instruments.map(s => [s.id, s.step, list(s.times), list(s.counts), list(s.bins), list(s.bid), list(s.ask), s.lt ? list(s.lt) : null]);
-  return {
-    minutes: columns(MIN), pairs: columns(2 * MIN), quarters: columns(15 * MIN),
-    footprint: IDS.map(id => engine.footprint(id, 15 * MIN, from, to, 0, [50_000])), both: engine.footprint(IDS.join(','), HOUR, from, to, 100, [], undefined, true), sums: engine.footprint(IDS.join(','), HOUR, from, to, 100, [], undefined, false, true),
-    flow: engine.flow(IDS, from, to).instruments.map(s => [s.id, s.t0, list(s.buy), list(s.sell)]),
-    prints: unkeyed(engine.prints(from, to)), largest: unkeyed(engine.prints(from, to, 60_000)), printSums: engine.printSums(IDS, from, to, 100_000, MIN)?.rows, liquidations: unkeyed(engine.liquidations(from, to)),
-    oi: await Promise.all(IDS.map(id => engine.oi(id, MIN, from, to))),
-    trades: engine.coverage(IDS, 'trades', from, to).instruments, depth: engine.coverage(IDS, 'depth', from, to).instruments,
-    absorption: await absorbed(engine, from, to),
-    areas: engine.valueAreas(IDS, [{ from: START, to: START + HOUR }, { from: START + HOUR, to: START + 3 * HOUR }], 20, 0.7).windows,
-    profile: engine.profile(IDS, from, to, 40).instruments, sizes: engine.sizes(IDS, [60, 240], []).windows,
-    since: engine.bootstrap().recorded,
-  };
-}
-
 /**
  * A visit at `at` whose import brings `before` (hours, oldest first) before the engine is given its recordings and the rest after, an
  * hour every few seconds, the newest first; the venues go on meanwhile, and the panes ask before each, so what the recorders keep for the next
@@ -236,16 +59,6 @@ async function visit(before: readonly HourFile[], after: readonly HourFile[], op
     page.engine.stop(); await kept.flush(); await kept.flush();
     return { said, db };
   } finally { Object.assign(globalThis, { indexedDB: realDb, IDBKeyRange: realRange }); console.info = info; Date.now = realNow; }
-}
-/** Where two answers first differ (the answers of a day are too long to print), or null. */
-function difference(a: unknown, b: unknown, at = ''): string | null {
-  if (Object.is(a, b)) return null;
-  if (typeof a === 'object' && typeof b === 'object' && a !== null && b !== null) {
-    const left = a as Row, right = b as Row;
-    for (const key of new Set([...Object.keys(left), ...Object.keys(right)])) { const found = difference(left[key], right[key], `${at}.${key}`); if (found) return found; }
-    return null;
-  }
-  return `${at}: ${JSON.stringify(a)?.slice(0, 200)} against ${JSON.stringify(b)?.slice(0, 200)}`;
 }
 const stored = (stores: Map<string, Map<string, Row>>, name: string): Row[] => [...stores.get(name)!.entries()].sort((a, b) => a[0] < b[0] ? -1 : 1).map(([, row]) => row);
 

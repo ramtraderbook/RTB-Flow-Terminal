@@ -53,10 +53,21 @@ export interface TimeAxisOptions {
   minPx?: number;
   /** Whether the first label carries its date (the map's does; a chart of a few hours, as the Flow view's, reads by the clock alone and gives the date only where the day changes). */
   dateOnFirst?: boolean;
+  /** Where the row begins for its labels (px), when a key of the page stands at its left end (a phone's map: heat-pane.ts `#layerKey`): none starts before it. */
+  from?: number;
 }
 
+/**
+ * The map's time row beside a key that ends at `end` px (0: none there): its labels start after the key, and where little of the row is left (a phone
+ * held upright) they come closer together, so that more than one is still read.
+ */
+export const besideKey = (end: number, width: number): TimeAxisOptions => !end ? {} : { from: end + 8, ...(width - end < 288 ? { minPx: 52 } : {}) };
+
+/** The centre of the crosshair's moment on the row, a box 80 px wide: under its line, but inside the plot, and clear of a key that ends at `end`. */
+export const momentCentre = (x: number, width: number, end = 0): number => Math.max(end ? end + 44 : 40, Math.min(width - 40, x));
+
 /** Centre only labels whose measured text fits inside the plot and leaves twelve pixels before the next label. */
-export function timeAxis(t0: number, t1: number, width: number, measure: (text: string) => number, { minPx = 96, dateOnFirst = true }: TimeAxisOptions = {}): { ticks: number[]; labels: TimeLabel[] } {
+export function timeAxis(t0: number, t1: number, width: number, measure: (text: string) => number, { minPx = 96, dateOnFirst = true, from = 0 }: TimeAxisOptions = {}): { ticks: number[]; labels: TimeLabel[] } {
   const step = stepFor(t0, t1, width, minPx), labels: TimeLabel[] = [];
   if (!step) return { ticks: [], labels };
   const ticks = ticksFor(t0, t1, step);
@@ -67,7 +78,7 @@ export function timeAxis(t0: number, t1: number, width: number, measure: (text: 
     const marksDay = lastDay === undefined ? dateOnFirst : ticks.length < 3 && day !== lastDay;
     const text = tickLabel(t, step.unit === 'month' ? year !== lastYear : marksDay, step.unit);
     const x = (t - t0) / (t1 - t0) * width, half = measure(text) / 2;
-    if (x - half < 4 || x + half > width - 4 || x - half < right + 12) continue;
+    if (x - half < Math.max(4, from) || x + half > width - 4 || x - half < right + 12) continue;
     labels.push({ t, x, text }); right = x + half; lastDay = day; lastYear = year;
   }
   return { ticks, labels };

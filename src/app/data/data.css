@@ -45,3 +45,5 @@
   .panel .data-list h4, .data-list > button small { display: none; }
   .data-list > button { width: auto; }
 }
+/* What the bottom bar says of the recording, while its words make room for something else there (main.ts). */
+.data-here { display: flex; flex-wrap: wrap; gap: 2px 14px; margin: 0; color: var(--muted); font-size: 12px; line-height: 1.45; }

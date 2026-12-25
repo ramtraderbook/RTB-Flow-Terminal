@@ -42,6 +42,15 @@ test('t finds the English text in the pack, fills the braces, and leaves what it
   assert.equal(t('Guide'), 'Guide');
 });
 
+test('a value that ends in a full stop of its own, as a date does in Russian, ends the sentence too', () => {
+  const day = '20 апреля 2024 г.';
+  assert.equal(t('It was {day}. And then?', { day }), `It was ${day} And then?`);
+  assert.equal(t('It was {day}, a Saturday.', { day }), `It was ${day}, a Saturday.`);
+  assert.equal(t('Until {day}...', { day }), `Until ${day}...`, 'an ellipsis stays whole');
+  assert.equal(t('{a}.{b} and {c}.', { a: 1, b: 2, c: 'three' }), '1.2 and three.');
+  assert.equal(t('Until {none}.', { day }), 'Until {none}.');
+});
+
 test('tn picks the form for the count: English has two, Russian has three, and an untranslated count stays English', () => {
   assert.equal(tn(1, '{n} note', '{n} notes'), '1 note');
   assert.equal(tn(2, '{n} note', '{n} notes'), '2 notes');

@@ -62,7 +62,7 @@ export function fitBar(widths: readonly number[], gap: number, pad: number, avai
  * the context and its colouring on the first row (Market, Time, Heatmap, Alerts) and the switches of what is drawn on the second (Panels,
  * Chart). One row keeps the decks' own order.
  */
-export const ROWS_ORDER: readonly string[] = ['market', 'time', 'heat', 'plus', 'alerts', 'panels', 'chart', 'tools'];
+export const ROWS_ORDER: readonly string[] = ['view', 'market', 'time', 'heat', 'plus', 'alerts', 'panels', 'chart', 'tools'];
 
 /**
  * Deterministic collapse priority when the desktop top bar runs out of horizontal room on non-4K monitors (tracking is OFF by default, so

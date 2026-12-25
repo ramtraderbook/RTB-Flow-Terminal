@@ -38,7 +38,8 @@ export type ShortcutAction =
   | { kind: 'sounds' }
   | { kind: 'waves' }
   | { kind: 'shade' }
-  | { kind: 'coin' };
+  | { kind: 'coin' }
+  | { kind: 'view' };
 
 export type ShortcutGroup = 'timeframe' | 'chart' | 'show' | 'tools' | 'panels' | 'more';
 /**
@@ -77,6 +78,7 @@ export const SHORTCUTS: readonly Shortcut[] = [
   { id: 'zoom-in', group: 'chart', label: t('Zoom time in'), key: '+', action: { kind: 'zoom', dir: 1 }, repeat: true },
   { id: 'zoom-out', group: 'chart', label: t('Zoom time out'), key: '-', action: { kind: 'zoom', dir: -1 }, repeat: true },
   { id: 'maximize', group: 'chart', label: t('Maximize the panel under the pointer, or restore the panels'), name: t('Maximize'), key: 'z', action: { kind: 'maximize' } },
+  { id: 'view', group: 'chart', label: t('Switch to Macro: the whole price history, and back'), name: t('Macro'), key: 'w', action: { kind: 'view' } },
   toggle('f', t('Footprint'), 'footprint'),
   toggle('t', t('Trades'), 'trades'),
   toggle('l', t('Liquidations'), 'liquidations'),

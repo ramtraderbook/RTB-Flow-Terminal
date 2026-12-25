@@ -1,4 +1,5 @@
 import { FIB_RATIOS, type Anchor, type Drawing } from './model.ts';
+import { kit } from './kit/hook.ts';
 
 /**
  * Where a drawing lies on the screen and what a pointer is on: the parts of the map pane's drawing tools that are only numbers, tested
@@ -7,10 +8,29 @@ import { FIB_RATIOS, type Anchor, type Drawing } from './model.ts';
  */
 
 /** Time and price to the plot's pixels and back, as the map's view gives them. */
-export interface Projection { x(t: number): number; y(p: number): number; t(x: number): number; p(y: number): number; w: number; h: number }
+export interface Projection {
+  x(t: number): number; y(p: number): number; t(x: number): number; p(y: number): number; w: number; h: number;
+  /** Words the chart has already written: a drawing's own step aside from them. */
+  readonly taken?: readonly { readonly x0: number; readonly x1: number; readonly y0: number; readonly y1: number }[];
+  /** Where words and bells at the plot's right end stop, left of what stands there; the end itself without it. */
+  readonly edge?: number;
+}
 
 export interface Pt { x: number; y: number }
 export interface Segment { a: Pt; b: Pt }
+
+/** Whether a projection counts growth up the screen (a log scale): the price halfway up the plot is the middle in growth, not in dollars. */
+export function countsGrowth(pr: Projection): boolean { const a = pr.p(0), b = pr.p(pr.h); return a > 0 && b > 0 && Math.abs(pr.y(Math.sqrt(a * b)) - pr.h / 2) < 0.5 && Math.abs(a - b) > 1e-12; }
+/** Whether a drawing's lines bend here: it was drawn on the other ruler than this projection counts by. */
+const bends = (d: Drawing, pr: Projection): boolean => (d.ruler === 'growth') !== countsGrowth(pr);
+const rulerOf = (d: Drawing): { f: (p: number) => number; g: (v: number) => number } => d.ruler === 'growth' ? { f: Math.log, g: Math.exp } : { f: p => p, g: v => v };
+/** The points of a price over a stretch of time in view, close enough for the bend to look like one. */
+function bent(price: (t: number) => number, t0: number, t1: number, pr: Projection): Pt[] {
+  const from = Math.max(t0, pr.t(-60)), to = Math.min(t1, pr.t(pr.w + 60)); if (!(to > from)) return [];
+  const n = Math.max(2, Math.min(160, Math.ceil((pr.x(to) - pr.x(from)) / 7)));
+  return Array.from({ length: n + 1 }, (_, i) => { const t = from + (to - from) * i / n, p = price(t); return { x: pr.x(t), y: p > 0 ? pr.y(p) : FAR }; });
+}
+const joined = (pts: readonly Pt[]): Segment[] => pts.slice(1).map((b, i) => ({ a: pts[i]!, b }));
 
 /** The part of the line through `a` and `b` inside the box, from `a` back (when `left`) and past `b` (when `right`), else between them. */
 export function extendSegment(a: Pt, b: Pt, left: boolean, right: boolean, box: { x0: number; y0: number; x1: number; y1: number }): Segment | null {
@@ -49,14 +69,24 @@ export function fibLevels(d: Drawing, pr: Projection): FibLevel[] {
   return FIB_RATIOS.map(ratio => { const price = b.p + (a.p - b.p) * ratio; return { ratio, price, y: pr.y(price), x0, x1 }; });
 }
 
-/** The channel's two lines: the one through its first two points, and its parallel through the third (the same price offset all along). */
+/** The channel's two lines: the one through its first two points, and its parallel through the third (as far from it all along, on the ruler it was drawn on). */
 export function channelLines(d: Drawing, pr: Projection): { base: Segment | null; parallel: Segment | null; offset: number } {
   const [first, second, c] = d.points as [Anchor, Anchor, Anchor];
   // Left and right are by time: a line placed from right to left runs on to the right past the point that is on the right.
   const [a, b] = first.t <= second.t ? [first, second] : [second, first];
-  const slope = b.t !== a.t ? (b.p - a.p) / (b.t - a.t) : 0, offset = c.p - (a.p + slope * (c.t - a.t));
-  const line = (dp: number): Segment | null => extendSegment({ x: pr.x(a.t), y: pr.y(a.p + dp) }, { x: pr.x(b.t), y: pr.y(b.p + dp) }, d.extendLeft, d.extendRight, BOX);
+  const { f, g } = rulerOf(d), slope = b.t !== a.t ? (f(b.p) - f(a.p)) / (b.t - a.t) : 0, offset = f(c.p) - (f(a.p) + slope * (c.t - a.t));
+  const line = (dp: number): Segment | null => extendSegment({ x: pr.x(a.t), y: pr.y(g(f(a.p) + dp)) }, { x: pr.x(b.t), y: pr.y(g(f(b.p) + dp)) }, d.extendLeft, d.extendRight, BOX);
   return { base: line(0), parallel: line(offset), offset };
+}
+/** The channel's lines and the one halfway between them as they run on this chart: two points each where they are straight, more where they bend. */
+export function channelPaths(d: Drawing, pr: Projection): { base: Pt[]; parallel: Pt[]; middle: Pt[] } {
+  const [first, second] = d.points as [Anchor, Anchor], [a, b] = first.t <= second.t ? [first, second] : [second, first], { base, parallel, offset } = channelLines(d, pr);
+  if (!bends(d, pr) || a.t === b.t) {
+    const mid = base && parallel ? extendSegment({ x: (base.a.x + parallel.a.x) / 2, y: (base.a.y + parallel.a.y) / 2 }, { x: (base.b.x + parallel.b.x) / 2, y: (base.b.y + parallel.b.y) / 2 }, false, false, BOX) : null;
+    const two = (s: Segment | null): Pt[] => s ? [s.a, s.b] : []; return { base: two(base), parallel: two(parallel), middle: two(mid) };
+  }
+  const { f, g } = rulerOf(d), slope = (f(b.p) - f(a.p)) / (b.t - a.t), path = (dp: number): Pt[] => bent(t => g(f(a.p) + dp + slope * (t - a.t)), d.extendLeft ? -Infinity : a.t, d.extendRight ? Infinity : b.t, pr);
+  return { base: path(0), parallel: path(offset), middle: path(offset / 2) };
 }
 
 /** A position on the screen: its start and end, and the heights of its entry, stop and target. */
@@ -78,13 +108,18 @@ export function strokesOf(d: Drawing, pr: Projection): Segment[] {
   switch (d.kind) {
     case 'level': { const y = pts[0]!.y; return [{ a: { x: d.extendLeft ? -FAR : pts[0]!.x, y }, b: { x: FAR, y } }]; }
     case 'vline': { const x = pts[0]!.x; return [{ a: { x, y: -FAR }, b: { x, y: FAR } }]; }
-    case 'trend': { const [a, b] = pts[0]!.x <= pts[1]!.x ? [pts[0]!, pts[1]!] : [pts[1]!, pts[0]!]; const s = extendSegment(a, b, d.extendLeft, d.extendRight, BOX); return s ? [s] : []; }
+    case 'trend': {
+      const [s, e] = d.points[0]!.t <= d.points[1]!.t ? [d.points[0]!, d.points[1]!] : [d.points[1]!, d.points[0]!];
+      if (s.t !== e.t && bends(d, pr)) { const { f, g } = rulerOf(d), k = (f(e.p) - f(s.p)) / (e.t - s.t); return joined(bent(t => g(f(s.p) + k * (t - s.t)), d.extendLeft ? -Infinity : s.t, d.extendRight ? Infinity : e.t, pr)); }
+      const [a, b] = pts[0]!.x <= pts[1]!.x ? [pts[0]!, pts[1]!] : [pts[1]!, pts[0]!], line = extendSegment(a, b, d.extendLeft, d.extendRight, BOX); return line ? [line] : [];
+    }
     case 'zone': {
       const x0 = Math.min(pts[0]!.x, pts[1]!.x), x1 = d.extendRight ? FAR : Math.max(pts[0]!.x, pts[1]!.x), y0 = Math.min(pts[0]!.y, pts[1]!.y), y1 = Math.max(pts[0]!.y, pts[1]!.y);
       return [{ a: { x: x0, y: y0 }, b: { x: x1, y: y0 } }, { a: { x: x0, y: y1 }, b: { x: x1, y: y1 } }, { a: { x: x0, y: y0 }, b: { x: x0, y: y1 } }, ...(d.extendRight ? [] : [{ a: { x: x1, y: y0 }, b: { x: x1, y: y1 } }])];
     }
     case 'fib': return fibLevels(d, pr).map(l => ({ a: { x: l.x0, y: l.y }, b: { x: l.x1, y: l.y } }));
-    case 'channel': { const c = channelLines(d, pr); return [c.base, c.parallel].filter((s): s is Segment => s !== null); }
+    case 'channel': { const c = channelPaths(d, pr); return [...joined(c.base), ...joined(c.parallel)]; }
+    case 'kit': return kit.book?.strokes(d, pr) ?? [];
     case 'note': return d.leader ? [{ a: pts[0]!, b: { x: pts[0]!.x + NOTE_OFFSET.x, y: pts[0]!.y + NOTE_OFFSET.y } }] : [];
     case 'position': {
       // The entry across the box, the stop's and the target's edges, and its two sides.
@@ -127,6 +162,7 @@ export const edgeMinFor = (tol: number): number => Math.max(EDGE_MIN, tol * 4);
  * corners: six. A middle stands on the part of its edge that is in view, and only where that part is `minEdge` long (`EDGE_MIN`, longer for a finger).
  */
 export function handlesOf(d: Drawing, pr: Projection, minEdge: number = EDGE_MIN): Handle[] {
+  if (d.kind === 'kit') return kit.book?.handles(d, pr) ?? [];
   if (d.kind === 'position') {
     // The entry's at the box's left end moves its price and where the position starts; the stop's and the target's on the left side move
     // their price alone; the right end's on the entry line moves where it ends (the stop's and the target's time, kept equal). A box that
@@ -190,7 +226,8 @@ export function hitDrawing(q: Pt, drawings: readonly Drawing[], pr: Projection, 
   }
   for (let i = drawings.length - 1; i >= 0; i--) {
     const d = drawings[i]!;
-    if (d.hidden || (d.kind !== 'zone' && d.kind !== 'channel' && d.kind !== 'position')) continue;
+    if (d.hidden || (d.kind !== 'zone' && d.kind !== 'channel' && d.kind !== 'position' && d.kind !== 'kit')) continue;
+    if (d.kind === 'kit') { if (kit.book?.inside(d, q, pr)) return { id: d.id, part: 'inside' }; continue; }
     if (d.kind === 'position') {
       const b = positionBox(d, pr);
       if (q.x >= Math.min(b.x0, b.x1) && q.x <= Math.max(b.x0, b.x1) && q.y >= Math.min(b.stop, b.target) && q.y <= Math.max(b.stop, b.target)) return { id: d.id, part: 'inside' };
@@ -210,12 +247,13 @@ function insideChannel(q: Pt, d: Drawing, pr: Projection): boolean {
   if (!d.extendLeft && q.x < Math.min(xa, xb)) return false;
   if (!d.extendRight && q.x > Math.max(xa, xb)) return false;
   if (xa === xb) return false;
-  const t = pr.t(q.x), slope = (b.p - a.p) / (b.t - a.t), base = a.p + slope * (t - a.t), offset = channelLines(d, pr).offset;
-  const p = pr.p(q.y), lo = Math.min(base, base + offset), hi = Math.max(base, base + offset);
+  const { f } = rulerOf(d), t = pr.t(q.x), slope = (f(b.p) - f(a.p)) / (b.t - a.t), base = f(a.p) + slope * (t - a.t), offset = channelLines(d, pr).offset;
+  const p = f(pr.p(q.y)), lo = Math.min(base, base + offset), hi = Math.max(base, base + offset);
   return p >= lo && p <= hi;
 }
 
-/** The time and price a pointer moved by, from `from` to `to` (px), on this projection. */
-export function deltaOf(pr: Projection, from: Pt, to: Pt): { dt: number; dp: number } {
-  return { dt: pr.t(to.x) - pr.t(from.x), dp: pr.p(to.y) - pr.p(from.y) };
+/** The time and price a pointer moved by, from `from` to `to` (px), on this projection: a number of dollars (`dp`), or on a log scale a multiple (`k`), which keeps a drawing's shape there. */
+export function deltaOf(pr: Projection, from: Pt, to: Pt): { dt: number; dp: number; k: number } {
+  const dt = pr.t(to.x) - pr.t(from.x);
+  return countsGrowth(pr) ? { dt, dp: 0, k: pr.p(to.y) / pr.p(from.y) } : { dt, dp: pr.p(to.y) - pr.p(from.y), k: 1 };
 }

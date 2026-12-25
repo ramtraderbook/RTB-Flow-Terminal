@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { joinCells, priceRowsOf, readPriceDay, withPriceRows, PriceDays, type PriceRow } from '../src/app/price-days.ts';
 import { plusUrls } from '../src/app/liq-url.ts';
-import { GLOWS, LEVEL_STYLES, contrastLut, heatGrid, heatReading, heatStrengths, hotColour, withGlow, litAlpha, litInk, type HeatInput, type LevelStyle } from '../src/app/liq-heat.ts';
+import { GLOWS, LEVEL_STYLES, contrastLut, heatGrid, heatReading, heatStrengths, hotColour, pictureOf, withGlow, litAlpha, litInk, type HeatInput, type LevelStyle } from '../src/app/liq-heat.ts';
 import type { LiqRow, PriceCells } from '../src/app/liq-rows.ts';
 import type { LiqView } from '../src/app/liq-view.ts';
 
@@ -155,10 +155,40 @@ test('days are read once, a missing one falls back, and the names are the servic
   const days = new PriceDays({ url: urls.pricesDay, access: open, get: async url => { asked.push(url); return url.includes('1970-01-03') ? { status: 200, body: file() } : { status: 404, body: null }; } });
   const look = (at = now): LiqRow[][] => days.days(LIQ, ['free'], 2 * DAY + 5, 3 * DAY + 5, at, () => { changed++; });
   assert.equal(look().length, 0); await new Promise(r => setTimeout(r, 5));
-  assert.equal(look().length, 1); look(); assert.equal(changed, 1);
+  assert.equal(look().length, 1); look(); assert.equal(changed, 2, 'told of the day that came and of the one there is none of');
   assert.deepEqual(asked, ['https://x.test/v1/plus/btc/level-prices/1970-01-03.json', 'https://x.test/v1/plus/btc/level-prices/1970-01-04.json']);
   look(now + 3_600_000); assert.equal(asked.length, 2, 'a finished day the server has none of is not asked for every few minutes');
   assert.equal(urls.pricesDay('orderGroups', '2026-12-20'), 'https://x.test/v1/plus/btc/trigger-prices-groups/2026-12-20.json');
+});
+
+test('a day on its way is awaited, not drawn as the distance rows first; one there is none of, or that takes too long, is not', async () => {
+  const DAY = 86_400_000, now = 10 * DAY + 3_600_000, open = { freeFrom: () => 0, pass: () => null, windowed: () => true };
+  const answers = new Map<string, (a: { status: number; body: unknown }) => void>(); let changed = 0;
+  const days = new PriceDays({ url: (f, d) => `${f}/${d.slice(-2)}`, access: open, get: url => new Promise(done => { answers.set(url, done); }) });
+  const look = (at: number): void => { days.days(LIQ, ['free'], 8 * DAY + 5, now, at, () => { changed++; }); }, spans = (at: number): number[] => days.awaited(['free'], 8 * DAY + 5, now, at).spans.map(s => s[0] / DAY), wait = (): Promise<void> => new Promise(r => setTimeout(r, 5));
+  assert.deepEqual(spans(now), [], 'nothing asked for yet'); look(now); assert.deepEqual(spans(now), [8, 9, 10]); assert.equal(days.awaited(['free'], 8 * DAY + 5, now, now).until, now + 6_000);
+  assert.deepEqual(days.awaited(['free', 'groups'], 8 * DAY + 5, now, now).spans, [], 'a file no one asked for is not on its way');
+  answers.get('free/09')!({ status: 200, body: file() }); answers.get('free/10')!({ status: 404, body: null }); await wait();
+  assert.deepEqual(spans(now + 1_000), [10]); assert.equal(changed, 2, 'the map is told of both, to draw the one and the distance rows of the other');
+  assert.deepEqual(spans(now + 6_000), [], 'six seconds, then the distance rows');
+});
+
+test('a day that got no answer is asked for again in seconds, longer each time, and not awaited a second time', async () => {
+  const DAY = 86_400_000, now = 10 * DAY + 7_200_000, open = { freeFrom: () => 0, pass: () => null, windowed: () => true }; let asked = 0, mode: 'lost' | 503 | 200 = 'lost';
+  const days = new PriceDays({ url: (f, d) => `${f}/${d}`, access: open, get: async () => { asked++; if (mode === 'lost') throw new Error('no line'); return { status: mode, body: mode === 200 ? file() : null }; } });
+  const at = async (ms: number): Promise<number> => { days.days(LIQ, ['free'], 9 * DAY + 5, 9 * DAY + 9, now + ms, () => {}); const soon = days.awaited(['free'], 9 * DAY + 5, 9 * DAY + 9, now + ms).spans.length; await new Promise(r => setTimeout(r, 3)); return soon; };
+  assert.equal(await at(0), 1); await at(9_000); assert.equal(asked, 1); assert.equal(await at(10_001), 0, 'on its way again, but the distance rows stand'); assert.equal(asked, 2);
+  mode = 503; await at(29_000); assert.equal(asked, 2); await at(30_100); assert.equal(asked, 3); await at(70_000); assert.equal(asked, 3);
+  mode = 200; await at(70_200); assert.equal(asked, 4); assert.equal(days.days(LIQ, ['free'], 9 * DAY + 5, 9 * DAY + 9, now + 71_000, () => {}).length, 1);
+  await at(400_000); assert.equal(asked, 4, 'a finished day once read is not asked for again');
+});
+
+test('the picture is as sharp on a phone as on a desktop, and held to a size on a large touch screen', () => {
+  assert.deepEqual(pictureOf(1100, 780, 1, false, true), { cols: 550, cells: 780, up: 1 }); assert.deepEqual(pictureOf(1100, 780, 2, false, true), { cols: 550, cells: 780, up: 2 });
+  for (const dpr of [2, 3]) assert.deepEqual(pictureOf(276, 678, dpr, true, true), { cols: 276, cells: 678, up: 2 }, 'a phone held upright');
+  assert.deepEqual(pictureOf(640, 250, 3, true, true), { cols: 640, cells: 250, up: 2 }, 'and sideways'); assert.deepEqual(pictureOf(276, 678, 1, true, true), { cols: 138, cells: 678, up: 1 });
+  for (const [w, h] of [[660, 980], [900, 640], [1280, 900]] as const) { const p = pictureOf(w, h, 2, true, true); assert.ok(p.cols * p.cells * p.up <= 900_000, `${w} x ${h}: ${p.cols * p.cells * p.up}`); }
+  assert.equal(pictureOf(276, 678, 3, true, false).cells, 339, 'the distance rows need no more');
 });
 
 test('an older day is asked for and drawn with a pass alone, a refusal says nothing, and far days are let go', async () => {

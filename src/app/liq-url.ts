@@ -65,6 +65,8 @@ export function traderSplitOf(groups: readonly LiqGroup[]): TraderSplit | null {
   const all = groups.includes('all'), profitable = groups.includes('profitable'), losing = groups.includes('losing');
   return all && profitable && losing ? 'cohorts' : all && profitable ? 'groups' : all && losing ? 'groupsLosing' : profitable && losing ? 'pnl' : null;
 }
+/** Whose levels a setting asks for, as one word: the group, the split, and the lanes' own groups where they have any. */
+export const whoseKey = (s: Pick<LiqLevelSettings, 'group' | 'split' | 'laneGroups'>): string => `${s.group}|${s.split}|${s.laneGroups?.join() ?? '-'}`;
 /**
  * The scale a split's columns are drawn on (2026-12-03, the Plus column builder): each split's own rule (`auto`: one dollar scale but where
  * everyone stands beside one part of everyone), one scale for every column (`one`), or each column its own (`own`).

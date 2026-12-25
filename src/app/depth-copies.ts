@@ -81,17 +81,19 @@ export function depthPanes(first: boolean, copies: readonly Pick<DepthCopy, 'n'>
 }
 
 /** The page's Depth keys these rules read (store.ts `AppState`). */
-interface DepthState { show: { depth: boolean }; depthSource: DepthSource; depthFirst: boolean; depthCopies: readonly Pick<DepthCopy, 'n' | 'source'>[] }
+interface DepthState { show: { depth: boolean }; morePane?: string | null; depthSource: DepthSource; depthFirst: boolean; depthCopies: readonly Pick<DepthCopy, 'n' | 'source'>[] }
 
+/** Depth switched on, or open from a phone's More tab (store.ts `paneOn`). */
+const depthOn = (s: Pick<DepthState, 'show' | 'morePane'>): boolean => s.show.depth || s.morePane === 'depth';
 /** Whether the first Depth pane is on the screen: Depth on, and the first among the Depth panes, or a phone (its Depth tab shows the first). */
-export const firstDepthShown = (s: DepthState, phone: boolean): boolean => s.show.depth && (phone || depthPanes(s.depthFirst, s.depthCopies).includes('depth'));
+export const firstDepthShown = (s: DepthState, phone: boolean): boolean => depthOn(s) && (phone || depthPanes(s.depthFirst, s.depthCopies).includes('depth'));
 
 /**
  * Whether a Depth pane on the screen shows the liquidation levels' history: the first on Levels, or on a desktop a copy on Levels. The map's
  * History button is out of sight while one does (it opens the first pane on Levels, bringing it back where it was closed beside a copy).
  */
 export function levelsHistoryShown(s: DepthState, phone: boolean): boolean {
-  if (!s.show.depth) return false;
+  if (!depthOn(s)) return false;
   if (firstDepthShown(s, phone) && s.depthSource === 'liq') return true;
   return !phone && s.depthCopies.some(c => c.source === 'liq');
 }

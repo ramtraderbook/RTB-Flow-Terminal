@@ -3,9 +3,10 @@ import type { Drawn } from './candle-switch.ts';
 import { paletteOf, themeKey } from './theme.ts';
 import type { LookSnapshot } from './look.ts';
 import { openLookStudio } from './look-studio.ts';
+import type { StudioPart, StudioPartTell, StudioView } from './look-view.ts';
 import type { MiniLive } from './look-scene.ts';
 import { buildThemeEditor, newThemeEditorState } from './theme-editor.ts';
-import { buildBackup, newBackupState } from './backup-panel.ts';
+import { openMyData } from './backup-panel.ts';
 import { AVAILABLE_LAYERS, flippedTheme, readCellDetails, themeChange, type Store, type AppState, type CellDetails, type Layer, type PhoneTape } from './store.ts';
 import { VPN_HINT, VenueNotice, blockedVenues, idleText, idleVenues } from './venue-notice.ts';
 import type { VenueEntry } from './source.ts';
@@ -24,16 +25,19 @@ import {
   type BarDeckSpec, type BarDiffSummary, type BarSpec,
 } from './bar/spec.ts';
 import { BarUsageTracker, computeBarSuggestions, usageSummaryForAi } from './bar/usage.ts';
-import { BarEditor, buildOffBarPanel, deckTitleOf, markSegGrid } from './bar/editor.ts';
+import { BarEditor, buildOffBarPanel, deckTitleOf, markSegGrid, type BarSwitch } from './bar/editor.ts';
 import type { BarFitSnapshot } from './bar/prompt.ts';
 import { lazy } from './lazy.ts';
 import { alignRows } from './ui/fit-grid.ts';
 import { setTip } from './tip.ts';
 import { InstallButton } from './install.ts';
+import { BarQuote, type QuoteForm } from './bar-quote.ts';
 import { toggleAuthor } from './author.ts';
-import { PLUS_NAME, pressPlus, togglePlus } from './plus/panel.ts';
+import { PLUS_NAME, togglePlus } from './plus/panel.ts';
+import { plusKey } from './plus/button.ts';
+import { shotKey, takePicture } from './screenshot/button.ts';
 import { plus } from './plus/pass.ts';
-import { FREE_DAYS, plusPlaced, plusTiers } from './plus/config.ts';
+import { plusPlaced } from './plus/config.ts';
 import { plusLit } from './plus/tiers.ts';
 import { mayDownload } from './data/access.ts';
 import type { SetId } from './data/csv.ts';
@@ -65,7 +69,9 @@ import { liqLevelsUrl } from './liq-url.ts';
 import { compareLocked, curveOf, groupName, kindName, plusOn, viewKey, type LiqCurve } from './liq-view.ts';
 import { LEVEL_STYLES, LIQ_CONTRAST, contrastLut, liqMapOff, drawnFrom, hotColour, rampBackground, sideColours, stepAmounts, whoColours, type LevelStyle } from './liq-heat.ts';
 import { drawLookPicture, STYLE_CUT } from './liq-look-pic.ts';
-import { LIQ_ACROSS, LIQ_LOOK_NAME_MAX, LIQ_LOOKS, LIQ_MAP_DEFAULTS, LIQ_OPACITY, LIQ_SAVED_MAX, drawsAs, lookOf, lookScaleOf, savedLookOf, withLook, type LiqLookId, type LiqLookScale, type LiqSavedLook, LIQ_SIDE_SCALES, LIQ_SIDES, MAP_KINDS, type LiqAcross, type LiqSideScale, liqMapCaption, liqMapShown, MAP_TRADERS, pressMapShow, tradersName, tradersOf, type MapTraders, type LiqMapSettings, type LiqScaleDrawn, type LiqSides } from './liq-map.ts';
+import { SKIRON_SINCE } from './inner/files.ts';
+import { SKIRON, type SkironKey } from './inner/skiron-chart.ts';
+import { layerTip, LAYER_NAMES, liqMapHere, LIQ_ACROSS, LIQ_LOOK_NAME_MAX, LIQ_LOOKS, LIQ_MAP_DEFAULTS, LIQ_OPACITY, LIQ_SAVED_MAX, drawsAs, lookOf, lookScaleOf, savedLookOf, withLook, type LiqLookId, type LiqLookScale, type LiqSavedLook, LIQ_SIDE_SCALES, LIQ_SIDES, MAP_KINDS, type LiqAcross, type LiqSideScale, liqMapCaption, liqMapShown, MAP_TRADERS, pressMapShow, tradersName, tradersOf, type MapTraders, type LiqMapSettings, type LiqScaleDrawn, type LiqSides } from './liq-map.ts';
 import { LANE_SHADINGS, type LaneShading } from './liq-math.ts';
 import { lookWords } from './levels-look.ts';
 import type { AnchorSnapshot } from './traded/anchor.ts';
@@ -92,7 +98,7 @@ import { CHART_HIDDEN, CHART_TYPES, chartChoiceName, chartChoiceOf, chartChoiceP
 import { compactBar, isCoarse, isPhone, layoutMode, onLayoutMode } from './device.ts';
 import { DOCK_TABS, axisOf, type DockTab } from './dock.ts';
 import { sheetPlan, type SheetPlan } from './sheet-plan.ts';
-import { createLevelsControl, type LevelsControl } from './levels-control.ts';
+import { createLevelsControl, levelsMap, type LevelsControl } from './levels-control.ts';
 import { effectiveChoice, isHandheldPhone, savesData, type PhoneHistory } from './history-window.ts';
 import { closeSheet, openSheet, type Sheet } from './sheet.ts';
 import { toast } from './toast.ts';
@@ -122,7 +128,6 @@ function hiddenByFilter(venue: string, kind: 'spot' | 'perp' | null, scope: stri
 }
 // Liquidation levels are not a layer but the Chart deck's Liq levels, drawn over the heatmap.
 /** The layers the menu offers (the ones with no data source are left out: nothing in the menu says "upcoming"). */
-const LAYERS: [Layer, string][] = [['liquidity', t('Order book')], ['liquidation', t('Liquidations')]];
 /** What the Waves strength does, for its slider in the Waves panel and in a phone's Settings. */
 const WAVE_STRENGTH_TIP = t('How strongly the waves are drawn, from barely there at the left to strong at the right. A busy market is held back at any strength.');
 
@@ -340,6 +345,10 @@ const IDLE_GRACE_MS = 20_000;
  * and in Settings only once a second layer can be drawn; while Liquidity is the only one it is left out.
  */
 const LAYER_CHOICE = AVAILABLE_LAYERS.length > 1;
+/** The $100 plan's controls (inner/feeds.ts), as the bar's catalogue names them. */
+const INNER_CONTROLS = ['skiron', 'argus'] as const;
+export type InnerControl = typeof INNER_CONTROLS[number];
+const isInner = (id: string): id is InnerControl => (INNER_CONTROLS as readonly string[]).includes(id);
 /** The heatmap's colour range and smoothing, said alike by Settings' rows and the Heatmap key's panel. */
 /** The Liquidations layer's Colour range (liq-map.ts `hold`), on its key's lock and in the Colour range row. */
 const LIQ_RANGE_TIP = t('Colour range: Auto, the amounts the shades stand for follow the view (kept while you drag the chart); Hold, they stay, so a shade keeps its amount as you move. Changing kinds, traders or the unit lets go.');
@@ -372,6 +381,9 @@ const COLOUR_SCALE_TIP = t('Classic: one colour window over everything on screen
 const WALLS_LIT_TIP = t('How many walls turn orange: the share of the book beyond 3 % of the price that reaches orange, from 0.3 % to 3 %.');
 const HEAT_SCALE_OPTIONS: [HeatScale, string][] = [['classic', t('Classic')], ['apart', t('Spot and perps apart')], ['walls', t('Walls')]];
 const fmtLit = (v: number): string => `${v.toFixed(1)} %`;
+
+/** The liquidation heat map's switch to follow the page's levels: a phone's map draws them as lanes and has no column to name. */
+const sameName = (): string => isHandheldPhone() ? t('Same as the levels') : t('Same as the levels column');
 
 /** The Chart type menu's row that opens the Candle colours panel (not a chart type). */
 const CANDLE_COLOURS_ITEM = 'candle-colours';
@@ -572,14 +584,17 @@ export class Toolbar {
   #market = el('select', { class: 'market', ariaLabel: t('Market'), tip: t("Market: whose candles, footprint and open interest the chart shows. The heatmap always combines every enabled venue's book, whatever is chosen here.") });
   #timeframes = el('div', { class: 'seg' });
   /** The map's layer: two buttons side by side, so the second is seen without opening a menu (it was a select until 2026-12-22, easily missed). */
-  #layer = el('div', { class: 'seg liq-traders map-layer', role: 'group', ariaLabel: t('Layer'), tip: t('Layer drawn on the map: the order book, or the liquidation levels as they stood over time (HyperTracker\'s snapshots of Hyperliquid\'s BTC positions), with the kinds, traders and Scales chosen for the liquidation levels.') });
+  #layer = el('div', { class: 'seg liq-traders map-layer', role: 'group', ariaLabel: t('Layer'), tip: layerTip() });
   #toggles = el('div', { class: 'seg toggles' });
   #chips = el('div', { class: 'chips' });
   /** Venues this location cannot reach, beside the live ones, so their absence is explained where it is noticed. */
   #blocked = el('div', { class: 'chips blocked-chips' });
   readonly #notice = new VenueNotice();
   readonly #install = new InstallButton();
-  /** Compact top-bar Install pill beside the coin button on mobile & iPad (hides automatically once installed in standalone mode). */
+  /**
+   * The Install key of the compact bar, until the page is installed (install.ts hides it then, and where a browser has no way to install a page). It never
+   * goes into a menu (Karl, 2026-12-23); the price beside the coin takes its room once it is gone.
+   */
   readonly #installBar = new InstallButton({ compact: true });
   #guide = el('button', { type: 'button', class: 'guide-btn', textContent: t('Guide'), tip: t('The whole story of what everything is and how to use it, with moving pictures. Every button also explains itself on hover.'), onclick: () => { showGuide(); } });
   /** The quick tour (tour/tour.ts), which lights the page a part at a time; beside the Guide, which is the whole story. */
@@ -589,12 +604,13 @@ export class Toolbar {
   /**
    * Plus, the paid tier (`plus/`): in the bar where the Tour stood (Karl, 2026-11-17: the bar has no room for one more button without
    * breaking into two rows on a 1,366 px screen; the Tour is the Guide's first button and the first visit's invitation). Lit while this
-   * browser has Plus (under the tiers, a pass of Plus's level: `plusLit`); it opens what Plus is, and the way to it, on a click only.
+   * browser has Plus (under the tiers, a pass of Plus's level: `plusLit`); it opens what Plus is, and the way to it, on a click only
+   * (plus/button.ts: the Macro view's bar has the same key).
    */
-  #plus = el('button', { type: 'button', class: 'plus-btn', textContent: PLUS_NAME, tip: plusTiers() ? t('Plus, through Patreon: trader groups side by side in the liquidation column, BTC liquidation-level history from before today and the previous {n} UTC days, and the PnL positions on the chart. Everything else stays free.', { n: FREE_DAYS }) : t('Plus: the liquidation levels\' whole history, the liquidations of HyperTracker\'s +PnL traders, and stop and take-profit levels, for a monthly price that pays for the servers behind this page. Everything else stays free.'), onclick: () => { pressPlus(this.#plus); } });
+  readonly #plus = plusKey();
   /** Says when the site serves a newer build than this tab runs (update-notice.ts): in the status bar on a computer, under the bar otherwise. */
   readonly #update = new UpdateNotice(() => this.openNews());
-  #shot = el('button', { type: 'button', class: 'icon-btn', ariaLabel: t('Screenshot'), tip: t('Take a picture of the chart: select an area or click a pane, draw on it, hide anything private with pixelate or blur, then copy or save it.'), onclick: () => { void lazy(() => import('./screenshot/editor.ts')).then(m => m?.startScreenshot()); } });
+  readonly #shot = shotKey(() => takePicture());
   #author = el('button', { type: 'button', class: 'author-btn', textContent: t('Author'), tip: t('Who made this, and where to find the code. Free to use, no account, open source.') });
   #scope = el('div', { class: 'seg scope', tip: t('Which markets the liquidity views draw. A filter on the enabled venues: it never switches a venue on or off.') });
   #soundButton = el('button', { class: 'led-btn sound-btn', textContent: t('Sounds'), tip: t('Sound notifications') });
@@ -782,6 +798,16 @@ export class Toolbar {
   #liqOpacity = el('input', { type: 'range', min: String(LIQ_OPACITY.min), max: String(LIQ_OPACITY.max), step: '5', ariaLabel: t('Opacity') });
   #liqOpacityOut = el('output');
   #sheetShowRows: HTMLElement[] = [];
+  /** Skiron's hourly maps beside the two heat maps of everyone, for as long as a membership opens them (`Store.offerSkiron`): whether that changed. */
+  #offerSkiron(): boolean {
+    const held = this.#layer.querySelector('[data-layer="skiron"]'); if (!held === !this.store.skironOffered) return false;
+    if (held) held.remove();
+    else {
+      const b = el('button', { type: 'button', textContent: SKIRON, tip: t('The maps Skiron saved, one each hour, behind the candles: where forced trades would have landed, and where they did.'), onclick: () => this.store.set({ layer: 'skiron' }) });
+      b.dataset.layer = 'skiron'; this.#layer.append(b);
+    }
+    return true;
+  }
   /** Adds rows to the ones of the Liquidations layer alone. */
   #sheetShow(...rows: HTMLElement[]): HTMLElement[] { this.#sheetShowRows.push(...rows); return rows; }
   #sheetFootRows: HTMLElement[] = [];
@@ -795,8 +821,12 @@ export class Toolbar {
    * they stay as they were when it was pressed. The three advisers' "lock on the key", 2026-12-18.
    */
   #liqLock = el('button', { class: 'liq-lock', type: 'button', hidden: true });
-  #layerRows(liq: boolean): void {
-    for (const row of this.#sheetBookRows) if (row.hidden !== liq) row.hidden = liq;
+  /** Contrast with its key, and Colour range: neither of them anything Skiron's hourly maps have. */
+  #sheetScaleRows: HTMLElement[] = [];
+  #layerRows(layer: Layer): void {
+    const liq = layer === 'liquidation', hourly = layer === 'skiron', rest = liq || hourly;
+    for (const row of this.#sheetBookRows) if (row.hidden !== rest) row.hidden = rest;
+    for (const row of [this.#sheetSourceRow, this.#sheetColourRow, ...this.#sheetScaleRows]) if (row && row.hidden !== hourly) row.hidden = hourly;
     for (const row of [...this.#sheetShowRows, ...this.#sheetFootRows]) if (row.hidden !== !liq) row.hidden = !liq;
     const label = this.#sheetColourRow?.querySelector('.sheet-label'), text = liq ? t('Shading') : t('Colours');
     if (label && label.textContent !== text) label.textContent = text;
@@ -805,6 +835,8 @@ export class Toolbar {
   }
   /** The scale the Liquidations layer was last drawn on (set by the page: the heat pane's `liqMapScale`), for the key's amounts. */
   liqScaleOf: () => LiqScaleDrawn | null = () => null;
+  /** The key of Skiron's hourly maps (set by the page: the heat pane's hook), null without them. */
+  skironKeyOf: (theme: string) => SkironKey | null = () => null;
   /** The Walls lit row in the phone Settings sheet, hidden unless the scale is Walls. */
   #heatLitRow: HTMLElement | null = null;
   #source = el('select', { class: 'heat-source', ariaLabel: t('Source'), tip: t('Heatmap source') });
@@ -820,8 +852,8 @@ export class Toolbar {
    * with Install offered), so the Waves wait in Settings there, and upright the row is never wider than the Tape tab's.
    */
   #waves = el('button', { type: 'button', class: 'waves-btn', ariaLabel: t('Waves'), tip: t('Waves: the bars and panels around the chart turn to glass; large orders and large flow changes light it and send waves across the screen'), onclick: () => this.store.set({ material: this.store.state.material === 'glass' ? 'solid' : 'glass' }) }, el('span', { class: 'waves-ico' }, el('i'), el('i')));
-  /** A frame asked for to see whether the Waves key has room in the row (`#fitWaves`). */
-  #wavesFrame = 0;
+  /** A frame asked for to see whether the Waves key has room in the row (`#fitRow`). */
+  #rowFrame = 0;
   /** Timers and alternating animation phases driving LED brightness flicker pulses cleanly even on back-to-back alerts or quiet spells. */
   #soundFlashTimer = 0;
   #waveFlashTimer = 0;
@@ -848,6 +880,10 @@ export class Toolbar {
   #historySeg = el('div', { class: 'seg zone-seg', role: 'group', ariaLabel: t('History'), tip: t('How much recorded history this device downloads when the page opens: the last 3 hours (a few MB), the whole day (tens of MB) or none. It applies the next time the page opens.') }, ...this.#historyChoices.values());
   /** The compact bar's light-or-dark key (Karl, 2026-11-01): one tap swaps the light theme and the dark one last shown (`flippedTheme`). */
   #flip = el('button', { type: 'button', class: 'flip-btn' });
+  /** The same as the first of Settings' tools on a phone, where the price has the key's place in the bar (Karl, 2026-12-23). */
+  #flipTile = el('button', { type: 'button', class: 'flip-tile', onclick: () => this.flipTheme() }, el('span'));
+  /** The price and the day's change after the coin in the compact bar (bar-quote.ts); main gives it the price of a day ago. */
+  readonly quote: BarQuote;
   /**
    * A phone's Tape tab: the tape as a list or as a chart (Karl, 2026-11-14: "a direct button at the top bar ... a wave icon"). A wave while the
    * list shows (press for the chart), lines while the chart does (press for the list); right after the spacer, so nothing else in the bar
@@ -946,6 +982,10 @@ export class Toolbar {
   miniature: () => MiniLive | null = () => null;
   /** Refit the desktop cockpit toolbar after an appearance change (e.g. switching frame or LED badge width). */
   refitAppearance(): void { this.#fit(); }
+  /** The page's other view while it shows (macro/): its part of the Design Studio. Null while this bar's own view does. */
+  otherView: () => { studio(): StudioView } | null = () => null;
+  /** The Design Studio, asked for from elsewhere than its key. */
+  openAppearance(): void { this.#openThemes(); }
   /** Hovering a row of the Chart type menu draws the map with it without keeping it (Hidden: without the price); leaving the menu puts the kept one back (null). */
   onPreviewChartType: (id: ChartChoice | null) => void = () => {};
   /** Hovering or focusing a row of a Colour scale list previews that scale on the map (`null` puts the kept one back). */
@@ -969,6 +1009,9 @@ export class Toolbar {
   /** The drawing tools' button (draw/bar.ts, set by the page), in the map's corner beside Select. */
   #drawCorner: HTMLElement | null = null;
   setDrawButton(button: HTMLElement): void { this.#drawCorner = button; this.#arrange(); }
+  /** The switch between the views (macro/switch.ts): in the full bar's first deck, and by itself at the end of a phone's timeframes. */
+  #view: { deck: HTMLElement; key: HTMLElement } | null = null;
+  hostView(deck: HTMLElement, key: HTMLElement): void { this.#view = { deck, key }; this.#arrange(); }
   onSelectMarket: (id: string) => void = () => {};
   /** The person applied a venue selection (a server brings the new feeds up some seconds later). */
   onVenuesApplied: () => void = () => {};
@@ -983,6 +1026,7 @@ export class Toolbar {
   }
 
   constructor(private store: Store, private venueControl: VenueControl) {
+    this.quote = new BarQuote(store);
     // Whether a press is under way, for a refresh of the open panel that waits for one to end (`refreshOpenPanel`).
     window.addEventListener('pointerdown', () => { this.#pressing = true; }, true);
     for (const end of ['pointerup', 'pointercancel'] as const) window.addEventListener(end, () => { this.#pressing = false; }, true);
@@ -992,7 +1036,6 @@ export class Toolbar {
     // Plus coming or going while the Liquidation levels panel is open redraws it: its Plus tags lock or unlock, and its note says what is drawn.
     let wasOn = plusLit();
     const lit = (): void => {
-      this.#lightPlus();
       const off = !mayDownload(); if (this.#data.hidden !== off) this.#data.hidden = off;
       const on = plusLit();
       if (on !== wasOn) { wasOn = on; if (this.#liqLevelPanel && this.#open?.panel === this.#liqLevelPanel) this.refreshOpenPanel(); }
@@ -1031,13 +1074,14 @@ export class Toolbar {
       this.#timeframes.append(b);
     }
     this.#timeframes.append(this.#chartType);
-    for (const [id, label] of LAYERS) {
-      if (AVAILABLE_LAYERS.includes(id) && (id !== 'liquidation' || liqLevelsUrl())) {
+    for (const [id, label] of LAYER_NAMES) {
+      if (AVAILABLE_LAYERS.includes(id) && (id !== 'liquidation' || liqMapHere())) {
         const b = el('button', { type: 'button', textContent: label, onclick: () => this.store.set({ layer: id }) });
         b.dataset.layer = id; this.#layer.append(b);
       }
     }
     this.#layer.hidden = this.#layer.children.length <= 1;
+    this.#offerSkiron();
     for (const [key, label] of PANE_TOGGLES) {
       const button = el('button', { textContent: label, tip: HELP[key as HelpId].tip, onclick: () => {
         const on = !this.store.state.show[key];
@@ -1101,7 +1145,7 @@ export class Toolbar {
     for (const [button, id] of [[this.#trades, 'trades'], [this.#footprint, 'footprint'], [this.#vwap, 'vwap'], [this.#keyLevels, 'keyLevels'], [this.#liquidations, 'liquidations'],
       [this.#liqLevels, 'liqLevels'], [this.#traded, 'traded'], [this.#absorption, 'absorption'], [this.#tpo, 'tpo'], [this.#highlights, 'highlights'], [this.#scripts, 'show-script'],
       [this.#soundButton, 'sounds'], [this.#glass, 'waves'], [this.#coin, 'coin'], [this.#range, 'range'], [this.#rangeCorner, 'range'], [this.#goto, 'goto'], [this.#recenter, 'recenter'],
-      [this.#shot, 'screenshot'], [this.#keys, 'list'], [this.#flip, 'shade']] as const) button.dataset.shortcut = id;
+      [this.#keys, 'list'], [this.#flip, 'shade']] as const) button.dataset.shortcut = id;
     const k = this.#settingsKeys;
     this.#splits = {
       trades: splitButton(this.#trades, k.trades), footprint: splitButton(this.#footprint, k.footprint), vwap: splitButton(this.#vwap, k.vwap),
@@ -1202,7 +1246,6 @@ export class Toolbar {
     this.#range.onclick = () => { this.#sheet?.close(); this.onRange(); };
     this.#rangeCorner.onclick = () => this.onRange();
     this.#author.onclick = () => { toggleAuthor(this.#author); };
-    this.#shot.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8.5h3l1.6-2.5h6.8L17 8.5h3V19H4z"/><circle cx="12" cy="13.4" r="3.3"/></svg>';
     this.venueControl.watch?.(entries => { this.#entries = entries; this.#notice.update(entries); this.#showIdle(this.#drawn); });
     this.#openFeeds = () => void openVenueDialog(this.venueControl, () => this.#selectionProduct(), () => this.onVenuesApplied());
     // On the full bar the venues are no longer chips beside it: the button opens their switches (and, from there, the feeds); on a phone,
@@ -1229,11 +1272,12 @@ export class Toolbar {
     onLayoutMode(() => { this.#arrange(); });
     // The bar is fitted when it is laid out, and again when what its decks' widths depend on changes: the window, the fonts, the theme and
     // frame, the language. Its own height changing (the fit itself, folding it away) asks again and finds the same answer.
-    const refit = (): void => { if (this.#fitFrame) return; this.#fitFrame = requestAnimationFrame(() => { this.#fitFrame = 0; this.#fit(); this.#fitWaves(); }); };
+    const refit = (): void => { if (this.#fitFrame) return; this.#fitFrame = requestAnimationFrame(() => { this.#fitFrame = 0; this.#fit(); this.#fitRow(); }); };
     addEventListener('resize', refit);
-    // The Waves key's room changes with the coin's name and the Install key coming or going too (#fitWaves).
-    const roomFor = new ResizeObserver(() => this.#askWaves());
+    // The Waves key's room changes with the coin's name and the Install key coming or going too (#fitRow).
+    const roomFor = new ResizeObserver(() => this.#askRow());
     roomFor.observe(this.#coin); roomFor.observe(this.#installBar.root);
+    this.quote.onWidth = () => this.#askRow();
     void document.fonts?.ready.then(refit);
     new MutationObserver(refit).observe(document.documentElement, { attributes: true, attributeFilter: ['data-frame', 'data-theme', 'data-bar', 'lang'] });
     new ResizeObserver(refit).observe(this.root);
@@ -1324,7 +1368,7 @@ export class Toolbar {
         if (asked === null) { message = t('Choose a date and a time.'); panel?.render(build); return; }
         // A membership's older history (Plus) and the levels history (under the Liquidations layer) can be gone to.
         const { depth, candles, plus, levels = null } = host.earliest();
-        const liqBound = this.store.state.layer === 'liquidation' ? levels : null;
+        const liqBound = this.#layerFrom(levels);
         const earliest = [depth, candles, plus, liqBound].filter((v): v is number => v !== null).reduce<number | null>((a, b) => a === null ? b : Math.min(a, b), null);
         const where = clampGoTo(asked, earliest, Date.now());
         if (where.clamped === 'live') { host.live(); message = t('That is still to come: back at the live edge.'); }
@@ -1338,7 +1382,7 @@ export class Toolbar {
         const asked = parseDateTime(input.value, zone);
         if (asked === null) { message = t('Choose a date and a time.'); panel?.render(build); return; }
         const { depth, candles, levels = null } = host.earliest();
-        const liqBound = this.store.state.layer === 'liquidation' ? levels : null;
+        const liqBound = this.#layerFrom(levels);
         const earliest = [depth, candles, liqBound].filter((v): v is number => v !== null).reduce<number | null>((a, b) => a === null ? b : Math.min(a, b), null);
         const where = clampGoTo(asked, earliest, Date.now());
         if (where.clamped === 'live') { message = t('That is still to come: there is nothing to replay yet.'); panel?.render(build); return; }
@@ -1348,11 +1392,14 @@ export class Toolbar {
       if (message) body.append(el('p', { class: 'panel-note goto-message', textContent: message }));
       // Under the Liquidations layer the map draws the levels' history: where it begins, not the book's.
       const { depth, candles, levels = null } = host.earliest(), liqLayer = this.store.state.layer === 'liquidation';
-      body.append(note([liqLayer && levels !== null ? t('Liquidation levels are recorded from {time}.', { time: clock(levels, true) }) : depth !== null ? t('Depth is recorded from {time}.', { time: clock(depth, true) }) : '', candles !== null ? t('Candles at this timeframe reach back to {time}.', { time: clock(candles, true) }) : ''].filter(Boolean).join(' ')));
+      body.append(note([liqLayer && levels !== null ? t('Liquidation levels are recorded from {time}.', { time: clock(levels, true) }) : this.store.state.layer === 'skiron' ? t('Skiron\'s hourly maps begin at {time}.', { time: clock(Date.parse(SKIRON_SINCE), true) }) : depth !== null ? t('Depth is recorded from {time}.', { time: clock(depth, true) }) : '', candles !== null ? t('Candles at this timeframe reach back to {time}.', { time: clock(candles, true) }) : ''].filter(Boolean).join(' ')));
       requestAnimationFrame(() => input.focus());
     };
     const panel = togglePanel(anchor, { title: t('Go to'), width: 340, align: 'right', stays: true }, build);
   }
+
+  /** From when on the heat map chosen shows something, where that is not the book's own recording: the levels' history, or Skiron's hourly maps. */
+  #layerFrom(levels: number | null): number | null { const { layer } = this.store.state; return layer === 'liquidation' ? levels : layer === 'skiron' ? Date.parse(SKIRON_SINCE) : null; }
 
   #openLayouts(anchor: HTMLElement): void {
     const actions = this.layouts; if (!actions) return;
@@ -1364,18 +1411,16 @@ export class Toolbar {
     actions.onListChanged = () => { if (panel && openedPanel() === panel) panel.render(build); };
   }
 
-  /** The Back up and restore panel (backup-panel.ts), from the Layouts panel, a touch screen's Settings or the Run locally panel. */
-  openBackup(anchor: HTMLElement): void {
-    const ui = newBackupState();
-    const build = (_tools: HTMLElement, body: HTMLElement): void => buildBackup(body, () => { if (panel && openedPanel() === panel) panel.render(build); }, ui);
-    // Opened from the Layouts panel, whose button is the same: a toggle would only close that one.
-    const panel = openPanel(anchor, { title: t('Back up and restore'), width: 420, align: 'right' }, build);
-  }
+  /** My data (backup-panel.ts), from the Layouts panel, a touch screen's Settings or the Run locally panel. */
+  openBackup(anchor: HTMLElement): void { openMyData(anchor); }
 
+  /** The status bar's words on the recording, where they have no room in it (status-led.ts): its Data button says them, and the window it opens. */
+  sayOnData(words: readonly { readonly text: string; readonly tip: string }[]): void { this.#onData = words; setTip(this.#data, [t('Download the recorded data'), ...words.map(word => word.text)].join('\n')); }
+  #onData: readonly { readonly text: string; readonly tip: string }[] = [];
   /** The Data window: from its button, or a pane's own at that pane's set. Its anchor is the status bar's button, or the Plus button for someone looking at the samples. */
   openData(set?: SetId, from?: HTMLElement): void {
     const anchor = from ?? (this.#data.isConnected && !this.#data.hidden ? this.#data : this.#plus);
-    void lazy(() => import('./data/panel.ts')).then(m => m?.openData(anchor, set));
+    void lazy(() => import('./data/panel.ts')).then(m => m?.openData(anchor, set, this.#onData));
   }
   /** The switches a key can have too (main.ts), as their buttons press them. */
   toggleSounds(): void {
@@ -1493,7 +1538,7 @@ export class Toolbar {
     b.hidden = shows === null;
     // The Waves key has this place on every other tab (only a phone's bar shows it: mobile.css).
     if (this.#waves.hidden !== !b.hidden) this.#waves.hidden = !b.hidden;
-    this.#askWaves();
+    this.#askRow();
     if (shows === null || b.dataset.shows === shows) return;
     b.dataset.shows = shows;
     const toChart = shows === 'list';
@@ -1544,39 +1589,28 @@ export class Toolbar {
   placeRecenter(host: HTMLElement): void { this.#mapHost = host; this.#arrange(); }
   /** The PnL positions' split button (positions/toggle.ts), handed over by the page under the tiers only: held in its own Plus deck on the full bar once subscribed to Plus. */
   #positions: HTMLElement | null = null;
-  #positionsDeckShown = false;
+  /** The $100 plan's two (inner/): Skiron's split button and Argus's clock, in the same deck, for its members alone; set by the page. */
+  #inner: Record<InnerControl, HTMLElement | null> = { skiron: null, argus: null };
+  innerOffered: (() => boolean) | null = null;
+  /** What those features add to the list of the Bar button: the switch of what they show in the bottom bar. */
+  innerSwitch: (() => BarSwitch | null) | null = null;
+  /** Their part of the Design Studio (inner/stripe/studio.ts). */
+  innerStudio: ((tell: StudioPartTell) => StudioPart | null) | null = null;
+  #plusDeckShown = '';
   /** Whether this visitor has the PnL positions (a Plus member, on a desktop): gates the dedicated Plus deck and what the coin picker says of them; set by the page. */
   positionsOffered: (() => boolean) | null = null;
-  #showPositionsDeck(): boolean { return this.#positions !== null && this.positionsOffered?.() === true; }
+  #hasPositions(): boolean { return this.#positions !== null && this.positionsOffered?.() === true; }
+  #innerNode(id: InnerControl): HTMLElement | null { return this.innerOffered?.() === true ? this.#inner[id] : null; }
+  /** What the Plus deck holds for this visitor, or '' where it is not there. */
+  #plusDeckKey(): string { return [this.#hasPositions() ? 'positions' : '', ...INNER_CONTROLS.filter(id => this.#innerNode(id))].filter(Boolean).join(); }
   placePositions(button: HTMLElement | null): void { this.#positions = button; this.#arrange(); }
-  /** Rebuild the desktop bar whenever Plus membership activates or expires so the dedicated Plus deck appears or hides cleanly. */
-  syncPositionsAccess(): void {
-    const want = this.#showPositionsDeck();
-    if (want !== this.#positionsDeckShown) this.#arrange();
-  }
+  placeInner(id: InnerControl, button: HTMLElement | null): void { this.#inner[id] = button; this.#arrange(); }
+  /** Open what its button opens, from another place (a phone's member pop-up). */
+  openInner(id: InnerControl): void { const node = this.#innerNode(id); (node instanceof HTMLButtonElement ? node : node?.querySelector('button'))?.click(); }
+  /** Rebuild the desktop bar whenever a membership activates or expires so the dedicated Plus deck, and what it holds, appears or hides cleanly. */
+  syncPositionsAccess(): void { if (this.#plusDeckKey() !== this.#plusDeckShown) this.#arrange(); }
 
-  /** The Plus button where Plus is on: the full bar's lit look; the compact bar's key keeps its face and says it with its light (mobile.css). */
-  #lightPlus(): void {
-    const on = plusLit(), m = plus();
-    this.#plus.classList.toggle('on', on && !compactBar());
-    this.#plus.dataset.light = on ? 'on' : m.state === 'checking' && !m.unverified ? 'checking' : 'off';
-  }
-  /**
-   * A light round the phone bar's Plus key (Karl, 2026-12-07: "a circling light ... around the border of the plus button"): two laps a visit, a
-   * little after the page has opened, for a visitor alone, and never again in this tab; then the key rests in its accent edge (mobile.css). A
-   * light that went on circling would read as something loading. None with reduced motion, or in a tab out of sight.
-   */
-  greetPlus(): void {
-    const key = 'lmf.plus.lap';
-    if (!plusPlaced() || !plusTiers() || !compactBar() || plusLit() || this.#plus.dataset.light !== 'off' || document.querySelector('dialog[open]') !== null || document.hidden || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    try { if (sessionStorage.getItem(key)) return; sessionStorage.setItem(key, '1'); } catch { /* no storage: a lap this time */ }
-    const ns = 'http://www.w3.org/2000/svg', lap = document.createElementNS(ns, 'svg'), edge = document.createElementNS(ns, 'rect');
-    lap.classList.add('plus-lap'); lap.setAttribute('aria-hidden', 'true'); edge.setAttribute('pathLength', '100');
-    lap.append(edge); this.#plus.append(lap);
-    edge.addEventListener('animationend', () => lap.remove());
-  }
   #arrange(): void {
-    this.#lightPlus();
     this.#closeDeckPopover();
     this.#recenter.classList.toggle('map-recenter', !compactBar() && this.#mapHost !== null);
     if (!compactBar()) {
@@ -1608,7 +1642,7 @@ export class Toolbar {
       // (`.deck-tools-plus`, styles.css).
       const unhosted = host ? [] : [this.#tab, this.#zone, this.#units, this.#language, this.#theme, this.#status];
       const activeSpec = this.#barEditing && this.#barDraft ? this.#barDraft : this.#barSpec;
-      this.#positionsDeckShown = this.#showPositionsDeck();
+      this.#plusDeckShown = this.#plusDeckKey();
       this.#deckBreaks = []; this.#fitted = null; this.#fittedOrder = ''; this.#fittedCollapsed = ''; this.#collapsedDecks.clear();
       if (!this.#barEditing && isDefaultBarSpec(activeSpec)) {
         const tools = !plusPlaced()
@@ -1627,11 +1661,12 @@ export class Toolbar {
           // happened, marked, heard and seen across the screen.
           deck('alerts', t('Alerts'), [this.#alertSplits!.highlights, this.#notifyBell], [this.#alertSplits!.sound, this.#alertSplits!.waves]),
           // Dedicated Plus deck appears once subscribed to Plus, prioritized over collapsible decks on tighter screens.
-          ...(this.#positionsDeckShown ? [deck('plus', PLUS_NAME, [this.#positions!])] : []),
+          ...(this.#plusDeckShown ? [deck('plus', PLUS_NAME, this.#hasPositions() ? [this.#positions!] : [], INNER_CONTROLS.flatMap(id => this.#innerNode(id) ?? []))] : []),
           tools];
       } else {
         this.#decks = this.#buildCustomDecks(activeSpec, inCorner, unhosted);
       }
+      if (this.#view) this.#decks.unshift(this.#view.deck);
       this.#prepareCollapsibleDecks();
       // The update notice is a line of the status bar, where it covers nothing (under the bar it would lie over the map's own buttons);
       // without a status bar it waits under the bar with the others.
@@ -1662,31 +1697,42 @@ export class Toolbar {
         // The coin alone (Karl, 2026-10-17): the market is chosen in Settings, where the venues are. Plus ends the row; on a phone it takes the
         // fold arrow's place (Karl, 2026-12-07: "maybe replacing the collapse button with the plus button"; nine keys did not fit, and the
         // arrow was already cut off on the Tape tab), and folding the bar is a tile of Settings there (mobile.css `.has-plus`).
-        el('div', { class: 'tb-row tb-main' }, this.#brand, this.#coin, this.#installBar.root, this.#spacer, this.#tapeView, this.#waves, this.#status, this.#flip, this.#more, ...(plusPlaced() ? [this.#plus] : []), this.#collapse),
-        el('div', { class: 'tb-row tb-time' }, this.#timeframes, this.#recenter)),
+        el('div', { class: 'tb-row tb-main' }, this.#brand, this.#coin, this.quote.root, this.#spacer, this.#installBar.root, this.#tapeView, this.#waves, this.#status, this.#flip, this.#more, ...(plusPlaced() ? [this.#plus] : []), this.#collapse),
+        el('div', { class: 'tb-row tb-time' }, this.#timeframes, ...(this.#view ? [this.#view.key] : []), this.#recenter)),
       this.#expand, this.#notice.root, this.#coinNotice, this.#invite.root, this.#update.root);
   }
 
-  #askWaves(): void { if (this.#wavesFrame) return; this.#wavesFrame = requestAnimationFrame(() => { this.#wavesFrame = 0; this.#fitWaves(); }); }
+  #askRow(): void { if (this.#rowFrame) return; this.#rowFrame = requestAnimationFrame(() => { this.#rowFrame = 0; this.#fitRow(); }); }
 
   /**
-   * The Waves key gives way where the row has no room for it: a long coin's name with Install offered, held sideways or on an upright tablet
-   * whose one row holds the timeframes (VIRTUAL at 600 px held sideways ended 22 px past the screen, and 8 px into the margin at 768 px
-   * upright). Measured in the page, never chosen by a width: the row laid out with the key, and the key let go (`no-room`, mobile.css) where
-   * the row's last key then ends past its padding. It waits in Settings, under Alerts. Asked when the window, the coin's name, the Install key
-   * or the tab changes, never by a change of state, so switching the Waves moves nothing.
+   * What the compact row has room for beside its keys, tried in this order and measured in the page, never chosen by a width: the price with the
+   * day's change after it (where timeframes in the same row keep a finger's width); with the change under it (the Install key takes the room of the
+   * longer line); the same without the page's mark, without
+   * the Waves key, without both; and no price. What gives way is gone whole (`no-room`, mobile.css), so no key is ever cut off and no empty place
+   * is left: a long coin's name beside Install does it, or one row that holds the timeframes too (VIRTUAL at 600 px held sideways ended 22 px past
+   * the screen). The Waves wait in Settings, under Alerts. Asked when the window, the coin's name, the Install key, the tab or the length of the
+   * price changes, never by a change of state, so switching the Waves moves nothing.
    */
-  #fitWaves(): void {
-    const key = this.#waves, row = key.parentElement;
-    if (key.classList.contains('no-room')) key.classList.remove('no-room');
-    if (!row || key.hidden || getComputedStyle(key).display === 'none') return;
+  #fitRow(): void {
+    const key = this.#waves, mark = this.#brand, row = key.parentElement;
+    if (!row) return;
     const box = getComputedStyle(row).display === 'contents' ? row.parentElement : row;
     if (!box) return;
+    key.classList.remove('no-room'); mark.classList.remove('no-room');
+    const waves = !key.hidden && getComputedStyle(key).display !== 'none';
     const items: Element[] = [];
     const take = (node: Element): void => { for (const child of node.children) { if (getComputedStyle(child).display === 'contents') take(child); else items.push(child); } };
     take(box);
     const edge = box.getBoundingClientRect().right - (parseFloat(getComputedStyle(box).paddingRight) || 0) + 0.5;
-    if (Math.max(...items.map(node => node.getBoundingClientRect().right)) > edge) key.classList.add('no-room');
+    const fits = (form: QuoteForm, noMark: boolean, noWaves: boolean): boolean => {
+      this.quote.form = form; mark.classList.toggle('no-room', noMark); key.classList.toggle('no-room', noWaves);
+      return Math.max(...items.map(node => node.getBoundingClientRect().right)) <= edge;
+    };
+    // What may give way, in turn; the Tape tab's own key has the Waves key's place there and stays.
+    const away: [boolean, boolean][] = waves ? [[false, false], [true, false], [false, true], [true, true]] : [[false, false], [true, false]];
+    const time = items.find(node => node.classList.contains('seg')), pressable = (): boolean => !time || time.getBoundingClientRect().width >= time.childElementCount * 32;
+    if (this.quote.known && ((fits('line', false, false) && pressable()) || away.some(([m, w]) => fits('stack', m, w)))) return;
+    away.some(([m, w]) => fits('none', m, w));
   }
 
   /**
@@ -2058,7 +2104,7 @@ export class Toolbar {
     const avail = this.#availableBarIds();
     const deckSpec = spec.decks.find(d => d.id === deckId);
     const ids = deckSpec ? deckSpec.items.filter(id => avail.has(id)) : [];
-    if (!this.#showPositionsDeck() && deckId !== 'plus') {
+    if (!this.#plusDeckKey() && deckId !== 'plus') {
       const plusSpec = spec.decks.find(d => d.id === 'plus');
       if (plusSpec) {
         for (const id of plusSpec.items) {
@@ -2148,8 +2194,8 @@ export class Toolbar {
       return sec;
     };
     const tiles = (...children: HTMLElement[]): HTMLElement => el('div', { class: 'sheet-tiles' }, ...children);
-    // Back up and restore: a tool of its own on a phone, which has no Layouts panel; beside Layouts on a tablet.
-    const backup = button(t('Back up and restore'), () => { this.#sheet?.close(); this.openBackup(this.#more); }, t('Everything the page keeps in this browser, to one file and back'));
+    // My data: a tool of its own on a phone, which has no Layouts panel; beside Layouts on a tablet.
+    const backup = button(t('My data'), () => { this.#sheet?.close(); this.openBackup(this.#more); }, t('Everything the page keeps in this browser, to one file and back'));
     // On a phone Plus has the fold arrow's place in the bar: folding it is here.
     const fold = button(t('Hide the controls'), () => { this.#sheet?.close(); this.store.set({ barCollapsed: true }); });
     // The tab's own settings, first. On the Liq tab the levels' control itself (the one its Scales key opens), let go when the sheet closes.
@@ -2170,15 +2216,15 @@ export class Toolbar {
       own.push(section('own', tabName, [tiles(openOwn(this.#dockTab === 'flow' ? t('How the column ranks and draws the exchanges.') : ''))]));
     }
     const litRow = field(t('Walls lit'), el('span', { class: 'wave-strength', tip: WALLS_LIT_TIP }, this.#heat.lit, this.#heat.litOut));
-    litRow.hidden = this.store.state.layer === 'liquidation' || this.store.state.heat.scale !== 'walls';
+    litRow.hidden = this.store.state.layer !== 'liquidity' || this.store.state.heat.scale !== 'walls';
     this.#heatLitRow = plan.map ? litRow : null;
     const popupGlass = buildPopupGlass(this.store, { layout: 'sheet' });
     this.#wavesSheetFollow = popupGlass.follow;
     this.#heatctl.replaceChildren();
     body.replaceChildren(
       ...own,
-      section('tools', t('Tools'), [tiles(this.#tour, ...(plan.range ? [this.#range] : []), ...(plan.map && this.goTo ? [button(t('Go to'), () => { this.#sheet?.close(); this.openGoTo(); }, t('Go to a date and time'))] : []), this.#guide, this.#news, ...(plan.screenshot ? [this.#shot] : []), this.#author, this.#install.root, ...(isPhone() ? [backup] : []), ...(isPhone() && plusPlaced() ? [fold] : []))]),
-      section('panels', t('Panels'), [this.#toggles, el('p', { class: 'sheet-note', textContent: t('Depth, OI, Delta, L/S and Stats each add a tab to the bar under the map.') }),
+      section('tools', t('Tools'), [tiles(this.#tour, this.#flipTile, ...(plan.range ? [this.#range] : []), ...(plan.map && this.goTo ? [button(t('Go to'), () => { this.#sheet?.close(); this.openGoTo(); }, t('Go to a date and time'))] : []), this.#guide, this.#news, ...(plan.screenshot ? [this.#shot] : []), this.#author, this.#install.root, ...(isPhone() ? [backup] : []), ...(isPhone() && plusPlaced() ? [fold] : []))]),
+      section('panels', t('Panels'), [this.#toggles, el('p', { class: 'sheet-note', textContent: t('Depth, OI, Delta, L/S and Stats are under More in the bar. Switched on here, each has a tab of its own.') }),
         ...(isPhone() ? [field(t('Tape'), el('label', { class: 'switch', tip: t('A tab with every order as it arrives.') }, this.#tapeTab, el('i')))] : [])]),
       // A phone arranges its panes by tab; a touch tablet that keeps the desktop's arrangement has the layouts here, its map's corner being clear of buttons.
       ...(isPhone() ? [] : [section('layouts', t('Layouts'), [tiles(button(t('Layouts'), () => { this.#sheet?.close(); this.#openLayouts(this.#more); }, t('Layouts: choose a ready-made arrangement of the panels, or save your own')), backup)])]),
@@ -2186,20 +2232,20 @@ export class Toolbar {
       ...(plan.toMap ? [section('map', t('Map'), [el('p', { class: 'sheet-note', textContent: t('The chart and heatmap settings are on the Map tab.') }),
         tiles(button(t('Open the map'), () => { this.showMap?.(); this.#sheet?.body.querySelector('[data-sec="chart"]')?.scrollIntoView({ block: 'start' }); }))])] : []),
       // The PnL positions (under the tiers alone) after Liq levels, as in the Chart deck; on a phone too since 2026-12-22 (Karl), without their pane.
-      ...(plan.map ? [section('chart', t('Chart'), [tiles(...(['footprint', 'trades', 'liquidations', ...(liqLevelsUrl() ? ['liqLevels'] as const : [])] as const).map(f => this.#splits![f]), ...(this.#positions ? [this.#positions] : []), ...(['absorption', 'traded', 'tpo', 'keyLevels', 'vwap'] as const).map(f => this.#splits![f]), this.#scriptsSplit)])] : []),
+      ...(plan.map ? [section('chart', t('Chart'), [tiles(...(['footprint', 'trades', 'liquidations', ...(liqLevelsUrl() ? ['liqLevels'] as const : [])] as const).map(f => this.#splits![f]), ...(this.#positions ? [this.#positions] : []), ...INNER_CONTROLS.flatMap(id => this.#innerNode(id) ?? []), ...(['absorption', 'traded', 'tpo', 'keyLevels', 'vwap'] as const).map(f => this.#splits![f]), this.#scriptsSplit)])] : []),
       ...(plan.map ? [section('heatmap', t('Heatmap'), [
         // Under the Liquidations layer its own shading takes the Colours' row and the book's Source row rests (liq-map.ts); `sync` keeps both
         // in step when Layer is flipped in the open sheet, which is not filled again for it.
         ...(LAYER_CHOICE && !this.#layer.hidden ? [field(t('Layer'), this.#layer)] : []), this.#sheetSourceRow = field(t('Source'), this.#sourceSlot),
         // The rows in the desktop panel's order (`#buildLiqHeat`): the look, how strong, what is shown, then the finer settings.
         ...(this.#sheetShowRows = [field(t('Looks'), this.#liqLookSel), field(t('Level style'), this.#liqStyleSel)]),
-        field(t('Contrast'), this.#heatScale, true),
+        ...(this.#sheetScaleRows = [field(t('Contrast'), this.#heatScale, true)]),
         ...this.#sheetShow(field(t('Opacity'), el('span', { class: 'wave-strength', tip: t('How strongly the map shows under the candles; its key is not changed.') }, this.#liqOpacity, this.#liqOpacityOut)),
-          field(t('Same as the levels column'), (() => { this.#liqSameBox.setAttribute('aria-label', t('Same as the levels column')); return el('label', { class: 'switch', tip: t('Kinds and traders follow the levels column.') }, this.#liqSameBox, el('i')); })()),
+          field(sameName(), (() => { this.#liqSameBox.setAttribute('aria-label', sameName()); return el('label', { class: 'switch', tip: isHandheldPhone() ? t('Kinds and traders follow the levels setting.') : t('Kinds and traders follow the levels column.') }, this.#liqSameBox, el('i')); })()),
           field(t('Kinds'), this.#liqKindSel), field(t('Sides'), this.#liqSidesSel)),
         this.#sheetColourRow = field(t('Colours'), this.#colourSlot),
         ...this.#sheetShow(field(t('Compare over time'), this.#liqAcrossSel), field(t('Longs and shorts'), this.#liqSideScaleSel)),
-        field(t('Colour range'), this.#heat.auto), ...(this.#sheetBookRows = [field(t('Level style'), this.#heat.smooth),
+        this.#sheetScaleRows[1] = field(t('Colour range'), this.#heat.auto), ...(this.#sheetBookRows = [field(t('Level style'), this.#heat.smooth),
         field(t('Colour scale'), this.#heat.scale)]), litRow,
         // A phone or a touch screen chooses Off or On (the box's tap opens the menu); a mouse the three.
         field(t('Cell details'), isPhone() || isCoarse() ? this.#heat.detailsTouch : this.#heat.details),
@@ -2212,13 +2258,13 @@ export class Toolbar {
         popupGlass.kindRow,
         popupGlass.fold]),
       section('appearance', t('Appearance'), [field(t('Language'), this.#language), field(t('Theme'), this.#theme), field(t('Time zone'), this.#zoneSeg), field(t('Units'), this.#unitsSeg),
-        ...(wakeLockSupported() ? [field(t('Keep screen on'), el('label', { class: 'switch', tip: t('Stops the screen turning off while this page is open. A screen that sleeps stops the recording, and the map then has a gap where it was.') }, this.#awake, el('i')))] : []),
+        ...(wakeLockSupported() ? [field(t('Keep screen on'), el('label', { class: 'switch', tip: t('Stops the screen turning off while this page is open. If the screen sleeps, recording stops; when you come back, the page loads what it missed, unless History is off.') }, this.#awake, el('i')))] : []),
         field(t('Price in the title'), el('label', { class: 'switch', tip: t('The tab\'s title starts with the price and which way the candle under way is going.') }, this.#tabPrice, el('i'))),
         field(t('Candle as the icon'), el('label', { class: 'switch', tip: t('The tab\'s icon is the candle under way, so a pinned tab, which shows no title, still shows where the price is going. Safari keeps the page\'s own icon.') }, this.#tabIcon, el('i'))),
         // A phone in the hand reads only the last hours of the recorded history on opening, and a choice made here holds wherever this
         // sheet can be opened (the compact bar; app/history-window.ts).
         field(t('History'), this.#historySeg)]));
-    this.#layerRows(this.store.state.layer === 'liquidation');
+    this.#layerRows(this.store.state.layer);
     const again = keptKey ? body.querySelector<HTMLElement>(`:scope > [data-sec="${keptKey}"]`) : null;
     if (again) body.scrollTop += again.getBoundingClientRect().top - top - keptAt;
   }
@@ -2277,6 +2323,7 @@ export class Toolbar {
       setTip(this.#chartType, priceShown ? `${chartTypeTip(state.chartType)} ${t('Click for the other ways to draw the price, or Hidden to take it off the map.')}`
         : t('The price is hidden, so the heatmap and the trade bubbles show with nothing on top. Click to draw it again as candles, outline candles, OHLC bars or a line.'));
     }
+    const offered = this.#offerSkiron();
     for (const b of this.#layer.children) { const on = (b as HTMLElement).dataset.layer === state.layer; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); }
     this.#toggleButtons.forEach((b, i) => b.classList.toggle('on', state.show[PANE_TOGGLES[i]![0]]));
     lamp(this.#trades, state.show.bubbles); lamp(this.#liquidations, state.liquidations.on); lamp(this.#liqLevels, state.liqLevels.on); lamp(this.#absorption, state.absorption.on); lamp(this.#highlights, state.highlight.on); lamp(this.#traded, state.show.traded); lamp(this.#keyLevels, state.keyLevels.on); lamp(this.#vwap, state.vwap.on); lamp(this.#tpo, state.tpo.on); lamp(this.#scripts, state.show.script); lamp(this.#footprint, state.show.footprint); lamp(this.#range, state.rangeTool || state.range !== null); lamp(this.#rangeCorner, state.rangeTool || state.range !== null);
@@ -2302,8 +2349,8 @@ export class Toolbar {
     setValue(this.#heat.lit, String(state.heat.lit));
     const litText = fmtLit(state.heat.lit);
     if (this.#heat.litOut.textContent !== litText) this.#heat.litOut.textContent = litText;
-    if (this.#heatLitRow) this.#heatLitRow.hidden = state.layer === 'liquidation' || state.heat.scale !== 'walls';
-    const liq = state.layer === 'liquidation';
+    if (this.#heatLitRow) this.#heatLitRow.hidden = state.layer !== 'liquidity' || state.heat.scale !== 'walls';
+    const liq = state.layer === 'liquidation', hourly = state.layer === 'skiron';
     setValue(this.#heat.style, state.heat.style); setValue(this.#heat.contrast, String(liq ? state.liqMap.contrast : state.heat.contrast));
     setValue(this.#liqShading, state.liqMap.shading);
     this.#drawnHeatScale = drawnScale;
@@ -2311,8 +2358,10 @@ export class Toolbar {
     // Under the Liquidations layer the deck's slots take the layer's own controls (its shading; the book's Source rests out of sight), the
     // key shows its two ramps and amounts, and Contrast is the layer's. The order book's controls with no counterpart rest, dimmed.
     const source = liq ? this.#liqTraders : this.#source, colour = liq ? this.#liqShading : this.#heat.style;
-    let heatDeckChanged = false;
+    let heatDeckChanged = offered;
     if (this.#sourceSlot.firstChild !== source) { this.#sourceSlot.replaceChildren(source); heatDeckChanged = true; }
+    // Skiron's hourly maps have one source and one look: both slots rest.
+    if (this.#sourceSlot.hidden !== hourly) { this.#sourceSlot.hidden = this.#colourSlot.hidden = hourly; heatDeckChanged = true; }
     if (liq) {
       this.#showLiqTraders(state);
       const shown = this.#liqShown(state);
@@ -2334,15 +2383,16 @@ export class Toolbar {
       this.#liqPanelFollow?.();
     }
     if (this.#colourSlot.firstChild !== colour) { this.#colourSlot.replaceChildren(colour); heatDeckChanged = true; }
-    this.#layerRows(liq);
+    this.#layerRows(state.layer);
     if (this.#heatPanel && this.#heatPanelBuild && this.#heatPanelFor !== this.#heatPanelKey()) this.#heatPanel.render(this.#heatPanelBuild);
     setTip(this.#heat.contrast, liq ? t('Contrast: right brings the smaller levels up, left leaves only the largest, and the far left switches the map off; the middle draws the map as it is. Double-click to reset.') : t('Contrast: right reveals thinner liquidity, left keeps only the biggest walls, and the far left tones even those down. Double-click to reset.'));
     this.#showHeatKey(state.theme, liq, shifted);
-    for (const c of [this.#heat.smooth, this.#heat.scale, this.#heat.lit]) if (c.disabled !== liq) c.disabled = liq;
+    for (const c of [this.#heat.smooth, this.#heat.scale, this.#heat.lit]) if (c.disabled !== (liq || hourly)) c.disabled = liq || hourly;
+    if (this.#heat.contrast.disabled !== hourly) this.#heat.contrast.disabled = hourly;
     // Colour range: the order book's Auto, or under the layer its own (lit while the amounts follow the view); Local has no range to hold.
     // Each moment has none either: each snapshot is drawn against its own largest.
     const local = liq && (this.liqScaleOf()?.shading ?? state.liqMap.shading) === 'local', moment = liq && !local && state.liqMap.across === 'moment', held = liq && state.liqMap.hold && !moment;
-    const noRange = local || moment;
+    const noRange = local || moment || hourly;
     if (this.#heat.auto.disabled !== noRange) this.#heat.auto.disabled = noRange;
     lamp(this.#heat.auto, liq ? !held : state.heat.auto);
     setTip(this.#heat.auto, liq ? (local ? LIQ_RANGE_LOCAL_TIP : moment ? LIQ_RANGE_MOMENT_TIP : LIQ_RANGE_TIP) : COLOUR_RANGE_TIP);
@@ -2353,7 +2403,7 @@ export class Toolbar {
     this.#liqLock.setAttribute('aria-pressed', String(held));
     this.#liqLock.setAttribute('aria-label', t('Hold the colour range'));
     setTip(this.#liqLock, local ? LIQ_RANGE_LOCAL_TIP : moment ? LIQ_RANGE_MOMENT_TIP : held ? t('Held: each shade keeps its amount as you move the chart. Click to let the colours follow the view again.') : LIQ_RANGE_TIP);
-    if (!liq) {
+    if (!liq && !hourly) {
       // The Liquidations key may have hidden an end it had no amount for.
       this.#heat.lo.hidden = false; this.#heat.hi.hidden = false;
       const lo = window.coins ? coinText(window.lo) : usd(window.lo), hi = window.coins ? coinText(window.hi) : usd(window.hi);
@@ -2510,12 +2560,21 @@ export class Toolbar {
   /** The Heatmap deck's colour key: the order book's ramp, or under the Liquidations layer the longs' and shorts' colours. */
   #showHeatKey(theme: string, liq: boolean, shifted: boolean): void {
     if (liq) { this.#showLiqKey(theme); return; }
+    if (this.store.state.layer === 'skiron') { this.#showSkironKey(theme); return; }
     const style = this.store.state.heat.style;
     const key = `${style}|${shifted ? 1 : 0}|${themeKey(theme)}`;
     if (this.#heat.legend.dataset.key === key) return;
     this.#heat.legend.dataset.key = key;
     this.#heat.legend.style.background = legendBackground(style, paletteOf(theme), shifted);
     setTip(this.#heat.legend, '');
+  }
+  /** The key under Skiron's hourly maps: both sides' shades against each other, and at each end the share its darkest stands for. */
+  #showSkironKey(theme: string): void {
+    const { legend, lo, hi } = this.#heat, k = this.skironKeyOf(theme), key = `skiron|${themeKey(theme)}|${k?.most ?? ''}`;
+    if (legend.dataset.key === key) return;
+    legend.dataset.key = key; legend.style.background = k?.ramp ?? '';
+    for (const end of [lo, hi]) { end.textContent = k?.most ?? ''; end.hidden = !k?.most; }
+    setTip(legend, k?.tip ?? '');
   }
   #toggleLiqHold(): void { const m = this.store.state.liqMap; this.store.set({ liqMap: { ...m, hold: !m.hold } }); }
   /** What the map draws now for the settings (liq-map.ts `liqMapShown`), for its controls: the deck's Traders and the panel's Show rows. */
@@ -2592,6 +2651,7 @@ export class Toolbar {
     if (this.#flip.dataset.to === to) return;
     this.#flip.dataset.to = to;
     this.#flip.setAttribute('aria-label', to === 'light' ? t('Light theme') : t('Dark theme'));
+    this.#flipTile.dataset.to = to; this.#flipTile.lastElementChild!.textContent = to === 'light' ? t('Light theme') : t('Dark theme');
     setTip(this.#flip, t('Light or dark: one tap switches the theme. Every theme is in Settings, under Appearance.'));
   }
   /** The zone button says the clock the page is on, and what a click does (the name of the computer's own zone is part of it). */
@@ -2639,6 +2699,8 @@ export class Toolbar {
       onEditCustomTheme: () => this.#openThemeEditor(),
       onCustomizeBar: () => this.openBarCustomizer(),
       onApplied: () => this.refitAppearance(),
+      view: this.otherView()?.studio() ?? null,
+      part: tell => this.innerOffered?.() === true ? this.innerStudio?.(tell) ?? null : null,
     });
   }
 
@@ -2677,6 +2739,8 @@ export class Toolbar {
   #buildHeat(tools: HTMLElement, body: HTMLElement, rebuild: () => void): void {
     this.#heatPanelFor = this.#heatPanelKey();
     if (this.store.state.layer === 'liquidation') { this.#buildLiqHeat(body, rebuild); return; }
+    // Skiron's hourly maps: nothing to set but what a pointed step tells.
+    if (this.store.state.layer === 'skiron') { body.append(note(t('Each past hour is a column showing the map saved when that hour began. Each shade shows a share of that map, on one scale across everything in view.')), this.#cellDetailsRow()); return; }
     const set = (change: Partial<AppState['heat']>): void => { this.store.set({ heat: { ...this.store.state.heat, ...change } }); };
     const h = this.store.state.heat, choices: [string, string][] = [['auto', t('Auto')], ['off', t('Off')]];
     tools.append(helpButton('heatmap'));
@@ -2733,7 +2797,7 @@ export class Toolbar {
       MAP_TRADERS.map(g => [g, g === 'compare' && compareLocked() ? `${tradersName(g)} (Plus)` : tradersName(g)] as [string, string]), tradersOf(shown), v => { this.#pressLiqShow({ group: v as MapTraders }); rebuild(); });
     // A select's change never opens Plus: without it the choice is there to be read, not to be taken.
     if (compareLocked()) traders.querySelector<HTMLOptionElement>('option[value="compare"]')!.disabled = true;
-    const show = section('show', t('Show'), () => `${liqMapCaption(this.#liqShown())} · ${sidesName(this.store.state.liqMap.sides)}`,
+    const show = section('show', t('Show'), () => `${liqMapCaption(this.#liqShown(), levelsMap.compact)} · ${sidesName(this.store.state.liqMap.sides)}`,
       switchRow(t('Same as the levels column'), m.same ? t('Kinds and traders follow the levels column.') : t('The map\'s own kinds and traders; on, the levels column\'s again.'),
         m.same, on => set(on ? { same: true, compare: false } : { same: false, kind: curveOf(view), group: view.group, compare: false })),
       kinds, traders,
@@ -2887,7 +2951,7 @@ export class Toolbar {
     const s = this.store.state;
     if (s.layer !== 'liquidation') return `${s.layer}|${s.cellDetails}`;
     const shown = this.#liqShown(s);
-    return `liquidation|${s.liqMap.shading}|${s.liqMap.hold}|${this.liqScaleOf()?.shading ?? ''}|${s.liqMap.same}|${s.liqMap.sides}|${s.liqMap.across}|${s.liqMap.sideScale}|${s.liqMap.style}|${s.theme}|${s.cellDetails}|${s.liqLooks.map(l => l.name).join('/')}|${viewKey(shown.view)}|${liqMapCaption(shown)}|${shown.heldNote ?? ''}`;
+    return `liquidation|${s.liqMap.shading}|${s.liqMap.hold}|${this.liqScaleOf()?.shading ?? ''}|${s.liqMap.same}|${s.liqMap.sides}|${s.liqMap.across}|${s.liqMap.sideScale}|${s.liqMap.style}|${s.theme}|${s.cellDetails}|${s.liqLooks.map(l => l.name).join('/')}|${viewKey(shown.view)}|${liqMapCaption(shown, levelsMap.compact)}|${shown.heldNote ?? ''}`;
   }
 
   /**
@@ -2971,6 +3035,7 @@ export class Toolbar {
       selectRow(t('Side'), t('Both, or only the longs closed (forced selling) or only the shorts closed (forced buying).'), [['both', t('Both')], ['long', t('Longs closed')], ['short', t('Shorts closed')]], s.side, v => set({ side: v === 'long' || v === 'short' ? v : 'both' })),
       rangeRow(t('Size'), t('Every diamond larger or smaller; their sizes keep their proportions.'), { min: L.scale.min, max: L.scale.max, step: L.scale.step, value: s.scale, format: v => `×${v.toFixed(1)}` }, scale => set({ scale })),
       switchRow(t('Write the size beside the larger ones'), t('Only where it fits; hover or tap any diamond for its size.'), s.labels, labels => set({ labels })),
+      switchRow(t('Only when zoomed in'), t('They appear and grow as you zoom in, so the candles stay clear in a wide view.'), s.near, near => set({ near })),
     );
     // Which of the venues switched on report them at all: said here, not on the chart.
     const state = this.store.state, markets = activeIds(state).map(id => ({ venue: id.slice(0, id.indexOf(':')), spot: kindOf(state.markets, id) === 'spot' }));
@@ -3049,6 +3114,7 @@ export class Toolbar {
         this.setCollapsed(editing ? false : this.store.state.barCollapsed);
         this.#syncBarStatus();
       },
+      below: () => this.innerSwitch?.() ?? null,
       getShareUsageWithAgent: () => this.#shareUsageWithAgent,
       setShareUsageWithAgent: on => { this.#shareUsageWithAgent = on; },
     });
@@ -3202,6 +3268,7 @@ export class Toolbar {
     }
     if (hit(this.#scriptsSplit)) return 'scripts';
     if (hit(this.#positions)) return 'positions';
+    for (const id of INNER_CONTROLS) if (hit(this.#inner[id])) return id;
     if (this.#alertSplits) {
       if (hit(this.#alertSplits.highlights)) return 'highlights';
       if (hit(this.#alertSplits.notify)) return 'notify';
@@ -3223,7 +3290,8 @@ export class Toolbar {
     const activeSpec = this.#barEditing && this.#barDraft ? this.#barDraft : this.#barSpec;
     for (const def of BAR_CONTROLS) {
       if (def.id === 'liqLevels' && !liqLevelsUrl()) continue;
-      if (def.id === 'positions' && !this.#showPositionsDeck()) continue;
+      if (def.id === 'positions' && !this.#hasPositions()) continue;
+      if (isInner(def.id) && !this.#innerNode(def.id)) continue;
       if (def.id === 'plus' && !plusPlaced()) continue;
       // Hide Install from the UI/catalog when the browser isn't offering it, unless the person explicitly hid it.
       if (def.id === 'install' && this.#install.root.hidden && !activeSpec.hidden.includes('install')) continue;
@@ -3244,6 +3312,7 @@ export class Toolbar {
     if (s.liquidations.on) out.add('liquidations');
     if (liqLevelsUrl() && s.liqLevels.on) out.add('liqLevels');
     if (this.#positions && this.#positions.querySelector<HTMLElement>('.led-btn')?.dataset.state === 'on') out.add('positions');
+    if (this.#innerNode('skiron')?.querySelector<HTMLElement>('.led-btn')?.dataset.state === 'on') out.add('skiron');
     if (s.absorption.on) out.add('absorption');
     if (s.show.traded) out.add('traded');
     if (s.tpo.on) out.add('tpo');
@@ -3295,7 +3364,8 @@ export class Toolbar {
       case 'trades': return sp.trades;
       case 'liquidations': return sp.liquidations;
       case 'liqLevels': return liqLevelsUrl() ? sp.liqLevels : null;
-      case 'positions': return this.#showPositionsDeck() ? this.#positions : null;
+      case 'positions': return this.#hasPositions() ? this.#positions : null;
+      case 'skiron': case 'argus': return this.#innerNode(id);
       case 'absorption': return sp.absorption;
       case 'traded': return sp.traded;
       case 'tpo': return sp.tpo;
@@ -3319,7 +3389,7 @@ export class Toolbar {
   #buildCustomDecks(spec: BarSpec, inCorner: boolean, unhosted: HTMLElement[]): HTMLElement[] {
     const avail = this.#availableBarIds();
     const editing = this.#barEditing;
-    const plusAllowed = this.#showPositionsDeck();
+    const plusAllowed = this.#plusDeckKey() !== '';
     const out: HTMLElement[] = [];
     // When Plus access is absent, never render the Plus deck; temporarily fold any ordinary controls parked there back into their home decks without mutating the saved spec.
     const plusFallback = new Map<BarDeckId, BarControlId[]>();
@@ -3574,6 +3644,9 @@ export class Toolbar {
       case 'positions':
         this.#positions?.querySelector<HTMLButtonElement>('.led-btn')?.click();
         return;
+      case 'skiron':
+        this.#inner.skiron?.querySelector<HTMLButtonElement>('.led-btn')?.click();
+        return;
       case 'sound':
         this.toggleSounds();
         return;
@@ -3591,6 +3664,8 @@ export class Toolbar {
       case 'heatmap': this.#heatKey.click(); return;
       case 'scripts': this.onOpenScripts(this.#scriptsKey); return;
       case 'positions': this.#positions?.querySelector<HTMLButtonElement>('.split-cfg')?.click(); return;
+      // Argus's clock is one button: its press opens all it says.
+      case 'skiron': case 'argus': (this.#inner[id]?.querySelector<HTMLButtonElement>('.split-cfg') ?? this.#inner[id]?.querySelector<HTMLButtonElement>('button'))?.click(); return;
       case 'notify': this.#openNotify(this.#notifyBell); return;
       case 'highlights': this.#alertKeys.highlights.click(); return;
       case 'sound': this.#alertKeys.sound.click(); return;

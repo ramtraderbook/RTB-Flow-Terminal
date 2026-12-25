@@ -1,0 +1,63 @@
+{
+  "format": "liquiditymapperfast-themes",
+  "version": 1,
+  "themes": [
+    {
+      "name": "My Midnight",
+      "frame": "editor",
+      "colors": {
+        "bg": "#1a1b26",
+        "panel": "#16161e",
+        "text": "#c0caf5",
+        "muted": "#8089b3",
+        "line": "#292e42",
+        "accent": "#7aa2f7",
+        "ui": "#7aa2f7",
+        "bid": "#73daca",
+        "bidSoft": "#1c4a45",
+        "ask": "#f7768e",
+        "askSoft": "#5a2a3a",
+        "candleUp": "#9ece6a",
+        "candleDown": "#f7768e",
+        "poc": "#bb9af7",
+        "level": "#a9b1d6",
+        "vwap": "#e6d36a"
+      },
+      "savedAt": 1794873600000
+    },
+    {
+      "name": "My Classic 95",
+      "frame": "bevel",
+      "colors": {
+        "bg": "#ffffff",
+        "panel": "#ffffff",
+        "text": "#000000",
+        "muted": "#444444",
+        "line": "#dfdfdf",
+        "accent": "#ff8800",
+        "ui": "#000080",
+        "bid": "#008000",
+        "bidSoft": "#c8e6c8",
+        "ask": "#800000",
+        "askSoft": "#ecc8c8",
+        "candleUp": "#008000",
+        "candleDown": "#800000",
+        "poc": "#800080",
+        "level": "#808080",
+        "vwap": "#008080"
+      },
+      "chrome": {
+        "edge": "#0a0a0a",
+        "edgeLit": "#ffffff",
+        "hi": "#dfdfdf",
+        "lo": "#808080",
+        "face": "#c0c0c0",
+        "title": "#c0c0c0",
+        "well": "#ffffff",
+        "bar": "#000080",
+        "barText": "#ffffff"
+      },
+      "savedAt": 1794873600000
+    }
+  ]
+}

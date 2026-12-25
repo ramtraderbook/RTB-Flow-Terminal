@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-24-flow-time",
+ "date": "2026-12-24",
+ "kind": "better",
+ "text": {
+  "en": "On a phone, the Flow tab ranks the exchanges and shows their shares of the volume for the period you choose, such as 5m or 1h. On every screen, By size over a day no longer has gaps in its figures.",
+  "de": "Auf dem Handy reiht der Flow-Tab die Börsen nach Rang und zeigt ihre Anteile am Volumen für den gewählten Zeitraum, etwa 5m oder 1h. Auf jedem Bildschirm hat Nach Größe über einen Tag jetzt keine Lücken mehr in seinen Zahlen.",
+  "es": "En un móvil, la pestaña Flujo ordena los exchanges y muestra su parte del volumen en el periodo que elijas, como 5m o 1h. En todas las pantallas, Por tamaño a un día ya no tiene huecos en sus cifras.",
+  "fr": "Sur un téléphone, l’onglet Flux classe les plateformes et montre leur part du volume pour la période choisie, comme 5m ou 1h. Sur tous les écrans, Par taille sur un jour n’a plus de trous dans ses chiffres.",
+  "it": "Su un telefono, la scheda Flusso mette in classifica gli exchange e mostra le loro quote del volume per il periodo che scegli, come 5m o 1h. Su ogni schermo, Per dimensione su un giorno non ha più buchi nelle cifre.",
+  "ja": "スマートフォンの「フロー」タブは、5m や 1h など選んだ期間の取引所を順位付けし、出来高のシェアを表示します。どの画面でも、1日のサイズ別の数値に欠けがなくなりました。",
+  "ko": "휴대전화의 플로우 탭은 5m, 1h처럼 선택한 기간의 거래소 순위와 거래량 비중을 보여 줍니다. 모든 화면에서, 하루 기간의 크기별 수치에 빈 곳이 없어졌습니다.",
+  "pt": "No celular, a aba Fluxo classifica as exchanges e mostra a parcela de cada uma no volume do período que você escolher, como 5m ou 1h. Em todas as telas, Por tamanho em um dia não tem mais falhas nos números.",
+  "ru": "На телефоне вкладка «Поток» ранжирует биржи и показывает их доли в объёме за выбранный период, например 5м или 1ч. На всех экранах в разделе «По размеру» за сутки больше нет пробелов в цифрах.",
+  "tr": "Telefonda Akış sekmesi, seçtiğiniz süre (örneğin 5m ya da 1h) için borsaları sıralar ve hacimdeki paylarını gösterir. Her ekranda, bir günlük Boyuta göre rakamlarında artık boşluk yok.",
+  "uk": "На телефоні вкладка «Потік» ранжує біржі й показує їхні частки обсягу за вибраний вами період, як-от 5m чи 1h. На всіх екранах у «За розміром» за добу більше немає прогалин у цифрах.",
+  "zh": "手机上，“资金流”标签页按你选的周期（如 5m 或 1h）给交易所排名，并显示各自的成交量占比。在所有屏幕上，“按大小”按一天统计时数字不再有缺口。"
+ }
+}

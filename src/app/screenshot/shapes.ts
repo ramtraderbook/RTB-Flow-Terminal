@@ -220,6 +220,44 @@ export function markPlacement(picture: { w: number; h: number }, textWidth: numb
   return { x: picture.w - margin - w, y: picture.h - margin - height, w, h: height };
 }
 
+/**
+ * The lines a credit takes in a picture `room` px wide: the fullest words that fit in one line, else the shortest broken at its dots, in three
+ * lines at most; none where it does not fit even so. `measure` gives a text's width.
+ */
+export function creditLines(texts: readonly string[], room: number, measure: (text: string) => number): string[] {
+  const one = texts.find(q => measure(q) <= room), short = texts[texts.length - 1]; if (one) return [one]; if (!short) return [];
+  const lines: string[] = [];
+  for (const part of short.split(' · ')) {
+    if (measure(part) > room) return [];
+    const last = lines[lines.length - 1], longer = `${last} · ${part}`;
+    if (last !== undefined && measure(longer) <= room) lines[lines.length - 1] = longer; else lines.push(part);
+  }
+  return lines.length <= 3 ? lines : [];
+}
+
+const MARK_FONT = 'ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif';
+/**
+ * Paint where a picture's figures are from in the bottom-left corner of `area`, beside the address (`mark`) where one line fits there and over it
+ * where not. A low picture (a strip on a phone held sideways) has it too, as long as a line of it leaves room: whose figures they are is said.
+ */
+export function paintCredit(ctx: Ctx2D, area: Rect, said: readonly string[], mark: string | null): void {
+  if (!said.length) return;
+  // In a low picture the line lies on what is drawn there: the shortest words then.
+  const margin = 8, pad = 7, line = 14, texts = area.h < 120 ? said.slice(-1) : said;
+  ctx.save();
+  ctx.font = `600 11px ${MARK_FONT}`; const other = mark ? markPlacement(area, ctx.measureText(mark).width) : null;
+  ctx.font = `500 10.5px ${MARK_FONT}`; const width = (text: string): number => ctx.measureText(text).width, whole = area.w - 2 * (margin + pad);
+  const beside = other ? texts.find(q => width(q) <= whole - other.w - margin) : undefined, lines = beside ? [beside] : creditLines(texts, whole, width);
+  const h = lines.length * line + 4, up = other && !beside ? other.h + 4 : 0;
+  if (lines.length && area.h >= h + up + 2 * margin + 6) {
+    const w = Math.max(...lines.map(width)) + 2 * pad, x = area.x + margin, y = area.y + area.h - margin - up - h;
+    // Darker than the address's: it may lie on the dates along a chart's foot.
+    ctx.fillStyle = 'rgba(12, 14, 18, 0.84)'; ctx.beginPath(); ctx.roundRect(x, y, w, h, Math.min(9, h / 2)); ctx.fill();
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.94)'; ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; lines.forEach((text, i) => { ctx.fillText(text, x + pad, y + 2 + (i + 0.5) * line + 0.5); });
+  }
+  ctx.restore();
+}
+
 /** Paint the corner mark over `area` (in the context's own units): a dim pill with the address in it. */
 export function paintMark(ctx: Ctx2D, area: Rect, text: string): void {
   ctx.save();

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { FILE_FORMAT, MAX_SCRIPTS, MAX_SOURCE_CHARS, ROW_DEFAULT, ROW_MAX, SCRIPT_API, cleanName, exportFile, importText, loadScripts, mergeScripts, newId, readOptions, readScript, readScripts, storeScripts, type ScriptRecord } from '../src/app/script/records.ts';
+import { FILE_FORMAT, MAX_SCRIPTS, MAX_SOURCE_CHARS, ROW_DEFAULT, ROW_MAX, SCRIPT_API, cleanName, exportFile, importText, addScripts, loadScripts, newId, readOptions, readScript, readScripts, storeScripts, type ScriptRecord } from '../src/app/script/records.ts';
 
 const script = (id: string, patch: Partial<ScriptRecord> = {}): ScriptRecord => ({ id, name: id, source: 'line(cum(vbuy - vsell))', options: {}, on: true, api: SCRIPT_API, height: ROW_DEFAULT, place: 'pane', ...patch });
 
@@ -62,11 +62,10 @@ test('an indicator file, a workspace and a plain text are each read as scripts',
   assert.ok('scripts' in importText('{ not json but a block\n}', 'Block'), 'a text that starts with a brace but is no JSON is a script');
 });
 
-test('merging replaces an id in its place and counts what did not fit', () => {
-  const full = Array.from({ length: MAX_SCRIPTS }, (_, i) => script(`s-${String(i).padStart(6, '0')}`));
-  const merged = mergeScripts(full, [script('s-000003', { name: 'new three' }), script('extra-000001')]);
-  assert.equal(merged.list[3]!.name, 'new three');
-  assert.deepEqual([merged.added, merged.replaced, merged.skipped], [0, 1, 1]);
+test('scripts read back never change one that is here: the same is one script, another of its name comes beside it', () => {
+  const here = [script('a-000001', { name: 'Flow' }), script('b-000001')], r = addScripts(here, [script('a-000001', { name: 'Flow', source: 'line(9)' }), script('b-000001')], name => `${name} (2)`);
+  assert.deepEqual(r.list.map(s => s.name), ['Flow', 'b-000001', 'Flow (2)']); assert.equal(r.list[0], here[0]); assert.notEqual(r.list[2]!.id, 'a-000001');
+  assert.deepEqual([r.added, r.same, r.skipped], [1, 1, 0]);
 });
 
 test('scripts are kept in storage and read back; a refusing storage says so', () => {

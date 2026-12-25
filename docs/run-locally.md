@@ -121,7 +121,7 @@ the Connect AI panel.
 - **Plus**: the liquidation levels, stops and take profits back to March 2026, for everyone, traders in profit or traders at a loss
   (`get_levels`, `get_levels_history`); the positions traders opened (`get_trader_positions`); Bitcoin's volume by price
   (`get_volume_by_price`); and `get_series` and `find_events` back to November 2026. Short answers, not files.
-- **Inner Circle**: also the data files (`download_data`, `get_download`, `cancel_download`), as gzipped CSV, one a day, in
+- **Pro**: also the data files (`download_data`, `get_download`, `cancel_download`), as gzipped CSV, one a day, in
   `LiquidityMapperData` in your home folder (`HLM_DOWNLOADS` names another). A download stops where less than 5 GB is left on the disk.
 
 Your login stays in the browser. The page hands the recorder a pass that lasts a day and renews it while it is open; the recorder keeps it in

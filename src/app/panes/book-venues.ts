@@ -1,6 +1,7 @@
 import type { Store } from '../store.ts';
 import { el } from '../dom.ts';
 import { setTip } from '../tip.ts';
+import { rowOf, type Row } from '../pane-head.ts';
 import { t } from '../i18n.ts';
 import { togglePanel, type Panel } from '../ui.ts';
 import { buildBookMarketsPanel } from '../market-picker.ts';
@@ -51,9 +52,13 @@ export class BookVenues {
     this.follow();
   }
 
-  /** An open panel built for another choice, other picks or other books (another coin) is built again; safe at every draw. */
+  /** The choice as rows of a phone's settings (pane-head.ts), its picker under it while the markets are chosen by hand. */
+  rows(): (Row | null)[] {
+    return [rowOf(this.#select, t('Markets'), 'all'), this.store.state.bookMarkets === 'custom' ? { kind: 'key', label: t('Chosen markets'), text: t('Choose…'), press: () => this.#open(), more: true } : null];
+  }
   /** Close its picker (its pane is taken off the page: a second Depth pane closed). */
   close(): void { this.#panel?.close(); }
+  /** An open panel built for another choice, other picks or other books (another coin) is built again; safe at every draw. */
   follow(): void { if (this.#panel && (this.#shown() !== this.#built || (this.store.state.bookMarkets === 'custom' && this.store.state.markets !== this.#builtMarkets))) this.#panel.render(this.#build); }
 
   #shown(picks: readonly string[] = this.store.state.bookPicks): string {

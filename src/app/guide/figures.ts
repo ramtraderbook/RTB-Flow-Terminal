@@ -1,14 +1,22 @@
 import { buildLut } from '../heatmap/lut.ts';
 import { el } from '../dom.ts';
 import { isCoarse } from '../device.ts';
-import { t } from '../i18n.ts';
+import { t, tc } from '../i18n.ts';
 import { anchorDay } from '../format.ts';
 import { laneColorsFor } from '../cvd/colors.ts';
+import { argusScene } from '../inner/argus-figure.ts';
+import { stripeScene } from '../inner/argus-stripe-figure.ts';
 import type { FigureId } from './content.ts';
 import { tg } from './words.ts';
 import { BALANCED_RATIO, ratioWords } from '../mirror.ts';
 import { LANE_SAMPLE, laneSample, lookWords } from '../levels-look.ts';
 import { STRENGTH_EVEN, dominance } from '../positions/model.ts';
+import { zoneName } from '../macro/compass-words.ts';
+import { AIMS, EXAMPLE, dayAt, paintDots, partIn } from '../macro/horizon-dots.ts';
+import { HIGH, LIT, LOW, lampInks, meter, spotOf, turnOf, type Meter } from '../macro/meter.ts';
+import { LIFE, LIFE_DAYS, LIFE_TOP, ORDER, PLACES, TURNS, coinInk, left, macroParts, partText, partTitle, type Part } from './macro-map.ts';
+import { skironScene } from '../inner/skiron-figure.ts';
+import { ANEW, ASKS, ENDS, FADES, READ, SUPPOSED, TODAY, ZONES, ZONE_COUNT, knownAt, lineAt, needleAt, signals, zoneAt } from '../plus/demo/compass-line.ts';
 
 /**
  * The guide's animated figures. Each is a small scene drawn on a canvas from the page's own colours and colour ramp, looping while it is
@@ -18,7 +26,7 @@ import { STRENGTH_EVEN, dominance } from '../positions/model.ts';
 
 export interface Theme { bg: string; panel: string; text: string; muted: string; line: string; bid: string; ask: string; ui: string; plus: string; dark: boolean; lut: Uint8Array }
 
-interface Scene {
+export interface Scene {
   /** Length of one loop in ms. */
   duration: number;
   /** Where the loop rests when motion is reduced, or when a scene is paused on first show. */
@@ -1526,8 +1534,172 @@ const scales: Scene = {
   },
 };
 
-export const SCENES: Readonly<Record<FigureId, Scene>> = { anatomy, colours, recording, 'zoom-price': zoomScene('price'), 'zoom-time': zoomScene('time'), pan, flow, mirror, footprint,
-  'plus-history': plusHistory, 'plus-groups': plusGroups, 'plus-trades': plusTrades, 'plus-heal': plusHeal, 'positions-life': positionsLife, 'positions-size': positionsSize, 'level-select': levelSelect, 'positions-pane': positionsPane, 'market-orders': marketOrders, scales };
+/** Argus's made-up hours (inner/argus-figure.ts); their words stand here, where the packs' list is read from. */
+const argus: Scene = argusScene({ smooth, note, strip, fitSize, candle: greyCandle }, () => ({
+  calm: tg('A calm hour. The price hardly moves.'), warns: tg('Argus warns: the price is likely to move more next hour. Its clock starts.'),
+  rises: tg('The price may rise.'), rose: tg('The price moved much more than in the hour before: the warning came true.'), falls: tg('Or it may fall just as far. Argus never says which.'),
+  stays: tg('Some hours stay calm all the same.'), stayed: tg('The price moved no more than in the hour before: the warning did not come true.'), marks: tg('A filled mark: the warning came true. A hollow one: it did not.'),
+  moved: tg('How much the price moved'), names: [tg('It rises'), tg('It falls'), tg('It stays calm')],
+}));
+/** Its stripe in the bottom bar (inner/argus-stripe-figure.ts). */
+const argusStripe: Scene = stripeScene({ smooth, note, strip, fitSize, candle: greyCandle, pointer }, () => ({
+  nothing: tg('Nothing new: the stripe says when the last alert came.'), falls: tg('The price falls fast. The news comes in once, then stays still.'), more: tg('Something else happens. The latest news appears, and the lamp at the end lights up.'),
+  press: tg('Press to open the list of both, and the lamp goes out.'), later: tg('After fifteen minutes the news clears. The time of the last alert stays.'), warning: tg('A warning stays visible while it holds.'),
+}));
+
+// ---- the gauges of the Macro view ------------------------------------------------------------------------------------------------------
+
+/** A gauge's window at `x`, `y` (macro/meter.ts), `lit` or dark: what `inside` draws on it is cut at its rim. */
+function gaugeWindow(g: Ctx, x: number, y: number, w: number, h: number, lit: boolean, th: Theme, inside: () => void): void {
+  g.save(); g.translate(Math.round(x), Math.round(y)); g.beginPath(); g.rect(0, 0, w, h); g.clip(); g.globalAlpha = 1; g.fillStyle = lit ? LIT.face : th.bg; g.fillRect(0, 0, w, h); inside(); g.restore();
+  g.globalAlpha = 1; g.strokeStyle = lit ? LIT.edge : th.muted; g.lineWidth = 1; g.strokeRect(Math.round(x) + 0.5, Math.round(y) + 0.5, Math.round(w) - 1, Math.round(h) - 1);
+}
+/** A piece of its scale, and a needle from its turning point under the window. */
+function scaleArc(g: Ctx, m: Meter, from: number, to: number, ink: string, wide: number, alpha = 1): void { const a = (q: number): number => (turnOf(m, q) - 90) * Math.PI / 180; g.lineCap = 'butt'; g.strokeStyle = ink; g.globalAlpha = alpha; g.lineWidth = wide; g.beginPath(); g.arc(m.x, m.y, m.r, a(from), a(to)); g.stroke(); }
+function scaleNeedle(g: Ctx, m: Meter, place: number, ink: string, wide: number, alpha = 1): void { const tip = spotOf(m, place); g.strokeStyle = ink; g.globalAlpha = alpha; g.lineWidth = wide; g.beginPath(); g.moveTo(m.x, m.y); g.lineTo(tip.x, tip.y); g.stroke(); }
+/** An indicator's gauge with its needle at `place` (NaN: it has nothing to say yet) and the faint one at `was`; lit near either end. */
+function placeGauge(g: Ctx, x: number, y: number, w: number, h: number, place: number, was: number, th: Theme): void {
+  const k = w / 28, m = meter(w, h, 3.4 * k, 3.2 * k, 30), known = Number.isFinite(place), lit = known && (place >= HIGH || place <= LOW), ink = lit ? LIT.mark : th.muted, hand = lit ? LIT.needle : th.text;
+  gaugeWindow(g, x, y, w, h, lit, th, () => { scaleArc(g, m, 0.06, 0.94, ink, 0.9 * k, lit ? 1 : 0.75); scaleArc(g, m, 0, 0.05, ink, 2.6 * k); scaleArc(g, m, 0.95, 1, ink, 2.6 * k); if (!known) return; if (Number.isFinite(was)) scaleNeedle(g, m, was, hand, 1.3 * k, 0.3); scaleNeedle(g, m, place, hand, 1.6 * k); });
+}
+/** The Compass's: its seven zones for a scale, the one the needle is in alight. */
+function zoneGauge(g: Ctx, x: number, y: number, w: number, h: number, q: number, th: Theme): void {
+  const k = w / 54, m = meter(w, h, 5.6 * k, 5 * k, 38), here = zoneAt(q);
+  gaugeWindow(g, x, y, w, h, false, th, () => { for (const z of ZONES) { const [ink, a] = zoneTone(th, z); scaleArc(g, m, z / ZONE_COUNT + (z ? 0.007 : 0), (z + 1) / ZONE_COUNT - (z < 6 ? 0.007 : 0), ink, (z === here ? 6.4 : 3.4) * k, z === here ? 1 : 0.42 * a + 0.12); } scaleNeedle(g, m, q, th.text, 1.9 * k); });
+}
+
+// ---- the Compass of the Macro view: an example line through its seven zones, and its gauge ------------------------------------------------
+
+const COMPASS_MS = 16_000;
+/** Where its parts go: the zones' names, the line up to today and the room after it, and beside them the gauge (`cx` its middle, `gy` its top, `gw` by `gh`). */
+function compassLayout(w: number, h: number): { x0: number; x1: number; from: number; now: number; top: number; foot: number; cx: number; gy: number; gw: number; gh: number } {
+  const x0 = 12, right = w - 12, x1 = x0 + (right - x0) * 0.66, top = STRIP + 10, foot = h - 24, from = x0 + clamp((x1 - x0) * 0.3, 56, 100), now = from + (x1 - from) * 0.78, gw = Math.round(Math.min(right - x1 - 10, 176)), gh = Math.round(gw * 0.48);
+  return { x0, x1, from, now, top, foot, cx: (x1 + right) / 2 + 4, gy: Math.round((top + foot - gh) / 2 - 14), gw, gh };
+}
+/** A zone's colour and how strong it is: the buy colour under the balance, the sell colour over it, stronger the further out. */
+const zoneTone = (th: Theme, z: number): readonly [string, number] => [z < 3 ? th.bid : z > 3 ? th.ask : th.muted, [1, 0.68, 0.4, 0.6, 0.4, 0.68, 1][z]!];
+/**
+ * The example line comes to today day by day, a mark on it where a signal was given, while the gauge says each day's zone; then the pointer goes to
+ * a price of a day to come and the gauge says what that would read. All of it is made up (plus/demo/compass-line.ts).
+ */
+const macroCompass: Scene = {
+  duration: COMPASS_MS, rest: 0.9, height: 300,
+  draw(g, w, h, u, th) {
+    const { x0, x1, from, now, top, foot, cx, gy, gw, gh } = compassLayout(w, h), tall = foot - top, y = (q: number): number => foot - q * tall, x = (share: number): number => from + (now - from) * share;
+    const known = knownAt(u), q = needleAt(u), here = zoneAt(q), lit = u > FADES && u < ANEW ? 1 - (u - FADES) / (ANEW - FADES) : 1;
+    g.fillStyle = th.bg; g.fillRect(0, 0, w, h); g.fillStyle = th.panel; g.fillRect(x0, top, x1 - x0, tall);
+    for (const z of ZONES) {
+      const [ink, a] = zoneTone(th, z), up = y((z + 1) / ZONE_COUNT), high = tall / ZONE_COUNT, name = zoneName(z);
+      g.globalAlpha = 0.16 * a + (z === here ? 0.1 : 0); g.fillStyle = ink; g.fillRect(x0, up, x1 - x0, high); g.globalAlpha = 1;
+      note(g, name, x0 + 6, up + high / 2, th, 'left', th.text, fitSize(g, name, from - x0 - 10, 10.5), z === here ? 700 : 400);
+    }
+    g.strokeStyle = th.line; g.lineWidth = 1; g.strokeRect(x0 + 0.5, top + 0.5, x1 - x0 - 1, tall - 1);
+    // Every day of it pale; the days up to the one the gauge is at in their zones' colours.
+    const steps = 160; g.lineJoin = g.lineCap = 'round'; g.strokeStyle = th.muted; g.globalAlpha = 0.35; g.lineWidth = 1.2; g.beginPath();
+    for (let k = 0; k <= steps; k++) { const px = x(k / steps), py = y(lineAt(k / steps)); if (k) g.lineTo(px, py); else g.moveTo(px, py); } g.stroke(); g.lineWidth = 2.4;
+    // One stroke for each stretch in one zone, so that no seams show where its pieces meet.
+    const zoneOfPiece = (k: number): number => zoneAt((lineAt(k / steps) + lineAt((k + 1) / steps)) / 2), upTo = Math.floor(known * steps); g.lineCap = 'butt';
+    for (let k = 0; k < upTo;) {
+      const z = zoneOfPiece(k), [ink, strong] = zoneTone(th, z); g.strokeStyle = ink; g.globalAlpha = lit * (0.35 + 0.65 * strong); g.beginPath(); g.moveTo(x(k / steps), y(lineAt(k / steps)));
+      for (; k < upTo && zoneOfPiece(k) === z; k++) g.lineTo(x((k + 1) / steps), y(lineAt((k + 1) / steps))); g.stroke();
+    }
+    g.fillStyle = th.text; g.strokeStyle = th.bg; g.lineWidth = 1.4; g.globalAlpha = lit;
+    for (const m of signals()) {
+      if (m.at > known) continue; const mx = x(m.at), my = y(m.edge), s = m.deep ? 5 : 3.8; g.beginPath();
+      if (m.deep) { g.moveTo(mx, my - s); g.lineTo(mx + s, my); g.lineTo(mx, my + s); g.lineTo(mx - s, my); g.closePath(); } else g.arc(mx, my, s, 0, Math.PI * 2);
+      g.fill(); g.stroke();
+    }
+    g.globalAlpha = 1; g.strokeStyle = th.muted; g.lineWidth = 1; g.setLineDash([3, 3]); g.beginPath(); g.moveTo(Math.round(now) + 0.5, top); g.lineTo(Math.round(now) + 0.5, foot + 3); g.stroke(); g.setLineDash([]);
+    note(g, t('Today'), now, foot + 12, th, 'center');
+    if (known > 0) { g.globalAlpha = lit; g.fillStyle = th.text; g.strokeStyle = th.bg; g.lineWidth = 1.5; g.beginPath(); g.arc(x(known), y(lineAt(known)), 4, 0, Math.PI * 2); g.fill(); g.stroke(); g.globalAlpha = 1; }
+    if (u >= ASKS && u < ANEW) {
+      const ax = now + (x1 - now) * 0.62, ay = y(SUPPOSED); g.globalAlpha = Math.min(lit, smooth((u - ASKS) / 0.02)); g.strokeStyle = th.text; g.lineWidth = 1.5; g.setLineDash([2.5, 3]); g.beginPath(); g.moveTo(now, y(TODAY)); g.lineTo(ax, ay); g.stroke(); g.setLineDash([]);
+      g.fillStyle = th.bg; g.beginPath(); g.arc(ax, ay, 4.6, 0, Math.PI * 2); g.fill(); g.stroke(); pointer(g, ax + 2, ay + 2, th); g.globalAlpha = 1;
+    }
+    // The gauge: at the left end the lowest zone, at the right the highest, the needle where the line, or the price asked about, stands.
+    zoneGauge(g, cx - gw / 2, gy, gw, gh, q, th); const name = zoneName(here), room = w - 8 - x1 - 6; note(g, name, cx, gy + gh + 16, th, 'center', th.text, fitSize(g, name, room, 13, 650), 650);
+    strip(g, w, th, u, COMPASS_MS, [[0, tg('Each day has a reading: how far the price is from its balance.')], [ENDS * 0.4, tg('A mark shows the day it entered one of the outer zones.')], [ENDS, tg('The gauge shows the day you point at. This is today.')], [ASKS, tg('Point at a future price to see what the gauge would read.')]]);
+  },
+  describe(w, h, x, y) {
+    const { x0, x1, now, top, foot, cx, gy, gw, gh } = compassLayout(w, h);
+    if (Math.abs(x - cx) < gw / 2 + 4 && y > gy - 6 && y < gy + gh + 26) return tg('The gauge shows the zone for a day, or for the price you point at.');
+    if (x < x0 || x > x1 || y < top || y > foot) return null; if (x > now) return tg('A price on a future day, and the path there.');
+    const z = zoneAt((foot - y) / (foot - top)); return z < 3 ? tg('Below its balance: the lower, the further.') : z > 3 ? tg('Above its balance: the higher, the further.') : tg('Near its balance.');
+  },
+};
+
+// ---- Horizon of the Macro view: a hundred example prices on their way through a range ----------------------------------------------------
+
+const HORIZON_MS = 14_000, ARRIVED = 0.72;
+/** The same picture as in Horizon's own card (macro/horizon-dots.ts), of a range made up: as many of the hundred stay inside as it aims at. */
+const macroHorizon: Scene = {
+  duration: HORIZON_MS, rest: 0.9, height: 290,
+  draw(g, w, h, u, th) {
+    g.fillStyle = th.bg; g.fillRect(0, 0, w, h); g.save(); g.translate(8, STRIP); paintDots(g, w - 16, h - STRIP - 4, EXAMPLE, dayAt(u / ARRIVED, [30, 90, 182, 365]), () => AIMS, [182, 365, 547, 730], AIMS.wide, th); g.restore();
+    strip(g, w, th, u, HORIZON_MS, [[0, tg('A hundred prices start from today, each on its own path.')], [0.3, tg('A filled dot is inside the outer range, a hollow one outside.')], [ARRIVED, tg('After two years: this range aims to hold 80 of the 100.')]]);
+  },
+  describe(w, h, x, y) {
+    switch (partIn(x - 8, y - STRIP, w - 16, h - STRIP - 4, EXAMPLE)) {
+      case 'count': return tg('How many of the hundred are inside on that day. The mark is what the range aims for.'); case 'narrow': return tg('The inner range aims to hold 50 of 100. The dotted line is the middle.');
+      case 'wide': return tg('The outer range aims to hold 80 of 100, including the inner one.'); case 'out': return tg('Outside both ranges.'); default: return null;
+    }
+  },
+};
+
+/** The price scale of the Macro picture: from a little under the first day to a little over the last high. */
+const lifeY = (b: Part, p: number): number => b.y + b.h - 12 - (p + 0.12) / (LIFE_TOP + 0.12) * (b.h - 26);
+const MAP_MS = 24_000;
+/**
+ * The Macro view with a made-up coin. With no pointer on it its parts come forward one after another, the hand resting on a great high or low while
+ * the gauges, the lamps and the coins of that day are shown; a pointer over the chart takes the hand's place, and everything turns to its day.
+ */
+const macroAnatomy: Scene = {
+  duration: MAP_MS, rest: 0.44, height: 360,
+  draw(g, w, h, u, th, ptr) {
+    const at = macroParts(w, h), parts = Object.values(at), c = at.chart, plot = { x: c.x + 4, w: c.w - 10 }, xOfDay = (d: number): number => plot.x + d / LIFE_DAYS * plot.w, hit = ptr ? parts.find(p => ptr.x >= p.x && ptr.x <= p.x + p.w && ptr.y >= p.y && ptr.y <= p.y + p.h) ?? null : null;
+    const k = Math.min(ORDER.length - 1, Math.floor(u * ORDER.length)), step = u * ORDER.length - k, now = ORDER[k]!, on = ptr ? hit?.id ?? null : now.id, before = k ? ORDER[k - 1]!.turn : null;
+    // The day everything is shown for: the pointer's, the hand's on its way from one turn to the next, or the last there is.
+    const from = before === null ? LIFE_DAYS * 0.3 : TURNS[before]!, hand = ptr ? (hit?.id === 'chart' ? clamp((ptr.x - plot.x) / plot.w) * LIFE_DAYS : null) : now.turn === null ? null : mix(from, TURNS[now.turn]!, smooth(step / 0.35)), day = Math.round(hand ?? LIFE_DAYS), price = LIFE[day]!;
+    g.fillStyle = th.bg; g.fillRect(0, 0, w, h); for (const p of parts) { g.fillStyle = th.panel; g.fillRect(p.x, p.y, p.w, p.h); g.strokeStyle = th.line; g.lineWidth = 1; g.strokeRect(p.x + 0.5, p.y + 0.5, p.w - 1, p.h - 1); }
+    { // The view knob, turned to Macro.
+      const p = at.knob, cx = p.x + 13, cy = p.y + p.h / 2, a = 0.7, R = 11.5; g.lineWidth = 1; g.strokeStyle = th.muted; g.beginPath(); g.arc(cx, cy, R, -a, a); g.stroke(); g.fillStyle = '#1d2026'; g.beginPath(); g.arc(cx, cy, 8.5, 0, 7); g.fill(); g.stroke(); g.fillStyle = '#d3d6dc'; g.beginPath(); g.arc(cx, cy, 4, 0, 7); g.fill();
+      g.strokeStyle = '#ffffff'; g.lineWidth = 1.8; g.beginPath(); g.moveTo(cx + Math.cos(a) * 4.5, cy + Math.sin(a) * 4.5); g.lineTo(cx + Math.cos(a) * 8, cy + Math.sin(a) * 8); g.stroke(); for (const s of [-1, 1]) { g.fillStyle = s > 0 ? th.ui : th.muted; g.beginPath(); g.arc(cx + Math.cos(a) * R, cy + s * Math.sin(a) * R, s > 0 ? 2.4 : 1.6, 0, 7); g.fill(); }
+      note(g, t('Live'), p.x + 28, cy - 8, th, 'left', th.muted, fitSize(g, t('Live'), p.w - 30, 10)); note(g, t('Macro'), p.x + 28, cy + 8, th, 'left', th.text, fitSize(g, t('Macro'), p.w - 30, 10, 700), 700);
+    }
+    { const p = at.market, keys = p.w > 60 ? [['BTC', 1], ['ETH', 0], ['SOL', 0], ['All', 1], ['4Y', 0], ['1Y', 0]] as const : [['BTC', 1], ['All', 1]] as const, across = p.w > 60 ? 3 : 1, kw = (p.w - 6) / across, kh = (p.h - 6) / 2;
+      keys.forEach(([word, lit], i) => { const kx = p.x + 3 + i % across * kw, ky = p.y + 3 + Math.floor(i / across) * kh, said = word === 'All' ? tc('All', 'the whole history') : word; g.fillStyle = lit ? th.ui : th.line; g.globalAlpha = lit ? 0.22 : 0.6; g.fillRect(kx + 1, ky + 1, kw - 2, kh - 2); g.globalAlpha = 1; note(g, said, kx + kw / 2, ky + kh / 2 + 0.5, th, 'center', lit ? th.text : th.muted, fitSize(g, said, kw - 4, 9.5, lit ? 700 : 400), lit ? 700 : 400); }); }
+    { const p = at.dials, n = Math.max(2, Math.min(PLACES.length, Math.floor((p.w - 4) / 36))), dw = (p.w - 4) / n, gw = Math.min(34, dw - 6), gh = Math.round(gw * 0.64); for (let i = 0; i < n; i++) { const q = PLACES[Math.floor(i / n * PLACES.length)]!; placeGauge(g, p.x + 2 + (i + 0.5) * dw - gw / 2, p.y + (p.h - gh) / 2, gw, gh, q[day]!, q[Math.max(0, day - 3)]!, th); } }
+    { const p = at.lamps, n = PLACES.length, lw = (p.w - 12) / n, amber = lampInks('amber', th).high; PLACES.forEach((q, i) => { const v = q[day]!; for (const [row, lit] of [[0, v >= HIGH], [1, v <= LOW]] as const) { g.fillStyle = lit ? amber : th.muted; g.globalAlpha = lit ? 1 : Number.isFinite(v) ? 0.32 : 0.14; g.fillRect(p.x + 6 + i * lw, p.y + (row ? p.h - 17 : 8), Math.max(2, lw - 1.5), 9); } }); g.globalAlpha = 1; }
+    { const p = at.compass, gw = p.w - 8, gh = Math.round(gw * 0.52), read = clamp(0.5 + (price - LIFE.slice(Math.max(0, day - 90), day + 1).reduce((a, b) => a + b, 0) / Math.min(91, day + 1) - 0.33) * 0.75, 0.03, 0.97); zoneGauge(g, p.x + 4, p.y + (p.h - gh) / 2, gw, gh, read, th); }
+    { const p = at.tools, cx = p.x + p.w / 2, shapes: ((y: number) => void)[] = [y => { g.moveTo(cx - 6, y + 5); g.lineTo(cx + 6, y - 5); }, y => { g.moveTo(cx - 6, y + 2); g.lineTo(cx + 5, y - 6); g.moveTo(cx - 5, y + 7); g.lineTo(cx + 6, y - 1); }, y => { for (const d of [-5, -1.5, 2, 5]) { g.moveTo(cx - 6, y + d); g.lineTo(cx + 6, y + d); } }, y => { for (const d of [0, 6, 12]) { g.moveTo(cx - 6, y + 6); g.lineTo(cx + 6, y - 6 + d); } }, y => { g.moveTo(cx - 6, y + 4); g.lineTo(cx - 2, y - 4); g.lineTo(cx + 2, y + 3); g.lineTo(cx + 6, y - 5); }, y => g.rect(cx - 6, y - 4, 12, 8), y => { g.arc(cx, y, 5.5, 0, Math.PI * 2); }];
+      g.strokeStyle = th.muted; g.lineWidth = 1.3; shapes.forEach((shape, i) => { const y = p.y + 16 + i * Math.min(30, (p.h - 26) / shapes.length); g.beginPath(); shape(y); g.stroke(); }); }
+    // The chart: the coins behind it, as they lay on the day shown, then its candles, faint after that day.
+    g.save(); g.beginPath(); g.rect(c.x, c.y, c.w, c.h); g.clip(); const dw = plot.w / LIFE_DAYS, foot = c.y + c.h, tops: number[] = []; for (const p of LIFE) tops.push(Math.max(p, tops.at(-1) ?? p));
+    const area = (a: number, b: number, over: (d: number) => number, under: (d: number) => number): void => { if (b <= a) return; g.beginPath(); for (let d = a; d <= b; d++) g.lineTo(xOfDay(d), over(d)); for (let d = b; d >= a; d--) g.lineTo(xOfDay(d), under(d)); g.closePath(); g.fill(); };
+    for (const [a, b, dim] of [[0, day, 1], [day, LIFE_DAYS, 0.35]] as const) { const close = (d: number): number => lifeY(c, LIFE[d]!); g.fillStyle = coinInk(true, th); g.globalAlpha = 0.13 * dim; area(a, b, close, () => foot); g.fillStyle = coinInk(false, th); g.globalAlpha = 0.26 * dim; area(a, b, d => lifeY(c, tops[d]!), close); }
+    for (let d = 6; d < LIFE_DAYS; d += 9) { const p = LIFE[d]!, y = lifeY(c, p); for (let q = d; q < LIFE_DAYS; q += 4) { g.fillStyle = coinInk(LIFE[q]! >= p, th); g.globalAlpha = 0.42 * left(d, q) * (q > day ? 0.35 : 1); g.fillRect(xOfDay(q), y - 1, dw * 4 + 0.5, 2.4); } }
+    for (let i = 0; i < LIFE_DAYS; i += 4) { const a = LIFE[i]!, b = LIFE[i + 4]!, hi = Math.max(...LIFE.slice(i, i + 5)) + 0.02, lo = Math.min(...LIFE.slice(i, i + 5)) - 0.02, x = xOfDay(i + 2), cw = Math.max(1.5, dw * 2.7); g.globalAlpha = i > day ? 0.3 : 1; g.strokeStyle = th.text; g.lineWidth = 1; g.beginPath(); g.moveTo(x, lifeY(c, hi)); g.lineTo(x, lifeY(c, lo)); g.stroke(); g.fillStyle = b >= a ? th.bid : th.ask; const y0 = lifeY(c, Math.max(a, b)); g.fillRect(x - cw / 2, y0, cw, Math.max(1.5, lifeY(c, Math.min(a, b)) - y0)); }
+    g.globalAlpha = 1; if (on === 'tools') { const a = TURNS[1]!, b = TURNS[5]!, s = ptr ? 1 : smooth(step / 0.6), slope = (LIFE[b]! - LIFE[a]!) / (b - a), end = a + (LIFE_DAYS - a) * s; g.strokeStyle = th.ui; g.lineWidth = 2; g.beginPath(); g.moveTo(xOfDay(a), lifeY(c, LIFE[a]!)); g.lineTo(xOfDay(end), lifeY(c, LIFE[a]! + slope * (end - a))); g.stroke(); }
+    if (hand !== null) { const x = Math.round(xOfDay(day)) + 0.5, y = lifeY(c, price); g.strokeStyle = th.muted; g.lineWidth = 1; g.setLineDash([3, 3]); g.beginPath(); g.moveTo(x, c.y); g.lineTo(x, foot); g.stroke(); g.setLineDash([]); g.fillStyle = th.panel; g.strokeStyle = th.text; g.lineWidth = 2; g.beginPath(); g.arc(x, y, 4.5, 0, Math.PI * 2); g.fill(); g.stroke(); if (!ptr) pointer(g, x + 3, y + 3, th); }
+    g.restore();
+    { // Its coins at the right, by the price they last moved at.
+      const p = at.coins, bins = 26, sums = new Array<number>(bins).fill(0), low = -0.12, high = LIFE_TOP; for (let d = 0; d <= day; d++) sums[Math.max(0, Math.min(bins - 1, Math.floor((LIFE[d]! - low) / (high - low) * bins)))]! += left(d, day); const most = Math.max(...sums, 1e-6);
+      sums.forEach((v, i) => { const q = low + (i + 0.5) / bins * (high - low), y = lifeY(c, q), bh = (c.h - 26) / bins; g.fillStyle = coinInk(q <= price, th); g.globalAlpha = 0.9; g.fillRect(p.x + 2, y - bh / 2 + 0.5, (p.w - 6) * v / most, Math.max(1, bh - 1)); }); g.globalAlpha = 1; const y = lifeY(c, price); g.strokeStyle = th.text; g.setLineDash([3, 3]); g.lineWidth = 1; g.beginPath(); g.moveTo(p.x, y); g.lineTo(p.x + p.w, y); g.stroke(); g.setLineDash([]); }
+    if (!on) return; const p = at[on], title = partTitle(on); font(g, 11, 600); const tw = g.measureText(title).width + 16, low = p.h < 60; g.strokeStyle = th.ui; g.lineWidth = 2.5; g.strokeRect(p.x + 1, p.y + 1, p.w - 2, p.h - 2); g.lineWidth = 1; badge(g, title, clamp(low ? p.x + p.w / 2 - tw / 2 : p.x + 8, 6, w - 6 - tw), low ? p.y + p.h + 5 : p.y + 8, th);
+  },
+  describe(w, h, x, y) { const hit = Object.values(macroParts(w, h)).find(p => x >= p.x && x <= p.x + p.w && y >= p.y && y <= p.y + p.h); return hit ? partText(hit.id) : null; },
+};
+
+/** Skiron's made-up hours (inner/skiron-figure.ts); their words stand here, where the packs' list is read from. */
+const skiron: Scene = skironScene({ smooth, note, strip, fitSize }, () => ({
+  map: tg('A map for the next hour: where forced trades would land, if any happen.'),
+  falls: tg('The price falls. Long positions are closed by force where the bars stood out.'),
+  quiet: tg('A new map. No forced trades happen this hour, and the map expires.'),
+  kept: tg('Past hours keep their maps behind the candles, with what landed on top.'),
+}));
+
+export const SCENES: Readonly<Record<FigureId, Scene>> = { argus, 'argus-stripe': argusStripe, anatomy, 'macro-anatomy': macroAnatomy, colours, recording, 'zoom-price': zoomScene('price'), 'zoom-time': zoomScene('time'), pan, flow, mirror, footprint,
+  'plus-history': plusHistory, 'plus-groups': plusGroups, 'plus-trades': plusTrades, 'plus-heal': plusHeal, 'macro-compass': macroCompass, 'positions-life': positionsLife, 'positions-size': positionsSize, 'level-select': levelSelect, 'positions-pane': positionsPane, 'market-orders': marketOrders, scales, 'macro-horizon': macroHorizon, skiron };
 
 // ---- the widget ----------------------------------------------------------------------------------------------------------------------
 

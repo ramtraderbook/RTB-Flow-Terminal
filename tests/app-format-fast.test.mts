@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { compactUsd, usd } from '../src/app/format.ts';
+import { axisPrice, compactUsd, usd } from '../src/app/format.ts';
 
 const intl = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 });
 
@@ -23,4 +23,11 @@ test('the fast compact form at the edges: a tenth\'s ties, the step into the nex
 
 test('usd keeps its own forms under a thousand and for nothing', () => {
   assert.equal(usd(0), '0'); assert.equal(usd(999.4), '999'); assert.equal(usd(-12.6), '-13'); assert.equal(usd(Number.NaN), '–'); assert.equal(usd(1_234_567), '1.2M');
+});
+
+test('a price on the narrow scale is told in thousands where nothing of it is lost and it is shorter', () => {
+  assert.equal(axisPrice(47_500, 500), '47.5K'); assert.equal(axisPrice(47_000, 500), '47.0K'); assert.equal(axisPrice(48_000, 1_000), '48K');
+  assert.equal(axisPrice(47_250, 50), '47,250', 'a step that needs its tens is written out');
+  assert.equal(axisPrice(1_520, 20), '1,520'); assert.equal(axisPrice(0.3074, 0.0002), '0.3074');
+  for (const step of [100, 200, 250, 500, 1_000, 2_500, 5_000]) { const said = new Set<string>(); for (let i = 1; i < 60; i++) said.add(axisPrice(i * step + 20_000, step)); assert.equal(said.size, 59, `every ${step}: no two prices written alike`); }
 });

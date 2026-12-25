@@ -182,7 +182,7 @@ test('while circles are lit the trade bubbles, the squares and the liquidations 
   assert.match(pane, /this\.#back = this\.circlesLit\?\.\(\) === true \? STEP_BACK : 1;/);
   const order = ['this.positionsLayer?.(ctx, pw, ph);', 'this.#paintBubbles(ctx, state, pw, ph);', 'this.#paintLiquidations(ctx, state, pw, ph);', 'this.#paintAbsorption(ctx, state, pw, ph);'].map(call => pane.indexOf(call));
   assert.ok(order.every((at, i) => at > 0 && (i === 0 || at > order[i - 1]!)), `the circles first, then what stands over them, in the same frame: ${order}`);
-  for (const [from, to, figures] of [['  #paintAbsorption(', '  /** The threshold each venue', /s\.volume && back === 1/], ['  #paintLiquidations(', '  /** The drawn liquidation', /s\.labels && back === 1/]] as const) {
+  for (const [from, to, figures] of [['  #paintAbsorption(', '  /** The threshold each venue', /s\.volume && back === 1/], ['  #paintLiquidations(', '  /** The drawn liquidation', /s\.labels && this\.#dim === 1 && look\.alpha === 1/]] as const) {
     const painter = part(from, to);
     assert.match(painter, /back = this\.#dim/); assert.match(painter, figures);
     for (const [, alpha] of painter.matchAll(/globalAlpha = ([^;]+);/g)) assert.match(alpha!, /back/, `${from} ${alpha}`);

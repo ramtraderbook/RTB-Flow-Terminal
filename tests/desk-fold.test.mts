@@ -5,10 +5,13 @@ import { MAP_PLOT_FLOOR, chooseFold, type FoldInput, type FoldSide } from '../sr
 import { defaultColumns, MIN_SIDE_W, stylesheetColumns } from '../src/app/layouts/layouts.ts';
 import { setPlaced, type ProfilePlacement, type ProfileSet } from '../src/app/traded/profiles.ts';
 import type { ProfileMetric } from '../src/app/measures/registry.ts';
-import type { AppState } from '../src/app/store.ts';
-import { gutter, gutterAt, leftGutter, setCompactGutters } from '../src/app/panes/heat-pane.ts';
+import { initialState, type AppState } from '../src/app/store.ts';
+import { gutter, gutterAt, leftGutter, setCompactGutters, weighedGutterAt } from '../src/app/panes/heat-pane.ts';
+import { setPlusTiersForTests } from '../src/app/plus/config.ts';
 
-/** The map as the heat pane has it: under 520 px its columns narrow (58 + two 16 px strips), over it they are whole (64 + 128 + 128 + a traded column). */
+setPlusTiersForTests(false);
+
+/** The map as the window weighs it (`weighedGutterAt`): under 520 px its columns narrow (58 + two 16 px strips), over it they are whole (64 + 128 + 128 + a traded column). */
 const cliff = (paneW: number): number => paneW - (paneW < 520 ? 90 : 416);
 const side = (o: Partial<FoldSide> = {}): FoldSide => ({ state: 'open', want: 260, min: 200, book: false, ...o });
 const input = (windowW: number, left: Partial<FoldSide>, right: Partial<FoldSide>, o: Partial<FoldInput> = {}): FoldInput =>
@@ -82,6 +85,16 @@ test('gutterAt is the map\'s own columns for any pane width, as the heat pane se
   } finally { setCompactGutters(false, 2000); }
 });
 
+test('a compact map without the liquidation column\'s strips folds what it folded with them: the room they gave up opens no panel (2026-12-23)', () => {
+  const state = (o: Partial<AppState['liqLevels']> = {}, profile = true): AppState => ({ show: { traded: false, profile }, traded: { placements: { version: 1, instances: [] } }, liqLevels: { ...initialState(false).liqLevels, takes: false, ...o } }) as unknown as AppState;
+  for (const [s, more] of [[state(), 16], [state({ split: 'groups' }), 24], [state({ split: 'cohorts' }), 36], [state({}, false), 16], [state({ column: false }), 0], [state({ on: false }), 0]] as const)
+    for (const paneW of [300, 449, 519, 520, 800, 1600]) assert.equal(weighedGutterAt(paneW, s), gutterAt(paneW, s) + (paneW < 520 ? more : 0), `${paneW} ${JSON.stringify(s.liqLevels)}`);
+  // A half screen's window, 1,040 px, the Flow and the Book open at the stylesheet's widths: the Flow folds for the wide map (its column and profile), as it
+  // did. Weighed by the compact map's own gutter it stayed open over a compact map.
+  const css = stylesheetColumns(1040), at = (plotAt: (paneW: number) => number) => chooseFold(input(1040, { want: Math.round(css.flowW), exact: css.flowW }, { want: Math.round(css.sideW), exact: css.sideW }, { plotAt })).fold;
+  assert.deepEqual(at(w => w - weighedGutterAt(w, state())), ['left']); assert.deepEqual(at(w => w - gutterAt(w, state())), []);
+});
+
 test('the layout folds without touching the switches or the plan, and its folded tabs say so', () => {
   const layout = fs.readFileSync('src/app/layout.ts', 'utf8');
   assert.match(layout, /#folded = new Set<Side>\(\)/, 'the fold is its own state');
@@ -90,7 +103,7 @@ test('the layout folds without touching the switches or the plan, and its folded
   assert.match(layout, /class: fold \? 'edge-tab folded' : 'edge-tab'/, 'a folded tab is not a closed one');
   assert.match(layout, /if \(!this\.plotAt \|\| isPhone\(\)\) return \[\];/, 'a phone never folds');
   const main = fs.readFileSync('src/app/main.ts', 'utf8');
-  assert.match(main, /arrange\.plotAt = paneW => paneW - gutterAt\(paneW, store\.state\)/);
+  assert.match(main, /arrange\.plotAt = paneW => paneW - weighedGutterAt\(paneW, store\.state\)/);
 });
 
 test('the pane is weighed at the widths the stylesheet gives, to the fraction, and floored as the map floors it (Sol, 2026-11-03)', () => {

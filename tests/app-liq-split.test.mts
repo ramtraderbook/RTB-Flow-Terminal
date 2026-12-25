@@ -33,13 +33,14 @@ const measure = (text: string): number => text.length * 6;
 test('a split column is two 100 px sub-columns; it is drawn only where the plot keeps the desktop\'s floor, never on a compact map', () => {
   assert.equal(SPLIT_COLUMN_W, 2 * SPLIT_SUB_W);
   assert.ok(SPLIT_SUB_W >= 90, 'two readable sub-columns: about 90 px each at least');
-  const base = { shown: true, compact: false, strip: 16, column: 128, split: true, floor: MAP_PLOT_FLOOR };
+  const base = { shown: true, compact: false, column: 128, split: true, floor: MAP_PLOT_FLOOR };
   // The plot the unsplit column leaves must keep the floor once the column grows by 72 px.
   assert.equal(liqColumnWidth({ ...base, plotUnsplit: MAP_PLOT_FLOOR + 72 }), SPLIT_COLUMN_W, 'just room: split');
   assert.equal(liqColumnWidth({ ...base, plotUnsplit: MAP_PLOT_FLOOR + 71 }), 128, 'a pixel short: the column stays one');
   assert.equal(liqColumnWidth({ ...base, plotUnsplit: Infinity }), 128, 'a pane not laid out yet: one column');
   assert.equal(liqColumnWidth({ ...base, split: false, plotUnsplit: 5_000 }), 128, 'no split: one column');
-  assert.equal(liqColumnWidth({ ...base, compact: true, plotUnsplit: 5_000 }), 16, 'a compact map keeps its strip');
+  assert.equal(liqColumnWidth({ ...base, compact: true, plotUnsplit: 5_000 }), 0, 'a compact map has no column: its lanes show the levels (Karl, 2026-12-23)');
+  assert.equal(liqColumnWidth({ ...base, compact: true, split: false, plotUnsplit: 5_000 }), 0, 'nor one of a single series');
   assert.equal(liqColumnWidth({ ...base, shown: false, plotUnsplit: 5_000 }), 0);
   assert.equal(splitFits(MAP_PLOT_FLOOR + 72, 128, MAP_PLOT_FLOOR), true); assert.equal(splitFits(NaN, 128, MAP_PLOT_FLOOR), false);
   assert.deepEqual(subColumns(400, SPLIT_COLUMN_W), [{ x0: 400, w: 100 }, { x0: 500, w: 100 }]);
@@ -265,7 +266,7 @@ test('the layout asks the same width of the map as the map takes, with a split c
 
 test('the split\'s pieces are where the page draws them: the map\'s split painter, the stripe\'s lanes, the Liq tab\'s halves, the Depth pane\'s note', () => {
   const heat = fs.readFileSync('src/app/panes/heat-pane.ts', 'utf8'), tab = fs.readFileSync('src/app/panes/liq-pane.ts', 'utf8'), depth = fs.readFileSync('src/app/panes/lower-panes.ts', 'utf8');
-  assert.match(heat, /const pair = liveSplit\(state\.liqLevels\), drawn = strip \? null : drawnSplit\(state\);\n\s+if \(drawn\) \{ this\.#paintLiqSplit\(ctx, state, pw, ph, drawn\); return; \}/);
+  assert.match(heat, /const pair = liveSplit\(state\.liqLevels\), drawn = drawnSplit\(state\);\n\s+if \(drawn\) \{ this\.#paintLiqSplit\(ctx, state, pw, ph, drawn\); return; \}/);
   assert.match(heat, /const set: LiqSet = pair\?\.split === 'kinds' \? src\.setOf\(narrowView\(pair\)\) : src;/, 'too narrow: the sum, or everyone\'s');
   assert.match(fs.readFileSync('src/app/liq-stripe.ts', 'utf8'), /splitLanes\(x0, pw, !!takes, sets\.length\)/); assert.match(heat, /this\.#placeLiqCaptions\(ctx, painted\.captions, pw\)/);
   assert.match(heat, /const runs = scaleRuns\(pair\), own = ownScalesOf\(profs\), none: SubScale = \{ maxLevel: 0, maxCum: 0 \};/);
@@ -403,15 +404,14 @@ test('Sol 1 (P2): a move across the split column\'s divider at one height redraw
   assert.equal(subAt(400, 400, SPLIT_COLUMN_W), 0); assert.equal(subAt(499, 400, SPLIT_COLUMN_W), 0); assert.equal(subAt(500, 400, SPLIT_COLUMN_W), 1, 'from the divider on: the right');
   const heat = fs.readFileSync('src/app/panes/heat-pane.ts', 'utf8');
   // The columns the column draws this frame (2026-12-03: under side by side the groups added up where every column has no room).
-  assert.match(heat, /const drawnCols = profile\?\.column === 'liq' && profile\.x !== undefined \? \(COMPACT \? liveSplit\(state\.liqLevels\) : drawnSplit\(state\)\)\?\.cols\.length \?\? 0 : 0;\s+const side = drawnCols > 0 \? `,\$\{subIndexAt\(profile!\.x!, pw, liqColumnW\(state\), drawnCols\)\}` : '';/);
+  assert.match(heat, /const drawnCols = profile\?\.column === 'liq' && profile\.x !== undefined \? drawnSplit\(state\)\?\.cols\.length \?\? 0 : 0;\s+const side = drawnCols > 0 \? `,\$\{subIndexAt\(profile!\.x!, pw, liqColumnW\(state\), drawnCols\)\}` : '';/);
   assert.match(heat, /\$\{profile \? `\$\{profile\.column\},\$\{profile\.y\}\$\{side\}` : ''\}/, 'the side is part of the key');
   assert.match(heat, /at = hv\?\.x !== undefined \? subIndexAt\(hv\.x, x0, W, n\) : 0/, 'and Mirror reads the same side');
 });
 
-test('Sol 4 (P2): a compact map\'s strip draws what a split falls back to (Liq | Stops: the two added up), never liquidations alone', () => {
+test('Sol 4 (P2): a column too narrow to split draws what the split falls back to (Liq | Stops: the two added up), never liquidations alone', () => {
   const heat = fs.readFileSync('src/app/panes/heat-pane.ts', 'utf8');
-  assert.match(heat, /    const pair = liveSplit\(state\.liqLevels\), drawn = strip \? null : drawnSplit\(state\);\n    if \(drawn\) \{/);
-  assert.ok(!/const pair = strip \? null : liveSplit/.test(heat));
+  assert.match(heat, /    const pair = liveSplit\(state\.liqLevels\), drawn = drawnSplit\(state\);\n    if \(drawn\) \{/);
 });
 
 test('Sol 5 (P2): an empty stops lane gives no reading: the liquidations\' lane answers only inside itself', () => {

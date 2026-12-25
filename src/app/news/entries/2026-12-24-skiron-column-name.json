@@ -1,0 +1,20 @@
+{
+ "id": "2026-12-24-skiron-column-name",
+ "date": "2026-12-24",
+ "kind": "better",
+ "plus": true,
+ "text": {
+  "en": "Skiron's column next to the newest candle now shows its logo and name at the top, above \"Next hour\". On a phone, where the column is narrow, it shows the logo alone. The logo is now the same sail Skiron uses on Discord.",
+  "de": "Skirons Spalte neben der neuesten Kerze zeigt jetzt oben sein Logo und seinen Namen, über „Nächste Stunde“. Auf dem Handy, wo die Spalte schmal ist, zeigt sie nur das Logo. Das Logo ist jetzt dasselbe Segel, das Skiron auf Discord nutzt.",
+  "es": "La columna de Skiron junto a la vela más reciente muestra ahora su logo y su nombre en la parte superior, encima de \"Próxima hora\". En el móvil, donde la columna es estrecha, muestra solo el logo. Ahora el logo es la misma vela de barco que Skiron usa en Discord.",
+  "fr": "La colonne de Skiron à côté de la bougie la plus récente affiche maintenant son logo et son nom en haut, au-dessus de « L'heure suivante ». Sur téléphone, où la colonne est étroite, elle affiche le logo seul. Le logo est désormais la même voile que celle de Skiron sur Discord.",
+  "it": "La colonna di Skiron accanto alla candela più recente mostra ora il suo logo e il suo nome in alto, sopra \"Prossima ora\". Sul telefono, dove la colonna è stretta, mostra solo il logo. Ora il logo è la stessa vela che Skiron usa su Discord.",
+  "ja": "最新のローソク足の隣にある Skiron の列の最上部、「次の1時間」の上に Skiron のロゴと名前が表示されるようになりました。列が狭いスマートフォンでは、ロゴだけが表示されます。ロゴは Discord の Skiron と同じ帆のマークに変わりました。",
+  "ko": "최신 캔들 옆 Skiron 열 상단, \"다음 한 시간\" 위에 이제 Skiron 로고와 이름이 표시됩니다. 열이 좁은 휴대폰에서는 로고만 표시됩니다. 로고는 Discord에서 Skiron이 쓰는 돛 모양으로 바뀌었습니다.",
+  "pt": "A coluna de Skiron ao lado da vela mais recente mostra agora o seu logo e o seu nome no topo, acima de \"Próxima hora\". No telemóvel, onde a coluna é estreita, mostra apenas o logo. Agora o logo é a mesma vela de barco que Skiron usa no Discord.",
+  "ru": "Колонка Skiron рядом с последней свечой теперь показывает его логотип и название вверху, над подписью «Следующий час». На телефоне, где колонка узкая, виден только логотип. Логотипом стал тот же парус, что и у Skiron в Discord.",
+  "tr": "En yeni mumun yanındaki Skiron sütunu artık en üstte, \"Sonraki saat\" yazısının üzerinde kendi logosunu ve adını gösteriyor. Telefonda, sütun dar olduğu için yalnızca logo görünüyor. Logo artık Skiron'un Discord'da kullandığı yelken simgesi.",
+  "uk": "Колонка Skiron поруч із останньою свічкою тепер показує його логотип і назву вгорі, над підписом «Наступна година». На телефоні, де колонка вузька, видно лише логотип. Логотипом стало те саме вітрило, яке Skiron використовує в Discord.",
+  "zh": "最新一根 K 线旁的 Skiron 栏现在会在顶部、“下一小时”上方显示它的标志和名称。在手机上，因为这一栏比较窄，只显示标志。标志现在换成了 Skiron 在 Discord 上用的船帆图案。"
+ }
+}

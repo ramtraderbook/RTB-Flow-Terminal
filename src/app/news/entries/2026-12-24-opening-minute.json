@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-24-opening-minute",
+ "date": "2026-12-24",
+ "kind": "fixed",
+ "text": {
+  "en": "The minute in which you open the page no longer stays half empty: about two minutes later its trades, volume, footprint and liquidations are filled in from the recorded history.",
+  "de": "Die Minute, in der du die Seite öffnest, bleibt nicht mehr halb leer: Etwa zwei Minuten später werden ihre Trades, ihr Volumen, ihr Footprint und ihre Liquidationen aus der aufgezeichneten Historie ergänzt.",
+  "es": "El minuto en el que abres la página ya no se queda a medias: unos dos minutos después, sus trades, su volumen, su footprint y sus liquidaciones se completan con el historial grabado.",
+  "fr": "La minute où vous ouvrez la page ne reste plus à moitié vide : environ deux minutes plus tard, ses trades, son volume, son footprint et ses liquidations sont complétés depuis l'historique enregistré.",
+  "it": "Il minuto in cui apri la pagina non resta più mezzo vuoto: circa due minuti dopo, trade, volume, footprint e liquidazioni vengono completati dallo storico registrato.",
+  "ja": "ページを開いた1分間のデータが欠けたままになることはなくなりました。約2分後に、その時間の取引、出来高、フットプリント、清算が記録済みの履歴から補われます。",
+  "ko": "페이지를 연 바로 그 1분이 더 이상 반쯤 비어 있지 않습니다. 약 2분 뒤에 그 시간의 거래, 거래량, 풋프린트, 청산이 기록된 과거 데이터로 채워집니다.",
+  "pt": "O minuto em que abre a página já não fica meio vazio: cerca de dois minutos depois, os trades, o volume, o footprint e as liquidações são completados com o histórico gravado.",
+  "ru": "Минута, в которую вы открываете страницу, больше не остаётся полупустой: примерно через две минуты её сделки, объём, футпринт и ликвидации дополняются из записанной истории.",
+  "tr": "Sayfayı açtığınız dakika artık yarı boş kalmıyor: Yaklaşık iki dakika sonra o dakikanın işlemleri, hacmi, footprint'i ve tasfiyeleri kaydedilmiş geçmişten tamamlanıyor.",
+  "uk": "Хвилина, у яку ви відкриваєте сторінку, більше не лишається напівпорожньою: приблизно за дві хвилини її угоди, обсяг, футпринт і ліквідації доповнюються із записаної історії.",
+  "zh": "打开页面的那一分钟不再缺少一半数据：大约两分钟后，这一分钟的成交、成交量、Footprint 和强平会用已记录的历史补全。"
+ }
+}

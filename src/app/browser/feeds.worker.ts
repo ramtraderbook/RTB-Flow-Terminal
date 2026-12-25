@@ -8,6 +8,8 @@ import type { FeedsIn, FeedsOut, RpcCall } from './protocol.ts';
 import { PREVIEW_MS, waitOf } from './waits.ts';
 import { frameOf } from './levels-frame.ts';
 import { heldOf, importHistory, readLatest, type HistoryRows, type ImportTotals } from './history-import.ts';
+import { LateHours } from './late-hours.ts';
+import { Refill } from './refill.ts';
 import { DAY_HOURS, PHONE_RECENT_HOURS, historyWork, importSince, type MemoryClass } from '../history-window.ts';
 import { parseTilesInfo, type TilesInfo } from '../archive/tiles.ts';
 import { CONTIGUOUS_GAP_MS } from '../../shared/columns.ts';
@@ -100,6 +102,10 @@ let lateHours: LateHours | null = null;
 const flowHoursRead = new Set<number>();
 let flowExtending = false;
 let flowQueuedHours = 0;
+/** Reads what the page missed while it slept (refill.ts); null where nothing is read: no recordings kept, no service, or the history switched off. */
+let refill: Refill | null = null;
+/** The page has been told of the long history's tiles, at its opening or since. */
+let tilesTold = false;
 
 /**
  * The engine starts at once, on the venues' sockets alone, so the book, the price, the trades and the flow move within a second of the
@@ -121,6 +127,17 @@ async function init(selected: string[] | null, known: string[] | null, persist: 
   next.onAbsorption = found => post({ type: 'absorption', groups: found.groups, minutes: found.minutes });
   next.onStatus = venues => post({ type: 'status', venues });
   next.onRecovered = (id, from, to) => post({ type: 'recovered', id, from, to });
+  const late = new LateHours(next, word => { if (word.tiles) tilesTold = true; post(word); });
+  if (keeps && history && historyHours > 0) {
+    refill = new Refill({
+      engine: next, late, kept: () => recordings, url: history, hours: historyHours, retentionMs: BROWSER_RETENTION_MS, share: historyWork(memory), ready: firstImportDone,
+      read: (hour, whole) => { if (whole) flowHoursRead.add(hour); },
+      done: (from, since) => extendFlowAgain(from, since, historyHours),
+      found: (steps, info) => { if (info && !tilesTold) { late.found(info, Object.keys(steps).length > 0); } },
+    });
+    next.onMissed = (from, to) => refill!.missed(from, to);
+    refill.opened(Date.now());
+  }
   next.select(restoreSelection(selected, known, venues) ?? venues.filter(v => v.recommended).map(v => v.id));
   next.start();
   engine = next;
@@ -133,7 +150,6 @@ async function init(selected: string[] | null, known: string[] | null, persist: 
     if (previewDone) return;
     if (next.preview({ load: () => columns })) previewIn();
   };
-  const late = new LateHours(next);
   lateHours = late;
   let rest: Promise<void> | undefined;
   try { rest = (await readRecordings(database, lock, history, historyHours, memory, gridSteps, tiles, newest, late, () => previewDone)).rest; }
@@ -142,51 +158,10 @@ async function init(selected: string[] | null, known: string[] | null, persist: 
   try { next.attach(recordings, gridSteps, rest !== undefined); }
   catch (error) { console.error('the recordings could not be handed to the engine:', error); }
   late.begin();
+  if (tiles.info) tilesTold = true;
   // A pass of the live feeds first: the hand-over and the questions held for it each take a moment of this thread.
   setTimeout(() => { historyDone = true; historyIn(); post({ type: 'history', tiles: tiles.info, hourBooks: tiles.hourBooks, ...(columnsEarly ? { columnsEarly: true } : {}) }); }, 0);
   try { if (rest) { await rest; late.say(); } } finally { firstImportIn(); }
-}
-
-/**
- * The page hears of the hours that come in late this long after the first of them, then after 4 s, 8 s, and every 16 s at most, and once more
- * when no more will come: each word of it makes every pane ask again, so a slow line costs a few rounds of questions rather than one an hour.
- */
-const LATE_FIRST_MS = 800, LATE_AGAIN_MS = 2_500, LATE_MOST_MS = 8_000;
-/**
- * The hours of the recorded history that come in once the engine runs: into it and its recordings, and the page told where they are, several
- * at a time.
- */
-class LateHours {
-  /** The engine has its recordings: what the import adds from here on goes to it. */
-  on = false;
-  #from = Infinity; #to = -Infinity; #found: { tiles: TilesInfo | null; hourBooks: boolean } | null = null;
-  #timer: ReturnType<typeof setTimeout> | null = null; #saidAt = -Infinity; #again = LATE_AGAIN_MS;
-  constructor(private readonly engine: Engine) {}
-
-  begin(): void { this.on = true; }
-  addColumns(kept: Recordings, columns: Parameters<Recordings['importColumns']>[0]): number {
-    const taken = this.engine.lateColumns(columns);
-    for (const { inst, step, column } of taken) kept.columns.save(inst, column, step);
-    return taken.length;
-  }
-  async addRows(kept: Recordings, rows: HistoryRows): Promise<number> {
-    const taken = kept.lateRows(rows, this.engine.holds);
-    await this.engine.lateRows(taken, () => new Promise<void>(resolve => setTimeout(resolve, 0)));
-    return Object.values(taken).reduce((sum, list: readonly unknown[]) => sum + list.length, 0);
-  }
-  landed(hour: number): void { this.#from = Math.min(this.#from, hour); this.#to = Math.max(this.#to, hour + 3_600_000); this.#soon(); }
-  found(tiles: TilesInfo | null, hourBooks: boolean): void { this.#found = { tiles, hourBooks }; this.#soon(); }
-  #soon(): void { this.#timer ??= setTimeout(() => this.say(), Math.max(LATE_FIRST_MS, this.#saidAt + this.#again - performance.now())); }
-  /** Tell the page now what it has not heard of yet, if anything. */
-  say(): void {
-    if (this.#timer) clearTimeout(this.#timer); this.#timer = null;
-    const any = this.#to > this.#from, found = this.#found;
-    if (!any && !found) return;
-    if (this.#saidAt > -Infinity) this.#again = Math.min(LATE_MOST_MS, this.#again * 2);
-    this.#saidAt = performance.now();
-    post({ type: 'late', from: any ? this.#from : 0, to: any ? this.#to : 0, ...(found ?? {}) });
-    this.#from = Infinity; this.#to = -Infinity; this.#found = null;
-  }
 }
 
 /**
@@ -349,6 +324,18 @@ function requestExtendFlow(hours: number): void {
   void runExtendFlow();
 }
 
+/**
+ * The page slept from `from` on, and what it missed has been read from `since` on: where it slept longer than the hours it reads, and Flow
+ * shows more than those, the flow of the hours between is read as when Flow asked for it. Until then those hours do not count as read.
+ */
+function extendFlowAgain(from: number, since: number, historyHours: number): void {
+  if (!(from < since)) return;
+  for (const hour of flowHoursRead) if (hour + 3_600_000 > from && hour < since) flowHoursRead.delete(hour);
+  const shown = flowCoveredHours;
+  flowCoveredHours = Math.min(shown, DAY_HOURS, historyHours);
+  if (shown > flowCoveredHours) requestExtendFlow(shown);
+}
+
 async function runExtendFlow(): Promise<void> {
   let ran = 0, ok = true;
   try {
@@ -364,7 +351,9 @@ async function runExtendFlow(): Promise<void> {
       // extend). Hours sealed during an older visit before `flowLoadedFrom` were not loaded into memory on a phone and must still be read.
       const skip = new Set<number>(flowHoursRead);
       for (const h of kept.importedHours()) if (h >= flowLoadedFrom) skip.add(h);
-      const held = heldOf(kept.columns.load(Math.max(since, flowLoadedFrom)), [...kept.heldCoverage()].filter(r => r.to > flowLoadedFrom).map(r => r.from < flowLoadedFrom ? { ...r, from: flowLoadedFrom } : r), skip);
+      // What the page has recorded since it opened counts as held too.
+      const live = engine?.heldFrom(since) ?? { columns: [], coverage: [] };
+      const held = heldOf([...kept.columns.load(Math.max(since, flowLoadedFrom)), ...live.columns], [...[...kept.heldCoverage()].filter(r => r.to > flowLoadedFrom).map(r => r.from < flowLoadedFrom ? { ...r, from: flowLoadedFrom } : r), ...live.coverage], skip);
       let oldest = Infinity;
       const done = await importHistory({
         url: historyBase, held, since, now, only: 'flow', retryMs: FLOW_RETRY_MS,
@@ -398,7 +387,8 @@ async function runExtendFlow(): Promise<void> {
 
 scope.onmessage = event => {
   const message = event.data;
-  if (message.type === 'visible') { setPageShown(message.shown); return; }
+  // Shown again: a sleep is noticed at once, and what could not be read of the last one is asked for again.
+  if (message.type === 'visible') { setPageShown(message.shown); if (message.shown) { engine?.beat(); refill?.again(); } return; }
   if (message.type === 'init') { init(message.selected, message.known, message.persist, message.coin, message.tier, message.database, message.lock, message.history, message.historyHours, message.memory).catch(error => post({ type: 'failed', error: error instanceof Error ? error.message : String(error) })); return; }
   if (!engine) { if (message.type === 'rpc') post({ type: 'rpc', id: message.id, error: 'the engine has not started' }); return; }
   if (message.type === 'select') engine.select(message.selected);

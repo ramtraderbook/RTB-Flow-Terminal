@@ -72,9 +72,9 @@ export const vwapColor = (line: VwapLine, s: Pick<VwapSettings, 'colors'>, p: Pa
  * Draw each VWAP as a line in the palette's VWAP colour over a halo: the session's solid, with its bands (±1 and ±2 standard deviations,
  * short dashes, fainter), a rolling one's in long dashes, an anchor's dash-dotted with a small triangle where it starts, the whale buys and
  * sells thin and solid in the buy and sell colours (no axis tags: the axis is full enough); the name and price at the right end of the ones
- * running to now. Returns the tags wanted on the price axis (placed with the key levels' tags).
+ * running to now, or at `edge` where something stands at that end. Returns the tags wanted on the price axis (placed with the key levels' tags).
  */
-export function paintVwap(ctx: CanvasRenderingContext2D, lines: readonly VwapLine[], v: View, pw: number, ph: number, p: Palette, s: VwapSettings, board: LabelBoard = new LabelBoard(), anchors: readonly Pick<Anchor, 'id' | 'color'>[] = []): KeyTag[] {
+export function paintVwap(ctx: CanvasRenderingContext2D, lines: readonly VwapLine[], v: View, pw: number, ph: number, p: Palette, s: VwapSettings, board: LabelBoard = new LabelBoard(), anchors: readonly Pick<Anchor, 'id' | 'color'>[] = [], edge = pw): KeyTag[] {
   const tags: KeyTag[] = [];
   if (!lines.length) return tags;
   const halo = p.dark ? 'rgba(0,0,0,0.55)' : 'rgba(255,255,255,0.75)';
@@ -137,9 +137,9 @@ export function paintVwap(ctx: CanvasRenderingContext2D, lines: readonly VwapLin
   ctx.font = '600 10px ui-sans-serif, system-ui, sans-serif'; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
   for (const l of labels.sort((a, b) => a.rank - b.rank)) {
     const w = ctx.measureText(l.text).width + 8;
-    if (l.y < 7 || l.y > ph - 7 || !board.claim({ x0: pw - 2 - w, x1: pw - 2, y0: l.y - 7, y1: l.y + 7 })) continue;
-    ctx.globalAlpha = 0.85; ctx.fillStyle = p.panel; ctx.fillRect(pw - 2 - w, l.y - 7, w, 14);
-    ctx.globalAlpha = 1; ctx.fillStyle = l.color; ctx.fillText(l.text, pw - 6, l.y);
+    if (l.y < 7 || l.y > ph - 7 || !board.claim({ x0: edge - 2 - w, x1: edge - 2, y0: l.y - 7, y1: l.y + 7 })) continue;
+    ctx.globalAlpha = 0.85; ctx.fillStyle = p.panel; ctx.fillRect(edge - 2 - w, l.y - 7, w, 14);
+    ctx.globalAlpha = 1; ctx.fillStyle = l.color; ctx.fillText(l.text, edge - 6, l.y);
   }
   ctx.restore();
   return tags;

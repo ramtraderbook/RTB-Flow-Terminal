@@ -454,3 +454,32 @@ html[data-material="glass"] .pd button:is(.pd-scene, .pd-lv-row):hover { --pd-fa
 .pd-side-key.on { border-color: var(--text); background: var(--text); color: var(--panel); font-weight: 700; }
 .pd-side .pd-vis-tag { margin: 4px 0; font-size: 12px; }
 @media (prefers-reduced-motion: reduce) { .pd-side-col { transition: none; } }
+
+/* ---- the Macro view's Compass (compass.ts): its seven zones from the buy colour to the sell colour over a neutral middle ---- */
+.pd-cp .pd-c0 { --z: var(--bid); } .pd-cp .pd-c1 { --z: color-mix(in srgb, var(--bid) 74%, var(--bg)); } .pd-cp .pd-c2 { --z: color-mix(in srgb, var(--bid) 46%, var(--muted)); }
+.pd-cp .pd-c3 { --z: var(--muted); }
+.pd-cp .pd-c4 { --z: color-mix(in srgb, var(--ask) 46%, var(--muted)); } .pd-cp .pd-c5 { --z: color-mix(in srgb, var(--ask) 74%, var(--bg)); } .pd-cp .pd-c6 { --z: var(--ask); }
+.pd-cp .pd-cstop { stop-color: var(--z); }
+.pd-cp .pd-cband { fill: var(--z); opacity: .12; }
+.pd-cp text.pd-cname { fill: var(--text); font-size: 9.4px; opacity: .8; }
+.pd-cp .pd-cline { fill: none; stroke-width: 2.1; stroke-linejoin: round; stroke-linecap: round; }
+.pd-cp .pd-cpale { stroke: var(--muted); stroke-width: 1.2; opacity: .4; }
+.pd-cp .pd-csign { fill: var(--text); stroke: var(--bg); stroke-width: 1.2; }
+.pd-cp .pd-cdot { fill: var(--text); stroke: var(--bg); stroke-width: 1.4; }
+.pd-cp .pd-cway { fill: none; stroke: var(--text); stroke-width: 1.4; stroke-dasharray: 2.5 3; }
+.pd-cp .pd-cring { fill: var(--bg); stroke: var(--text); stroke-width: 1.6; }
+.pd-cp .pd-chand { fill: var(--text); stroke: var(--bg); stroke-width: 1; stroke-linejoin: round; }
+.pd-cp .pd-cface { fill: var(--bg); stroke: var(--edge, var(--line)); }
+.pd-cp .pd-carc { fill: none; stroke: var(--z); stroke-width: 8; }
+.pd-cp .pd-cneedle { stroke: var(--text); stroke-width: 2.6; }
+.pd-cp text.pd-chere { fill: var(--text); font-size: 13px; font-weight: 650; }
+
+/* ---- the Macro view's Horizon (horizon.ts): in the theme's plain ink, since a range says no direction ---- */
+.pd-cp .pd-zouter { fill: var(--text); opacity: .09; } .pd-cp .pd-zinner { fill: var(--text); opacity: .12; }
+.pd-cp .pd-zmid { stroke: var(--text); stroke-width: 1.2; stroke-dasharray: 1.5 3.5; opacity: .7; }
+.pd-cp .pd-zpast { fill: none; stroke: var(--text); stroke-width: 1.8; stroke-linejoin: round; }
+.pd-cp .pd-zway { fill: none; stroke: var(--text); stroke-width: 1; stroke-linejoin: round; opacity: .5; }
+.pd-cp .pd-zway.pd-zout { stroke-dasharray: 2.5 2.5; }
+.pd-cp .pd-zend { fill: var(--text); stroke: var(--bg); stroke-width: 1; } .pd-cp .pd-zend.pd-zout { fill: var(--bg); stroke: var(--text); stroke-width: 1.4; }
+.pd-cp .pd-zspan { fill: none; stroke: var(--muted); stroke-width: 1.2; }
+.pd-cp text.pd-zcount { fill: var(--text); font-size: 9.6px; font-weight: 650; }

@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { DEFAULT_SHARE, DEFAULT_TAB, DOCK_TABS, axisOf, clampSize, fillsArea, keepOldTab, openingTab, resolveTab, tabsFor } from '../src/app/dock.ts';
+import { DEFAULT_SHARE, DEFAULT_TAB, DOCK_TABS, axisOf, clampSize, fillsArea, keepOldTab, moreFor, resolveTab, tabsFor } from '../src/app/dock.ts';
+import { paneOn } from '../src/app/pane-on.ts';
 import { DEFAULT_SHOW } from '../src/app/store.ts';
 import { starterScripts } from '../src/app/script/starter.ts';
 
@@ -10,7 +11,7 @@ test('every window opens on the Map until a tab is tapped (Karl, 2026-12-22; Liq
   // The key is the one from before, so a tab someone left is the one they come back to.
   assert.match(fs.readFileSync('src/app/dock.ts', 'utf8'), /const KEY = 'hlm-dock-tab-v4'/);
   // main.ts says where the levels are there (on, with an address, and the coin on screen BTC) and whether the Tape has its tab.
-  assert.match(fs.readFileSync('src/app/main.ts', 'utf8'), /dock\.sync\(\{ \.\.\.s\.show, script: scriptRows\(s\), liq: liqOn, liqHere: liqOn && currentCoin\(\)\.coin === BTC\.coin, tape: s\.phoneTapeTab \}\);/);
+  assert.match(fs.readFileSync('src/app/main.ts', 'utf8'), /dock\.sync\(\{ \.\.\.s\.show, script: scriptRows\(s\), liq: liqOn && currentCoin\(\)\.coin === BTC\.coin, tape: s\.phoneTapeTab \}\);/);
 });
 
 /** A browser's storage. */
@@ -39,29 +40,54 @@ test('who used the page before the Map came first keeps what they were used to, 
   assert.ok(main.indexOf('keepOldTab(window.localStorage, returning, isPhone())') < main.indexOf('new Dock(main)'));
 });
 
-test('a saved Liq tab does not open on another coin: that visit opens on the Map, the saved choice stays (Karl, 2026-11-30)', () => {
-  const withLiq = new Set(tabsFor({ ...DEFAULT_SHOW, liq: true })), without = new Set(tabsFor({ ...DEFAULT_SHOW, liq: false }));
-  // Another coin than BTC: the levels are on and have an address, but are not there for it.
-  assert.equal(openingTab('liq', withLiq, false), null);
-  assert.equal(resolveTab(openingTab('liq', withLiq, false) ?? DEFAULT_TAB, { ...DEFAULT_SHOW, liq: true }), 'map', 'the Map, never "BTC only for now"');
-  // BTC: the saved Liq tab opens as before; any other saved tab opens on any coin.
-  assert.equal(openingTab('liq', withLiq, true), 'liq');
-  for (const tab of ['candle', 'flow', 'map', 'book'] as const) assert.equal(openingTab(tab, withLiq, false), tab);
-  // The levels off or without an address: no Liq tab at all, so the saved one falls back as it always did (to the map).
-  assert.equal(openingTab('liq', without, false), 'liq');
-  assert.equal(resolveTab('liq', { ...DEFAULT_SHOW, liq: false }), 'map');
-  // Judged once, when the page first lays its tabs out: a Liq tab tapped on another coin stays open, and nothing is written to storage.
-  const src = fs.readFileSync('src/app/dock.ts', 'utf8');
-  assert.match(src, /if \(this\.#liqHere === null\) \{ this\.#liqHere = show\.liqHere \?\? !!show\.liq; this\.#wanted = openingTab\(this\.#wanted, available, this\.#liqHere\); \}/);
-  assert.doesNotMatch(src.slice(src.indexOf('export const openingTab'), src.indexOf('/** The tabs available')), /localStorage/);
+test('another coin than BTC has no Liq tab: a phone left on it opens on the Map there, and on Liq again on BTC (Karl, 2026-11-30 and 2026-12-23)', () => {
+  const btc = { ...DEFAULT_SHOW, liq: true }, eth = { ...DEFAULT_SHOW, liq: false };
+  assert.deepEqual(tabsFor(btc).slice(0, 4), ['map', 'liq', 'flow', 'book']);
+  assert.deepEqual(tabsFor(eth), tabsFor(btc).filter(id => id !== 'liq'), 'never an empty tab');
+  assert.equal(resolveTab('liq', btc), 'liq');
+  assert.equal(resolveTab('liq', eth), 'map', 'the Map, never "BTC only for now"');
+  for (const tab of ['flow', 'map', 'book'] as const) assert.equal(resolveTab(tab, eth), tab);
+  // Laying the tabs out saves nothing: what was tapped is what BTC opens on.
+  const src = fs.readFileSync('src/app/dock.ts', 'utf8'), sync = src.slice(src.indexOf('  sync(show: TabNeeds): void {'), src.indexOf('  /** Open `tab` for this visit'));
+  assert.doesNotMatch(sync, /localStorage/);
 });
 
-test('the Tape is off a phone\'s bar until its switch in Settings is on (Karl, 2026-12-22), and comes last', () => {
-  assert.ok(!tabsFor({ ...DEFAULT_SHOW, liq: true }).includes('candle'));
-  assert.equal(resolveTab('candle', DEFAULT_SHOW), 'map', 'switched off while it is open: the Map');
-  assert.equal(tabsFor({ ...DEFAULT_SHOW, liq: true, script: true, tape: true }).at(-1), 'candle');
+test('More holds every view the bar has no button for, two taps away; one switched on in Settings has a tab of its own (Karl, 2026-12-23)', () => {
+  const start = { ...DEFAULT_SHOW, liq: true, script: false };
+  assert.deepEqual(moreFor(start), ['depth', 'oi', 'delta', 'ls', 'stats', 'candle']);
+  assert.deepEqual(moreFor({ ...start, oi: true, tape: true }), ['depth', 'delta', 'ls', 'stats'], 'not twice');
+  assert.deepEqual(tabsFor({ ...start, oi: true }), ['map', 'liq', 'flow', 'book', 'oi']);
+  // What More has open is a tab like any other: kept over a reload, and over its switch in Settings going off.
+  for (const tab of moreFor(start)) assert.equal(resolveTab(tab, start), tab);
+  assert.equal(resolveTab('script', { ...start, script: false }), 'map', 'the Scripts tab is there only for scripts drawn in rows');
+  // Each says what it shows: a phone has no tips to read. Its switch is what the tray reads.
+  for (const tab of DOCK_TABS.filter(t => t.more)) { assert.ok(tab.needs, tab.id); assert.ok(tab.more!.name && tab.more!.what.length <= 34, tab.id); }
+});
+
+test('a view opened from More is drawn while its tab is open and leaves no switch on behind it', () => {
+  const off = { show: { ...DEFAULT_SHOW }, morePane: null }, oi = { ...off, morePane: 'oi' as const };
+  assert.equal(paneOn(off, 'oi'), false); assert.equal(paneOn(oi, 'oi'), true); assert.equal(paneOn(oi, 'delta'), false);
+  assert.equal(paneOn({ show: { ...DEFAULT_SHOW, delta: true } }, 'delta'), true, 'switched on, wherever');
+  const main = fs.readFileSync('src/app/main.ts', 'utf8'), store = fs.readFileSync('src/app/store.ts', 'utf8');
+  assert.match(main, /p\.root\.hidden = !paneOn\(s, key\)/);
+  assert.match(main, /const morePane = isPhone\(\) \? dock\.borrowed : null; if \(store\.state\.morePane !== morePane\) store\.set\(\{ morePane, show: \{ \.\.\.store\.state\.show \} \}\);/);
+  assert.match(main, /tape: s\.phoneTapeTab \}\);\n    syncMore\(\);/, 'told as the tabs are laid out');
+  assert.match(main, /dock\.onChange = \(\) => \{ syncMore\(\);/, 'and as a tab is chosen');
+  assert.doesNotMatch(/const PERSISTED: \(keyof AppState\)\[\] = \[[^\]]*\]/.exec(store)![0], /morePane/, 'the tab is what is saved');
+  // Nothing that asks whether one of these panes is wanted reads its switch alone.
+  for (const file of ['src/app/panes/heat-pane.ts', 'src/app/panes/ls-pane.ts', 'src/app/oi-fine.ts']) {
+    assert.doesNotMatch(fs.readFileSync(file, 'utf8'), /state\.show\.(?:oi|delta|ls|stats)\b/, file);
+  }
+});
+
+test('the Tape is under More until its switch in Settings is on, which gives it a tab of its own, the last (Karl, 2026-12-22 and 2026-12-23)', () => {
+  const start = { ...DEFAULT_SHOW, liq: true, script: false };
+  assert.ok(!tabsFor(start).includes('candle') && moreFor(start).includes('candle'));
+  assert.equal(tabsFor({ ...start, script: true, tape: true }).at(-1), 'candle', 'after the Scripts');
+  assert.ok(!moreFor({ ...start, tape: true }).includes('candle'));
+  assert.equal(resolveTab('candle', { ...start, tape: false }), 'candle', 'open from More, or left open there');
   assert.match(fs.readFileSync('src/app/toolbar.ts', 'utf8'), /phoneTapeTab: /);
-  // A chosen tab whose pane was switched off falls back to the map.
+  // A chosen tab that neither the bar nor More has any more falls back to the map.
   assert.equal(resolveTab('flow', { ...DEFAULT_SHOW, cvd: false }), 'map');
 });
 
@@ -76,7 +102,7 @@ test('the tab a phone opens on is the leftmost of the bar (Karl, 2026-10-26): th
   // Liquidity Tracker has no tab on a phone: Liq took its place next to the Book (Karl, 2026-11-01); without an address for the levels there
   // is no Liq tab either.
   const main = fs.readFileSync('src/app/main.ts', 'utf8');
-  assert.match(main, /const liqOn = s\.liqLevels\.on && !!liqLevelsUrl\(\);\n\s+dock\.sync\(\{ \.\.\.s\.show, script: scriptRows\(s\), liq: liqOn,/);
+  assert.match(main, /const liqOn = s\.liqLevels\.on && !!liqLevelsUrl\(\);\n\s+dock\.sync\(\{ \.\.\.s\.show, script: scriptRows\(s\), liq: liqOn && currentCoin\(\)\.coin === BTC\.coin,/);
   assert.match(main, /const scriptRows = \(s: typeof store\.state\): boolean => s\.show\.script && script\.hasRows;/);
   assert.match(fs.readFileSync('src/app/panes/script-pane.ts', 'utf8'), /get hasRows\(\): boolean \{ return this\.#records\.some\(r => r\.on && this\.#inPane\(r\)\); \}/);
   assert.ok(!starterScripts().some(s => s.on && s.place === 'pane'), 'no script a page starts with is on in the Scripts pane');

@@ -124,8 +124,12 @@ export interface EngineHolds {
   footprintStep(inst: string, step: number): number | undefined;
   /** Whether it holds `inst`'s footprint minute at `t`. */
   holdsFootprint(inst: string, t: number): boolean;
-  /** Whether it recorded `inst`'s trades at `t` itself, since it started. */
+  /** Whether `inst`'s trades at `t` were recorded since it started: by itself, or by an hour it has taken since. */
   recorded(inst: string, t: number): boolean;
+  /** The same for the whole minute that begins at `t`, trades and absorption (a stretch recovered from a venue's history has no absorption). */
+  recordedMinute(inst: string, t: number): boolean;
+  /** Forgets those of the large trades it took itself that `gone` picks, written already or not. */
+  dropPrints(gone: (print: Print) => boolean): void;
 }
 /** What the recordings took of an hour that came in late. */
 export interface LateRows {
@@ -156,6 +160,11 @@ const NOTES_MAX = 100_000;
  * connects, hours of them from dYdX): only the recordings can say whether it was counted already, and `attach` plays it in with them.
  */
 const RESENT_MS = 10_000;
+/**
+ * A page that has heard nothing for this long has missed a stretch worth reading back (`Engine.beat`): a phone that slept, a computer that
+ * was suspended, a line that was down. Well past the once a minute a browser may run a hidden page's timers at: such a page goes on recording.
+ */
+export const MISSED_MS = 150_000;
 /** At most this many orders announced before the hand-over are remembered (`#announced`). */
 const ANNOUNCED_MAX = 200_000;
 const orderKey = (o: MarketOrder): string => `${o.instrumentId}|${o.tradeId}`;
@@ -258,6 +267,22 @@ export class Engine {
   onStatus: (venues: VenueStatus[]) => void = () => {};
   /** A gap of `id` was filled from the venue's history over [from, to): what was asked about it may have changed. */
   onRecovered: (id: string, from: number, to: number) => void = () => {};
+  /**
+   * Nothing was heard over [from, to) (`beat`): a page that slept, or whose line was down. Whether the recorded history will be read over it
+   * (app/browser/refill.ts): its trades are then the history's to bring until `refilledTo`.
+   */
+  onMissed: ((from: number, to: number) => boolean) | null = null;
+  /** When a feed was last heard (0: none yet) and when `beat` last looked. */
+  #heardAt = 0; #lookedAt = 0;
+  /** The stretches missed (`onMissed`), and those the recorded history is read over, which end where its last reading did (Infinity: under way). */
+  #missed: { from: number; to: number }[] = [];
+  #refills: { from: number; to: number }[] = [];
+  /** A stretch was missed while the recordings were still to come: what was recorded before it is settled at the hand-over (`#settle`). */
+  #settleThen = false;
+  /** How many late hours are being taken in (`lateRows`), and what a recovery brought meanwhile: it is applied after them. */
+  #taking = 0; readonly #recoveredMeanwhile: RecoveryResult[] = [];
+  /** The minutes of flow that came in late with no word that their trades were recorded (an hour taken light), `id|minute`: a recovery adds none to them. */
+  readonly #lateFlow = new Set<string>();
   readonly #historyFetch: HistoryFetch;
   readonly #recoveryBudget: RecoveryBudget;
   /** The end of the newest footprint minute each instrument had when the engine started (read from storage). */
@@ -370,9 +395,12 @@ export class Engine {
     for (const list of this.#oiLive.values()) list.sort((a, b) => Number(a.observationTimestamp) - Number(b.observationTimestamp));
   }
 
-  /** Readings that came in late (`lateRows`), into the live series: a minute this engine read itself stays its own. */
+  /**
+   * Readings that came in late (`lateRows`), into the live series: a minute this engine read itself stays its own, except one it did not hear
+   * the end of (`#missed`): the minute keeps its last reading.
+   */
   #lateOi(rows: readonly OiReading[]): void {
-    const started = Math.floor(this.#startedAt / 60_000) * 60_000;
+    const started = Math.floor(this.#startedAt / 60_000) * 60_000, cutShort = (minute: number): boolean => this.#missed.some(m => minute + 60_000 > m.from && minute + 60_000 <= m.to);
     for (const venue of new Set(rows.map(r => r.venue))) {
       let list = this.#oiLive.get(venue); if (!list) { list = []; this.#oiLive.set(venue, list); }
       const held = new Map(list.map((row, i) => [Number(row.observationTimestamp), i]));
@@ -380,7 +408,7 @@ export class Engine {
         if (stored.venue !== venue) continue;
         const r = oneSidedReading(stored), minute = Math.floor(r.t / 60_000) * 60_000, i = held.get(minute);
         const row: OiRow = { observationTimestamp: minute, base: r.base, ...(r.quote !== undefined ? { quote: r.quote } : {}) };
-        if (i === undefined) { held.set(minute, list.length); list.push(row); } else if (minute < started) list[i] = row;
+        if (i === undefined) { held.set(minute, list.length); list.push(row); } else if (minute < started || cutShort(minute)) list[i] = row;
         this.#oiNewest.set(venue, Math.max(this.#oiNewest.get(venue) ?? 0, r.at ?? r.t));
       }
       list.sort((a, b) => Number(a.observationTimestamp) - Number(b.observationTimestamp));
@@ -476,6 +504,7 @@ export class Engine {
     if (this.#oiStore && this.#oiUnsaved.length) this.#oiStore.save(this.#oiUnsaved, this.#now() - this.#retentionMs);
     this.#oiUnsaved = [];
     this.#lastStatus = ''; this.#lastTick = '';
+    if (this.#settleThen) { this.#settleThen = false; this.#settle(); }
     if (this.#timer) this.#hydrateLater();
   }
 
@@ -490,7 +519,58 @@ export class Engine {
     },
     holdsFootprint: (inst, t) => this.footprints.holds(inst, t),
     recorded: (inst, t) => t >= this.#startedAt && this.tradeCoverage.covered(inst, t, t + 1).length > 0,
+    recordedMinute: (inst, t) => t >= this.#startedAt && coveredMs(this.tradeCoverage.covered(inst, t, t + COLUMN_MS, 'live'), t, t + COLUMN_MS) >= COLUMN_MS,
+    dropPrints: gone => this.printStream.drop(gone),
   };
+
+  // ---- What it missed -------------------------------------------------------------------------------------------------------------
+
+  /**
+   * Whether a stretch was missed: nothing heard from any feed, or no look taken, for `MISSED_MS`. Looked at before every pass and before a
+   * trade that comes after such a silence (a page back from being frozen hands on what its sockets held before its first pass), and by whoever
+   * knows the page has just come back; a page that is only hidden goes on being heard. The minute it broke off in is settled as it was, books
+   * and absorption, so the history's copy of it and of the minutes after can take their places (`DepthRecorder.adopt`, `AbsorptionRecorder.adopt`).
+   */
+  beat(now = this.#now(), heard = this.#lastHeard()): void {
+    const from = this.#heardAt, missed = from > 0 && (heard - from > MISSED_MS || now - this.#lookedAt > MISSED_MS);
+    this.#lookedAt = now;
+    this.#heardAt = Math.max(from, missed ? now : heard);
+    if (!missed || !this.onMissed?.(from, now)) return;
+    if (this.#waiting) this.#settleThen = true; else this.#settle();
+    const kept = (list: { from: number; to: number }[]): { from: number; to: number }[] => list.filter(s => s.to > now - this.#retentionMs);
+    this.#missed = [...kept(this.#missed), { from, to: now }];
+    for (const key of this.#lateFlow) if (Number(key.slice(key.lastIndexOf('|') + 1)) < now - this.#retentionMs) this.#lateFlow.delete(key);
+    if (!this.#refills.some(r => r.to === Infinity)) this.#refills = [...kept(this.#refills), { from, to: Infinity }];
+  }
+  /** What was recorded is final, and written: the history's copy of a minute is stored after the page's own part of it. */
+  #settle(): void { this.recorder.flush(); this.absorption.step(true); this.absorption.flush(); }
+  /** When any feed last brought something. */
+  #lastHeard(): number { let at = 0; for (const run of this.#runs.values()) for (const c of [run.book, ...run.trades]) if (c.lastUpdate > at) at = c.lastUpdate; return at; }
+
+  /** The recorded history is read up to `before` and no further (`onMissed`): from there on every trade that comes is counted here again. */
+  refilledTo(before: number): void { for (const r of this.#refills) if (r.to === Infinity) r.to = Math.max(r.from, before); }
+  /**
+   * Whether a trade is the recorded history's to bring: stamped in a stretch it is read over (`#refills`), at a time this page did not listen
+   * itself. A venue sends its recent trades again as it connects: counted here they would stand beside the history's copy of them.
+   */
+  #theirs(id: string, t: number, now: number): boolean { return this.#refills.some(r => t >= r.from && t < r.to) && !this.tradeCoverage.listened(id, t, now); }
+  /** The markets whose trades are listened to now. */
+  get listening(): string[] { return [...this.#runs.values()].map(run => run.book.instrumentId).filter(id => this.tradeCoverage.isOpen(id)); }
+  /** Since when the newest of them has been listened to without a break; null while none is. */
+  get listeningSince(): number | null {
+    let since: number | null = null;
+    for (const run of this.#runs.values()) { const from = this.tradeCoverage.openFrom(run.book.instrumentId); if (from !== null && from > (since ?? 0)) since = from; }
+    return since;
+  }
+
+  /** What the running recorders hold from `since` on, for judging which hours are worth reading (shared/history-hour.ts `heldOf`). */
+  heldFrom(since: number): { columns: { instrumentId: string; step: number; column: Column }[]; coverage: { inst: string; metric: 'trades'; from: number; to: number }[] } {
+    const columns = [...this.recorder.columns].flatMap(([instrumentId, list]) => { const step = this.recorder.steps.get(instrumentId); return step === undefined ? [] : list.filter(column => column.t >= since).map(column => ({ instrumentId, step, column })); });
+    const coverage = this.tradeCoverage.instruments.flatMap(inst => this.tradeCoverage.spans(inst, since).map(({ from, to }) => ({ inst, metric: 'trades' as const, from, to })));
+    return { columns, coverage };
+  }
+  /** The footprint's rows and the large trades in memory: what a device's share of the history is counted in (app/history-window.ts). */
+  get workHeld(): number { return this.footprints.rowsHeld + this.printStream.rowsHeld; }
 
   /** Map minutes of the recorded history that came in late, into the running recorder: those it took, as it holds them. */
   lateColumns(incoming: readonly { inst: string; step: number; column: Column }[]): { inst: string; step: number; column: Column }[] {
@@ -509,6 +589,11 @@ export class Engine {
    * hour is in, and asks for that stretch again.
    */
   async lateRows(rows: LateRows, turn: () => Promise<void>): Promise<void> {
+    this.#taking++;
+    try { await this.#takeLate(rows, turn); }
+    finally { if (--this.#taking === 0) for (const result of this.#recoveredMeanwhile.splice(0)) this.#applyRecovered(result); }
+  }
+  async #takeLate(rows: LateRows, turn: () => Promise<void>): Promise<void> {
     let from = Infinity, to = -Infinity;
     for (let i = 0; i < rows.footprint.length; i += LATE_MINUTES) {
       for (const { inst, t } of this.footprints.adopt(rows.footprint.slice(i, i + LATE_MINUTES))) {
@@ -526,6 +611,7 @@ export class Engine {
     await turn();
     this.absorption.adopt(rows.absorption);
     this.tradeCoverage.adopt(rows.coverage);
+    for (const { inst, t } of rows.flow) if (!this.tradeCoverage.adopted(inst, t)) this.#lateFlow.add(`${inst}|${t}`); else this.#lateFlow.delete(`${inst}|${t}`);
   }
 
   // ---- Venues ---------------------------------------------------------------------------------------------------------------------
@@ -590,6 +676,7 @@ export class Engine {
 
   /** One pass: value the books, record, and tell the page what changed. */
   step(now = this.#now()): void {
+    this.beat(now);
     const books = this.#value(now), note: Extract<Note, { k: 'pass' }> | null = this.#keeping ? { k: 'pass', at: now, passes: [], books: null } : null;
     // The trades of each instrument are covered while every feed carrying them is live (a failed one up to its last message).
     for (const run of this.#runs.values()) {
@@ -664,6 +751,7 @@ export class Engine {
 
   readonly #trade = (trade: TradeEvent): void => {
     const now = this.#now();
+    if (now - this.#heardAt > MISSED_MS) this.beat(now, now);
     if (this.#keeping) {
       this.#note({ k: 'trade', at: now, trade: { ...trade } });
       if (trade.t < this.#startedAt - RESENT_MS) return;
@@ -680,7 +768,7 @@ export class Engine {
    * venue sending its recent trades again after a reload) is counted nowhere a second time.
    */
   #take(trade: TradeEvent, orders: OrderBuilder, now: number): boolean {
-    if (trade.t < this.#countsFrom || this.#recorded.holds(trade.instrumentId, trade.t)) return false;
+    if (trade.t < this.#countsFrom || this.#recorded.holds(trade.instrumentId, trade.t) || (this.#refills.length > 0 && this.#theirs(trade.instrumentId, trade.t, now))) return false;
     const row = { instrumentId: trade.instrumentId, tradeId: trade.tradeId, side: trade.side, price: trade.price, notionalUsd: trade.notionalUsd, sourceTimestamp: trade.t };
     this.flows.ingest([row]);
     // A trade seen before (a feed that replays after a reconnect) is in the footprint already, and must not count twice in the candle either.
@@ -851,14 +939,16 @@ export class Engine {
    * One gap's recovered trades into the recordings, in one step with the stretch they cover: the footprint takes those the live recording does
    * not hold already (by trade id: the seam's last guard), the flow the same, their market orders (rebuilt from them alone) go to the size
    * statistics and the large orders without being handed on as new. Never the live callback: not the price, the candle, the trade dust or
-   * the order builder of the live trades.
+   * the order builder of the live trades. The recorded history may have filled the gap meanwhile (`lateRows`: a page back from the background
+   * asks for both): the trades of a stretch it brought are there already, under no trade id.
    */
   #applyRecovered(result: RecoveryResult): void {
+    if (this.#taking) { this.#recoveredMeanwhile.push(result); return; }
     const id = result.job.id, taken: HistoryTrade[] = [], byId = new Map(result.rows.map(r => [r.tradeId, r]));
-    const rows = result.rows.map(r => ({ instrumentId: id, tradeId: r.tradeId, side: r.side, price: r.price, notionalUsd: r.notionalUsd, sourceTimestamp: r.t }));
+    const rows = result.rows.filter(r => !this.tradeCoverage.adopted(id, r.t)).map(r => ({ instrumentId: id, tradeId: r.tradeId, side: r.side, price: r.price, notionalUsd: r.notionalUsd, sourceTimestamp: r.t }));
     const accepted: typeof rows = [];
     this.footprints.ingest(rows, row => { const r = byId.get(String(row.tradeId)); if (r) { taken.push(r); accepted.push(row as (typeof rows)[number]); } });
-    this.flows.ingest(accepted);
+    this.flows.ingest(this.#lateFlow.size ? accepted.filter(r => !this.#lateFlow.has(`${id}|${Math.floor(r.sourceTimestamp / COLUMN_MS) * COLUMN_MS}`)) : accepted);
     const orders = rebuildOrders(id, taken);
     this.footprints.countOrders(orders);
     this.printStream.ingest(orders.map(orderRow), false);

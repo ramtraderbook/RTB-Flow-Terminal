@@ -63,6 +63,15 @@ export const isHandheldPhone = (): boolean => typeof screen !== 'undefined' && h
  */
 export type MemoryClass = 'phone' | 'tablet' | 'desktop';
 export const HISTORY_WORK: Readonly<Record<MemoryClass, number>> = { phone: 300_000, tablet: 1_000_000, desktop: Infinity };
+/**
+ * What a page that wakes may read of the footprint rows and large trades it missed (app/browser/refill.ts), on a device whose share is
+ * `share`: what its recorders (`held`, a day of its own recording included) leave of the share, and at least a sixth of it (some three quarters
+ * of an hour of a usual day on a phone), so a page that has been open for hours still shows the trades of its last sleep. That least is given
+ * until the sleeps of a visit have brought half a share past it (`beyond`): however often a phone wakes, they add no more than that. What does
+ * not fit is taken light, the older minutes first (`importHistory`): the map and the flow are whole all the same.
+ */
+export const refillWork = (share: number, held: number, beyond: number): number =>
+  Number.isFinite(share) ? Math.max(0, share - held, Math.min(share / 6, share / 2 - beyond)) : Infinity;
 /** A phone in the hand (`isHandheldPhone`), else a tablet (`isTablet`), else a desktop. */
 export const memoryClass = (phone: boolean, tablet: boolean): MemoryClass => phone ? 'phone' : tablet ? 'tablet' : 'desktop';
 /** The share of a class sent by a page (an unknown one reads as a desktop's, as before the classes). */

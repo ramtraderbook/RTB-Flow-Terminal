@@ -13,15 +13,18 @@ import { canAlert } from './alerts.ts';
  * on past either end), a zone between two corners, a vertical line at a moment, a note pinned to a point, a Fibonacci retracement between two
  * swings, a parallel channel (a line between two points and its parallel through a third) and a position (an entry, its stop and its
  * target over a stretch of time: a long when the stop is below the entry, a short when it is above; an X request of 2026-11-12, which
- * reverses the round of 2026-10-28 that had left positions out as a trading platform's tool).
+ * reverses the round of 2026-10-28 that had left positions out as a trading platform's tool). `kit`: any tool of the toolbox (draw/kit/, the
+ * Macro view, 2026-12-22), which one is in `tool`.
  */
-export type DrawKind = 'level' | 'trend' | 'zone' | 'vline' | 'note' | 'fib' | 'channel' | 'position';
-export const DRAW_KINDS: readonly DrawKind[] = ['level', 'trend', 'zone', 'vline', 'note', 'fib', 'channel', 'position'];
+export type DrawKind = 'level' | 'trend' | 'zone' | 'vline' | 'note' | 'fib' | 'channel' | 'position' | 'kit';
+export const DRAW_KINDS: readonly DrawKind[] = ['level', 'trend', 'zone', 'vline', 'note', 'fib', 'channel', 'position', 'kit'];
 /**
  * How many points each kind is placed with, one click or tap each, and keeps. A position is placed by its entry, its stop and its target
- * and kept as [entry at its start, stop at its end, target at its end] (`positionFromClicks`).
+ * and kept as [entry at its start, stop at its end, target at its end] (`positionFromClicks`). A tool of the toolbox says its own number
+ * (draw/kit/hook.ts), one at least and `MAX_KIT_POINTS` at most.
  */
-export const ANCHORS: Readonly<Record<DrawKind, number>> = { level: 1, trend: 2, zone: 2, vline: 1, note: 1, fib: 2, channel: 3, position: 3 };
+export const ANCHORS: Readonly<Record<DrawKind, number>> = { level: 1, trend: 2, zone: 2, vline: 1, note: 1, fib: 2, channel: 3, position: 3, kit: 1 };
+export const MAX_KIT_POINTS = 240;
 
 export interface Anchor { t: number; p: number }
 
@@ -34,6 +37,8 @@ export const DRAW_COLORS: readonly DrawColor[] = ['ink', 'blue', 'amber', 'purpl
 export const DRAW_WIDTHS = [1, 2, 3] as const;
 export type DrawWidth = (typeof DRAW_WIDTHS)[number];
 export interface DrawStyle { color: DrawColor; width: DrawWidth; dashed: boolean }
+/** What a person set for a tool of the toolbox: a small flat list of words, numbers and switches. */
+export type DrawOpts = Readonly<Record<string, string | number | boolean>>;
 
 export interface Drawing {
   /** Given once, never changed (`newId`). */
@@ -64,6 +69,14 @@ export interface Drawing {
   alertOnce: boolean;
   /** When it was made (ms): the order the list shows them in. */
   created: number;
+  /** Of a `kit` drawing: which tool of the toolbox it is, by its id. One this page does not know is kept as it is and not drawn. */
+  tool?: string;
+  opts?: DrawOpts;
+  /**
+   * Its lines are straight in growth: equal steps are equal percentages, as a log chart shows them. Absent: straight in dollars, as every
+   * drawing was before the Macro view. It is the same line on either scale and bends on the other.
+   */
+  ruler?: 'growth';
 }
 
 /** How many drawings a coin keeps, how many in all, how long a text may be, and how many steps back Undo goes. */
@@ -82,6 +95,7 @@ const DEFAULTS: Readonly<Record<DrawKind, Pick<Drawing, 'extendLeft' | 'extendRi
   channel: { extendLeft: false, extendRight: false, leader: false, style: { color: 'blue', width: 1, dashed: false } },
   // Drawn in the theme's rising and falling colours whatever its own; the style is kept for the list's swatch and a future choice.
   position: { extendLeft: false, extendRight: false, leader: false, style: { color: 'ink', width: 1, dashed: false } },
+  kit: { extendLeft: false, extendRight: false, leader: false, style: { color: 'blue', width: 2, dashed: false } },
 };
 
 /**
@@ -140,17 +154,17 @@ export function newId(now: number = Date.now()): string {
 /** A new drawing of `kind` on `points`, in the kind's own look. */
 export function newDrawing(kind: DrawKind, points: readonly Anchor[], now: number = Date.now()): Drawing {
   const d = DEFAULTS[kind];
-  return { id: newId(now), kind, points: points.slice(0, ANCHORS[kind]).map(q => ({ t: q.t, p: q.p })), style: { ...d.style }, extendLeft: d.extendLeft, extendRight: d.extendRight, text: '', leader: d.leader, locked: false, hidden: false, alert: false, alertOnce: false, created: now };
+  return { id: newId(now), kind, points: points.slice(0, kind === 'kit' ? MAX_KIT_POINTS : ANCHORS[kind]).map(q => ({ t: q.t, p: q.p })), style: { ...d.style }, extendLeft: d.extendLeft, extendRight: d.extendRight, text: '', leader: d.leader, locked: false, hidden: false, alert: false, alertOnce: false, created: now };
 }
 
-/** The same drawing moved by `dt` and `dp` (every point by the same amount, so its shape stays). */
-export function moved(d: Drawing, dt: number, dp: number): Drawing {
-  return { ...d, points: d.points.map(q => ({ t: q.t + dt, p: q.p + dp })) };
+/** The same drawing moved by `dt` and by `dp` dollars or `k` times (on a log scale), every point alike, so its shape on the screen stays. */
+export function moved(d: Drawing, dt: number, dp: number, k = 1): Drawing {
+  return { ...d, points: d.points.map(q => ({ t: q.t + dt, p: q.p * k + dp })) };
 }
 
 /** A copy of a drawing under a new id, a little later and lower than the original, so it is seen apart from it. */
-export function duplicate(d: Drawing, dt: number, dp: number, now: number = Date.now()): Drawing {
-  return { ...moved(d, dt, dp), id: newId(now), created: now, alert: false, alertOnce: false };
+export function duplicate(d: Drawing, dt: number, dp: number, now: number = Date.now(), k = 1): Drawing {
+  return { ...moved(d, dt, dp, k), id: newId(now), created: now, alert: false, alertOnce: false };
 }
 
 const ID = /^d[0-9a-z]{4,24}$/;
@@ -164,6 +178,14 @@ function readAnchor(raw: unknown): Anchor | null {
   return { t: a.t, p: a.p };
 }
 
+const TOOL = /^[a-z][a-z0-9-]{0,23}$/, OPT = /^[a-z][a-zA-Z0-9]{0,23}$/;
+/** What was set for a tool, checked: at most 24 of them, each a word of its own form with a text, a number or a switch. */
+function readOpts(raw: unknown): DrawOpts {
+  const out: Record<string, string | number | boolean> = {};
+  if (raw && typeof raw === 'object' && !Array.isArray(raw)) for (const [k, v] of Object.entries(raw).slice(0, 24)) if (OPT.test(k) && (typeof v === 'boolean' || finite(v) || (typeof v === 'string' && v.length <= 200))) out[k] = v;
+  return out;
+}
+
 /**
  * One saved drawing, checked field by field: a known kind with exactly its number of points, each a time on the chart and a price above
  * zero, and an id of its own form; anything else is dropped (null). Its look falls back to the kind's where a field is not one of the choices.
@@ -172,7 +194,7 @@ export function readDrawing(raw: unknown): Drawing | null {
   const s = raw as Record<string, unknown> | null;
   if (!s || typeof s !== 'object' || typeof s.id !== 'string' || !ID.test(s.id) || !DRAW_KINDS.includes(s.kind as DrawKind)) return null;
   const kind = s.kind as DrawKind;
-  if (!Array.isArray(s.points) || s.points.length !== ANCHORS[kind]) return null;
+  if (!Array.isArray(s.points) || (kind === 'kit' ? s.points.length < 1 || s.points.length > MAX_KIT_POINTS || typeof s.tool !== 'string' || !TOOL.test(s.tool) : s.points.length !== ANCHORS[kind])) return null;
   const points: Anchor[] = [];
   for (const q of s.points) { const a = readAnchor(q); if (!a) return null; points.push(a); }
   if (kind === 'position' && !positionOk(points)) return null;
@@ -191,6 +213,8 @@ export function readDrawing(raw: unknown): Drawing | null {
     alert: canAlert(kind) && flag(s.alert, false),
     alertOnce: canAlert(kind) && flag(s.alertOnce, false),
     created: finite(s.created) ? s.created : 0,
+    ...(kind === 'kit' ? { tool: s.tool as string, opts: readOpts(s.opts) } : {}),
+    ...(s.ruler === 'growth' ? { ruler: 'growth' as const } : {}),
   };
 }
 
@@ -198,20 +222,22 @@ export function readDrawing(raw: unknown): Drawing | null {
  * Whether a drawing can be kept as it is: every point a time on the chart and a price above zero, and a position one (`positionOk`): what
  * `readDrawing` will read back.
  */
-export const fits = (d: Pick<Drawing, 'points' | 'kind'>): boolean => d.points.every(q => readAnchor(q) !== null) && (d.kind !== 'position' || positionOk(d.points));
+export const fits = (d: Pick<Drawing, 'points' | 'kind'>): boolean => (d.kind !== 'kit' || (d.points.length > 0 && d.points.length <= MAX_KIT_POINTS)) && d.points.every(q => readAnchor(q) !== null) && (d.kind !== 'position' || positionOk(d.points));
 
 /**
  * The drawings kept, by coin. Version 2 is a document that holds a position: a page from before positions reads a document of a version
  * above 1 as a newer page's, shows none of it and writes nothing over it, where it would have dropped the positions it does not know at its
  * next save. Version 3 is one with a bell only a page since 2026-11-26 keeps (on a zone or a trend line, or one that goes off once): an older
- * page would read it as off, or as going off every time, and write that back. Without either the document stays version 1, which every page
+ * page would read it as off, or as going off every time, and write that back. Version 4 is one with a drawing of the toolbox or a line straight
+ * in growth (the Macro view), which a page from before would drop or bend. Without any of them the document stays version 1, which every page
  * reads.
  */
-export interface DrawDoc { version: 1 | 2 | 3; coins: Record<string, Drawing[]> }
-export const DRAW_DOC_VERSION = 3;
-/** The version a document is written as: 3 when it holds a bell an older page would lose, 2 when it holds a position, else 1. */
-export function versionOf(coins: Readonly<Record<string, readonly Drawing[]>>): 1 | 2 | 3 {
+export interface DrawDoc { version: 1 | 2 | 3 | 4; coins: Record<string, Drawing[]> }
+export const DRAW_DOC_VERSION = 4;
+/** The version a document is written as: 4 with a drawing of the toolbox or one straight in growth, 3 with a bell an older page would lose, 2 with a position, else 1. */
+export function versionOf(coins: Readonly<Record<string, readonly Drawing[]>>): 1 | 2 | 3 | 4 {
   const all = Object.values(coins).flat();
+  if (all.some(d => d.kind === 'kit' || d.ruler)) return 4;
   if (all.some(d => (d.alert && d.kind !== 'level') || d.alertOnce)) return 3;
   return all.some(d => d.kind === 'position') ? 2 : 1;
 }

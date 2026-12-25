@@ -2,9 +2,21 @@
 import { currentGuideWords, setGuideWords } from '../../app/guide/words.ts';
 export type GuidePack = Readonly<Record<string, string>>;
 
+/** RTB: guide strings our fork rebrands from upstream's English (translated in our guide overlay packs, never in upstream's packs). */
+export const RTB_GUIDE_REBRANDED = [
+  'RTB Flow Terminal shows you where the orders are. An exchange keeps a list of everyone waiting to buy below the price and everyone waiting to sell above it: the **order book**. This page reads that list from the largest exchanges, adds them together and draws it as a map that moves with the price. Where a lot of size is waiting, the map lights up: those are the **walls** price tends to react to.',
+] as const;
+
+// RTB: upstream keeps the old product name in this retired guide key; our content.ts says RTB Flow Terminal instead (our overlay carries the new key).
+const RTB_GUIDE_RETIRED = new Set([
+  'LiquidityMapperFast shows you where the orders are. An exchange keeps a list of everyone waiting to buy below the price and everyone waiting to sell above it: the **order book**. This page reads that list from the largest exchanges, adds them together and draws it as a map that moves with the price. Where a lot of size is waiting, the map lights up: those are the **walls** price tends to react to.',
+]);
+
 /** Merge our guide overlay under upstream's pack: a key both define keeps upstream's text. */
 export function mergeGuidePacks(upstream: GuidePack, overlay: GuidePack): GuidePack {
-  return Object.keys(overlay).length ? { ...overlay, ...upstream } : upstream;
+  const base: Record<string, string> = {};
+  for (const [key, value] of Object.entries(upstream)) if (!RTB_GUIDE_RETIRED.has(key)) base[key] = value;
+  return Object.keys(overlay).length ? { ...overlay, ...base } : base;
 }
 
 async function loadRtbGuidePack(code: string): Promise<GuidePack | null> {

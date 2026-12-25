@@ -1,0 +1,65 @@
+/* Argus (inner/argus.ts), for the members of its plan alone: this file comes with its code. All of it is in the ink of what it stands in. */
+.split.ar-split > .ar-key { flex: 1 1 auto; display: inline-flex; align-items: center; justify-content: center; gap: 6px; border-radius: var(--radius); }
+.ar-ring { flex: none; width: 18px; height: 18px; margin: -2px 0; }
+.ar-ring circle { fill: none; stroke: currentColor; }
+.ar-ring .ar-track-ring { stroke-width: 1.2; opacity: .5; }
+.ar-ring[data-state="runs"] .ar-track-ring { opacity: .25; }
+.ar-ring[data-state="late"] .ar-track-ring { stroke-dasharray: 3.4 2.6; }
+/* From twelve on, as a kitchen clock runs down: what is left of the hour stands before the twelve. */
+.ar-ring .ar-arc { stroke-width: 2.4; transform: rotate(-90deg); transform-origin: 50% 50%; }
+.ar-ring:not([data-state="runs"]) .ar-arc { display: none; }
+.ar-ring text { fill: currentColor; font: 700 8.6px ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; font-variant-numeric: tabular-nums; text-anchor: middle; letter-spacing: -.2px; }
+
+/* Its line under the Macro view's figures, on the ground they stand on (macro.css .mc-note). */
+.ar-line { width: fit-content; max-width: 100%; padding: 0 4px 1px 2px; background: color-mix(in srgb, var(--bg) 72%, transparent); color: var(--text); }
+.ar-line[hidden] { display: none; }
+
+/* What its clock opens: how it stands, and the last warnings; and the card of one. */
+.ar-state { display: flex; align-items: flex-start; gap: 12px; margin: 10px 0 6px; }
+.ar-state > .ar-ring { width: 36px; height: 36px; margin: 0; }
+.ar-state > div { flex: 1; min-width: 0; min-height: 36px; display: flex; flex-direction: column; justify-content: center; }
+.ar-strong { margin: 0; font-size: 13px; line-height: 1.4; font-weight: 600; }
+.ar-small { font-size: 11px; line-height: 1.45; font-variant-numeric: tabular-nums; }
+.ar-small + .ar-strong { margin-top: 5px; }
+.ar-mark { flex: none; width: 9px; height: 9px; }
+/* An hour's size as a bar from a common line: the hour before pale, the hour after in ink. */
+.ar-bar { display: block; height: 6px; background: currentColor; }
+.ar-bar.before { opacity: .38; }
+.ar-track { align-self: stretch; display: flex; align-items: center; border-left: 1px solid color-mix(in srgb, currentColor 30%, transparent); }
+.ar-size { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ar-table { display: flex; flex-direction: column; margin: 0 calc(-1 * var(--row-out, 8px)) 0 -8px; }
+.ar-kinds { display: flex; flex-wrap: wrap; gap: 0 14px; margin-top: 2px; }
+.ar-legend { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 2px 6px; padding: 8px var(--row-out, 8px) 4px 8px; }
+.ar-legend .ar-bar { flex: none; width: 14px; }
+.ar-legend .ar-small + .ar-bar { margin-left: 8px; }
+/* Flat, as the coin picker's rows are (and lit as they are in every look: `coin-row`): the mark, the kind over the time, the two hours one over the other. */
+.panel .ar-row { grid-template: 15px 15px / 9px minmax(0, 1fr) 104px 44px; gap: 0 9px; min-height: 36px; padding: 2px var(--row-out, 8px) 2px 8px; color: var(--text); font-weight: 400; font-size: 12px; line-height: 15px; align-content: center; }
+.ar-row > .ar-mark { grid-area: 1 / 1 / 3 / 2; }
+.ar-row > span:not(.ar-track) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ar-row > .ar-small { grid-area: 2 / 2; }
+.ar-row > .ar-track { grid-column: 3; }
+.ar-row > .ar-size { grid-column: 4; font-size: 11px; }
+.ar-row > .before { grid-row: 1; }
+.ar-row > .after { grid-row: 2; }
+/* A row of the news: which way, what and when, and at the right how far the price went and in what time. */
+.panel .ar-told { grid-template: auto 15px / 9px minmax(0, 1fr) auto; }
+div.ar-row { display: grid; align-items: center; box-sizing: border-box; }
+html[data-bar="compact"] .panel div.ar-row { min-height: 40px; }
+.ar-told > span:nth-child(2) { white-space: normal; }
+.ar-told > .ar-size { grid-area: 1 / 3; }
+.ar-told > .ar-size.muted { grid-area: 2 / 3; }
+.panel .ar-more { margin-top: 6px; }
+.ar-one { margin: 10px 0 0; }
+.ar-bars { display: grid; grid-template-columns: max-content minmax(0, 1fr) max-content; gap: 0 10px; align-items: center; margin: 10px 0 8px; }
+.ar-bars > * { min-height: 20px; line-height: 20px; }
+.ar-bars .ar-bar { height: 9px; }
+.ar-bars .ar-size { font-size: 12px; }
+.ar-size.after { font-weight: 600; }
+.ar-end { display: flex; align-items: center; gap: 7px; margin: 0; font-size: 12px; line-height: 1.45; }
+
+/* Its stripe in the bottom bar (argus-stripe.ts), in the place the bar keeps for it (status-led.ts). */
+.ar-stripe { display: block; width: 100%; height: 100%; cursor: pointer; contain: strict; border-radius: 2px; }
+.ar-stripe canvas { display: block; width: 100%; height: 100%; }
+/* Plain words stand on the bar itself. */
+.statusbar .status-led.bare { background: none; }
+.ar-stripe:focus-visible { outline: 2px solid var(--ui); outline-offset: 1px; }

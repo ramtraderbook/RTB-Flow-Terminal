@@ -365,6 +365,7 @@ test('Same as the levels column: the column\'s kinds and traders, and what the m
   assert.equal(liqMapCaption(s), 'Liquidations · +PnL (column shows +PnL | −PnL)');
   s = liqMapShown(d, column({ split: 'cohorts' }), true, false);
   assert.equal(s.view.group, 'all'); assert.match(liqMapCaption(s), /\(column shows Everyone \| \+PnL \| −PnL\)$/);
+  assert.equal(liqMapCaption(s, true), 'Liquidations · Everyone', 'a map without a column (a phone\'s) names itself alone');
   // Liquidations | Stops: both added up, said.
   s = liqMapShown(d, column({ stops: true, split: 'kinds' }), true, false);
   assert.deepEqual(s.view, { liq: true, stops: true, takes: false, group: 'all' }); assert.equal(s.asides.length, 1);

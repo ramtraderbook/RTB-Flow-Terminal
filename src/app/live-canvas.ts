@@ -19,3 +19,11 @@ export function drawLiveCanvases(): void {
     try { drawNow(); } catch { /* left empty, as it was */ }
   }
 }
+
+let taking = false;
+/**
+ * Whether the screenshot tool is open. What a picture leaves out (`data-no-capture`: a drawing's card) then has no pane of glass either: the
+ * glass is one canvas over the page, and a pane drawn for a card that is not in the picture hides what is under it.
+ */
+export const takingPicture = (): boolean => taking;
+export function setTakingPicture(on: boolean): void { taking = on; }

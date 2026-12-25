@@ -1,4 +1,5 @@
 import { isLoopbackHost, resolveLoopbackUrl } from '../env-url.ts';
+import { PRO_NAME } from './name.ts';
 
 /**
  * Plus, the paid tier (2026-11): what the page has to know about it. The page stays free and open source; Plus pays for the servers behind
@@ -60,13 +61,26 @@ export function setPlusTiersForTests(tiers: boolean | null): void { tiersOverrid
 export const plusPlaced = (): boolean => !plusFree() || plusTiers();
 /** The level (`ent`) a pass needs for Plus: 0 none, 10 the $10 tier, 100 the $100 tier and the owner. Every wave-1 route needs this. */
 export const PLUS_ENT = 10;
+/** The level of Pro, the plan above Plus. */
+export const PRO_ENT = 100;
+/**
+ * The level that opens Horizon (macro/horizon-view.ts). 100: the plan above Plus alone, and nobody else reads a word of it on the page; 10: Plus,
+ * which then says so. The levels service holds the same (`horizon_to_plus`), so the two change together.
+ */
+const HORIZON_ENT: number = 100;
+let horizonOverride: number | null = null;
+export const horizonEnt = (): number => horizonOverride ?? HORIZON_ENT;
+/** Whether Horizon is among what Plus opens, and so named to everybody. */
+export const horizonInPlus = (): boolean => horizonEnt() <= PLUS_ENT;
+/** For tests of both: a level, or null for `HORIZON_ENT` again. */
+export function setHorizonEntForTests(ent: number | null): void { horizonOverride = ent; }
 /** Where the oldest of what Plus opens on the chart begins: BTC's liquidation levels, 25 March 2026. */
 export const PLUS_LEVELS_FROM = Date.UTC(2026, 2, 25);
 /**
  * Plus through Patreon (the tiers): the membership page where it is joined, its monthly price in dollars, and the higher tier that includes it
- * (Karl, 2026-12-02: Plus is $10 a month through Patreon, included in the $100 "Inner Circle" tier). Patreon takes the payments.
+ * (Karl, 2026-12-02: Plus is $10 a month through Patreon, included in the $100 tier; that one's name is Pro since 2026-12-24). Patreon takes the payments.
  */
-export const PATREON = { join: 'https://www.patreon.com/c/KarlNiebuhr/membership', monthlyUsd: 10, tier: 'Inner Circle', tierUsd: 100 } as const;
+export const PATREON = { join: 'https://www.patreon.com/c/KarlNiebuhr/membership', monthlyUsd: 10, tier: PRO_NAME, tierUsd: 100 } as const;
 export const plusOnSale = (): boolean => PADDLE.token !== '' && PADDLE.monthly.id !== '';
 /**
  * Whether the receipt form (the email and the invoice number bring Plus back) is offered while the checkout is closed. Set it to true when the
@@ -157,3 +171,10 @@ export function bindPassIssuer(pass: string, apiUrl: string): void {
 
 /** The issuer origin previously bound to `pass`, or `null` when not recorded by `Plus`. */
 export const boundPassIssuer = (pass: string): string | null => passIssuers.get(pass) ?? null;
+
+/** The presentation's section about the Macro view's Compass (present.ts): its locked dial there opens the sheet at it. */
+export const COMPASS_SECTION = 'px-f-compass';
+/** Pro's sections (present.ts `proFeatures`). */
+export const PRO_SECTIONS = { skiron: 'px-f-skiron', argus: 'px-f-argus', stripe: 'px-f-stripe', data: 'px-f-data' } as const;
+/** The presentation's section about Horizon (present.ts), as above. */
+export const HORIZON_SECTION = 'px-f-horizon';

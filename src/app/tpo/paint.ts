@@ -203,6 +203,8 @@ export interface TpoPaint {
   profiles: readonly TpoProfile[];
   settings: TpoSettings;
   view: View; pw: number; ph: number; p: Palette;
+  /** Where names stop at the right: the plot's end, or left of what stands there. */
+  edge?: number;
   labels: LabelBoard;
   /** 0 folded, 1 laid out in time, between while it moves. */
   fold: number;
@@ -307,7 +309,7 @@ export function paintTpo(ctx: CanvasRenderingContext2D, o: TpoPaint): TpoGeometr
         // Kept inside the plot at the right (the window under way stands at the live edge, where a name would run off the map); a name meant
         // to stand left of something that is off the map at the left is left out rather than pushed onto the profile.
         if (align === 'right' && x - tw < 0) return;
-        const bx = Math.min(pw - tw - 2, align === 'right' ? x - tw : x);
+        const bx = Math.min((o.edge ?? pw) - tw - 2, align === 'right' ? x - tw : x);
         if (!o.labels.claim({ x0: bx, x1: bx + tw, y0: y - 7, y1: y + 7 })) return;
         ctx.globalAlpha = 0.85 * alpha; ctx.fillStyle = p.panel; ctx.fillRect(bx, y - 7, tw, 14);
         ctx.globalAlpha = alpha; ctx.fillStyle = colour; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText(text, bx + 4, y);

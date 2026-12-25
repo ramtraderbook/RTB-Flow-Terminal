@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-24-cards-in-front",
+ "date": "2026-12-24",
+ "kind": "fixed",
+ "text": {
+  "en": "On a phone, a card opened from the map no longer sits behind the map's buttons.",
+  "de": "Auf dem Handy liegt eine von der Karte geöffnete Infokarte nicht mehr hinter den Schaltflächen der Karte.",
+  "es": "En el móvil, una tarjeta abierta desde el mapa ya no queda detrás de los botones del mapa.",
+  "fr": "Sur téléphone, une fiche ouverte depuis la carte ne se place plus derrière les boutons de la carte.",
+  "it": "Sul telefono una scheda aperta dalla mappa non finisce più dietro i pulsanti della mappa.",
+  "ja": "スマートフォンで、マップから開いたカードがマップのボタンの後ろに隠れなくなりました。",
+  "ko": "휴대폰에서 지도에서 연 카드가 더 이상 지도 버튼 뒤에 가려지지 않습니다.",
+  "pt": "No telemóvel, um cartão aberto a partir do mapa já não fica atrás dos botões do mapa.",
+  "ru": "На телефоне карточка, открытая с карты, больше не оказывается за кнопками карты.",
+  "tr": "Telefonda haritadan açılan bir kart artık haritanın düğmelerinin arkasında kalmıyor.",
+  "uk": "На телефоні картка, відкрита з карти, більше не опиняється за кнопками карти.",
+  "zh": "在手机上，从地图打开的卡片不会再被地图按钮挡住。"
+ }
+}

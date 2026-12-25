@@ -1,3 +1,7 @@
+import { mayDownload } from '../data/access.ts';
+import { horizonInPlus } from '../plus/config.ts';
+import type { SceneId } from '../macro/tour/scenes.ts';
+
 /**
  * The guide's text, as data. Inline markup in any string: `**bold**`, `code` between backticks, and `[[Key]]` for a keyboard key.
  * Figures are named animations drawn by `figures.ts`. The aim is a page that leaves the reader with a working picture of what each part is for.
@@ -6,19 +10,26 @@
  * with the tooltips. A section a feature gets is named in that feature's `HELP` entry (`guide:` in `help.ts`), so its "?" panel links here.
  *
  * `part` is the heading the contents list shows above a section: it starts a group of sections, which run on until the next `part`.
+ * `book`: each of the page's two views has a guide of its own in the one window (`sectionsOf`); a section without one is the Live view's.
+ * `show` on a block (for a list: by item): the part of the Macro view's tour that shows what is said there, played on the page by its "Show me".
+ * `go` on a paragraph: a key under it that starts what it tells of, the whole of that tour or the course.
  */
 import { joinRtbGuideSections } from '../../rtb/guide/sections.ts'; // RTB: our own guide sections
-export type FigureId = 'anatomy' | 'level-select' | 'colours' | 'recording' | 'zoom-price' | 'zoom-time' | 'pan' | 'flow' | 'mirror' | 'footprint' | 'plus-history' | 'plus-groups' | 'plus-trades' | 'plus-heal' | 'positions-life' | 'positions-size' | 'positions-pane' | 'market-orders' | 'scales';
+export type FigureId = 'anatomy' | 'macro-anatomy' | 'level-select' | 'colours' | 'recording' | 'zoom-price' | 'zoom-time' | 'pan' | 'flow' | 'mirror' | 'footprint' | 'plus-history' | 'plus-groups' | 'plus-trades' | 'plus-heal' | 'macro-compass' | 'macro-horizon' | 'positions-life' | 'positions-size' | 'positions-pane' | 'market-orders' | 'scales' | 'skiron' | 'argus' | 'argus-stripe';
 
 export type Block =
-  | { t: 'p'; text: string }
-  | { t: 'list'; items: string[] }
+  | { t: 'p'; text: string; show?: SceneId; go?: 'tour' | 'course' }
+  | { t: 'list'; items: string[]; show?: Readonly<Record<number, SceneId>> }
   | { t: 'note'; kind?: 'tip' | 'warn'; text: string }
   | { t: 'fig'; id: FigureId; caption: string }
   | { t: 'keys'; rows: [keys: string, does: string][] };
 
-/** A section; `tiers`: shown only under the tiers (`plusTiers`), the page's one accessor being `sectionsShown`. */
-export interface Section { id: string; title: string; part?: string; tiers?: true; blocks: Block[] }
+/**
+ * A section; `tiers`: shown only under the tiers (`plusTiers`), the page's one accessor being `sectionsShown`. `members`: only while this browser's
+ * membership has what it tells of (`mayDownload`), so nobody else reads of a feature their page does not have.
+ */
+export interface Section { id: string; title: string; part?: string; tiers?: true; members?: true; book?: Book | 'both'; blocks: Block[] }
+export type Book = 'live' | 'macro';
 
 export const SECTIONS: readonly Section[] = [
   {
@@ -36,6 +47,7 @@ export const SECTIONS: readonly Section[] = [
         '**The map\'s corner**, on a computer, holds Layouts, Go to, Select (a range), Draw and Recenter. On a phone or tablet Layouts, Range and Go to are in Settings, Recenter sits beside the timeframes, and Draw is a button at the map\'s top right.',
         '**The toolbar** at the top chooses what to show and how. It is a row of boxes, called decks here: Market, Time, Heatmap, Panels, Chart, Alerts, and the page\'s own (Plus, Guide, Author, Install, Screenshot).',
         'Most buttons of the Chart and Alerts decks are **split buttons**: the button switches the feature on or off, its lamp says which, and the small key joined to its right opens its settings.',
+        '**The round knob** in the toolbar\'s first box (or [[W]]) turns the page to its second view, **Macro**: a coin\'s whole price history, with indicators and a drawing toolbox. This guide has its own section for it, under **Macro**.',
         '**The status bar** along the bottom of a computer\'s window shows the connection, how many exchanges are live, the price, since when the page records, and the **Run locally**, **Keys**, clock (Local or UTC), **Language** and **Theme** buttons. On a phone the clock, the language and the theme are in Settings.',
       ] },
       { t: 'note', kind: 'tip', text: 'Short on time? The **Tour** takes a minute: its button is at the top of this window (and under Settings on a phone). Or read “Reading the map”, “Where the map\'s history comes from” and “Moving around”. Looking for one thing? Type it in the search box at the top of this window.' },
@@ -54,7 +66,7 @@ export const SECTIONS: readonly Section[] = [
       { t: 'fig', id: 'colours', caption: 'The Contrast slider slides the colour window along the size axis. Right shows thinner liquidity; left keeps only the biggest walls, and the far left pales even those.' },
       { t: 'p', text: 'Behind the settings key at the end of the colour scale (on a phone, rows in Settings), **Colour range** on Auto keeps that window following the data, so colours do not drift while you pan, and **Level style** sets how price rows are drawn when they get thin: **Smooth** blurs the map vertically, so distant walls stay visible when you zoom out; **Crisp**, **Soft** and **Bold** draw each row as a line and let the largest ones glow; **Plain** draws the lines alone.' },
       { t: 'p', text: 'In the same panel, **Colour scale** (for the *Size* style) picks how cell sizes are mapped to colour. **Classic** uses one colour window over everything on screen. **Spot and perps apart** scores spot books and perpetual books on separate windows and keeps the stronger colour in each cell, so spot walls stay clear beside the larger perpetual books. **Walls** measures each kind against the book away from the price: the deep book near the price stays cool, walls stand out in orange, and a soft tail stops huge walls from clipping to one flat red. Under Walls, **Walls lit** sets the share of the book beyond 3 % of the price that reaches orange, from 0.3 % to 3 %.' },
-      { t: 'p', text: 'The **Heatmap** deck in the toolbar chooses the **source**, which is all the exchanges added together or one exchange\'s own map, and holds the colour controls above. The two buttons in front choose what the map draws: **Order book**, or **Liquidations**, the liquidation levels as they stood over time (BTC only), where the largest levels glow (on a phone, the Layer row in Settings). With **Plus**, **Compare** colours every liquidation level by who holds at least twice as much of it: the +PnL traders, the −PnL traders, or neither (mixed). Exchanges do not all publish their books as far from the price: one that looks thin may simply have a book that ends near the price. To see how far an exchange\'s book reaches, point at its line in the order book (in Compact mode), or at its chip in Settings on a phone.' },
+      { t: 'p', text: 'The **Heatmap** deck in the toolbar chooses the **source**, which is all the exchanges added together or one exchange\'s own map, and holds the colour controls above. The two buttons in front choose what the map draws: **Order book**, or **Liquidations**, the liquidation levels as they stood over time (BTC only), where the largest levels glow (on a phone, the **Order book | Liquidations** key at the foot of the map). With **Plus**, **Compare** colours every liquidation level by who holds at least twice as much of it: the +PnL traders, the −PnL traders, or neither (mixed). Exchanges do not all publish their books as far from the price: one that looks thin may simply have a book that ends near the price. To see how far an exchange\'s book reaches, point at its line in the order book (in Compact mode), or at its chip in Settings on a phone.' },
       { t: 'p', text: 'Point at the map for the price and what rests there. **Right-click** it for the map\'s menu: **Cell details** pins a card of that price and moment to the map, with that price over the chart (bids above, asks below, and when it held the most), the exchanges that held it and on how many markets the book reached it; × or Esc closes it. **Alert at** puts a bell at that price. **Cell details** in the Heatmap panel turns the card off, or makes it open whenever the pointer rests on the map (**On hover**). On a touch screen, tap the map, then tap the small box over it.' },
       { t: 'note', kind: 'warn', text: 'A wall is an intention, not a fact. Orders can be cancelled at any moment, and some are placed to be seen. The map shows what is resting, never what will trade.' },
     ],
@@ -156,7 +168,7 @@ export const SECTIONS: readonly Section[] = [
     blocks: [
       { t: 'p', text: '**Liq levels**, in the Chart deck, draws where Hyperliquid\'s open BTC positions would be liquidated: **longs below the price** in the falling colour, **shorts above it** in the rising one, a row for every $10 of price. A darker row holds more dollars; a crisp edge marks the strongest, and a diamond a row where one position holds at least half. The numbers come from HyperTracker\'s snapshots of every open position, about one every half hour.' },
       { t: 'p', text: 'A snapshot describes the positions about 40 minutes before it can be read. A level that price has traded through since then is gone, whether that happened before you opened the page or while you watch. Positions opened since come with the next snapshot.' },
-      { t: 'p', text: 'They sit as a stripe right of the newest candle, so the heatmap keeps its own colours, and the **liquidation column** beside the profile adds them up: in each row what still stands, and a **cumulative curve** of everything from the price out to each price, which is what would be liquidated if price got there (the longs below the price, the shorts above it). On a computer, point anywhere on the map and the column reads the curve at your price: a dot on it, the dollars, and how far away that price is. Point at the column itself to compare the longs below with the shorts as far above, as **Mirror** does for the book. To hide the column, switch off **Profiles** in the button\'s settings. **Max bar**, under a column, is what its longest bar holds.' },
+      { t: 'p', text: 'They sit as a stripe to the right of the newest candle, so the heatmap keeps its own colours. Where the map is wide enough, the **liquidation column** beside the profile adds them up. Each row shows what still stands, and a **cumulative curve** totals everything from the current price out to each level: what would be liquidated if price got there (longs below the price, shorts above it). On a computer, point anywhere on the map to read the curve at that price: a dot on the curve, the dollar total, and how far away that price is. Point at the column itself to compare the longs below with the shorts the same distance above, as **Mirror** does for the order book. To hide the column, switch off **Profiles** in the button\'s settings. **Max bar**, under a column, shows what its longest bar holds.' },
       { t: 'p', text: 'Point at the seam between the liquidation column and the profile to weigh the book against the liquidations on each side: what rests against what would be liquidated. The Depth pane can add up the same levels in its bands, and [[Q]] switches them on and off.' },
       { t: 'p', text: '**What would a move set off?** Press **Select** and drag over the stripe, or just drag on the liquidation column or the profile. A card says what price would meet on its way to each end of your selection: positions liquidated, stops triggered, take profits filled, orders in the books. Liquidations and take profits stand side by side, never added: they trade the other way. A table cuts the way into steps of a round distance from the price; each row gives what lies in that step and, under it, everything up to there. Point at the picture to read any price, click a row to light its step, or press ▶ to walk the steps one at a time. With several groups side by side, press a group\'s name to leave it out of the picture. It counts today\'s levels. It is not a forecast.' },
       { t: 'fig', id: 'level-select', caption: 'Select the levels above the price: the card counts what would be liquidated if price got there.' },
@@ -208,7 +220,7 @@ export const SECTIONS: readonly Section[] = [
       { t: 'p', text: 'Each row has two lines of cumulative volume delta (market buys minus market sells): **spot and perpetual, each in a colour of its own** (the dots by S and P on the row show which; a line\'s colour names its market, never its direction). A rising line means buyers are lifting offers faster than sellers hit bids. The top row adds every exchange; the strip under it is the price, a point a second, from the same trades.' },
       { t: 'fig', id: 'flow', caption: 'The lines grow as trades arrive. Pointing at the column marks the same moment on the map, and the other way round.' },
       { t: 'list', items: [
-        'Rows are ranked by volume over the last hour (the gear sets the window). Labels sit on the **left**: rank, exchange, each line\'s net over the span drawn, the share of volume over that window (`1h share 41%`), and `!5m` when quiet. The top row names the span (`Last 7 days`) and, set apart under it, gives the last hour\'s nets too. Every line has its own scale, so compare shapes, not heights.',
+        'Rows are ranked by volume over the last hour (the gear sets the window; on a phone it is the span pressed over the chart). Labels sit on the **left**: rank, exchange, each line\'s net over the span drawn, the share of volume over that window (`1h share 41%`), and `!5m` when quiet. The top row names the span (`Last 7 days`) and, set apart under it, gives the last hour\'s nets too. Every line has its own scale, so compare shapes, not heights.',
         '**Map, 5m ... 24h** sets the span. Map follows the chart, and starts where recording did when that was later (it says so). The gear sets the rows, their heights, **Keep listed** (pin any exchanges you follow) and the sound.',
         '**Spot / Perp** filters the column too, and the top row says how many exchanges the filter leaves out.',
         '**Dot rows** above the exchanges show, on rows of small lamps, whether buyers or sellers were ahead over the last 1, 5, 15 and 60 minutes, and by the size of the orders. The side that is ahead is lit. They are on at first, and not on a phone.',
@@ -231,7 +243,7 @@ export const SECTIONS: readonly Section[] = [
         'Older blocks come from what the page already holds, and nothing is fetched: any size from its per-second record of every exchange, from $25,000 from its recording of large orders, smaller sizes only from when the page began listening.',
         'Point at the list to hold it still. Beside a wide list, the details of the newest second (or the block you click) show each market\'s dollars and price move, the largest orders, and notes such as large orders on several exchanges within 5 ms.',
       ] },
-      { t: 'note', text: 'With the column closed, the strip along the window\'s edge has a tab for each view: Flow by venue, Flow by size, Flow by trader and Tape. On a phone the Flow tab has two keys, By venue and By size, and the Tape tab shows the list, where a tap on a block opens its details.' },
+      { t: 'note', text: 'With the column closed, the strip along the window\'s edge has a tab for each view: Flow by venue, Flow by size, Flow by trader and Tape. On a phone the Flow tab has three keys, By venue, By size and By trader, and the Tape, under More, shows the list, where a tap on a block opens its details.' },
     ],
   },
   {
@@ -275,7 +287,7 @@ export const SECTIONS: readonly Section[] = [
     blocks: [
       { t: 'p', text: 'Large market orders appear as **bubbles** at the price and time they happened, all the fills of one order together: market buys in the buy colour, market sells in the sell colour, bigger for bigger (from $25,000). Hover or tap one for its exchange, size and price. The map shows what is waiting; the bubbles show what was actually done.' },
       { t: 'p', text: '**Live trades**, in the Trades panel, draws every market order as a small dot at its own exchange\'s price: the exchanges trade a little apart, so their dots run in parallel bands, and a line runs through the chart market\'s orders. They are kept in the page\'s memory from when it opened, so a reload starts them empty.' },
-      { t: 'p', text: '**Liquidations** are positions an exchange closed by force. They are diamonds where the market was, in the sell colour where longs were closed and the buy colour where shorts were. Binance, Bybit, OKX and Deribit publish them (Binance only its largest each second, so a cascade there shows fewer than happened); Hyperliquid, Coinbase and the others publish none. A liquidation is also a market order, so it is among the bubbles too.' },
+      { t: 'p', text: '**Liquidations** are positions an exchange closed by force. They are diamonds where the market was, in the sell colour for longs and the buy colour for shorts. Binance, Bybit, OKX and Deribit publish them (Binance sends only its largest per second, so a cascade there shows fewer than happened); Hyperliquid, Coinbase and the others publish none. A liquidation is also a market order, so it is among the bubbles too. They appear as you zoom in; turn off **Only when zoomed in** in their settings to see them at any zoom.' },
       { t: 'p', text: '**Absorption** squares mark where one side\'s market orders met resting orders at one price for more than a threshold within 10 ms.' },
       { t: 'p', text: 'A square **below** a level means buyers waiting there took market sells; **above**, sellers waiting there took market buys. The threshold is worked out for each exchange from its own trading, so a busy exchange needs more to be marked than a quiet one.' },
     ],
@@ -417,7 +429,7 @@ export const SECTIONS: readonly Section[] = [
     blocks: [
       { t: 'p', text: '**Scripts** are your own indicators. A script is a short program run once for each candle of the chart, oldest first, that draws lines, bars, areas, bands, candles, marks and levels from what it reads: the candle, what was bought and sold at market over the flow column\'s exchanges (or ones it names), the liquidations and the order book. It draws on the map at its own prices, or in a row of its own under the map.' },
       { t: 'list', items: [
-        'The **Scripts** button (Chart deck) switches them on, and its settings key opens the Scripts panel. There you write a script, paste one, add one of the **examples**, switch them on one by one, and import or export a file. The page starts with four in the list: **VWAP with bands**, already on and drawn on the map, and **Stochastic heat map**, **Spot and perpetual CVD** and **Strong and weak highs and lows**, off.',
+        'The **Scripts** button (Chart deck) switches them on, and its settings key opens the Scripts panel. There you write a script, paste one, add one of the **examples**, switch them on one by one, and import or export them. The page starts with four in the list: **VWAP with bands**, already on and drawn on the map (off at first on a phone), and **Stochastic heat map**, **Spot and perpetual CVD** and **Strong and weak highs and lows**, off.',
         'The language is the one indicator scripts are written in on other charting pages, so most scripts written for them run as they are. The panel lists what is not supported.',
         'A script runs on a thread of its own and can read nothing but those inputs: no page, no network, no storage. One that loops for too long is stopped, and says where.',
         'Scripts read 10,000 of the chart market\'s own candles (2,000 on a phone). *Candles per script* offers 2,000 to 100,000, and more take longer the first time.',
@@ -426,7 +438,7 @@ export const SECTIONS: readonly Section[] = [
         'The scripts drawn on the map are listed in its legend at the top left, each with its buttons. The small key with an arrow and a number at the end of the legend\'s first line folds those lines and their tables away, so a small screen keeps its chart; the number says how many scripts are drawn, and the same key brings them back. Folded, they still draw and alert.',
         'Under the map, each script drawn there has a row of its own, with its name, an eye that hides it and a key that opens it at the top left. The **×** at the top right switches those scripts off (*Undo* brings them back; the ones on the map go on); with several rows, each also has a **×** at its right end. On a phone, each row\'s **×** stays beside its name. A script can name its lines\' newest values in tags at the right edge, each in its line\'s colour and moved apart where they would cover each other.',
       ] },
-      { t: 'note', kind: 'tip', text: 'Scripts stay in this browser. Export writes them to a file and Import reads it back, which is how they move to another browser or device. Where the page has no flow for a candle, a script reads NaN there and nothing is drawn.' },
+      { t: 'note', kind: 'tip', text: 'Scripts stay in this browser. **Export** beside each script saves it to a file or copies it as text. *Export all* does the same for the whole list, and Import loads either back. You can keep up to 200 scripts and have 20 on at once. Where the page has no flow for a candle, a script reads NaN and draws nothing.' },
     ],
   },
   {
@@ -556,6 +568,201 @@ export const SECTIONS: readonly Section[] = [
     ],
   },
   {
+    // Argus (inner/argus.ts), for the members whose page has it: nobody else's guide shows, searches or counts it.
+    id: 'argus', title: 'Argus warnings', members: true,
+    blocks: [
+      { t: 'p', text: '**Argus** watches Bitcoin and warns when the price is likely to move more in the next hour than in the last. It never says which way.' },
+      { t: 'fig', id: 'argus', caption: 'A calm hour, a warning, and three hours that could follow it. The figures are made up.' },
+      { t: 'p', text: 'There are three kinds of warning:' },
+      { t: 'keys', rows: [
+        ['Bigger move', 'the next hour moves clearly more than the last one'],
+        ['Big after a calm hour', 'an unusually big hour after a calm one'],
+        ['One of the biggest', 'one of the biggest hours in recent weeks'],
+      ] },
+      { t: 'p', text: '**The clock.** **Argus** sits in the Plus deck with a small clock: a thin ring when no warning is active. When a warning starts, the ring fills and counts down over the hour, showing the minutes left inside. Press it to see the active warning, recent warnings and the notice switch. On a phone, it is in Settings.' },
+      { t: 'p', text: '**In the legend**, in the Live view and in Macro, a line shows which warning is active and how long it has left. If Argus has not checked for twenty minutes, it shows when it last did: no new warning can come until it checks again.' },
+      { t: 'p', text: '**Earlier warnings** are small marks on the upper edge of the time axis, each at the minute it was given:' },
+      { t: 'keys', rows: [
+        ['Filled', 'the warning came true in the hour after'],
+        ['Hollow', 'it did not'],
+        ['Half-filled', 'the hour is not over, or the outcome is not known'],
+        ['Wider', 'several close together: zoom in to separate them'],
+      ] },
+      { t: 'p', text: 'Point at a mark and its hour lights up on the chart. Press it to open its card, which shows two bars on one scale: how much the price moved in the hour before, and in the hour after. Up and down swings count equally, so an hour that ends where it began can still be a big one.' },
+      { t: 'p', text: '**How many came true** is counted on the page across the last thirty warnings, leaving out those with an unknown outcome. Moving just a little more than the hour before does not make a warning come true, and each kind has its own measure.' },
+      { t: 'p', text: '**A notice.** **Notify me when Argus warns**, in the Argus panel, is off until you turn it on. Then each warning arrives once while the page is open: a sound if **Sounds** is on, and a message wherever **Notify** sends.' },
+      { t: 'p', text: '**What just happened.** Argus also notices what is unusual right now: heavy buying or selling, many liquidations at once, or the whole market moving together. That is news, not a warning. It says what happened, never what comes next. It makes no sound and sends no messages.' },
+      { t: 'fig', id: 'argus-stripe', caption: 'The news comes in, pressing the stripe opens the list, and later a warning appears. The numbers are made up.' },
+      { t: 'p', text: '**The stripe.** On a wide enough screen, the latest alert appears in the middle of the bottom bar, written in lamps:' },
+      { t: 'keys', rows: [
+        ['Warm white', 'what happened in the last fifteen minutes, with an arrow when the direction is clear'],
+        ['Amber', 'a warning that still holds, with the minutes left: news does not replace it'],
+        ['The lamp at its end', 'something else happened too: press for the list'],
+        ['Dimmed', 'nothing new: it says when the last alert came, or that Argus is offline if it has not checked the market for twenty minutes'],
+      ] },
+      { t: 'p', text: '**Other kinds of stripe** are in the **Design Studio**, under **Customize**: an exchange ticker, a split-flap board, a hi-fi display, an LCD, neon or plain text. They show the same thing, each in its own colours. The colours above are for the round lamps.' },
+      { t: 'p', text: 'Point at the stripe to read the full sentence. Press it to open the list for the last two weeks in Argus\'s panel. Press a row about Bitcoin to move the map to the minute it happened. On a phone, the same list is in the panel, without the stripe.' },
+      { t: 'p', text: 'While the stripe is on, what the bottom bar shows about the recording moves under **Data**. Only a fault stays in the bar. To switch the stripe off, use Argus\'s panel or the **Bar** menu.' },
+      { t: 'note', text: 'A warning is neither advice nor a promise: the hour can stay calm all the same. In a replay, you see only warnings given up to that point, and their outcome only once their hour has finished in the replay.' },
+    ],
+  },
+  {
+    id: 'macro-tour', title: 'The tour and the course', part: 'The Macro view', book: 'macro',
+    blocks: [
+      { t: 'p', go: 'tour', text: '**The tour** takes two minutes. Nothing it draws is kept.' },
+      { t: 'p', go: 'course', text: '**The course** lets you test what many people believe, like “When half of all coins are at a loss, the low is in.” Each chapter takes about five minutes.' },
+    ],
+  },
+  {
+    id: 'macro', title: 'Macro: the whole history', book: 'macro',
+    blocks: [
+      { t: 'p', text: '**The round knob** in the toolbar\'s first box, **View** (or [[W]]), turns the page from *Live* to *Macro* and back. It points to one view at a time: the last hours of order book, trades and liquidations zoom out into the coin\'s whole price history. The Live view keeps recording in the background, so it returns right away with nothing missed. The coin, the colours and your drawings stay the same in both.' },
+      { t: 'fig', id: 'macro-anatomy', caption: 'The page at a glance, with a made-up coin. Point at any part to see what it is, or at a day on the chart to see the rest update to it.' },
+      { t: 'p', text: 'Point at any day and the page moves there: every gauge turns to it, the column at the right shows the coins on that day, and nothing uses what came after. Some of the questions it answers:' },
+      { t: 'list', show: { 0: 'life', 1: 'then', 2: 'before', 3: 'coins', 4: 'fold' }, items: [
+        '**Is the price high or low against its own past?** The panel of lamps at the end of the bar shows the count, with a lamp for each indicator: lit at the top when it calls the price high, and at the bottom when it calls it low.',
+        '**What was known on that day?** Replay cuts the whole page at that day and lets the history run forward from there.',
+        '**Have we been here before?** The tour picks a past day when the price was about as far below its high as today, hides everything after it, and asks if that was the low. The day is chosen at random: first one of the great falls, then before or after its low, with equal chance.',
+        '**What did the coins cost their holders?** Behind the candles, every Bitcoin is shown at the price where it last moved.',
+        '**Where is this cycle compared with the others?** Fold lays the four-year stretches over one another so you can read them all at the same age.',
+      ] },
+      { t: 'note', kind: 'warn', text: 'Bitcoin has had four or five great highs in its whole life. That is very few cases to learn a rule from, however good it looks on the chart.' },
+    ],
+  },
+  {
+    id: 'macro-try', title: 'Try it yourself', book: 'macro',
+    blocks: [
+      { t: 'p', text: 'Things the tour leaves out, each taking a few presses:' },
+      { t: 'list', items: [
+        '**Which indicators call the price high or low today?** Press the panel of lamps (or [[I]]). Those are listed first, by name.',
+        '**What did one of them say before?** Press its name in that list, or right-click its gauge. Its card lists what it read at each great high and low. Hollow marks are from before its rule was published, so its author had already seen them.',
+        '**One level, both views.** Press [[Alt]] + [[H]] and place a level near today\'s price where many coins last moved. The magnet catches prices like that. Then turn the knob to **Live**: the same level appears in the Live view, among the orders waiting there now.',
+      ] },
+      { t: 'note', kind: 'tip', text: 'To return to today: move the pointer off the chart, or tap the same day again. With Replay on, press [[P]].' },
+    ],
+  },
+  {
+    id: 'macro-chart', title: 'Finding your way', book: 'macro',
+    blocks: [
+      { t: 'list', show: { 5: 'then', 6: 'fold' }, items: [
+        '**Ten coins**: BTC from August 2010 (years before most exchanges opened), ETH from March 2016, and XRP, SOL, BNB, DOGE, ADA, TRX, LINK and ZEC starting between 2016 and 2020. The line under the coin\'s name shows where the prices come from. What the coins cost, who moves them, what miners earn, the halvings and the Compass are for Bitcoin alone so far.',
+        '**Candles** follow your zoom: monthly when you view the whole history, then weekly, then daily. **D**, **W** and **M** lock one length. **All**, **8Y**, **4Y** and **1Y** (or [[1]] to [[4]]) set how far back you see. A phone opens on 8Y so the candles stay wide enough to read.',
+        'Drag to move around, and use the wheel (two fingers on a touch screen) to zoom. You can also hold the **right button** on a spot and drag, as in the Live view: right or up zooms in there, left or down zooms out. On the price scale, the wheel or dragging stretches prices alone, and a double-click fits them to the candles again. Double-click the chart to show everything.',
+        '**Log** ([[L]]) makes equal steps up the chart show equal *growth*: 100 to 200 is as tall as 50,000 to 100,000. Without it, equal steps are equal dollars, and the early years sit flat at the bottom.',
+        '**Marks** labels the great highs and lows, showing how far each low fell from the high before it, and Bitcoin\'s halvings: the days when the pay per block is cut in half.',
+        '**Replay** ([[P]]) goes back to any day and lets the history run from there. Everything on the chart stops at that day (the candles, lines, coins\' cost and every gauge), and it shows only the highs and lows known by then.',
+        '**Fold** ([[F]]) lays the four-year stretches of history over one another, each starting at 1 on its halving. The button beside it folds at the great highs or lows instead, which nobody could date until months later, and the chart says so.',
+      ] },
+      { t: 'keys', rows: [
+        ['[[1]], [[2]], [[3]], [[4]]', 'The whole history, the last eight years, four years, one year'],
+        ['[[+]], [[−]]', 'Zoom in and zoom out'],
+        ['Right-drag', 'Right or up zooms in where you pressed, left or down zooms out'],
+        ['[[L]]', 'The logarithmic scale, on and off'],
+        ['[[P]], [[F]], [[C]]', 'Replay, Fold and Coins\' cost, on and off'],
+        ['[[I]]', 'All indicators'],
+        ['[[D]]', 'The drawing tools'],
+        ['[[W]]', 'The Live view, and back'],
+        ['[[Esc]]', 'Releases what is held, one thing at a time'],
+      ] },
+    ],
+  },
+  {
+    id: 'macro-cost', title: 'What the coins cost their holders', book: 'macro',
+    blocks: [
+      { t: 'p', text: 'Every Bitcoin last moved on some day, at that day\'s price. **Coins\' cost** ([[C]]) draws all of them behind the candles at that price: **teal** where they were in profit at the day\'s close, **purple** where they were at a loss, with stronger colour where there are more. A price where very many coins last moved appears as a band that stretches across the years and fades as those coins move again.', show: 'coins' },
+      { t: 'list', items: [
+        '**The column at the right** adds up the coins at each price on the day you point at, and shows what share of all coins is in profit. On a phone it appears as a narrow stripe: the stronger the colour, the more coins.',
+        '**Point at a price** in that column (or on the price scale, or tap it on a phone). A card shows how far it is from the last close, how many coins would be in profit there, how many days the price closed below it, and when it first closed above. The days when coins at that price last moved light up on the chart, and the card names the largest.',
+        '**Drag over prices** in that column to light up every time the price visited that range, with how many coins moved then and how many have not moved since. Support is said to hold because people bought there: this shows how many of those coins remain.',
+        '**Days when old coins moved**, in the Marks menu, circles the days when coins moved again after five years or more without moving. Press a circle to see when they had last moved.',
+        '**What is left of each day\'s coins**, in the same menu, puts a disc on each day, sized by how many coins moved then and have not moved since.',
+      ] },
+      { t: 'note', kind: 'tip', text: 'A coin that moved was not always sold: exchanges and owners move coins between their own addresses, and one of them can move a large number in a day. That is why the page says *last moved*, never *bought*. Only Bitcoin has Coins\' cost so far.' },
+    ],
+  },
+  {
+    id: 'macro-dials', title: 'Indicators and their gauges', book: 'macro',
+    blocks: [
+      { t: 'p', text: 'The indicators are grouped by the question they answer: where the price stands against its own past, what the coins cost their holders, who is moving coins, what miners earn, and where a long-run curve puts the price. Each has a **gauge**. Its needle shows where the reading on the day you point at ranks among all earlier days: at the left end it is as low as it has ever been, and at the right end as high. The faint needle shows where it stood four weeks earlier.' },
+      { t: 'list', show: { 0: 'dial' }, items: [
+        '**Press** a gauge to draw its indicator as a line over the price or a strip underneath. **Right-click** it (or press the **?** beside its name on the chart) to open its card: how it is made, who published it, its history, and what it read at the great highs and lows.',
+        'Before the day a rule was published, its line is **faint** and its needle is **dashed**. Up to that day its author had seen the outcome. Only what came after is a record.',
+        '**The panel of lamps** at the end of the bar shows every indicator at a glance: a lamp lights at the top when its indicator calls the price high, and at the bottom when it calls it low. Press it (or [[I]]) to see them all and choose which ones stay on the bar.',
+        '**What lights a gauge**, and its lamp on the panel: a reading where fewer than one in twenty earlier days were higher, or just as few were lower. An indicator needs a year of its own readings first, so in a coin\'s early years many lamps stay unlit.',
+        '**Gauges to your taste.** Press *Appearance* while in Macro (on a phone it is under **⋯**), and the Design Studio opens at its **Macro** section. Choose from six gauge types, the colour of their light, their face, and how far back the faint mark stands. Anything you point at shows at once on the bar itself.',
+        '**Pull a line**, or its tag on the price scale, to draw it at a multiple of itself: at ×2 it sits at twice its price on every day. The original line stays on the chart as **dots**. **Thermocap** is one to try: it adds up what all the new coins ever paid to miners were worth on the day they were earned. Pulled up to a great high, it shows how many times that sum the market was worth, so you can see at a glance if other highs reached the same multiple.',
+        '**Put a line back** with the **↺** beside its name, by double-clicking it, or with [[Ctrl]] + [[Z]]. **Reset the chart**, under the indicator names and in the chart\'s right-click menu, puts every line and strip back in place and returns to the opening range: the whole history, or the last eight years on a phone. Your drawings stay as they are.',
+        'The **÷** beside an indicator\'s name measures the price *against* that line instead of in dollars: the line becomes flat, and you see how far the price stands from it.',
+        '**Point into a strip** and a line crosses it at that height, showing the reading beside the scale. Rest the line on one low and every other low that went as deep is shaded. The same works for highs.',
+      ] },
+      { t: 'note', kind: 'warn', text: 'Many of these are built from the same prices, so ten lit lamps are not ten opinions. None of them says where the price goes next, and nothing here is advice.' },
+    ],
+  },
+  {
+    id: 'macro-all', title: 'All signals together', book: 'macro',
+    blocks: [
+      { t: 'p', text: 'The gauge beside the panel of lamps gives 33 of the 57 indicators a vote. Each answers the same question: where does this day stand among all its own days so far? The needle shows their combined answer, from **0** (as low as ever) to **100** (as high as ever). The other 24 have no vote: they are a second name for one that votes, a curve fitted to the past it would judge, or say nothing about high or low.', show: 'signals' },
+      { t: 'list', items: [
+        '**Four groups, four votes**: price, cost, holders and miners. Each group is averaged on its own, and the four averages carry equal weight. Otherwise the fourteen signals about what the coins cost would outvote the two about miners. The dots above the scale show the groups: when close together, they agree.',
+        '**Press** the gauge to draw it under the price: the reading on top, and a row for each signal below. A row takes the scale\'s top colour where that signal reads high, the bottom colour where it reads low, and little colour in between. Where most agree, a stripe runs through them all.',
+        '**A row is thin** until the day its signal was published, and full height after that: before then, nobody could read it. Without a known date, it stays thin.',
+        '**Point at a row** and the price above turns into a line in that signal\'s colours. **Press** it to open the signal\'s card (on a touch screen, tap it twice). The first button in the strip\'s corner keeps the price in the colours of all signals.',
+        '**Right of today** you can check what all the signals would say about a price on a future day. Point at a price on the chart and the rows extend to that day, as if the price grew evenly. Or point into the strip: on the top line, height sets a reading and the chart shows the price that would produce it on that day. On a signal row, the chart shows the nearest price that would put that signal among its lowest or highest days. Press to keep it in place, drag its ring to move it, and press [[Esc]] to clear it.',
+        '**How close that gets** was tested on the days of 2014 to 2023, using the actual price that followed. After three months the reading was within 3 points half of the time and within 6 nine times in ten. After a year those margins were 8 and 20. Six rows stop at today: four depend on what people do with their coins, which no price can show, and two were too far off.',
+        '**Right-click the gauge** to see how the reading is built: a mark for every signal, a ring at each group\'s average, and the combined result of all four.',
+      ] },
+      { t: 'note', kind: 'warn', text: 'How well it works was tested once, using a rule fixed before seeing the first number. Across the ten great highs and lows from 2013 to 2022, it separated high from low better than 27 of the 33 signals inside it, but not better than the best of them. The four groups still add up to little more than one opinion, and its own record begins only in December 2026.' },
+    ],
+  },
+  {
+    id: 'macro-compass', title: 'The Compass', book: 'macro',
+    blocks: [
+      { t: 'p', text: 'The **Compass** is part of **Plus** and covers Bitcoin alone. It shows how far the price sits from its own *balance*, recalculated every day: at ×1 the price is at its balance, at ×0.5 it is half of it, and at ×3 it is three times as much. Seven zones, from *Deep value* to *Extreme risk*, give each reading a name.', show: 'compass' },
+      { t: 'fig', id: 'macro-compass', caption: 'An example: a line of readings through the zones, and the gauge that goes with it.' },
+      { t: 'list', items: [
+        '**The gauge** in the bar shows the zone for the day you point at. Press it to draw the Compass. Right-click it, or press the button beside it, to open all it shows in one card.',
+        '**The strip** under the price shows every reading since 2011 on a scale that never changes. The numbers inside it mark the highest and lowest reading between two halvings. Drag its top edge up to make it taller, or press the grip on that edge to expand it to nearly half the chart. Other indicator strips work the same way.',
+        '**A disc** marks the day the reading entered *Value* or *Cycle risk*, and **a diamond** the day it entered *Deep value* or *Extreme risk*. That is the day it crossed into the zone, rarely the lowest or highest point. Its level extends as a solid line while that signal holds. Where it is dashed, the next move into the zone starts a new one.',
+        '**The ruler** beside the price scale shows at which prices those zones begin today. Point at any price there, and the gauge and strip show what a close at that price would read.',
+        '**Right of today** you can point at a price on a future day, up to two years ahead. The strip draws the path there as if the price grew evenly, and the ruler shifts to where the zones sit on that day. It works the other way round too: point at a reading in the strip, and the chart shows the price that would produce it on that day. Press to keep it in place, and press [[Esc]] to clear it.',
+        '**The balance line** over the candles is the price at which the reading is ×1.',
+      ] },
+      { t: 'note', kind: 'warn', text: 'The rules for its signals were written in July 2026, with the whole history already in view. Marks before then are hollow, and only what comes after is a record. So far each great high has reached a lower reading than the one before it, so a high does not have to reach the risk zones at all. The Compass shows where a price stands, never where it goes next.' },
+    ],
+  },
+  {
+    id: 'macro-horizon', title: 'Horizon', book: 'macro', ...(horizonInPlus() ? {} : { members: true as const }),
+    blocks: [
+      { t: 'p', text: '**Horizon** shows how far Bitcoin\'s price could move over the next two years: a range opening to the right of today, updated after every daily close.' },
+      { t: 'fig', id: 'macro-horizon', caption: 'An example: a hundred prices wander through a range, and 80 of them are inside, which is what it aims for.' },
+      { t: 'list', items: [
+        '**Two ranges**, one inside the other. Out of a hundred prices, the outer range aims to hold 80, and the inner one 50. The dotted line is the middle: as many end above it as below. It is not a target, and nothing in it says which way the price goes.',
+        '**The window** in the bar, beside the Compass, shows the range as it stands today. Press it to draw the range on the chart. Right-click it, or press the button beside it, to open all details in one card. On a phone, it is also behind [[⋯]].',
+        '**See two years ahead**, in the Horizon row at the top left of the chart, moves today to the left third so both years fit in view.',
+        '**Point right of today**, and that row shows the two ranges for that day while a line through the fan marks where they lie. On a phone, it shows the one under your finger.',
+        '**Its record stands on its edge**: after 30 days, 90 days, half a year, a year, 18 months and two years, it shows how many of 100 prices ended inside, beside the number the range aims for. Where fewer ended inside, such ranges were too narrow.',
+        '**Some days there is little to go on.** With *limited trust*, the range is paler and its edges are broken. With even less, only the inner range is shown, and with too little, no range is drawn. The row says so.',
+        '**It is made for today only.** It is not drawn when the chart is cut at an earlier day, or measured against one of its lines. If no new range has arrived for two days, the last one stays and its row says *late*.',
+      ] },
+      { t: 'note', kind: 'warn', text: 'It is built from Bitcoin\'s earlier years, based on what followed days like today. The next two years can be unlike any of them. Read a range together with its record, never as a promise.' },
+    ],
+  },
+  {
+    id: 'macro-tools', title: 'The drawing toolbox', book: 'macro',
+    blocks: [
+      { t: 'p', text: '**Draw** ([[D]]) opens the tools down the left side, grouped by kind: lines, channels, pitchforks, Fibonacci, Gann, waves, patterns, cycles, forecasts, measures, volume, shapes and notes. Pointing at a tool previews it on the chart before you pick it, and the first button searches for one by any name it goes by. A tool that marks highs and lows can also be **placed for you** on those in view.' },
+      { t: 'list', show: { 0: 'ruler' }, items: [
+        '**The magnet** snaps your point to a nearby high, low or line, and a bigger turn pulls from further away. On monthly candles it still finds the exact day and shows it among its neighbours. It also catches prices where many coins last moved, your other drawings, and the angle where a line passes through a third turn. Hold [[Alt]] to place a point freely.',
+        '**Measure** ([[Alt]] + [[M]]) acts as a ruler: from one point to another it shows how far, how long, how fast, and how often this coin has moved that far in as many days before.',
+        '**A line of growth**: on this chart a straight line shows a steady rate of growth, so the same drawing curves on the Live view\'s dollar scale to stay accurate. In the magnet\'s settings, you can make new lines straight in dollars instead.',
+        '**The card** for a selected drawing shows its numbers: how fast a line grows per year, how many days closed inside a channel, or how many coins last moved near a level.',
+        'It also **counts** how often the price turned on the drawing after its last point, compared with how often it would on the same drawing placed elsewhere at random. When that is no better than chance, the card says so.',
+        '**What this shows**, on the card, says what the tool is and where it comes from, in plain words.',
+      ] },
+      { t: 'note', kind: 'tip', text: '[[Ctrl]] + [[C]] copies a drawing as text, and [[Ctrl]] + [[V]] pastes it onto another chart. Press [[Alt]] with [[T]], [[H]], [[V]], [[F]], [[M]], [[B]] or [[N]] to pick a trend line, a level, a vertical line, Fibonacci, Measure, a box or a note.' },
+    ],
+  },
+  {
     id: 'layouts', title: 'Make it yours', part: 'Your page',
     blocks: [
       { t: 'p', text: 'Every panel can be closed, moved and resized, and the whole arrangement can be saved under a name. None of it changes what the page shows, only where things stand.' },
@@ -568,7 +775,20 @@ export const SECTIONS: readonly Section[] = [
         '**Undo** is offered for a few seconds after applying a layout, hiding a panel or deleting a layout, and puts back only what that did.',
       ] },
       { t: 'note', kind: 'tip', text: 'Layouts live in this browser. **Export** writes them to a file and **Import** reads it back, to use them in another browser. On a phone the panels are tabs, so there is nothing to arrange.' },
-      { t: 'p', text: 'A layout never holds the coin, the venues, the theme, the time zone or the sounds. **Back up and restore** (the last button of the Layouts panel; in Settings on a phone or tablet) keeps all of it: **Save a backup** writes your settings, layouts, scripts, drawings and themes, the coin and the venues to one file, and **Restore a backup…** reads such a file in another browser or on another computer. It says what the file holds and asks before it replaces anything, then reloads the page.' },
+      { t: 'p', text: 'A layout does not include the coin, venues, theme, time zone or sounds. **My data** saves all of that (see the next section).' },
+    ],
+  },
+  {
+    id: 'my-data', title: 'My data: take it with you', book: 'both',
+    blocks: [
+      { t: 'p', text: 'What you make here is yours: your scripts, drawings, layouts, themes and favourite traders. They stay in this browser and nowhere else, so nobody can lock them away or charge you to get them back. Open **My data** from the last button in the Layouts panel, the last box of the toolbar in the Macro view, or Settings on a phone or tablet.', show: 'data' },
+      { t: 'list', items: [
+        '**Each kind on its own**: *Download* saves all your scripts (or drawings, layouts, themes or traders) to one file, and *Copy* puts them on your clipboard to paste into a note or message. A single script has its own **Export** button in the Scripts panel.',
+        '**Download everything** saves all of those items and your settings in one file. The lamp beside it stays green while that copy is up to date, and shows what you have changed since.',
+        '**Restore or import**: drop a file onto the panel, open one, or paste its text in any browser on any computer. The panel shows what is in the file and what is new here.',
+        '**Add to existing data** leaves your items untouched: nothing you already have is added twice, and a different script, layout or theme with the same name is added alongside yours. **Replace everything** only appears for a full copy, and asks you to confirm twice.',
+      ] },
+      { t: 'note', kind: 'tip', text: 'A file saved by any earlier version of the page still opens in this one, and a sample of each is tested with every update to keep it that way. The files are plain text, so you can open them and read what is inside.' },
     ],
   },
   {
@@ -627,13 +847,14 @@ export const SECTIONS: readonly Section[] = [
   {
     id: 'phones', title: 'On a phone or tablet',
     blocks: [
-      { t: 'p', text: 'The page is arranged for the screen it is on. On a phone held upright the top bar has two rows (the coin and Settings above; timeframes and Recenter below), the map fills the width, one pane shows under it, and a **bar of tabs** picks the pane: the **Map** (the tab a phone first opens on), **Liq**, the **Flow**, the **Book**, and the panes you switch on in Settings, the **Tape** among them. **Map** gives the chart the whole screen. Held on its side, the pane stands beside the map and the tabs become a rail. A large tablet held sideways (over 1,100 pixels wide) gets the desktop arrangement, with Layouts under Settings; a smaller one gets the phone\'s.' },
+      { t: 'p', text: 'The page is arranged for the screen it is on. On a phone held upright the top bar has two rows (the coin, its price with the change over 24 hours, and Settings above; timeframes and Recenter below), the map fills the width, one pane shows under it, and a **bar of tabs** picks the pane: the **Map** (the tab a phone first opens on), **Liq** (BTC only), the **Flow**, the **Book**, and **More**, which opens the others in two taps: open interest, depth, delta, long/short, the bar statistics and the **Tape**. One you switch on in Settings has a tab of its own. **Map** gives the chart the whole screen. Held on its side, the pane stands beside the map and the tabs become a rail. A large tablet held sideways (over 1,100 pixels wide) gets the desktop arrangement, with Layouts under Settings; a smaller one gets the phone\'s.' },
       { t: 'list', items: [
+        '**Map**, on a phone held upright, shows the liquidation levels as lanes to the right of the newest candle, and the order book as one stripe beside the prices: the stronger its colour, the more rests there. Use the button under the legend to choose whose levels to show: Everyone, +PnL or −PnL. With **Plus**, you can view two or three groups side by side, each lane with its name, and the map opens with all three until you choose. The **Order book | Liquidations** switch at the bottom of the map changes the heatmap.',
         '**Liq** shows the liquidation levels as a ladder around the price, longs below and shorts above, with every choice as a button: whose levels (Everyone, +PnL or −PnL, or two or three groups side by side) and what they are (Liq, Stops, TP, and Liq | Stops side by side). Side by side, each column is a strip of its levels and their profile, everything that goes if price gets that far, on one dollar scale, so a small group reads small; its totals stand at its top and foot. Take profits are a dashed profile of their own. A finger reads any price in every column.',
         '**Book** draws its bars by distance: a row is measured against what is usual that far from the price, so a wall stands out when you zoom out too. The figures are the true sizes. Its settings also offer **By size**, one scale for every row.',
-        'The **Tape** is every order as it arrives, newest on top: the flow column\'s Tape, made for a phone. The wave button in the top bar shows it as a chart instead: every trade since the page opened, each row a price, with what was sold at market on the left and bought on the right, the book resting either side, and the trail of the last seconds of market orders running left behind it. The lines button brings the list back.',
-        'The **Flow** tab is the flow column made for a phone: the price drawn over the flow of all the exchanges (spot and perpetual each in a colour of its own, as the dots by S and P in its legend show), with a row for each exchange under it. A finger along the chart scrubs it, a tap pins the moment, and two fingers apart or together step to a longer or a shorter span.',
-        '**Settings** (the ⋯ button) is a bottom sheet. It opens with the settings of the tab on screen (Liq\'s levels, the Tape\'s rows, the Flow column\'s or the book\'s settings), then holds every control that does not fit the bar: the pane switches, the market and the venues, the alerts, the theme, **Keep screen on** (a sleeping screen stops the recording) and Tour, Guide, Author and Install. The map\'s layers and the heatmap colours are there on the Map tab.',
+        'The **Tape**, under More, is every order as it arrives, newest on top: the flow column\'s Tape, made for a phone. The wave button in the top bar shows it as a chart instead: every trade since the page opened, each row a price, with what was sold at market on the left and bought on the right, the book resting either side, and the trail of the last seconds of market orders running left behind it. The lines button brings the list back.',
+        'The **Flow** tab is the flow column made for a phone: the price drawn over the flow of all the exchanges (spot and perpetual each in a colour of its own, as the dots by S and P in its legend show), with a row for each exchange under it. The time you press over the chart holds for the whole tab: the lines, the order of the rows and each one\'s share of the volume. A finger along the chart scrubs it, a tap pins the moment, and two fingers apart or together step to a longer or a shorter span.',
+        '**Settings** (the ⋯ button) is a bottom sheet. It opens with the settings of the tab on screen (Liq\'s levels, the Tape\'s rows, the Flow column\'s or the book\'s settings), then holds every control that does not fit the bar: the pane switches, the market and the venues, the alerts, the theme, **Keep screen on** (a sleeping screen stops the recording) and, under Tools, the switch between light and dark, Tour, Guide, Author and Install. The map\'s layers and the heatmap colours are there on the Map tab.',
         '**Hide the controls** (Settings, under Tools) folds the top bar away to give the chart the screen, and the strip\'s down-arrow brings it back. On a tablet and a desktop the small up-arrow on the bar does it.',
         'The map has no right click on a touch screen: tap the map to pin its crosshair, then tap the small box over it for the map\'s menu (cell details, an alert, and on a **TPO** block its split, merge and layout).',
       ] },
@@ -688,7 +909,7 @@ export const SECTIONS: readonly Section[] = [
       { t: 'list', items: [
         '**It starts empty** and fills in as it records; this website also draws older Bitcoin books from its archive. A week of history takes about 2 GB.',
         '**Keep its window open**: closing it stops the recording. To start it again, run `npm run live` in its folder; to stop it, press [[Ctrl]] + [[C]] in its window.',
-        '**Your layouts stay in this browser**, for this address. Under **Bring your layouts**, save a backup here, then restore it on your copy (Layouts › Back up and restore…).',
+        '**Your layouts stay in this browser**, tied to this web address. Under **Bring your layouts**, download everything here, then add the file to your local copy (Layouts › My data…).',
         '**To update it**, give your assistant the prompt again, or open **Run locally** on your copy: its panel, **Your local copy**, has the commands.',
       ] },
     ],
@@ -704,7 +925,7 @@ export const SECTIONS: readonly Section[] = [
         '**It changes nothing.** Nothing an app asks changes the recorder, the page or your settings, and the door answers only programs on this computer.',
         '**Keep the recorder running**: the app reads it while its window is open. An app in WSL, a container or a virtual machine does not reach a recorder that runs outside it.',
         '**No door?** A recorder started before its last update has none: stop it with [[Ctrl]] + [[C]] in its window and start it again with `npm run live`.',
-        '**With a membership**, log in with the **Plus** button on your copy and switch on **Let my AI use my membership** in this panel. Your AI can then read the history of the liquidation levels, the trader groups, the PnL positions and Bitcoin\'s older trades; in Inner Circle it can also download the data files, into one folder on your computer. Your login stays in your browser, and the access ends when you switch it off, or at most a day after the page was last open.',
+        '**With a membership**, log in with the **Plus** button on your copy and switch on **Let my AI use my membership** in this panel. Your AI can then read the history of the liquidation levels, the trader groups, the PnL positions and Bitcoin\'s older trades; in Pro, it can also download the data files into one folder on your computer. Your login stays in your browser, and access ends when you switch it off, or at most a day after the page was last open.',
       ] },
     ],
   },
@@ -712,7 +933,7 @@ export const SECTIONS: readonly Section[] = [
     // Plus through Patreon (the tiers, `PLUS_TIERS`, launched 2026-12): what it costs, what it adds, what stays free, and how to log in.
     id: 'plus', title: 'Plus',
     blocks: [
-      { t: 'p', text: '**Plus** is the paid part of the page: $10 a month through Patreon, and included in the Inner Circle tier. It pays for the servers that record and serve the levels. It adds five things: the whole history, trader groups side by side, trade history on the chart, PnL positions, and self-healing local history.' },
+      { t: 'p', text: '**Plus** is the paid part of the page: $10 a month through Patreon, and included in Pro. It pays for the servers that record and serve the levels. It adds six things: the whole history, trader groups side by side, trade history on the chart, PnL positions, the Compass, and self-healing local history.' },
       { t: 'p', text: '**What stays free.** The map and all its tools are free. You can see live liquidation levels, stops and take profits. You can put liquidation levels beside stops and view any trader group on its own. The free levels history covers today and the previous seven days, counted in UTC. The free BTC trade history covers the last 24 hours.' },
       { t: 'p', text: '**The whole history.** At each BTC price, the levels show the dollars of positions that would be forced to close there: shorts above the price, in the buy colour, and longs below it, in the sell colour. The site saves a snapshot about every half hour. With Plus you can go back to the first one, on October 28, 2026. Views wider than 120 days show the levels in four-hour steps.' },
       { t: 'fig', id: 'plus-history', caption: 'The whole history, back to October 28, 2026.' },
@@ -722,9 +943,10 @@ export const SECTIONS: readonly Section[] = [
       { t: 'fig', id: 'plus-trades', caption: 'Plus extends BTC trade history back to November 2026.' },
       { t: 'p', text: 'Older days also have the bar statistics and the flow. Their bubbles are each hour\'s largest trades, and a trade size of your own in the bar statistics is read from the nearest recorded one, marked ≈.' },
       { t: 'p', text: '**PnL positions.** Each dot is one BTC position on Hyperliquid, at the time it was first seen open and at its average entry price. The next chapter shows how to read it.' },
+      { t: 'p', text: '**Compass.** In the Macro view, it shows how far Bitcoin\'s price is from its own balance on every day since 2011, and what any price you point at would read. The Macro chapters explain how to use it.' },
       { t: 'p', text: '**Self-healing local history.** When you run your own local copy (see “Run locally”), shutting down or sleeping your computer stops its recorder and leaves a gap in the heatmap and flat lines in CVD. With Plus, your local recorder automatically pulls missed BTC hours from the last 48 hours and writes them straight into its local database: heatmap depth, Liquidity Tracker, CVD flow, footprint, large trades and liquidations.' },
       { t: 'fig', id: 'plus-heal', caption: 'Downtime gaps in a local copy fill themselves into your local database, up to 48 hours back.' },
-      { t: 'p', text: 'Because the missed minutes are stored locally, reloading the page is instant and **Connect AI** queries read a continuous history. You can switch self-healing on or off in the **Plus** button on your local copy. Bulk historical downloads stay in the Inner Circle tier.' },
+      { t: 'p', text: 'Because missed minutes are stored locally, reloading the page is instant and **Connect AI** queries read a continuous history. You can switch self-healing on or off from the **Plus** button on your local copy. Bulk historical downloads stay in Pro.' },
       { t: 'p', text: '**Getting Plus.** Join on Patreon from the **Plus** button or the Plus page, then log in with Patreon there. Log in once in each browser you use. This site\'s Plus server receives your Patreon account id and checks it against its list of paying members.' },
       { t: 'p', text: 'Payments are Patreon\'s. A refund is asked for in Patreon\'s **Billing History**, where the creator reviews it.' },
     ],
@@ -806,6 +1028,25 @@ export const SECTIONS: readonly Section[] = [
     ],
   },
   {
+    // Skiron (inner/skiron.ts): its button, the block of the next hour and the hourly maps, for the members whose page has them.
+    id: 'skiron', title: 'Where liquidations would land', members: true,
+    blocks: [
+      { t: 'p', text: '**Skiron** maps the next 60 minutes for Bitcoin, showing at which prices forced trades (liquidations) would land, **if any happen**. When a leveraged position runs out of margin, the exchange closes it at market: closing a long position is **forced selling**, and closing a short is **forced buying**. A new map arrives every minute.' },
+      { t: 'p', text: '**The next hour** sits in a narrow block to the right of the newest candle, over any heatmap. Each bar covers a quarter of a per cent in price (steps are joined when zoomed out), and its length shows the share of forced trades that would land there. Forced buying sits next to the price axis, and forced selling to its left, in the theme\'s buy and sell colours. The figure at the top is forced buying\'s share of the total, and the one at the bottom is forced selling\'s: together they add up to 100 %.' },
+      { t: 'fig', id: 'skiron', caption: 'Made-up hours. In the first, the price falls and positions are closed where the bars were long. In the second, none are closed and the map simply expires.' },
+      { t: 'p', text: '**Reading it.** Look for a price where a bar stands out, and check which side it is on. A move to that price would close positions by force, and those forced trades push in the same direction as the move that set them off. Whether the price actually goes there is another question, and the map leaves it open.' },
+      { t: 'p', text: 'Point at a bar to see its price range, each side\'s share there and how long the map holds. The **Skiron** button in the Plus deck shows or hides the block. The line in the map\'s legend shows which side has the larger share. In **Replay**, the block shows the map saved for the hour you are in.' },
+      { t: 'p', text: '**The past hours.** Choose **Skiron** in the Heatmap deck, or at the bottom of the map on a phone. The other heatmap makes way for the maps saved in the past, one at the start of each hour: the darker a step, the larger its share of that hour\'s map. The liquidations that followed are drawn on top, so you can see for yourself whether they landed where the map was dark.' },
+      { t: 'p', text: 'Point at a step of a past hour to compare the two, each side separately: the share the map gave those prices, and the share of the hour\'s liquidations that landed there, including small ones. Where the liquidation recording has gaps, the card says so and makes no comparison.' },
+      { t: 'keys', rows: [
+        ['Pale bars', 'the newest map is more than 3 minutes old, and disappears when its hour is over'],
+        ['Hatched', 'no map was saved for this hour'],
+        ['≥ 10 %', 'on the key: the darkest shade stands for this share or more'],
+      ] },
+      { t: 'note', text: 'The map never says whether liquidations happen, how large they would be, or where the price goes. In many hours few or none happen. It shows where forced trades could land, and it is not advice.' },
+    ],
+  },
+  {
     id: 'limits', title: 'Good to know',
     blocks: [
       { t: 'list', items: [
@@ -813,7 +1054,7 @@ export const SECTIONS: readonly Section[] = [
         '**Nothing here is tested as a signal.** Divergences, NL/NS, rejected buying, absorption and the liquidation levels describe what happened or where forced orders could start. None has been shown to predict what comes next.',
         '**The map is not the whole market.** It shows the exchanges you switched on, and hidden or split orders are not visible.',
         '**A fresh page is shallow far from the price.** The far side fills in over some minutes.',
-        '**A phone only records while the page is open and awake.** A sleeping screen leaves a gap in the map; **Keep screen on** in Settings holds it awake. With all eleven markets the page reads about 200 to 300 MB an hour: on a mobile connection, switch some off in **Venues**.',
+        '**A phone only records while the page is open and awake.** When you come back, it loads what it missed while the screen slept; **Keep screen on** in Settings keeps it awake. With all eleven markets, the page uses about 200 to 300 MB an hour: on a mobile connection, switch some off in **Venues**.',
         '**Recordings stay in your browser**, and clearing the site\'s data erases them. The page talks to the exchanges and, only to read, to this site\'s history and levels services. With Plus, your browser also sends this site\'s Plus server a one-time claim when you log in, its key to renew its pass, and its pass to read Plus files.',
         '**A tab keeps the version it was opened with.** The site is updated often. When a newer version is out, the page says so, in the bottom bar on a computer and under the top bar on a phone, with a **Reload** button. It never reloads by itself, since a reload starts the live trades over; ✕ puts the notice away for a day.',
         '**If something looks wrong**: check the connection status (the dot at the left of the bottom bar, at the top right on a phone), try Recenter, and if hovering shows nothing, check Mirror in the order book\'s Cues panel.',
@@ -832,7 +1073,11 @@ export const figureCaption = (id: FigureId): string => {
   for (const section of SECTIONS) for (const block of section.blocks) if (block.t === 'fig' && block.id === id) return block.caption;
   return '';
 };
-export const sectionsShown = (tiers: boolean): readonly Section[] => tiers ? SECTIONS : SECTIONS.filter(s => !s.tiers);
+export const sectionsShown = (tiers: boolean, members = tiers && mayDownload()): readonly Section[] => SECTIONS.filter(s => (tiers || !s.tiers) && (members || !s.members));
+/** The sections of one view's guide, in their order. */
+export const sectionsOf = (book: Book, tiers: boolean, members = tiers && mayDownload()): readonly Section[] => sectionsShown(tiers, members).filter(s => (s.book ?? 'live') === book || s.book === 'both');
+/** The view whose guide a section stands in; one that stands in both is read in the one that is open. */
+export const bookOf = (id: string, open: Book = 'live'): Book => { const b = SECTIONS.find(s => s.id === id)?.book ?? 'live'; return b === 'both' ? open : b; };
 
 /** Words of readable text in a section (a figure counts as its caption). */
 export function wordsIn(section: Section): number {

@@ -106,7 +106,7 @@ function priceMarket(data: McpData): string | null {
 
 function membershipOf(member: Pick<Membership, 'status'>): Record<string, unknown> {
   const { connected, level, until } = member.status();
-  return connected ? { connected, level: level >= DOWNLOAD_LEVEL ? 'Inner Circle' : level >= PLUS_LEVEL ? 'Plus' : 'none', until: until === null ? null : minuteTime(until) } : { connected };
+  return connected ? { connected, level: level >= DOWNLOAD_LEVEL ? 'Pro' : level >= PLUS_LEVEL ? 'Plus' : 'none', until: until === null ? null : minuteTime(until) } : { connected };
 }
 
 function getCoverage(data: McpData): McpToolResult {
@@ -413,6 +413,6 @@ export function mcpInstructions(data: Pick<McpData, 'coin' | 'keepMs' | 'member'
     'Open interest is per perpetual in coins, never added across venues here. Liquidations come only from Binance (at most one a second per market, so its counts run low), Bybit, OKX and Deribit.',
     'Book figures are the resting orders on the map now. The page itself (Range tool, footprint, profiles) shows more than these tools.',
     ...(data.others ? [`The first four tools take a coin: ${data.others.coins.join(' and ')} are the Nasdaq-100 and S&P 500 perpetuals on Hyperliquid, which this computer does not record. They are read from the site's server when asked, for the last ${data.others.hours} hours, with the price and the order book from Hyperliquid itself; everything else here is about ${data.coin}.`] : []),
-    ...(data.member ? ['Tools that begin "Plus members" or "Inner Circle members" read the site\'s servers with the membership the person connected on their local page; where none is connected they say so, and the other tools need none. Nothing here changes the page or the recording; download_data writes CSV files to one folder on this computer.'] : []),
+    ...(data.member ? ['Tools that begin "Plus members" or "Pro members" read the site\'s servers with the membership the person connected on their local page; where none is connected they say so, and the other tools need none. Nothing here changes the page or the recording; download_data writes CSV files to one folder on this computer.'] : []),
   ].join(' ');
 }

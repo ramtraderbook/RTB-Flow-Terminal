@@ -190,8 +190,8 @@ test('a book is forgotten once its window is an hour old and the view does not l
     await h.hub.loadColumns(h.live(TWELVE), 180);
     h.worker.posted.length = 0;
     // An hour and a minute on, at the wider step with one book fewer: the narrow step's books are all forgotten, and the book that is gone.
-    h.clock.now += COLUMNS_FULL_EVERY_MS + MIN;
-    h.books(ids26.slice(0, 2));
+    // (The page is awake for it: its books keep coming. After a sleep the ones of before would be waited for, `BooksBack`.)
+    for (const end = h.clock.now + COLUMNS_FULL_EVERY_MS + MIN; h.clock.now < end; h.clock.now += 5_000) { h.books(ids26.slice(0, 2)); h.hub.mapBooks(); }
     await h.hub.loadColumns(h.live(TWELVE), 180);
     const types = h.types();
     assert.ok(types.includes(`columnsDrop:4:${ids26.slice(0, 3).join('+')}`), types.join(' | '));

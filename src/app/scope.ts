@@ -28,6 +28,34 @@ export function activeBooks(state: ScopeState): LiveBook[] {
   return (state.levels?.books ?? []).filter(b => !state.disabledVenues.includes(b.venue) && inScope(state.scope, state.markets, b.id));
 }
 export const activeIds = (state: ScopeState): string[] => activeBooks(state).map(b => b.id);
+
+/** A list of books that comes this long after the one before is a page's that was away (a phone that slept): live ones come several a second. */
+export const BOOKS_AWAY_MS = 10_000;
+/** For this long after that the books listed before stay on the map. */
+export const BOOKS_BACK_MS = 20_000;
+type Listed = Pick<LiveBook, 'id' | 'venue'>;
+/**
+ * The books the map is drawn from. A page that comes back from a sleep lists its books again one by one, as their feeds return: drawn from
+ * those alone, the whole map would shrink to the first of them for some seconds. Until all are back, or `BOOKS_BACK_MS` have passed, those
+ * listed before count too, in the order they had (another order would be another view, with colours of its own).
+ */
+export class BooksBack {
+  #frame: AppState['levels'] | undefined; #at = 0; #books: readonly Listed[] = []; #before: readonly Listed[] = []; #until = 0;
+  books(levels: AppState['levels'], now: number): readonly Listed[] {
+    if (levels !== this.#frame) {
+      if (this.#at > 0 && now - this.#at > BOOKS_AWAY_MS && this.#books.length) { this.#before = this.#until ? this.#before : this.#books; this.#until = now + BOOKS_BACK_MS; }
+      this.#frame = levels; this.#at = now;
+      this.#books = (levels?.books ?? []).map(({ id, venue }) => ({ id, venue }));
+    }
+    if (!this.#until) return this.#books;
+    const here = new Set(this.#books.map(b => b.id)), had = new Set(this.#before.map(b => b.id));
+    if (now >= this.#until || this.#before.every(b => here.has(b.id))) { this.#until = 0; this.#before = []; return this.#books; }
+    return [...this.#before, ...this.#books.filter(b => !had.has(b.id))];
+  }
+}
+/** `activeIds` of these books. */
+export const mapIds = (state: ScopeState, books: readonly Listed[]): string[] =>
+  books.filter(b => !state.disabledVenues.includes(b.venue) && inScope(state.scope, state.markets, b.id)).map(b => b.id);
 /**
  * The markets of the enabled venues inside the Spot / Perp filter, from the market list and not from the books in the feed: what reads the
  * recording over hours (the depth sound, the Depth pane's highlight) counts these, so a book that drops out for a while is a gap in the

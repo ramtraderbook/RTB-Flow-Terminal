@@ -181,6 +181,7 @@ function panelSounds(store: Store, p: PanelSounds, alerts: Alerts, sounds: Sound
   body.append(heading(t('Open interest')),
     switchRow(t('Unusual open interest change'), t('A candle closed with an open-interest change that Highlights calls unusual. Two quick ticks.'), p.oi.jump, jump => change('oi', { jump })),
     tests('oi-jump', false));
+  body.append(...(alerts.more?.(rerender) ?? []));
 
   body.append(...footprintAlertRows(store, rerender)); // RTB: footprint signals alerts and their smallest large order
 

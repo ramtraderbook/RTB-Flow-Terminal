@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-24-my-data",
+ "date": "2026-12-24",
+ "kind": "new",
+ "text": {
+  "en": "My data saves everything you made here (scripts, drawings, layouts, themes and favourite traders) to one file with one press, and restores it in any browser. It is the last button in the Layouts panel, the last box of the toolbar in Macro, and in Settings on a phone.",
+  "de": "Meine Daten speichert alles, was du hier erstellt hast (Skripte, Zeichnungen, Layouts, Designs und Lieblingstrader), mit einem Druck in eine Datei und holt es in jedem Browser zurück. Es ist die letzte Schaltfläche im Layouts-Panel, das letzte Feld der Werkzeugleiste in Macro und auf dem Handy in den Einstellungen.",
+  "es": "Mis datos guarda en un archivo, con una sola pulsación, todo lo que has creado aquí (scripts, dibujos, diseños, temas y traders favoritos) y lo restaura en cualquier navegador. Es el último botón del panel Diseños, la última casilla de la barra de herramientas en Macro y está en Ajustes en un móvil.",
+  "fr": "Mes données enregistre tout ce que vous avez créé ici (scripts, dessins, dispositions, thèmes et traders favoris) dans un fichier, d'un appui, et le restaure dans tout navigateur. C'est le dernier bouton du panneau Dispositions, le dernier bloc de la barre d'outils dans Macro ; sur un téléphone, il est dans Réglages.",
+  "it": "I miei dati salva con una sola pressione tutto ciò che hai creato qui (script, disegni, layout, temi e trader preferiti) in un unico file, e lo ripristina in qualsiasi browser. È l'ultimo pulsante del pannello Layout, l'ultimo riquadro della barra degli strumenti in Macro e, su un telefono, è nelle Impostazioni.",
+  "ja": "マイデータは、ここで作ったもの（スクリプト、描画、レイアウト、テーマ、お気に入りのトレーダー）を1回押すだけで1つのファイルに保存し、どのブラウザーでも復元できます。レイアウトパネルの最後のボタン、マクロではツールバーの最後のボックス、スマートフォンでは設定にあります。",
+  "ko": "내 데이터는 여기서 만든 모든 것(스크립트, 드로잉, 레이아웃, 테마, 즐겨찾는 트레이더)을 한 번 눌러 파일 하나로 저장하고, 어느 브라우저에서든 복원합니다. 레이아웃 패널의 마지막 버튼이고, 매크로에서는 도구 모음의 마지막 칸, 휴대전화에서는 설정에 있습니다.",
+  "pt": "Meus dados salva tudo o que você fez aqui (scripts, desenhos, layouts, temas e traders favoritos) em um arquivo com um só toque, e restaura em qualquer navegador. É o último botão do painel Layouts, a última caixa da barra de ferramentas na Macro e fica em Configurações no celular.",
+  "ru": "«Мои данные» одним нажатием сохраняют всё, что вы здесь создали (скрипты, рисунки, макеты, темы и избранных трейдеров), в один файл и восстанавливают это в любом браузере. Это последняя кнопка в панели «Макеты», последний блок панели инструментов в виде Макро, а на телефоне — в Настройках.",
+  "tr": "Verilerim, burada yaptığınız her şeyi (betikler, çizimler, düzenler, temalar ve favori trader'lar) tek basışla bir dosyaya kaydeder ve herhangi bir tarayıcıda geri yükler. Düzenler panelinde son düğme, Macro'da araç çubuğunun son kutusudur; telefonda ise Ayarlar'dadır.",
+  "uk": "«Мої дані» одним натиском зберігають усе, що ви тут створили (скрипти, малюнки, макети, теми й обраних трейдерів), в один файл і відновлюють це в будь-якому браузері. Це остання кнопка на панелі «Макети», остання комірка панелі інструментів у «Макро», а на телефоні це в Налаштуваннях.",
+  "zh": "“我的数据”一键把你在这里做出的一切（脚本、绘图、布局、主题和收藏的交易者）存成一个文件，并可在任何浏览器中恢复。它是布局面板的最后一个按钮、宏观视图中工具栏的最后一个框，手机上则在“设置”里。"
+ }
+}

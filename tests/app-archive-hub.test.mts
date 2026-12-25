@@ -203,7 +203,8 @@ test('a hold let go is told to the long history at once, even when no question f
     const v1 = { t0: T0 - 3 * DAY, t1: T0 - 3 * DAY + 6 * HOUR, p0: 0, p1: 1 }, v3 = { ...v1, t0: v1.t0 + DAY, t1: v1.t1 + DAY };
     await hub.loadColumns(v1, 180);
     // 59 minutes on, b has left and the view has moved a day: a is asked for its new window, b keeps its old one.
-    now += 59 * MIN; books(['a:BTC']);
+    // (The page is awake for it: its books keep coming. After a sleep b would be waited for, `BooksBack`.)
+    for (const end = now + 59 * MIN; now < end; now += 5_000) { books(['a:BTC']); hub.mapBooks(); }
     await hub.loadColumns(v3, 180);
     const r1 = source.asked[0]!, r3 = source.asked.at(-1)!;
     assert.equal(source.views.at(-1)!.windows.length, 2, 'both windows held');

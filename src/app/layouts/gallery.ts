@@ -162,5 +162,5 @@ export function buildGallery(actions: LayoutActions, body: HTMLElement, redraw: 
   body.append(heading(t('More')), el('div', { class: 'layout-tools' },
     button(t('Swap the two sides'), () => { actions.host.swapSides(); later(); }, t('The flow column and the book exchange sides')),
     exportButton, button(t('Import'), () => file.click(), t('Read layouts from a file written by Export (a name already here is replaced)')), file));
-  if (openBackup) body.append(el('div', { class: 'layout-tools layout-backup' }, button(t('Back up and restore…'), openBackup, t('Everything the page keeps in this browser, to one file and back'))));
+  if (openBackup) body.append(el('div', { class: 'layout-tools layout-backup' }, button(t('My data…'), openBackup, t('Everything the page keeps in this browser, to one file and back'))));
 }

@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-24-coins-heat",
+ "date": "2026-12-24",
+ "kind": "fixed",
+ "text": {
+  "en": "Before, choosing the liquidation heat map on BTC left the other coins with no heat map. Now they show their order book heat map, and BTC keeps your choice.",
+  "de": "Bisher blieben die anderen Coins ohne Heatmap, wenn man auf BTC die Liquidations-Heatmap wählte. Jetzt zeigen sie ihre Orderbuch-Heatmap, und BTC behält deine Wahl.",
+  "es": "Antes, al elegir el mapa de calor de liquidaciones en BTC, las demás monedas se quedaban sin mapa de calor. Ahora muestran el de su libro de órdenes, y BTC conserva tu elección.",
+  "fr": "Auparavant, choisir la heatmap des liquidations sur BTC laissait les autres cryptos sans heatmap. Elles affichent désormais leur heatmap du carnet d’ordres, et BTC garde votre choix.",
+  "it": "Prima, scegliendo la heatmap delle liquidazioni su BTC, le altre monete restavano senza heatmap. Ora mostrano la heatmap del libro degli ordini, e BTC mantiene la tua scelta.",
+  "ja": "以前は BTC で清算ヒートマップを選ぶと、ほかの銘柄のヒートマップがなくなりました。今はほかの銘柄にはオーダーブックのヒートマップが表示され、BTC は選んだ設定のままです。",
+  "ko": "전에는 BTC에서 청산 히트맵을 고르면 다른 코인에 히트맵이 없었습니다. 이제 다른 코인은 호가창 히트맵이 나오고, BTC는 선택이 유지됩니다.",
+  "pt": "Antes, escolher o mapa de calor de liquidações no BTC deixava as outras moedas sem mapa de calor. Agora elas mostram o mapa de calor do livro de ofertas, e o BTC mantém a sua escolha.",
+  "ru": "Раньше при выборе тепловой карты ликвидаций по BTC другие монеты оставались без тепловой карты. Теперь на них тепловая карта стакана заявок, а у BTC остаётся ваш выбор.",
+  "tr": "Eskiden BTC’de tasfiye ısı haritasını seçince diğer coinlerde ısı haritası kalmıyordu. Artık onlar emir defteri ısı haritalarını gösteriyor, BTC de seçiminizi koruyor.",
+  "uk": "Раніше, коли для BTC вибирали теплову карту ліквідацій, інші монети лишалися без теплової карти. Тепер вони показують теплову карту стакана заявок, а BTC зберігає ваш вибір.",
+  "zh": "以前，在 BTC 上选强平热力图后，其他币种就没有热力图了。现在它们显示订单簿热力图，BTC 保持你的选择。"
+ }
+}

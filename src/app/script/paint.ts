@@ -104,6 +104,8 @@ export interface Frame {
   top: number; height: number;
   /** The plot's width: nothing is drawn right of it (the axis). */
   w: number;
+  /** Where a label at the plot's right end stops, left of what stands there; the end itself without it. One of a moment past it keeps its place. */
+  edge?: number;
   /** The colours the plot falls back on: its place's colour, and the page's up and down colours. */
   color: string; up: string; down: string;
   /** Told where each mark was drawn, so the pane can say what it is when the pointer is on it. */
@@ -512,7 +514,7 @@ function paintMarks(f: Frame, plot: PlotOut, y: (v: number) => number): void {
     const w = asShape ? Math.max(2 * r, textW) : shape === 'label' ? textW + 8 : textW;
     // A plate or a text is judged where it will stand (`markPlace` keeps it inside the row): one moved left at the row's right edge is not
     // drawn over the one before it (Sol, round 7).
-    const placed = !asShape && label ? markPlace(cx, yy, w, lineH, at, gap, { width: f.w, top: f.top, height: f.height }) : null;
+    const width = f.edge !== undefined && cx <= f.edge ? f.edge : f.w, placed = !asShape && label ? markPlace(cx, yy, w, lineH, at, gap, { width, top: f.top, height: f.height }) : null;
     const crowded = !label && !asShape ? false : (placed ? placed.x : cx - w / 2) < lastRight + 2;
     // A text alone gives way where there is no room (a row of them under the candles would be a row of dots zoomed out).
     if (crowded && shape === 'text') continue;
@@ -525,7 +527,7 @@ function paintMarks(f: Frame, plot: PlotOut, y: (v: number) => number): void {
       continue;
     }
     if (!asShape) {
-      const box = placed ?? markPlace(cx, yy, w, lineH, at, gap, { width: f.w, top: f.top, height: f.height });
+      const box = placed ?? markPlace(cx, yy, w, lineH, at, gap, { width, top: f.top, height: f.height });
       if (shape === 'label') {
         ctx.fillStyle = c; ctx.beginPath(); ctx.roundRect(box.x, box.y, box.w, box.h, 3); ctx.fill();
         ctx.fillStyle = ownText || textOn(c);

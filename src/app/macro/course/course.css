@@ -1,0 +1,167 @@
+/*
+ * The course of the Macro view (macro/course/): the chart, and the dialogue in a column beside it, or under it on an upright screen. While it runs the
+ * view's bar and all that is written over the chart step aside. The dialogue wears the tour's card (.tour-card), so every frame and design draws it as
+ * its own. Coins at a loss are purple and coins in profit teal, as in the map of what they cost.
+ */
+.macro[data-course] { flex-direction: row; --c-loss: #9333ea; --c-profit: #0d9488; }
+.macro[data-course] > :not(.mc-stage, .mc-course), .macro[data-course] .mc-rail, .macro[data-course] .mc-chart > :not(canvas, .mc-board) { display: none; }
+.macro > section.mc-course.tour-card { position: relative; z-index: 41; flex: none; box-sizing: border-box; width: clamp(310px, 38vw, 400px); max-height: none; margin: 0; padding: 0; overflow: hidden; display: flex; flex-direction: column; font-size: 15px; line-height: 1.5; animation: none; }
+@media (max-aspect-ratio: 1/1) { .macro[data-course] { flex-direction: column; } .macro > section.mc-course.tour-card { width: auto; height: min(57%, max(45%, 480px)); } }
+
+.mc-course-live { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* A part for each chapter along the upper edge: full when it is done, the open one as far as it has come. */
+.mc-course-segs { flex: none; display: flex; gap: 3px; height: 4px; }
+.mc-course-segs > .first:not(:first-child) { margin-left: 5px; }
+.mc-course-segs > i { flex: 1 1 0; background: linear-gradient(to right, var(--ui) calc(var(--k, 0) * 100%), color-mix(in srgb, var(--text) 16%, transparent) 0); transition: --k .3s; }
+.mc-course-head { flex: none; display: flex; align-items: center; gap: 4px; padding: 8px 12px 0; }
+.mc-course-head > button { height: 28px; min-height: 0; padding: 0 9px; font-size: 13px; color: var(--muted); background: none; border-color: transparent; box-shadow: none; }
+.mc-course-head > button:hover { color: var(--text); border-color: var(--line); }
+.mc-course-head > .mc-course-icon { display: inline-grid; place-items: center; width: 30px; padding: 0; }
+.mc-course-icon::before { content: ""; width: 8px; height: 8px; margin-left: 3px; border: solid currentColor; border-width: 0 0 2px 2px; transform: rotate(45deg); }
+.mc-course-head > .mc-course-where { font-variant-numeric: tabular-nums; }
+.mc-course-where::after { content: ""; display: inline-block; width: 5px; height: 5px; margin: 0 1px 3px 7px; border: solid currentColor; border-width: 0 1.6px 1.6px 0; transform: rotate(45deg); }
+.mc-course-head > .mc-course-leave { margin-left: auto; }
+
+/* The words, how to answer, and the keys: right under one another, the keys never out of sight. */
+.mc-course-page { flex: 1 1 auto; min-height: 0; overflow: hidden auto; overscroll-behavior: contain; padding: 6px 20px 0; }
+.mc-course-text > * { margin: 0; animation: mc-course-in .24s ease-out both; }
+@keyframes mc-course-in { from { opacity: 0; transform: translateY(5px); } }
+.mc-course-text p { text-wrap: pretty; }
+.mc-course-text .mc-course-belief { margin: 10px 0 14px; font-size: 21px; line-height: 1.3; font-weight: 650; text-wrap: balance; }
+.mc-course-text .mc-course-thread { margin: 2px 0 12px; font-size: 12.5px; line-height: 1.4; color: var(--muted); }
+.mc-course-talk { padding: 9px 12px 10px; border-radius: var(--radius); background: color-mix(in srgb, var(--text) 6%, transparent); }
+.mc-course-talk > p { margin: 0; }
+.mc-course-talk > .mc-course-you { margin-bottom: 3px; font-size: 12.5px; color: var(--muted); overflow-wrap: anywhere; }
+.mc-course-you > span { margin-right: 3px; font-weight: 700; color: var(--ui); }
+.mc-course-text .mc-course-lead { margin-top: 12px; }
+.mc-course-text .mc-course-ask { margin-top: 12px; font-size: 17px; line-height: 1.38; font-weight: 700; text-wrap: pretty; }
+.mc-course-text .mc-course-asked { margin: 2px 0 10px; font-size: 13px; line-height: 1.4; color: var(--muted); }
+.mc-course-text .mc-course-small { margin-top: 12px; font-size: 13px; line-height: 1.45; color: var(--muted); }
+.mc-course-text .mc-course-title { margin: 8px 0 10px; font-size: 21px; line-height: 1.25; }
+.mc-course-slot, .mc-course-text > :is(.mc-course-coins, .mc-course-bar) { margin-top: 14px; } .mc-course-slot[hidden] { display: none; }
+.mc-course-foot { position: sticky; bottom: 0; z-index: 1; display: flex; flex-wrap: wrap; gap: 8px; margin: 0 -20px; padding: 14px 20px 16px; }
+.mc-course-page.more > .mc-course-foot { background: linear-gradient(to top, var(--panel) calc(100% - 12px), transparent); }
+.mc-course-page > .mc-course-foot.free { position: static; background: none; }
+.mc-course-page.below:has(> .free)::after { content: ""; position: sticky; bottom: 0; display: block; height: 30px; margin-top: -30px; background: linear-gradient(to top, var(--panel), transparent); pointer-events: none; }
+.mc-course-foot > button { min-height: 36px; padding: 0 14px; font-size: 14px; white-space: normal; }
+.mc-course.tour-card .mc-course-foot > .mc-course-go { flex: 1 1 auto; }
+.mc-course.tour-card .mc-course-foot > .mc-course-go:disabled { opacity: .4; cursor: default; }
+.mc-course-foot > [hidden], .mc-course [hidden] { display: none; }
+
+/* A reading between two keys that go a step down and up. */
+.mc-course-stepper { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+.mc-course-stepper > button { flex: none; width: 36px; height: 34px; padding: 0; font-size: 18px; line-height: 1; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+.mc-course-value { flex: 1 1 auto; min-width: 0; text-align: center; font-size: 15px; line-height: 1.3; font-weight: 650; font-variant-numeric: tabular-nums; }
+.mc-course-value.asks { font-size: 14px; font-weight: 500; color: var(--muted); }
+
+/* A hundred coins in columns of five. */
+.mc-coins { display: grid; grid-template-rows: repeat(5, 1fr); grid-auto-flow: column; grid-auto-columns: 1fr; gap: 3px; padding: 3px; margin: 0 -3px; border-radius: var(--radius); touch-action: none; cursor: ew-resize; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+.mc-coins.shown { cursor: default; touch-action: auto; }
+.mc-coins > i { aspect-ratio: 1; border-radius: 50%; background: color-mix(in srgb, var(--text) 17%, transparent); transition: background-color .12s; }
+.mc-coins > .loss { background: var(--c-loss); } .mc-coins > .profit { background: var(--c-profit); }
+/* Where something else is counted than coins at a loss, they wear neither of the two colours. */
+.mc-coins.plain > .loss { background: var(--ui); } .mc-coins.plain > .profit { background: color-mix(in srgb, var(--text) 17%, transparent); }
+.mc-coins > .held { box-shadow: inset 0 0 0 100px color-mix(in srgb, #fff 34%, transparent), inset 0 0 0 1px currentColor; }
+.mc-coins > .off { box-shadow: 0 0 0 1.6px var(--text); }
+.mc-coins-rail, .mc-course-ticks { display: grid; min-height: 0; font-size: 12.5px; line-height: 1.3; font-variant-numeric: tabular-nums; }
+.mc-coins-flag, .mc-course-tick { justify-self: start; position: relative; left: calc(var(--at) * 100%); padding-top: 5px; transform: translateX(calc(var(--at) * -100%)); color: var(--muted); white-space: nowrap; }
+.mc-coins-flag.is, .mc-course-tick.is { font-size: 15px; font-weight: 700; color: var(--text); } .mc-coins-flag.you, .mc-course-tick.you { color: var(--ui); font-weight: 600; }
+
+/* A bar: how far it is filled, and marks for what is known. */
+.mc-course-range { -webkit-appearance: none; appearance: none; display: block; width: 100%; height: 34px; margin: 0; background: transparent; cursor: pointer; touch-action: none; }
+.mc-course-range::-webkit-slider-runnable-track { height: 8px; border: 0; border-radius: 4px; background: linear-gradient(to right, var(--ui) calc(var(--at, 0) * 100%), color-mix(in srgb, var(--text) 18%, transparent) 0); }
+.mc-course-range::-moz-range-track { height: 8px; border: 0; border-radius: 4px; background: linear-gradient(to right, var(--ui) calc(var(--at, 0) * 100%), color-mix(in srgb, var(--text) 18%, transparent) 0); }
+.mc-course-range::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 24px; height: 24px; margin-top: -8px; border: 2px solid var(--ui); border-radius: 50%; background: var(--panel); box-shadow: 0 1px 4px rgba(0, 0, 0, .3); }
+.mc-course-range::-moz-range-thumb { box-sizing: border-box; width: 24px; height: 24px; border: 2px solid var(--ui); border-radius: 50%; background: var(--panel); box-shadow: 0 1px 4px rgba(0, 0, 0, .3); }
+.mc-course-range.untouched::-webkit-slider-runnable-track { background: color-mix(in srgb, var(--text) 18%, transparent); } .mc-course-range.untouched::-moz-range-track { background: color-mix(in srgb, var(--text) 18%, transparent); }
+.mc-course-range:disabled { cursor: default; opacity: 1; } .mc-course-range:disabled::-webkit-slider-thumb { visibility: hidden; } .mc-course-range:disabled::-moz-range-thumb { visibility: hidden; }
+.mc-course-ticks { margin: -4px 12px 0; }
+.mc-course-ends { display: flex; justify-content: space-between; gap: 12px; margin-top: -5px; font-size: 12px; line-height: 1.3; font-variant-numeric: tabular-nums; color: var(--muted); } .mc-course-ends + .mc-course-ticks:not(:empty) { margin-top: 0; }
+
+/* Answers in words. */
+.mc-course-keys { display: grid; gap: 8px; }
+.mc-course-keys > button, .mc-course-cards > button { height: auto; min-height: 42px; padding: 9px 14px; text-align: left; font-size: 15px; line-height: 1.35; white-space: normal; text-wrap: pretty; }
+.mc-course-keys.many > button { min-height: 36px; padding-block: 7px; }
+.mc-course :is(.mc-course-keys, .mc-course-cards, .mc-course-chips, .mc-course-years) > button:hover { border-color: var(--ui); }
+.mc-course-chips { display: flex; flex-wrap: wrap; gap: 7px; }
+.mc-course-chip { min-height: 32px; padding: 0 12px; font-size: 14px; font-variant-numeric: tabular-nums; }
+.mc-course-years { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; } .mc-course-years > button { min-height: 34px; padding: 0; }
+.mc-course-years > button.on { color: #fff; background: var(--c-loss); border-color: var(--c-loss); } .mc-course-years.own > button.on { color: var(--on-ui, #fff); background: var(--ui); border-color: var(--ui); }
+.mc-course-chips > button.on, .mc-course-cards > button.on { color: var(--on-ui, #fff); background: var(--ui); border-color: var(--ui); }
+.mc-course-lamps { gap: 5px; } .mc-course-lamps > button { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 0 9px 0 7px; font-size: 12.5px; }
+:is(.mc-course-lamps, .mc-board-lamps) i { flex: none; box-sizing: border-box; width: 10px; height: 10px; border: 1.5px solid var(--muted); border-radius: 2px; }
+:is(.mc-course-lamps, .mc-board-lamps) [data-is="lit"] > i { background: var(--c-lamp, var(--accent)); border-color: var(--c-lamp, var(--accent)); } .mc-board-lamps [data-is="half"] > i { border-style: dashed; }
+.mc-course-cards { display: grid; gap: 7px; } .mc-course-cards > button { min-height: 38px; padding-block: 7px; }
+.mc-course-both { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; margin-top: 3px; font-size: 13px; color: var(--muted); } .mc-course-cards > button.on > .mc-course-both { color: inherit; } .mc-course-cards > .mc-course-heads { margin: 0; padding: 0 15px; font-weight: 600; color: var(--text); }
+.mc-course-edges { display: grid; gap: 4px; } .mc-course-edge { display: flex; justify-content: space-between; gap: 10px; font-size: 15px; font-variant-numeric: tabular-nums; } .mc-course-edge > .asks { font-weight: 500; color: var(--muted); }
+.mc-course-known { display: grid; grid-template-columns: 1fr fit-content(46%); gap: 4px 14px; margin: 0 0 12px; padding: 0 0 10px; border-bottom: 1px solid var(--line); font-size: 14px; line-height: 1.4; } .mc-course-known > dt { color: var(--muted); } .mc-course-known > dd { margin: 0; text-align: right; font-weight: 600; }
+
+/* Two lengths at once: a point on a field, with a line to each of its sides. */
+.mc-course-pad { display: grid; gap: 8px; }
+.mc-pad { --gx: calc(var(--x) * 100%); --gy: calc((1 - var(--y)) * 100%); position: relative; height: 172px; border: 1px solid var(--line); border-radius: 8px; cursor: crosshair; touch-action: none; user-select: none; -webkit-user-select: none; font-size: 12.5px; color: var(--muted);
+  background: linear-gradient(var(--ui), var(--ui)) var(--gx) 0 / 1px 100% no-repeat, linear-gradient(var(--ui), var(--ui)) 0 var(--gy) / 100% 1px no-repeat, color-mix(in srgb, var(--text) 5%, transparent); }
+.mc-pad > span { position: absolute; left: 9px; top: 6px; pointer-events: none; } .mc-pad > span + span { left: auto; top: auto; right: 9px; bottom: 6px; }
+.mc-pad > i { position: absolute; left: var(--gx); top: var(--gy); width: 24px; height: 24px; margin: -12px 0 0 -12px; box-sizing: border-box; border: 2px solid var(--ui); border-radius: 50%; background: var(--panel); box-shadow: 0 1px 4px rgba(0, 0, 0, .3); pointer-events: none; }
+.mc-pad-reads { margin: 0; font-size: 14px; line-height: 1.4; font-variant-numeric: tabular-nums; }
+.mc-pad-steps { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 12px; } .mc-pad-steps .mc-course-stepper { gap: 4px; margin: 0; } .mc-pad-steps small { display: block; font-size: 12px; font-weight: 400; line-height: 1.2; color: var(--muted); }
+
+/* The sentence, word by word. */
+.mc-course-sentence { margin: 0; font-size: 21px; line-height: 1.7; font-weight: 600; }
+.mc-course button.mc-course-word { height: auto; min-height: 0; padding: 0 2px; font: inherit; text-align: start; color: inherit; background: none; border: 0; border-bottom: 2px dashed color-mix(in srgb, var(--ui) 70%, transparent); border-radius: 0; box-shadow: none; }
+.mc-course button.mc-course-word:hover { border-bottom-style: solid; } .mc-course button.mc-course-word.now { background: color-mix(in srgb, var(--ui) 16%, transparent); }
+.mc-course button.mc-course-word.far { border-bottom: 2px solid var(--ui); text-decoration: line-through; text-decoration-thickness: 2px; text-decoration-color: var(--ui); } .mc-course button.mc-course-word.fits { border-bottom: 2px solid var(--line); }
+.mc-course-why { min-height: 4.5em; margin: 8px 0 0; }
+
+/* The first page, the end of a chapter, the last page. */
+.mc-course-list { list-style: none; padding: 0; } .mc-course-text > .mc-course-list { margin: 2px -10px 0; }
+.mc-course-text > .mc-course-part { margin: 18px 0 0; font-size: 13px; line-height: 1.35; font-weight: 700; color: var(--muted); }
+.mc-course-list button { display: grid; grid-template-columns: 24px 1fr; gap: 10px; align-items: baseline; width: 100%; height: auto; padding: 8px 10px; text-align: left; font-size: 15px; line-height: 1.4; white-space: normal; }
+.mc-course-list > li + li { border-top: 1px solid var(--line); }
+.mc-course-list b { justify-self: center; font-variant-numeric: tabular-nums; color: var(--muted); } .mc-course-list .done b { color: var(--ui); }
+.mc-course-list small { margin-left: 8px; font-size: 12px; color: var(--ui); white-space: nowrap; }
+.mc-course-list em { display: block; margin-top: 1px; font-size: 13px; line-height: 1.38; font-style: normal; color: var(--muted); }
+.mc-course button.mc-course-forget { margin-top: 6px; padding: 4px 0; font-size: 13px; color: var(--muted); background: none; border: 0; box-shadow: none; text-decoration: underline; text-underline-offset: 2px; }
+.mc-course-text .mc-course-was { font-size: 14px; line-height: 1.4; color: var(--muted); } .mc-course-text .mc-course-own { margin: 4px 0 12px; padding-left: 12px; border-left: 3px solid var(--ui); font-size: 18px; line-height: 1.38; font-weight: 650; }
+.mc-course-pairs { padding: 0; list-style: none; } .mc-course-pairs > li + li { margin-top: 13px; } .mc-course-text .mc-course-pairs .mc-course-was { margin: 0; font-size: 13px; } .mc-course-text .mc-course-pairs .mc-course-own { margin: 2px 0 0; font-size: 15px; font-weight: 600; }
+.mc-course-sure { display: grid; grid-template-columns: auto 1fr; gap: 5px 12px; align-items: center; margin-top: 8px !important; font-size: 14px; } .mc-course-sure > dt { color: var(--muted); } .mc-course-sure > dd { display: flex; align-items: center; gap: 8px; margin: 0; font-variant-numeric: tabular-nums; }
+.mc-course-sure i { flex: 1 1 auto; height: 8px; border-radius: 4px; background: linear-gradient(to right, var(--ui) calc(var(--k) * 100%), color-mix(in srgb, var(--text) 14%, transparent) 0); } .mc-course-sure b { width: 2em; text-align: right; }
+
+/* What lies over the chart: a pane of glass that takes the hand, lamps, and what can be taken hold of. */
+.mc-board { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.mc-board > [hidden]:is(div, button) { display: none; }
+.mc-board-glass { position: absolute; inset: 0; pointer-events: auto; touch-action: none; outline: none; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+.mc-board-glass:focus-visible { box-shadow: inset 0 0 0 2px var(--ui); }
+.mc-board-lamps { position: absolute; left: 8px; right: 76px; top: 8px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.mc-board-lamps > .mc-course-lamp { display: inline-flex; align-items: center; gap: 5px; height: 21px; min-height: 0; padding: 0 7px 0 5px; font-size: 11.5px; color: var(--text); background: var(--panel); border-color: var(--line); box-shadow: none; }
+.mc-board-lamps > [data-is="out"] { color: var(--muted); } .mc-board-lamps > .mc-board-lit { margin-left: 4px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.mc-board-lamps.asks > .mc-course-lamp { pointer-events: auto; border-color: var(--muted); } .mc-board-lamps.asks > .mc-course-lamp:hover { border-color: var(--ui); }
+.mc-board > .mc-course-spot { position: absolute; left: 0; top: 0; width: 44px; height: 44px; min-height: 0; margin: -22px 0 0 -22px; padding: 0; background: none; border: 0; border-radius: 50%; box-shadow: none; pointer-events: auto; }
+.mc-board > .mc-course-grip { position: absolute; left: 0; top: 0; width: 60px; height: 44px; margin: -22px 0 0 -30px; display: grid; place-items: center; pointer-events: auto; cursor: ns-resize; touch-action: none; }
+.mc-course-grip::before { content: ""; width: 40px; height: 24px; box-sizing: border-box; border: 2px solid var(--ui); border-radius: 12px; background: var(--panel); box-shadow: 0 1px 5px rgba(0, 0, 0, .3); }
+.mc-course-grip::after { content: ""; position: absolute; width: 10px; height: 14px; background: var(--ui); clip-path: polygon(50% 0, 100% 40%, 0 40%, 0 60%, 100% 60%, 50% 100%, 0 60%, 0 40%); }
+.mc-course-grip.asks::before { animation: mc-course-ask 1.6s ease-out infinite; }
+@keyframes mc-course-ask { from { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ui) 60%, transparent); } to { box-shadow: 0 0 0 11px transparent; } }
+.mc-course :focus-visible, .mc-board :is(.mc-course-grip, .mc-course-spot, .mc-course-lamp):focus-visible { outline: 2px solid var(--ui); outline-offset: 2px; }
+
+/* These are no keys to look at: a line of a list, a word, a ring on the price, a lamp that only burns. The page's finish would raise them (chrome.css). */
+:root .macro[data-course] :is(.mc-course-list button, .mc-course-word, .mc-course-forget, .mc-board > .mc-course-spot) { background: none; box-shadow: none; }
+:root .macro[data-course] .mc-board-lamps:not(.asks) > .mc-course-lamp { background: var(--panel); box-shadow: none; }
+:root .macro[data-course] .mc-course-list button { border-color: transparent; border-radius: 0; } :root .macro[data-course] .mc-course-list button:hover { background: color-mix(in srgb, var(--text) 6%, transparent); }
+:root .macro[data-course] .mc-course-word.now { background: color-mix(in srgb, var(--ui) 16%, transparent); }
+
+/* Under a finger: running text at the size the person chose, keys as high as a finger needs. */
+html[data-bar="compact"] .mc-course-page { padding-inline: 16px; } html[data-bar="compact"] .mc-course-foot { flex-wrap: nowrap; margin-inline: -16px; padding: 12px 16px 12px; }
+html[data-bar="compact"] :is(.mc-course-said, .mc-course-lead, .mc-course-why) { font-size: var(--read); line-height: 1.45; }
+html[data-bar="compact"] .mc-course-text .mc-course-ask { font-size: calc(var(--read) * 1.06); }
+html[data-bar="compact"] .mc-course-head { padding: 3px 6px 0; } html[data-bar="compact"] .mc-course-head > button { height: 38px; min-width: 44px; font-size: 14px; }
+html[data-bar="compact"] .mc-course-foot > button { min-height: 44px; font-size: 15px; } html[data-bar="compact"] .mc-course-stepper > button { width: 46px; height: 44px; font-size: 21px; }
+html[data-bar="compact"] :is(.mc-course-keys, .mc-course-cards) > button { min-height: 44px; } html[data-bar="compact"] :is(.mc-course-chip, .mc-course-years > button) { min-height: 42px; } html[data-bar="compact"] .mc-course-lamps > button { min-height: 38px; font-size: 13px; }
+html[data-bar="compact"] .mc-course-range { height: 44px; } html[data-bar="compact"] .mc-course-range::-webkit-slider-thumb { width: 30px; height: 30px; margin-top: -11px; }
+/* A phone has room for the words that count: the sentence stands at the start of its chapter alone, a reply that was read beside the chart isn't said again, the lamps go without their names. */
+html:not([data-layout="desktop"])[data-bar="compact"] .mc-course-text .mc-course-thread { display: none; } html:not([data-layout="desktop"])[data-bar="compact"] .mc-course-text .mc-course-belief { margin: 2px 0 8px; font-size: 18px; }
+html:not([data-layout="desktop"])[data-bar="compact"] .mc-course-head { padding-top: 0; } html:not([data-layout="desktop"])[data-bar="compact"] .mc-course-page { padding-top: 3px; } html:not([data-layout="desktop"])[data-bar="compact"] .mc-course-foot { padding-block: 10px; }
+html:not([data-layout="desktop"])[data-bar="compact"] .mc-course-talk { padding: 7px 11px 8px; } html:not([data-layout="desktop"])[data-bar="compact"] .mc-course-talk.read { display: none; } html:not([data-layout="desktop"])[data-bar="compact"] .mc-pad { height: 122px; } html[data-bar="compact"] .mc-pad-steps .mc-course-stepper > button { width: 44px; } html[data-bar="compact"] .mc-pad-steps small { font-size: 11.5px; } html:not([data-layout="desktop"])[data-bar="compact"] .mc-course-text :is(.mc-course-lead, .mc-course-ask) { margin-top: 9px; } html:not([data-layout="desktop"])[data-bar="compact"] :is(.mc-course-slot, .mc-course-text > :is(.mc-course-coins, .mc-course-bar)) { margin-top: 10px; }
+html:not([data-layout="desktop"])[data-bar="compact"] .mc-course-stepper { margin-top: 5px; } html:not([data-layout="desktop"])[data-bar="compact"] :is(.mc-course-keys, .mc-course-cards) { gap: 6px; }
+html:not([data-layout="desktop"])[data-bar="compact"] .mc-board-lamps { right: 60px; } html:not([data-layout="desktop"])[data-bar="compact"] .mc-board-lamps > .mc-course-lamp { width: 17px; height: 17px; padding: 0; justify-content: center; } html:not([data-layout="desktop"])[data-bar="compact"] .mc-course-lamp > span { display: none; }
+@media (max-height: 520px) { html:not([data-layout="desktop"])[data-bar="compact"] .mc-pad { height: 92px; } html[data-bar="compact"] .mc-course-head > button { height: 34px; } html[data-bar="compact"] .mc-course-page { padding: 2px 12px 0; } html:not([data-layout="desktop"])[data-bar="compact"] .mc-course-foot { margin-inline: -12px; padding: 7px 12px; } html[data-bar="compact"] .mc-course-foot > button { padding-inline: 9px; font-size: 14px; line-height: 1.15; } }
+@media (prefers-reduced-motion: reduce) { .mc-course-text > *, .mc-course-grip.asks::before { animation: none; } .mc-coins > i { transition: none; } }

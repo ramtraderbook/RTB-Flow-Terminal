@@ -116,14 +116,14 @@ html[data-design="machined"][data-frame="editor"] .pane.heat .replay-bar {
   color: var(--text);
   box-shadow: inset 0 1px 0 color-mix(in srgb, var(--ui) 34%, transparent), 0 2px 6px var(--shadow);
 }
-html:is([data-layout^="phone"], [data-bar="compact"]):where([data-design="machined"][data-frame="editor"]) .pane.heat .map-draw-phone {
+html:is([data-layout^="phone"], [data-bar="compact"]):where([data-design="machined"][data-frame="editor"]) .pane.heat :is(.map-draw-phone, .map-heat-phone) {
   background: linear-gradient(180deg, color-mix(in srgb, var(--hi) 12%, var(--face)), var(--face));
   border-color: var(--edge);
   box-shadow: inset 0 1px 0 color-mix(in srgb, var(--hi) 42%, transparent), inset 0 -1px 0 color-mix(in srgb, var(--lo) 48%, transparent), 0 3px 8px var(--shadow);
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
-html:is([data-layout^="phone"], [data-bar="compact"]):where([data-design="machined"][data-frame="editor"]) .pane.heat .map-draw-phone[data-state="on"] {
+html:is([data-layout^="phone"], [data-bar="compact"]):where([data-design="machined"][data-frame="editor"]) .pane.heat :is(.map-draw-phone, .map-heat-phone)[data-state="on"] {
   background: color-mix(in srgb, var(--ui) 16%, var(--face));
   border-color: var(--ui);
 }
@@ -232,14 +232,14 @@ html[data-design="machined"][data-frame="editor"] .draw-say.warn {
   border-image: var(--bv-sunken) 2 / 2px;
   border-radius: 0;
 }
-:root[data-frame="bevel"] .pane.heat :is(.map-live, .map-draw-phone) {
+:root[data-frame="bevel"] .pane.heat :is(.map-live, .map-draw-phone, .map-heat-phone) {
   border-radius: 0;
   box-shadow: none;
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
 :root[data-frame="bevel"] .pane.heat .map-live { height: 23px; }
-:root[data-frame="bevel"] .pane.heat :is(.map-select, .map-draw, .map-draw-phone, .map-max)[data-state="on"],
+:root[data-frame="bevel"] .pane.heat :is(.map-select, .map-draw, .map-draw-phone, .map-heat-phone, .map-max)[data-state="on"],
 :root[data-frame="bevel"] .pane.heat :is(.map-goto, .map-layout, .liq-kind).open {
   border-width: 2px 0 0 2px;
   border-color: var(--bv-c-pressed);
@@ -368,10 +368,10 @@ html[data-design="retro95"][data-frame="bevel"] :is(.pane .depth-lens, .draw-say
 html[data-design="retro95"][data-frame="bevel"] .draw-say.warn {
   box-shadow: inset 3px 0 0 var(--caution), 3px 3px 0 rgba(0, 0, 0, .42);
 }
-:root[data-frame="bevel"][data-design="retro95"] .pane.heat :is(.map-recenter, .map-select, .map-goto, .map-draw, .map-layout, .map-max, .map-live, .liq-kind, .liq-history, .map-draw-phone) {
+:root[data-frame="bevel"][data-design="retro95"] .pane.heat :is(.map-recenter, .map-select, .map-goto, .map-draw, .map-layout, .map-max, .map-live, .liq-kind, .liq-history, .map-draw-phone, .map-heat-phone) {
   box-shadow: 2px 2px 0 rgba(0, 0, 0, .38);
 }
-:root[data-frame="bevel"][data-design="retro95"] .pane.heat :is(.map-select, .map-draw, .map-draw-phone, .map-max)[data-state="on"],
+:root[data-frame="bevel"][data-design="retro95"] .pane.heat :is(.map-select, .map-draw, .map-draw-phone, .map-heat-phone, .map-max)[data-state="on"],
 :root[data-frame="bevel"][data-design="retro95"] .pane.heat :is(.map-goto, .map-layout, .liq-kind).open {
   background: linear-gradient(var(--bv-latch, var(--ui)), var(--bv-latch, var(--ui))) 0 0 / calc(100% - 2px) 2px no-repeat,
     var(--bv-dither-pressed, var(--bv-dither)) 0 0 / 2px 2px fixed, var(--bv-pressed-well, var(--face));
@@ -501,14 +501,14 @@ html[data-design="neows"]:not([data-frame="bevel"]) .pane.heat .replay-bar {
   color: var(--text);
   box-shadow: inset 0 -2px 0 var(--caution);
 }
-html:is([data-layout^="phone"], [data-bar="compact"]):where([data-design="neows"]:not([data-frame="bevel"])) .pane.heat .map-draw-phone {
+html:is([data-layout^="phone"], [data-bar="compact"]):where([data-design="neows"]:not([data-frame="bevel"])) .pane.heat :is(.map-draw-phone, .map-heat-phone) {
   background: color-mix(in srgb, var(--face) 92%, var(--well));
   border-color: var(--edge);
   border-radius: 2px;
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
-html:is([data-layout^="phone"], [data-bar="compact"]):where([data-design="neows"]:not([data-frame="bevel"])) .pane.heat .map-draw-phone[data-state="on"] {
+html:is([data-layout^="phone"], [data-bar="compact"]):where([data-design="neows"]:not([data-frame="bevel"])) .pane.heat :is(.map-draw-phone, .map-heat-phone)[data-state="on"] {
   background: color-mix(in srgb, var(--caution) 16%, var(--face));
   border-color: var(--caution);
   box-shadow: inset 0 -2px 0 var(--caution);
@@ -657,7 +657,7 @@ html[data-design="precision"]:not([data-frame="bevel"]) .pane.heat .replay-bar {
   color: var(--text);
   box-shadow: none;
 }
-html:is([data-layout^="phone"], [data-bar="compact"]):where([data-design="precision"]:not([data-frame="bevel"])) .pane.heat .map-draw-phone {
+html:is([data-layout^="phone"], [data-bar="compact"]):where([data-design="precision"]:not([data-frame="bevel"])) .pane.heat :is(.map-draw-phone, .map-heat-phone) {
   background: var(--title);
   border-color: var(--edge);
   border-radius: 2px;
@@ -665,7 +665,7 @@ html:is([data-layout^="phone"], [data-bar="compact"]):where([data-design="precis
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
-html:is([data-layout^="phone"], [data-bar="compact"]):where([data-design="precision"]:not([data-frame="bevel"])) .pane.heat .map-draw-phone[data-state="on"] {
+html:is([data-layout^="phone"], [data-bar="compact"]):where([data-design="precision"]:not([data-frame="bevel"])) .pane.heat :is(.map-draw-phone, .map-heat-phone)[data-state="on"] {
   background: color-mix(in srgb, var(--ui) 16%, var(--well));
   border-color: var(--ui);
   color: var(--text);
@@ -829,7 +829,7 @@ html[data-design="avionics"]:not([data-frame="bevel"]) .pane.heat .replay-bar {
   color: var(--text);
   box-shadow: inset 0 2px 0 var(--ui);
 }
-html:is([data-layout^="phone"], [data-bar="compact"]):where([data-design="avionics"]:not([data-frame="bevel"])) .pane.heat .map-draw-phone {
+html:is([data-layout^="phone"], [data-bar="compact"]):where([data-design="avionics"]:not([data-frame="bevel"])) .pane.heat :is(.map-draw-phone, .map-heat-phone) {
   background: var(--face);
   border-color: var(--edge);
   border-radius: 1px;
@@ -837,7 +837,7 @@ html:is([data-layout^="phone"], [data-bar="compact"]):where([data-design="avioni
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
-html:is([data-layout^="phone"], [data-bar="compact"]):where([data-design="avionics"]:not([data-frame="bevel"])) .pane.heat .map-draw-phone[data-state="on"] {
+html:is([data-layout^="phone"], [data-bar="compact"]):where([data-design="avionics"]:not([data-frame="bevel"])) .pane.heat :is(.map-draw-phone, .map-heat-phone)[data-state="on"] {
   border-color: var(--ui);
   box-shadow: inset 0 2px 0 var(--ui);
 }
@@ -998,7 +998,7 @@ html[data-design="vellum"]:not([data-frame="bevel"]) .pane.heat .replay-bar {
   background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--ui) 13%, transparent) 0 1px, transparent 1px 5px), var(--face);
   box-shadow: 2px 2px 0 color-mix(in srgb, var(--text) 14%, transparent);
 }
-html:is([data-layout^="phone"], [data-bar="compact"]):where([data-design="vellum"]:not([data-frame="bevel"])) .pane.heat .map-draw-phone {
+html:is([data-layout^="phone"], [data-bar="compact"]):where([data-design="vellum"]:not([data-frame="bevel"])) .pane.heat :is(.map-draw-phone, .map-heat-phone) {
   background: var(--face);
   border-color: var(--edge);
   border-radius: 0;
@@ -1006,7 +1006,7 @@ html:is([data-layout^="phone"], [data-bar="compact"]):where([data-design="vellum
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
-html:is([data-layout^="phone"], [data-bar="compact"]):where([data-design="vellum"]:not([data-frame="bevel"])) .pane.heat .map-draw-phone[data-state="on"] {
+html:is([data-layout^="phone"], [data-bar="compact"]):where([data-design="vellum"]:not([data-frame="bevel"])) .pane.heat :is(.map-draw-phone, .map-heat-phone)[data-state="on"] {
   border-color: var(--ui);
   background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--ui) 13%, transparent) 0 1px, transparent 1px 5px), var(--face);
 }
@@ -1204,7 +1204,7 @@ html[data-design="matcard"]:not([data-frame="bevel"]) .pane.heat .replay-bar {
 :where([data-design="matcard"]:not([data-frame="bevel"])) .pane.heat :is(.map-goto, .map-layout, .liq-kind).open {
   box-shadow: inset 0 2px 0 var(--ui), var(--md-dp2);
 }
-html:is([data-layout^="phone"], [data-bar="compact"]):where([data-philosophy="material"]:not([data-frame="bevel"])) .pane.heat .map-draw-phone {
+html:is([data-layout^="phone"], [data-bar="compact"]):where([data-philosophy="material"]:not([data-frame="bevel"])) .pane.heat :is(.map-draw-phone, .map-heat-phone) {
   background: var(--panel);
   border-color: color-mix(in srgb, var(--edge) 40%, var(--line));
   border-radius: calc(var(--radius) + 2px);
@@ -1212,13 +1212,13 @@ html:is([data-layout^="phone"], [data-bar="compact"]):where([data-philosophy="ma
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
-html:is([data-layout^="phone"], [data-bar="compact"]):where([data-philosophy="material"]:not([data-frame="bevel"])) .pane.heat .map-draw-phone[data-state="on"] {
+html:is([data-layout^="phone"], [data-bar="compact"]):where([data-philosophy="material"]:not([data-frame="bevel"])) .pane.heat :is(.map-draw-phone, .map-heat-phone)[data-state="on"] {
   background: color-mix(in srgb, var(--ui) 18%, var(--panel));
   border-color: var(--ui);
   color: var(--text);
   box-shadow: var(--md-dp1);
 }
-html:is([data-layout^="phone"], [data-bar="compact"]):where([data-design="matcard"]:not([data-frame="bevel"])) .pane.heat .map-draw-phone[data-state="on"] {
+html:is([data-layout^="phone"], [data-bar="compact"]):where([data-design="matcard"]:not([data-frame="bevel"])) .pane.heat :is(.map-draw-phone, .map-heat-phone)[data-state="on"] {
   box-shadow: inset 0 2px 0 var(--ui), var(--md-dp2);
 }
 :where([data-design="material"]:not([data-frame="bevel"])) .pane .plus-lock {
@@ -1409,7 +1409,7 @@ html[data-design="neupress"]:not([data-frame="bevel"]) :is(.toast, .shot-toast, 
   color: var(--text);
   box-shadow: var(--neu-in);
 }
-html:is([data-layout^="phone"], [data-bar="compact"]):where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .pane.heat .map-draw-phone {
+html:is([data-layout^="phone"], [data-bar="compact"]):where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .pane.heat :is(.map-draw-phone, .map-heat-phone) {
   background: var(--neu-bg);
   border-color: var(--neu-edge);
   border-radius: var(--radius);
@@ -1417,7 +1417,7 @@ html:is([data-layout^="phone"], [data-bar="compact"]):where([data-philosophy="ne
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
-html:is([data-layout^="phone"], [data-bar="compact"]):where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .pane.heat .map-draw-phone[data-state="on"] {
+html:is([data-layout^="phone"], [data-bar="compact"]):where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .pane.heat :is(.map-draw-phone, .map-heat-phone)[data-state="on"] {
   background: color-mix(in srgb, var(--ui) 14%, var(--neu-bg));
   box-shadow: var(--neu-in);
 }
@@ -1646,7 +1646,7 @@ html[data-design="acrylic"]:not([data-frame="bevel"]) .pane.heat .replay-bar {
 :where([data-design="acrylic"]:not([data-frame="bevel"])) .pane.heat :is(.map-goto, .map-layout, .liq-kind).open {
   box-shadow: inset 2px 0 0 var(--ui), inset 0 1px 0 var(--gl-rim);
 }
-html:is([data-layout^="phone"], [data-bar="compact"]):where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .pane.heat .map-draw-phone {
+html:is([data-layout^="phone"], [data-bar="compact"]):where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .pane.heat :is(.map-draw-phone, .map-heat-phone) {
   background: color-mix(in srgb, var(--panel) 84%, transparent);
   border-color: var(--gl-border);
   border-radius: var(--radius);
@@ -1654,11 +1654,11 @@ html:is([data-layout^="phone"], [data-bar="compact"]):where([data-philosophy="gl
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
-html:is([data-layout^="phone"], [data-bar="compact"]):where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .pane.heat .map-draw-phone[data-state="on"] {
+html:is([data-layout^="phone"], [data-bar="compact"]):where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .pane.heat :is(.map-draw-phone, .map-heat-phone)[data-state="on"] {
   background: color-mix(in srgb, var(--ui) 24%, color-mix(in srgb, var(--panel) 86%, transparent));
   border-color: color-mix(in srgb, var(--ui) 76%, var(--gl-border));
 }
-html:is([data-layout^="phone"], [data-bar="compact"]):where([data-design="acrylic"]:not([data-frame="bevel"])) .pane.heat .map-draw-phone[data-state="on"] {
+html:is([data-layout^="phone"], [data-bar="compact"]):where([data-design="acrylic"]:not([data-frame="bevel"])) .pane.heat :is(.map-draw-phone, .map-heat-phone)[data-state="on"] {
   box-shadow: inset 2px 0 0 var(--ui), inset 0 1px 0 var(--gl-rim);
 }
 :where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .pane .plus-lock {

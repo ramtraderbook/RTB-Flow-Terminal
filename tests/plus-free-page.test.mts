@@ -52,7 +52,7 @@ test('the pages a visitor reads say Plus is a membership on Patreon, which takes
   assert.equal(plus.title, 'Plus');
   const words = plus.blocks.map(b => (b as { text?: string }).text ?? '').join(' ');
   assert.match(words, /\$10 a month through Patreon/);
-  assert.match(words, /It adds five things: the whole history, trader groups side by side, trade history on the chart, \PnL positions, and self-healing local history\./);
+  assert.match(words, /It adds six things: the whole history, trader groups side by side, trade history on the chart, \PnL positions, the Compass, and self-healing local history\./);
   assert.ok(!/free for now|Paddle|checkout|receipt/i.test(words), 'the guide\'s Plus section sells nothing but the membership');
 });
 

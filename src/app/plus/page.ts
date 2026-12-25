@@ -12,6 +12,7 @@
  * under the hero is Patreon's login instead (`tiersSection`, patreon.ts), and the way back from Patreon is read as the page loads.
  */
 import './page.css';
+import '../guide/figure.css';
 import './present.css';
 import './key.css';
 import '../levels-control.css';
@@ -27,12 +28,13 @@ import { plusDbIfAny, readSeed } from './plus-db.ts';
 import { TabWaits } from './schedule.ts';
 import { ARRIVAL_SECONDS, Arrival, countsDown, placeOf, stopOnActivity, type ArrivalVia } from './arrival.ts';
 import { mountDemo, mountVisuals } from './demo/index.ts';
+import { mountPro } from './pro-pictures.ts';
 import { demoControl } from './demo-levels.ts';
 import { keyEntry, type KeyEntry } from './key.ts';
 import { PaidStore, type Paid } from './paid.ts';
 import { besideMembership, cannotBuy, cannotHere, keepAgainSettling, keySettling, keyShownFor, lateText, restoreBy, setUpPayment, type Answer, type Fresh } from './page-flow.ts';
 import { drawBuyRows, drawPageParts, money, waitingButton, waitingNote } from './page-top.ts';
-import { features, hero, joinLink, patreonOffer, trust } from './present.ts';
+import { features, hero, joinLink, patreonOffer, proFeatures, proHero, sideSwitch, trust, type Side } from './present.ts';
 import { onPatreon, patreonBox, patreonNow, patreonStanding, takePatreonReturn } from './patreon.ts';
 
 /** The part of Paddle's script this page uses (Paddle.js v2). */
@@ -90,9 +92,22 @@ const heroBox = hero('plus-title', onPill, cta, top);
 /** The availability pill the hero draws ("$10 a month" on sale, else "Gift keys only today"). */
 const pricePill = heroBox.querySelector<HTMLElement>('.px-avail > .px-pill:not(.on)');
 heroBox.querySelector('.px-avail')?.after(topFine);
+// Under the tiers the page has the sheet's switch between Plus and Pro (present.ts): `#pro` in the address opens it on Pro. What follows them is of both.
+const panels = { plus: 'plus-side', pro: 'pro-side' } as const, pro = plusTiers() ? proFeatures(null) : null;
+const plusSide = el('div', { class: 'px-side', id: panels.plus }, heroBox, stage, ...feats.root), proSide = pro ? el('div', { class: 'px-side', id: panels.pro }, proHero('pro-title', () => turnTo('plus')), ...pro.root) : null;
+const switcher = proSide ? sideSwitch(panels, side => turnTo(side)) : null;
+let proDrawn = false;
+function turnTo(side: Side, told = true): void {
+  if (!proSide || !pro) return;
+  switcher?.set(side); plusSide.hidden = side !== 'plus'; proSide.hidden = side !== 'pro';
+  if (told) history.replaceState(history.state, '', side === 'pro' ? '#pro' : location.pathname + location.search);
+  if (side === 'pro' && !proDrawn) { proDrawn = true; mountPro(pro.hosts); }
+}
+if (proSide) for (const [box, id] of [[plusSide, panels.plus], [proSide, panels.pro]] as const) { box.setAttribute('role', 'tabpanel'); box.setAttribute('aria-labelledby', `${id}-key`); }
 root.replaceChildren(el('main', { class: 'plus-page' },
-  el('header', { class: 'plus-head' }, el('b', { textContent: PLUS_NAME }), el('a', { class: 'home', href: '../', textContent: 'LiquidityMapperFast' })),
-  heroBox, stage, ...feats.root, rest, foot));
+  el('header', { class: 'plus-head' }, switcher?.root ?? el('b', { textContent: PLUS_NAME }), el('a', { class: 'home', href: '../', textContent: 'LiquidityMapperFast' })),
+  plusSide, ...(proSide ? [proSide] : []), rest, foot));
+turnTo(location.hash === '#pro' ? 'pro' : 'plus', false);
 mountDemo(stage, { control: demoControl, tiers: plusTiers() });
 mountVisuals(feats.hosts, { tiers: plusTiers() });
 // "Activate a key" (shown while Plus is not on sale) goes to the key box; the keyboard follows once the page has scrolled there.

@@ -165,6 +165,6 @@ test('the real guide answers a question, a few words from one section, and a tit
   assert.equal(ids('what is vwap')[0], 'vwap');
   assert.ok(ids('how do I zoom').slice(0, 3).includes('moving'));
   assert.equal(ids('profile')[0], 'profile', 'the title that is only the word, before a longer one');
-  assert.ok(['start', 'tools'].includes(ids('tour')[0]!) && !ids('tour').slice(0, 3).includes('scripts'), 'a typo of a title word (your) does not lead');
+  assert.ok(ids('tour')[0] === 'macro-tour' && !ids('tour').slice(0, 3).includes('scripts'), 'the section named after it leads, and a typo of a title word (your) does not');
   assert.ok(search(index, 'delta').every(f => f.text.toLowerCase().includes('delta')), 'the weak tail of near words (detail, covered) is cut');
 });

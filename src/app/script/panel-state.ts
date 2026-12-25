@@ -56,6 +56,8 @@ export interface ScriptsPanelState {
   message: { text: string; error: boolean } | null;
   armed: string | null;
   about?: string | null;
+  /** The words the list is searched by. */
+  find?: string;
 }
 
 /** What a script's row says: where it draws, then off, waiting for its first run, an error, its warnings or its plots. */

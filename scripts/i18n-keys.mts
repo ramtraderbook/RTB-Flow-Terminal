@@ -50,6 +50,16 @@ export function keysInSource(root: string = appRoot): Map<string, { one: string 
   return keys;
 }
 
+/** The texts asked for as they stand, by t(): a pack has to give each as one plain text, because t() cannot choose between a count's forms and shows English instead. */
+export function plainTexts(root: string = appRoot): Set<string> {
+  const plain = new Set<string>();
+  for (const { file, rel } of sources(root)) {
+    if (/^(i18n|boot\.ts)/.test(rel)) continue;
+    (function visit(node: ts.Node): void { if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === 't') { const key = literal(node.arguments[0]); if (key !== null) plain.add(key); } ts.forEachChild(node, visit); })(ts.createSourceFile(file, fs.readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true));
+  }
+  return plain;
+}
+
 /** A pack for `code` with every text still in English, and a count's text given a form for each way that language counts. */
 export function template(code: string, keys: ReadonlyMap<string, { one: string | null; english?: string }> = keysInSource()): Record<string, string | Record<string, string>> {
   const forms = new Intl.PluralRules(code).resolvedOptions().pluralCategories;

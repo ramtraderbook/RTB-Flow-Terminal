@@ -54,7 +54,8 @@ export function setLanguage(code: string, words: Pack = {}): void {
 /** The language in use. */
 export const language = (): string => current;
 
-const fill = (text: string, params?: Params): string => params ? text.replace(/\{(\w+)\}/g, (whole, name: string) => name in params ? String(params[name]) : whole) : text;
+/** What is filled in may end in a full stop of its own (a date in Russian: "2024 г."): at the end of a sentence one is enough. */
+const fill = (text: string, params?: Params): string => params ? text.replace(/\{(\w+)\}(\.(?!\.))?/g, (whole, name: string, stop = '') => { if (!(name in params)) return whole; const said = String(params[name]); return said.endsWith('.') ? said : said + stop; }) : text;
 
 /** `text` in the current language, with `{name}` replaced from `params`. */
 export function t(text: string, params?: Params): string {

@@ -8,6 +8,7 @@ import { activeIds } from '../scope.ts';
 import { PALETTES, mixHex, rgb, textOn, type Palette, paletteOf } from '../theme.ts';
 import { t } from '../i18n.ts';
 import { helpButton } from '../help.ts';
+import { PaneHead, rowOf } from '../pane-head.ts';
 import { el } from '../dom.ts';
 import { GestureRecognizer, bindTouch } from '../touch.ts';
 import { replaying } from '../replay/clock.ts';
@@ -108,6 +109,7 @@ export class CandlePane {
     this.#body.append(this.#trailCanvas, this.#marks, this.#canvas);
     this.root.append(this.header, this.#body);
     parent.append(this.root);
+    this.#phone = new PaneHead(this.root, this.header, { name: t('Tape'), help: 'candlePane', rows: () => this.settingsFields().map(([label, box], i) => rowOf(box, label, this.#first(i))) });
     this.#ctx = this.#canvas.getContext('2d')!; this.#marksCtx = this.#marks.getContext('2d')!;
     new ResizeObserver(() => this.#resize()).observe(this.#body);
     // The trail and its marks too: sizing cleared them, and their loop may wait a second (reduced motion) before it draws them.
@@ -130,6 +132,10 @@ export class CandlePane {
     this.#trailCanvas.addEventListener('webglcontextrestored', () => { this.#trailLost = false; this.invalidate(); this.#scheduleTrail(0); });
   }
 
+  /** Its row and drawer (pane-head.ts). It fills the area, so its name stands in the row. */
+  readonly #phone: PaneHead;
+  /** The `i`-th of `settingsFields`, as a first visit has it. */
+  #first(i: number): string { const d = M.readCandleSettings(null); return [d.style, String(d.trailMs), d.glass, d.rows, d.pulse][i]!; }
   /** The view's choices as labelled controls, made afresh for each opening of Settings (the toolbar lays them out as its own rows). */
   settingsFields(): [string, HTMLSelectElement][] {
     const s = this.#settings;
@@ -312,6 +318,7 @@ export class CandlePane {
     const parts = [t('since {time}', { time: clock }), t('{n} markets', { n: markets })], missed = this.#gaps.missedMs;
     if (missed > 0) parts.push(t('{n} min missed while hidden', { n: Math.max(1, Math.round(missed / 60_000)) }));
     setText(this.#readout, parts.join(' · '));
+    this.#phone.say({ lead: { text: t('Tape') }, rest: parts.map(text => ({ text })) });
   }
 
   /** The age ruler under the trail: now at the rail, then every quarter of the window. */

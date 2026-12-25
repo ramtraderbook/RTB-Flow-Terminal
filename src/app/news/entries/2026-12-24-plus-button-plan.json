@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-24-plus-button-plan",
+ "date": "2026-12-24",
+ "kind": "better",
+ "text": {
+  "en": "The Plus button now shows which plan is active: it is solid with Plus, and with Pro it says PRO on a dark plate with a light rising from below. It is the same on a phone and on a computer.",
+  "de": "Die Schaltfläche Plus zeigt jetzt, welcher Plan aktiv ist: Mit Plus ist sie farbig ausgefüllt, mit Pro steht dort PRO auf einer dunklen Platte mit einem Licht, das von unten aufsteigt. Auf dem Handy und auf dem Computer sieht sie gleich aus.",
+  "es": "El botón Plus muestra ahora qué plan está activo: con Plus aparece relleno de color, y con Pro pone PRO sobre una placa oscura con una luz que sube desde abajo. Es igual en el móvil y en el ordenador.",
+  "fr": "Le bouton Plus indique maintenant quelle offre est active : avec Plus il est en couleur pleine, et avec Pro il affiche PRO sur une plaque sombre avec une lumière qui monte du bas. Il est identique sur téléphone et sur ordinateur.",
+  "it": "Il pulsante Plus mostra ora quale piano è attivo: con Plus è a colore pieno, mentre con Pro ha la scritta PRO su una piastra scura con una luce che sale dal basso. È lo stesso sul telefono e sul computer.",
+  "ja": "Plus ボタンで、どのプランが有効か分かるようになりました。Plus では色で塗りつぶされ、Pro では下から光が立ち上がる暗いプレートに PRO と表示されます。スマートフォンでもパソコンでも同じです。",
+  "ko": "이제 Plus 버튼이 어떤 플랜이 적용 중인지 보여 줍니다. Plus에서는 색으로 가득 채워지고, Pro에서는 아래에서 빛이 올라오는 어두운 판 위에 PRO라고 적혀 있습니다. 휴대폰과 컴퓨터에서 모두 같습니다.",
+  "pt": "O botão Plus mostra agora que plano está ativo: com o Plus fica preenchido com cor, e com o Pro diz PRO numa placa escura com uma luz que sobe de baixo. É igual no telemóvel e no computador.",
+  "ru": "Кнопка Plus теперь показывает, какой план включён: с Plus она залита цветом, а с Pro становится тёмной пластиной с надписью PRO и светом, который поднимается снизу. На телефоне и на компьютере она выглядит одинаково.",
+  "tr": "Plus düğmesi artık hangi planın etkin olduğunu gösteriyor: Plus ile renkli ve dolgulu oluyor, Pro ile alttan ışık yükselen koyu bir plaka üzerinde PRO yazıyor. Telefonda da bilgisayarda da aynı.",
+  "uk": "Кнопка Plus тепер показує, який план увімкнено: з Plus вона залита кольором, а з Pro стає темною пластиною з написом PRO й світлом, що підіймається знизу. На телефоні й на комп'ютері вона виглядає однаково.",
+  "zh": "Plus 按钮现在会显示当前开启的是哪个方案：开通 Plus 时为实心填充，开通 Pro 时在深色底板上显示 PRO，并有光线从下方升起。在手机和电脑上都一样。"
+ }
+}

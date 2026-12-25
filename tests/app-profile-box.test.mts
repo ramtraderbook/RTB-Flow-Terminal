@@ -95,16 +95,16 @@ test('beside a split liquidation column (Plus) the box still stands against the 
   });
 });
 
-test('a compact map\'s two strips: the box stays where it was, inside the map against its edge, one 16 px strip from the book\'s', () => {
+test('a compact map\'s one strip, the book\'s: the box is inside the map, beside the strip, as with no liquidation column', () => {
   setCompactGutters(true, 390);
   try {
     const state = stateWith({});
     assert.equal(profileColumnW(state), PROFILE_STRIP_W);
-    const pw = 390 - 58 - 2 * PROFILE_STRIP_W;
+    const pw = 390 - 58 - PROFILE_STRIP_W;
     const { rect, frame } = boxAt(state, 500, 'up', pw);
-    assert.deepEqual(frame, { x: pw + PROFILE_STRIP_W, bounds: { x0: 0, y0: 0, x1: pw, y1: PH } }, 'no heading on the strip; not a sliver over the liquidation strip');
+    assert.deepEqual(frame, { x: pw, bounds: { x0: 0, y0: 0, x1: pw, y1: PH } }, 'no heading on the strip; no column between it and the map');
     const right = rect.x + rect.w;
-    assert.equal(right, pw - 2, 'against the map\'s edge, beside the strips');
+    assert.equal(right, pw - 14, 'the usual gap from the strip\'s side');
     assert.ok(rect.x >= 0);
   } finally { setCompactGutters(false, 2000); }
 });
@@ -154,11 +154,11 @@ test('the map draws the profile column\'s box in that frame', () => {
 });
 
 test('on a phone\'s map a long verdict wraps to the room there: the box stays on the map, as tall as the frame measured it (review 2026-11-21)', () => {
-  // A 320 px phone: the map less the axis and the two strips, 230 px. The German verdict at six pixels a character is 318 px, wider than the map.
+  // A 320 px phone: the map less the axis and the book's strip, 246 px. The German verdict at six pixels a character is 318 px, wider than the map.
   setCompactGutters(true, 320);
   try {
     const state = stateWith({});
-    const pw = 320 - 58 - 2 * PROFILE_STRIP_W;
+    const pw = 320 - 58 - PROFILE_STRIP_W;
     const german: MirrorLine = { text: 'Innerhalb ≈±12.1%: Longs 5.00× so groß wie die Shorts', bold: true, rule: true, wrap: true };
     const shown: MirrorLine[] = [{ text: 'Bids 58,400–58,450', bold: true }, { label: 'At this level', text: '$27.3M' }, german, depthBandVerdict(152.8e6, 412e6, '20.5%')];
     const { rect, frame } = boxAt(state, 500, 'up', pw, PH, HEAD, shown);

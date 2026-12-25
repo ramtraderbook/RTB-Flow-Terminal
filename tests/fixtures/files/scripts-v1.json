@@ -1,0 +1,33 @@
+{
+  "format": "liquiditymapperfast-scripts",
+  "version": 1,
+  "scripts": [
+    {
+      "id": "taker-flow-0a1b2c",
+      "name": "Taker flow",
+      "source": "// dollars bought less sold\nlen = option(default=14, type=number, label=\"Length\")\nline(sma(vbuy - vsell, length=options.len), title=\"Flow\", color=\"#26a69a\")",
+      "options": {
+        "len": 21,
+        "color": "#26a69a",
+        "scaleMargins": {
+          "top": 0.1,
+          "bottom": 0
+        }
+      },
+      "on": true,
+      "api": 1,
+      "height": 140,
+      "place": "pane"
+    },
+    {
+      "id": "averages-00zz11",
+      "name": "Averages “weekly”",
+      "source": "line(ema($price.close, 200))",
+      "options": {},
+      "on": false,
+      "api": 1,
+      "height": 110,
+      "place": "map"
+    }
+  ]
+}

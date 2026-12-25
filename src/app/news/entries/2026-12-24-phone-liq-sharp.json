@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-24-phone-liq-sharp",
+ "date": "2026-12-24",
+ "kind": "better",
+ "text": {
+  "en": "The liquidation heat map is now as sharp on a phone as on a desktop. While the levels' exact prices load, it waits a moment instead of showing a blurred picture first, and after a lost connection it asks for them again within seconds.",
+  "de": "Die Liquidations-Heatmap ist auf dem Handy jetzt so scharf wie am Desktop. Solange die genauen Preise der Levels laden, wartet sie kurz, statt erst ein verschwommenes Bild zu zeigen, und nach einer unterbrochenen Verbindung fragt sie sie nach wenigen Sekunden erneut ab.",
+  "es": "El mapa de calor de liquidaciones se ve ahora tan nítido en el teléfono como en el escritorio. Mientras se cargan los precios exactos de los niveles, espera un momento en vez de mostrar primero una imagen borrosa, y tras perder la conexión vuelve a pedirlos en unos segundos.",
+  "fr": "La carte de chaleur des liquidations est désormais aussi nette sur téléphone que sur ordinateur. Pendant que les prix exacts des niveaux se chargent, elle attend un instant au lieu d’afficher d’abord une image floue, et après une coupure de connexion elle les redemande en quelques secondes.",
+  "it": "La mappa di calore delle liquidazioni ora è nitida sul telefono quanto sul desktop. Mentre i prezzi esatti dei livelli si caricano, aspetta un momento invece di mostrare prima un’immagine sfocata, e dopo una connessione persa li richiede entro pochi secondi.",
+  "ja": "清算ヒートマップが、スマートフォンでもデスクトップと同じくらいくっきり表示されるようになりました。レベルの正確な価格を読み込んでいる間は、ぼやけた画像を先に出さずに少し待ちます。接続が切れたときは、数秒以内に再度読み込みます。",
+  "ko": "청산 히트맵이 이제 휴대폰에서도 데스크톱만큼 선명합니다. 레벨의 정확한 가격을 불러오는 동안 흐릿한 그림을 먼저 보여주지 않고 잠시 기다리며, 연결이 끊기면 몇 초 안에 다시 요청합니다.",
+  "pt": "O mapa de calor de liquidações agora é tão nítido no celular quanto no computador. Enquanto os preços exatos dos níveis carregam, ele espera um instante em vez de mostrar primeiro uma imagem borrada e, depois de uma queda de conexão, pede-os de novo em segundos.",
+  "ru": "Тепловая карта ликвидаций на телефоне теперь такая же чёткая, как на компьютере. Пока загружаются точные цены уровней, она немного ждёт, а не показывает сначала размытую картинку, а после обрыва связи запрашивает их снова через несколько секунд.",
+  "tr": "Tasfiye ısı haritası artık telefonda da masaüstündeki kadar net. Seviyelerin tam fiyatları yüklenirken önce bulanık bir resim göstermek yerine kısa bir süre bekler; bağlantı koptuğunda birkaç saniye içinde yeniden ister.",
+  "uk": "Теплова карта ліквідацій на телефоні тепер така ж чітка, як на комп’ютері. Поки завантажуються точні ціни рівнів, вона трохи чекає, а не показує спершу розмиту картинку, а після обриву зв’язку запитує їх знову за кілька секунд.",
+  "zh": "强平热力图现在在手机上和在电脑上一样清晰。在加载各价位的精确价格时，它会稍等片刻，而不是先显示模糊的画面；连接中断后，几秒内就会重新请求。"
+ }
+}

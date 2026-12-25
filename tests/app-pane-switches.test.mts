@@ -13,7 +13,7 @@ test('every pane under the map follows its switch, the Funding pane included', (
   const ids = [...block.matchAll(/\{ id: '([a-z]+)', root: /g)].map(m => m[1]!);
   assert.deepEqual(ids, ['heat', ...STRIP_PANES.map(p => p.id)], 'the page\'s strip is the layouts\' strip, in its order');
   for (const id of ids) if (id !== 'heat') assert.ok(id in PANE_SHOW_KEY, `${id} has a switch`);
-  assert.match(main, /for \(const p of strip\) \{ const key = PANE_SHOW_KEY\[p\.id\]; if \(key && p\.id !== 'script'\) p\.root\.hidden = !s\.show\[key\]; \}/, 'each is hidden by it');
+  assert.match(main, /for \(const p of strip\) \{ const key = PANE_SHOW_KEY\[p\.id\]; if \(key && p\.id !== 'script'\) p\.root\.hidden = !paneOn\(s, key\); \}/, 'each is hidden by it, unless a phone opened it under More (app-dock.test.mts)');
   assert.doesNotMatch(main, /depth\.root\.hidden = !s\.show\.depth/, 'no list written out by hand');
 });
 

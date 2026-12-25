@@ -94,5 +94,6 @@ test('Both / Spot / Perp and the Tour are filled with the accent only in a phone
   // (`plusLit`: a good pass, and under the tiers of 2026-12-02 one of Plus's level).
   const toolbar = fs.readFileSync(path.join(process.cwd(), 'src', 'app', 'toolbar.ts'), 'utf8');
   assert.ok(!toolbar.includes("this.#tour.classList.toggle('on'"), 'the Tour is not lit: it is not in the bar');
-  assert.ok(toolbar.includes("const on = plusLit()") && toolbar.includes("this.#plus.classList.toggle('on', on && !compactBar())"), 'Plus is lit while this browser has Plus; the compact bar says it with its light');
+  const button = fs.readFileSync(path.join(process.cwd(), 'src', 'app', 'plus', 'button.ts'), 'utf8');
+  assert.ok(button.includes('const on = plusLit()') && button.includes("key.classList.toggle('on', on)"), 'Plus is lit while this browser has Plus, on both bars');
 });

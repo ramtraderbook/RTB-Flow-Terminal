@@ -11,7 +11,8 @@ export { SCRIPT_API, type OptionValue, type ScriptRecord };
 export const SCRIPTS_KEY = 'hlm-scripts-v1';
 /** The marker and version of a scripts file written by Export. */
 export const FILE_FORMAT = 'liquiditymapperfast-scripts', FILE_VERSION = 1;
-export const MAX_SCRIPTS = 20, MAX_NAME = 40, MAX_SOURCE_CHARS = 60_000, MAX_FILE_CHARS = 2_000_000;
+/** How many a person may keep, and how many of them may be on: each that is on runs with every update. */
+export const MAX_SCRIPTS = 200, MAX_RUNNING = 20, MAX_NAME = 40, MAX_SOURCE_CHARS = 60_000, MAX_FILE_CHARS = 2_000_000;
 /** The tallest and the shortest a script's row in the pane may be (px), and where it starts. */
 export const ROW_MIN = 40, ROW_MAX = 600, ROW_DEFAULT = 110;
 
@@ -71,7 +72,10 @@ export function readScript(raw: unknown): ScriptRecord | null {
   return { id, name, source: r.source.replace(/\r\n?/g, '\n'), options: readOptions(r.options), on: r.on !== false, ...(r.hidden === true ? { hidden: true } : {}), ...(r.folded === true ? { folded: true } : {}), ...(spot ? { spot } : {}), api, height, place: r.place === 'map' ? 'map' : 'pane' };
 }
 
-/** Scripts from storage or a file: the valid ones, at most `MAX_SCRIPTS`, one per id (the later one wins). */
+/** At most `MAX_RUNNING` scripts on: the first ones stay on, the rest are kept, off. */
+export function withinRunning(list: readonly ScriptRecord[]): ScriptRecord[] { let n = 0; return list.map(s => s.on && ++n > MAX_RUNNING ? { ...s, on: false } : s); }
+
+/** Scripts from storage or a file: the valid ones, at most `MAX_SCRIPTS`, one per id (the later one wins), no more on than may be. */
 export function readScripts(raw: unknown): ScriptRecord[] {
   let out: ScriptRecord[] = [];
   if (!Array.isArray(raw)) return out;
@@ -81,10 +85,12 @@ export function readScripts(raw: unknown): ScriptRecord[] {
     out = out.filter(o => o.id !== s.id);
     out.push(s);
   }
-  return out.slice(-MAX_SCRIPTS);
+  return withinRunning(out.slice(-MAX_SCRIPTS));
 }
 
-/** The scripts file: a marker, a version and the scripts. */
+/** The name a file of one script is saved under. */
+export const scriptFileName = (r: Pick<ScriptRecord, 'name'>): string => `liquiditymapperfast-script-${newId(r.name, () => 0).replace(/-0+$/, '')}.json`;
+/** The scripts file: a marker, a version and the scripts (one, some or all of them). */
 export function exportFile(list: readonly ScriptRecord[]): string {
   return JSON.stringify({ format: FILE_FORMAT, version: FILE_VERSION, scripts: list }, null, 2);
 }
@@ -146,17 +152,21 @@ export function importText(text: string, fallbackName: string): { scripts: Scrip
   return s ? { scripts: [s] } : { error: 'empty' };
 }
 
-/** `incoming` added to `list` (an id already there is replaced in its place); those that do not fit are counted, not added. */
-export function mergeScripts(list: readonly ScriptRecord[], incoming: readonly ScriptRecord[]): { list: ScriptRecord[]; added: number; replaced: number; skipped: number } {
-  const out = [...list];
-  let added = 0, replaced = 0, skipped = 0;
+/**
+ * `incoming` added to `list`. What is here is never changed: the same script again (its name, text, options and place) is one script, and one
+ * that differs comes in beside the one of its name under a name of its own (`beside`), so an old file read back cannot undo what was written
+ * since. Those that do not fit are counted, not added.
+ */
+export function addScripts(list: readonly ScriptRecord[], incoming: readonly ScriptRecord[], beside: (name: string, taken: (name: string) => boolean) => string): { list: ScriptRecord[]; added: number; same: number; skipped: number } {
+  const out = [...list], what = (s: ScriptRecord): string => JSON.stringify([s.name, s.source, Object.entries(s.options).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0), s.place]);
+  let added = 0, same = 0, skipped = 0;
   for (const s of incoming) {
-    const at = out.findIndex(o => o.id === s.id);
-    if (at >= 0) { out[at] = s; replaced++; continue; }
+    if (out.some(o => what(o) === what(s))) { same++; continue; }
     if (out.length >= MAX_SCRIPTS) { skipped++; continue; }
-    out.push(s); added++;
+    const taken = (name: string): boolean => out.some(o => o.name === name), name = taken(s.name) ? cleanName(beside(s.name, taken)) ?? s.name : s.name;
+    out.push({ ...s, name, id: out.some(o => o.id === s.id) ? newId(name) : s.id }); added++;
   }
-  return { list: out, added, replaced, skipped };
+  return { list: withinRunning(out), added, same, skipped };
 }
 
 /**

@@ -6,6 +6,8 @@
 .px-hero h1 { max-width: 20em; margin: 0; font-size: 40px; line-height: 1.12; font-weight: 650; letter-spacing: -0.015em; }
 .px-sub { margin: 6px 0 0; color: var(--muted); font-size: 18px; line-height: 1.45; }
 .px-avail { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; margin-top: 14px; }
+.px-stage { margin-top: 18px; }
+.px-stage:empty { display: none; }
 .px-pill { display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 0 12px; border: 1px solid var(--line); border-radius: 999px; font-size: 13px; white-space: nowrap; }
 .px-pill.on { border-color: var(--ui); background: color-mix(in srgb, var(--ui) 14%, var(--panel)); }
 .px-pill[hidden], .px-cta[hidden] { display: none; }
@@ -29,6 +31,36 @@
 .px-trust-fine { margin: 14px 0 0; color: var(--muted); font-size: 13px; }
 .px-legal { margin: 28px 0 0; color: var(--muted); font-size: 13px; }
 .px-legal a:hover, .px-trust-list a:hover { color: var(--text); }
+/* ---- the switch between Plus and Pro (present.ts `sideSwitch`): two keys in one well, a lit cap that slides under the one that is on, and its lamps ---- */
+.px-sides { position: relative; flex: 0 1 auto; display: grid; grid-template-columns: 1fr 1fr; min-width: 0; padding: 3px; border: 1px solid var(--line); border-radius: calc(var(--radius) + 3px); background: var(--bg); }
+.px-side-thumb { position: absolute; top: 3px; bottom: 3px; left: 3px; width: calc(50% - 3px); border: 1px solid var(--ui); border-radius: var(--radius); background: color-mix(in srgb, var(--ui) 16%, var(--panel)); transition: transform .22s cubic-bezier(.3, .8, .3, 1); }
+.px-sides[data-side="pro"] .px-side-thumb { transform: translateX(100%); }
+.px-body .px-side-key, .px-side-key { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-width: 96px; min-height: 36px; padding: 0 16px; border: 0; border-image: none; background: none; box-shadow: none; color: var(--muted); font: inherit; cursor: pointer; }
+.px-side-key:hover, .px-side-key[aria-selected="true"] { color: var(--text); }
+.px-side-name { display: inline-flex; align-items: baseline; gap: 6px; white-space: nowrap; }
+.px-side-name b { font-size: 15px; font-weight: 700; line-height: 1; }
+.px-side-price { color: var(--muted); font-size: 12px; line-height: 1; font-variant-numeric: tabular-nums; }
+.px-side-led { width: 34px; height: 3px; background: repeating-linear-gradient(90deg, currentColor 0 4px, transparent 4px 7.5px); opacity: .28; }
+.px-side-key[aria-selected="true"] .px-side-led { background: repeating-linear-gradient(90deg, var(--ui) 0 4px, transparent 4px 7.5px); opacity: 1; }
+.px-side-key:focus-visible { outline: 2px solid var(--ui); outline-offset: -1px; border-radius: var(--radius); }
+@media (prefers-reduced-motion: reduce) { .px-side-thumb { transition: none; } }
+.px-side[hidden] { display: none; }
+button.px-pill.px-incl { color: inherit; font: inherit; font-size: 13px; background: none; box-shadow: none; cursor: pointer; }
+button.px-pill.px-incl:hover { border-color: var(--ui); }
+/* The Guide's moving figures as a section's picture: they bring a frame of their own. */
+.px-vis.px-moves { padding: 0; border: 0; background: none; min-height: 300px; }
+.px-vis.px-moves:empty { display: block; border: 1px solid var(--line); background: linear-gradient(100deg, transparent 40%, color-mix(in srgb, var(--ui) 12%, transparent) 50%, transparent 60%) 0 0 / 300% 100%; animation: px-coming 1.6s linear infinite; }
+@keyframes px-coming { from { background-position: 100% 0; } to { background-position: 0 0; } }
+@media (prefers-reduced-motion: reduce) { .px-vis.px-moves:empty { animation: none; } }
+.px-moves .fig { margin: 0; }
+.px-moves .fig figcaption { font-size: 12px; }
+/* The recorded sets and how often each is written. */
+.px-sets { width: 100%; border-collapse: collapse; font-size: 14px; }
+.px-sets th { padding: 5px 0; font-weight: 600; text-align: left; }
+.px-sets td { padding: 5px 0; color: var(--muted); text-align: right; }
+.px-sets tr + tr > * { border-top: 1px solid var(--line); }
+.px-feat h2 .px-mark { margin-right: 7px; vertical-align: -4px; }
+.px-has { display: inline-flex; align-items: center; gap: 8px; margin: 0; }
 /* Narrow (the sheet's body, or the Plus page, 600 px wide or less: both are the container px): each feature section stacks, its picture under its
    words at the full width, so the picture's labels keep a readable size (side by side on a 390 px phone a picture had about 140 px to draw in). */
 @container px (max-width: 600px) {

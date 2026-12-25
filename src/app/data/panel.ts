@@ -76,8 +76,8 @@ function marketName(id: string): string {
 
 let open: { panel: Panel; show: (set: SetId) => void } | null = null;
 
-/** Open the window, at a set when one is named; a press on what opened it closes it. */
-export function openData(anchor: HTMLElement, set?: SetId): void {
+/** Open the window, at a set when one is named; a press on what opened it closes it. `recording`: the status bar's words on this browser's own recording, where that has no room for them. */
+export function openData(anchor: HTMLElement, set?: SetId, recording: readonly { readonly text: string; readonly tip: string }[] = []): void {
   if (open && openedPanel() === open.panel) {
     if (set === undefined || set === chosen.set) open.panel.close(); else open.show(set);
     return;
@@ -203,8 +203,9 @@ export function openData(anchor: HTMLElement, set?: SetId): void {
     return fields;
   };
 
-  const build = (_tools: HTMLElement, body: HTMLElement): void => {
+  const build = (tools: HTMLElement, body: HTMLElement): void => {
     const sets = setsOf(chosen.coin);
+    if (recording.length) tools.replaceChildren(el('p', { class: 'data-here' }, ...recording.map(word => el('span', { textContent: word.text, tip: word.tip }))));
     if (!sets.includes(chosen.set)) chosen.set = sets[0]!;
     const item = (s: SetId): HTMLElement => {
       const b = el('button', { type: 'button', class: s === chosen.set ? 'data-item on' : 'data-item', onclick: () => show(s) }, el('span', { textContent: words[s].name }), el('small', { textContent: words[s].often }));

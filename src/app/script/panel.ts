@@ -11,7 +11,10 @@ import type { ScriptError } from './lang/lexer.ts';
 import { TABLE_PLACES, TABLE_SIZES, type ScriptResult, type TablePlace, type TableSize, type Warning } from './protocol.ts';
 import { SIZE_SCALE, spotNow } from './table-place.ts';
 import type { TableSpot } from './types.ts';
-import { MAX_SCRIPTS, MAX_SOURCE_CHARS, ROW_DEFAULT, SCRIPT_API, cleanName, exportFile, importText, inferredOption, mergeScripts, newId, type OptionValue, type ScriptRecord } from './records.ts';
+import { MAX_RUNNING, MAX_SCRIPTS, MAX_SOURCE_CHARS, ROW_DEFAULT, SCRIPT_API, addScripts, cleanName, exportFile, importText, inferredOption, newId, scriptFileName, type OptionValue, type ScriptRecord } from './records.ts';
+import { besides } from '../my-data.ts';
+import { saveFile } from '../save-file.ts';
+import { openMenu } from '../menu.ts';
 import { errorText, warningText } from './messages.ts';
 import { exampleHeight, examples } from './examples.ts';
 import { NEW_SCRIPT, choiceIndex, choiceLabel, sameOptions, statusOf, type ScriptsHost, type ScriptsPanelState } from './panel-state.ts';
@@ -89,12 +92,19 @@ export function buildScriptsPanel(host: ScriptsHost, body: HTMLElement, redraw: 
   const bars = note(barsText(host)); bars.dataset.scriptBars = '';
   body.append(bars);
   body.append(heading(t('Your scripts')));
-  const list = host.records;
+  const list = host.records, running = list.filter(r => r.on).length;
   if (!list.length) body.append(note(t('No scripts yet.')));
+  // Many scripts: a word finds one, by its name or its text.
+  if (list.length > 8) {
+    const find = el('input', { type: 'search', class: 'script-find', value: ui.find ?? '', placeholder: t('Find a script'), ariaLabel: t('Find a script') });
+    const show = (): void => { const q = (ui.find ?? '').trim().toLowerCase(); for (const row of body.querySelectorAll<HTMLElement>('.script-row')) { const r = list.find(x => `rec:${x.id}` === row.dataset.preview); row.hidden = !!q && !!r && !r.name.toLowerCase().includes(q) && !r.source.toLowerCase().includes(q); } };
+    find.oninput = () => { ui.find = find.value; show(); }; body.append(find); if (ui.find) queueMicrotask(show);
+  }
   for (const r of list) {
     const st = statusOf(host, r);
     const box = el('input', { type: 'checkbox', checked: r.on, ariaLabel: t('On') });
     box.onchange = () => {
+      if (box.checked && running >= MAX_RUNNING) { say(t('Only {n} scripts can run at once. Switch one off first.', { n: MAX_RUNNING }), true); return; }
       if (box.checked) host.showScripts();
       keep(list.map(x => x.id === r.id ? { ...x, on: box.checked } : x), box.checked ? t('“{name}” is on.', { name: r.name }) : t('“{name}” is off.', { name: r.name }));
     };
@@ -113,7 +123,7 @@ export function buildScriptsPanel(host: ScriptsHost, body: HTMLElement, redraw: 
     const row = el('div', { class: 'layout-row script-row' },
       el('label', { class: 'script-on' }, box),
       button(r.name, () => { ui.editing = r.id; ui.draft = { name: r.name, source: r.source, options: { ...r.options }, place: r.place }; ui.message = null; redraw(); }, t('Open this script to change it')),
-      ...(ask ? [ask.button] : []), status, up, remove);
+      ...(ask ? [ask.button] : []), status, exportButton([r], scriptFileName(r), t('Export this script as a file or as text'), say), up, remove);
     // Pointed at (or one of its buttons given the keyboard), the row shows its script on the map behind the panel (ScriptPane `preview`).
     row.dataset.preview = `rec:${r.id}`;
     body.append(row);
@@ -128,7 +138,7 @@ export function buildScriptsPanel(host: ScriptsHost, body: HTMLElement, redraw: 
     const place = ex.place ?? 'pane';
     const add = button(t('Add'), () => {
       host.showScripts();
-      keep([...list, { id: exampleId(ex.key), name: ex.name, source: ex.source, options: {}, on: true, api: SCRIPT_API, height: exampleHeight(ex.source) ?? ROW_DEFAULT, place }], t('Added “{name}”.', { name: ex.name }));
+      keep([...list, { id: exampleId(ex.key), name: ex.name, source: ex.source, options: {}, on: running < MAX_RUNNING, api: SCRIPT_API, height: exampleHeight(ex.source) ?? ROW_DEFAULT, place }], t('Added “{name}”.', { name: ex.name }));
     }, t('Add a ready-made script to start from'));
     add.disabled = full;
     const about = aboutExample(ex.key), ask = aboutToggle(ui, redraw, `add:${ex.key}`, about);
@@ -149,22 +159,28 @@ export function buildScriptsPanel(host: ScriptsHost, body: HTMLElement, redraw: 
       const read = importText(text, cleanName(chosen.name.replace(/\.[a-z0-9]+$/i, '')) ?? t('Imported script'));
       if ('error' in read) { say(read.error === 'too-large' ? t('The file is too large to be scripts.') : read.error === 'newer' ? t('The file was written by a newer version of the page: update this page to read it.') : t('The file holds no script this page can read.'), true); return; }
       // An imported script is off until it is switched on: one from elsewhere should be read before it runs.
-      const merged = mergeScripts(list, read.scripts.map(s => ({ ...s, on: false }))), n = merged.added + merged.replaced;
-      const done = tn(n, 'Read {n} script: switch it on to run it.', 'Read {n} scripts: switch them on to run them.') + (merged.skipped ? ` ${t('{n} did not fit: at most {max}.', { n: merged.skipped, max: MAX_SCRIPTS })}` : '');
+      const merged = addScripts(list, read.scripts.map(s => ({ ...s, on: false })), besides), n = merged.added;
+      const done = [...(n || !merged.same ? [tn(n, 'Read {n} script: switch it on to run it.', 'Read {n} scripts: switch them on to run them.')] : []), ...(merged.same ? [tn(merged.same, '{n} is already here.', '{n} are already here.')] : []), ...(merged.skipped ? [t('{n} did not fit: at most {max}.', { n: merged.skipped, max: MAX_SCRIPTS })] : [])].join(' ');
       if (n) keep(merged.list, done); else say(done, true);
     }, () => say(t('The file holds no script this page can read.'), true));
   };
-  const exportAll = button(t('Export'), () => {
-    const url = URL.createObjectURL(new Blob([exportFile(list)], { type: 'application/json' }));
-    el('a', { href: url, download: 'liquiditymapperfast-scripts.json' }).click();
-    setTimeout(() => URL.revokeObjectURL(url), 10_000);
-  }, t('Write the scripts to a file, to keep them or use them in another browser'));
+  const exportAll = exportButton(list, 'liquiditymapperfast-scripts.json', t('Export all your scripts as one file or as text, to keep them or use them in another browser'), say, t('Export all'));
   exportAll.disabled = !list.length;
   body.append(heading(t('More')), el('div', { class: 'layout-tools' }, button(t('Import'), () => file.click(), t('Read scripts from a file: one written by Export, an indicator file or a workspace from another charting page, or a script as text')), exportAll, file));
   body.append(heading(t('Language')), ...reference().map(line => note(line)));
   // The whole language, as the page publishes it for people and for AI assistants. It is a file: a click saves it, and the page says so (Karl,
   // 2026-11-01: a download that starts without a word is easily missed; the link used to open a blank tab that the browser turned into one).
   body.append(el('p', { class: 'panel-note' }, el('a', { href: `./${REFERENCE_FILE}`, download: REFERENCE_FILE, rel: 'noopener', textContent: t('The full language reference'), onclick: () => toast(t('The language reference is downloading as {name}. Look in your browser\'s downloads.', { name: REFERENCE_FILE })) })));
+}
+
+/** Export: the scripts as a file that is saved, or as the same text to paste anywhere (New script, My data and Import read either back). */
+function exportButton(list: readonly ScriptRecord[], name: string, tip: string, say: (text: string, error?: boolean) => void, label = t('Export')): HTMLButtonElement {
+  const b = button(label, () => openMenu(b, [{ id: 'file', label: t('Download as a file') }, { id: 'copy', label: t('Copy as text') }], '', { onPreview: () => {}, onSelect: id => {
+    const text = exportFile(list);
+    if (id === 'file') { saveFile(name, text); say(t('Saved as {name}. Look in your browser’s downloads.', { name })); }
+    else void copyText(text).then(ok => say(ok ? tn(list.length, 'Copied {n} script: paste it into New script, or keep the text.', 'Copied {n} scripts: paste them into New script, or keep the text.') : t('This browser did not let the page copy.'), !ok));
+  } }, 'right', { keepPanel: true, title: label }), tip);
+  return b;
 }
 
 /** The short reference shown under the list. */
@@ -236,7 +252,7 @@ function buildEditor(host: ScriptsHost, body: HTMLElement, redraw: () => void, u
   if (message) body.append(message);
   // Said in place (Copy for AI): the text keeps its selection and scroll, and the keyboard stays where it was. An editor rebuilt meanwhile
   // (by Check, Back or a run) has moved on: its message is not replaced and it is not rebuilt again.
-  const tell = (text: string, error: boolean): void => {
+  const tell = (text: string, error = false): void => {
     if (!source.isConnected) return;
     ui.message = { text, error };
     if (!message) { message = el('p'); source.after(message); }
@@ -294,9 +310,9 @@ function buildEditor(host: ScriptsHost, body: HTMLElement, redraw: () => void, u
     if (text.trim().startsWith('{')) {
       const read = importText(text, cleanName(draft.name) ?? t('Pasted script'));
       if ('scripts' in read && read.scripts.length && read.scripts[0]!.source !== text.replace(/\r\n?/g, '\n')) {
-        const list = host.records.filter(r => r.id !== existing?.id), merged = mergeScripts(list, read.scripts.map(s => ({ ...s, on: false })));
+        const list = host.records.filter(r => r.id !== existing?.id), merged = addScripts(list, read.scripts.map(s => ({ ...s, on: false })), besides);
         ui.editing = null; ui.draft = null;
-        keep(merged.list, tn(merged.added + merged.replaced, 'Read {n} script: switch it on to run it.', 'Read {n} scripts: switch them on to run them.'));
+        keep(merged.list, tn(merged.added, 'Read {n} script: switch it on to run it.', 'Read {n} scripts: switch them on to run them.'));
         return;
       }
     }
@@ -308,7 +324,7 @@ function buildEditor(host: ScriptsHost, body: HTMLElement, redraw: () => void, u
     for (const o of optionRows(a, options)) if (!(o.name in options) && o.value !== '') options[o.name] = o.value;
     // What the script is now (it may have been switched off from its row or the map's legend while its editor was open), not when it opened.
     const now = existing ? host.records.find(r => r.id === existing.id) ?? existing : null;
-    const record: ScriptRecord = { id: now?.id ?? newId(n), name: n, source: text.replace(/\r\n?/g, '\n'), options, on: now?.on ?? true, api: now?.api ?? SCRIPT_API, height: now?.height ?? ROW_DEFAULT, place: draft.place, ...(now?.folded ? { folded: true } : {}), ...(now?.spot ? { spot: now.spot } : {}) };
+    const record: ScriptRecord = { id: now?.id ?? newId(n), name: n, source: text.replace(/\r\n?/g, '\n'), options, on: now?.on ?? host.records.filter(r => r.on).length < MAX_RUNNING, api: now?.api ?? SCRIPT_API, height: now?.height ?? ROW_DEFAULT, place: draft.place, ...(now?.folded ? { folded: true } : {}), ...(now?.spot ? { spot: now.spot } : {}) };
     const list = existing ? host.records.map(r => r.id === existing.id ? record : r) : [...host.records, record];
     if (!existing && host.records.length >= MAX_SCRIPTS) { say(t('At most {n} scripts: delete one first.', { n: MAX_SCRIPTS }), true); return; }
     ui.editing = record.id; ui.draft = { name: record.name, source: record.source, options: { ...record.options }, place: record.place };
@@ -326,6 +342,7 @@ function buildEditor(host: ScriptsHost, body: HTMLElement, redraw: () => void, u
     tool(t('Save'), save, t('Keep the script and run it'), 'save'),
     tool(t('Copy for AI'), forAi, t('Copy the script, its errors and what it drew, with the language\'s rules, to paste into an AI assistant'), 'ai'),
     tool(t('Check'), check, t('Read the script without saving it, to see whether it reads'), 'check'),
+    exportButton([{ ...probe, name: cleanName(draft.name) ?? t('Script'), source: draft.source, options: { ...draft.options }, place: draft.place }], scriptFileName({ name: cleanName(draft.name) ?? 'script' }), t('Export this script as it is now, as a file or as text'), tell),
     tool(t('Back'), close, t('Back to the list (what is not saved is dropped)'), 'back')));
 }
 

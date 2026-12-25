@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-24-phone-readable-map",
+ "date": "2026-12-24",
+ "kind": "better",
+ "text": {
+  "en": "On a phone, the map opens with fewer, wider candles and smaller trade circles, so the price is easier to read over the heat map. Hold a finger on a candle to see its four prices: open, high, low and close.",
+  "de": "Auf dem Handy öffnet die Karte mit weniger, breiteren Kerzen und kleineren Trade-Kreisen, damit der Preis über der Heatmap besser zu lesen ist. Halte den Finger auf eine Kerze, um ihre vier Preise zu sehen: Eröffnung, Hoch, Tief und Schlusskurs.",
+  "es": "En un móvil, el mapa se abre con menos velas, más anchas, y círculos de operaciones más pequeños, así que el precio se lee mejor sobre el mapa de calor. Mantén el dedo en una vela para ver sus cuatro precios: apertura, máximo, mínimo y cierre.",
+  "fr": "Sur un téléphone, la carte s’ouvre avec des bougies moins nombreuses et plus larges et des cercles de trades plus petits, pour que le prix se lise mieux sur la heatmap. Gardez le doigt sur une bougie pour voir ses quatre prix : ouverture, plus haut, plus bas et clôture.",
+  "it": "Su un telefono, la mappa si apre con meno candele, più larghe, e cerchi dei trade più piccoli, così il prezzo si legge meglio sopra la heatmap. Tieni il dito su una candela per vedere i suoi quattro prezzi: apertura, massimo, minimo e chiusura.",
+  "ja": "スマートフォンのマップは、少なめで幅の広いローソク足と小さめの約定の丸で開くようになり、ヒートマップの上でも価格が読みやすくなりました。ローソク足を長押しすると、始値、高値、安値、終値の4つが表示されます。",
+  "ko": "휴대전화에서 지도는 더 적고 넓은 캔들과 더 작은 체결 원으로 열려, 히트맵 위의 가격이 잘 보입니다. 캔들을 길게 누르면 시가, 고가, 저가, 종가 네 가격이 나옵니다.",
+  "pt": "No celular, o mapa abre com menos velas, mais largas, e círculos de negócios menores, para o preço ficar mais fácil de ler sobre o mapa de calor. Segure o dedo numa vela para ver os quatro preços dela: abertura, máxima, mínima e fechamento.",
+  "ru": "На телефоне карта открывается с меньшим числом более широких свечей и с меньшими кружками сделок, чтобы цена лучше читалась поверх тепловой карты. Удерживайте палец на свече, чтобы увидеть четыре цены: открытие, максимум, минимум и закрытие.",
+  "tr": "Telefonda harita artık daha az ve daha geniş mumla, daha küçük işlem daireleriyle açılıyor; böylece fiyat ısı haritasının üzerinde daha rahat okunuyor. Bir mumun dört fiyatını görmek için parmağınızı üzerinde tutun: açılış, en yüksek, en düşük ve kapanış.",
+  "uk": "На телефоні карта відкривається з меншою кількістю ширших свічок і меншими кружками угод, тож ціну легше читати поверх теплової карти. Затримайте палець на свічці, щоб побачити чотири її ціни: відкриття, максимум, мінімум і закриття.",
+  "zh": "手机上，地图打开时 K 线更少更宽、成交圆点更小，热力图上的价格更容易看清。按住一根 K 线可查看四个价格：开盘价、最高价、最低价和收盘价。"
+ }
+}

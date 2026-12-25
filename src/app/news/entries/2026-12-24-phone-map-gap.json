@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-24-phone-map-gap",
+ "date": "2026-12-24",
+ "kind": "fixed",
+ "text": {
+  "en": "The heat map no longer shows an empty strip over the hour that just ended when you zoom out.",
+  "de": "Beim Herauszoomen zeigt die Heatmap über der gerade beendeten Stunde keinen leeren Streifen mehr.",
+  "es": "Al alejar el zoom, el mapa de calor ya no muestra una franja vacía sobre la hora que acaba de terminar.",
+  "fr": "En dézoomant, la heatmap n'affiche plus de bande vide sur l'heure qui vient de se terminer.",
+  "it": "Rimpicciolendo, la heatmap non mostra più una striscia vuota sull'ora appena finita.",
+  "ja": "縮小したとき、終わったばかりの 1 時間がヒートマップで空白の帯になることがなくなりました。",
+  "ko": "축소했을 때 방금 끝난 한 시간이 히트맵에서 빈 띠로 보이던 문제가 사라졌습니다.",
+  "pt": "Ao afastar, o mapa de calor já não mostra uma faixa vazia sobre a hora que acabou de terminar.",
+  "ru": "При отдалении тепловая карта больше не показывает пустую полосу на месте только что закончившегося часа.",
+  "tr": "Uzaklaştırınca ısı haritası artık az önce biten saatin üzerinde boş bir şerit göstermiyor.",
+  "uk": "При віддаленні теплова карта більше не показує порожню смугу на місці години, що щойно закінчилася.",
+  "zh": "缩小时，热力图不再在刚结束的一小时处显示空白条带。"
+ }
+}

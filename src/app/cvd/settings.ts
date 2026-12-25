@@ -11,6 +11,12 @@ export const CVD_SPAN_MS: Readonly<Record<Exclude<CvdSpan, 'map'>, number>> = { 
 export const RANK_WINDOWS = ['15m', '1h', '24h'] as const;
 export type RankWindow = typeof RANK_WINDOWS[number];
 export const RANK_MS: Readonly<Record<RankWindow, number>> = { '15m': 900_000, '1h': 3_600_000, '24h': 86_400_000 };
+/**
+ * How long that window is. On a computer it is a setting of its own beside the span. A phone has one choice of time, the keys over the chart, and the
+ * rows' order and shares are over the time pressed (Karl, 2026-12-23: on "5m" they were still the last hour's); before one is pressed, up to an hour, as
+ * the chart is.
+ */
+export const rankWindowMs = (c: Pick<CvdSettings, 'span' | 'rank'>, phone: boolean): number => !phone ? RANK_MS[c.rank] : c.span === 'map' ? CVD_SPAN_MS['1h'] : CVD_SPAN_MS[c.span];
 
 export interface CvdSettings {
   span: CvdSpan;

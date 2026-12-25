@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-24-phone-panels",
+ "date": "2026-12-24",
+ "kind": "better",
+ "text": {
+  "en": "On a phone, the panels under the map (Depth, Open interest, Delta, Long/Short and more) share one new design: the answer in the colour of the leading side, one switch, and settings that open upwards, so the chart stays in sight. Tap the answer to see the figures behind it.",
+  "de": "Auf dem Handy haben die Panels unter der Karte (Tiefe, Open interest, Delta, Long/Short und mehr) ein neues Design: die Antwort in der Farbe der führenden Seite, ein Umschalter und Einstellungen, die nach oben aufgehen, sodass der Chart sichtbar bleibt. Tippe auf die Antwort, um die Zahlen dahinter zu sehen.",
+  "es": "En el móvil, los paneles bajo el mapa (Profundidad, Interés abierto, Delta, Largo/Corto y más) comparten un diseño nuevo: la respuesta en el color del lado que domina, un selector y ajustes que se abren hacia arriba, para que el gráfico siga a la vista. Toca la respuesta para ver las cifras que hay detrás.",
+  "fr": "Sur téléphone, les panneaux sous la carte (Profondeur, Open interest, Delta, Long/Short, etc.) partagent un nouveau design : la réponse dans la couleur du côté qui domine, un sélecteur et des réglages qui s'ouvrent vers le haut, et le graphique reste visible. Touchez la réponse pour voir les chiffres derrière elle.",
+  "it": "Sul telefono i pannelli sotto la mappa (Profondità, Open interest, Delta, Long/Short e altri) hanno un nuovo design comune: la risposta nel colore del lato in vantaggio, un selettore e impostazioni che si aprono verso l'alto, così il grafico resta in vista. Tocca la risposta per vedere i numeri che ci sono dietro.",
+  "ja": "スマートフォンで、マップの下のパネル（デプス、建玉、デルタ、ロング/ショートなど）のデザインが統一されました。優勢な側の色で示す答え、1 つの切り替え、そして上に開く設定なので、チャートは見えたままです。答えをタップすると、その根拠の数値が見られます。",
+  "ko": "휴대폰에서 지도 아래 패널(뎁스, 미결제약정, 델타, 롱/숏 등)이 하나의 새 디자인을 씁니다. 앞서는 쪽의 색으로 보여 주는 답, 전환 버튼 하나, 위로 열리는 설정이라 차트가 계속 보입니다. 답을 누르면 그 뒤의 수치를 볼 수 있습니다.",
+  "pt": "No telemóvel, os painéis sob o mapa (Profundidade, Open interest, Delta, Long/Short e outros) têm um novo design comum: a resposta na cor do lado que lidera, um seletor e definições que abrem para cima, para que o gráfico continue à vista. Toque na resposta para ver os números por trás dela.",
+  "ru": "На телефоне у панелей под картой (Глубина, Открытый интерес, Дельта, Лонг/Шорт и других) теперь общий новый вид: ответ в цвете ведущей стороны, один переключатель и настройки, которые открываются вверх, так что график остаётся на виду. Коснитесь ответа, чтобы увидеть цифры за ним.",
+  "tr": "Telefonda haritanın altındaki paneller (Derinlik, Açık pozisyon, Delta, Long/Short ve diğerleri) ortak yeni bir tasarıma sahip: önde olan tarafın renginde yanıt, tek bir seçici ve yukarı doğru açılan ayarlar; böylece grafik görünür kalır. Arkasındaki rakamları görmek için yanıta dokunun.",
+  "uk": "На телефоні панелі під картою (Глибина, Відкритий інтерес, Дельта, Лонг/Шорт та інші) мають спільний новий вигляд: відповідь у кольорі сторони, що веде, один перемикач і налаштування, які відкриваються вгору, тож графік лишається на видноті. Торкніться відповіді, щоб побачити цифри за нею.",
+  "zh": "在手机上，地图下方的面板（深度、持仓量、Delta、多空比等）采用统一的新设计：用占优一方的颜色显示答案，一个切换开关，设置向上展开，图表始终可见。点按答案即可查看背后的数字。"
+ }
+}

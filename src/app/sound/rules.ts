@@ -250,7 +250,7 @@ export function chimeNotes(volume: number): Note[] {
 }
 
 /** What an alert sounds like. Each panel has its own register and wave, so the ear can tell the panel before the eye finds it. */
-export type AlertKind = 'flow-burst' | 'bar-delta' | 'wall-appeared' | 'wall-pulled' | 'imbalance' | 'depth-extreme' | 'oi-jump' | 'script' | 'footprint-exhaustion' | 'footprint-unusual' | 'footprint-orders'; // RTB: footprint signals
+export type AlertKind = 'flow-burst' | 'bar-delta' | 'wall-appeared' | 'wall-pulled' | 'imbalance' | 'depth-extreme' | 'oi-jump' | 'script' | 'argus' | 'footprint-exhaustion' | 'footprint-unusual' | 'footprint-orders'; // RTB: footprint signals
 
 /**
  * The notes of a script's alert (`alert(text, sound=...)`), from the sounds the page already makes: the candle chime, the bar sound rising
@@ -269,7 +269,7 @@ export function scriptNotes(sound: 'chime' | 'rise' | 'fall' | 'tick' | 'none', 
 /**
  * Notes for a panel alert. Buying rises and selling falls (a bid-heavy book rises, an ask-heavy one falls), as the trade sounds do.
  * Flow is a high sine sweep, bars a mid triangle, walls a low sine thud, imbalance three triangle steps, the extreme depth a slow low swell
- * of two sines, open interest a double tick.
+ * of two sines, open interest a double tick. Argus's three strokes stay on one pitch: it never says up or down.
  */
 export function alertNotes(kind: AlertKind, side: 'buy' | 'sell' | null, volume: number): Note[] {
   const up = side !== 'sell', v = volume;
@@ -293,5 +293,6 @@ export function alertNotes(kind: AlertKind, side: 'buy' | 'sell' | null, volume:
       return up
       ? [{ freq: 392, gain: 0.15 * v, decay: 0.32, delay: 0, wave: 'triangle' }, { freq: 587.33, gain: 0.16 * v, decay: 0.45, delay: 0.1, wave: 'triangle' }]
       : [{ freq: 587.33, gain: 0.16 * v, decay: 0.32, delay: 0, wave: 'triangle' }, { freq: 392, gain: 0.18 * v, decay: 0.45, delay: 0.1, wave: 'triangle' }];
+    case 'argus': return [0, 0.26, 0.52].map(delay => ({ freq: 587.33, gain: 0.15 * v, decay: 0.4, delay, wave: 'triangle' as const }));
   }
 }

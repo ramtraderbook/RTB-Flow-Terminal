@@ -3307,7 +3307,7 @@ html[data-layout^="phone"][data-material="glass"][data-glass]:not([data-frame="b
   color: var(--text);
   border: 1px solid var(--gm-ctl-border);
 }
-:root[data-material="glass"][data-glass]:not([data-frame="bevel"], [data-frame="textmode"]) :is(.bar-ed-chip, .bar-ed-pill, .bar-ed-fit, .coin-tag, .guide-link .num, .guide-hit .num) {
+:root[data-material="glass"][data-glass]:not([data-frame="bevel"], [data-frame="textmode"]) :is(.bar-ed-chip, .bar-ed-pill, .bar-ed-fit, .coin-tag, .guide-link:where(:not(.on)) .num, .guide-hit .num) {
   background: var(--gm-ctl-bg);
   border-color: var(--gm-ctl-border);
 }

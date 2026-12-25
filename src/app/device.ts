@@ -53,6 +53,8 @@ export const isPhone = (): boolean => current !== 'desktop';
 export const isCoarse = (): boolean => typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
 /** True when the controls are in their compact form: panels and menus are bottom sheets and the toolbar is the slim bar. */
 export const compactBar = (): boolean => compact;
+/** A phone rather than a tablet, whichever way it is held: its short side is under 600 px. */
+export const isHandset = (): boolean => compact && Math.min(innerWidth, innerHeight) < 600;
 
 /** The screen's own orientation where the browser reports it: a keyboard that shrinks the window must not read as a rotation. */
 function heldSideways(): boolean {

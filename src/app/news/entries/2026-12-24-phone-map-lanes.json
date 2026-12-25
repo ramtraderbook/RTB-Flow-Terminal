@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-24-phone-map-lanes",
+ "date": "2026-12-24",
+ "kind": "better",
+ "text": {
+  "en": "On a phone held upright, the map has more room: one column for the order book sits beside the prices, and the liquidation levels show as lanes beside the newest candle. With Plus, Everyone, +PnL and −PnL appear side by side.",
+  "de": "Auf einem hochkant gehaltenen Handy hat die Karte mehr Platz: Eine Spalte für das Orderbuch sitzt neben den Preisen, und die Liquidationsniveaus erscheinen als Spuren neben der neuesten Kerze. Mit Plus stehen Alle, +PnL und −PnL nebeneinander.",
+  "es": "En un móvil en vertical, el mapa tiene más sitio: una columna para el libro de órdenes va junto a los precios, y los niveles de liquidación se ven como carriles junto a la vela más reciente. Con Plus, Todos, +PnL y −PnL aparecen uno al lado del otro.",
+  "fr": "Sur un téléphone tenu à la verticale, la carte a plus de place : une colonne pour le carnet d’ordres est à côté des prix, et les niveaux de liquidation apparaissent en couloirs à côté de la bougie la plus récente. Avec Plus, Tous, +PnL et −PnL apparaissent côte à côte.",
+  "it": "Su un telefono tenuto in verticale, la mappa ha più spazio: accanto ai prezzi c'è una sola colonna per il libro degli ordini, e i livelli di liquidazione appaiono come corsie accanto all'ultima candela. Con Plus, Tutti, +PnL e −PnL compaiono affiancati.",
+  "ja": "縦持ちのスマートフォンで、マップが広くなりました。価格の横にオーダーブックの列が1本、最新のローソク足の横に清算レベルがレーンで表示されます。Plus では、全員、+PnL、−PnL が並んで表示されます。",
+  "ko": "휴대전화를 세로로 들면 지도가 넓어졌습니다. 호가창 한 열이 가격 옆에 있고, 청산 레벨은 가장 최근 캔들 옆의 레인으로 보입니다. Plus가 있으면 전체, +PnL, −PnL이 나란히 나타납니다.",
+  "pt": "No celular na vertical, o mapa tem mais espaço: uma coluna do livro de ofertas fica ao lado dos preços, e os níveis de liquidação aparecem como faixas ao lado da vela mais recente. Com o Plus, Todos, +PnL e −PnL aparecem lado a lado.",
+  "ru": "На телефоне в вертикальном положении карте досталось больше места: у шкалы цен одна колонка стакана заявок, а уровни ликвидаций видны дорожками у самой новой свечи. С Plus «Все», +PnL и −PnL стоят рядом.",
+  "tr": "Dik tutulan bir telefonda haritada artık daha çok yer var: fiyatların yanında emir defteri için tek bir sütun durur, tasfiye seviyeleri de en yeni mumun yanında şeritler olarak görünür. Plus ile Herkes, +PnL ve −PnL yan yana görünür.",
+  "uk": "На телефоні, який тримають вертикально, карті тепер просторіше: біля цін стоїть одна колонка стакана заявок, а рівні ліквідацій показано доріжками біля найновішої свічки. З Plus поруч видно «Усі», +PnL і −PnL.",
+  "zh": "手机竖持时，地图空间更大：价格旁是订单簿的一列，强平价位以条带显示在最新 K 线旁。开通 Plus 后，全部、+PnL 和 −PnL 并排显示。"
+ }
+}

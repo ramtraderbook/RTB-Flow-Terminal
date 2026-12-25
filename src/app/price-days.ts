@@ -16,6 +16,13 @@ const DAY_MS = 86_400_000;
 const MAX_SHARE = 0.25;
 /** An open day is asked for again this often; one that could not be read, as well. A finished day the server has no file of, once in a while. */
 const AGAIN_MS = 5 * 60_000, ABSENT_MS = 6 * 3_600_000;
+/** One that got no answer, or a server's failure, is asked for again after this long, twice as long each time (a phone that lost its line). */
+const SOON_MS = 10_000;
+/**
+ * How long the map waits for a day's true prices, asked for the first time, before it draws the distance rows in their place. Drawn at once
+ * and taken over when the file came, they were a smear that a phone's slower line showed for seconds (Karl, 2026-12-23).
+ */
+const WAIT_MS = 6_000;
 /** The most days of a family kept beyond those in view. */
 const KEEP_DAYS = 8;
 
@@ -120,7 +127,8 @@ export function withPriceRows(rows: readonly LiqRow[], days: readonly (readonly 
   return [...rows.filter(r => !spans.some(([a, b]) => r.asOf >= a && r.asOf <= b)), ...days.flat()].sort((a, b) => a.asOf - b.asOf);
 }
 
-interface Held { rows: PriceRow[] | null; at: number; busy: boolean; absent: boolean }
+/** A day of a family: its rows, when it was last asked for and first, whether an answer is awaited, whether there is no file, how often it failed. */
+interface Held { rows: PriceRow[] | null; at: number; since: number; busy: boolean; absent: boolean; failed: number }
 /** Where the days are, and who reads which of them (the Depth history's own rule, plus/tiers.ts). */
 export interface PriceSource {
   url(family: LiqFamily, day: string): string | null;
@@ -156,6 +164,20 @@ export class PriceDays {
     return out;
   }
 
+  /**
+   * The days of [t0, t1] still on their way (`WAIT_MS`), as spans of time, and when the last of them is waited for no longer. A day is awaited
+   * while every file it takes is there or on its way: with one missing or refused, the distance rows are what there is. Asked after `days`.
+   */
+  awaited(families: readonly LiqFamily[], t0: number, t1: number, now: number): { spans: [number, number][]; until: number } {
+    const spans: [number, number][] = []; let until = 0;
+    for (let day = Math.floor(t0 / DAY_MS) * DAY_MS; day <= Math.min(t1, now); day += DAY_MS) {
+      const held = families.map(f => this.#days.get(`${f}|${day}`)), out = held.filter(h => !h?.rows);
+      if (!out.length || !out.every(h => h?.busy && now - h.since < WAIT_MS)) continue;
+      spans.push([day, day + DAY_MS]); until = Math.max(until, ...out.map(h => h!.since + WAIT_MS));
+    }
+    return { spans, until };
+  }
+
   /** Lets the days farthest from the view go, once more than `KEEP_DAYS` of a family lie outside it. */
   #letGo(first: number, last: number): void {
     const dayOf = (key: string): number => Number(key.slice(key.indexOf('|') + 1)), away = (d: number): number => d < first ? first - d : Math.max(0, d - last);
@@ -167,18 +189,19 @@ export class PriceDays {
   }
 
   #day(family: LiqFamily, day: number, now: number, pass: string | null, changed: () => void): PriceRow[] | null {
-    const key = `${family}|${day}`, entry = this.#days.get(key) ?? { rows: null, at: -Infinity, busy: false, absent: false };
-    const over = day + DAY_MS + 3_600_000, settled = entry.rows !== null && entry.at > over;
-    if (!entry.busy && !settled && Math.abs(now - entry.at) > (entry.absent && now > over ? ABSENT_MS : AGAIN_MS)) {
+    const key = `${family}|${day}`, entry = this.#days.get(key) ?? { rows: null, at: -Infinity, since: now, busy: false, absent: false, failed: 0 };
+    const over = day + DAY_MS + 3_600_000, settled = entry.rows !== null && entry.at > over && !entry.failed;
+    const again = entry.failed ? Math.min(AGAIN_MS, SOON_MS * 2 ** (entry.failed - 1)) : entry.absent && now > over ? ABSENT_MS : AGAIN_MS;
+    if (!entry.busy && !settled && Math.abs(now - entry.at) > again) {
       const url = this.source.url(family, new Date(day).toISOString().slice(0, 10));
       if (!url) return entry.rows;
       entry.busy = true; entry.at = now; this.#days.set(key, entry);
       // Whatever comes instead of a file (none of that day, a refusal, no answer), the distance rows are drawn and nothing is said.
       this.source.get(url, pass).then(answer => {
         const rows = answer.status === 200 ? readPriceDay(answer.body, family) : null;
-        entry.absent = answer.status === 404;
-        if (rows) { entry.rows = rows; this.version++; changed(); }
-      }, () => {}).finally(() => { entry.busy = false; });
+        entry.absent = answer.status === 404; entry.failed = answer.status >= 500 || answer.status === 429 ? entry.failed + 1 : 0;
+        if (rows) { entry.rows = rows; this.version++; }
+      }, () => { entry.failed++; }).finally(() => { entry.busy = false; changed(); });
     }
     return entry.rows;
   }

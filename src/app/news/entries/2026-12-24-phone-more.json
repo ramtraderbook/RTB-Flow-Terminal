@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-24-phone-more",
+ "date": "2026-12-24",
+ "kind": "better",
+ "text": {
+  "en": "On a phone, the bottom bar ends with More, so Depth, Open interest, Delta, Long/Short, Bar stats and Tape are two taps away. You do not need to switch anything on first.",
+  "de": "Auf dem Handy endet die untere Leiste mit Mehr, so sind Tiefe, Open interest, Delta, Long/Short, Balken-Stats und Tape nur zwei Tipper entfernt. Du musst vorher nichts einschalten.",
+  "es": "En un móvil, la barra inferior termina en Más, así que Profundidad, Interés abierto, Delta, Largo/Corto, Estadísticas de barra y Cinta están a dos toques. No hace falta activar nada antes.",
+  "fr": "Sur un téléphone, la barre du bas se termine par Autres : Profondeur, Open interest, Delta, Long/Short, Stats des barres et Ruban sont ainsi à deux appuis. Il n’y a rien à activer avant.",
+  "it": "Su un telefono, la barra in basso finisce con Altro, così Profondità, Open interest, Delta, Long/Short, Statistiche barre e Nastro sono a due tocchi. Non devi attivare nulla prima.",
+  "ja": "スマートフォンの下部バーの最後に「その他」が付き、デプス、建玉、デルタ、ロング/ショート、バー統計、歩み値が2タップで開けます。事前に何かをオンにする必要はありません。",
+  "ko": "휴대전화의 하단 표시줄 끝에 더 보기가 생겨 뎁스, 미결제약정, 델타, 롱/숏, 바 통계, 체결창이 두 번의 탭이면 열립니다. 먼저 켜 둘 것은 없습니다.",
+  "pt": "No celular, a barra de baixo termina com Mais, e assim Profundidade, Open interest, Delta, Long/Short, Estatísticas de barra e Fita ficam a dois toques. Não é preciso ligar nada antes.",
+  "ru": "На телефоне нижняя панель заканчивается кнопкой «Ещё», так что «Глубина», «Открытый интерес», «Дельта», «Лонг/Шорт», «Статистика баров» и «Лента» открываются в два касания. Ничего заранее включать не нужно.",
+  "tr": "Telefonda alt çubuk artık Daha fazla ile bitiyor; Derinlik, Açık pozisyon, Delta, Long/Short, Çubuk istatistikleri ve Şerit iki dokunuş uzakta. Önce bir şey açmanız gerekmiyor.",
+  "uk": "На телефоні нижня панель закінчується кнопкою «Ще», тож «Глибина», «Відкритий інтерес», «Дельта», «Лонг/Шорт», «Статистика барів» і «Стрічка» доступні за два торкання. Спершу нічого вмикати не треба.",
+  "zh": "手机上，底部栏末端是“更多”，深度、持仓量、Delta、多空比、柱统计和逐笔只需点两下。无需先开启任何东西。"
+ }
+}

@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-24-compass-reach",
+ "date": "2026-12-24",
+ "kind": "fixed",
+ "text": {
+  "en": "Macro: when you point into the days ahead in the Compass or in All signals, you can now reach every reading. If its price lies outside the chart above, the price scale stretches to show it and goes back when you move away.",
+  "de": "Macro: Wenn du im Kompass oder in „Alle Signale“ auf die kommenden Tage zeigst, kannst du jetzt jeden Messwert erreichen. Liegt der Preis dafür außerhalb des Charts darüber, dehnt sich die Preisskala aus, um ihn zu zeigen, und kehrt zurück, wenn du den Bereich verlässt.",
+  "es": "Macro: cuando señalas los días futuros en la Brújula o en Todas las señales, ahora puedes llegar a cualquier lectura. Si su precio queda fuera del gráfico de arriba, la escala de precios se estira para mostrarlo y vuelve a su sitio cuando sales de ahí.",
+  "fr": "Macro : quand vous pointez sur les jours à venir dans la Boussole ou dans Tous les signaux, vous pouvez maintenant atteindre chaque relevé. Si son prix sort du graphique au-dessus, l'échelle des prix s'étire pour l'afficher et revient en place quand vous quittez la zone.",
+  "it": "Macro: quando punti sui giorni futuri nella Bussola o in Tutti i segnali, ora puoi raggiungere ogni lettura. Se il suo prezzo è fuori dal grafico sopra, la scala dei prezzi si estende per mostrarlo e torna dov'era quando ti sposti.",
+  "ja": "マクロでは、コンパスや総合シグナルで今日より先の日を指したとき、どの指標値にも届くようになりました。対応する価格が上のチャートの範囲外にある場合は、価格スケールが広がってその価格が表示され、そこを離れると元に戻ります。",
+  "ko": "매크로의 나침반이나 전체 신호에서 앞으로의 날짜를 가리킬 때 이제 모든 지표값에 닿을 수 있습니다. 해당 가격이 위 차트 범위를 벗어나면 가격 눈금이 늘어나 이를 보여 주고, 영역에서 나가면 원래대로 돌아갑니다.",
+  "pt": "Macro: quando você aponta para os dias futuros na Bússola ou em Todos os sinais, agora pode alcançar qualquer leitura. Se o preço dela ficar fora do gráfico acima, a escala de preços estica para mostrá-lo e volta ao lugar quando você se afasta.",
+  "ru": "Макро: когда вы наводите указатель на будущие дни в Компасе или на линии «Все сигналы», теперь можно дотянуться до любого значения. Если его цена выходит за пределы верхнего графика, шкала цен растягивается, чтобы её показать, и возвращается на место, когда вы уводите указатель.",
+  "tr": "Macro: Pusula'da ya da Tüm sinyaller çizgisinde gelecek günlerin üzerine geldiğinizde artık her gösterge değerine ulaşabiliyorsunuz. O değerin fiyatı üstteki grafiğin dışında kalıyorsa fiyat ölçeği genişleyip onu gösteriyor, üzerinden ayrıldığınızda eski yerine dönüyor.",
+  "uk": "Макро: коли ви наводите вказівник на майбутні дні в Компасі чи на лінії «Усі сигнали», тепер можна дістатися будь-якого показника. Якщо його ціна виходить за межі верхнього графіка, шкала цін розтягується, щоб її показати, і повертається на місце, коли ви прибираєте вказівник.",
+  "zh": "宏观：当你在罗盘或综合信号中指向今天之后的日期时，现在每个读数都能触及。如果对应的价格超出上方图表范围，价格刻度会拉伸来显示这个价格，移开后就恢复原位。"
+ }
+}

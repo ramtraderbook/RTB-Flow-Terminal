@@ -12,6 +12,7 @@ import { kindOf } from '../scope.ts';
 import { oiChangeByTime, oiPartsUntil, oiUsdChangeByTime, type OiPart } from '../oi-change.ts';
 import { wrapText } from '../text-fit.ts';
 import { addTune } from '../pane-tune.ts';
+import { PaneHead, byDefault, leverOf } from '../pane-head.ts';
 import { BAR_CUT_H, BAR_CUT_PX, cutGap } from '../bar-scale.ts';
 import { colourRamp, RAMP_STEPS } from '../traded/emphasis.ts';
 import { pageNow, replaying } from '../replay/clock.ts';
@@ -19,7 +20,7 @@ import { liquidationBuckets, type StatInput } from './bar-stats.ts';
 import { readAt } from './pane-cards.ts';
 import { DRAG_MIN_PX } from '../range/selection.ts';
 import { TimePane, oiSourceText, setText, tableSigned, tableText } from './lower-panes.ts';
-import { AXIS_W, leftGutter, type HeatPane } from './heat-pane.ts';
+import { leftGutter, scaleW, type HeatPane } from './heat-pane.ts';
 import { PaneTable, onPlace, ratioCell, tableInk, tableLines, type TableCell, type TablePlace, type TableRoom } from './pane-table.ts';
 import { liquidationCover, type LiquidationDays } from '../liq-days.ts';
 import { el } from '../dom.ts';
@@ -127,7 +128,13 @@ export class SizeHistoryPane extends TimePane {
     if (note !== this.#note) { this.#note = note; this.#words(); }
   }
   /** The header's words alone: a bar read changes them without the pane being drawn again. An empty place has none of its own, also before the map says so. */
-  #words(): void { setText(this.head.querySelector('.readout'), this.#pick && this.#pick.kind !== 'empty' && this.#note ? this.#note : this.#standing); }
+  #words(): void {
+    const says = this.#pick && this.#pick.kind !== 'empty' && this.#note ? this.#note : this.#standing;
+    setText(this.head.querySelector('.readout'), says);
+    this.#phone.say({ lead: { text: t('Flow history') }, rest: says.split(' · ').map(text => ({ text })) });
+  }
+  /** Its row and drawer on a phone, where it stands under the map without a tab of its own (pane-head.ts). */
+  readonly #phone: PaneHead;
   #say(pick: FlowPick | null): void { if (samePick(pick, this.#pick)) return; this.#pick = pick; this.onPick?.(); }
   #hold(start: number, row: number, side: 'buy' | 'sell' | null, of: string): void {
     const held = this.#lock;
@@ -193,6 +200,11 @@ export class SizeHistoryPane extends TimePane {
     label.append(this.#bars); this.head.append(label, table);
     // One slim row on a phone (and where the figures would get too little room): the choices wait behind the settings key (pane-tune.ts).
     addTune(this.head, [label, table], t('Flow history'), { fold: true });
+    this.#phone = new PaneHead(this.root, this.head, {
+      name: t('Flow history'), help: 'sizes', widest: () => [t('Flow history')],
+      slot: { label: t('Bars'), options: () => [...this.#bars.options].map(o => ({ value: o.value, label: o.text })), value: () => store.state.sizeBars, set: v => store.set({ sizeBars: v === 'split' ? 'split' : 'delta' }) },
+      rows: () => [leverOf(this.#tableBox, t('Table'), byDefault().sizesTable)],
+    });
     liqDays.listen(() => this.invalidate());
     for (const on of ['pointerdown', 'pointerup'] as const) this.canvas.addEventListener(on, e => { this.#pressed(e); });
     this.canvas.addEventListener('click', e => { this.#click(e); });
@@ -203,7 +215,7 @@ export class SizeHistoryPane extends TimePane {
   }
 
   /** Reflect the settings in the header and draw again. */
-  settingsChanged(): void { if (this.#bars.value !== this.store.state.sizeBars) this.#bars.value = this.store.state.sizeBars; this.#tableBox.checked = this.store.state.sizesTable; this.invalidate(); }
+  settingsChanged(): void { if (this.#bars.value !== this.store.state.sizeBars) this.#bars.value = this.store.state.sizeBars; this.#tableBox.checked = this.store.state.sizesTable; this.#phone.sync(); this.invalidate(); }
 
   protected override undrawn(): void { this.#lines = null; this.#lock = null; this.#shown = false; this.#tapped = false; this.#drawn = null; this.#place = null; this.#table.clear(); this.#table.release(); this.#card.hide(); this.#say(null); this.#words(); }
   /**
@@ -404,7 +416,7 @@ export class SizeHistoryPane extends TimePane {
     // does not (how unusual it is, its baseline, how the size rows stand together): a table drawn, complete or not, takes the card's place, as on every
     // pane with one.
     if (state.sizesTable) {
-      const held = lockIdx >= 0, read = readIdx >= 0 ? readIdx : last, room: TableRoom = { w: this.w, h: ph, plotW: pw, axisW: AXIS_W, pointing: this.pointer !== null, rest: !hv && !held };
+      const held = lockIdx >= 0, read = readIdx >= 0 ? readIdx : last, room: TableRoom = { w: this.w, h: ph, plotW: pw, axisW: scaleW(this.store.state), pointing: this.pointer !== null, rest: !hv && !held };
       const said = held || cell ? this.#cardFor(model, readRow, read, times, tfMs, now, live, perps, state, oiHeld?.coins, coins) : card;
       const foot = `${!hv && !held && read === times.length - 1 ? `${t('newest')} ${clock(times[read]!)}` : clock(times[read]!, true)} ${coins ? unitName() : 'USD'}`;
       // At rest no row is pointed at, so the table says no lines: the room under its rows is kept for the longest card a row of the newest candles

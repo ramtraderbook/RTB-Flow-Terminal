@@ -10,6 +10,8 @@ import { clock, price as fmtPrice } from '../format.ts';
 import { HoverCard } from '../hovercard.ts';
 import type { InfoLine } from '../infobox.ts';
 import { togglePanel, type Panel } from '../ui.ts';
+import { PaneHead } from '../pane-head.ts';
+import { currentCoin } from '../coin.ts';
 import { toast } from '../toast.ts';
 import { isPhone } from '../device.ts';
 import { TimePane, setText } from './lower-panes.ts';
@@ -210,7 +212,11 @@ export class ScriptPane extends TimePane {
     this.#button.onclick = () => this.openPanel();
     group.append(this.#button);
     this.root.append(this.#rowTools);
+    // On a phone the settings key opens the Scripts panel itself: a drawer with one key to it would be a press more.
+    this.#phone = new PaneHead(this.root, this.head, { name: t('Scripts'), tab: 'script', help: 'scriptPane', rows: () => [], press: anchor => this.openPanel(anchor) });
   }
+
+  readonly #phone: PaneHead;
 
   /** The scripts, in their order. */
   get records(): readonly ScriptRecord[] { return this.#records; }
@@ -884,6 +890,7 @@ export class ScriptPane extends TimePane {
     const { ctx, palette: p } = this, state = this.store.state, pw = this.plotW, ph = this.h, v = this.view;
     const running = this.#records.filter(r => r.on), on = running.filter(r => this.#inPane(r));
     setText(this.head.querySelector('.readout'), this.#records.length ? tn(running.length, '{n} script on', '{n} scripts on') : '');
+    this.#phone.say({ lead: { text: tn(running.length, '{n} script on', '{n} scripts on') }, rest: running.map(r => ({ text: r.name })), scope: currentCoin().coin });
     ctx.textBaseline = 'middle';
     this.#reportStatus();
     this.#publishRange(on, TIMEFRAMES[state.timeframe] ?? 3_600_000);
@@ -1018,16 +1025,17 @@ export class ScriptPane extends TimePane {
   /**
    * Draw the scripts placed on the map (called by the map, in its plot's coordinates): the plots on the price scale at their prices, the
    * others each on a scale of their own, fitted to what is in view inside their margins, as they would be over a chart's candles.
+   * `edge`: where tags and labels at the plot's right end stop, left of what the map keeps there.
    */
-  paintOnMap(ctx: CanvasRenderingContext2D, pw: number, ph: number): void {
+  paintOnMap(ctx: CanvasRenderingContext2D, pw: number, ph: number, edge = pw): void {
     this.#reportStatus();
-    if (this.store.state.show.script) this.#paintMapScripts(ctx, pw, ph); else this.#host.dropUnsent();
+    if (this.store.state.show.script) this.#paintMapScripts(ctx, pw, ph, edge); else this.#host.dropUnsent();
     if (this.#panel) this.#pvFollow();
     // A row of the Scripts panel pointed at shows its script over them, whether Scripts is on or off: the examples are looked at before any is on.
-    this.#paintPreview(ctx, pw, ph);
+    this.#paintPreview(ctx, pw, ph, edge);
   }
 
-  #paintMapScripts(ctx: CanvasRenderingContext2D, pw: number, ph: number): void {
+  #paintMapScripts(ctx: CanvasRenderingContext2D, pw: number, ph: number, edge: number): void {
     const state = this.store.state;
     // The map asks for runs too: on a phone the pane is not laid out while another tab shows, and the scripts on the map must still run.
     this.#maybeRun();
@@ -1047,14 +1055,14 @@ export class ScriptPane extends TimePane {
       const scales = scalesOf(res.plots.filter(pl => scaleIdOf(pl, r.options) !== 'right'), r.options, from, to);
       scales.set('right', { min: v.p0, max: v.p1, margins: { top: 0, bottom: 0 } });
       this.#mapDrawn.scripts.set(r.id, scales);
-      const frame: Frame = { ctx, x: tt => v.xOf(tt, pw), barW: Math.max(1, v.xOf(tf, pw) - v.xOf(0, pw)), tf, time, from, to, top: 0, height: ph, w: pw, color: p.text, up: p.candleUp, down: p.candleDown };
+      const frame: Frame = { ctx, x: tt => v.xOf(tt, pw), barW: Math.max(1, v.xOf(tf, pw) - v.xOf(0, pw)), tf, time, from, to, top: 0, height: ph, w: pw, edge, color: p.text, up: p.candleUp, down: p.candleDown };
       res.plots.forEach((plot, j) => {
         const s = scales.get(scaleIdOf(plot, r.options)), fallback = fallbacks[j % fallbacks.length]!;
         if (s) paintPlot({ ...frame, color: fallback, ...(plot.kind === 'mark' ? { marks: box => { this.#mapMarks.push({ box, id: r.id, name: r.name, plot, color: plotColorAt(plot, box.i, fallback, p.candleUp, p.candleDown) }); }, tags: ask => { tags.push({ ask: !ask.named && scaleIdOf(plot, r.options) === 'right' ? { ...ask, text: fmtPrice(ask.value) } : ask, plot, id: r.id, name: r.name }); } } : {}) }, plot, s);
       });
     }
     // In a replay the map is covered past its moment: the tags stand at it.
-    const replayX = replaying() ? v.xOf(pageNow(), pw) : Infinity, right = Math.max(0, Math.min(pw, replayX)) - 2;
+    const replayX = replaying() ? v.xOf(pageNow(), pw) : Infinity, right = Math.max(0, Math.min(edge, replayX)) - 2;
     const asks = tags.map(x => x.ask), boxes = layoutTags(ctx, asks, { left: Infinity, right, top: 2, bottom: ph - 2 });
     drawTags(ctx, asks, boxes, 0, ph);
     boxes.forEach((b, k) => { if (b) this.#mapMarks.push({ box: { x: b.x, y: b.y, w: b.w, h: b.h, i: asks[k]!.i }, id: tags[k]!.id, name: tags[k]!.name, plot: tags[k]!.plot, color: asks[k]!.color }); });
@@ -1317,7 +1325,7 @@ export class ScriptPane extends TimePane {
    * as it would be drawn, on the map at its prices (named in the map's legend, `mapLegend`), or in a band at the map's foot as in a row of its
    * own, named at its top.
    */
-  #paintPreview(ctx: CanvasRenderingContext2D, pw: number, ph: number): void {
+  #paintPreview(ctx: CanvasRenderingContext2D, pw: number, ph: number, edge: number): void {
     const target = this.#pv; if (!target) return;
     const held = this.#pvShown(target);
     if (!held?.result.ok || !held.time.length) return;
@@ -1332,7 +1340,7 @@ export class ScriptPane extends TimePane {
       ctx.beginPath(); ctx.rect(0, top, pw, band); ctx.clip();
     }
     if (to >= from) {
-      const frame: Frame = { ctx, x: tt => v.xOf(tt, pw), barW: Math.max(1, v.xOf(tf, pw) - v.xOf(0, pw)), tf, time: held.time, from, to, top, height: band || ph, w: pw, color: p.text, up: p.candleUp, down: p.candleDown };
+      const frame: Frame = { ctx, x: tt => v.xOf(tt, pw), barW: Math.max(1, v.xOf(tf, pw) - v.xOf(0, pw)), tf, time: held.time, from, to, top, height: band || ph, w: pw, edge, color: p.text, up: p.candleUp, down: p.candleDown };
       // In a band each scale is fitted to what is in view, as in a row; on the map the price scale is the map's.
       const scales = scalesOf(band ? res.plots : res.plots.filter(pl => scaleIdOf(pl, target.options) !== 'right'), target.options, from, to);
       if (!band) scales.set('right', { min: v.p0, max: v.p1, margins: { top: 0, bottom: 0 } });
@@ -1341,7 +1349,7 @@ export class ScriptPane extends TimePane {
       // Its tags at the right edge, as where it is drawn for good.
       // In a replay the map is covered past its moment: the tags stand at it.
       const replayX = replaying() ? v.xOf(pageNow(), pw) : Infinity;
-      const area = { left: Infinity, right: Math.max(0, Math.min(pw, replayX)) - 2, top: top + 2, bottom: top + (band || ph) - 2 }, boxes = layoutTags(ctx, asks, area);
+      const area = { left: Infinity, right: Math.max(0, Math.min(edge, replayX)) - 2, top: top + 2, bottom: top + (band || ph) - 2 }, boxes = layoutTags(ctx, asks, area);
       // A band's highest and lowest in view at its right edge, as a row has them, where no tag stands on them.
       const first = band ? scales.values().next().value : undefined;
       if (first) {

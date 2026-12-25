@@ -8,7 +8,7 @@
  * - The PnL positions (positions/switch.ts): the Chart deck's layer and its pane, whose files are read only with a pass of level 10.
  */
 import type { LiqAccess } from '../liq-history.ts';
-import { FREE_PASS, PLUS_ENT, freeFrom, plusFree, plusOnSale, plusTiers } from './config.ts';
+import { FREE_PASS, PLUS_ENT, PRO_ENT, freeFrom, plusFree, plusOnSale, plusTiers } from './config.ts';
 import { entOf, plus, plusEnt, type PlusState } from './pass.ts';
 
 /**
@@ -22,6 +22,8 @@ export function tierStanding(state: PlusState, ent: number): TierStanding {
 }
 /** Whether Plus is on in this browser as the toolbar's lamp says it: under the tiers by the pass's level, else by a good pass. */
 export const plusLit = (): boolean => plusTiers() ? plusEnt() >= PLUS_ENT : plus().on;
+/** Whether the plan above it is on here: the key then wears that plan's name. */
+export const proLit = (): boolean => plusTiers() && plusEnt() >= PRO_ENT;
 
 /**
  * The pass the Depth pane's history is read with (Addendum A). Under the tiers: the pass where its level opens Plus, else none, and the days

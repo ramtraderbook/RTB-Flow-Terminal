@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-24-phone-price",
+ "date": "2026-12-24",
+ "kind": "better",
+ "text": {
+  "en": "On a phone, the price and its change over 24 hours are in the top bar on every tab. The switch between light and dark is in Settings.",
+  "de": "Auf dem Handy stehen der Preis und seine Änderung über 24 Stunden in jedem Tab in der oberen Leiste. Zwischen hell und dunkel wechselst du in den Einstellungen.",
+  "es": "En un móvil, el precio y su cambio en 24 horas están en la barra superior en todas las pestañas. El cambio entre claro y oscuro está en Ajustes.",
+  "fr": "Sur un téléphone, le prix et sa variation sur 24 heures sont dans la barre du haut sur tous les onglets. Le choix entre clair et sombre est dans Réglages.",
+  "it": "Su un telefono, il prezzo e la sua variazione nelle 24 ore sono nella barra in alto in ogni scheda. Il passaggio tra chiaro e scuro è nelle Impostazioni.",
+  "ja": "スマートフォンでは、価格と24時間の変化がすべてのタブの上部バーに表示されます。ライトとダークの切り替えは設定にあります。",
+  "ko": "휴대전화에서는 모든 탭의 상단 바에 가격과 24시간 변동이 보입니다. 라이트·다크 전환은 설정에 있습니다.",
+  "pt": "No celular, o preço e sua variação em 24 horas ficam na barra do topo em todas as abas. A troca entre claro e escuro fica em Configurações.",
+  "ru": "На телефоне цена и её изменение за 24 часа теперь в верхней панели на каждой вкладке. Переключатель светлой и тёмной темы находится в «Настройках».",
+  "tr": "Telefonda fiyat ve 24 saatlik değişimi artık her sekmede üst çubukta. Açık ve koyu görünüm arasındaki anahtar Ayarlar’da.",
+  "uk": "На телефоні ціна та її зміна за 24 години є на верхній панелі на кожній вкладці. Перемикач між світлою й темною темою тепер у «Налаштуваннях».",
+  "zh": "手机上，价格及其 24 小时涨跌在每个标签页的顶部栏都能看到。浅色和深色的切换在“设置”里。"
+ }
+}

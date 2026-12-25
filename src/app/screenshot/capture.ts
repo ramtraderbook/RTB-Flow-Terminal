@@ -15,6 +15,7 @@
  * The same walk serves a moving picture (`paintLayers`): what lies between two canvases is painted once into a layer of its own, and
  * each frame lays the layers and the canvases (as they are by then) over each other in the page's order.
  */
+import { cutsOf } from '../card-front.ts';
 import { drawLiveCanvases } from '../live-canvas.ts';
 import { paintAt, sharpScale } from '../pixel-ratio.ts';
 import { layDown } from '../vertical-text.ts';
@@ -60,8 +61,9 @@ export function gradientFor(ctx: Ctx2D, image: string, box: { x: number; y: numb
   const cx = box.x + box.w / 2, cy = box.y + box.h / 2, dx = Math.sin(rad) * half, dy = -Math.cos(rad) * half;
   const gradient = ctx.createLinearGradient(cx - dx, cy - dy, cx + dx, cy + dy);
   const stops = args.flatMap((stop, i) => {
-    const m = /^(.*?)(?:\s+(-?[\d.]+)%)?$/.exec(stop); if (!m) return [];
-    return [{ at: m[2] !== undefined ? Math.max(0, Math.min(1, num(m[2]) / 100)) : (args.length > 1 ? i / (args.length - 1) : 0), color: m[1]!.trim() }];
+    // Where it stands along the gradient's line: a share, a length, or a sum of both (`calc(100% - 12px)`).
+    const words = topWords(stop), last = words.length > 1 && half > 0 ? cssLength(words[words.length - 1]!, 2 * half) / (2 * half) : NaN;
+    return Number.isFinite(last) ? [{ at: Math.max(0, Math.min(1, last)), color: words.slice(0, -1).join(' ') }] : [{ at: args.length > 1 ? i / (args.length - 1) : 0, color: stop.trim() }];
   });
   for (const stop of fadeStops(stops)) { try { gradient.addColorStop(stop.at, stop.color); } catch { /* an unparsable colour is skipped */ } }
   return gradient;
@@ -928,10 +930,21 @@ function paintRaised(painter: Painter, raised: Raised[]): void {
   for (const r of [...raised].sort((p, q) => p.z - q.z || p.order - q.order)) paintNode(painter, r.node, r.alpha, r.clip, [], r.cs);
 }
 
+/** The elements being painted with what a card covers cut out of them. */
+const cutting = new Set<Element>();
+
 function paintNode(painter: Painter, node: Element, alpha: number, clip: Box | null, raised: Raised[], cs: CSSStyleDeclaration = getComputedStyle(node)): void {
   if (cs.display === 'none' || cs.visibility === 'hidden' || node.hasAttribute('data-no-capture')) return;
   const opacity = num(cs.opacity); if (opacity <= 0) return;
-  const rect = node.getBoundingClientRect(), box = boxOf(rect);
+  const rect = node.getBoundingClientRect(), box = boxOf(rect), cut = cutsOf(node);
+  // A button cut away under a card of the map is cut away in the picture too: it is painted again, without the ground the card has.
+  if (cut && !cutting.has(node)) {
+    const ctx = painter.ctx(); ctx.save(); ctx.beginPath(); ctx.rect(box.x - 60, box.y - 60, box.w + 120, box.h + 120);
+    for (const c of cut) ctx.rect(c.x, c.y, c.w, c.h);
+    ctx.clip('evenodd'); cutting.add(node);
+    try { paintNode(painter, node, alpha, clip, raised, cs); } finally { cutting.delete(node); ctx.restore(); }
+    return;
+  }
   const clips = cs.overflowX !== 'visible' || cs.overflowY !== 'visible';
   // Nothing of a clipping box outside the view can show, and neither can any of its children.
   if (clips && !intersect(box, intersect(painter.view, clip))) return;

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { LT_LENGTH } from '../src/shared/lt-sample.ts';
 import type { ColumnSet, ColumnsFrame } from '../src/shared/columns.ts';
-import { ARCHIVE_PARALLEL, ArchiveColumns, FETCH_DEADLINE_MS, HEAD_FRESH_MS, MAX_FILE_BYTES, MAX_REBIN_BINS, MISSING_FRESH_MS, RETRY_MS, depthSinceOf, rebin, type ArchiveChange, type Schedule, type TileFetch, type TileResponse } from '../src/app/archive/archive-source.ts';
+import { ARCHIVE_PARALLEL, ArchiveColumns, FETCH_DEADLINE_MS, HEAD_DUE_MS, HEAD_FRESH_MS, HEAD_LATE_MS, MAX_FILE_BYTES, MAX_REBIN_BINS, MISSING_FRESH_MS, RETRY_MS, depthSinceOf, headFresh, rebin, type ArchiveChange, type Schedule, type TileFetch, type TileResponse } from '../src/app/archive/archive-source.ts';
 import { headUrl, packMs, packStartOf, packUrl, type TilesInfo } from '../src/app/archive/tiles.ts';
 import { columnStepFor } from '../src/app/column-holds.ts';
 import { encodeTile, type EncColumn } from './archive-encoder.mts';
@@ -289,6 +289,61 @@ test('a missing pack and a head are asked again when they go stale, if the view 
   const before = asked.filter(u => u === headUrl(BASE, L)).length;
   c.advance(HEAD_FRESH_MS + 100); await settle();
   assert.equal(asked.filter(u => u === headUrl(BASE, L)).length, before);
+});
+
+test('a head is good until the next hour is due, and asked again soon while that is late', () => {
+  const H = Date.UTC(2026, 11, 24, 10);
+  assert.equal(headFresh(H, H + 5 * MIN), HEAD_FRESH_MS, 'the hour has just begun: ten minutes, as ever');
+  assert.equal(headFresh(H, H + HOUR - 2 * MIN), 2 * MIN + HEAD_DUE_MS, 'near its end: until the new one is due');
+  assert.equal(headFresh(H, H + HOUR + 20_000), HEAD_DUE_MS - 20_000, 'just after the hour, the service has not written it yet');
+  assert.equal(headFresh(H, H + HOUR + HEAD_DUE_MS + 1_000), HEAD_LATE_MS, 'late: half a minute');
+  assert.equal(headFresh(H, H + HOUR + HEAD_DUE_MS + 4 * MIN), 4 * MIN, 'and as long again as it is late');
+  assert.equal(headFresh(H, H + 9 * HOUR), HEAD_FRESH_MS, 'a service that stopped is not asked more often than before');
+});
+
+test('the hour just ended is drawn at every zoom: a head fetched before it was out does not leave it black for ten minutes', async () => {
+  const fine = 2, coarse = 8, hour = Date.UTC(2026, 11, 24, 10), end = hour + HOUR;
+  const head = (level: number, through: number): ArrayBuffer => {
+    const start = packStartOf(hour, level, SPAN), count = Math.floor((through - start) / (level * MIN));
+    return encodeTile({ level, packStart: start, windows: 128, head: true, through, books: [['a', Array.from({ length: Math.min(128, count) }, (_, i) => col(i))]] });
+  };
+  const files = new Map<string, Served>([[headUrl(BASE, fine), head(fine, hour)], [headUrl(BASE, coarse), head(coarse, hour)]]);
+  // Twenty seconds after the hour: a phone wakes, its own minutes begin now, and the service has not written the new heads yet.
+  const { fetch, asked } = server(files), c = clock(end + 20_000), archive = new ArchiveColumns(BASE, fetch, c.now, undefined, c.schedule);
+  archive.setInfo(info(hour));
+  await changed(archive);
+  const from = hour - HOUR, to = end + 5 * MIN;
+  const ask = (level: number): number[] => archive.extend(frame(level * MIN, from, to, [engineSet('a', 20, [end])], { a: end }), from, to, level * MIN).instruments[0]!.times;
+  const inHour = (times: number[]): number => times.filter(t => t >= hour && t < end).length;
+  archive.view(coarse * MIN, [{ from, to }]);
+  ask(coarse); await settle(120);
+  assert.equal(inHour(ask(coarse)), 0, 'not out yet');
+  files.set(headUrl(BASE, fine), head(fine, end)); files.set(headUrl(BASE, coarse), head(coarse, end));
+  // A zoom in reads the new fine head; the zoom back out finds the coarse one behind it and asks again.
+  c.advance(HEAD_LATE_MS + 5_000);
+  archive.view(fine * MIN, [{ from, to }]);
+  ask(fine); await settle(120);
+  assert.equal(inHour(ask(fine)), 30, 'zoomed in, the hour is there');
+  const before = asked.filter(u => u === headUrl(BASE, coarse)).length;
+  archive.view(coarse * MIN, [{ from, to }]);
+  await settle(120);
+  assert.equal(asked.filter(u => u === headUrl(BASE, coarse)).length, before + 1, 'zoomed out again, the old head is asked again at once');
+  assert.ok(inHour(ask(coarse)) >= 7, 'and the hour is there too');
+});
+
+test('a view that stays at one zoom gets the hour by itself soon after it is out', async () => {
+  const level = 8, hour = Date.UTC(2026, 11, 24, 10), end = hour + HOUR, start = packStartOf(hour, level, SPAN);
+  const head = (through: number): ArrayBuffer => encodeTile({ level, packStart: start, windows: 128, head: true, through, books: [['a', Array.from({ length: Math.floor((through - start) / (level * MIN)) }, (_, i) => col(i))]] });
+  const files = new Map<string, Served>([[headUrl(BASE, level), head(hour)]]);
+  const { fetch } = server(files), c = clock(end + 20_000), archive = new ArchiveColumns(BASE, fetch, c.now, undefined, c.schedule);
+  archive.setInfo(info(hour));
+  await changed(archive);
+  const from = hour - HOUR, to = end + 5 * MIN, engine = frame(level * MIN, from, to, [engineSet('a', 20, [end])], { a: end });
+  archive.view(level * MIN, [{ from, to }]);
+  archive.extend(engine, from, to, level * MIN); await settle(120);
+  files.set(headUrl(BASE, level), head(end));
+  c.advance(HEAD_DUE_MS); await settle(120);
+  assert.ok(archive.extend(engine, from, to, level * MIN).instruments[0]!.times.filter(t => t >= hour && t < end).length >= 7);
 });
 
 test('a request that never answers is given up at the deadline, its slot freed and the file tried again', async () => {

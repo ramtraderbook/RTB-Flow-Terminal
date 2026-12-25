@@ -286,7 +286,7 @@ test('auth & consent isolation: strict 3-URL allowlist, Bearer ONLY on verify pr
   );
 
   try {
-    // Even with a level-100 Inner Circle pass, healer NEVER calls hours.json or creates download files, and mcpTools without Membership has zero member tools.
+    // Even with a level-100 Pro pass, healer NEVER calls hours.json or creates download files, and mcpTools without Membership has zero member tools.
     const icPass = makePass(100, NOW + 20 * HOUR_MS);
     healer.connect(icPass, NOW + 48 * HOUR_MS);
     const deadline1 = Date.now() + 3_000;

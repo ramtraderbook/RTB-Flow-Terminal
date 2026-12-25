@@ -1,4 +1,5 @@
 import { SEEN_KEY } from './news/news.ts';
+import { LAST_COPY_KEY } from './last-copy.ts';
 import { notifyKey } from './notify/settings.ts';
 import { BAR_USAGE_KEY } from './bar/usage.ts';
 
@@ -32,7 +33,7 @@ export function ownKey(key: string): boolean {
 
 export const BACKUP_FORMAT = 'liquiditymapperfast-backup', BACKUP_VERSION = 1;
 /** Where a restore waits for the reload (this tab only), and where the reloaded page finds how it went. */
-export const PENDING_KEY = 'hlm-restore-pending', RESULT_KEY = 'hlm-restore-result';
+export const PENDING_KEY = 'hlm-restore-pending', RESULT_KEY = 'hlm-restore-result', SAID_KEY = 'hlm-restore-said';
 /** A browser lets a site keep about 5 MB; a file far larger is something else. */
 export const MAX_BACKUP_CHARS = 6_000_000;
 /** Set when a restore was written (its time): another tab of the page holds the setup from before and must not write it back (main.ts). */
@@ -40,10 +41,10 @@ export const RESTORED_KEY = 'hlm-restored-at';
 /**
  * Keys that belong to this browser and never travel: when this browser opened each coin's recordings, by which it deletes the old ones
  * (coin.ts `keepCoinRecordings`; another browser's dates would delete recordings made here), whether the person's AI
- * may use the membership of this one (ai-connect/member.ts), which entries of What's new were seen in it (news/seen.ts), and the restore's
- * own mark.
+ * may use the membership of this one (ai-connect/member.ts), which entries of What's new were seen in it (news/seen.ts), when all of it was last
+ * copied from here (my-data.ts), and the restore's own mark.
  */
-const LOCAL_ONLY: readonly string[] = ['lmf.coins.opened', 'lmf.ai.member', 'lmf.heal', 'hlm-boot-surface', BAR_USAGE_KEY, SEEN_KEY, RESTORED_KEY];
+const LOCAL_ONLY: readonly string[] = ['lmf.coins.opened', 'lmf.ai.member', 'lmf.heal', 'hlm-boot-surface', BAR_USAGE_KEY, SEEN_KEY, RESTORED_KEY, LAST_COPY_KEY];
 /** A key a backup holds and a restore replaces: one of the page's own (`ownKey`) that is not this browser's alone. */
 export const backedKey = (key: string): boolean => ownKey(key) && !LOCAL_ONLY.includes(key);
 
@@ -125,10 +126,10 @@ export function replaceAll(storage: Writable, items: Readonly<Record<string, str
 
 /**
  * Leave a restore for the reload; false when this tab's storage would not hold it (then `replaceAll` is the way, written now). The items are
- * read again from the file's text by `takeRestore`, so what waits is checked twice.
+ * read again from the file's text by `takeRestore`, so what waits is checked twice. `said`: what the page then says when it went well.
  */
-export function queueRestore(session: Pick<Storage, 'setItem'>, text: string): boolean {
-  try { session.setItem(PENDING_KEY, text); return true; } catch { return false; }
+export function queueRestore(session: Pick<Storage, 'setItem'>, text: string, said = ''): boolean {
+  try { session.setItem(SAID_KEY, said); session.setItem(PENDING_KEY, text); return true; } catch { return false; }
 }
 
 /**
@@ -152,6 +153,11 @@ export function takeRestore(local: Writable | null = safe('localStorage'), sessi
 /** How a restore at this page's start went, once (null: there was none). */
 export function restoreResult(session: Pick<Storage, 'getItem' | 'removeItem'> | null = safe('sessionStorage')): 'ok' | 'failed' | null {
   try { const v = session?.getItem(RESULT_KEY) ?? null; session?.removeItem(RESULT_KEY); return v === 'ok' || v === 'failed' ? v : null; } catch { return null; }
+}
+
+/** What to say of a restore that went well, once ('' when nothing was left to say). */
+export function restoreSaid(session: Pick<Storage, 'getItem' | 'removeItem'> | null = safe('sessionStorage')): string {
+  try { const v = session?.getItem(SAID_KEY) ?? ''; session?.removeItem(SAID_KEY); return v.slice(0, 400); } catch { return ''; }
 }
 
 function safe(name: 'localStorage' | 'sessionStorage'): Storage | null {

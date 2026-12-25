@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-24-phone-one-tap",
+ "date": "2026-12-24",
+ "kind": "better",
+ "text": {
+  "en": "On a phone, the Map tab has two buttons at the bottom, Order book and Liquidations: one tap switches between the two BTC heat maps. The Flow tab has a third button, By trader (part of Plus), beside By venue and By size.",
+  "de": "Auf dem Handy hat der Tab Karte unten zwei Schaltflächen, Orderbuch und Liquidationen: Ein Tippen wechselt zwischen den zwei BTC-Heatmaps. Der Flow-Tab hat eine dritte Schaltfläche, Nach Trader (Teil von Plus), neben Nach Börse und Nach Größe.",
+  "es": "En un móvil, la pestaña Mapa tiene dos botones abajo, Libro de órdenes y Liquidaciones: un toque cambia entre los dos mapas de calor de BTC. La pestaña Flujo tiene un tercer botón, Por trader (parte de Plus), junto a Por exchange y Por tamaño.",
+  "fr": "Sur un téléphone, l’onglet Carte a deux boutons en bas, Carnet d’ordres et Liquidations : un appui passe de l’une des deux heatmaps BTC à l’autre. L’onglet Flux a un troisième bouton, Par trader (inclus dans Plus), à côté de Par plateforme et Par taille.",
+  "it": "Su un telefono, la scheda Mappa ha due pulsanti in basso, Libro degli ordini e Liquidazioni: con un tocco passi da una heatmap BTC all'altra. La scheda Flusso ha un terzo pulsante, Per trader (parte di Plus), accanto a Per exchange e Per dimensione.",
+  "ja": "スマートフォンの「マップ」タブの下部に、オーダーブックと清算の2つのボタンが付きました。1回のタップで2種類の BTC ヒートマップを切り替えます。「フロー」タブには、取引所別とサイズ別の隣に3つ目のボタン、トレーダー別（Plus の機能）が加わりました。",
+  "ko": "휴대전화의 지도 탭 아래에 호가창과 청산 버튼 두 개가 생겼습니다. 한 번 탭하면 두 BTC 히트맵이 바뀝니다. 플로우 탭에는 거래소별, 크기별 옆에 세 번째 버튼 트레이더별(Plus)이 생겼습니다.",
+  "pt": "No celular, a aba Mapa tem dois botões embaixo, Livro de ofertas e Liquidações: um toque alterna entre os dois mapas de calor do BTC. A aba Fluxo tem um terceiro botão, Por trader (parte do Plus), ao lado de Por exchange e Por tamanho.",
+  "ru": "На телефоне внизу вкладки «Карта» две кнопки, «Стакан заявок» и «Ликвидации»: одно касание переключает между двумя тепловыми картами BTC. На вкладке «Поток» есть третья кнопка, «По трейдерам» (входит в Plus), рядом с «По биржам» и «По размеру».",
+  "tr": "Telefonda Harita sekmesinin altında iki düğme var, Emir defteri ve Tasfiyeler: tek dokunuş iki BTC ısı haritası arasında geçiş yapar. Akış sekmesinde Borsaya göre ve Boyuta göre düğmelerinin yanında üçüncü bir düğme var: Trader'a göre (Plus’ın bir parçası).",
+  "uk": "На телефоні внизу вкладки «Карта» є дві кнопки, «Стакан заявок» і «Ліквідації»: одне торкання перемикає між двома тепловими картами BTC. На вкладці «Потік» є третя кнопка, «За трейдерами» (частина Plus), поруч із «За біржами» та «За розміром».",
+  "zh": "手机上，“地图”标签页底部有两个按钮，“订单簿”和“强平”：点一下即可在两张 BTC 热力图间切换。“资金流”标签页在“按交易所”和“按大小”旁多了第三个按钮“按交易者”（属于 Plus）。"
+ }
+}

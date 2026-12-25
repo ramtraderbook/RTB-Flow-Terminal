@@ -1,0 +1,5 @@
+/* Skiron (inner/skiron.ts), on a member's page alone: the "?" after its line in the map's legend. */
+.pane.heat > .skiron-why { position: absolute; z-index: 3; margin: 0; }
+.pane.heat > .skiron-why[hidden] { display: none; }
+/* The moving figure's place in the panel while it loads: as high as it will be, so that the text under it does not move when it comes. */
+.help-guide-fig.skiron-fig:empty { min-height: 386px; margin-top: 6px; }

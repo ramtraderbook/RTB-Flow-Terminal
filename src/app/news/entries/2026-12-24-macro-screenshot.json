@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-24-macro-screenshot",
+ "date": "2026-12-24",
+ "kind": "new",
+ "text": {
+  "en": "The Macro view now has the Live view's screenshot tool: press the camera or S, pick the chart, a panel or the whole page, draw on it, then copy or save it. GIFs work too.",
+  "de": "Die Ansicht Macro hat jetzt das Screenshot-Werkzeug der Live-Ansicht: Drücke die Kamera oder S, wähle den Chart, ein Panel oder die ganze Seite, zeichne darauf und kopiere oder speichere das Bild. GIFs gehen auch.",
+  "es": "La vista Macro tiene ahora la herramienta de captura de la vista en vivo: pulsa la cámara o S, elige el gráfico, un panel o toda la página, dibuja encima y copia o guarda la imagen. También hace GIF.",
+  "fr": "La vue Macro a maintenant l'outil de capture de la vue en direct : appuyez sur l'appareil photo ou sur S, choisissez le graphique, un panneau ou toute la page, dessinez dessus, puis copiez ou enregistrez. Les GIF marchent aussi.",
+  "it": "La vista Macro ha ora lo strumento di cattura della vista live: premi la fotocamera o S, scegli il grafico, un pannello o tutta la pagina, disegnaci sopra, poi copia o salva. Funzionano anche le GIF.",
+  "ja": "マクロ表示でも、ライブ表示と同じスクリーンショット機能が使えます。カメラか S を押し、チャート、パネル、ページ全体のどれかを選び、書き込んでからコピーか保存ができます。GIF も作れます。",
+  "ko": "매크로 화면에서도 실시간 화면의 스크린샷 도구를 쓸 수 있습니다. 카메라나 S를 누르고 차트, 패널 또는 전체 페이지를 고른 뒤, 그 위에 그리고 복사하거나 저장하세요. GIF도 됩니다.",
+  "pt": "A vista Macro tem agora a ferramenta de captura da vista ao vivo: prima a câmara ou S, escolha o gráfico, um painel ou a página inteira, desenhe por cima e depois copie ou guarde. Também faz GIF.",
+  "ru": "В режиме Макро теперь есть инструмент снимков из живого режима: нажмите на камеру или S, выберите график, панель или всю страницу, порисуйте поверх, затем скопируйте или сохраните. GIF тоже работают.",
+  "tr": "Macro görünümünde artık Canlı görünümün ekran görüntüsü aracı var: kameraya ya da S'ye basın, grafiği, bir paneli ya da tüm sayfayı seçin, üzerine çizin, sonra kopyalayın ya da kaydedin. GIF de olur.",
+  "uk": "У режимі Макро тепер є інструмент знімків із живого режиму: натисніть на камеру або S, виберіть графік, панель чи всю сторінку, помалюйте зверху, потім скопіюйте або збережіть. GIF теж працюють.",
+  "zh": "宏观视图现在也有实时视图的截图工具：按下相机或 S，选择图表、某个面板或整个页面，在上面绘制，然后复制或保存。也支持 GIF。"
+ }
+}

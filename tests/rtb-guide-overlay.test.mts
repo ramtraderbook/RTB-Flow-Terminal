@@ -6,7 +6,7 @@ import { LANGUAGES } from '../src/app/i18n.ts';
 import { SECTIONS, type Section } from '../src/app/guide/content.ts';
 import { guideStrings, markupOf } from '../src/app/guide/strings.ts';
 import { setGuideWords, tg } from '../src/app/guide/words.ts';
-import { mergeGuidePacks } from '../src/rtb/guide/overlay.ts';
+import { mergeGuidePacks, RTB_GUIDE_REBRANDED } from '../src/rtb/guide/overlay.ts';
 import { RTB_GUIDE_ANCHOR, RTB_MODE_SECTION, RTB_SECTIONS, RTB_SIGNALS_SECTION, joinRtbGuideSections, withRtbGuideSections } from '../src/rtb/guide/sections.ts';
 
 const codes = LANGUAGES.map(l => l.code).filter(code => code !== 'en');
@@ -23,7 +23,7 @@ test('every language has an RTB guide pack on the same key set, and no key is al
   assert.ok(fs.existsSync(rtbDir), 'src/rtb/guide/i18n exists');
   const files = fs.readdirSync(rtbDir).filter(name => name.endsWith('.json')).sort();
   assert.deepEqual(files, codes.map(code => `${code}.json`).sort(), 'one RTB guide pack per non-English language');
-  const expected = [...new Set(strings)].sort();
+  const expected = [...new Set([...strings, ...RTB_GUIDE_REBRANDED])].sort();
   assert.ok(expected.length >= 5, `only ${expected.length} RTB guide strings`);
   assert.ok(expected.includes('A candle\'s point of control and value area'), 'the section title');
   assert.ok(expected.some(s => s.includes('Point of control per candle') && s.includes('Value area per candle')), 'the two switches');

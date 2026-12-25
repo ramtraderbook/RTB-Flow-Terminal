@@ -72,7 +72,8 @@
 .lv-view { display: flex; align-items: center; gap: 7px; min-width: 0; min-height: 36px; margin: 0; padding: 4px 8px; border: 1px solid var(--line); border-radius: 6px; background: transparent; color: var(--muted); font: inherit; font-size: 12.5px; line-height: 1.2; text-align: left; cursor: pointer; }
 .lv-view:hover { background: color-mix(in srgb, var(--text) 6%, transparent); color: var(--text); }
 .lv-view:focus-visible { outline: 2px solid var(--ui); outline-offset: -2px; }
-.lv-view.sel { border-color: var(--ui); background: color-mix(in srgb, var(--ui) 18%, var(--panel)); color: var(--text); font-weight: 600; }
+/* A member's chosen comparison on a phone: named through its box and its grid, or every design's plain face for `.lv-view` (chrome/panels.css) covers it. */
+.lv .lv-views .lv-view.sel { border-color: var(--ui); background: color-mix(in srgb, var(--ui) 18%, var(--panel)); color: var(--text); font-weight: 600; }
 .lv-view:not(.locked) { color: var(--text); }
 .lv-view-cols { flex: none; display: inline-flex; gap: 2px; height: 11px; }
 .lv-view-cols i { width: 4px; background: currentColor; opacity: .8; }

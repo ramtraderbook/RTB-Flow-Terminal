@@ -36,6 +36,11 @@
     inset 0 0 0 calc(1.5px + var(--sg-split, 0) * 6px) rgba(255, 120, 140, calc(var(--sg-rim, 0) * var(--sg-split, 0) * .45));
 }
 .look-studio-backdrop[data-glass] > .sg-light { opacity: 1; }
+/* Another view's bar over the Studio (look-view.ts) is left clear, so that what is tried shows on it. A mask hides the dim there and still takes the press. */
+.look-studio-backdrop[data-clear="1"] {
+  -webkit-mask-image: linear-gradient(to bottom, transparent var(--ls-clear, 0px), #000 0, #000 calc(100% - var(--ls-clear-foot, 0px)), transparent 0);
+  mask-image: linear-gradient(to bottom, transparent var(--ls-clear, 0px), #000 0, #000 calc(100% - var(--ls-clear-foot, 0px)), transparent 0);
+}
 .look-studio {
   position: fixed; z-index: 95;
   box-sizing: border-box;
@@ -119,6 +124,8 @@ html:not([data-bar="compact"]) .look-studio .menu .menu-item .label {
   border-radius: var(--radius);
   background: var(--title);
 }
+/* With another view's own tab before them. */
+.ls-tabs[data-count="4"] { grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 1.3fr); }
 .look-studio .ls-tab {
   position: relative;
   display: inline-flex;

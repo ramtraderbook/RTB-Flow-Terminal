@@ -557,6 +557,8 @@ export class FootprintRecorder {
   step(id: string): number | undefined { return this.#steps.get(id); }
   /** Instruments with a recorded minute. */
   get instruments(): string[] { return [...this.#sums.keys()]; }
+  /** How many rows it holds in memory: with the large trades, nearly all of what a page's trades cost to hold (app/history-window.ts). */
+  get rowsHeld(): number { let rows = 0; for (const minutes of this.#minutes.values()) for (const bins of minutes.values()) rows += bins.size; return rows; }
   /** Whether the minute starting at `t` has rows for `id` (in memory or in the store). */
   holds(id: string, t: number): boolean { return this.#sums.get(id)?.has(t) === true; }
   /** Latest held minute strictly before `before` for `id`, or null when none exists (used to preserve legacy `recordedMinutes()` boundary). */

@@ -41,7 +41,7 @@ import type { RangeLine } from '../range/stats.ts';
 import { durationText } from '../range/oi-lines.ts';
 import { TimePane, setText } from './lower-panes.ts';
 import { PaneTable, onPlace, tableInk, tableLines, tableRowCap, titledRowsFit, type TablePlace, type TableSpec } from './pane-table.ts';
-import { AXIS_W, leftGutter, type HeatPane } from './heat-pane.ts';
+import { leftGutter, scaleW, type HeatPane } from './heat-pane.ts';
 
 const two = (n: number): string => String(n).padStart(2, '0');
 const utcClock = (t: number): string => { const d = new Date(t); return `${two(d.getUTCHours())}:${two(d.getUTCMinutes())}`; };
@@ -1018,10 +1018,10 @@ export class PositionsPane extends TimePane {
 
     // The one scale, on the axis by the first lane; then the live figures there where the plot had no room for them.
     ctx.save(); ctx.fillStyle = p.muted; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.font = '10px ui-sans-serif, system-ui, sans-serif';
-    const ax = this.w - AXIS_W + 6, b0 = boxes[0]!;
+    const b0 = boxes[0]!;
     if (!short) {
-      ctx.fillText(signedAmount(scale), ax, Math.max(7, b0.mid - b0.half + 4));
-      ctx.fillText(signedAmount(-scale), ax, b0.mid + b0.half - 4);
+      this.scaleSays(signedAmount(scale), Math.max(7, b0.mid - b0.half + 4));
+      this.scaleSays(signedAmount(-scale), b0.mid + b0.half - 4);
     }
     if (figs && !roomRight) {
       ctx.textAlign = 'right';
@@ -1073,7 +1073,7 @@ export class PositionsPane extends TimePane {
       const nets3 = prefs.all8 ? sigma : [...sigma, ...lines.filter(l => l.label !== undefined && !l.wrap && l.label !== focus?.name && lanes.some(x => x.name === l.label))];
       // Room for one line only: how unusual, else the lane pointed at, never another's.
       const own1 = sigma.length ? undefined : nets3.find(l => l.label === (named ?? lanes.find(x => one !== null && one.kind !== 'preset' && x.id === laneOfPick(lanes, one)))?.name), first = own1 ? [own1] : nets3.slice(0, 1);
-      at = this.#flowTable.draw(ctx, p, { w: this.w, h, plotW: pw, axisW: AXIS_W, pointing: this.pointer !== null, rest: !state.hover && nameAt === null }, {
+      at = this.#flowTable.draw(ctx, p, { w: this.w, h, plotW: pw, axisW: scaleW(this.store.state), pointing: this.pointer !== null, rest: !state.hover && nameAt === null }, {
         heads: [t('Live market orders'), t('Bought'), t('Sold'), t('Net')],
         minCols: 4, plateMin: 4, cardCols: 1, focus: focusRow, lit: litRows, litLine: named?.name ?? null,
         foot: read && cover ? laneTableFoot(read, cover) : `${slotT !== null ? clock(slotT, true) : ''} · ${t('no data')}`,
@@ -1189,8 +1189,7 @@ export class PositionsPane extends TimePane {
     ctx.restore();
     // The count scale on the pane's axis: the longs' at the top, the shorts' at the foot, zero between.
     ctx.save(); ctx.fillStyle = p.muted; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.font = '10px ui-sans-serif, system-ui, sans-serif';
-    const ax = this.w - AXIS_W + 6;
-    ctx.fillText(countText(scale), ax, Math.max(7, zeroY - half)); ctx.fillText('0', ax, zeroY); ctx.fillText(countText(scale), ax, Math.min(h - 7, zeroY + half));
+    this.scaleSays(countText(scale), Math.max(7, zeroY - half)); this.scaleSays('0', zeroY); this.scaleSays(countText(scale), Math.min(h - 7, zeroY + half));
     ctx.restore();
     this.#settle(active, side, at !== null, lights);
     return { todayNote, unread };
@@ -1285,7 +1284,7 @@ export class PositionsPane extends TimePane {
     // The buttons' line over the rows where the pane holds it with a row or two under it; else the table alone, with its foot, as before them.
     this.#switchH = this.h >= 50 ? 16 : this.h >= 42 ? 13 : 0;
     const shown: PositionsDetail = this.#switchH ? detail : 'table', spec = this.#detailSpec(shown, read, pinned !== null);
-    const at = this.#table.draw(ctx, p, { w: this.w, h: this.h, plotW: this.plotW, axisW: AXIS_W, pointing: this.pointer !== null || this.#switchHot, rest: !hv && !this.#switchHot }, spec);
+    const at = this.#table.draw(ctx, p, { w: this.w, h: this.h, plotW: this.plotW, axisW: scaleW(this.store.state), pointing: this.pointer !== null || this.#switchHot, rest: !hv && !this.#switchHot }, spec);
     this.#detailShown(at && this.#switchH ? { at, read, pinned: pinned !== null, detail: shown } : null);
     return at;
   }

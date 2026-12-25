@@ -22,6 +22,8 @@ export type CapStyle = 'auto' | 'sliders' | 'gear';
 export type FinishStyle = 'auto' | 'flat' | 'machined' | 'bevel';
 export type FpsStyle = 'stream' | 'scope' | 'segment';
 export type BacklightStyle = 'off' | 'amber' | 'green' | 'cyan' | 'theme';
+/** What the news stripe in the bottom bar is, on the pages that have one (inner/stripe/kinds.ts). */
+export type StripeStyle = 'lamps' | 'ticker' | 'flap' | 'tube' | 'crystal' | 'neon' | 'plain';
 
 export const PHILOSOPHY_IDS: readonly DesignPhilosophy[] = ['skeuomorphism', 'flat', 'material', 'neumorphism', 'glassmorphism', 'minimal'];
 export const DESIGN_IDS: readonly DesignId[] = [
@@ -39,6 +41,7 @@ export const CAP_STYLES: readonly CapStyle[] = ['auto', 'sliders', 'gear'];
 export const FINISH_STYLES: readonly FinishStyle[] = ['auto', 'flat', 'machined', 'bevel'];
 export const FPS_STYLES: readonly FpsStyle[] = ['stream', 'scope', 'segment'];
 export const BACKLIGHT_STYLES: readonly BacklightStyle[] = ['off', 'amber', 'green', 'cyan', 'theme'];
+export const STRIPE_STYLES: readonly StripeStyle[] = ['lamps', 'ticker', 'flap', 'tube', 'crystal', 'neon', 'plain'], STRIPE_DEFAULT: StripeStyle = 'lamps';
 
 export interface LookSettings {
   design: DesignId;
@@ -49,7 +52,12 @@ export interface LookSettings {
   finish: FinishStyle;
   fps: FpsStyle;
   backlight: BacklightStyle;
+  /** Only where another than the usual one was chosen: most pages have no stripe, and nothing they keep or share speaks of one. */
+  stripe?: StripeStyle;
 }
+export const stripeOf = (look: LookSettings): StripeStyle => look.stripe ?? STRIPE_DEFAULT;
+/** A saved look says all there is to it: where it names no stripe it means the usual one, not the one worn just now. */
+export const wholeLook = (look: LookSettings): LookSettings => ({ ...look, stripe: stripeOf(look) });
 
 export const DEFAULT_LOOK: Readonly<LookSettings> = {
   design: 'machined',
@@ -154,11 +162,12 @@ export function readLook(raw: unknown, base: Readonly<LookSettings> = DEFAULT_LO
     finish: isOneOf(obj.finish, FINISH_STYLES) ? obj.finish : base.finish,
     fps: isOneOf(obj.fps, FPS_STYLES) ? obj.fps : base.fps,
     backlight: isOneOf(obj.backlight, BACKLIGHT_STYLES) ? obj.backlight : base.backlight,
+    ...(isOneOf(obj.stripe, STRIPE_STYLES) && obj.stripe !== STRIPE_DEFAULT ? { stripe: obj.stripe } : {}),
   };
 }
 
 export function sameLook(a: LookSettings, b: LookSettings): boolean {
-  return a.design === b.design && a.led === b.led && a.ledGlow === b.ledGlow && a.focus === b.focus && a.cap === b.cap && a.finish === b.finish && a.fps === b.fps && a.backlight === b.backlight;
+  return a.design === b.design && a.led === b.led && a.ledGlow === b.ledGlow && a.focus === b.focus && a.cap === b.cap && a.finish === b.finish && a.fps === b.fps && a.backlight === b.backlight && stripeOf(a) === stripeOf(b);
 }
 
 export interface ResolvedLook {
@@ -314,7 +323,7 @@ export class LookSession {
 
   stageLook(partial: Partial<LookSettings>): LookSnapshot {
     this.#hover = null;
-    this.#staged = { ...this.#staged, look: { ...this.#staged.look, ...partial } };
+    this.#staged = { ...this.#staged, look: readLook({ ...this.#staged.look, ...partial }) };
     return this.active();
   }
 

@@ -38,6 +38,7 @@ export interface BarProposalBanner {
   readonly source: 'paste' | 'agent';
 }
 
+export interface BarSwitch { readonly name: string; readonly tip: string; readonly on: boolean; set(on: boolean): void }
 export interface BarEditorHost {
   readonly barRoot: HTMLElement;
   getSavedSpec(): BarSpec;
@@ -58,6 +59,8 @@ export interface BarEditorHost {
   openSettings(id: BarControlId, anchor?: HTMLElement): void;
   readonly usage: BarUsageTracker;
   onEditingChange(editing: boolean): void;
+  /** A switch for the bottom bar, for the members who have something to switch there; it holds at once, whatever becomes of the draft. */
+  below?(): BarSwitch | null;
   /** Whether browser WebMCP agents are allowed to read local usage summaries (tab-local opt-in). */
   getShareUsageWithAgent(): boolean;
   setShareUsageWithAgent(on: boolean): void;
@@ -915,6 +918,11 @@ export class BarEditor {
       }
     }
     sections.push(el('div', { class: 'bar-ed-sec' }, el('h4', { textContent: t('Off the bar') }), tray));
+    const below = this.host.below?.();
+    if (below) {
+      const box = el('input', { type: 'checkbox', checked: below.on }); box.onchange = () => { below.set(box.checked); };
+      sections.push(el('div', { class: 'bar-ed-sec' }, el('h4', { textContent: t('Bottom bar') }), el('label', { class: 'bar-ed-check', tip: below.tip }, box, el('span', { textContent: below.name }))));
+    }
     body.replaceChildren(...sections);
   }
 

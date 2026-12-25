@@ -246,7 +246,7 @@ test('the map and the Liq tab use these: the keep-out of the corner buttons show
   assert.match(heat, /clear: state\.liqLevels\.on && this\.#liqNoteBox \?/);
   // After the price line, before the columns: no line, bar or candle is drawn over a plate.
   const overlay = heat.slice(heat.indexOf('  #paintOverlay(state: AppState): void {'), heat.indexOf('  #paintHoverLayer('));
-  const price = overlay.indexOf('// The price line'), plates = overlay.indexOf('this.#paintLiqPlates(ctx'), column = overlay.indexOf('if (liqColumnShown(state)) this.#paintLiqColumn');
+  const price = overlay.indexOf('// The price line'), plates = overlay.indexOf('this.#paintLiqPlates(ctx'), column = overlay.indexOf('if (liqColumnW(state)) this.#paintLiqColumn');
   assert.ok(price > 0 && plates > price && column > plates, `plates after the price line, before the columns: ${price} ${plates} ${column}`);
   // The phone's columns (2026-11-29): one compact table for the finger over two or three, a row per column named by its group or kind (Sol,
   // review 2026-11-29: a box per column did not fit a phone's ladder).

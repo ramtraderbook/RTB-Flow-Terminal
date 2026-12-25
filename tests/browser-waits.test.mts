@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import { HISTORY_WAITS, PREVIEW_MS, waitOf } from '../src/app/browser/waits.ts';
 import type { RpcCall } from '../src/app/browser/protocol.ts';
 import { columnReach } from '../src/app/column-holds.ts';
+import { liveShare } from '../src/app/liq-split.ts';
 
 // What the feeds worker's questions wait for while a returning page reads its recordings back: only the map's own load may be answered from
 // the newest recordings (it asks again when the history lands); every other reader of columns takes its answer as final.
@@ -40,7 +41,8 @@ test('the worker waits as waitOf says, notes a load answered from the newest rec
 test('the newest hours read first hold the window the map opens on before the history, with the reach its load asks for', () => {
   const pane = fs.readFileSync('src/app/panes/heat-pane.ts', 'utf8');
   assert.match(pane, /span = Math\.max\(75 \* 60_000, \(now - since\) \* 1\.35\);\s*this\.#liveMargin = span \* this\.#liveShare\(\);/, 'the map opens on 75 minutes before the history');
-  assert.match(pane, /return lanes > 1 && .*Math\.min\(0\.25, .* : 0\.08;/, 'with 8 % of it right of the live edge where one lane of levels stands there');
+  assert.match(pane, /return liveShare\(lanes, this\.plotW, COMPACT\);/);
+  assert.equal(liveShare(1, 900, false), 0.08, 'with 8 % of it right of the live edge where one lane of levels stands there');
   const MIN = 60_000, now = Date.UTC(2026, 10, 7, 12, 0, 30), span = 75 * MIN, margin = span * 0.08;
   const reach = columnReach({ t0: now + margin - span, t1: now + margin, p0: 0, p1: 1 }, MIN);
   assert.ok(now - reach.from <= PREVIEW_MS, `the load reaches back ${(now - reach.from) / MIN} minutes`);

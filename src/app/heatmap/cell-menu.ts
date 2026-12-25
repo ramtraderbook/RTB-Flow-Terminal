@@ -35,6 +35,8 @@ export interface MenuPlace {
   tpo: readonly MenuItem[] | null;
   /** The Liquidations layer: the card is the map's reading there, not the book's. */
   liq?: boolean;
+  /** Skiron's: its block of the next hour, or a step of one of its hourly maps. */
+  skiron?: boolean;
 }
 
 /** The menu's rows, top to bottom; none where nothing can be done there. */
@@ -42,7 +44,7 @@ export function cellMenuItems(m: MenuPlace): MenuItem[] {
   const items: MenuItem[] = [];
   const alert = !m.replay && m.alert !== null ? [{ id: 'alert', label: t('Alert at {price}', { price: m.alert }), tip: t('A level with its bell on at this price: a sound (Sounds) and a message (Notify) when the price gets there') }] : [];
   if (m.where === 'plot') {
-    if (m.mode !== 'off' && m.card) items.push({ id: 'details', label: t('Cell details'), tip: m.liq ? t('The liquidation levels at this price and moment, pinned: how far from that snapshot\'s mark, each side\'s amount there, and both PnL groups where comparing') : t('This price and moment in detail: its depth over the chart, the exchanges that held it, and how many books reached it') });
+    if (m.mode !== 'off' && m.card) items.push({ id: 'details', label: t('Cell details'), tip: m.skiron ? t('Pin details for this price and hour: each side\'s share on the map here, and what landed in a past hour') : m.liq ? t('The liquidation levels at this price and moment, pinned: how far from that snapshot\'s mark, each side\'s amount there, and both PnL groups where comparing') : t('This price and moment in detail: its depth over the chart, the exchanges that held it, and how many books reached it') });
     items.push(...alert);
     if (m.tpo?.length) items.push({ id: 'tpo-heading', label: t('TPO'), heading: true }, ...m.tpo);
   } else if (m.where === 'column') {

@@ -340,7 +340,9 @@ test('G: Spanish and every pack name Heat behind in its own language, and Spanis
   assert.equal(packs.es!['Heat behind'], 'Mapa de calor detrás');
   const esApp = JSON.parse(read('src/app/i18n/es.json')) as Record<string, string>;
   assert.equal(packs.es!['Medium [number size]'], 'Mediano', 'Spanish Medium as a number size reads Mediano');
-  assert.equal(packs.es!['Medium'], 'Media', 'the bar intensity Medium keeps its own Spanish word');
+  // RTB: upstream now owns the word Medium in its own pack; our overlay no longer overrides it (upstream wording wins).
+  assert.equal(esApp['Medium'], 'Mediano');
+  assert.equal(Object.prototype.hasOwnProperty.call(packs.es!, 'Medium'), false, 'our overlay leaves Medium to upstream');
   assert.equal(esApp['Large'], 'Grande');
   const esGuide = Object.values(JSON.parse(read('src/rtb/guide/i18n/es.json')) as Record<string, string>).join('\n');
   assert.ok(esGuide.includes('Mapa de calor detrás'), 'Spanish guide names the translated control');

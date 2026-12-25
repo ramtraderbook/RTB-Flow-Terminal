@@ -174,13 +174,13 @@ test('the scale: chosen, else each split\'s own rule; under side by side each gr
 test('the column\'s widths: every column side by side where the plot keeps its floor, else the groups added up, else one series', () => {
   const p = splitPair(read({ split: 'cohorts', apart: true }), true)!;
   assert.deepEqual([splitWidth(p), splitWidth(p.whole!)], [6 * SPLIT_SUB_W, 3 * SPLIT_SUB_W]);
-  const width = (plotUnsplit: number): number => liqColumnWidth({ shown: true, compact: false, strip: 22, column: 128, split: [splitWidth(p), splitWidth(p.whole!)], plotUnsplit, floor: 360 });
+  const width = (plotUnsplit: number): number => liqColumnWidth({ shown: true, compact: false, column: 128, split: [splitWidth(p), splitWidth(p.whole!)], plotUnsplit, floor: 360 });
   assert.equal(width(360 + 600 - 128), 600);
   assert.equal(width(360 + 600 - 128 - 1), 300, 'one px short of every column: the groups added up');
   assert.equal(width(360 + 300 - 128 - 1), 128, 'and short of those: the column as one');
   // The forms from before: a width, or true for two.
-  assert.equal(liqColumnWidth({ shown: true, compact: false, strip: 22, column: 128, split: true, plotUnsplit: 2000, floor: 360 }), SPLIT_COLUMN_W);
-  assert.equal(liqColumnWidth({ shown: true, compact: false, strip: 22, column: 128, split: 300, plotUnsplit: 2000, floor: 360 }), 300);
+  assert.equal(liqColumnWidth({ shown: true, compact: false, column: 128, split: true, plotUnsplit: 2000, floor: 360 }), SPLIT_COLUMN_W);
+  assert.equal(liqColumnWidth({ shown: true, compact: false, column: 128, split: 300, plotUnsplit: 2000, floor: 360 }), 300);
 });
 
 test('the stripe draws the groups added up under side by side where six or four lanes have no room: a lane a group', () => {

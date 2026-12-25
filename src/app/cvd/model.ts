@@ -63,6 +63,11 @@ export interface ModelInput {
   t0: number; t1: number; columns: number; now: number;
   settings: CvdSettings;
   ranker: Ranker;
+  /**
+   * The ranking window where it is the one drawn (a phone's, `rankWindowMs`), not the settings' own. It may reach back past the seconds the page holds, so
+   * its figures are read as the lines are, from the minutes before them too: the shares and the lines are then of the same trades.
+   */
+  drawnMs?: number;
   /** Draw the lines in coins and give the labels' figures their coins (units.ts): the page writes sizes in coins. */
   coins?: boolean;
 }
@@ -90,27 +95,30 @@ export function aggregateFamilies(flow: FlowBook, ids: readonly string[], kindOf
 export const aggregateIds = (flow: FlowBook, ids: readonly string[], kindOf: (id: string) => Kind | null): string[] =>
   aggregateFamilies(flow, ids, kindOf).aggregate.flatMap(f => f.lanes.map(l => l.id));
 
-/** A series' figures over whole seconds [from, to]. */
-function figures(series: FlowSeries, from: number, to: number): LaneFigures {
-  const delta = series.delta(from, to), gross = series.gross(from, to);
+/** A lane's figures over whole seconds [from, to], from its seconds. */
+function figures(series: FlowSeries | undefined, from: number, to: number): LaneFigures {
+  const delta = series?.delta(from, to) ?? 0, gross = series?.gross(from, to) ?? 0;
+  return { delta, gross, buy: (gross + delta) / 2, sell: (gross - delta) / 2 };
+}
+/** The same from its track: its seconds, and its minutes before them (from the end of the minute the window begins in, where it begins in those). */
+function trackFigures(track: FlowTrack | undefined, from: number, to: number): LaneFigures {
+  const delta = track ? track.cumDelta(to) - track.cumDelta(from - 1) : 0, gross = track ? track.cumGross(to) - track.cumGross(from - 1) : 0;
   return { delta, gross, buy: (gross + delta) / 2, sell: (gross - delta) / 2 };
 }
 
 /**
  * A lane's line over [t0, t1) from its track (its seconds, and its minutes before them; in the page's units): the running delta from the
- * window's left edge (or as it stands, with `rebase` off), and its figures over the rank window from its seconds (dollars, and with `coins`,
- * the coin series' beside them).
+ * window's left edge (or as it stands, with `rebase` off), with its figures over the ranking window (`ranked`, dollars; `coins`, the same in coins).
  */
-function laneLine(id: string, kind: Kind, series: FlowSeries, track: FlowTrack, o: { t0Sec: number; t1Sec: number; columns: number; winStart: number; nowSec: number; now: number; rebase: boolean; quietFlag: boolean }, coins?: FlowSeries): LaneLine {
+function laneLine(id: string, kind: Kind, series: FlowSeries, track: FlowTrack, o: { t0Sec: number; t1Sec: number; columns: number; winStart: number; nowSec: number; now: number; rebase: boolean; quietFlag: boolean }, ranked: LaneFigures, coins?: LaneFigures): LaneLine {
   const out = new Float64Array(o.columns * 3);
   track.decimate(o.t0Sec, o.t1Sec, o.columns, out);
   const edge = track.cumDelta(o.t0Sec - 1), base = o.rebase ? edge : 0, before = track.first !== null && track.first <= o.t0Sec - 1 ? edge : 0;
   const lo = new Float64Array(o.columns), hi = new Float64Array(o.columns), last = new Float64Array(o.columns);
   for (let c = 0; c < o.columns; c++) { lo[c] = out[c * 3]! - base; hi[c] = out[c * 3 + 1]! - base; last[c] = out[c * 3 + 2]! - base; }
   const r = range(lo, hi);
-  const delta = series.delta(o.winStart, o.nowSec), gross = series.gross(o.winStart, o.nowSec);
-  const line: LaneLine = { id, kind, series, lo, hi, last, ...r, before, delta, gross, buy: (gross + delta) / 2, sell: (gross - delta) / 2, quiet: o.quietFlag && quiet((a, b) => series.gross(a, b), o.now) };
-  if (coins) line.coins = figures(coins, o.winStart, o.nowSec);
+  const line: LaneLine = { id, kind, series, lo, hi, last, ...r, before, ...ranked, quiet: o.quietFlag && quiet((a, b) => series.gross(a, b), o.now) };
+  if (coins) line.coins = coins;
   return line;
 }
 
@@ -118,14 +126,15 @@ function laneLine(id: string, kind: Kind, series: FlowSeries, track: FlowTrack, 
  * Everything the column draws, worked out from the flow book: the families ranked over the ranking window (held steady by the ranker),
  * a line per lane, and the two aggregate lines. No canvas and no DOM, so it is tested alone.
  */
-export function buildModel({ flow, ids, kindOf, t0, t1, columns, now, settings, ranker, coins = false }: ModelInput): CvdModel {
-  const nowSec = Math.floor(now / 1000), rankSec = Math.round(RANK_MS[settings.rank] / 1000), winStart = nowSec - rankSec + 1;
+export function buildModel({ flow, ids, kindOf, t0, t1, columns, now, settings, ranker, drawnMs, coins = false }: ModelInput): CvdModel {
+  const nowSec = Math.floor(now / 1000), rankSec = Math.round((drawnMs ?? RANK_MS[settings.rank]) / 1000), winStart = nowSec - rankSec + 1;
+  const ranked = (id: string, inCoins = false): LaneFigures => drawnMs !== undefined ? trackFigures(flow.track(id, inCoins), winStart, nowSec) : figures(inCoins ? flow.coinsOf(id) : flow.get(id), winStart, nowSec);
   const t0Sec = Math.floor(t0 / 1000), t1Sec = Math.max(t0Sec + 1, Math.ceil(t1 / 1000));
   // The aggregate lines also count an instrument that has only older minutes (see aggregateFamilies).
   const { withFlow, olderOnly, families, aggregate: aggregated } = aggregateFamilies(flow, ids, kindOf);
   const common = { t0Sec, t1Sec, columns, winStart, nowSec, now, rebase: settings.rebase, quietFlag: settings.quietFlag };
 
-  const grossOf = (family: Family, kind: Kind): number => { const lane = family.lanes.find(l => l.kind === kind); return lane ? flow.get(lane.id)!.gross(winStart, nowSec) : 0; };
+  const grossOf = (family: Family, kind: Kind): number => { const lane = family.lanes.find(l => l.kind === kind); return lane ? ranked(lane.id).gross : 0; };
   const inputs: RankInput[] = families.map(family => ({
     family, spot: grossOf(family, 'spot'), perp: grossOf(family, 'perp'),
     quiet: settings.quietFlag && quiet((a, b) => family.lanes.reduce((sum, lane) => sum + flow.get(lane.id)!.gross(a, b), 0), now),
@@ -135,7 +144,7 @@ export function buildModel({ flow, ids, kindOf, t0, t1, columns, now, settings, 
   const held = ranker.apply(now, fresh, everyone);
   // The ranking (and the share and quiet flag beside it) is the dollars'; a row's figure of what it traded is written in coins in coin mode.
   const rows: FamilyRow[] = held.map((r, i) => {
-    const lanes = [...r.family.lanes].sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'spot' ? -1 : 1)).map(lane => laneLine(lane.id, lane.kind, flow.get(lane.id)!, flow.track(lane.id, coins)!, common, coins ? flow.coinsOf(lane.id) : undefined));
+    const lanes = [...r.family.lanes].sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'spot' ? -1 : 1)).map(lane => laneLine(lane.id, lane.kind, flow.get(lane.id)!, flow.track(lane.id, coins)!, common, ranked(lane.id), coins ? ranked(lane.id, true) : undefined));
     const row: FamilyRow = { key: r.family.key, rank: i + 1, share: r.share, gross: r.gross, quiet: r.quiet, lanes };
     if (coins) row.coins = { gross: lanes.reduce((sum, lane) => sum + (lane.coins?.gross ?? 0), 0) };
     return row;
@@ -143,7 +152,7 @@ export function buildModel({ flow, ids, kindOf, t0, t1, columns, now, settings, 
   const volumeFamilies = everyone.length;
 
   const aggregate = (kind: Kind): LaneLine | null => {
-    const ids = aggregated.flatMap(f => f.lanes.filter(l => l.kind === kind)).map(l => l.id), lanes = ids.map(id => flow.get(id)), tracks = ids.map(id => flow.track(id, coins)!);
+    const ids = aggregated.flatMap(f => f.lanes.filter(l => l.kind === kind)).map(l => l.id), tracks = ids.map(id => flow.track(id, coins)!);
     if (!ids.length) return null;
     const last = nan(columns), span = t1Sec - t0Sec;
     let delta = 0, gross = 0;
@@ -156,12 +165,12 @@ export function buildModel({ flow, ids, kindOf, t0, t1, columns, now, settings, 
       tracks.forEach((s, i) => { const first = firsts[i]; if (first !== null && first !== undefined && end >= first) { sum += s.cumDelta(end) - bases[i]!; any = true; } });
       if (any) last[c] = sum;
     }
-    for (const s of lanes) if (s) { delta += s.delta(winStart, nowSec); gross += s.gross(winStart, nowSec); }
+    for (const id of ids) { const f = ranked(id); delta += f.delta; gross += f.gross; }
     const r = range(last);
     const line: LaneLine = { id: '', kind, series: null, lo: last, hi: last, last, ...r, before, delta, gross, buy: (gross + delta) / 2, sell: (gross - delta) / 2, quiet: false };
     if (coins) {
       let cDelta = 0, cGross = 0;
-      for (const id of ids) { const s = flow.coinsOf(id); if (s && !s.empty) { cDelta += s.delta(winStart, nowSec); cGross += s.gross(winStart, nowSec); } }
+      for (const id of ids) { const f = ranked(id, true); cDelta += f.delta; cGross += f.gross; }
       line.coins = { delta: cDelta, gross: cGross, buy: (cGross + cDelta) / 2, sell: (cGross - cDelta) / 2 };
     }
     return line;

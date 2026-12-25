@@ -1,8 +1,8 @@
 // Liquidation levels are BTC's alone, said before a coin is chosen and never left as live-looking buttons over a dead message (Karl,
 // 2026-11-30: "if I switch to another ticker, then I get a message on the screen that liquidations are only supported for Bitcoin ... make it
 // clear upfront that only Bitcoin is supported for certain features"). The picker says it above the list and names the levels on BTC's row,
-// while the levels are on and have an address; the phone's Liq tab on another coin shows only the reason and the way back to BTC. The dock's
-// rule (a saved Liq tab does not open on another coin) is pinned in app-dock.test.mts.
+// while the levels are on and have an address; the phone's Liq pane on another coin shows only the reason and the way back to BTC, and since
+// 2026-12-23 it has no tab there (app-dock.test.mts).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-24-macro-replay-fold",
+ "date": "2026-12-24",
+ "kind": "new",
+ "text": {
+  "en": "In Macro, Replay cuts off the page at any past day and lets history play forward from there. Fold lays Bitcoin's four-year stretches over one another, so you can compare them at the same age.",
+  "de": "In Macro schneidet Wiedergabe die Seite an einem beliebigen vergangenen Tag ab und lässt die Geschichte von dort weiterlaufen. Überlagern legt Bitcoins Vierjahresabschnitte übereinander, sodass du sie im gleichen Alter vergleichen kannst.",
+  "es": "En Macro, Repetición corta la página en cualquier día pasado y deja que la historia avance desde ahí. Superponer coloca unos sobre otros los tramos de cuatro años de Bitcoin, para que los compares a la misma edad.",
+  "fr": "Dans Macro, Relecture coupe la page à n'importe quel jour passé et laisse l'historique avancer à partir de là. Superposer pose les tranches de quatre ans de Bitcoin les unes sur les autres, pour les comparer au même âge.",
+  "it": "In Macro, Replay taglia la pagina a un giorno passato qualsiasi e da lì fa scorrere la storia in avanti. Sovrapponi mette uno sopra l'altro i periodi di quattro anni di Bitcoin, così li confronti alla stessa età.",
+  "ja": "マクロのリプレイは、ページを過去の任意の日で切り、そこから歴史を先へ進めます。「重ねる」はビットコインの4年ごとの期間を重ね合わせ、同じ経過時点で比べられます。",
+  "ko": "매크로의 리플레이는 페이지를 과거의 어느 날에서 자르고 거기부터 기록을 재생합니다. 겹치기는 비트코인의 4년 구간들을 포개어 같은 경과 시점끼리 비교할 수 있게 합니다.",
+  "pt": "Na Macro, a Repetição corta a página em qualquer dia passado e deixa o histórico avançar dali. Sobrepor coloca os trechos de quatro anos do Bitcoin uns sobre os outros, para compará-los na mesma idade.",
+  "ru": "В виде Макро «Повтор» обрезает страницу на любом прошлом дне и проигрывает историю дальше. «Наложить» накладывает четырёхлетние отрезки биткоина друг на друга, чтобы сравнивать их в одном возрасте.",
+  "tr": "Macro'da Tekrar oynat, sayfayı geçmişteki herhangi bir günde keser ve geçmişi oradan ileriye oynatır. Üst üste seçeneği ise Bitcoin'in dört yıllık dönemlerini birbirinin üzerine bindirir; böylece onları aynı yaşta karşılaştırabilirsiniz.",
+  "uk": "У «Макро» «Повтор» обрізає сторінку на будь-якому минулому дні й дає історії йти звідти вперед. «Накласти» кладе чотирирічні відрізки біткоїна один на один, щоб порівняти їх у тому самому віці.",
+  "zh": "在宏观视图中，“回放”把页面截断在过去任意一天，再让历史从那里向前推进。“叠加”把比特币的各个四年周期叠在一起，便于在相同周期阶段上比较。"
+ }
+}

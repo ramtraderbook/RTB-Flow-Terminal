@@ -36,10 +36,10 @@ import { rowNote } from '../cvd/row-note.ts';
 import type { FlowTrack } from '../cvd/track.ts';
 import { bandSlots, grossOf, moneyDots, perDot, trackSlots, type DotMarket, type RowSums } from '../cvd/row-sums.ts';
 import { HEIGHT_MODES, locateRow, maxScroll, rowHeights, type RowLayout } from '../cvd/layout.ts';
-import { CVD_SPANS, CVD_SPAN_MS, RANK_MS, RANK_WINDOWS, type CvdSettings, type CvdSpan, type RankWindow } from '../cvd/settings.ts';
+import { CVD_SPANS, CVD_SPAN_MS, RANK_WINDOWS, rankWindowMs, type CvdSettings, type CvdSpan, type RankWindow } from '../cvd/settings.ts';
 import { aggregateHover, aggregateLabel, flowWindows, heroLabel, labelHeight, rowHover, rowLabel, sizeRowHover, sizeRowLabel, windowName, type FlowCursor, type FlowWindows, type LabelLine } from '../cvd/text.ts';
 import { inCoins, signedAmount, unitFloor, unitName, units, type Units } from '../units.ts';
-import { PRICE_AXIS_W, columnAt, flowExtendHours, heroHeight, heroPoint, laneRange, niceTicks, pinchSpan, priceRange, sharedRange, spanOnPhone, type Range } from '../cvd/hero.ts';
+import { PRICE_AXIS_W, columnAt, flowExtendHours, heroHeight, heroPoint, laneEnd, laneRange, niceTicks, pinchSpan, priceRange, sharedRange, spanOnPhone, type Range } from '../cvd/hero.ts';
 import { laneColors, type LaneColors } from '../cvd/colors.ts';
 import { PriceTrack, type PriceColumns } from '../cvd/price.ts';
 import type { BurstEvent } from '../cvd/burst.ts';
@@ -57,7 +57,7 @@ import { pixelRatio, sharpens } from '../pixel-ratio.ts';
 import { TradesView } from './trades-view.ts';
 import type { PairFeed } from './trades-traders.ts';
 import { linesView, type FlowView } from '../tns/model.ts';
-import { buildTraderModel, traderHover, traderRanges, traderRowLabel, traderStep, traderTopLabel, type TraderModel } from '../cvd/traders.ts';
+import { buildTraderModel, everyoneNet, traderHeroLabel, traderHover, traderRanges, traderRowLabel, traderStep, traderTopLabel, type TraderModel } from '../cvd/traders.ts';
 import type { TraderSplit } from '../cvd/settings.ts';
 import { FlowSlotCache, flowEdge, makersSeen } from '../live-lanes.ts';
 import type { LiveFlows } from '../live-flows.ts';
@@ -79,6 +79,10 @@ const GUTTER_MIN = 76, GUTTER_MAX = 120;
 const MIN_ROW = 56, MIN_AGG = 92, PRICE_H = 44;
 /** The shortest a venue row is on a phone: its label is three lines of 12 px. */
 const PHONE_MIN_ROW = 60;
+/** And a group's (By trader), whose label is three lines: nine of them stand under the chart of a phone 844 px tall without scrolling. */
+const PHONE_TRADER_ROW = 42;
+/** The least room the line that reads the chart out keeps beside the keys of a phone held sideways (px): with less, the keys take their short names. */
+const READOUT_MIN = 150;
 /** Flow is held a second at a time for at most this long (the ring holds a day and a half); a window reaching further back reads minutes there. */
 const HISTORY_CAP_MS = 24 * 3_600_000;
 /** Older flow (minutes) is asked from a boundary of this many ms before the window. */
@@ -145,6 +149,9 @@ export class CvdPane {
   #w = 0; #h = 0; #dpr = 1; #frame = 0;
   #palette: Palette = PALETTES.light!;
   #ranker = new Ranker();
+  /** How many markets' history was still on its way when the rows were last put in order, and whether that order was ever made of all of it. */
+  #rankWaits = 0;
+  #rankWhole = false;
   #price = new PriceTrack();
   #priceFor = ''; #priceAt = 0; #priceLoading = false;
   /** The window the phone's chart drew, as its legend names it: the span's own name, or how long the flow it fitted to is ("6M"). */
@@ -239,7 +246,7 @@ export class CvdPane {
   #spanButtons = new Map<CvdSpan, HTMLButtonElement>();
   #spanSelect = el('select', { class: 'cvd-span-select', ariaLabel: t('Time span') });
   #gear = el('button', { type: 'button', class: 'icon-btn cvd-gear', ariaLabel: t('Settings'), tip: t('How the column ranks and draws the exchanges.') });
-  /** The column's views, a tab each in the header's name (the flow lines, the Tape, the sizes); a phone's Flow tab shows Flow and Sizes (`phoneView`). */
+  /** The column's views, a tab each in the header's name (the flow by venue, by size and by trader, and the Tape); a phone's Flow tab shows the first three (`phoneView`). */
   #viewTabs = new Map<FlowView, HTMLButtonElement>();
   #helpFlow = helpButton('cvd'); #helpTrades = helpButton('trades'); #helpSizes = helpButton('cvdSizes'); #helpTraders = helpButton('cvdTraders');
   /** The By trader view (cvd/traders.ts): its reader, the bars kept between frames, what the last frame drew, and the row of keys under the header. */
@@ -272,8 +279,8 @@ export class CvdPane {
   /** Whether the column is covered by another tab (a phone shows one tab at a time by its stylesheet, never by `hidden`; set by the page). */
   covered: () => boolean = () => false;
   /**
-   * On a phone, the view its tab asks for (the Flow tab the lines, the Tape tab the list), the saved view left alone for the desktop; null
-   * elsewhere (set by the page). A phone has one view to a tab, so its column shows no view tabs.
+   * On a phone, the view its tab asks for (the Flow tab the lines its three keys choose, `phoneFlow`; the Tape tab the list), the saved view left
+   * alone for the desktop; null elsewhere (set by the page).
    */
   phoneView: () => FlowView | null = () => null;
   /** The column was shown or hidden, or its view changed: what wants the tape (Trades) is weighed again (set by the page). */
@@ -326,17 +333,22 @@ export class CvdPane {
     if (this.root.hidden) return;
     const name = this.controls.querySelector<HTMLElement>(':scope > .cvd-views'), tools = this.controls.querySelector<HTMLElement>(':scope > .pane-tools');
     if (!name) return;
-    // A phone's Flow tab keeps two keys (By venue | By size), each a share of the row: every name whole inside its key, else the short ones
-    // (Venue | Size), measured, never chosen by language (Italian's "Per dimensione" ran past its key at 320 px, 2026-12-04).
+    // A phone's Flow tab keeps three keys (By venue | By size | By trader) that share the row by the length of their words: every name whole
+    // inside its key, else the short ones (Venue | Size | Trader), else those a little smaller. Measured, never chosen by language (Italian's
+    // "Per dimensione" ran past its key at 320 px, 2026-12-04). Held sideways a key is as wide as its words and the readout has what is left of
+    // the row, so there its room is what is measured.
     if (isPhone()) {
-      this.root.classList.remove('narrow', 'narrower');
-      const cut = [...name.querySelectorAll<HTMLElement>('.cvd-view')].some(tab => {
-        const long = tab.querySelector<HTMLElement>('.long');
-        if (!long || tab.offsetWidth === 0) return false;
+      const sideways = layoutMode() === 'phone-landscape', tabs = [...name.querySelectorAll<HTMLElement>('.cvd-view')];
+      const cut = (word: '.long' | '.short'): boolean => sideways && !this.#readout.hidden && this.#readout.clientWidth < READOUT_MIN || tabs.some(tab => {
+        const text = tab.querySelector<HTMLElement>(word);
+        if (!text || tab.offsetWidth === 0) return false;
         const style = getComputedStyle(tab), room = tab.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
-        return long.getBoundingClientRect().width > room + 0.5;
+        return text.getBoundingClientRect().width > room + 0.5;
       });
-      this.root.classList.toggle('narrow', cut);
+      this.root.classList.remove('narrow', 'narrower');
+      if (!cut('.long')) return;
+      this.root.classList.add('narrow');
+      this.root.classList.toggle('narrower', cut('.short'));
       return;
     }
     if (!tools) return;
@@ -368,7 +380,8 @@ export class CvdPane {
    * rows show in the flow view, Trades in its own; the header's span buttons, settings and help follow the view.
    */
   viewChanged(): void {
-    // The flow lines show in two views: by exchange (Flow) and by order size (Sizes), with the same top row, price strip and span chips.
+    this.#placeSplit();
+    // The flow lines show in three views: by exchange, by order size and by trader, with a top row, the price and the span chips in each.
     const view = this.#view(), flow = linesView(view), visible = !this.root.hidden && !this.covered();
     for (const [id, tab] of this.#viewTabs) { const on = id === view; tab.classList.toggle('on', on); tab.setAttribute('aria-pressed', String(on)); }
     // Each list shown only while it is the view and the column is on screen (a folded or closed column draws nothing and wants no tape).
@@ -382,7 +395,7 @@ export class CvdPane {
     this.root.dataset.view = view;
     this.#panel?.close(); this.#panel = null;
     this.#wrap.hidden = !flow; this.#readout.hidden = !flow; this.#helpFlow.hidden = view !== 'flow'; this.#helpSizes.hidden = view !== 'sizes'; this.#helpTraders.hidden = view !== 'traders'; this.#helpTrades.hidden = flow;
-    this.#splitBar.hidden = view !== 'traders'; this.#gear.hidden = view === 'traders'; // its one choice is in sight
+    this.#splitBar.hidden = view !== 'traders';
     if (view !== 'traders' || !visible) this.#pauseTraders();
     if (this.#cells) this.#cells.hidden = !flow;
     this.#gear.dataset.tip = view === 'flow' ? t('How the column ranks and draws the exchanges.') : view === 'sizes' ? t('How the column draws the order sizes, and its dot rows.') : t('Tape settings: what a row is, the smallest order, the side.');
@@ -394,6 +407,19 @@ export class CvdPane {
     this.#strip.covered = !flow || view === 'traders'; this.#strip.refresh();
     if (flow) { this.#sharedX = null; this.#paintSharedLine(); this.invalidate(); }
     this.#fitName();
+  }
+
+  /**
+   * Where the By trader view's keys stand: its groups in a row under the column's header, on a phone inside the header, over the line that reads the
+   * chart out, which stays beside the chart; and the way to Plus at the end of that row, on a phone under the words in the rows' room (`#render`
+   * sets its height). The view has no use for the gear (its one choice is in sight), whose place a phone keeps empty (mobile.css), so that the
+   * three views' keys do not move under the finger.
+   */
+  #placeSplit(): void {
+    const phone = isPhone(), home = phone ? this.#wrap : this.#splitBar, idle = this.#view() === 'traders' && !phone;
+    if ((this.#splitBar.parentElement === this.controls) !== phone) { if (phone) this.#readout.before(this.#splitBar); else this.controls.after(this.#splitBar); }
+    if (this.#plusLink.parentElement !== home) { this.#plusLink.style.top = ''; home.append(this.#plusLink); }
+    if (this.#gear.hidden !== idle) this.#gear.hidden = idle;
   }
 
   get header(): HTMLElement { return this.controls; }
@@ -537,10 +563,9 @@ export class CvdPane {
       tab.dataset.view = id; tab.hidden = id === 'traders'; this.#viewTabs.set(id, tab);
       return tab;
     }));
-    // A phone's Tape is a tab of its own, whose row says its name instead (the stylesheet shows it there alone); its Flow tab keeps two of these,
-    // By venue and By size, in sight (Karl, 2026-11-29: Sizes, as it was named, was in no menu he could find).
-    const phoneTitle = el('span', { class: 'cvd-phone-title', textContent: t('Tape'), ariaHidden: 'true' });
-    this.controls.append(name, phoneTitle, cells, this.#spanSelect, this.#gear, this.#helpFlow, this.#helpSizes, this.#helpTraders, this.#helpTrades, this.#readout);
+    // A phone's Tape is a tab of its own, whose own row says its name (trades-view.ts), so this header is not shown there; its Flow tab keeps the other three
+    // in sight (Karl, 2026-11-29: Sizes, as it was named, was in no menu he could find; 2026-12-23: By trader too, one tap away in every arrangement).
+    this.controls.append(name, cells, this.#spanSelect, this.#gear, this.#helpFlow, this.#helpSizes, this.#helpTraders, this.#helpTrades, this.#readout);
     const splits: [TraderSplit, string, string][] = [
       ['sides', t('+PnL | −PnL'), t('Traders whose all-time profit is above zero, and those below')],
       ['pnl', t('PnL groups'), t('Eight groups by all-time profit, from the largest winners to the largest losers')],
@@ -556,7 +581,7 @@ export class CvdPane {
   /** A view's tab pressed: the column's view, or on a phone the Flow tab's (`phoneFlow`: the Tape is a tab of its own there). */
   #pick(id: FlowView): void {
     if (!isPhone()) { if (this.store.state.flowView !== id) this.store.set({ flowView: id }); return; }
-    if (id !== 'trades' && id !== 'traders' && this.store.state.phoneFlow !== id) this.store.set({ phoneFlow: id });
+    if (id !== 'trades' && this.store.state.phoneFlow !== id) this.store.set({ phoneFlow: id });
   }
   #syncControls(): void {
     const span = this.#span();
@@ -575,7 +600,8 @@ export class CvdPane {
       body.append(
         note(t("A row for each size of market order, the Flow history's six: the running delta of its spot and its perpetual orders from the left edge, from the order statistics kept every minute (so a line moves a minute at a time). Added together, the six rows make the top row.")),
         // The figures beside the lines are their net over the span drawn (Karl, 2026-12-04); this window sets the share and the recent figures.
-        selectRow(t('Share over'), t("The window each size's share of the six sizes' volume is taken over, and the top row's recent figures and the boxes' buys and sells. The figure beside a line is its net over the span drawn."), RANK_WINDOWS.map(w => [w, w] as [string, string]), c.rank, v => this.#set({ rank: v as RankWindow })),
+        // A phone's are over the time pressed (`rankWindowMs`).
+        ...(isPhone() ? [] : [selectRow(t('Share over'), t("The window each size's share of the six sizes' volume is taken over, and the top row's recent figures and the boxes' buys and sells. The figure beside a line is its net over the span drawn."), RANK_WINDOWS.map(w => [w, w] as [string, string]), c.rank, v => this.#set({ rank: v as RankWindow }))]),
         note(t('Spot and perpetual keep colours of their own (the dots by S and P), whichever way the money moved. Numbers carry the sign.')),
         ...this.#stripSettings(c),
         ...flowHistoryRows(this.store),
@@ -588,7 +614,7 @@ export class CvdPane {
       // (units.ts) the axis is the coin's, so the words do not name dollars.
       ...(isPhone() ? [selectRow(t('Flow lines'), inCoins() ? t('Spot and perpetual on one axis, so their sizes read against each other, or each over its own range, so their shapes do.') : t('Spot and perpetual on one axis of dollars, so their sizes read against each other, or each over its own range, so their shapes do.'),
         [['shared', inCoins() ? t('One shared axis') : t('One axis of dollars')], ['own', t('Each over its own range')]], c.scale, v => this.#set({ scale: v === 'own' ? 'own' : 'shared' }))] : []),
-      selectRow(t('Rank and share over'), t("The window the exchanges are ranked over and each one's share of the volume is taken over, and the top row's recent figures and the boxes' buys and sells. The figure beside a line is its net over the span drawn."), RANK_WINDOWS.map(w => [w, w] as [string, string]), c.rank, v => this.#set({ rank: v as RankWindow })),
+      ...(isPhone() ? [] : [selectRow(t('Rank and share over'), t("The window the exchanges are ranked over and each one's share of the volume is taken over, and the top row's recent figures and the boxes' buys and sells. The figure beside a line is its net over the span drawn."), RANK_WINDOWS.map(w => [w, w] as [string, string]), c.rank, v => this.#set({ rank: v as RankWindow }))]),
       numberRow(t('Exchanges shown'), t('How many exchange rows to show, biggest first. 0 shows every exchange that has traded; the column scrolls.'), { min: 0, step: 1, max: 32, value: c.top }, v => this.#set({ top: v })),
       selectRow(t('Row heights'), t('Golden: each rank is a little over half as tall as the one above it. Volume: as tall as its share of the volume. Equal: all the same. The top row is always the tallest.'), HEIGHT_MODES.map(m => [m, m === 'golden' ? t('Golden ratio') : m === 'volume' ? t('By volume') : t('Equal')] as [string, string]), c.heights, v => this.#set({ heights: v as CvdSettings['heights'] })),
       switchRow(t('Re-rank automatically'), t('Re-order the rows by volume every few minutes. Off keeps the first layout until you change something here.'), c.auto, v => { this.#set({ auto: v }); }),
@@ -803,16 +829,19 @@ export class CvdPane {
 
   // ---- data -----------------------------------------------------------------------------------------------------------------------
 
-  /** Minute candles of the market on screen for the price strip, fetched now and then (the live marks carry it between). */
-  #loadPrice(now: number, from: number): void {
+  /**
+   * Minute candles of the market on screen for the price strip, fetched now and then (the live marks carry it between). `lead`: how much earlier than the
+   * window they are wanted (By size: a bar's length, see `#render`).
+   */
+  #loadPrice(now: number, from: number, lead = 0): void {
     const id = this.store.state.seriesInstrument || this.store.state.marketId;
     // Not before the map has a window (at startup the window begins at zero), nor before its first columns on the server's page (`Hub.mapFirst`).
     if (!id || this.#priceLoading || !(from > 0) || this.hub.mapFirst()) return;
     // Replay: candles up to the last minute over by its moment, asked again as it moves on; live, again after a minute.
-    const replay = replaying(), want = `${id}|${Math.floor(from / 3_600_000)}${replay ? `|${Math.floor(now / 60_000)}` : ''}`;
+    const replay = replaying(), want = `${id}|${Math.floor(from / 3_600_000)}|${lead}${replay ? `|${Math.floor(now / 60_000)}` : ''}`;
     if (want === this.#priceFor && (replay || Date.now() - this.#priceAt < 60_000)) return;
     this.#priceLoading = true;
-    this.hub.source.candles(id, '1m', from - 120_000, replay ? Math.floor(now / 60_000) * 60_000 - 1 : now + 60_000).then(rows => {
+    this.hub.source.candles(id, '1m', from - lead - 120_000, replay ? Math.floor(now / 60_000) * 60_000 - 1 : now + 60_000).then(rows => {
       if (this.store.state.seriesInstrument !== id && this.store.state.marketId !== id) return;
       this.#price.load(rows as unknown as number[][], Date.now()); this.#priceFor = want; this.#priceAt = Date.now(); this.#modelKey = ''; this.invalidate();
     }, () => { this.#priceAt = Date.now(); this.#priceFor = want; }).finally(() => { this.#priceLoading = false; });
@@ -837,8 +866,9 @@ export class CvdPane {
     for (const key of this.#sizeBars.keys()) { if (this.#sizeBars.size <= 3) break; if (key !== tf) this.#sizeBars.delete(key); }
     // The figures are over the ranking window ending now, read from its minutes. Minutes drawn up to now are those: one question serves both,
     // asked from the ranking window's start where it is earlier. Otherwise the window drawn is asked alone and the ranking window apart (review
-    // 2026-11-25: the window and the ranking window asked as one, a map panned back days asked every minute from there to now).
-    const rankMs = RANK_MS[s.cvd.rank], rankFrom = now - rankMs, joint = tf === '1m' && model.t1 >= now - 60_000;
+    // 2026-11-25: the window and the ranking window asked as one, a map panned back days asked every minute from there to now). On a phone the two
+    // are one window (`rankWindowMs`), so the bars drawn serve both on every timeframe: a day's shares do not ask for a day of minutes.
+    const rankMs = rankWindowMs(s.cvd, isPhone()), rankFrom = now - rankMs, joint = isPhone() || (tf === '1m' && model.t1 >= now - 60_000);
     const view = { t0: joint ? Math.min(model.t0, rankFrom) : model.t0, t1: joint ? Math.max(model.t1, now) : model.t1, p0: 0, p1: 1 };
     const ask = (bars: { spot: FootprintData; perp: FootprintData }, at: string, window: { t0: number; t1: number; p0: number; p1: number }): void => {
       for (const kind of ['spot', 'perp'] as const) {
@@ -936,7 +966,7 @@ export class CvdPane {
     const ids = flowIds(s, this.hub.flow.ids);
     // The price comes from the recorded seconds of the market on screen when it has them (the same trades as the flow, a second at a time).
     const priceId = priceFlowId([s.seriesInstrument, s.marketId], id => this.hub.flow.has(id));
-    const reach = Math.max(spanMs, RANK_MS[cfg.rank], 3_600_000);
+    const rankMs = rankWindowMs(cfg, phone), reach = Math.max(spanMs, rankMs, 3_600_000);
     // By trader reads files of its own: of the exchanges' flow only the price strip's market is wanted.
     const feed = this.#view() === 'traders' ? this.#traders : null;
     const loadIds = feed ? [] : flowLoadIds(s, this.hub.flow.ids);
@@ -952,7 +982,13 @@ export class CvdPane {
     if (older) for (const id of flowIdsToLoad) { const first = this.hub.flow.get(id)?.span?.first; if (first !== undefined && first * 1000 > latest) latest = first * 1000; }
     // Nothing traded in the last day (the seconds were asked for and none came): the minutes are asked for up to the hour that is coming.
     if (older && latest === -Infinity && !this.hub.flow.missing(flowIdsToLoad, secondsFrom).length) latest = now;
-    if (older && latest > -Infinity) void this.hub.ensureFlowMinutes(flowIdsToLoad, Math.floor((wanted - 3_600_000) / MINUTES_FROM_MS) * MINUTES_FROM_MS, Math.ceil((latest + 120_000) / 3_600_000) * 3_600_000);
+    const minutesFrom = Math.floor((wanted - 3_600_000) / MINUTES_FROM_MS) * MINUTES_FROM_MS, minutesTo = Math.ceil((latest + 120_000) / 3_600_000) * 3_600_000;
+    if (older && latest > -Infinity) void this.hub.ensureFlowMinutes(flowIdsToLoad, minutesFrom, minutesTo);
+    // An order made while the exchanges' history was still coming is of whichever answered first (MEXC's 11 % over Binance's 32 %), and would be held for a
+    // minute: it is made again as the rest arrive. On a phone the ranking counts the older minutes too. With re-ranking off, only until it was whole once.
+    const waits = this.hub.flow.missing(flowIdsToLoad, secondsFrom).length + (phone && older && latest > -Infinity ? this.hub.flow.minutesMissing(flowIdsToLoad, minutesFrom, minutesTo).length : 0);
+    if (waits < this.#rankWaits && (cfg.auto || !this.#rankWhole)) this.#ranker.reset();
+    this.#rankWaits = waits; if (!waits && flowIdsToLoad.length) this.#rankWhole = true;
     let earliest = Infinity;
     for (const id of ids) { const first = this.hub.flow.track(id)?.first; if (first !== null && first !== undefined && first * 1000 < earliest) earliest = first * 1000; }
     // The groups' own recording says where their window can begin, not the exchanges' seconds this page holds.
@@ -968,21 +1004,24 @@ export class CvdPane {
     const win = fit ? flowWindow({ span: 'map', mapT0: now - CVD_SPAN_MS['1h'], mapT1: now, now, earliest }) : flowWindow({ span, mapT0: this.view.t0, mapT1: this.view.t1, now, earliest }), { t0, t1 } = win;
     this.#windowName = fit ? windowName(Math.round((t1 - t0) / 1000)) : span;
     this.#since = win.since; this.#sinceHeld = older && this.hub.flowMinutesState === 'unavailable';
-    this.#loadPrice(now, t0);
     if (s.mark.price > 0 && !replaying()) this.#price.add(Date.now(), s.mark.price);
 
     this.#gutter = Math.max(GUTTER_MIN, Math.min(GUTTER_MAX, Math.round(this.#w * 0.34)));
     // On a phone the price has an axis at the right of the plot, and every row keeps the room so a moment sits above the same pixel in all of them.
     const plotW = Math.max(20, this.#w - this.#gutter - (phone ? PRICE_AXIS_W : PAD)), columns = Math.max(24, Math.min(900, Math.floor(plotW)));
+    // By size, the window begins inside a bar, which is valued in coins at the price in its middle: with no candle there, every figure beside the rows was a
+    // dash for two minutes in five on a day's window.
+    const barMs = this.#view() === 'sizes' ? SIZE_TFS.find(x => x.tf === sizeTf(t1 - t0, columns, this.#sizeTf))?.ms ?? 0 : 0;
+    this.#loadPrice(now, t0, barMs);
     // The lines' ends flash only in a window that ends now (within a column): not in a replay, nor on a map moved back into the past.
     this.#atLive = !replaying() && t1 >= Date.now() - Math.max(2_000, (t1 - t0) / columns);
     // In the Sizes view the top row starts at zero at the left edge whatever the setting, as the size rows under it do, so the six add up to it
     // there (review 2026-11-25). The lines and their figures are drawn in the page's units (units.ts): another units is another model, and the
     // dot rows say it again.
     const lineCfg = this.#view() === 'sizes' && !cfg.rebase ? { ...cfg, rebase: true } : cfg, unitsNow = units();
-    const key = [this.hub.flow.version, columns, Math.floor(t0 / Math.max(1000, spanMs / columns)), Math.floor(now / 1000), span, cfg.rank, cfg.top, cfg.heights, cfg.auto, cfg.refreshMin, cfg.pinned.join(','), cfg.quietFlag, lineCfg.rebase, s.scope, s.disabledVenues.join(','), ids.length, this.#price.length, priceId ?? '', unitsNow].join('|');
+    const key = [this.hub.flow.version, columns, Math.floor(t0 / Math.max(1000, spanMs / columns)), Math.floor(now / 1000), span, rankMs, cfg.top, cfg.heights, cfg.auto, cfg.refreshMin, cfg.pinned.join(','), cfg.quietFlag, lineCfg.rebase, s.scope, s.disabledVenues.join(','), ids.length, this.#price.length, priceId ?? '', unitsNow].join('|');
     if (key !== this.#modelKey || !this.#model) {
-      this.#model = buildModel({ flow: this.hub.flow, ids, kindOf: id => kindOf(s.markets, id), t0, t1, columns, now, settings: lineCfg, ranker: this.#ranker, coins: inCoins() });
+      this.#model = buildModel({ flow: this.hub.flow, ids, kindOf: id => kindOf(s.markets, id), t0, t1, columns, now, settings: lineCfg, ranker: this.#ranker, coins: inCoins(), ...(phone ? { drawnMs: rankMs } : {}) });
       this.#priceId = priceId; this.#priceCols = this.#priceColumns(this.#model);
       this.#strip.setCounted(this.#model.counted); this.#strip.wake();
       this.#modelKey = key;
@@ -992,19 +1031,19 @@ export class CvdPane {
     const model = this.#model;
     this.#drawn = { t0: this.view.t0, t1: this.view.t1 };
     // What the labels say of the window drawn and the ranking window (Karl, 2026-12-04: the figures beside the rows are the window's, and the
-    // ranking window's are named). A phone's default span is worked out from the flow it fitted to, so it is no chip. The baseline is the one
+    // ranking window's are named). A phone's default span is worked out from the flow it fitted to: the hour's name once it is one. The baseline is the one
     // the lines were made with (the By size view starts them at zero whatever the setting).
     const rankEnd = model.nowSec * 1000;
     // The ranking figures count the seconds the page holds (a day from a server; from when the page opened in a browser), so for the first hour
     // after a page opens they are of fewer minutes than the window: they are named by what they hold (`rankFrom`).
     let rankFrom = Infinity;
     for (const id of model.counted) { const first = this.hub.flow.get(id)?.span?.first; if (first !== undefined && first * 1000 < rankFrom) rankFrom = first * 1000; }
-    const windowsIn = { t0, t1, live: this.#atLive, chip: fit || span === 'map' ? null : span, rankSec: model.rankSec, rankEnd, rankLive: !replaying() && rankEnd >= Date.now() - 5_000,
-      rebase: lineCfg.rebase, bare: this.#bareFor(ctx), now: Date.now(), merge: !feed && this.#view() !== 'sizes' };
+    const windowsIn = { t0, t1, live: this.#atLive, chip: fit ? t1 - t0 >= CVD_SPAN_MS['1h'] ? '1h' : null : span === 'map' ? null : span, rankSec: model.rankSec, rankEnd, rankLive: !replaying() && rankEnd >= Date.now() - 5_000,
+      rebase: lineCfg.rebase, bare: this.#bareFor(ctx), now: Date.now(), drawn: phone, merge: !feed && this.#view() !== 'sizes' };
     this.#windows = flowWindows({ ...windowsIn, rankFrom: Number.isFinite(rankFrom) ? rankFrom : null });
     this.#sizeWindows = this.#view() === 'sizes' ? flowWindows(windowsIn) : null;
     const w = this.#windows;
-    // The Sizes view (never on a phone, whose Flow tab is the exchanges'): the same top row and price strip, a row per size under them.
+    // The Sizes view: the same top row and price strip, a row per size under them.
     const sizes = this.#view() === 'sizes' ? this.#sizeRows(s, model, now) : null;
     const traders = feed ? this.#traderRows(feed, model, now) : null;
     if (feed) { const locked = !feed.allowed() && currentCoin().coin === 'BTC'; if (this.#plusLink.hidden === locked) this.#plusLink.hidden = !locked; }
@@ -1014,7 +1053,8 @@ export class CvdPane {
     if (!sizes && !feed) this.#updateNotice(model, s);
     // A phone has no strip for the price: the aggregate row is the chart, as tall as the pane makes it, with the price over the lines.
     const shares = traders ? this.#empty ? [] : traders.rows.map(() => 1) : sizes ? sizes.rows.map(() => 1) : model.rows.map(r => r.share);
-    const layout = phone ? rowHeights(cfg.heights, this.#h, shares, { minRow: PHONE_MIN_ROW, price: 0, agg: heroHeight(this.#h, layoutMode() === 'phone-landscape') })
+    // The groups' rows are one height everywhere: they share one scale (`traderRanges`).
+    const layout = phone ? rowHeights(traders ? 'equal' : cfg.heights, this.#h, shares, { minRow: traders ? PHONE_TRADER_ROW : PHONE_MIN_ROW, price: 0, agg: heroHeight(this.#h, layoutMode() === 'phone-landscape') })
       : rowHeights(sizes || traders ? 'equal' : cfg.heights, this.#h, shares, { minRow: MIN_ROW, minAgg: MIN_AGG, price: PRICE_H });
     this.#layout = layout;
     this.#scroll = Math.max(0, Math.min(maxScroll(layout, this.#h), this.#scroll));
@@ -1048,8 +1088,11 @@ export class CvdPane {
     });
     ctx.restore();
     ctx.fillStyle = p.panel; ctx.fillRect(0, 0, this.#w, top);
-    // The settings the lines were made with (the Sizes view starts them at zero whatever the setting): its scale and legend read the same.
-    if (phone) this.#paintHero(ctx, p, colors, plot, layout.agg, model, lineCfg);
+    // What the phone's chart draws under the price: every exchange's two lines or, by trader, Everyone on Hyperliquid BTC, one line from zero on an
+    // axis with figures. The settings are the ones the lines were made with (the Sizes view starts them at zero whatever the setting).
+    const chart = traders ? { ...model, spot: null, perp: this.#empty ? null : traders.everyone.lane } : model;
+    if (phone) this.#paintHero(ctx, p, colors, plot, layout.agg, chart, traders ? { ...lineCfg, rebase: true, scale: 'shared' } : lineCfg,
+      () => traders ? traderHeroLabel(this.#empty ? null : traders, w, this.#priceNow, layout.agg) : heroLabel(model, this.#windowName, lineCfg.rebase, this.#priceNow, this.#filterNote(s)));
     else {
       if (traders) this.#paintRow(ctx, p, colors, plot, 0, layout.agg, this.#empty ? [] : [traders.everyone.lane], this.#empty ? [] : traderTopLabel(traders, w, layout.agg), false, true, this.#empty ? null : laneRange(traders.everyone.lane, true, this.#floor));
       else this.#paintRow(ctx, p, colors, plot, 0, layout.agg, [model.spot, model.perp].filter((l): l is LaneLine => l !== null), aggregateLabel(model, w, layout.agg, this.#filterNote(s)), false, lineCfg.rebase);
@@ -1057,21 +1100,25 @@ export class CvdPane {
     }
     // On a phone the chart marks where the flow begins and the readout says since when; the note over the lines is for the desktop column,
     // except while older flow is being loaded on demand.
-    const flowLoading = phone && this.#flowLoading() && (this.#since !== null || !Number.isFinite(earliest));
+    const flowLoading = phone && !feed && this.#flowLoading() && (this.#since !== null || !Number.isFinite(earliest));
     if (flowLoading) this.#paintSince(ctx, p, plot, this.#since ?? now, true);
     else if (this.#since !== null && !phone) this.#paintSince(ctx, p, plot, this.#since);
     ctx.strokeStyle = p.muted; ctx.globalAlpha = 0.55; ctx.beginPath(); ctx.moveTo(0, top + 0.5); ctx.lineTo(this.#w, top + 0.5); ctx.stroke(); ctx.globalAlpha = 1;
     if (maxScroll(layout, this.#h) > 0) this.#paintScrollbar(ctx, p, layout);
     if (this.#empty) { ctx.fillStyle = p.muted; ctx.font = `12px ${SANS}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      // By trader without lines has no rows at all: its words stand in the top row's room, in lines, clear of the price strip.
-      if (traders) wrapText(text => ctx.measureText(text).width, this.#empty, this.#w - 32, 4).forEach((line, i, all) => { ctx.fillText(line, this.#w / 2, layout.agg / 2 + (i - (all.length - 1) / 2) * 17); });
-      else ctx.fillText(this.#empty, this.#w / 2, Math.min(this.#h - 20, top + 36)); }
+      // By trader without lines has no rows at all: its words stand in the top row's room, in lines, clear of the price strip; on a phone, whose
+      // top row draws the price, in the rows' room, with the way to Plus under them where the groups are a part of it.
+      if (traders) {
+        const said = wrapText(text => ctx.measureText(text).width, this.#empty, this.#w - 32, 4), first = phone ? top + 40 : layout.agg / 2 - (said.length - 1) / 2 * 17;
+        said.forEach((line, i) => { ctx.fillText(line, this.#w / 2, first + i * 17); });
+        if (phone) this.#plusLink.style.top = `${Math.round(first + said.length * 17)}px`;
+      } else ctx.fillText(this.#empty, this.#w / 2, Math.min(this.#h - 20, top + 36)); }
     this.#paintRange(ctx, p, plot, model);
     this.#sharedX = this.#sharedLineX(); this.#paintSharedLine();
     if (traders) { this.#rest = null; this.#beside = false; this.#point(null); } // the groups' orders are not among the map's bubbles
     else this.#pointRow(model, sizes, layout);
-    this.#paintHover(ctx, p, model, layout, plot, w);
-    if (phone) this.#updateReadout(model);
+    this.#paintHover(ctx, p, chart, layout, plot, w);
+    if (phone) this.#updateReadout(chart, this.#empty ? null : traders);
   }
 
   // ---- the row pointed at, on the map ---------------------------------------------------------------------------------------------
@@ -1349,9 +1396,10 @@ export class CvdPane {
    * aggregate row, as tall as the pane makes it, with the price drawn over the flow. While `scale` is shared the spot and perpetual lines stand
    * on one axis of dollars at the left (its numbers inside the plot, over a halo), so their sizes read against each other; `own` gives each its
    * range, as every row has, so their shapes do. The price has its own axis in the margin at the right, with a tag at the newest price, and a
-   * time axis runs along the foot. The gutter's label is the legend: each line's colour beside its figure, the price's short line beside the price.
+   * time axis runs along the foot. The gutter's label is the legend (`label`, asked for once the newest price is known): each line's colour beside its
+   * figure, the price's short line beside the price. By trader has one line there, Everyone's on Hyperliquid BTC.
    */
-  #paintHero(ctx: CanvasRenderingContext2D, p: Palette, colors: LaneColors, plot: { x: number; w: number }, h: number, model: CvdModel, cfg: CvdSettings): void {
+  #paintHero(ctx: CanvasRenderingContext2D, p: Palette, colors: LaneColors, plot: { x: number; w: number }, h: number, model: CvdModel, cfg: CvdSettings, label: () => readonly LabelLine[]): void {
     const columns = model.columns, rebase = cfg.rebase, TOP = 12, FOOT = 22, inner = { y: TOP, h: Math.max(24, h - TOP - FOOT) };
     const lanes = [model.spot, model.perp].filter((l): l is LaneLine => l !== null);
     const shared = cfg.scale === 'shared' && lanes.length ? sharedRange(lanes, rebase, this.#floor) : null;
@@ -1431,19 +1479,21 @@ export class CvdPane {
     }
     ctx.restore();
 
-    this.#paintLabel(ctx, p, colors, 0, h, heroLabel(model, this.#windowName, rebase, this.#priceNow, this.#filterNote(this.store.state)));
+    this.#paintLabel(ctx, p, colors, 0, h, label());
   }
 
-  /** What the lines say where a finger points (or at the newest moment when none does), in the line under the header: the time, the price, and each kind's running delta, in the colours of the lines. */
-  #updateReadout(model: CvdModel): void {
+  /** What the lines say where a finger points (or at the newest moment when none does), in the line under the header: the time, the price, and each kind's running delta (by trader Everyone's), in the colours of the lines. */
+  #updateReadout(model: CvdModel, traders: TraderModel | null): void {
     // Only a pointer over the lines points at a moment (one in the gutter would read the window's edge).
     const cur = this.#pointer(), time = cur && cur.x >= this.#plot.x && cur.x <= this.#plot.x + this.#plot.w ? this.#timeAt(cur.x) : null, col = time === null ? -1 : columnAt(model.t0, model.t1, model.columns, time);
     const at = col >= 0 ? col : model.columns - 1, point = heroPoint(model, this.#priceCols, at);
     // Seconds only where a column is a few of them wide (a window of a quarter of an hour or less): on four hours or a day the minute says all there is.
     const at0 = model.t0 + (col + 0.5) / model.columns * (model.t1 - model.t0), when = col < 0 ? '' : model.t1 - model.t0 <= 900_000 ? clockSeconds(at0) : clock(at0);
     const part = (kind: 'sp' | 'pp', letter: string, v: number | null): string => v === null ? '' : ` <span class="${kind}">${letter} <b>${signedAmount(v)}</b></span>`;
+    // The groups' files end some seconds before now: with no finger on the lines Everyone is read where the line ends, not at the window's last column.
+    const everyone = traders ? col < 0 ? laneEnd(model.perp) : point.perp : null;
     const since = col < 0 && this.#since !== null && !this.#flowLoading() ? ` <span class="since">${t('since {time}', { time: clock(this.#since, this.#since < startOfDay(pageNow())) })}</span>` : '';
-    setHtml(this.#readout, `${when ? `<span class="when">${when}</span> ` : ''}${point.price !== null ? `<b>${fmtPrice(point.price)}</b>` : ''}${part('sp', t('S'), point.spot)}${part('pp', t('P'), point.perp)}${since}`);
+    setHtml(this.#readout, `${when ? `<span class="when">${when}</span> ` : ''}${point.price !== null ? `<b>${fmtPrice(point.price)}</b>` : ''}${traders ? everyone === null ? '' : ` <span class="pp">${traders.everyone.name} <b>${everyoneNet(traders, everyone)}</b></span>` : part('sp', t('S'), point.spot) + part('pp', t('P'), point.perp)}${since}`);
   }
 
   /** The notice above the rows: written again only when what it says changes (a node is not touched otherwise). */

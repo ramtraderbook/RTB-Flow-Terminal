@@ -1,0 +1,458 @@
+/*
+ * The Macro view (macro/): one layer over the whole page but the status bar, with a top bar made of the same decks, lamps and frames as the live
+ * view's. It makes no stacking level of its own, so its bar is lit by the glass (chrome.css, 50) as the live view's is, its chart lies under that
+ * light, and panels and menus open over it as they do over the map.
+ */
+/* Clear of a phone's notch and of the bar at its foot, as the live view is (its top is the toolbar's own, mobile.css). */
+.macro { position: absolute; inset: 0 0 var(--mc-foot, 26px) 0; box-sizing: border-box; padding: 0 env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px); display: flex; flex-direction: column; color: var(--text); overflow: hidden; }
+.macro[hidden] { display: none; }
+.macro > .toolbar { flex: none; }
+/* As tall as the live view's decks, so nothing under the bar moves when the view changes. */
+.macro > .toolbar > .deck { min-height: var(--mc-deck, 0); }
+/* The switch's deck is as large as the live view's own, however much this bar is drawn in to fit: the knob does not jump when the bars change places. */
+.macro > .toolbar.cockpit > .deck-view { zoom: calc(var(--mc-view-zoom, 1) / var(--bar-zoom, 1)); }
+.macro > .toolbar.cockpit > .deck-view > .mc-views { flex: none; height: var(--mc-views, 46px); }
+/* The drawing tools, and beside them (over them on a phone) one place that the chart and the fold share. */
+.mc-stage { position: relative; z-index: 40; flex: 1 1 auto; min-height: 0; display: grid; grid-template: minmax(0, 1fr) / auto minmax(0, 1fr); background: var(--bg); }
+.mc-stage > .mc-rail { grid-area: 1 / 1; }
+.mc-stage > :is(.mc-chart, .mc-fold) { grid-area: 1 / 2; }
+.mc-chart { position: relative; min-width: 0; overflow: hidden; }
+.mc-chart > canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.mc-chart > .mc-over { touch-action: none; outline: none; }
+.mc-chart.folded { visibility: hidden; }
+
+/* An instrument: its lamp, its name, its meter. A deck of them fills two rows, column by column, each as wide as its longest name. */
+.mc-bar .mc-inst { display: inline-flex; align-items: center; justify-content: space-between; gap: 4px; white-space: nowrap; }
+.toolbar.mc-bar .mc-inst { padding-right: 1px; }
+.mc-bar .mc-inst[hidden], .mc-bar > .deck[hidden] { display: none; }
+.mc-insts { display: grid; grid-auto-flow: column; grid-template-rows: auto auto; gap: 3px; }
+/* The page's own deck: words as wide as they are, the Guide taking what is left of its row, and the camera a small square. */
+.toolbar.cockpit.mc-bar .deck-tools.mc-own .deck-row:first-of-type { display: flex; }
+.toolbar.cockpit.mc-bar .deck-tools.mc-own .deck-row:first-of-type > :not(.plus-btn, .icon-btn) { flex: 1 1 auto; }
+.toolbar.cockpit.mc-bar .deck-tools.mc-own .deck-row:first-of-type > .icon-btn { flex: none; width: 24px; }
+.toolbar.cockpit.mc-bar .deck-tools.mc-own .deck-row:last-of-type { grid-template-columns: auto minmax(0, 1fr); }
+/* The panel of lamps: a recessed plate with a cell for every indicator. */
+.toolbar.mc-bar .mc-lamps { height: auto; display: inline-flex; align-items: center; justify-content: center; min-height: 0; padding: 0 5px; background: var(--bg); border: 1px solid var(--line); box-shadow: inset 0 1px 3px rgba(0, 0, 0, .22); }
+.mc-bar .mc-lamps:hover { border-color: var(--accent); }
+.mc-lamps > canvas { display: block; }
+.deck-mc-all > .deck-row { flex: 1 1 auto; }
+/* A gauge (meter.ts): where a reading stands among all its days so far. It is painted with four colours: its face, the rim, what is printed on the
+   face, and the hand that moves over it. Among its highest or lowest twentieth a light behind the face changes all four, and is the same in every
+   theme, as a lamp's is. The six types differ only in what is drawn; a row of lights is lit bulb by bulb, on a face that stays dark. */
+.mc-gauge, .mc-dial { --g-face: var(--bg); --g-rim: var(--edge, var(--line)); --g-print: var(--muted); --g-hand: var(--text); box-sizing: border-box; flex: none; overflow: hidden; background: var(--g-face); border: 1px solid var(--g-rim); border-radius: 2px; box-shadow: inset 0 1px 2px rgba(0, 0, 0, .28); }
+:is(.mc-gauge, .mc-dial)[data-face="paper"] { --g-face: #f4ecd6; --g-rim: #a8986c; --g-print: #82724c; --g-hand: #1f1a10; }
+:is(.mc-gauge, .mc-dial)[data-face="black"] { --g-face: #0c0e11; --g-rim: #454c56; --g-print: #8b939e; --g-hand: #f2f4f7; }
+.mc-gauge[data-lit="amber"] { --l-top: #ffdd80; --l-face: #ffc233; --l-rim: #a8720f; --l-print: #6b4a08; --l-hand: #1d1604; --l-deep: #d07c00; --l-glow: rgba(255, 184, 46, .55); }
+.mc-gauge[data-lit="green"] { --l-top: #bdf5ab; --l-face: #7fe06a; --l-rim: #33802a; --l-print: #1f5a17; --l-hand: #07200a; --l-deep: #2f9a22; --l-glow: rgba(96, 214, 76, .5); }
+.mc-gauge[data-lit="cyan"] { --l-top: #baeefb; --l-face: #6fd7f0; --l-rim: #1a7f9a; --l-print: #0b566b; --l-hand: #03212b; --l-deep: #0c87a6; --l-glow: rgba(74, 202, 236, .5); }
+.mc-gauge[data-lit="theme"] { --l-top: color-mix(in srgb, var(--ui) 72%, #fff); --l-face: var(--ui); --l-rim: color-mix(in srgb, var(--ui) 62%, #000); --l-print: color-mix(in srgb, var(--on-ui, #fff) 72%, var(--ui)); --l-hand: var(--on-ui, #fff); --l-deep: var(--ui); --l-glow: color-mix(in srgb, var(--ui) 52%, transparent); }
+.mc-gauge[data-lit="plain"] { --l-top: #fff; --l-face: #e3e8ef; --l-rim: #87909d; --l-print: #59616d; --l-hand: #10141a; --l-deep: #3d4550; --l-glow: rgba(214, 224, 238, .42); }
+/* White light says nothing on a light page: there such a reading is a dark window among light ones. */
+:is(.mc-gauge[data-face="paper"], :root[data-theme="light"] .mc-gauge[data-face="theme"])[data-lit="plain"] { --l-top: #6b7481; --l-face: #47505c; --l-rim: #2c333c; --l-print: #c9d0d9; --l-hand: #fff; --l-glow: rgba(60, 70, 84, .3); }
+.mc-gauge[data-lit]:not([data-kind="lights"]) { --g-face: var(--l-face); --g-rim: var(--l-rim); --g-print: var(--l-print); --g-hand: var(--l-hand); background: linear-gradient(var(--l-top), var(--l-face)); box-shadow: 0 0 5px var(--l-glow), inset 0 0 4px color-mix(in srgb, var(--l-rim) 42%, transparent); }
+.mc-gauge.key { width: 28px; height: 18px; } .mc-gauge.card { width: 56px; height: 36px; } .mc-gauge.large { width: 142px; height: 88px; border-radius: 4px; }
+.mc-gauge path { fill: none; stroke: var(--g-print); }
+.mc-gauge .mc-scale { stroke-width: .7; opacity: .75; } .mc-gauge .mc-ticks { stroke-width: .8; opacity: .75; } .mc-gauge .mc-ends { stroke-width: 2.2; }
+.mc-gauge.card:is([data-kind="window"], [data-kind="half"]) .mc-scale { stroke-width: 1; } .mc-gauge.card[data-kind="window"] .mc-ticks { stroke-width: 1.1; } .mc-gauge.card:is([data-kind="window"], [data-kind="half"]) .mc-ends { stroke-width: 3.6; }
+.mc-gauge.large:is([data-kind="window"], [data-kind="half"]) .mc-scale { stroke-width: 1.6; } .mc-gauge.large .mc-ticks { stroke-width: 1.6; } .mc-gauge.large .mc-ticks.fine { stroke-width: 1; } .mc-gauge.large:is([data-kind="window"], [data-kind="half"]) .mc-ends { stroke-width: 7; }
+.mc-gauge[data-lit]:not([data-kind="lights"]) :is(.mc-scale, .mc-ticks, .mc-ends) { opacity: 1; }
+/* What moves: a needle about its point, or a straight hand along the face; the faint one says where it stood some weeks before. */
+.mc-gauge .mc-needle { stroke: var(--g-hand); stroke-width: 1.5; transform: rotate(var(--now, 0deg)); transition: transform .16s ease-out; } .mc-gauge.card .mc-needle { stroke-width: 2; } .mc-gauge.large .mc-needle { stroke-width: 2.6; }
+.mc-gauge .mc-needle.was { opacity: .32; transform: rotate(var(--was, 0deg)); } .mc-gauge.key .mc-needle.was { stroke-width: 1.2; }
+.mc-gauge .mc-along { stroke: var(--g-hand); stroke-width: 1.5; transform: translateX(var(--now, 0px)); transition: transform .16s ease-out; }
+.mc-gauge .mc-along.was { opacity: .34; transform: translateX(var(--was, 0px)); }
+.mc-gauge:not([data-was="yes"]) .was, .mc-gauge:is([data-state="none"], :not([data-state])) :is(.mc-needle, .mc-along, .mc-hub, .mc-nib) { display: none; }
+/* Before the rule was published there was nobody to read it: dashed, and nothing lights. */
+.mc-gauge[data-state="early"] :is(.mc-needle, .mc-along, .mc-year) { stroke: var(--g-print); stroke-dasharray: 2.2 1.6; } .mc-gauge.key[data-state="early"] .mc-needle { stroke-width: 1.1; } .mc-gauge:is(.card, .large)[data-state="early"] .mc-needle { stroke-dasharray: 4 3; }
+/* The half dial is a face without a frame, as large as its scale. */
+.mc-gauge[data-kind="half"], .mc-gauge[data-kind="half"][data-lit] { overflow: visible; background: none; border-color: transparent; box-shadow: none; }
+.mc-gauge .mc-disc { fill: var(--g-face); stroke: var(--g-rim); stroke-width: .9; } .mc-gauge .mc-hub { fill: var(--g-hand); }
+.mc-gauge[data-kind="half"][data-lit] .mc-disc { filter: drop-shadow(0 0 2px var(--l-glow)); }
+/* A row of lights: as many as the reading stands high, in the light's colour only at an end. */
+.mc-gauge .mc-bulb { fill: var(--g-print); opacity: .26; } .mc-gauge .mc-bulb.on { fill: var(--g-hand); opacity: .78; }
+.mc-gauge[data-lit] .mc-bulb.on { fill: var(--l-face); opacity: 1; } :is(.mc-gauge[data-face="paper"], :root[data-theme="light"] .mc-gauge[data-face="theme"])[data-lit] .mc-bulb.on { fill: var(--l-deep); } .mc-gauge[data-kind="lights"][data-lit] { box-shadow: 0 0 4px var(--l-glow), inset 0 1px 2px rgba(0, 0, 0, .28); }
+.mc-gauge[data-state="early"] .mc-bulb.on { fill: none; stroke: var(--g-print); stroke-width: .6; stroke-dasharray: 1.4 .8; opacity: 1; }
+.mc-gauge[data-kind="lights"] .mc-along.was { fill: var(--g-hand); stroke: none; opacity: .6; }
+.mc-gauge .mc-number { fill: var(--g-hand); font: 700 10px/1 ui-sans-serif, system-ui, sans-serif; font-variant-numeric: tabular-nums; } .mc-gauge[data-state="early"] .mc-number { fill: var(--g-print); font-weight: 500; }
+/* The last year as a pen draws it, the two outer twentieths marked by a line each. */
+.mc-gauge .mc-year { stroke: var(--g-hand); stroke-width: 1.1; stroke-linejoin: round; } .mc-gauge .mc-edges { stroke-width: .5; stroke-dasharray: 1.4 1.4; opacity: .8; } .mc-gauge .mc-nib { fill: var(--g-hand); }
+
+/* The Compass: the same window with its seven zones for a scale, over the reading, as tall as the deck's two rows; and Horizon beside it, with its range of the year ahead. */
+:is(.deck-mc-compass, .deck-mc-horizon) > .deck-row { flex: 1 1 auto; align-items: stretch; }
+:is(.deck-mc-compass, .deck-mc-horizon) .split { display: flex; align-items: stretch; } .toolbar :is(.deck-mc-compass, .deck-mc-horizon) .split > .split-cfg { height: auto; }
+/* The lamp stands beside the reading, under the window, which has the key's whole width. */
+.toolbar.mc-bar :is(.mc-compass, .mc-horizon, .mc-all) { height: auto; display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; min-width: 64px; padding: 2px 4px; line-height: 1.15; }
+:root:not([data-bar="compact"]) .toolbar.mc-bar :is(.mc-compass, .mc-horizon, .mc-all)::before { translate: 0 12px; } :is(.mc-compass, .mc-horizon, .mc-hz-draw).locked::before { display: none; }
+.mc-bar :is(.mc-compass, .mc-horizon, .mc-all) > b { margin-left: 11px; font-size: 13px; font-variant-numeric: tabular-nums; }
+:is(.mc-compass, .mc-horizon) > .plus-tag { margin-left: 0; } :is(.mc-compass, .mc-horizon) > [hidden] { display: none; }
+/* Without a pass there is nothing to set. */
+.split > .mc-compass.locked + .split-cfg { display: none; }
+.mc-dial { width: 54px; height: 26px; }
+.mc-zone { fill: none; stroke: var(--g-print); stroke-width: 3; opacity: .35; }
+.mc-zone.here { stroke-width: 6; }
+.mc-cneedle { stroke: var(--g-hand); stroke-width: 1.8; transform: rotate(var(--now, 0deg)); transition: transform .16s ease-out; }
+.mc-cneedle.was { stroke-width: 1.4; opacity: .32; transform: rotate(var(--was, 0deg)); }
+.mc-dial:not([data-was="yes"]) .was, .mc-dial:is([data-state="none"], :not([data-state])) .mc-cneedle { display: none; }
+.mc-dial[data-state="early"] .mc-cneedle { stroke: var(--g-print); stroke-width: 1.3; stroke-dasharray: 2.2 1.6; }
+.mc-dial[data-state="supposed"] .mc-cneedle:not(.was) { stroke-dasharray: 4 2; }
+/* Horizon's window: the outer range, the inner one over it, the dotted middle, and a hair at the price they start from. What it says is a word, not a reading. */
+.toolbar.mc-bar .mc-horizon > b { font-size: 11px; font-weight: 600; } .mc-fan path { stroke: none; fill: var(--g-hand); } .mc-fan .mc-fan-wide { opacity: .15; } .mc-fan .mc-fan-narrow { opacity: .24; }
+.mc-fan :is(.mc-fan-mid, .mc-fan-now) { fill: none; stroke: var(--g-hand); stroke-width: 1.3; stroke-linecap: round; stroke-dasharray: .1 3.1; } .mc-fan .mc-fan-now { stroke: var(--g-print); stroke-width: .6; stroke-dasharray: none; opacity: .8; }
+.mc-fan[data-trust="limited"] :is(.mc-fan-wide, .mc-fan-narrow) { opacity: .1; }
+/* Without a pass there is nothing to set beside it, but something to know. */
+.split > :is(.mc-compass, .mc-horizon).locked { border-radius: var(--radius); } .deck-mc-horizon .split > .help { align-self: center; margin: 0 0 0 4px; } .mc-hz-pair { display: inline-flex; gap: 6px; }
+html[data-bar="compact"] .mc-hz-pair > .mc-hz-draw { display: inline-flex; align-items: center; gap: 6px; padding: 0 10px; } html[data-bar="compact"] .mc-hz-pair > button.help { width: 40px; height: auto; margin: 0; } html[data-bar="compact"] .mc-hz-pair > button.help::before { inset: 0; width: 12px; height: 18px; margin: auto; -webkit-mask-size: contain; mask-size: contain; }
+.mc-cname { display: none; }
+/* The bevelled frame gives every key of a bar one height; these two are as tall as their deck. */
+:root[data-frame="bevel"]:not([data-bar="compact"]) .toolbar.mc-bar :is(.mc-lamps, .mc-compass, .mc-horizon, .mc-all) { height: auto; }
+:root[data-frame="bevel"]:not([data-bar="compact"]) .toolbar.mc-bar :is(.mc-compass, .mc-horizon, .mc-all) { padding: 2px 4px; } :root[data-frame="bevel"]:not([data-bar="compact"]) .mc-bar :is(.mc-compass, .mc-horizon, .mc-all) > b { margin-left: 16px; }
+/* On a phone the lamp is at the left again. All signals have no name there: beside their figure the word for the end of the scale it is at says what it is of. */
+.mc-word { display: none; }
+html[data-bar="compact"] .mc-bar .mc-swipe > :is(.mc-compass, .mc-horizon, .mc-all) { flex-direction: row; gap: 7px; min-width: 0; padding: 0 10px 0 22px; } html[data-bar="compact"] .mc-bar .mc-swipe > .mc-all { gap: 4px; padding: 0 5px 0 17px; } html[data-bar="compact"] .mc-swipe > .mc-all::before { left: 5px; }
+html[data-bar="compact"] .mc-all > b { min-width: 2ch; text-align: right; } html[data-bar="compact"] .mc-word { display: inline-grid; font-size: 12px; font-weight: 600; }
+.mc-word > i { grid-area: 1 / 1; font-style: normal; visibility: hidden; } .mc-word[data-end="low"] > .low { visibility: visible; color: var(--bid-ink, var(--bid)); } .mc-word[data-end="high"] > .high { visibility: visible; color: var(--ask-ink, var(--ask)); }
+html[data-bar="compact"] .mc-swipe > :is(.mc-compass, .mc-horizon) > .mc-cname { display: inline; } html[data-bar="compact"] .mc-swipe > :is(.mc-compass, .mc-horizon, .mc-all) > b { margin-left: 0; }
+html[data-bar="compact"] .mc-swipe > :is(.mc-compass, .mc-horizon) > .mc-dial { width: 48px; height: 23px; }
+
+/* A touch screen's bar: one row to choose with, one of instruments that slides sideways under it. The switch between the views stands where the
+   live view's bar has it: on an upright phone in the second row before the last key, which is there the same 44 px wide (mobile.css .tb-time);
+   where the live bar is one row, in the first, moved along to the very place (switch.ts #lineUp). */
+html[data-bar="compact"] .mc-bar .mc-rows { display: grid; grid-template: "coin spans views . pen ends" 46px "swipe swipe swipe swipe swipe swipe" 44px / auto minmax(0, 320px) auto minmax(0, 1fr) 44px auto; gap: 0 8px; align-items: center; padding: 0 10px; }
+/* The coin: the phone's own list, unseen, over a key like the live view's. As wide for every coin, so that no other key moves when one is chosen. */
+html[data-bar="compact"] .mc-rows > .mc-coin { grid-area: coin; position: relative; display: grid; min-width: 76px; }
+html[data-bar="compact"] .mc-coin > select { position: absolute; z-index: 1; inset: 0; width: 100%; height: 100%; font-size: 16px; opacity: 0; }
+html[data-bar="compact"] .mc-coin > select:focus-visible + .coin-btn { outline: 2px solid var(--ui); outline-offset: 2px; }
+/* The spans, and at the row's end the rest and Plus: places of the grid on a wide bar, one box on an upright phone, whose second row has columns of its own. */
+html[data-bar="compact"] .mc-head { display: contents; }
+html[data-bar="compact"] .mc-head > .seg { grid-area: spans; display: flex; min-width: 0; }
+html[data-bar="compact"] .mc-head > .seg > button { flex: 1 1 0; min-width: 0; padding: 0; }
+html[data-bar="compact"] .mc-ends { grid-area: ends; display: flex; align-items: center; gap: 8px; }
+html[data-bar="compact"] .mc-rows > .mc-views { grid-area: views; margin-left: var(--mc-views-on, 0px); }
+html[data-bar="compact"] .mc-rows > .mc-pen { grid-area: pen; width: 44px; padding: 0 0 0 14px; display: inline-flex; align-items: center; justify-content: center; }
+html[data-bar="compact"] .mc-rows > .mc-pen::before { left: 7px; }
+html[data-bar="compact"] .mc-ends > .mc-more { flex: none; width: 44px; padding: 0; font-size: 18px; font-weight: 700; }
+html[data-bar="compact"] .mc-swipe { grid-area: swipe; align-self: start; display: flex; align-items: center; gap: 6px; margin: 0 -10px; padding: 0 10px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
+@media (max-width: 680px) {
+  html[data-layout="phone"][data-bar="compact"] .mc-bar .mc-rows { grid-template: "coin head head head" 46px "swipe swipe views pen" 44px / auto minmax(0, 1fr) auto 44px; }
+  html[data-layout="phone"][data-bar="compact"] .mc-head { grid-area: head; display: flex; align-items: center; gap: 8px; min-width: 0; }
+  html[data-layout="phone"][data-bar="compact"] .mc-head > .seg { flex: 1 1 0; }
+  html[data-layout="phone"][data-bar="compact"] .mc-rows > :is(.mc-views, .mc-pen) { align-self: start; margin-left: 0; }
+  html[data-layout="phone"][data-bar="compact"] .mc-swipe { margin-right: 0; padding-right: 0; }
+}
+/* A phone held sideways has little height: all of it in one row, the panel of lamps before the switch and the instruments after it. */
+html[data-bar="compact"] .mc-bar .mc-rows.mc-one { grid-template: "coin spans lamps views swipe pen ends" 46px / auto 176px auto auto minmax(0, 1fr) 44px auto; }
+html[data-bar="compact"] .mc-bar .mc-one > .mc-lamps { grid-area: lamps; height: 38px; padding: 0; }
+html[data-bar="compact"] .mc-one > .mc-swipe { align-self: center; margin: 0; padding: 0 14px 0 0; -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 16px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 16px), transparent); }
+html[data-bar="compact"] .mc-swipe::-webkit-scrollbar { display: none; }
+html[data-bar="compact"] .mc-swipe > button { flex: none; }
+html[data-bar="compact"] .mc-swipe > .mc-inst { padding: 0 5px 0 19px; gap: 5px; } html[data-bar="compact"] .mc-swipe > .mc-inst::before { left: 6px; } html[data-bar="compact"] .mc-swipe .mc-gauge { width: 34px; height: 22px; }
+html[data-bar="compact"] .mc-bar .mc-swipe > .mc-lamps { height: 38px; padding: 0 8px; }
+.mc-sheet-row { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px; }
+.mc-sheet-row .split { display: inline-flex; }
+@media (prefers-reduced-motion: reduce) { .mc-gauge :is(.mc-needle, .mc-along), .mc-cneedle { transition: none; } }
+
+/* What is written over the chart. */
+.mc-legend { position: absolute; left: 10px; top: 8px; max-width: calc(100% - 250px); display: flex; flex-direction: column; gap: 3px; font-size: 12px; pointer-events: none; }
+.mc-legend button { pointer-events: auto; }
+.mc-candle { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; font-variant-numeric: tabular-nums; padding: 0 4px 1px 2px; align-self: flex-start; background: color-mix(in srgb, var(--bg) 72%, transparent); }
+.mc-candle strong { font-size: 15px; }
+.mc-grain { color: var(--muted); }
+.mc-day { font-weight: 600; } .mc-whole { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
+.mc-part { display: inline-flex; gap: 4px; align-items: baseline; }
+.mc-part i { font-style: normal; color: var(--muted); }
+.mc-part b { font-weight: 600; }
+.mc-part.up b { color: var(--candle-up); } .mc-part.down b { color: var(--candle-down); }
+.mc-lines { display: flex; flex-direction: column; gap: 2px; align-items: flex-start; }
+.mc-lines[hidden] { display: none; }
+:is(.mc-line, .mc-hz) { display: inline-flex; align-items: center; gap: 6px; padding: 1px 4px 1px 2px; font-variant-numeric: tabular-nums; background: color-mix(in srgb, var(--bg) 72%, transparent); }
+.mc-line.early { opacity: .62; }
+.mc-key { display: inline-block; width: 12px; height: 0; border-top: 3px solid var(--key); }
+.mc-key.dashed { border-top-style: dashed; }
+.mc-by { min-height: 0; height: 17px; padding: 0 4px; font-size: 11px; font-weight: 600; }
+/* A line off its own place: its multiple stands out, with the way back beside it. */
+.mc-place { display: inline-flex; gap: 2px; }
+.mc-line.moved .mc-by { color: var(--bg); background: var(--text); border-color: var(--text); }
+.mc-home { position: relative; min-height: 0; width: 20px; height: 17px; padding: 0; }
+.mc-reset { align-self: flex-start; display: inline-flex; align-items: center; gap: 4px; min-height: 0; height: 20px; margin-top: 2px; padding: 0 7px 0 5px; font-size: 11px; font-weight: 600; }
+.mc-reset[hidden], .mc-home[hidden] { display: none; }
+:is(.mc-home, .mc-reset)::before { content: ""; width: 11px; height: 11px; background: currentColor; -webkit-mask: var(--mark-back) center / contain no-repeat; mask: var(--mark-back) center / contain no-repeat; --mark-back: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23000' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.2 3.4A4.6 4.6 0 1 1 1.4 6.6M2 .9v2.7h2.7'/%3E%3C/svg%3E"); }
+.mc-home::before { position: absolute; inset: 0; margin: auto; }
+.mc-value { font-weight: 600; }
+:is(.mc-line, .mc-hz) > .mc-tools { position: static; }
+/* Horizon's row: its two ranges and their middle for a mark, then what it says; pointed at right of today, the prices of that day. */
+.mc-hz { align-self: flex-start; } .mc-hz[hidden], .mc-hz > [hidden] { display: none; }
+.mc-hz-key { flex: none; width: 12px; height: 11px; --ink: color-mix(in srgb, var(--text) 18%, transparent); background: radial-gradient(circle, var(--text) 0.8px, transparent 1px) 0 50% / 4px 3px repeat-x, linear-gradient(var(--ink), var(--ink)) 0 50% / 100% 5px no-repeat, var(--ink); }
+.mc-hz-words::before { content: "· "; margin-left: -2px; color: var(--muted); } .mc-hz-name[hidden] + .mc-hz-words::before { content: none; }
+.mc-hz-words > * { color: var(--muted); } .mc-hz-words > b { color: var(--text); font-weight: 600; } .mc-hz-words > * + *::before { content: " · "; font-weight: 400; color: var(--muted); }
+.mc-hz .mc-by { white-space: nowrap; }
+/* On a phone two short lines, as high as the key they stand beside: pointed at or not, the row is as tall. */
+.mc-hz.slim { flex-wrap: wrap; } .mc-hz.slim .mc-hz-words { display: flex; flex-direction: column; line-height: 12px; } .mc-hz.slim > .mc-hz-words[hidden] { display: none; } .mc-hz.slim .mc-hz-words::before, .mc-hz.slim .mc-hz-words > * + *::before { content: none; }
+.mc-measure[aria-pressed="true"] { opacity: 1 !important; color: var(--bg); background: var(--text); border-color: var(--text); }
+.mc-note { align-self: flex-start; padding: 0 4px 0 2px; font-size: 10px; color: var(--muted); background: color-mix(in srgb, var(--bg) 72%, transparent); }
+.mc-note.cut { color: var(--text); font-weight: 600; }
+html[data-bar="compact"] .mc-legend { left: 6px; top: 6px; max-width: calc(100% - 156px); font-size: 11px; }
+html[data-bar="compact"] .mc-legend .mc-name { min-height: 0; height: 24px; padding: 0 6px; background: none; border-color: transparent; font: inherit; color: var(--text); }
+html[data-bar="compact"] .mc-legend .mc-by { height: 24px; min-width: 32px; }
+html[data-bar="compact"] .mc-legend .mc-home { width: 30px; height: 24px; }
+html[data-bar="compact"] .mc-legend .mc-reset { height: 26px; }
+/* A phone held sideways: the lines' names beside one another, not under one another. */
+/* Upright, the ground behind the candle's words ends with them: how far it is from the high has a line of its own. */
+@media (max-width: 680px) {
+  html[data-layout="phone"][data-bar="compact"] .mc-candle { display: block; line-height: 1.5; }
+  html[data-layout="phone"][data-bar="compact"] .mc-candle > * { margin-right: 10px; }
+  html[data-layout="phone"][data-bar="compact"] .mc-candle > :is(.mc-off, .mc-whole) { display: flex; margin-right: 0; }
+}
+@media (max-height: 520px) { html[data-bar="compact"] .mc-lines { flex-flow: row wrap; gap: 2px 8px; } }
+.mc-striptools { position: absolute; inset: 0; pointer-events: none; }
+.mc-striptools > span { position: absolute; pointer-events: auto; }
+.mc-tall::before { content: ""; position: absolute; inset: 0; margin: auto; width: 11px; height: 11px; background: currentColor; -webkit-mask: var(--mark-tall) center / contain no-repeat; mask: var(--mark-tall) center / contain no-repeat; --mark-tall: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23000' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 4.2 6 1.2l3 3M3 7.8l3 3 3-3M6 1.6v8.8'/%3E%3C/svg%3E"); }
+.script-row-tool > :is(.mc-tall, .mc-dye)[aria-pressed="true"] { opacity: 1; }
+/* A line that goes from hollow to full: the price drawn in the strip's colours. */
+.mc-dye::before { content: ""; position: absolute; inset: 0; margin: auto; width: 11px; height: 11px; background: currentColor; -webkit-mask: var(--mark-dye) center / contain no-repeat; mask: var(--mark-dye) center / contain no-repeat; --mark-dye: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23000' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1.4 9.6 4.6 6' stroke-width='1.2'/%3E%3Cpath d='M4.6 6 7 7.6' stroke-width='2.1'/%3E%3Cpath d='M7 7.6 10.4 2.6' stroke-width='3'/%3E%3C/svg%3E"); }
+.script-row-tool > .mc-dye[aria-pressed="true"] { color: var(--bg); background: var(--text); border-color: var(--text); }
+
+/* Replay: the live map's own bar, with a slider over the years. */
+.mc-chart .mc-replay { position: absolute; z-index: 3; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; padding: 5px 9px; font-size: 11px; color: var(--text); background: var(--face, var(--panel)); border: 1px solid var(--edge, var(--line)); border-radius: var(--radius); }
+.mc-chart .mc-replay[hidden] { display: none; }
+.mc-slide { width: clamp(120px, 26vw, 420px); }
+.mc-replay .replay-time { min-width: 7.5em; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* Under a finger: as wide as the chart, its keys as high as a finger needs; on an upright phone in two rows, Play, the slider and the day first. */
+html[data-bar="compact"] .mc-chart .mc-replay { left: 6px; right: 6px; transform: none; gap: 6px; padding: 5px 6px; font-size: 12px; }
+html[data-bar="compact"] .mc-replay > :is(button, select) { flex: none; height: 38px; min-height: 38px; min-width: 44px; } html[data-bar="compact"] .mc-replay > .replay-play { width: 44px; }
+html[data-bar="compact"] .mc-replay > .mc-slide { flex: 1 1 60px; width: auto; min-width: 60px; height: 38px; margin: 0; } html[data-bar="compact"] .mc-replay > .replay-time { min-width: 0; text-align: center; }
+@media (max-width: 680px) {
+  html[data-bar="compact"] .mc-chart .mc-replay { flex-wrap: wrap; } html[data-bar="compact"] .mc-replay > .replay-play { order: -3; }
+  html[data-bar="compact"] .mc-replay > .mc-slide { order: -2; flex: 1 1 calc(100% - 160px); } html[data-bar="compact"] .mc-replay > .replay-time { order: -1; } html[data-bar="compact"] .mc-replay > select { flex: 1 1 0; min-width: 0; text-overflow: ellipsis; }
+}
+
+/* What survived in a band of prices. */
+.mc-survived { position: absolute; z-index: 3; width: 372px; padding: 7px 10px 8px; font-size: 12px; background: var(--panel); border: 1px solid var(--edge, var(--line)); border-radius: var(--radius); box-shadow: 0 6px 22px rgba(0, 0, 0, .18); }
+.mc-survived[hidden] { display: none; }
+.mc-survived p { margin: 4px 0; line-height: 1.35; }
+.mc-sv-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.mc-sv-rows { display: flex; flex-direction: column; gap: 1px; margin: 5px 0; }
+.mc-sv-row { display: grid; grid-template-columns: 150px 1fr 48px; align-items: center; gap: 8px; min-height: 0; height: 21px; padding: 0 4px; text-align: left; background: none; border-color: transparent; font-size: 11px; font-weight: 400; }
+.mc-sv-row:hover { border-color: var(--line); }
+.mc-sv-row.now { font-weight: 600; }
+.mc-sv-when { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mc-sv-bar { position: relative; display: block; height: 11px; }
+.mc-sv-bar i { position: absolute; inset: 0 auto 0 0; width: var(--all); min-width: 2px; border: 1px solid var(--muted); box-sizing: border-box; opacity: .8; }
+.mc-sv-bar b { position: absolute; inset: 0 auto 0 0; width: calc(var(--all) * 1); background: linear-gradient(90deg, var(--accent) var(--left), transparent var(--left)); }
+.mc-sv-share { text-align: right; font-variant-numeric: tabular-nums; }
+.mc-sv-total { font-weight: 600; }
+.mc-sv-key { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 11px; }
+.mc-sv-key i { width: 14px; height: 9px; box-sizing: border-box; }
+.mc-sv-key i.left { background: var(--accent); } .mc-sv-key i.gone { border: 1px solid var(--muted); margin-left: 8px; }
+
+/* Fold. */
+.mc-fold { position: relative; min-width: 0; overflow: hidden; background: var(--bg); }
+.mc-fold[hidden] { display: none; }
+.mc-fold > canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.mc-fold-head { position: absolute; left: 12px; top: 10px; display: flex; flex-direction: column; gap: 3px; font-size: 12px; pointer-events: none; font-variant-numeric: tabular-nums; }
+.mc-fold-head > b { font-size: 15px; }
+.mc-fold-chip { display: inline-flex; align-items: center; gap: 6px; }
+.mc-fold-said { position: absolute; left: 12px; bottom: 30px; max-width: 70%; font-size: 11px; color: var(--muted); }
+
+/* The pop-ups: an indicator's own card and the catalogue. */
+.mc-spark { display: block; width: 100%; height: 34px; }
+.mc-past { display: block; width: 100%; margin: 4px 0 2px; touch-action: pan-y; cursor: crosshair; }
+.mc-past[hidden] { display: none; }
+.mc-asks { margin: 2px 0 6px; }
+.panel .mc-in-guide { align-self: flex-start; margin-top: 12px; }
+.panel .mc-in-course { align-self: flex-start; margin-top: 8px; }
+.panel .mc-asks { color: var(--text); }
+.mc-said { display: flex; align-items: center; gap: 8px; margin: 8px 0; font-size: 13px; }
+.mc-said-dial { flex: none; display: inline-flex; margin-right: 3px; } .mc-said b { margin-right: 5px; white-space: nowrap; }
+.mc-card .mc-gauge { width: 42px; height: 27px; }
+.mc-choices { display: flex; gap: 6px; margin: 6px 0 10px; }
+.mc-case-head { display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: 12px; margin: 8px 0 2px; }
+.mc-case-head span { color: var(--muted); }
+.mc-cases { width: 100%; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
+.mc-cases td { padding: 2px 6px 2px 0; border-top: 1px solid var(--line); }
+.mc-cases td:nth-child(n + 2) { text-align: right; }
+.mc-cases tr { cursor: pointer; } .mc-cases tr:hover td { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.mc-cases tr.early { color: var(--muted); font-style: italic; }
+.mc-lit { margin: 2px 0 4px; padding-bottom: 12px; border-bottom: 1px solid var(--line); } .mc-lit > h4 { margin: 0 0 7px; }
+.mc-lit-rows { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 7px 14px; align-items: baseline; } .mc-lit-rows > span { color: var(--muted); } .mc-lit-rows b { margin-left: 6px; color: var(--text); font-size: 15px; font-variant-numeric: tabular-nums; }
+.mc-lit-rows > div { display: flex; flex-wrap: wrap; gap: 5px; } .mc-lit-rows i { color: var(--muted); font-style: normal; }
+.panel .mc-lit-name { min-height: 24px; padding: 1px 9px; font-size: 12px; font-weight: 600; }
+html[data-bar="compact"] .panel .mc-lit-name { min-height: 36px; padding: 4px 12px; font-size: 13px; }
+.mc-group > h4 { margin: 14px 0 0; }
+.mc-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(232px, 1fr)); gap: 8px; }
+.mc-card { display: flex; flex-direction: column; gap: 4px; padding: 6px 8px 7px; border: 1px solid var(--line); border-radius: var(--radius); }
+.mc-card[hidden] { display: none; }
+.mc-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.panel .mc-card .mc-card-name { padding: 0; min-height: 0; background: none; border: 0; box-shadow: none; font-weight: 600; text-align: left; color: var(--text); }
+.mc-card-name:hover { text-decoration: underline; }
+.mc-card > p { margin: 0; flex: 1 1 auto; font-size: 11px; line-height: 1.35; color: var(--muted); }
+.mc-card-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+.mc-card-foot > button { flex: none; min-height: 0; height: 22px; padding-top: 0; padding-bottom: 0; white-space: nowrap; }
+.mc-when { margin-left: auto; font-size: 10px; color: var(--muted); }
+.mc-find { width: 100%; }
+html[data-bar="compact"] .mc-find { min-height: 40px; padding: 0 10px; font-size: 16px; }
+.panel .mc-whose { margin-top: 8px; }
+
+/* Drawing: a column of tool families beside the chart, so nothing on it is covered; a phone has them in a strip under it. */
+.macro .mc-stage > .mc-rail.draw-rail { position: relative; z-index: 4; flex: none; box-sizing: border-box; width: 42px; padding: 4px; gap: 1px; background: var(--panel); border: 0 solid var(--line); border-right-width: 1px; border-radius: 0; box-shadow: none; overflow: hidden auto; }
+.macro .mc-stage > .mc-rail.draw-rail[hidden] { display: none; }
+.macro .mc-rail.draw-rail .draw-icon { position: relative; flex: 1 1 30px; box-sizing: border-box; width: 100%; min-width: 0; height: auto; min-height: 21px; max-height: 32px; padding: 0; }
+.macro .mc-rail.draw-rail .draw-icon.draw-magnet { flex-basis: 38px; min-height: 30px; max-height: 38px; }
+/* The longest words for Weak and Strong (Сильный, Schwach) are as wide as the column. */
+.macro .mc-rail .draw-magnet-mode { font-size: 8.5px; letter-spacing: -.04em; }
+.macro .mc-rail.draw-rail .draw-icon.draw-list-btn { flex-basis: 34px; max-height: 36px; }
+.macro .mc-rail .draw-glyph { width: 18px; height: 18px; stroke-width: 1.6; }
+/* The corner that says there are more tools behind this one. */
+.mc-family::after { content: ""; position: absolute; right: 3px; bottom: 3px; border: 2.5px solid; border-color: transparent currentColor currentColor transparent; opacity: .45; }
+.mc-railoff { margin-top: auto; }
+/* No level of its own: its panels stand over the glass's canvas (50), as the page's pop-ups do. */
+.mc-drawing { position: absolute; pointer-events: none; }
+.mc-drawing[hidden] { display: none; }
+html[data-material="glass"] .mc-drawing > .draw-editor:not(.glass-over) { background: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; }
+.mc-drawing > * { pointer-events: auto; }
+.mc-spot { position: absolute; width: 1px; height: 1px; }
+.macro .mc-drawing > .mc-fly.draw-editor { position: absolute; z-index: 56; width: 258px; max-width: calc(100% - 12px); max-height: calc(100% - 14px); box-sizing: border-box; padding: 7px 6px 6px; gap: 1px; overflow: hidden auto; }
+.macro .mc-drawing > .draw-editor[hidden] { display: none; }
+.mc-fly-name { padding: 0 6px 4px; font-size: 12px; }
+.mc-tool { position: relative; display: flex; align-items: stretch; border-radius: var(--radius); }
+.mc-tool:hover { background: color-mix(in srgb, var(--accent) 13%, transparent); }
+.mc-tool.on { background: var(--text); color: var(--bg); }
+/* A row or a name that can be pressed, not a key: no design gives it a face. */
+.mc-flat { background: none !important; box-shadow: none !important; border-color: transparent !important; }
+:is(.macro .draw-editor, .panel) .mc-tool > button { min-height: 0; height: auto; border: 0; color: inherit; font-weight: 500; }
+.mc-tool > .mc-tool-take { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 9px; padding: 4px 6px; text-align: left; font-size: 12px; }
+.mc-tool-take > span { display: flex; flex-direction: column; min-width: 0; }
+.mc-tool-take small { font-weight: 400; font-size: 11px; line-height: 1.3; color: var(--muted); white-space: normal; }
+.mc-tool .draw-glyph { width: 19px; height: 19px; stroke-width: 1.5; }
+.mc-tool > .mc-tool-put { flex: none; width: 28px; padding: 0; display: inline-flex; align-items: center; justify-content: center; opacity: .5; }
+.mc-tool > .mc-tool-put[hidden] { display: none; }
+.mc-tool > .mc-tool-put .draw-glyph { width: 16px; height: 16px; }
+.mc-tool > .mc-tool-put:is(:hover, :focus-visible) { opacity: 1; color: var(--accent); }
+.mc-fly-says { display: flex; flex-direction: column; gap: 3px; min-height: 76px; margin-top: 4px; padding: 6px 6px 0; border-top: 1px solid var(--line); font-size: 11px; line-height: 1.35; color: var(--text); }
+.mc-fly-says small { color: var(--muted); }
+.mc-toolgroup > h4 { display: flex; align-items: baseline; gap: 8px; margin: 14px 0 4px; }
+.mc-toolgroup > h4 small { font-weight: 400; color: var(--muted); text-transform: none; letter-spacing: 0; font-size: 11px; }
+.mc-toolgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 4px; }
+.mc-toolgrid > .mc-tool { border: 1px solid var(--line); }
+.mc-toolgrid > .mc-tool[hidden] { display: none; }
+.mc-toolgrid .mc-tool-take { align-items: flex-start; padding: 6px 8px; }
+.macro .mc-drawing > .draw-say.mc-say { top: auto; z-index: 54; }
+/* A phone's list of tools is as wide as the screen: the next step waits until it closes. */
+.macro .mc-drawing.picking > .mc-say.phone { display: none; }
+.mc-say .draw-glyph { width: 15px; height: 15px; display: block; }
+
+/* The card of the drawing selected. */
+.macro .mc-drawing > .mc-dcard.draw-editor { position: absolute; z-index: 55; box-sizing: border-box; width: 268px; max-width: none; padding: 0; gap: 0; overflow: hidden auto; }
+.mc-dcard-head { display: flex; align-items: center; gap: 6px; padding: 5px 5px 5px 9px; border-bottom: 1px solid var(--line); cursor: grab; touch-action: none; }
+.mc-dcard-head > b { flex: 1 1 auto; min-width: 0; font-size: 12px; line-height: 1.2; overflow-wrap: anywhere; }
+.macro .mc-dcard.draw-editor .mc-dcard-head > .draw-icon { flex: none; width: 20px; height: 20px; min-height: 0; }
+.mc-dcard-head > .help { flex: none; margin: 0; }
+.mc-dcard-head .draw-glyph { width: 13px; height: 13px; display: block; }
+.mc-dcard-pic .draw-glyph { width: 17px; height: 17px; }
+.mc-dcard.folded .mc-dcard-head { border-bottom: 0; }
+.mc-dcard.folded .mc-dcard-body { display: none; }
+.mc-dcard:not(.folded) .mc-fold-key .draw-glyph { transform: rotate(180deg); }
+.mc-dcard-body { display: flex; flex-direction: column; gap: 8px; padding: 8px 9px 9px; }
+.mc-dcard-body > [hidden] { display: none; }
+.mc-dcard-says { margin: 0; line-height: 1.35; color: var(--muted); }
+/* Hits against luck: the band is what the same drawing put elsewhere meets, the mark is this one. */
+.mc-track { position: relative; height: 34px; margin: 2px 4px 0; }
+.mc-track::before { content: ""; position: absolute; left: 0; right: 0; top: 18px; height: 2px; background: var(--line); }
+.mc-chance { position: absolute; left: var(--low); width: calc(var(--high) - var(--low)); top: 14px; height: 10px; border-radius: 5px; background: color-mix(in srgb, var(--muted) 42%, transparent); }
+.mc-hit { position: absolute; left: var(--at); top: 13px; width: 12px; height: 12px; margin-left: -6px; box-sizing: border-box; border-radius: 50%; background: var(--panel); border: 2.5px solid var(--text); transition: left .25s ease-out; }
+.mc-track.more .mc-hit { background: var(--accent); border-color: var(--accent); }
+.mc-track > b { position: absolute; left: var(--at); top: -2px; transform: translateX(-50%); font-size: 11px; transition: left .25s ease-out; }
+.mc-track > small { position: absolute; left: clamp(38px, var(--mid), calc(100% - 38px)); top: 25px; transform: translateX(-50%); font-size: 10px; color: var(--muted); white-space: nowrap; }
+.mc-luck { display: flex; flex-direction: column; gap: 7px; }
+.mc-luck-said, .mc-luck-since { display: flex; gap: 7px; margin: 0; line-height: 1.35; }
+.mc-luck-said > span { flex: 1 1 auto; }
+.mc-luck-since { color: var(--muted); padding-left: 16px; }
+/* A rule's lamp: full where it holds, a bar where it is broken, a ring where it is near. Told apart by shape, not by colour. */
+.mc-lamp { flex: none; display: inline-block; width: 9px; height: 9px; margin-top: 3px; box-sizing: border-box; border-radius: 50%; }
+.mc-lamp.ok { background: var(--accent); }
+.mc-lamp.near { border: 2px solid var(--muted); }
+.mc-lamp.no { height: 3px; margin-top: 6px; border-radius: 1px; background: var(--text); }
+.mc-figures { display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; margin: 0; padding-top: 7px; border-top: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+.mc-figures dt { display: flex; gap: 6px; color: var(--muted); }
+.mc-figures dd { margin: 0; text-align: right; font-weight: 600; overflow-wrap: anywhere; }
+.mc-luck[hidden] + .mc-figures { padding-top: 0; border-top: 0; }
+.mc-opts { display: flex; flex-direction: column; align-items: flex-start; gap: 5px; padding-top: 7px; border-top: 1px solid var(--line); }
+.mc-opt { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; }
+.mc-opt > :is(select, input) { flex: 0 1 60%; min-width: 0; box-sizing: border-box; height: 24px; font: inherit; }
+.mc-opt > input[type="number"] { flex-basis: 62px; }
+.mc-opt > select { flex-basis: auto; min-width: 60%; }
+.mc-dcard .draw-controls { gap: 2px; flex-wrap: nowrap; }
+.mc-dcard .draw-swatches { gap: 2px; }
+.macro .mc-dcard.draw-editor .draw-widths > button { min-width: 0; padding: 0 6px; }
+.mc-dcard .draw-text { flex: 1 1 74px; width: 74px; min-width: 60px; }
+.mc-dcard textarea.draw-text { width: 100%; height: 46px; resize: vertical; }
+.macro .mc-dcard.draw-editor .draw-controls .draw-icon { width: 25px; height: 25px; min-height: 0; }
+
+/* The list of drawings, and the magnet's own picture. */
+.panel .mc-list-name { display: flex; align-items: center; gap: 8px; min-height: 28px; background: none; border-color: transparent; }
+.mc-list-name > span { flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; text-align: left; }
+.mc-list-name small { flex: none; font-weight: 400; color: var(--muted); }
+.panel .draw-list-row .draw-icon { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; min-height: 0; padding: 0; background: none; border-color: transparent; }
+.panel .draw-list-row .draw-icon.on { background: var(--text); color: var(--bg); }
+.draw-list-row.chosen { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.mc-magnet-art { display: block; margin: 2px auto 8px; border: 1px solid var(--line); border-radius: var(--radius); }
+
+/* A phone: the tools in a strip under the chart that slides sideways, the card and the next step along the chart's foot. */
+html[data-bar="compact"] .mc-stage { grid-template: minmax(0, 1fr) auto / minmax(0, 1fr); }
+html[data-bar="compact"] .mc-stage > :is(.mc-chart, .mc-fold) { grid-area: 1 / 1; }
+.macro .mc-stage > .mc-rail.draw-rail.phone { grid-area: 2 / 1; flex-direction: row; flex-wrap: nowrap; width: 100%; height: 50px; left: auto; right: auto; bottom: auto; padding: 5px 6px; gap: 3px; border-width: 1px 0 0; overflow: auto hidden; }
+.macro .mc-rail.draw-rail.phone .draw-icon { flex: 0 0 42px; width: 42px; height: 40px; max-height: none; }
+.macro .mc-rail.draw-rail.phone .draw-sep { flex: 0 0 1px; }
+.macro .mc-rail.draw-rail.phone .mc-railoff { margin: 0 0 0 auto; order: -1; }
+.macro .mc-drawing > .mc-dcard.draw-editor.phone { left: 6px; right: 6px; bottom: 28px; top: auto; width: auto; max-height: min(46%, 300px); }
+.macro .mc-dcard.draw-editor.phone .draw-controls .draw-icon { width: 38px; height: 38px; }
+.macro .mc-dcard.draw-editor.phone .mc-dcard-head > .draw-icon { width: 34px; height: 34px; }
+.mc-dcard.phone .draw-swatch { width: 28px; height: 28px; }
+.mc-dcard.phone .draw-text { height: 38px; font-size: 16px; }
+@media (prefers-reduced-motion: reduce) { .mc-hit, .mc-track > b { transition: none; } }
+
+/* The Compass's card: its zones from the highest down, a bar of each one's colour, and the price in its place among them. */
+.mc-zones { display: grid; margin: 6px 0 8px; font-size: 12px; font-variant-numeric: tabular-nums; }
+.mc-zone-row { display: grid; grid-template-columns: 8px 92px 1fr auto; align-items: center; gap: 8px; min-height: 21px; }
+.mc-zone-row > i { align-self: stretch; background: var(--zone); margin: 0 0 1px; }
+.mc-zone-row > :is(.mc-zone-range, .mc-zone-last) { color: var(--muted); }
+.mc-zone-row > .mc-zone-now { font-weight: 600; }
+.mc-zone-row.here { background: color-mix(in srgb, var(--zone) 14%, transparent); }
+.mc-zone-row.here > i { width: 12px; }
+.mc-zone-row.here > :is(span, .mc-zone-range) { color: var(--text); }
+.mc-signals td:nth-child(2) { width: 74px; } .mc-signals td:nth-child(4) { color: var(--muted); }
+html[data-bar="compact"] .mc-signals td:nth-child(n + 2) { width: auto; white-space: nowrap; }
+.mc-parts { flex-wrap: wrap; }
+
+/* Horizon's card: a hundred dots on their way through its range, and under them what was measured, a line for each day: how many of a hundred ended inside, with a mark at what the range aims at. */
+.panel .mc-hundred > .fig { margin: 4px 0 8px; } .mc-hundred > .fig > .fig-canvas { touch-action: pan-y; }
+.mc-held { display: grid; gap: 2px; font-size: 12px; font-variant-numeric: tabular-nums; }
+.mc-held > p { margin: 0 0 1px; } .mc-held > div { display: grid; grid-template-columns: 78px minmax(0, 1fr) minmax(0, 1fr); column-gap: 14px; align-items: center; min-height: 19px; } .mc-held > .mc-held-head { align-items: end; color: var(--muted); font-size: 11px; line-height: 1.3; } .mc-held-head b { color: var(--text); font-weight: 600; }
+.mc-held-cell { display: grid; grid-template-columns: minmax(0, 1fr) 2.2em; align-items: center; gap: 6px; } .mc-held-cell > b { font-weight: 600; } .mc-held > .on b { color: var(--muted); font-weight: 400; }
+.mc-held-cell > i { position: relative; height: 8px; background: color-mix(in srgb, var(--text) 12%, transparent); } .mc-held-cell > i::before { content: ""; position: absolute; inset: 0 auto 0 0; width: calc(var(--p, 0) * 1%); background: var(--text); opacity: .72; } .mc-held > .on i::before { opacity: .38; }
+.mc-held-cell > i::after { content: ""; position: absolute; top: -3px; bottom: -3px; left: calc(var(--aim) * 1%); width: 2px; margin-left: -1px; background: var(--text); box-shadow: 0 0 0 1px var(--panel); }
+.mc-hundred + .panel-note { color: var(--text); } .mc-hz-stand { margin: 2px 0 6px; font-weight: 600; } :is(.mc-hz-stand, .mc-foot-note, .mc-choices > *)[hidden] { display: none; } .mc-hz-use { margin: 8px 0 0; padding-left: 16px; color: var(--muted); font-size: 11px; line-height: 1.45; } .mc-hz-use > li + li { margin-top: 3px; }
+
+/* All signals (together-key.ts), beside the panel of lamps: a bead over the scale for each of the four families. */
+.deck-mc-all > .deck-row { align-items: stretch; gap: 4px; }
+.mc-gauge.mc-alldial.key { width: 54px; height: 26px; } html[data-bar="compact"] .mc-swipe .mc-gauge.mc-alldial { width: 46px; height: 22px; } .mc-gauge.mc-alldial.card { width: 112px; height: 53px; border-radius: 3px; }
+.mc-gauge.mc-alldial :is(.mc-scale, .mc-ticks) { stroke-width: .8; } .mc-gauge.mc-alldial .mc-ends { stroke-width: 2.8; } .mc-gauge.mc-alldial .mc-needle { stroke-width: 1.8; } .mc-gauge.mc-alldial .mc-needle.was { stroke-width: 1.4; } .mc-gauge.mc-alldial[data-supposed] .mc-needle:not(.was) { stroke-dasharray: 4 2; }
+.mc-bead { fill: var(--g-hand); stroke: var(--g-face); stroke-width: .5; } .mc-gauge[data-state="none"] .mc-bead, .mc-gauge:not([data-state]) .mc-bead { display: none; } .mc-gauge[data-state="early"] .mc-bead { fill: var(--g-print); }
+
+/* Its pop-up's picture: every signal on a scale from as low as ever to as high as ever, a row for each family, and a line through the average of the four. */
+.mc-recipe { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr) 2.2em; column-gap: 12px; align-items: center; margin: 8px 0 2px; font-size: 12px; font-variant-numeric: tabular-nums; }
+.mc-recipe > span { color: var(--text); } .mc-recipe > span > i { margin-left: 5px; color: var(--muted); font-style: normal; font-size: 11px; } .mc-recipe > b { text-align: right; }
+.mc-recipe-row { position: relative; height: 26px; cursor: pointer; touch-action: pan-y; } .mc-recipe-row::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 1px; background: var(--line); }
+.mc-recipe-row > :is(i, u) { position: absolute; left: calc(var(--p, .5) * 100%); transition: left .16s ease-out; }
+.mc-recipe-row > i { width: 2px; height: 13px; top: 6.5px; margin-left: -1px; border-radius: 1px; background: var(--muted); opacity: .62; } .mc-recipe-row > i[hidden] { display: none; }
+.mc-recipe-row > i.end { background: var(--ink); opacity: 1; } .mc-recipe-row > i.near { height: 21px; top: 2.5px; width: 4px; margin-left: -2px; opacity: 1; background: var(--accent); }
+.mc-recipe-row > u { box-sizing: border-box; width: 11px; height: 11px; top: 7.5px; margin-left: -5.5px; border: 2px solid var(--text); border-radius: 50%; background: var(--panel); pointer-events: none; }
+.mc-recipe-all { font-weight: 600; } .mc-recipe-row.mc-recipe-all { height: 30px; cursor: default; } .mc-recipe-row.mc-recipe-all > u { width: 15px; height: 15px; top: 7.5px; margin-left: -7.5px; background: var(--text); }
+.mc-recipe-row > s { position: absolute; top: 50%; height: 5px; margin-top: -2px; background: var(--muted); opacity: .75; } .mc-recipe-row > s.low { left: 0; width: calc(var(--p, 0) * 100%); } .mc-recipe-row > s.high { right: 0; width: calc((1 - var(--p, 1)) * 100%); }
+.mc-recipe-ends { grid-column: 2; display: flex; justify-content: space-between; color: var(--muted); font-size: 11px; }
+/* The line lies in the marks' own column, from the middle of the first row to that of the last. */
+.mc-recipe-line { position: absolute; inset: 0; grid-column: 2 / 3; grid-row: 1 / 6; pointer-events: none; } .mc-recipe-line > i { position: absolute; left: calc(var(--p, .5) * 100%); top: 13px; bottom: 15px; width: 2px; margin-left: -1px; background: var(--text); opacity: .42; transition: left .16s ease-out; }
+.mc-recipe.none :is(.mc-recipe-row > *, .mc-recipe-line) { visibility: hidden; }
+.mc-recipe.born .mc-recipe-row > i { transition: left .55s cubic-bezier(.2, .8, .25, 1); } .mc-recipe.born .mc-recipe-row > u { animation: mc-ring .3s .42s ease-out both; } .mc-recipe.born .mc-recipe-line > i { transform-origin: top; animation: mc-run .4s .68s ease-in-out both; } .mc-recipe.born .mc-recipe-row.mc-recipe-all > u { animation-delay: 1.02s; }
+@keyframes mc-ring { from { transform: scale(0); } } @keyframes mc-run { from { transform: scaleY(0); } }
+.panel .mc-recipe + .mc-recipe-said { display: block; width: 100%; min-height: 34px; margin: 4px 0 8px; padding: 0; background: none; border: 0; box-shadow: none; font-size: 12px; font-weight: 400; line-height: 1.4; text-align: left; white-space: normal; color: var(--muted); opacity: 1; } .panel .mc-recipe + .mc-recipe-said:not(:disabled) { color: var(--text); }
+@media (prefers-reduced-motion: reduce) { .mc-recipe-row > :is(i, u), .mc-recipe.born .mc-recipe-row > i, .mc-recipe-line > i { transition: none; } .mc-recipe.born :is(.mc-recipe-row > u, .mc-recipe-line > i) { animation: none; } }

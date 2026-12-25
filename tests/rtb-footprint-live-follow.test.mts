@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { targetView, zoomTarget } from '../src/rtb/mode/footprint-mode.ts';
+import { liveShare } from '../src/app/liq-split.ts';
 import {
   footprintModeLiveFollow, resetFootprintModeLiveFollow, setFootprintModeHeat,
 } from '../src/rtb/mode/footprint-mode-lod.ts';
@@ -266,5 +267,37 @@ test('S: a plot-width change alone never masks a real 20 px time pan; only a lan
     footprintModeLiveFollow(w, laneNow, tf, false, newMargin, plotW, 2);
     const end0 = (Math.floor(laneNow / tf) + 1) * tf;
     assert.ok(Math.abs(w.t1 - (end0 + tf * 0.04)) < 1e-3, 'lanes added still follows');
+  } finally { setFootprintModeHeat(null); resetFootprintModeLiveFollow(); }
+});
+
+
+test('N: the mode live follow keeps the upstream liveShare room for lanes on a phone, never cutting it', () => {
+  setFootprintModeHeat(0.34);
+  try {
+    const tf = TF5, plotW = 322, start = Math.floor(NOW / tf) * tf, now0 = start + tf * 0.98;
+    const share = liveShare(3, plotW, true);
+    const z = zoomTarget({ plotW, tfMs: tf, setting: 3, phonePortrait: true, dpr: 2, numberSize: 'medium', signals: true });
+    assert.ok(z.spanMs > tf * 1.5, 'a multi-candle Auto/fixed span');
+    const tv = targetView({ t0: now0 - z.spanMs, t1: now0, p0: 100, p1: 120 }, true, now0, z.spanMs, tf, share);
+    assert.ok(tv.liveMargin >= z.spanMs * share - 1e-6, 'entering keeps the lane share');
+    resetFootprintModeLiveFollow();
+    const v = { ...tv.view }, liveMargin = tv.liveMargin;
+    for (let t = now0; t <= now0 + 2 * tf; t += 250) {
+      const up = t + liveMargin - v.t1; if (Math.abs(up) > 1e-9) { v.t0 += up; v.t1 += up; }
+      footprintModeLiveFollow(v, t, tf, false, liveMargin, plotW, 3, share);
+      const end = (Math.floor(t / tf) + 1) * tf, want = Math.max(end + tf * PAD_SHARE, t + z.spanMs * share);
+      assert.ok(Math.abs(v.t1 - want) < 1e-3, `at ${(t - now0) / 1000}s: right edge ${v.t1} keeps candle slot and lane room (${want})`);
+      assert.ok(v.t0 <= Math.floor(t / tf) * tf + 1e-6, 'candle start stays in view');
+      assert.ok(v.t1 >= t + z.spanMs * share - 1e-6, 'lane room never shrinks to the candle pad');
+    }
+    // Synthetic new lanes (share grows): a lane-count layout change is adopted, keeping follow.
+    resetFootprintModeLiveFollow();
+    const w = { ...tv.view };
+    footprintModeLiveFollow(w, now0, tf, false, liveMargin, plotW, 3, share);
+    const t2 = now0 + 250, share2 = liveShare(4, plotW, true), margin2 = Math.max(liveMargin, z.spanMs * share2);
+    const up2 = t2 + margin2 - w.t1; w.t0 += up2; w.t1 += up2; const held2 = { ...w };
+    footprintModeLiveFollow(w, t2, tf, false, margin2, plotW, 4, share2);
+    assert.ok(w.t1 >= t2 + z.spanMs * share2 - 1e-3, 'the new lanes room is kept');
+    assert.ok(w.t1 >= held2.t1 - 1e-6, 'and never jumps back');
   } finally { setFootprintModeHeat(null); resetFootprintModeLiveFollow(); }
 });

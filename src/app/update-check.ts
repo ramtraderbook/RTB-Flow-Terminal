@@ -8,7 +8,7 @@
  * A build is named by its first script, `assets/index-<hash>.js`: each file's name carries a hash of what it holds and of the names of the
  * files it loads, so the name changes with any change to the code or the styles (a one-value change to `styles.css` renamed it, measured
  * 2026-11-12), and the same build gives the same name (a build on this PC named its files as the site's own build of that commit did; the
- * daily rebuild of the coin list changes `coins.json` alone, which the page fetches). A page that is not a build (the development server's
+ * daily run changes the coin list and the Macro view's data files alone, which the page fetches). A page that is not a build (the development server's
  * `/boot.ts`), or not served over HTTP, has no name and asks nothing.
  */
 import { STALE_EVENT } from './lazy.ts';

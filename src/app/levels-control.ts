@@ -120,19 +120,20 @@ export function pressGroup(s: LiqChoice, group: LiqGroup, member: boolean): { ch
 export type LevelsSurface = 'lanes' | 'profiles';
 export const SURFACES: readonly LevelsSurface[] = ['lanes', 'profiles'];
 export const surfaceName = (surface: LevelsSurface): string => surface === 'lanes' ? t('Map lanes') : t('Profiles');
-/** Whether the map draws its liquidation column as strips (heat-pane.ts `setCompactGutters` says so): they have no bars and no take-profit curve. */
-export const levelsMap = { strip: false };
+/** Whether the map is compact (heat-pane.ts `setCompactGutters` says so): it has no liquidation column, its lanes alone show the levels. */
+export const levelsMap = { compact: false };
+/** The same before a phone's map is first laid out (the page opened on another tab): a phone held upright, by the window's width. */
+const bareMap = (): boolean => levelsMap.compact || (isPhone() && globalThis.innerWidth < 520);
 /** The groups a surface shows: none where it is switched off. */
 export const groupsOn = (s: LiqChoice, surface: LevelsSurface): readonly LiqGroup[] => surface === 'lanes' ? laneGroupsOf(s) : s.column === false ? [] : shownGroups(s);
 const sameGroups = (a: readonly LiqGroup[], b: readonly LiqGroup[]): boolean => a.length === b.length && a.every((g, i) => g === b[i]);
 /**
- * The rows Scales offers for the page's choice `chosen`, whose kinds as shown are `kinds`: bar length while the column is drawn with bars (not
- * as a compact map's strips, `strip`), lane shading
- * while lanes are (on a phone always: its Liq tab's bands follow it), the take profits' scale while they stand in the column beside
- * liquidations or stops (never on a phone: its map draws them as a lane, its Liq tab on their own scale).
+ * The rows Scales offers for the page's choice `chosen`, whose kinds as shown are `kinds`: bar length while the column is drawn (`bare`: the
+ * map has none), lane shading while lanes are (on a phone always: its Liq tab's bands follow it), the take profits' scale while they stand in
+ * the column beside liquidations or stops (never on a phone: its map draws them as a lane, its Liq tab on their own scale).
  */
-export function lookChoices(chosen: LiqChoice, kinds: Readonly<Record<LiqPart, boolean>>, phone: boolean, strip = false): LookChoice[] {
-  const column = chosen.column !== false && !strip;
+export function lookChoices(chosen: LiqChoice, kinds: Readonly<Record<LiqPart, boolean>>, phone: boolean, bare = false): LookChoice[] {
+  const column = chosen.column !== false && !bare;
   return [
     ...(column ? ['bars' as const] : []),
     ...(phone || groupsOn(chosen, 'lanes').length > 0 ? ['lanes' as const] : []),
@@ -540,7 +541,7 @@ export function createLevelsControl(source: Store | LevelsModel, o: LevelsOption
       if (last) b.setAttribute('aria-disabled', 'true'); else b.removeAttribute('aria-disabled');
       setTip(b, last ? lastOnTip() : null);
     }
-    // The lane's switch while the take profits stand beside liquidations or stops, on a desktop (a phone's map keeps the lane: its column is a strip).
+    // The lane's switch while the take profits stand beside liquidations or stops, on a desktop (a phone's map keeps the lane).
     if (lane && page) {
       lane.hidden = !(member && s.takes && (s.liq || s.stops)) || isPhone();
       lane.setAttribute('aria-checked', String(page.state.takesLane));
@@ -562,7 +563,7 @@ export function createLevelsControl(source: Store | LevelsModel, o: LevelsOption
     // the last kind does). Else one choice: without Plus plain buttons (the free one pressed, the paid ones an upgrade), with it a
     // radio group with one tab stop (the first radio's when none is chosen: an opener drawing one series under a split of traders).
     const pick = picking(), boxes = SURFACES.reduce((n, surface) => n + groupsOn(chosenNow, surface).length, 0);
-    const phonePick = pick && isPhone();
+    const phonePick = pick && isPhone(), bare = bareMap();
     presetSeg.hidden = !pick || phonePick;
     // A phone's map has one set of levels for both (its Liq tab's buttons), so no grid: each group alone, then the comparisons, every one the
     // Liq tab has (Karl, 2026-12-22: with the arrangements alone no single group could be chosen there).
@@ -578,9 +579,10 @@ export function createLevelsControl(source: Store | LevelsModel, o: LevelsOption
     }
     const counted = gridSummary(chosenNow);
     if (gridSum.textContent !== counted) gridSum.textContent = counted;
+    // A phone's lanes are always there, and its profiles where its map has the column (a phone on its side, a tablet).
     for (const { b, surface } of surfaces) {
       const on = groupsOn(chosenNow, surface).length > 0, last = on && pressSurface(chosenNow, surface) === 'last';
-      b.hidden = isPhone() ? surface === 'lanes' : pick; b.setAttribute('aria-checked', String(on));
+      b.hidden = isPhone() ? surface === 'lanes' || bare : pick; b.setAttribute('aria-checked', String(on));
       if (last) b.setAttribute('aria-disabled', 'true'); else b.removeAttribute('aria-disabled');
       setTip(b, last ? lastSurfaceTip() : null);
     }
@@ -612,7 +614,7 @@ export function createLevelsControl(source: Store | LevelsModel, o: LevelsOption
     const pair = drawnSplit !== 'none' ? splitPair(saved, true) : null;
     // Scale, while columns are drawn: the one saved, or as it falls by default (`sharedScale`); each group's own under side by side of several.
     // Not for groups the comparison lock keeps from being drawn (the first Depth pane's control names the split as chosen: Sol, P2-9).
-    if (scaleSec) scaleSec.hidden = !pair || chosenNow.column === false || (shutNow && traderSplit(pair.split));
+    if (scaleSec) scaleSec.hidden = !pair || chosenNow.column === false || bare || (shutNow && traderSplit(pair.split));
     if (pair) {
       const shared = sharedScale(pair), own = pairApart(pair) ? t('Per group') : t('Per column');
       if (ownLabel.textContent !== own) ownLabel.textContent = own;
@@ -622,7 +624,7 @@ export function createLevelsControl(source: Store | LevelsModel, o: LevelsOption
         b.classList.toggle('sel', chosen); b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', String(chosen)); b.tabIndex = chosen ? 0 : -1;
       }
     }
-    if (look) look.sync(chosenNow, lookChoices(chosenNow, s, isPhone(), levelsMap.strip || (isPhone() && globalThis.innerWidth < 520)));
+    if (look) look.sync(chosenNow, lookChoices(chosenNow, s, isPhone(), bare));
     // Under a drawn split whose columns share one scale, that too (`oneScaleWords`): the map's heading said it under the figures until
     // 2026-12-03, and the settings button's tip that says it now cannot be reached by touch.
     const drawn = pair && one === null ? [pairSummary(pair), ...(sharedScale(pair) ? [oneScaleWords(pairColumns(pair).length, inCoins())] : [])].join(' · ') : null;

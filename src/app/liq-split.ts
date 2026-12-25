@@ -109,8 +109,17 @@ export const GROUP_LANE_W = 10;
 export const PAIR_LANE_W = 40;
 /** The same for groups on a compact map (a phone's stripe is about 24 px wide by default): all three show, each thin (2026-12-22). */
 export const COMPACT_LANE_W = 4;
-/** The width of a compact map's liquidation strips under a split of `n` columns: 12 px each, 10 from four on (side by side of several groups). */
-export const stripsWidth = (n: number): number => n * (n > 3 ? 10 : 12);
+/**
+ * The share of a map `plotW` px wide that a recentre leaves right of the live edge: 8 %, or the room `lanes` lanes of levels need to be read
+ * (44 px each), a quarter at most. On a compact map 28 px a lane and the 4 px between them even past that quarter, up to a third: from there on
+ * a faint row keeps its colour and an upright name stands clear of its neighbours (Karl, 2026-12-23, on a phone: the three groups "are
+ * extremely useful"). At 390 px that is three lanes of 28 px, where the quarter left them 24.
+ */
+export function liveShare(lanes: number, plotW: number, compact: boolean): number {
+  if (lanes < 2 || !(plotW > 0)) return 0.08;
+  const usual = Math.max(0.08, Math.min(0.25, lanes * 44 / plotW));
+  return compact ? Math.max(usual, Math.min(1 / 3, (lanes * 28 + (lanes - 1) * 4) / plotW)) : usual;
+}
 /**
  * The views a split's lanes draw on a stripe `width` px wide, left to right (2026-12-07; Karl: all three groups chosen drew three profiles
  * and one lane). Liquidations beside stops: the two, whatever the width. A split of traders: a lane a group, as the column's; under side by
@@ -446,14 +455,14 @@ export const LADDER_SUB_MIN = 120;
 export const ladderSplitFits = (plotW: number): boolean => plotW >= 2 * LADDER_SUB_MIN + 8;
 
 /**
- * The liquidation column's width (px): none where it is not shown, the strip on a compact map, the split column where a split is drawn and
- * the plot the unsplit column leaves (`plotUnsplit`, with `column` px for it) keeps `floor` once the column widens (`splitFits`: a split
- * never folds a side column), else the column. One rule for the frame's own width (heat-pane's `liqColumnW`) and for the layout's question
- * about a width it could give the map (`gutterAt`), so the two never disagree.
+ * The liquidation column's width (px): none where it is not shown, nor on a compact map, whose lanes show the levels (Karl, 2026-12-23: the
+ * strips a phone had of it said them again); the split column where a split is drawn and the plot the unsplit column leaves (`plotUnsplit`,
+ * with `column` px for it) keeps `floor` once the column widens (`splitFits`: a split never folds a side column), else the column. One rule
+ * for the frame's own width (heat-pane's `liqColumnW`) and for the layout's question about a width it could give the map (`gutterAt`), so the
+ * two never disagree.
  */
-export function liqColumnWidth(o: { shown: boolean; compact: boolean; strip: number; column: number; split: boolean | number | readonly number[]; plotUnsplit: number; floor: number }): number {
-  if (!o.shown) return 0;
-  if (o.compact) return o.strip;
+export function liqColumnWidth(o: { shown: boolean; compact: boolean; column: number; split: boolean | number | readonly number[]; plotUnsplit: number; floor: number }): number {
+  if (!o.shown || o.compact) return 0;
   // `split`: the split column's width (`splitWidth`: 300 px for three columns), true for two, none, or the widths it can draw at, widest
   // first (under side by side every column, then the groups added up: 2026-12-03), the first that fits.
   const widths: readonly number[] = typeof o.split === 'object' ? o.split : [o.split === true ? SPLIT_COLUMN_W : o.split || 0];
@@ -584,8 +593,8 @@ export function ladderColumns(plotW: number, n: number): { x0: number; x1: numbe
 export const LADDER_STRIP_W = 10;
 /**
  * How strong a row of a column's strip is: its level against the largest row of every column drawn (one scale: a thin column reads as
- * small), by the logarithm as the map's own strip (`heat-pane.ts`): the levels are a few spikes, and by the square root every row beside a
- * $97M wall would sit at the floor. Nothing for an empty row.
+ * small), by the logarithm: the levels are a few spikes, and by the square root every row beside a $97M wall would sit at the floor. Nothing
+ * for an empty row.
  */
 export const stripAlpha = (level: number, max: number): number => level > 0 && max > 0 ? 0.22 + 0.78 * Math.log1p(level / (max / 1000)) / Math.log1p(1000) : 0;
 

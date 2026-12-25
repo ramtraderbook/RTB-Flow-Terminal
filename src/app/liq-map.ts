@@ -12,9 +12,21 @@ import { amount } from './units.ts';
 import { clockYear } from './format.ts';
 import type { InfoLine } from './infobox.ts';
 import type { LiqRow } from './liq-rows.ts';
-import { LIQ_GROUPS, traderSplit, type LiqGroup } from './liq-url.ts';
+import { LIQ_GROUPS, liqLevelsUrl, traderSplit, type LiqGroup } from './liq-url.ts';
+import { currentCoin } from './coin.ts';
+import { BTC } from '../shared/coins.ts';
 import { curveOf, effectiveSplit, FREE_VIEW, groupName, isFreeChoice, kindName, lockedChoice, takesBeside, type LiqChoice, type LiqCurve, type LiqView } from './liq-view.ts';
 import { splitChoiceName } from './liq-words.ts';
+
+/**
+ * Whether the map has a liquidation heat map beside the order book's: for BTC, with the levels' service. Elsewhere there is one heat map and so no
+ * choice (the Heatmap deck's Layer, a phone's keys), and the choice made on BTC waits for BTC (store.ts `#layerOnBtc`).
+ */
+export const liqMapHere = (coin: string = currentCoin().coin, service: boolean = !!liqLevelsUrl()): boolean => coin === BTC.coin && service;
+/** The two heat maps' names, in the Heatmap deck, in a phone's Settings and on its map. */
+export const LAYER_NAMES: readonly (readonly ['liquidity' | 'liquidation', string])[] = [['liquidity', t('Order book')], ['liquidation', t('Liquidations')]];
+/** What the Layer choice is, said alike by the Heatmap deck's two buttons (toolbar.ts) and by a phone's key when it is held. */
+export const layerTip = (): string => t('Layer drawn on the map: the order book, or the liquidation levels as they stood over time (HyperTracker\'s snapshots of Hyperliquid\'s BTC positions), with the kinds, traders and Scales chosen for the liquidation levels.');
 
 /** Whose levels the map draws by side: both, the longs' alone or the shorts' alone (the take profits' too: whose positions they close). */
 export type LiqSides = 'both' | 'longs' | 'shorts';
@@ -227,8 +239,11 @@ export interface LiqScaleDrawn extends HeatScaleUsed {
 
 /** What the map draws, named the way the levels control names it ("Liquidations · Everyone"). */
 export const liqMapName = (shown: Pick<LiqMapShown, 'view' | 'compare'>): string => t('{kind} · {who}', { kind: kindName(curveOf(shown.view)), who: tradersName(tradersOf(shown)) });
-/** The map's name and, in brackets, what the column shows that it does not: the pointer's first line, the key's tip, the panel. */
-export const liqMapCaption = (shown: Pick<LiqMapShown, 'view' | 'compare' | 'asides'>): string => shown.asides.length ? `${liqMapName(shown)} (${shown.asides.join('; ')})` : liqMapName(shown);
+/**
+ * The map's name and, in brackets, what the column shows that it does not: the pointer's first line, the key's tip, the panel. The name alone
+ * on a map without a column (`bare`: a compact one's lanes say whose they are themselves).
+ */
+export const liqMapCaption = (shown: Pick<LiqMapShown, 'view' | 'compare' | 'asides'>, bare = false): string => shown.asides.length && !bare ? `${liqMapName(shown)} (${shown.asides.join('; ')})` : liqMapName(shown);
 
 /** A Liquidations grid with only the sides shown (`keptSide` before normalization, `keepSides` as guard). */
 export function sidesGrid(input: HeatInput, sides: LiqSides, takesAlone: boolean): HeatGrid {

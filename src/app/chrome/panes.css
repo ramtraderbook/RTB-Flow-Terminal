@@ -349,8 +349,7 @@ html[data-bar="compact"]:where([data-design="machined"]:not([data-frame="bevel"]
     inset 0 1px 2px color-mix(in srgb, var(--lo) 48%, transparent),
     inset 0 -2px 0 var(--ui);
 }
-html[data-layout^="phone"]:where([data-design="machined"]:not([data-frame="bevel"])) .pane-head.tuned > .tune-btn.open:not(:focus-visible),
-html[data-layout^="phone"]:where([data-design="machined"]:not([data-frame="bevel"])) .pane.lt .lt-halves .seg button.on:not(:focus-visible) {
+html[data-layout^="phone"]:where([data-design="machined"]:not([data-frame="bevel"])) .pane-head.tuned > .tune-btn.open:not(:focus-visible) {
   background: color-mix(in srgb, var(--ui) 20%, var(--well));
   border-color: var(--ui);
   color: var(--text);
@@ -582,8 +581,7 @@ html[data-layout^="phone"]:where([data-design="mixer"]:not([data-frame="bevel"],
   background: var(--bar);
   color: var(--bar-text);
 }
-:root[data-frame="bevel"][data-layout^="phone"] .pane-head.tuned > .tune-btn.open:not(:focus-visible),
-:root[data-frame="bevel"][data-layout^="phone"] .pane.lt .lt-halves .seg button.on:not(:focus-visible) {
+:root[data-frame="bevel"][data-layout^="phone"] .pane-head.tuned > .tune-btn.open:not(:focus-visible) {
   border-width: 2px 0 0 2px;
   border-color: var(--bv-c-pressed);
   border-image: var(--bv-pressed) 2 / 2px;
@@ -883,8 +881,7 @@ html[data-bar="compact"]:where([data-design="neows"]:not([data-frame="bevel"], [
 :where([data-design="neows"][data-theme="light"]:not([data-frame="bevel"])) .liq-door .plus-tag {
   color: #ffffff;
 }
-html[data-layout^="phone"]:where([data-design="neows"]:not([data-frame="bevel"])) .pane-head.tuned > .tune-btn.open:not(:focus-visible),
-html[data-layout^="phone"]:where([data-design="neows"]:not([data-frame="bevel"])) .pane.lt .lt-halves .seg button.on:not(:focus-visible) {
+html[data-layout^="phone"]:where([data-design="neows"]:not([data-frame="bevel"])) .pane-head.tuned > .tune-btn.open:not(:focus-visible) {
   background: color-mix(in srgb, var(--caution) 18%, var(--well));
   border-color: var(--caution);
   color: var(--text);
@@ -1136,8 +1133,7 @@ html[data-bar="compact"]:where([data-design="precision"]:not([data-frame="bevel"
   color: var(--on-ui, #fff);
   box-shadow: none;
 }
-html[data-layout^="phone"]:where([data-design="precision"]:not([data-frame="bevel"])) .pane-head.tuned > .tune-btn.open:not(:focus-visible),
-html[data-layout^="phone"]:where([data-design="precision"]:not([data-frame="bevel"])) .pane.lt .lt-halves .seg button.on:not(:focus-visible) {
+html[data-layout^="phone"]:where([data-design="precision"]:not([data-frame="bevel"])) .pane-head.tuned > .tune-btn.open:not(:focus-visible) {
   background: color-mix(in srgb, var(--ui) 16%, var(--well));
   border-color: var(--ui);
   color: var(--text);
@@ -1418,8 +1414,7 @@ html[data-bar="compact"]:where([data-design="avionics"]:not([data-frame="bevel"]
   color: var(--text);
   box-shadow: inset 0 2px 0 var(--ui);
 }
-html[data-layout^="phone"]:where([data-design="avionics"]:not([data-frame="bevel"])) .pane-head.tuned > .tune-btn.open:not(:focus-visible),
-html[data-layout^="phone"]:where([data-design="avionics"]:not([data-frame="bevel"])) .pane.lt .lt-halves .seg button.on:not(:focus-visible) {
+html[data-layout^="phone"]:where([data-design="avionics"]:not([data-frame="bevel"])) .pane-head.tuned > .tune-btn.open:not(:focus-visible) {
   background: var(--face);
   border-color: var(--ui);
   color: var(--text);
@@ -1691,8 +1686,7 @@ html[data-layout^="phone"]:where([data-design="vellum"]:not([data-frame="bevel"]
     var(--face);
   box-shadow: inset 0 0 0 1px var(--ui);
 }
-html[data-layout^="phone"]:where([data-design="vellum"]:not([data-frame="bevel"])) .pane-head.tuned > .tune-btn.open:not(:focus-visible),
-html[data-layout^="phone"]:where([data-design="vellum"]:not([data-frame="bevel"])) .pane.lt .lt-halves .seg button.on:not(:focus-visible) {
+html[data-layout^="phone"]:where([data-design="vellum"]:not([data-frame="bevel"])) .pane-head.tuned > .tune-btn.open:not(:focus-visible) {
   border-color: var(--ui);
   color: var(--text);
   background:
@@ -2036,8 +2030,7 @@ html[data-bar="compact"]:where([data-design="matcard"]:not([data-frame="bevel"],
   color: var(--text);
   box-shadow: var(--md-dp1);
 }
-html[data-layout^="phone"]:where([data-philosophy="material"]:not([data-frame="bevel"])) .pane-head.tuned > .tune-btn.open:not(:focus-visible),
-html[data-layout^="phone"]:where([data-philosophy="material"]:not([data-frame="bevel"])) .pane.lt .lt-halves .seg button.on:not(:focus-visible) {
+html[data-layout^="phone"]:where([data-philosophy="material"]:not([data-frame="bevel"])) .pane-head.tuned > .tune-btn.open:not(:focus-visible) {
   background: color-mix(in srgb, var(--ui) 18%, var(--panel));
   border-color: color-mix(in srgb, var(--ui) 74%, var(--edge));
   color: var(--text);
@@ -2398,8 +2391,7 @@ html[data-layout^="phone"]:where([data-philosophy="neumorphism"]:not([data-frame
 :where([data-design="neupress"]:not([data-frame="bevel"])) .liq-door .plus-tag {
   border-radius: 3px;
 }
-html[data-layout^="phone"]:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .pane-head.tuned > .tune-btn.open:not(:focus-visible),
-html[data-layout^="phone"]:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .pane.lt .lt-halves .seg button.on:not(:focus-visible) {
+html[data-layout^="phone"]:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .pane-head.tuned > .tune-btn.open:not(:focus-visible) {
   background: color-mix(in srgb, var(--ui) 14%, var(--neu-bg));
   border-color: color-mix(in srgb, var(--ui) 60%, var(--neu-edge));
   color: var(--text);
@@ -2777,8 +2769,7 @@ html[data-bar="compact"]:where([data-design="acrylic"]:not([data-frame="bevel"],
 :where([data-design="acrylic"]:not([data-frame="bevel"])) .liq-door .plus-tag {
   border-radius: 3px;
 }
-html[data-layout^="phone"]:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .pane-head.tuned > .tune-btn.open:not(:focus-visible),
-html[data-layout^="phone"]:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .pane.lt .lt-halves .seg button.on:not(:focus-visible) {
+html[data-layout^="phone"]:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .pane-head.tuned > .tune-btn.open:not(:focus-visible) {
   background: color-mix(in srgb, var(--ui) 24%, var(--gl-surface-hi));
   border-color: color-mix(in srgb, var(--ui) 76%, var(--gl-border));
   color: var(--text);

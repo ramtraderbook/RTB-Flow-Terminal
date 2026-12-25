@@ -1,6 +1,7 @@
 import { chromeFor, contrastRatio, mixHex, rgb, type Chrome, type Frame, type Palette } from './theme.ts';
 import { resolveChrome, type ResolvedChrome, type SurfaceMaterial } from './chrome-profile.ts';
 import { DEFAULT_LOOK, DESIGN_IDS, resolveLook, type DesignId, type ResolvedLook } from './look.ts';
+import { cardPainted } from './card-front.ts';
 import { drawVenueMark } from './venue-marks.ts';
 
 /**
@@ -22,7 +23,7 @@ export interface InfoLine {
   wrap?: boolean;
   /** A hairline above this line, to set a group of lines apart. */
   rule?: boolean;
-  /** An exchange (an instrument id or a venue) whose mark goes first on the line: before the label, or before the text of a plain line. Not on a wrapped line. */
+  /** An exchange (an instrument id or a venue), or one of the page's own (`ownMarks`), whose mark goes first on the line: before the label, or before the text of a plain line. Not on a wrapped line. */
   mark?: string;
   /**
    * The line as pieces drawn one after another, each with its own colour, face and mark (two venues with their marks on one line). `text`
@@ -318,6 +319,7 @@ export function paintInfoSurface(
   edge?: string,
   drawer = false,
 ): InfoSurfaceStyle {
+  cardPainted(ctx, bx, by, w, h);
   const chrome = chromeOf(p);
   const infoLook = activeInfoLook();
   const { design, philosophy, frame } = infoLook;
@@ -763,6 +765,12 @@ export function paintInfoSurface(
   return { bg: p.panel, radius: r, ruleColor: p.dark ? '#ffffff' : chrome.edge, ruleAlpha: p.dark ? 0.16 : 0.36 };
 }
 
+/** Marks that are not an exchange's, by the name a line has for them: said by the module that draws one, so a box knows none of them. */
+export const ownMarks = new Map<string, (ctx: CanvasRenderingContext2D, x: number, y: number, size: number, p: Palette) => void>();
+const drawMark = (ctx: CanvasRenderingContext2D, mark: string, x: number, y: number, p: Palette): void => {
+  const own = ownMarks.get(mark); if (own) own(ctx, x, y, MARK.size + 2, p); else drawVenueMark(ctx, mark, x, y, MARK.size);
+};
+
 /** Draw `lines` in a box beside (x, y), kept inside `bounds`. */
 export function paintInfoBox(ctx: CanvasRenderingContext2D, lines: readonly InfoLine[], x: number, y: number, bounds: { x0: number; y0: number; x1: number; y1: number }, p: Palette, options: InfoOptions = {}): InfoRect | null {
   if (!lines.length) return null;
@@ -796,11 +804,11 @@ export function paintInfoBox(ctx: CanvasRenderingContext2D, lines: readonly Info
     const mid = top + lineH / 2;
     // A mark goes first on its line, and the line's first text after it.
     const indent = row.mark ? MARK.room : 0;
-    if (row.mark) drawVenueMark(ctx, row.mark, bx + pad + MARK.size / 2, mid, MARK.size);
+    if (row.mark) drawMark(ctx, row.mark, bx + pad + MARK.size / 2, mid, p);
     if (row.runs) {
       let rx = bx + pad; ctx.textAlign = 'left';
       for (const run of row.runs) {
-        if (run.mark) { drawVenueMark(ctx, run.mark, rx + MARK.size / 2, mid, MARK.size); rx += MARK.room; }
+        if (run.mark) { drawMark(ctx, run.mark, rx + MARK.size / 2, mid, p); rx += MARK.room; }
         ctx.font = fontOf(run.bold ?? row.bold, run.value ? 'value' : 'plain'); ctx.fillStyle = pick(run.color ?? row.color); ctx.fillText(run.text, rx, mid);
         rx += ctx.measureText(run.text).width;
       }

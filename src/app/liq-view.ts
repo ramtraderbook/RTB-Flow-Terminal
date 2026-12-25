@@ -6,9 +6,9 @@
  *
  * A split (2026-11-19) draws the liquidation column as two sub-columns (`splitPair`): liquidations beside stops, or everyone beside the
  * profitable traders. The stripe gives each column a lane of its own beside a drawn split (liq-split.ts `stripePlan`). Everywhere else that
- * draws one series (the stripe beside a column too narrow to split everyone beside the profitable traders, such a column itself, a phone's
- * strip) draws the left column's set (`effectiveView`): the page's one series. The Depth pane is not split at all: it draws the choice as with
- * no split (`depthView`, owner's rule of 2026-11-20).
+ * draws one series (the stripe beside a column too narrow to split everyone beside the profitable traders, such a column itself) draws the
+ * left column's set (`effectiveView`): the page's one series. The Depth pane is not split at all: it draws the choice as with no split
+ * (`depthView`, owner's rule of 2026-11-20).
  */
 import { t } from './i18n.ts';
 import { plus, plusEnt } from './plus/pass.ts';
@@ -257,6 +257,18 @@ export function lockedChoice(s: LiqChoice, locked: boolean): LiqChoice {
  */
 export function lockedNote(s: LiqChoice, locked: boolean = compareLocked()): string | null {
   return locked && compared(s) ? t('Comparing groups is part of Plus: {what}', { what: groupName(lockedChoice(s, true).group) }) : null;
+}
+
+/**
+ * The split a page takes by itself while nobody has chosen whose levels to show (`AppState.levelsPicked`), or null to leave it: on a phone in the
+ * hand (`phone`) a member who may compare groups has all three (Karl, 2026-12-23: +PnL, −PnL and everyone "are extremely useful" there), and has
+ * everyone's again once the membership is over, with no lock on what was never asked for. A computer and a tablet keep everyone's.
+ */
+export function givenSplit(s: LiqChoice, picked: boolean, phone: boolean, member: boolean): LiqSplit | null {
+  if (picked || !phone) return null;
+  const split = s.split ?? 'none';
+  if (!member) return split === 'cohorts' ? 'none' : null;
+  return split === 'none' && splitFor('cohorts', s) === 'cohorts' ? 'cohorts' : null;
 }
 
 /** What the page draws for these settings now, as one series (the left column's set under a split; its left group under the comparison lock). */

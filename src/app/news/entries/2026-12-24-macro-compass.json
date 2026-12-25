@@ -1,0 +1,20 @@
+{
+ "id": "2026-12-24-macro-compass",
+ "date": "2026-12-24",
+ "kind": "new",
+ "plus": true,
+ "text": {
+  "en": "With Plus, Macro includes the Compass: how far Bitcoin's price is from its own balance for every day since 2011, and the reading for any price you point at.",
+  "de": "Mit Plus enthält Macro den Kompass: wie weit der Bitcoin-Preis für jeden Tag seit 2011 von seinem eigenen Gleichgewicht entfernt ist, und den Messwert für jeden Preis, auf den du zeigst.",
+  "es": "Con Plus, Macro incluye la Brújula: a qué distancia ha estado el precio de Bitcoin de su propio equilibrio cada día desde 2011, y la lectura de cualquier precio que señales.",
+  "fr": "Avec Plus, Macro comprend la Boussole : à quelle distance le prix de Bitcoin est de son propre équilibre, pour chaque jour depuis 2011, et le relevé pour n'importe quel prix que vous pointez.",
+  "it": "Con Plus, Macro include la Bussola: quanto il prezzo di Bitcoin è lontano dal proprio equilibrio in ogni giorno dal 2011, e la lettura per qualunque prezzo tu punti.",
+  "ja": "Plus では、マクロにコンパスが加わります。2011年以降のすべての日について、ビットコインの価格が自身の均衡水準からどれだけ離れているかと、指した価格の指標値が分かります。",
+  "ko": "Plus가 있으면 매크로에 나침반이 포함됩니다. 2011년 이후 모든 날에 비트코인 가격이 자체 균형점에서 얼마나 떨어져 있었는지, 그리고 어떤 가격이든 가리키면 그 지표값을 보여 줍니다.",
+  "pt": "Com o Plus, a Macro inclui a Bússola: a que distância o preço do Bitcoin está do seu próprio equilíbrio em cada dia desde 2011, e a leitura para qualquer preço para o qual você apontar.",
+  "ru": "С Plus в виде Макро есть Компас: как далеко цена биткоина от своего равновесия в каждый день с 2011 года и что дала бы любая цена, на которую вы наведёте указатель.",
+  "tr": "Plus ile Macro'da Pusula da var: Bitcoin fiyatının 2011'den beri her gün kendi dengesinden ne kadar uzakta olduğu ve üzerine geldiğiniz herhangi bir fiyatın gösterge değeri.",
+  "uk": "З Plus у «Макро» є Компас: як далеко ціна біткоїна від власної рівноваги в кожен день з 2011 року і яким був би показник для будь-якої ціни, на яку ви наведете вказівник.",
+  "zh": "开通 Plus 后，宏观视图包含罗盘：自 2011 年以来每一天比特币价格离自身均衡价有多远，以及你指向的任一价格会得出的读数。"
+ }
+}

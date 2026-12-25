@@ -12,7 +12,7 @@ test('the key switches the same setting as the Settings sheet\'s switch and the 
 });
 
 test('it stands in the Tape tab\'s key\'s place: beside it in the compact row, hidden exactly where that key shows, with its widths', () => {
-  assert.match(toolbar, /this\.#spacer, this\.#tapeView, this\.#waves, this\.#status,/);
+  assert.match(toolbar, /this\.#spacer, this\.#installBar\.root, this\.#tapeView, this\.#waves, this\.#status,/);
   assert.match(toolbar, /b\.hidden = shows === null;\n\s*\/\/[^\n]*\n\s*if \(this\.#waves\.hidden !== !b\.hidden\) this\.#waves\.hidden = !b\.hidden;/);
   // The same widths as that key at every phone width: upright it only takes that key's place in the row.
   const widths = [...mobile.matchAll(/:is\(([^)]*tape-view-btn:not\(\[hidden\]\)[^{]*)\) \{ width: (\d+)px/g)];
@@ -27,11 +27,11 @@ test('where the row has no room for it, the key gives way, as measured in the pa
   assert.ok(show > 0 && give > show);
   assert.doesNotMatch(mobile, /max-width[^{]*\{[^}]*waves-btn[^}]*display: none/, 'no width decides it');
   // Measured when the window or the fonts change (the bar's refit), the coin's name or the Install key, and the tab (setTapeView).
-  assert.match(toolbar, /this\.#fit\(\); this\.#fitWaves\(\);/);
+  assert.match(toolbar, /this\.#fit\(\); this\.#fitRow\(\);/);
   assert.match(toolbar, /roomFor\.observe\(this\.#coin\); roomFor\.observe\(this\.#installBar\.root\);/);
-  assert.match(toolbar, /this\.#waves\.hidden = !b\.hidden;\n\s*this\.#askWaves\(\);/);
+  assert.match(toolbar, /this\.#waves\.hidden = !b\.hidden;\n\s*this\.#askRow\(\);/);
   const sync = toolbar.slice(toolbar.indexOf('lamp(this.#waves,') - 200, toolbar.indexOf('lamp(this.#waves,') + 200);
-  assert.doesNotMatch(sync, /fitWaves|askWaves/);
+  assert.doesNotMatch(sync, /fitRow|askRow/);
 });
 
 test('only a phone\'s bar shows it; the desktop\'s stylesheet does not know it', () => {
@@ -52,6 +52,6 @@ test('the lens is drawn over the bar but is no piece of glass: not in the medium
   const surfaces = glass.slice(glass.indexOf('const SURFACES'), glass.indexOf('\n', glass.indexOf('const SURFACES')));
   assert.doesNotMatch(surfaces, /waves-btn/);
   assert.doesNotMatch(glass.slice(glass.indexOf('#measure(): Surface[]'), glass.indexOf('#layoutKey()')), /LENS/);
-  // A classic key's face is solid: nothing is drawn behind it.
-  assert.match(glass, /dataset\.frame === 'bevel' \? null : document\.querySelector<HTMLElement>\(LENS\)/);
+  // A classic key's face is solid: nothing is drawn behind it. The Macro view's bar has no such key.
+  assert.match(glass, /frame === 'bevel' \|\| view === 'macro' \? null : document\.querySelector<HTMLElement>\(LENS\)/);
 });

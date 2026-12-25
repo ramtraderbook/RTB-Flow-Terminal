@@ -144,6 +144,15 @@ Most crypto order-flow tools force a compromise between **speed**, **analytical 
 
 - **Sandboxed Scripts VM**: write, preview on hover, import, and export custom indicators in a clean-room zero-`eval` interpreter running in a Web Worker. Features prototype-less objects, per-step and allocation budgets, wall-clock deadlines, incremental live-bar execution, and constant-time rolling windows over up to **100,000 candles** (10,000 default on desktop, 2,000 on phones). Includes **Copy for AI** plus published [script reference](src/app/public/script-reference.md) and optional read-mostly browser agent tools (`document.modelContext`).
 
+### Macro: The Whole Price History
+
+- **Two views, one page**: the **View** knob (or `W`) turns the page from *Live* to **Macro**, a coin's whole price history by the day — BTC since August 2010, ETH since March 2016, and XRP, SOL, BNB, DOGE, ADA, TRX, LINK, and ZEC — while the live view keeps recording behind it.
+- **What the coins cost their holders** (BTC): the coins drawn behind the candles by the price at which each last moved, with a column that says how many coins are in profit at any price on any day.
+- **57 indicators with gauges**: price against its own past, holders' cost, who is moving coins, miners, and long-run curves. Each reading is placed among all the days before it and made from the past alone, and whatever lies before the day a rule was published is drawn as hindsight.
+- **All signals together**: 33 of those indicators vote in one reading, four groups with one vote each, with a heat map that has a row for every signal.
+- **Replay, Fold, and a drawing toolbox**: cut the whole page at any past day and run history on from there, lay the four-year stretches over one another, and draw with channels, pitchforks, Fibonacci, Gann, waves, and forecasts that also lie on the live chart. A two-minute tour comes with it, and a course that puts common beliefs about Bitcoin to the test on the real chart.
+- **The Compass** (*Plus*, BTC): how far the price stands from a balance of its own, in seven zones.
+
 ### Alerts, Personalization & Mobile
 
 <p align="center">
@@ -155,7 +164,7 @@ Most crypto order-flow tools force a compromise between **speed**, **analytical 
 - **Highlights (`H`)**: one consistent anomaly rule across every pane that lifts unusual bars above quiet baseline activity.
 - **Sounds & Glass Waves**: configurable audio cues on large market-order sweeps and rare panel events, plus optional **Waves** WebGL glass panels that illuminate on large orders.
 - **Notify (desktop & phone alerts)**: browser notification pop-ups and messages to your own **Telegram** bot, **ntfy** topic, or **Discord** webhook, sent directly by a Web Worker in your open tab (no server holds your tokens or watches your alerts; tokens are excluded from layout backups).
-- **Screenshot annotator (`S`)**: capture and annotate the current chart straight from the browser.
+- **Screenshot annotator (`S`)**: capture and annotate the current chart straight from the browser, in the Live view and in Macro.
 - **Layouts & backups**: six ready-made layouts (**Default**, **Map only**, **Order book**, **Order flow**, **Positioning**, **Everything**) plus custom saved layout cards, draggable splitters, and JSON backup/restore.
 - **23 themes in 4 frames**: Text mode (**Terminal**, **Amber**, **Blue Mode**), Bevel (**Classic 95**), Paper (**Latte**, **Parchment**, **Newsprint**, **Blush**), and crisp light/dark palettes including **Colour-blind safe, light** (default) and **High contrast, light** — plus a built-in theme editor.
 - **12 languages**: English, Spanish, German, French, Portuguese, Italian, Russian, Ukrainian, Turkish, Chinese, Japanese, and Korean — auto-detected from browser preferences and applied to every canvas label, popup, tooltip, and the built-in **Guide**.
@@ -262,6 +271,10 @@ Rather than inflating headline venue counts with every public WebSocket on the i
 
 Any coin listed on at least **9 of the 11** default markets (with price agreement within 2% after unit normalisation such as `1000PEPE` / `kPEPE` and OKX contract sizes) enters `src/app/public/coins.json` (rebuilt daily in CI at 03:17 UTC). All trade, bubble, absorption, footprint, sound, and tracker size thresholds scale automatically with the square root of the coin's 24 h volume ratio against BTC (`×1`, `×0.4`, `×0.1`, `×0.04`, `×0.01`) so settings carry cleanly across coins. See [docs/coins.md](docs/coins.md).
 
+### The Macro View's Sources (10 coins)
+
+The Macro view's daily candles are joined end to end from **Bitstamp** (BTC), **Bitfinex** (ETH, XRP, ZEC), and **Binance**; before any of them traded Bitcoin, its price is an estimate from the chain. Its on-chain figures and that estimate come from **[Bitview](https://bitview.space)**, a free and open service. All of it lies in files of the page's own (`src/app/public/macro/`), which the daily CI run brings to the last finished day (`scripts/macro-files.mts`), so your browser asks Binance and Bitview for the day under way alone. See "The Macro view" in [docs/reference.md](docs/reference.md).
+
 ---
 
 ## Quick Start
@@ -312,6 +325,7 @@ Press **`?`** (or click **Keys** in the status bar) inside the app at any time f
 | `D` | Open **Draw** rail (`Delete` removes selection; `Ctrl+Z` / `⌘Z` undo; `Ctrl+Shift+Z` / `Ctrl+Y` redo) |
 | `S` | Open **Screenshot** annotator |
 | `[` / `]` | Show/hide left (Flow) and right (Book) columns |
+| `W` | Turn from the **Live** view to **Macro**, and back |
 
 <details>
 <summary><strong>Mouse &amp; chart gestures (10 interactions)</strong></summary>
@@ -338,6 +352,7 @@ Press **`?`** (or click **Keys** in the status bar) inside the app at any time f
 | Parameter | Effect |
 | --- | --- |
 | `?coin=ETH` | Open directly on another supported coin (`lmf.coin` remembers your last choice). |
+| `?view=macro` | Open the **Macro** view (with `&coin=ETH`, on another of its ten coins). |
 | `?lang=de` | Override automatic language detection (`en`, `es`, `de`, `fr`, `pt`, `it`, `ru`, `uk`, `tr`, `zh`, `ja`, `ko`). |
 | `?source=browser` / `?source=server` | Force the data source when served by the local server. |
 | `?persist=0` | Disable IndexedDB recording for that browser session. |
@@ -455,7 +470,7 @@ Two optional hosted services supply what an unassisted browser tab cannot fetch 
 | Path | Role |
 | --- | --- |
 | `src/shared/` | Zero-dependency data plane shared by browser and server (`index.ts` barrel, engine, connectors, recorders, `wire.ts`). |
-| `src/app/` | Browser single-page workbench (no framework): `heatmap/`, `script/lang/`, `panes/`, `cvd/`, `trades/`, `tpo/`, `vwap/`, `keylevels/`, `range/`, `notify/`, `sound/`, `agent/`, `guide/`, `i18n/`, `plus/`. |
+| `src/app/` | Browser single-page workbench (no framework): `heatmap/`, `script/lang/`, `panes/`, `cvd/`, `trades/`, `tpo/`, `vwap/`, `keylevels/`, `range/`, `notify/`, `sound/`, `agent/`, `guide/`, `i18n/`, `plus/`, `macro/`. |
 | `src/server/v2/` | Data plane used by the UI: SQLite stores, `/api/v2/*` HTTP routes, `/api/v2/ws` binary stream, non-blocking startup (`StartGate`), `WorkLane`, `slow-log.mts`. |
 | `src/adapters/`, `src/core/`, `src/domain/`, `src/server/` | Legacy v1 server venue adapters, valuation helpers, HTTP shell, and `request-guard.mts`. |
 | `crates/hlm-kernels/` | Rust/WASM compute kernels (compiled output committed under `src/app/wasm/`). |
@@ -471,7 +486,7 @@ npm run build                               # typecheck + server + tools + main 
 ```
 
 <details>
-<summary><strong>Library, Rust/WASM, parity, coin list &amp; i18n maintenance commands (8 scripts)</strong></summary>
+<summary><strong>Library, Rust/WASM, parity, coin list, Macro files &amp; i18n maintenance commands (9 scripts)</strong></summary>
 
 <br />
 
@@ -482,6 +497,7 @@ npm run build:wasm                          # rebuild src/app/wasm/ (requires wa
 npm run parity -- [seconds] [port]          # compare browser connectors against a running local server
 npm run reference                           # regenerate script-reference.md, scripts.json, and llms.txt
 npm run coins -- --out src/app/public/coins.json  # refresh the shipped coin list
+npm run macro:files -- --out src/app/public/macro  # bring the shipped Macro histories to the last finished day
 npm run i18n:template -- <code>             # generate a translation template for a new UI language
 npm run i18n:guide -- <code>                # generate a translation template for the built-in Guide
 ```

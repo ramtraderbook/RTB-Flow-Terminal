@@ -37,7 +37,7 @@ export const CANDLE_GROWTH_MS = 5_000;
  * What a bell watches, as one text: its kind, its points, how it runs and whether it is hidden. A bell is judged only while this stays the same
  * from one reading to the next (draw/controller.ts `#steady`), so one put, dragged or brought back onto the price does not go off at once.
  */
-export const bellShape = (d: Drawing): string => `${d.kind}|${d.points.map(q => `${q.t}:${q.p}`).join(',')}|${d.extendLeft ? 1 : 0}${d.extendRight ? 1 : 0}${d.hidden ? 1 : 0}`;
+export const bellShape = (d: Drawing): string => `${d.kind}|${d.points.map(q => `${q.t}:${q.p}`).join(',')}|${d.extendLeft ? 1 : 0}${d.extendRight ? 1 : 0}${d.hidden ? 1 : 0}${d.ruler ? '|g' : ''}`;
 
 /** A drawing the price reached: which, its kind, and the price the alert names (the level, the zone's edge entered, the line's price now). */
 export interface Reached { id: string; kind: AlertDrawKind; price: number }
@@ -48,10 +48,11 @@ function ends(d: Drawing): [{ t: number; p: number }, { t: number; p: number }] 
   return a.t <= b.t ? [a, b] : [b, a];
 }
 
-/** A trend line's price at a moment, on the chart's linear price scale; NaN for a line with no length in time (it has no price at a moment). */
+/** A trend line's price at a moment, straight on the ruler it was drawn on (dollars, or growth); NaN for a line with no length in time (it has no price at a moment). */
 export function linePrice(d: Drawing, t: number): number {
   const [a, b] = ends(d);
-  return b.t > a.t ? a.p + (b.p - a.p) * (t - a.t) / (b.t - a.t) : Number.NaN;
+  if (!(b.t > a.t)) return Number.NaN;
+  return d.ruler === 'growth' ? a.p * (b.p / a.p) ** ((t - a.t) / (b.t - a.t)) : a.p + (b.p - a.p) * (t - a.t) / (b.t - a.t);
 }
 
 /**

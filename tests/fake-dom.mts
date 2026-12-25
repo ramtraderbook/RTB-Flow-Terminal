@@ -32,7 +32,11 @@ export class FakeElement {
   parent: FakeElement | null = null;
   attrs = new Map<string, string>();
   dataset: Record<string, string> = {};
-  style: Record<string, string> = Object.defineProperty({}, 'setProperty', { value(this: Record<string, string>, name: string, value: string) { this[name] = value; } });
+  style: Record<string, string> = Object.defineProperties({}, {
+    setProperty: { value(this: Record<string, string>, name: string, value: string) { this[name] = value; }, writable: true, configurable: true },
+    getPropertyValue: { value(this: Record<string, string>, name: string) { return this[name] ?? ''; }, writable: true, configurable: true },
+    removeProperty: { value(this: Record<string, string>, name: string) { delete this[name]; return ''; }, writable: true, configurable: true },
+  });
   className = '';
   hidden = false;
   disabled = false;
@@ -56,6 +60,7 @@ export class FakeElement {
   get form(): FakeElement | null { let n = this.parent; while (n && n.tagName !== 'FORM') n = n.parent; return n; }
   get childElementCount(): number { return this.children.filter(c => c instanceof FakeElement).length; }
   get parentElement(): FakeElement | null { return this.parent; }
+  get firstElementChild(): FakeElement | null { return this.children.find((c): c is FakeElement => c instanceof FakeElement) ?? null; }
   setAttribute(name: string, value: string): void { this.attrs.set(name, String(value)); if (name === 'class') this.className = String(value); if (name === 'id') this.id = String(value); }
   getAttribute(name: string): string | null { if (name === 'class') return this.className || null; if (name === 'id') return this.id || null; return this.attrs.get(name) ?? null; }
   removeAttribute(name: string): void { this.attrs.delete(name); }
@@ -88,6 +93,7 @@ export class FakeElement {
     if (child instanceof FakeElement && page && page.activeElement && (page.activeElement === child || child.contains(page.activeElement))) page.activeElement = page.body;
   }
   remove(): void { this.parent?.removeChild(this); }
+  replaceWith(node: FakeElement): void { const at = this.parent, i = at?.children.indexOf(this) ?? -1; if (!at || i < 0) return; at.children.splice(i, 1, at.#adopt(node)); at.#forget(this); }
   contains(other: unknown): boolean { let n = other instanceof FakeElement || other instanceof FakeText ? other : null; while (n) { if (n === this) return true; n = n.parent; } return false; }
   addEventListener(type: string, fn: Listener): void { let s = this.#listeners.get(type); if (!s) this.#listeners.set(type, s = new Set()); s.add(fn); }
   removeEventListener(type: string, fn: Listener): void { this.#listeners.get(type)?.delete(fn); }
@@ -140,7 +146,7 @@ function one(el: FakeElement, simple: string): boolean {
       const s = m[1];
       if (s.startsWith('.')) ok &&= el.classList.contains(s.slice(1));
       else if (s.startsWith('#')) ok &&= el.id === s.slice(1);
-      else ok &&= el.tagName === s.toUpperCase();
+      else ok &&= el.tagName.toUpperCase() === s.toUpperCase();
     } else if (m[2]) ok &&= attr(el, m[2]) !== null && (m[3] === undefined || attr(el, m[2]) === m[3]);
     else if (m[4]) ok &&= !(attr(el, m[5]!) !== null && (m[6] === undefined || attr(el, m[5]!) === m[6]));
   }

@@ -1,0 +1,51 @@
+/* The switch between the page's two views and the movement between them (macro/switch.ts). Loaded with the page: the Macro view's own styles
+   come with it. */
+/* The switch: a round knob, a stop at its right for every view, and the view's name at its stop (macro/knob.ts). It is the one thing in the bar that
+   is turned and not pressed, so it is drawn as one: a black body with a white line and a cap of turned aluminium, the same on every panel. */
+.mc-views { --dial: 46px; position: relative; display: grid; grid-template: repeat(var(--stops, 2), minmax(0, 1fr)) / auto auto; gap: 4px 3px; justify-content: start; min-height: var(--dial); cursor: pointer; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+.toolbar .deck-view > .mc-views { flex: 1 1 46px; }
+.mc-kn { position: relative; grid-area: 1 / 1 / -1 / 2; align-self: center; width: var(--dial); height: var(--dial); }
+.mc-kn > i { position: absolute; inset: 0; display: block; } .mc-kn svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.mc-stop { grid-column: 2; align-self: center; display: block; padding: 2px 3px 2px 0; border-radius: 2px; font-size: 12px; line-height: 15px; color: var(--muted); white-space: nowrap; outline: none; }
+.mc-stop > b { display: block; font-weight: 500; } .mc-stop > b::after { content: attr(data-word); display: block; height: 0; overflow: hidden; visibility: hidden; font-weight: 700; }
+.mc-stop.on > b { font-weight: 700; color: var(--text); }
+.mc-stop:focus-visible { outline: 2px solid var(--ui); outline-offset: 1px; }
+/* Printed on the panel: an arc from the first stop to the last, and at each a lamp and a tick to its name. */
+.mc-kn-arc, .mc-kn-stop > path { fill: none; stroke: color-mix(in srgb, var(--muted) 62%, transparent); stroke-width: 1.2; }
+.mc-kn-stop > circle { fill: color-mix(in srgb, var(--muted) 34%, var(--face)); stroke: color-mix(in srgb, var(--muted) 80%, transparent); stroke-width: .8; }
+.mc-kn-stop.on > path { stroke: var(--text); stroke-width: 1.5; } .mc-kn-stop.on > circle { fill: var(--bid); stroke: var(--bid); r: 2.5px; }
+/* The knob: what lies under it, what turns, and the cap, whose light stays where the lamp above it is. */
+.mc-kn > .mc-kn-seat { inset: 15.2%; border-radius: 50%; box-shadow: 0 1.5px 2.5px rgba(0, 0, 0, .5), 0 0 0 1px rgba(0, 0, 0, .55); }
+.mc-kn-turns { transform: rotate(var(--line, 0deg)); transition: transform .19s cubic-bezier(.35, 1.5, .55, 1); }
+.mc-views.held .mc-kn-turns { transition-duration: .06s; transition-timing-function: linear; }
+.mc-kn-body { fill: #1d2026; stroke: #3b4049; stroke-width: 1; } .mc-kn-grip { fill: none; stroke: #4a505b; stroke-width: 1; } .mc-kn-line { fill: none; stroke: #fff; stroke-width: 2.4; stroke-linecap: round; }
+.mc-kn > .mc-kn-cap { inset: 31.5%; border-radius: 50%; box-shadow: 0 0 0 1px rgba(0, 0, 0, .5), inset 0 0 0 .5px rgba(255, 255, 255, .55);
+  background: conic-gradient(from 25deg, #fbfbfc, #b9bdc5 11%, #e9ebee 24%, #a9aeb8 37%, #f4f5f7 50%, #b9bdc5 61%, #e6e8ec 74%, #a4a9b3 88%, #fbfbfc); }
+html[data-theme="dark"] .mc-kn > .mc-kn-seat { box-shadow: 0 1.5px 3px rgba(0, 0, 0, .8), 0 0 0 1px rgba(255, 255, 255, .16); } html[data-theme="dark"] .mc-kn > .mc-kn-cap { filter: brightness(.88); }
+/* Under the pointer it leans the way it would go. */
+@media (hover: hover) { .mc-views:hover .mc-stop { color: var(--text); } .mc-views:not(.held) > .mc-kn:hover > .mc-kn-turns { rotate: var(--lean, 7deg); } .mc-kn-turns { transition: transform .19s cubic-bezier(.35, 1.5, .55, 1), rotate .15s; } }
+.mc-views.knock .mc-kn-turns { animation: mc-knock .18s ease-out; }
+@keyframes mc-knock { 40% { rotate: var(--knock, 6deg); } }
+/* In a touch screen's bar: all of it one key, as high as the keys beside it. */
+html[data-bar="compact"] .mc-views { --dial: 38px; gap: 3px 2px; order: 3; flex: none; height: 38px; }
+html[data-bar="compact"] .mc-stop { font-size: 12px; line-height: 14px; padding: 0; }
+html[data-frame="textmode"] .mc-kn > .mc-kn-cap { display: none; } html[data-frame="textmode"] .mc-kn-body { fill: var(--well); stroke: var(--text); } html[data-frame="textmode"] .mc-kn-grip { display: none; } html[data-frame="textmode"] .mc-kn-line { stroke: var(--text); d: path("M3 0H14.9"); }
+html[data-frame="textmode"] .mc-kn > .mc-kn-seat { box-shadow: none; }
+/* The live view keeps its place and size while it is away, so nothing in it is laid out again. */
+html[data-view="macro"] #app > :is(.toolbar, main, .dock) { visibility: hidden; }
+/* It is the chart that becomes a part of the long one: whatever stands beside it goes first, and comes back once the chart is in its place. */
+#app > main.mc-shrinking > :not(.chart-col) { opacity: 0; transition: opacity .16s; } #app > main.mc-shrinking > .chart-col { outline: 1px solid var(--line); box-shadow: 0 6px 30px rgba(0, 0, 0, .35); }
+html[data-view="macro"] #app > main.mc-shrinking { visibility: visible; position: relative; z-index: 45; transform-origin: 0 0; pointer-events: none; will-change: transform, opacity; }
+/* One deck after another turns over, down where the knob's line went down and up where it went up. */
+.toolbar.mc-turning > .deck:not(.deck-view) { transform-origin: 50% 0; backface-visibility: hidden; animation: mc-turn .3s cubic-bezier(.2, .8, .3, 1) calc(var(--turn-at, 0) * 24ms) both; }
+@keyframes mc-turn { from { transform: perspective(420px) rotateX(-88deg); opacity: 0; } to { transform: none; opacity: 1; } }
+.toolbar.mc-turning.up > .deck:not(.deck-view) { transform-origin: 50% 100%; animation-name: mc-turn-up; }
+@keyframes mc-turn-up { from { transform: perspective(420px) rotateX(88deg); opacity: 0; } to { transform: none; opacity: 1; } }
+/* Turned, and its view not there yet: the lamp at its stop runs. */
+.mc-views[data-coming] .mc-kn-stop.on > circle { fill: var(--caution); stroke: var(--caution); animation: mc-wait .45s ease-in-out .3s infinite alternate; }
+@keyframes mc-wait { to { opacity: .25; } }
+@media (prefers-reduced-motion: reduce) { .mc-views .mc-kn-turns, .mc-views.held .mc-kn-turns { transition: none; } .mc-views .mc-kn-stop.on > circle, .mc-views.knock .mc-kn-turns { animation: none; } }
+/* The foot's price is the live view's coin; the history has its own on its axis, and may show another coin. */
+html[data-view="macro"] .statusbar > .status-mark { display: none; }
+/* And its Bar key, and what that bar leaves out: they arrange the live view's bar. The history's is arranged in its catalogue. */
+html[data-view="macro"] .statusbar :is(.bar-customize-btn, .offbar-btn) { display: none; }

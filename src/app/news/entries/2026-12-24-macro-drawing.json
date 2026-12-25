@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-24-macro-drawing",
+ "date": "2026-12-24",
+ "kind": "new",
+ "text": {
+  "en": "Macro has 95 drawing tools under Draw. The magnet snaps to highs, lows and exact days, and the card for a drawing counts how often the price actually turned at it, compared with chance. What you draw also appears in the Live view.",
+  "de": "Macro hat 95 Zeichenwerkzeuge unter Zeichnen. Der Magnet rastet an Hochs, Tiefs und genauen Tagen ein, und die Infokarte einer Zeichnung zählt, wie oft der Preis tatsächlich an ihr gedreht hat, verglichen mit dem Zufall. Was du zeichnest, erscheint auch in der Ansicht Live.",
+  "es": "Macro tiene 95 herramientas de dibujo en Dibujar. El Imán se ajusta a máximos, mínimos y días exactos, y la tarjeta de un dibujo cuenta cuántas veces el precio giró de verdad en él, comparado con el azar. Lo que dibujas aparece también en la vista En vivo.",
+  "fr": "Macro compte 95 outils de dessin sous Tracer. L'Aimant s'accroche aux plus hauts, aux plus bas et aux jours exacts, et la fiche d'un dessin compte combien de fois le prix s'y est réellement retourné, comparé au hasard. Vos dessins apparaissent aussi dans la vue En direct.",
+  "it": "Macro ha 95 strumenti di disegno sotto Disegna. Il magnete aggancia massimi, minimi e giorni esatti, e la scheda di un disegno conta quante volte il prezzo ha davvero invertito su di esso, rispetto al caso. Ciò che disegni compare anche nella vista Live.",
+  "ja": "マクロの「描画」には95の描画ツールがあります。マグネットは高値、安値、特定の日にぴたりと吸着し、描画のカードは価格がそこで実際に何回転換したかを偶然と比べて数えます。描いたものはライブビューにも表示されます。",
+  "ko": "매크로에는 그리기 아래에 드로잉 도구 95개가 있습니다. 자석은 고점, 저점, 정확한 날짜에 맞추고, 드로잉 카드는 가격이 실제로 그곳에서 방향을 바꾼 횟수를 세어 우연과 비교합니다. 그린 것은 실시간 보기에도 나타납니다.",
+  "pt": "A Macro tem 95 ferramentas de desenho em Desenhar. O ímã gruda em máximas, mínimas e dias exatos, e o cartão de um desenho conta quantas vezes o preço de fato virou nele, comparado com o acaso. O que você desenha também aparece na visão Ao vivo.",
+  "ru": "В виде Макро под «Рисовать» есть 95 инструментов рисования. Магнит притягивает к максимумам, минимумам и точным дням, а карточка рисунка считает, как часто цена действительно разворачивалась на нём, в сравнении со случайностью. Нарисованное видно и в виде «Вживую».",
+  "tr": "Macro'da Çiz altında 95 çizim aracı var. Mıknatıs zirvelere, diplere ve tam günlere yapışır; bir çizimin kartı da fiyatın orada gerçekte ne sıklıkla döndüğünü, tesadüfle karşılaştırarak sayar. Çizdikleriniz Canlı ekranda da görünür.",
+  "uk": "У «Макро» під «Малювати» є 95 інструментів малювання. Магніт прилипає до максимумів, мінімумів і точних днів, а картка малюнка рахує, як часто ціна справді розверталася біля нього, порівняно з випадковістю. Намальоване видно і у вигляді «Наживо».",
+  "zh": "宏观视图的“绘制”下有 95 种绘图工具。磁吸会吸附到高点、低点和确切日期，绘图的卡片会统计价格实际在它处拐头的次数，并与随机情况对比。你画的内容也会出现在实时视图中。"
+ }
+}

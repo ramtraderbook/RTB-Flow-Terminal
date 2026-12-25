@@ -5,6 +5,7 @@ import { note, openedPanel, togglePanel } from './ui.ts';
 import { t } from './i18n.ts';
 import { FREE_DAYS } from './plus/config.ts';
 import { lifeFigure } from './positions/life-figure.ts';
+import type { SceneId } from './macro/tour/scenes.ts';
 
 /**
  * What each part of the page is, in two sizes: a one-sentence tooltip (`tip`) and a short explanation (`body`) behind a "?" button,
@@ -214,17 +215,19 @@ export const HELP: Readonly<Record<HelpId, HelpTopic>> = {
     title: t('Liquidations'), guide: 'trades',
     tip: t('Positions the exchanges closed by force, as diamonds where the market was: in the sell colour where longs were closed, the buy colour where shorts were, the area in proportion to the size. Hover one for the exchange, the size and the prices.'),
     body: [t('A liquidation is a market order the exchange placed to close a position whose margin ran out, so it is also among the trade bubbles and in the Range panel\'s volume; the diamond says it was forced.'),
+      t('They appear and grow as you zoom in, so the candles stay clear in a wide view.'),
       t('Binance, Bybit, OKX and Deribit publish their liquidations; Binance only its largest each second, so a cascade there shows fewer than happened. Hyperliquid, Coinbase and the other exchanges publish none.'),
       t('Bybit reports the price at which the position\'s margin was gone, which can be some way from where the market traded; the diamond is drawn at the price trading when it happened, and the box gives both.')],
   },
   liqLevels: {
     title: t('Liquidation levels'), guide: 'liq-levels',
     tip: t('Where Hyperliquid\'s open BTC positions would be liquidated, from HyperTracker\'s snapshots: longs below the price in the falling colour, shorts above it in the rising one. A level goes once price trades through it.'),
-    phone: [t('On the Liq tab, double-tap the chart, or tap the key with four corners beside the range, and it fills the whole screen. Double-tap again, tap the key or go back, and the buttons return.'),
+    phone: [t('On a phone held upright, the map shows the levels as lanes to the right of the newest candle, and the order book as one stripe beside the prices. Use the button under the legend to choose whose levels to show. With Plus, you can view two or three groups side by side, each lane with its name. The totals are on the Liq tab.'),
+      t('On the Liq tab, double-tap the chart, or tap the key with four corners beside the range, and it fills the whole screen. Double-tap again, tap the key or go back, and the buttons return.'),
       t('With Waves on, the chart\'s border lights up when liquidations come in, in the colours of the levels: the falling one for longs, the rising one for shorts. Binance, Bybit, OKX and Deribit publish them. Hyperliquid, whose levels these are, publishes none, so the light never means that a level here was hit.')],
     body: [t('Each row adds up the positions whose liquidation price lies in it, in $10 steps, from HyperTracker\'s snapshots of every open Hyperliquid BTC position, about one every half hour (Powered by HyperTracker). A darker row holds more; a crisp edge marks the strongest, and a diamond a row where one position holds at least half.'),
       t('A snapshot describes the positions about 40 minutes before it can be read, and every level price has traded through since then is gone, even if that happened before the page was opened. Positions opened since come with the next snapshot.'),
-      t('They are drawn as a stripe right of the newest candle, so the heatmap keeps its own colours, and their own column beside the profile column adds them up: in each row what still stands, and a curve of everything from the price out to each price, the dollars that go if price gets there. On a computer, point anywhere on the map and the column reads the curve at that price; hover the column itself to compare the longs below with the shorts as far above.'),
+      t('They are drawn as a stripe to the right of the newest candle, so the heatmap keeps its own colours. Where the map is wide enough, their own column beside the profile column adds them up. Each row shows what still stands, and a curve totals everything from the current price out to each level: the dollars liquidated if price gets there. On a computer, point anywhere on the map to read the curve at that price. Point at the column itself to compare the longs below with the shorts the same distance above.'),
       t('Only Hyperliquid\'s positions are known, and only for BTC. A trade can reach a level a few basis points before the mark price that liquidates it, and a position can be closed or topped up before price gets there, so a level is where forced orders could start, not a promise that they will.'),
       t('Point at the line between the liquidation column and the profile column to weigh the book against the liquidations: on each side, what rests in the book against what would be liquidated, from the price out to the pointer and as far the other way, how many books send data that far, and how old the levels are.'),
       t('History, the button under the column\'s name, opens the Depth pane on these levels through time, whatever kinds are shown (liquidations, stops, take profits). Today and the previous {n} UTC days are free; older history is part of Plus, and so are views wider than 120 days, read as four-hour rows.', { n: FREE_DAYS }),
@@ -324,7 +327,7 @@ export const HELP: Readonly<Record<HelpId, HelpTopic>> = {
     body: [t('Colour shows size on a log scale, so a few huge walls do not hide everything else. The Contrast slider moves the colour window: right shows thinner liquidity, left keeps only the biggest walls. Auto keeps the window following the data.'),
       t('Colour scale (for the Size colours) offers three ways to colour the map. Classic puts one colour window over everything on screen. Spot and perps apart gives spot books and perpetual books their own windows and takes the stronger colour at each cell, so spot walls stay visible beside the much larger perpetual books. Walls measures each kind against its own book away from the price, keeping the deep book near the price cool and turning true walls orange without clipping them to flat red; Walls lit sets the share of the book beyond 3 % of the price that reaches orange (from 0.3 % to 3 %).'),
       t('It is recorded while this page is open: there is no way to fetch what the order books looked like in the past, so the map starts at the moment you opened the page and grows to the right, from a dashed line that says when the recording began.'),
-      t('Layer, in the Heatmap menu, switches the map to Liquidations (BTC): the liquidation levels as they stood over time, the shorts\' above the price in the rising colour and the longs\' below in the falling one. Its panel sets what it draws (Same as the levels column, or its own kinds, traders and sides) and how it is shaded: its Looks and level styles, shown as small pictures of one made-up map, Contrast and Opacity, and under Fine-tuning the Shading, what each level is compared with over time, one scale or two for longs and shorts, and the Colour range.'),
+      t('Layer, in the Heatmap menu (on a phone, the Order book | Liquidations key at the foot of the map), switches the map to Liquidations (BTC): the liquidation levels as they stood over time, the shorts\' above the price in the rising colour and the longs\' below in the falling one. Its panel sets what it draws (Same as the levels column, or its own kinds, traders and sides) and how it is shaded: its Looks and level styles, shown as small pictures of one made-up map, Contrast and Opacity, and under Fine-tuning the Shading, what each level is compared with over time, one scale or two for longs and shorts, and the Colour range.'),
       t('Looks set the shading in one click: Standard, Size steps, Largest only, Stand-outs and Quiet times too; Save look keeps your own, up to six, in this browser and never in a layout. Pointing at the map reads the levels at that price on the snapshot then in force; Cell details pins that reading. Where nothing was recorded the map says so, as the Depth pane does.'),
       t('A right click on the map opens its menu: Cell details pins the card of that price and moment (× or Esc closes it), Alert at puts a bell at the price, and on a TPO block its edits. Cell details in the Heatmap panel turns the card off, or opens it whenever the pointer rests (On hover). On a touch screen, tap the map, then its small box.')],
   },
@@ -396,7 +399,7 @@ export const HELP: Readonly<Record<HelpId, HelpTopic>> = {
     title: t('Flow by venue'), guide: 'flow',
     tip: t('The taker-flow column left of the map: for every exchange, how much was bought and sold at market over time (cumulative volume delta), spot and perpetual each in a colour of its own (the dots by S and P on each row), biggest exchanges first. The top row adds them all.'),
     body: [t('Passive liquidity (the heatmap and the book) is what traders have placed and may pull; flow is what they have actually done. A line rising means buyers are lifting offers faster than sellers are hitting bids.'),
-      t("The figure beside each line is its net over the span drawn, which the top row names (Last 7 days, or where a span that ends earlier ends). Rows are ranked by volume over a window set in the gear (1h at first) and re-ranked now and then: the top row gives each kind's net over that window too, set apart under its own, and each exchange its share of the volume over it (1h share 41%). Every line has its own scale, so compare shapes, not heights. The labels are on the left so that the ends of the lines stay clear. Hover a row for its buys and sells and its net up to the pointer; the gear sets how many exchanges, how tall each row is and when the order changes."),
+      t("The figure beside each line is its net over the span drawn, which the top row names (Last 7 days, or where a span that ends earlier ends). Rows are ranked by volume over a window set in the gear (1h at first; on a phone it is the span pressed over the chart) and re-ranked now and then: the top row gives each kind's net over that window too, set apart under its own, and each exchange its share of the volume over it (1h share 41%). Every line has its own scale, so compare shapes, not heights. The labels are on the left so that the ends of the lines stay clear. Hover a row for its buys and sells and its net up to the pointer; the gear sets how many exchanges, how tall each row is and when the order changes."),
       t('A small triangle on a line marks a burst: in ten seconds that exchange bought (up) or sold (down) far more at market than it usually does, judged against its last half hour, and at least the smallest burst. Only bursts seen while the page is open are marked, so a reload clears them. The marks are off until switched on in the gear, which also sets how big and how unusual a burst must be.'),
       t("Point at an exchange and its orders light up on the chart, where they happened, while the other trades step back: those large enough to be recorded one by one (from $25K for BTC), over the span drawn. The box says how many there are, and from which size up where a long span holds more than can be read. They light up with Trades off too, only while the row is pointed at.")],
   },
@@ -404,7 +407,7 @@ export const HELP: Readonly<Record<HelpId, HelpTopic>> = {
     title: t('Flow by size'), guide: 'flow-sizes',
     tip: t("The flow column by size: market orders by size, a row for each of the Flow history's six sizes, each with its spot and its perpetual cumulative volume delta. The top row adds them all."),
     body: [t("Whose money moves the price? Each row is one size of market order, from under $25K to $5M and over (smaller sizes for smaller coins): its lines are what orders of that size bought less what they sold, spot and perpetual each in its own colour, from zero at the left edge. Added together, the six rows make the top row."),
-      t("Every line has its own scale, so compare shapes, not heights. Beside each row: each kind's net over the span drawn (≈ where bars without order sizes fall in it: the figure leaves them out), and the size's share of the volume of all six over the window set in the gear. Hover a row for its numbers."),
+      t("Every line has its own scale, so compare shapes, not heights. Beside each row: each kind's net over the span drawn (≈ where bars without order sizes fall in it: the figure leaves them out), and the size's share of the volume of all six over the window set in the gear (on a phone, over the span drawn). Hover a row for its numbers."),
       t("The sizes are kept only as each minute's order statistics, so these lines move a minute at a time (over a long span, five minutes or more) where the By venue view's move every second. A stretch recorded before order sizes were kept has none: the lines break there. The markets are those of the top row, and the Spot / Perp filter counts here too."),
       t("Point at a row and the orders of that size light up on the chart, where they happened, while the other trades step back. Each is a dot: the larger the order, the larger its dot, on one scale for all rows. Where dots would cover one another the largest is drawn, and of a size with too many orders to read them all, some from every part of the stretch. The box says how many of how many are on the chart: zoom in, or choose a shorter span, for more. They light up with Trades off too, only while the row is pointed at. Orders of the smallest size (under $25K for BTC) are not recorded one by one: each of its small dots stands for a round sum of them, which the box names.")],
   },
@@ -462,8 +465,8 @@ export const HELP: Readonly<Record<HelpId, HelpTopic>> = {
   },
 };
 
-/** Open the guide at a section. It is loaded on demand, so the page does not carry it until it is wanted. */
-export const showGuide = (section?: string): void => { void lazy(() => import('./guide/guide.ts')).then(m => m?.openGuide(section)); };
+/** Open the guide at a section, or at a passage of it (`at`, `search.ts`'s `blockPath`). It is loaded on demand, so the page does not carry it until it is wanted. */
+export const showGuide = (section?: string, at?: string): void => { void lazy(() => import('./guide/guide.ts')).then(m => m?.openGuide(section, at)); };
 
 /** Start the tour (the quick pass over the page; `tour/tour.ts`). It is loaded on demand, like the guide. */
 export const showTour = (options?: import('./tour/tour.ts').TourOptions): void => { void lazy(() => import('./tour/tour.ts')).then(m => m?.startTour(options)); };
@@ -475,6 +478,15 @@ export const showTour = (options?: import('./tour/tour.ts').TourOptions): void =
 let tourStarter: (() => void) | null = null;
 export const setTourStarter = (start: () => void): void => { tourStarter = start; };
 export const takeTour = (): void => { if (tourStarter) tourStarter(); else showTour(); };
+
+/**
+ * The Macro view's own tour as its guide plays it: all of it, or the part that shows one thing, with a key that leads `back` to where it was asked
+ * for. The view is opened for it when the other one shows. `can`: whether that part has something to show (on this coin, for this visitor).
+ */
+export interface MacroTours { play(part?: SceneId, back?: () => void): void; can(part: SceneId): boolean; /** Its course, from where it was left. */ course(): void }
+let macroTours: MacroTours | null = null;
+export const setMacroTours = (to: MacroTours): void => { macroTours = to; };
+export const macroTour = (): MacroTours | null => macroTours;
 
 /** What a "?" opens: a title, its lead sentence, short paragraphs, a list and sections where it has them, and the section of the guide that goes further (without one, no link). */
 export interface Explanation { title: string; tip: string; phone?: readonly string[]; body: readonly string[]; rows?: HelpTopic['rows']; sections?: readonly HelpSection[]; guide?: string }

@@ -232,7 +232,7 @@ test('a candle is decided once: when it is final, the zoom, the finest step and 
   const wild = [...l.candles, candle(l.end, 100, 900, -700, 101, 1), candle(l.end + TF, 100, 900, -700, 101, 1)];
   const before = s.asked.length;
   data.ensure({ ...args, candles: wild, fine: 0.25, view: { t0: l.first, t1: l.end + 2 * TF } }); await settle();
-  assert.equal(data.traps.length, 1, 'still there'); assert.equal(data.traps[0]!.t, l.eventT);
+  assert.equal(data.traps.length, 1, 'still unmoved'); assert.equal(data.traps[0]!.t, l.eventT);
   assert.equal(data.decisionOf(l.eventT)?.step, 1, 'on the grid it was decided on, not the one the latest volatility or the new finest step would give');
   assert.ok(s.asked.length > before, 'and the candles still waiting for an answer were looked at');
 });

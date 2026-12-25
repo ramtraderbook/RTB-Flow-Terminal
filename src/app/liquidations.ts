@@ -24,11 +24,11 @@ export class LiquidationBook extends TimeBook<Liquidation> {
   constructor(max = 20_000) { super(liquidationKey, max); }
 }
 
-/** Whether they show, the smallest drawn, which side, their size, and their size written beside the larger ones. */
-export interface LiquidationSettings { on: boolean; minUsd: number; side: 'both' | 'long' | 'short'; scale: number; labels: boolean }
+/** Whether they show, the smallest drawn, which side, their size, their size written beside the larger ones, and whether they wait until the map is close enough (`forcedMarks`). */
+export interface LiquidationSettings { on: boolean; minUsd: number; side: 'both' | 'long' | 'short'; scale: number; labels: boolean; near: boolean }
 /** The smallest liquidations offered in the menu; any size from the first can be typed (every one from $100 is recorded). */
 export const LIQUIDATION_MINIMUMS: readonly number[] = [100, 1_000, 5_000, 10_000, 25_000, 100_000, 500_000];
-export const LIQUIDATION_DEFAULTS: Readonly<LiquidationSettings> = { on: true, minUsd: 1_000, side: 'both', scale: 1, labels: true };
+export const LIQUIDATION_DEFAULTS: Readonly<LiquidationSettings> = { on: true, minUsd: 1_000, side: 'both', scale: 1, labels: true, near: true };
 export const LIQUIDATION_LIMITS = { scale: { min: 0.5, max: 2, step: 0.1 } } as const;
 
 /** Saved settings, each field checked (anything else is the default; the smallest drawn is any size from the recording's floor). */
@@ -42,6 +42,7 @@ export function readLiquidations(saved: unknown): LiquidationSettings {
     side: s.side === 'long' || s.side === 'short' ? s.side : 'both',
     scale: Number(scale.toFixed(1)),
     labels: typeof s.labels === 'boolean' ? s.labels : d.labels,
+    near: typeof s.near === 'boolean' ? s.near : d.near,
   };
 }
 
@@ -49,11 +50,24 @@ export function readLiquidations(saved: unknown): LiquidationSettings {
 export const liquidationHidden = (l: Liquidation, s: LiquidationSettings): boolean => l.usd < scaledUsd(s.minUsd) || (s.side !== 'both' && l.side !== s.side);
 
 /** The half-diagonal of the largest diamond in view, and of the smallest drawn, in px before the size setting. */
-export const DIAMOND_MAX_R = 18, DIAMOND_MIN_R = 3.5;
+export const DIAMOND_MAX_R = 13, DIAMOND_MIN_R = 2.5;
 /** A diamond's half-diagonal: its area in proportion to the USD closed, the largest in view the biggest (as the trade bubbles). */
 export function diamondRadius(value: number, largest: number): number {
   if (!(largest > 0) || !(value > 0)) return DIAMOND_MIN_R;
   return Math.max(DIAMOND_MIN_R, DIAMOND_MAX_R * Math.sqrt(Math.min(1, value / largest)));
+}
+
+/**
+ * How large the diamonds are and how strongly they are drawn, by how much time a pixel of the map stands for. Zoomed out, a day of them lay over the
+ * candles as one crowd (Karl, 2026-12-24: "a bit too strong", they should "only pop up if you zoom in enough"): from `FAR_MS` a pixel on there are
+ * none, coming closer they grow in, and from `CLOSE_MS` they are whole. `near` off: they stand at every zoom, at the smaller size. `marks`: how large
+ * the map's marks are here at all (phone-map.ts `circleScale`: a phone's are smaller, a diamond never less than two thirds, as it is small already).
+ */
+const FAR_MS = 150_000, CLOSE_MS = 45_000;
+export function forcedMarks(msPerPx: number, near: boolean, marks: number): { size: number; alpha: number } {
+  const come = !(msPerPx > 0) ? 1 : Math.min(1, Math.max(0, Math.log(FAR_MS / msPerPx) / Math.log(FAR_MS / CLOSE_MS)));
+  if (near && come <= 0) return { size: 0, alpha: 0 };
+  return { size: Math.max(2 / 3, marks) * (0.55 + 0.45 * come), alpha: near ? Math.min(1, 0.25 + 2.5 * come) : 1 };
 }
 
 /** What each venue reports, in words: every liquidation, at most one a second, or none. */

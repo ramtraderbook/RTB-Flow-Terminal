@@ -1,0 +1,95 @@
+/*
+ * The tour of the Macro view (macro/tour/): a strip of words under the chart, and a layer over the view that the hand, the light and the marks are
+ * drawn on. The strip is a part of the page, not over it, so the chart is as much shorter as the strip is tall. It wears the tour's card
+ * (.tour-card), so every frame and design draws it as its own.
+ */
+.macro > .mc-tour.tour-card { position: relative; z-index: 41; flex: none; box-sizing: border-box; width: auto; max-height: none; min-height: 92px; margin: 0; padding: 14px 16px 12px; overflow: visible; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 700px) minmax(0, 1fr); align-items: center; gap: 0 28px; border-width: 1px 0 0; border-radius: 0; box-shadow: none; animation: none; }
+.mc-tour > * { visibility: hidden; } .mc-tour.on > * { visibility: visible; }
+/* A bar for each scene along the upper edge, the one that plays filling. */
+.mc-tour-bars { position: absolute; left: 0; right: 0; top: 0; display: flex; gap: 3px; height: 3px; }
+.mc-tour-bars > i { flex: 1 1 0; background: linear-gradient(to right, var(--ui) calc(var(--k, 0) * 100%), color-mix(in srgb, var(--text) 16%, transparent) 0); }
+.mc-tour-figure { grid-column: 1; justify-self: end; display: flex; align-items: center; min-width: 0; }
+.mc-tour-figure > canvas { display: block; } .mc-tour-figure > [hidden] { display: none; }
+.mc-tour-rows { display: grid; gap: 7px; width: min(300px, 100%); font-size: 12px; font-variant-numeric: tabular-nums; }
+.mc-tour-row { display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; align-items: baseline; }
+.mc-tour-row > b { grid-area: 1 / 2; justify-self: end; font-weight: 700; }
+.mc-tour-row > i { grid-column: 1 / 3; height: 8px; border-radius: 2px; background: linear-gradient(to right, var(--c) calc(var(--k, 0) * 100%), color-mix(in srgb, var(--text) 12%, transparent) 0); }
+/* How deep the great falls went: bars that hang from one line, their highs, each with its year over it and how far it went under it. This one is not over: its bar is hollow and open below. */
+.mc-tour-depths { --most: 52px; display: flex; align-items: flex-start; gap: 6px; height: 82px; font-size: 11px; line-height: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.mc-tour-depths > div { display: grid; justify-items: center; width: 44px; opacity: 0; transition: opacity .15s; } .mc-tour-depths > .on { opacity: 1; }
+.mc-tour-depths > div > span { color: var(--muted); } .mc-tour-depths > .open > span { color: var(--text); font-weight: 700; }
+.mc-tour-depths i { width: 18px; height: 0; margin-top: 1px; box-sizing: border-box; background: color-mix(in srgb, var(--text) 62%, transparent); border-top: 2px solid var(--text); transition: height .5s cubic-bezier(.4, 0, .3, 1); } .mc-tour-depths > .on > i { height: calc(var(--k) * var(--most)); }
+.mc-tour-depths > .open > i { background: repeating-linear-gradient(135deg, transparent 0 3px, color-mix(in srgb, var(--text) 55%, transparent) 3px 4.5px); border: solid var(--text); border-width: 2px 1.5px 0; }
+.mc-tour-depths b { font-weight: 700; }
+/* Every caption in one cell: the strip is as tall as the longest from the start. */
+.mc-tour-words { grid-column: 2; display: grid; align-items: center; min-height: 78px; }
+.mc-tour-say { grid-area: 1 / 1; opacity: 0; transition: opacity .18s; } .mc-tour.on .mc-tour-say:not(.on) { visibility: hidden; } .mc-tour-say.on { opacity: 1; }
+.mc-tour .tour-title { margin: 0 0 3px; font-size: 17px; line-height: 1.25; text-wrap: balance; } .mc-tour .tour-body { margin: 0; font-size: 14px; line-height: 1.45; text-wrap: pretty; }
+.mc-tour-more { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; } .mc-tour-more > button { height: 26px; padding: 0 11px; }
+.mc-tour-more > .mc-tour-begin { font-weight: 700; background: var(--ui); border-color: var(--ui); color: var(--on-ui, #fff); }
+.mc-tour-keys { grid-column: 3; justify-self: end; display: flex; align-items: center; gap: 5px; }
+.mc-tour .mc-tour-key { display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 30px; min-height: 0; padding: 0; }
+.mc-tour-key svg { fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; } .mc-tour-key .full { fill: currentColor; stroke: none; }
+/* The key to go on says what it does, where that is not simply the next scene. */
+.mc-tour .mc-tour-next.worded { width: auto; gap: 3px; padding: 0 6px 0 12px; font-weight: 600; white-space: nowrap; }
+.mc-tour .mc-tour-key[hidden] { display: none; } .mc-tour .mc-tour-end { margin-left: 12px; }
+/* A part the guide asked for: the way back to it stands first, in words. */
+.mc-tour .mc-tour-guide { width: auto; gap: 3px; padding: 0 12px 0 6px; font-weight: 600; }
+/* The key to press to go on. */
+.mc-tour-key.asks { background: var(--ui); border-color: var(--ui); color: var(--on-ui, #fff); animation: mc-asks 1.5s ease-out infinite; }
+@keyframes mc-asks { from { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ui) 60%, transparent); } to { box-shadow: 0 0 0 11px transparent; } }
+/* At its end there is nothing to go on to. */
+.mc-tour.last :is(.mc-tour-next, .mc-tour-key[data-is]) { display: none; }
+
+.mc-tour-over { position: absolute; inset: 0; z-index: 58; pointer-events: none; overflow: hidden; } .mc-tour-over > canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+/* One dial large beside its day, before all of them speak at once. */
+.mc-tour-dial { position: absolute; left: 0; top: 0; display: grid; justify-items: center; gap: 3px; width: 186px; box-sizing: border-box; padding: 9px 12px 10px; font-size: 13px; line-height: 1.3; text-align: center; text-wrap: balance; color: var(--text); background: var(--panel); border: 1.5px solid var(--text); border-radius: var(--radius); box-shadow: 0 3px 12px rgba(0, 0, 0, .28); }
+.mc-tour-over.lent > .mc-tour-dial { visibility: hidden; }
+.mc-tour-dial > .mc-gauge { margin: 4px 0 3px; } .mc-tour-dial > .mc-gauge :is(.mc-needle, .mc-along) { transition: transform .8s cubic-bezier(.3, 1.35, .5, 1); }
+/* The question's two answers stand on the two sides of the day it is asked of: what was, and what was to come. */
+.mc-tour-ask { position: absolute; display: grid; grid-template-columns: 1fr 1fr; width: max-content; max-width: calc(100% - 8px); gap: 26px; transform: translateX(-50%); pointer-events: auto; animation: mc-ask-in .3s ease-out; }
+@keyframes mc-ask-in { from { opacity: 0; } }
+.mc-tour-ask.aside { grid-template-columns: auto; gap: 8px; transform: none; margin-left: 12px; } .mc-tour-ask.aside > button { justify-self: stretch; }
+.mc-tour-ask > button { position: relative; min-height: 38px; padding: 0 16px; font-size: 14px; font-weight: 700; color: var(--text); background: var(--panel); border: 1.5px solid var(--text); border-radius: var(--radius); box-shadow: 0 3px 12px rgba(0, 0, 0, .28); }
+.mc-tour-ask > .behind { padding-left: 32px; justify-self: end; } .mc-tour-ask > .ahead { padding-right: 32px; justify-self: start; }
+.mc-tour-ask > button::before { content: ""; position: absolute; top: calc(50% - 6px); width: 9px; height: 12px; background: currentColor; }
+.mc-tour-ask > .behind::before { left: 13px; clip-path: polygon(100% 0, 100% 100%, 0 50%); } .mc-tour-ask > .ahead::before { right: 13px; clip-path: polygon(0 0, 100% 50%, 0 100%); }
+.mc-tour-ask > button:hover { color: var(--on-ui, #fff); background: var(--ui); border-color: var(--ui); }
+/* One day offered where it stands, for whoever has none in mind. */
+.mc-tour-take { position: absolute; left: 0; top: 0; min-height: 30px; padding: 0 12px; font-size: 13px; font-weight: 700; white-space: nowrap; pointer-events: auto; color: var(--text); background: var(--panel); border: 1.5px solid var(--text); border-radius: var(--radius); box-shadow: 0 3px 12px rgba(0, 0, 0, .28); }
+.mc-tour-take:not(.under)::after { content: ""; position: absolute; left: clamp(8px, var(--tip, 50%), calc(100% - 8px)); top: 100%; width: 9px; height: 5px; margin-left: -4.5px; background: var(--text); clip-path: polygon(0 0, 100% 0, 50% 100%); }
+.mc-tour-take:hover { color: var(--on-ui, #fff); background: var(--ui); border-color: var(--ui); } .mc-tour-over.asks > .mc-tour-take { animation: mc-asks 1.5s ease-out infinite; }
+html[data-bar="compact"] .mc-tour-take { min-height: 40px; }
+/* Where the tour can be had again. */
+.mc-bar .mc-hint { animation: mc-asks 1.25s ease-out 2; }
+
+/* A phone: the words over the width, the figure between the keys under them. */
+@media (max-width: 900px) {
+  .macro > .mc-tour.tour-card { grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px 10px; padding: 12px 12px 8px; }
+  .mc-tour-words { grid-area: 1 / 1 / 2 / 4; align-items: start; min-height: 64px; } .mc-tour .tour-title { font-size: 16px; } .mc-tour .tour-body { font-size: 14px; line-height: 1.4; }
+  .mc-tour-keys { grid-area: 2 / 1 / 3 / 4; justify-self: stretch; } .mc-tour .mc-tour-key { width: 44px; height: 40px; min-height: 40px; padding: 0; } .mc-tour .mc-tour-end { margin-left: auto; } .mc-tour .mc-tour-guide { width: auto; padding: 0 12px 0 5px; }
+  .mc-tour-depths { --most: 24px; height: 40px; gap: 2px; font-size: 10px; line-height: 11px; } .mc-tour-depths > div { width: 27px; } .mc-tour-depths span { display: none; } .mc-tour-depths i { width: 14px; }
+  /* With words on the key to go on there is no room for the lamps beside it: the bar's own stand above. */
+  .mc-tour .mc-tour-next.worded { width: auto; padding: 0 8px 0 14px; } .mc-tour:has(.mc-tour-next.worded) .mc-tour-figure { visibility: hidden; }
+  .mc-tour-figure { grid-area: 2 / 2 / 3 / 3; justify-self: center; margin: 0 54px 0 150px; pointer-events: none; } .mc-tour-rows { width: 100%; min-width: 132px; gap: 5px; font-size: 11px; line-height: 12px; } .mc-tour-row { gap: 2px 10px; } .mc-tour-row > i { height: 3px; }
+  /* At its end the closer looks take the place of the keys, in one row that slides. */
+  .mc-tour-more { position: absolute; left: 0; right: 0; bottom: 8px; flex-wrap: nowrap; margin: 0; padding: 0 12px; overflow-x: auto; scrollbar-width: none; } .mc-tour-more > button { flex: none; height: 40px; min-height: 40px; }
+  .mc-tour-more > .mc-tour-begin { order: -2; padding: 0 18px; } .mc-tour-more > .mc-tour-course { order: -1; }
+  .mc-tour.on.last :is(.mc-tour-keys, .mc-tour-figure) { visibility: hidden; }
+  /* Beside the way back there is room for the figure's rows, not for the lamps as well while there is a next scene. */
+  .mc-tour.part .mc-tour-figure { margin-left: 142px; } .mc-tour.part:has(.mc-tour-next:not([hidden])) .mc-tour-figure { visibility: hidden; }
+  .mc-tour-ask { gap: 14px; }
+}
+/* On a phone the chart has all the room there is: the replay's own keys, which the tour moves by itself, wait until it is over. */
+@media (max-width: 680px), (max-height: 520px) { html[data-bar="compact"] .macro:has(> .mc-tour.on) .mc-replay { display: none; } }
+/* A phone held sideways: one low row, the words beside the keys, at the end beside the closer looks. */
+@media (max-height: 520px) and (min-width: 640px) {
+  .macro > .mc-tour.tour-card { grid-template-columns: minmax(0, 1fr) auto; gap: 0 14px; min-height: 0; padding: 9px 12px 7px; }
+  .mc-tour-words { grid-area: 1 / 1; align-items: center; min-height: 0; } .mc-tour .tour-title { margin: 0; font-size: 14px; } .mc-tour .tour-body { font-size: 13px; line-height: 1.35; }
+  .mc-tour-figure { display: none; } .mc-tour-keys { grid-area: 1 / 2; justify-self: end; } .mc-tour .mc-tour-end { margin-left: 8px; } .mc-tour.on.last .mc-tour-keys { visibility: hidden; }
+  .mc-tour-say:has(.mc-tour-more) > :is(.tour-title, .tour-body) { max-width: 292px; }
+  .mc-tour-more { position: absolute; left: 318px; right: 0; top: calc(50% - 19px); bottom: auto; flex-wrap: nowrap; margin: 0; padding: 0 12px 0 0; overflow-x: auto; scrollbar-width: none; } .mc-tour-more > button { flex: none; height: 40px; min-height: 40px; } .mc-tour-more > .mc-tour-begin { order: -2; padding: 0 18px; } .mc-tour-more > .mc-tour-course { order: -1; }
+}
+/* Keys a finger finds, on a screen of any size. */
+html[data-bar="compact"] .mc-tour .mc-tour-key { width: 44px; height: 40px; min-height: 40px; } html[data-bar="compact"] .mc-tour :is(.mc-tour-guide, .mc-tour-next.worded) { width: auto; } html[data-bar="compact"] .mc-tour-more > button { height: 40px; min-height: 40px; }
+@media (prefers-reduced-motion: reduce) { .mc-tour-key.asks, .mc-tour-ask, .mc-tour-over.asks > .mc-tour-take, .mc-bar .mc-hint { animation: none; } .mc-tour-say, .mc-tour-depths *, .mc-tour-dial > .mc-gauge :is(.mc-needle, .mc-along) { transition: none; } }

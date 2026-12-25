@@ -5,8 +5,10 @@ import { AUTHOR } from '../author.ts';
 import { setTip } from '../tip.ts';
 import { timeZone } from '../format.ts';
 import { capturePageReady, type Snapshot } from './capture.ts';
+import { setTakingPicture } from '../live-canvas.ts';
+import { liveTargets, targetUnder, type ShotTarget, type ShotView } from './targets.ts';
 import {
-  BLOCK_BORDERS, BLOCK_FILL_START, BLOCK_SIZE, COLORS, CURSORS, WIDTHS, clampRect, drawShape, fileName, hitHandle, inside, markText, paintMark, rectFrom, resizeRect, textSize, toolbarPlacement, worthKeeping,
+  BLOCK_BORDERS, BLOCK_FILL_START, BLOCK_SIZE, COLORS, CURSORS, WIDTHS, clampRect, drawShape, fileName, hitHandle, inside, markText, paintCredit, paintMark, rectFrom, resizeRect, textSize, toolbarPlacement, worthKeeping,
   HANDLES, handlePoint, snapAngle, squareTo, type BlockBorder, type Handle, type Pt, type Rect, type Shape, type Tool,
 } from './shapes.ts';
 import { GIF_LIMIT, GIF_SECONDS, planGif } from './gif-budget.ts';
@@ -86,16 +88,17 @@ let active: { close(): void } | null = null, starting = false;
 
 /**
  * Freeze the page and start the selection. Calling it while it is open closes it. The first picture after the page opens waits a moment
- * for the icons' mask pictures to be read (`capturePageReady`); asked again meanwhile, it is not started twice.
+ * for the icons' mask pictures to be read (`capturePageReady`); asked again meanwhile, it is not started twice. `view`: the view that shows,
+ * where that is not the live one (targets.ts).
  */
-export async function startScreenshot(): Promise<void> {
+export async function startScreenshot(view: ShotView | null = null): Promise<void> {
   if (active) { active.close(); return; }
   if (starting) return;
   starting = true;
-  try { const snap = await capturePageReady(); if (!active) active = openEditor(snap); } finally { starting = false; }
+  try { setTakingPicture(true); view?.begin(); const snap = await capturePageReady(); if (!active) active = openEditor(snap, view); } finally { starting = false; if (!active) { setTakingPicture(false); view?.end(); } }
 }
 
-function openEditor(snap: Snapshot): { close(): void } {
+function openEditor(snap: Snapshot, view: ShotView | null): { close(): void } {
   const W = snap.width, H = snap.height, scale = snap.scale;
   const dialog = el('dialog', { class: 'shot', ariaLabel: t('Screenshot') });
   const stage = el('canvas', { class: 'shot-stage' });
@@ -113,32 +116,24 @@ function openEditor(snap: Snapshot): { close(): void } {
   dialog.showModal();
   const ctx = stage.getContext('2d')!;
 
-  // The panes that can be taken whole, found now while the page is as it was captured: those named here, then any other pane (one added
-  // later is never left out, as Delta and L/S were).
-  const snapTargets: { rect: Rect; label: string }[] = [], named = new Set<Element>();
-  const take = (node: HTMLElement, label: string): void => {
-    // A pane covered by a maximized one (layout.ts #setMax) is not one that can be taken: what shows there is the maximized pane.
-    named.add(node); if (node.hidden || (node.closest('.has-max') !== null && !node.classList.contains('maxed'))) return;
-    const r = node.getBoundingClientRect();
-    if (r.width > 40 && r.height > 20) snapTargets.push({ rect: { x: r.left, y: r.top, w: r.width, h: r.height }, label });
-  };
-  for (const [selector, label] of [['.pane.heat', t('Click to take the chart')], ['.pane.depth', t('Click to take Depth')], ['.pane.oi', t('Click to take Open interest')], ['.pane.delta', t('Click to take Delta')], ['.pane.ls', t('Click to take Long/Short')], ['.pane.lt', t('Click to take the Liquidity Tracker')], ['.pane.bars', t('Click to take Bar stats')], ['.pane.ladder', t('Click to take the order book')], ['.pane.cvd', t('Click to take the flow column')]] as const) {
-    const node = document.querySelector(selector) as HTMLElement | null; if (node) take(node, label);
-  }
-  for (const node of document.querySelectorAll<HTMLElement>('.pane')) if (!named.has(node)) take(node, t('Click to take this pane'));
-  // Anything on the page that is not a pane (above all the top bar, which is not a picture worth taking alone) takes the whole page: every pane that is open.
-  snapTargets.push({ rect: { x: 0, y: 0, w: W, h: H }, label: t('Click to take the whole page') });
+  // What can be taken whole, found now while the page is as it was captured: the live view's panes, or what another view on the screen says it
+  // has. Anything on the page that is none of them (above all the top bar, which is not a picture worth taking alone) takes the whole page.
+  const snapTargets: readonly ShotTarget[] = [...(view ? view.targets() : liveTargets()), { rect: { x: 0, y: 0, w: W, h: H }, label: t('Click to take the whole page') }];
 
   let sel: Rect | null = null;
   // A small mark with the page's address in a corner of the picture, on unless it was switched off (and that is remembered).
   const MARK_KEY = 'hlm-shot-mark', address = markText(AUTHOR.site);
   let withMark = (() => { try { return window.localStorage.getItem(MARK_KEY) !== 'off'; } catch { return true; } })();
+  /** Where the figures in an area are from, for a view whose picture would go without it; it is no choice, as the address is. */
+  const credit = (area: Rect): readonly string[] => view?.credit(area) ?? [];
+  /** What goes along the foot of a picture of `area`, drawn at `at`: the address, and where the figures are from. */
+  const foot = (g: CanvasRenderingContext2D, at: Rect, area: Rect): void => { if (withMark) paintMark(g, at, address); paintCredit(g, at, credit(area), withMark ? address : null); };
   let tool: Tool = 'move', color = COLORS[0]!, width = WIDTHS[1]!, strength = 12;
   // The block arrow's own settings: how wide, how much it is filled, and its edge.
   let blockSize: number = BLOCK_SIZE.start, blockFill = BLOCK_FILL_START, blockBorder: BlockBorder = 'color';
   const shapes: Shape[] = [], redo: Shape[] = [];
   let draft: Shape | null = null, effectFrom: Pt = { x: 0, y: 0 };
-  let hover: Pt | null = null, hoverTarget: { rect: Rect; label: string } | null = null;
+  let hover: Pt | null = null, hoverTarget: ShotTarget | null = null;
   let drag: { kind: 'new'; from: Pt } | { kind: 'move'; from: Pt; start: Rect } | { kind: 'resize'; handle: Handle } | { kind: 'draw' } | null = null;
   let textBox: HTMLInputElement | null = null;
   let frame = 0, closed = false;
@@ -188,7 +183,7 @@ function openEditor(snap: Snapshot): { close(): void } {
       ctx.save(); ctx.beginPath(); ctx.rect(area.x * scale, area.y * scale, area.w * scale, area.h * scale); ctx.clip();
       for (const shape of draft ? [...shapes, draft] : shapes) drawShape(ctx, shape, snap.canvas, scale);
       ctx.restore();
-      if (withMark) { ctx.save(); ctx.scale(scale, scale); paintMark(ctx, area, address); ctx.restore(); }
+      ctx.save(); ctx.scale(scale, scale); foot(ctx, area, area); ctx.restore();
     }
     ctx.save(); ctx.scale(scale, scale);
     // A dark line under a white dashed one reads on any background; a recording is outlined in red, solid.
@@ -328,7 +323,7 @@ function openEditor(snap: Snapshot): { close(): void } {
     o.save(); o.translate(-sel.x * scale, -sel.y * scale);
     for (const shape of shapes) drawShape(o, shape, snap.canvas, scale);
     o.restore();
-    if (withMark) { o.save(); o.scale(scale, scale); paintMark(o, { x: 0, y: 0, w: sel.w, h: sel.h }, address); o.restore(); }
+    o.save(); o.scale(scale, scale); foot(o, { x: 0, y: 0, w: sel.w, h: sel.h }, sel); o.restore();
     return out;
   };
   const blob = (): Promise<Blob | null> => new Promise(resolve => { const out = render(); if (!out) resolve(null); else out.toBlob(b => resolve(b), 'image/png'); });
@@ -368,7 +363,7 @@ function openEditor(snap: Snapshot): { close(): void } {
     const area = { ...sel }, plan = planGif(area.w, area.h, seconds, window.devicePixelRatio || 1);
     try {
       recording = recordGif({
-        area, seconds, plan, shapes: [...shapes], mark: withMark ? address : null,
+        area, seconds, plan, shapes: [...shapes], mark: withMark ? address : null, credit: credit(area),
         onProgress: p => {
           if (phase === 'starting' && !p.starting) { phase = 'recording'; syncBar(); }
           const share = p.total ? Math.min(1, p.elapsed / p.total) : 0;
@@ -441,7 +436,7 @@ function openEditor(snap: Snapshot): { close(): void } {
   function redoShape(): void { const s = redo.pop(); if (s) { shapes.push(s); syncBar(); redraw(); } }
   function close(): void {
     if (closed) return; closed = true; active = null;
-    recording?.cancel(); recording = null;
+    recording?.cancel(); recording = null; setTakingPicture(false); view?.end();
     if (gifUrl) { URL.revokeObjectURL(gifUrl); gifUrl = null; }
     document.removeEventListener('keydown', onKey, true); window.removeEventListener('resize', onResize);
     if (frame) cancelAnimationFrame(frame);
@@ -467,11 +462,7 @@ function openEditor(snap: Snapshot): { close(): void } {
 
   // ---- pointer ----------------------------------------------------------------------------------------------------------------------
   const local = (e: PointerEvent): Pt => { const r = stage.getBoundingClientRect(); return { x: Math.max(0, Math.min(e.clientX - r.left, W)), y: Math.max(0, Math.min(e.clientY - r.top, H)) }; };
-  const targetAt = (p: Pt): { rect: Rect; label: string } | null => {
-    let best: { rect: Rect; label: string } | null = null;
-    for (const t of snapTargets) if (inside(t.rect, p) && (!best || t.rect.w * t.rect.h < best.rect.w * best.rect.h)) best = t;
-    return best;
-  };
+  const targetAt = (p: Pt): ShotTarget | null => targetUnder(snapTargets, p);
   /** Grow the shape being drawn to the pointer. Shift keeps a rectangle square and a line on a multiple of 45 degrees. */
   const extend = (d: Shape, q: Pt, shift: boolean): void => {
     switch (d.kind) {

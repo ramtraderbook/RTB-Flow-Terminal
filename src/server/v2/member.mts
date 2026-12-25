@@ -111,7 +111,7 @@ export class Membership {
 
   /** Why a tool of this level cannot be asked now, or null. */
   refusal(level: number): McpToolResult | null {
-    const held = this.#live(), page = `http://127.0.0.1:${this.options.port?.() ?? 8787}`, what = level >= DOWNLOAD_LEVEL ? 'Downloads are part of Inner Circle' : 'This is part of Plus';
+    const held = this.#live(), page = `http://127.0.0.1:${this.options.port?.() ?? 8787}`, what = level >= DOWNLOAD_LEVEL ? 'Downloads are part of Pro' : 'This is part of Plus';
     if (!held) {
       if (this.#lost === 'expired') return error('membership_expired', `The membership was connected, but not renewed for a day: the local page renews it while it is open. Open ${page} once, then ask again.`);
       if (this.#lost === 'refused') return error('membership_refused', `The data server did not accept the membership; it may have ended. The Plus button on ${page} says how it stands.`);
@@ -205,11 +205,11 @@ export function memberTools(member: Pick<Membership, 'call'>): McpTool[] {
     tool('get_trader_positions', 'Positions traders opened', PLUS_LEVEL, 'Plus members. How many BTC longs and shorts Hyperliquid traders opened, how many were still open, and at which average entry prices. At most 31 days.',
       { ...when, traders: { ...levelProps.traders, description: 'Traders in profit (+PnL), at a loss (-PnL), or everyone. Default profitable.' } }),
     tool('get_volume_by_price', 'Volume by price', PLUS_LEVEL, 'Plus members. BTC bought and sold at market at each price over a window, added up over 11 markets, since 2026-11-03. At most 31 days. Default the last day.', { ...when }),
-    tool('download_data', 'Download recorded data', DOWNLOAD_LEVEL, 'Inner Circle members. Starts a download of recorded data to this computer as CSV files, one a day, to analyse there; answers with the folder, the columns and how to read them. One download at a time; days already downloaded are kept. BTC has every set, the other coins all but book and levels.', {
+    tool('download_data', 'Download recorded data', DOWNLOAD_LEVEL, 'Pro members. Starts a download of recorded data to this computer as CSV files, one a day, to analyse there; answers with the folder, the columns and how to read them. One download at a time; days already downloaded are kept. BTC has every set, the other coins all but book and levels.', {
       set: { type: 'string', enum: ['book', 'flow', 'footprint', 'trades', 'liquidations', 'oi', 'levels'], description: 'flow (default): market buys and sells. footprint: volume at each price (up to 14 days). trades: single large market orders. liquidations. oi: open interest. book: resting orders (large, up to 7 days). levels: liquidation levels by distance from the price, half-hourly (up to 366 days). The others up to 92 days.' },
       coin: { type: 'string', description: 'BTC (default), ETH, SOL, ... (21 coins).' }, from: { type: 'string', description: 'First UTC day, 2026-11-21. Default the last day there is.' }, to: { type: 'string', description: 'Last UTC day, included. Default yesterday.' },
     }, { annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true } }),
-    tool('get_download', 'How the download stands', DOWNLOAD_LEVEL, 'Inner Circle members. How the download stands, its folder, files and columns; before any, what is already downloaded.', { wait_seconds: { type: 'integer', minimum: 0, maximum: 25, description: 'Wait up to this long for it to end before answering.' } }, { lane: 'none', annotations: { ...reads, openWorldHint: false } }),
-    tool('cancel_download', 'Stop the download', DOWNLOAD_LEVEL, 'Inner Circle members. Stops the download under way; the days already written stay.', {}, { lane: 'none', annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false } }),
+    tool('get_download', 'How the download stands', DOWNLOAD_LEVEL, 'Pro members. How the download stands, its folder, files and columns; before any, what is already downloaded.', { wait_seconds: { type: 'integer', minimum: 0, maximum: 25, description: 'Wait up to this long for it to end before answering.' } }, { lane: 'none', annotations: { ...reads, openWorldHint: false } }),
+    tool('cancel_download', 'Stop the download', DOWNLOAD_LEVEL, 'Pro members. Stops the download under way; the days already written stay.', {}, { lane: 'none', annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false } }),
   ];
 }

@@ -25,7 +25,7 @@ import { DepthWatch, depthMinutes } from './depth-watch.ts';
 import type { ColumnsFrame } from '../wire.ts';
 import { footprintAlertsTick } from '../footprint/signal-tick.ts'; // RTB: footprint signal alerts tick
 
-export type AlertPanel = 'flow' | 'bars' | 'book' | 'depth' | 'depthPane' | 'oi' | 'script' | 'drawing' | 'footprint'; // RTB: footprint signals
+export type AlertPanel = 'flow' | 'bars' | 'book' | 'depth' | 'depthPane' | 'oi' | 'script' | 'drawing' | 'argus' | 'footprint'; // RTB: footprint signals
 /**
  * The size an alert's words name, kept as numbers so the Recent list writes it in the page's units when it shows (units.ts, issue 9): its
  * dollars and its coins, both taken when it fired, in either units (a wall's: its dollars over its price; a flow's: `windowCoinDelta` over the
@@ -47,7 +47,11 @@ export interface AlertOut {
   wants(panel: AlertPanel): boolean;
   sends(panel: AlertPanel): boolean;
   deliver(panel: AlertPanel, text: string, key: string, at: number): { channels: number; done: Promise<boolean> } | null;
+  /** Rows a members' feature adds to what is sent (inner/argus-notice.ts); nobody else has any. */
+  more?: MoreRows | null;
 }
+/** `again`: writes the panel they stand in anew. */
+export type MoreRows = (again: () => void) => HTMLElement[];
 /** What became of one alert here: heard (a sound played), and what Notify did with it. */
 interface Fired { heard: boolean; sent: { channels: number; done: Promise<boolean> } | null }
 
@@ -172,6 +176,8 @@ export class Alerts {
 
   /** Where alerts are sent besides a sound (Notify; main.ts sets it). Without it, or with Notify off, every alert is a sound as before. */
   out: AlertOut | null = null;
+  /** Rows a members' feature adds to the Sounds panel, before its Recent (inner/argus-notice.ts); nobody else has any. */
+  more: MoreRows | null = null;
   /** Whether this tab sends an alert of this panel through Notify: then it is looked for even while Sounds is off. */
   #sends(panel: AlertPanel): boolean { return this.out?.sends(panel) === true; }
 
@@ -191,9 +197,9 @@ export class Alerts {
     if (size && (heard !== null || send)) entry.size = size();
     const said = entry.size && !Number.isFinite(entry.size.coins) ? text : alertText(entry);
     const sent = send ? this.out!.deliver(panel, said, key, now) : null;
-    // Nothing played and nothing sent. A bell's cool-down is given back, so its next crossing is not silenced for one that told nobody; a
+    // Nothing played and nothing sent. A bell's cool-down is given back, so its next crossing is not silenced for one that told nobody, and Argus's; a
     // panel's stays taken, as it always was (it is looked for again every second, and would sound late).
-    if (heard === null && !sent) { if (panel === 'drawing') this.#cool.release(key, now); return none; }
+    if (heard === null && !sent) { if (panel === 'drawing' || panel === 'argus') this.#cool.release(key, now); return none; }
     entry.sent = sent?.channels ?? 0;
     this.log.push(entry);
     if (this.log.length > 100) this.log.splice(0, this.log.length - 100);
@@ -418,6 +424,13 @@ export class Alerts {
     if (!fired.sent) return Promise.resolve(false);
     // Every channel failed and nothing was heard: the cool-down is given back, so the next crossing tries again.
     return fired.sent.done.then(ok => { if (!ok) this.#cool.release(`drawing:${key}`, now); return ok; });
+  }
+
+  /** Argus warns (inner/argus-notice.ts, which says when, and whether that is wanted at all): its own sound, under the same switch, cap and list. Whether the person was told, as for a bell (`drawing`): where another tab sends, that one answers. */
+  argus(now: number, text: string, key: string, once: number): boolean {
+    if (replaying()) return false;
+    const fired = this.#fire(now, 'argus', 'argus', null, text, `argus:${key}`, once);
+    return (fired.heard || fired.sent !== null) && !(this.out?.wants('argus') && !this.out.sends('argus'));
   }
 
   /** An alert's words as the Recent list writes them now (`alertText`: the sizes it kept when it fired, in the page's units). */

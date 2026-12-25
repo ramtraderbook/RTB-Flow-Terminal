@@ -76,7 +76,7 @@ test('its words: named from the group names, a name over each column, what all t
 test('its room: 300 px where the plot keeps the desktop\'s floor, else one column; three sub-columns and the pointer\'s one', () => {
   const pair = splitPair(cohorts(), true)!;
   assert.equal(splitWidth(pair), 300); assert.equal(splitWidth(splitPair(readLiqLevels({ liq: true, split: 'pnl' }), true)!), SPLIT_COLUMN_W);
-  const base = { shown: true, compact: false, strip: 16, column: 128, floor: MAP_PLOT_FLOOR };
+  const base = { shown: true, compact: false, column: 128, floor: MAP_PLOT_FLOOR };
   assert.equal(liqColumnWidth({ ...base, split: 300, plotUnsplit: MAP_PLOT_FLOOR + 172 }), 300, 'just room for three');
   assert.equal(liqColumnWidth({ ...base, split: 300, plotUnsplit: MAP_PLOT_FLOOR + 171 }), 128, 'a pixel short: one column, never two of the three');
   assert.equal(liqColumnWidth({ ...base, split: true, plotUnsplit: MAP_PLOT_FLOOR + 72 }), SPLIT_COLUMN_W, 'two as before');

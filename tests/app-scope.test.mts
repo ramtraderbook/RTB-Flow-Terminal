@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { activeIds, chipClick, emptyScopeMessage, inScope, kindOf, scopeCounts, scopedOut } from '../src/app/scope.ts';
+import { BOOKS_AWAY_MS, BOOKS_BACK_MS, BooksBack, activeIds, chipClick, emptyScopeMessage, inScope, kindOf, mapIds, scopeCounts, scopedOut } from '../src/app/scope.ts';
 import type { AppState, Market } from '../src/app/store.ts';
 import type { LiveBook } from '../src/app/wire.ts';
 
@@ -25,6 +25,30 @@ test('the filter narrows the enabled venues and never widens them', () => {
   assert.deepEqual(activeIds(state('spot')), ['coinbase:BTC-USD', 'kraken:BTC/USD']);
   assert.deepEqual(activeIds(state('perp')), ['binance:BTCUSDT', 'bybit:BTCUSDT']);
   assert.deepEqual(activeIds(state('spot', ['coinbase'])), ['kraken:BTC/USD'], 'a venue switched off by its chip stays off under Spot');
+});
+
+test('a page back from a sleep keeps the books it showed on the map until their feeds are back', () => {
+  const all = ['binance:BTCUSDT', 'bybit:BTCUSDT', 'coinbase:BTC-USD', 'kraken:BTC/USD'], back = new BooksBack();
+  const drawn = (ids: string[], now: number, scope: AppState['scope'] = 'all', off: string[] = []): string[] => { const s = state(scope, off, ids); return mapIds(s, back.books(s.levels, now)); };
+  assert.deepEqual(drawn(all, 1_000), all);
+  assert.deepEqual(drawn(all.slice(1), 2_000), all.slice(1), 'awake, a book that goes is gone at once');
+  assert.deepEqual(drawn(all, 3_000), all);
+  // Asleep for an hour; the feeds return one by one.
+  const woke = 3_600_000;
+  assert.deepEqual(drawn([], woke), all, 'none is back yet');
+  assert.deepEqual(drawn(['kraken:BTC/USD'], woke + 1_000), all, 'in the order they had: the same view, the same colours');
+  assert.deepEqual(drawn(['kraken:BTC/USD', 'mystery:X'], woke + 1_200), [...all, 'mystery:X']);
+  assert.deepEqual(drawn(['kraken:BTC/USD'], woke + 1_400, 'spot', ['coinbase']), ['kraken:BTC/USD'], 'the chips and the filter rule as ever');
+  assert.deepEqual(drawn([...all].reverse(), woke + 4_000), [...all].reverse(), 'all back: the list as it comes');
+  assert.deepEqual(drawn(all.slice(0, 2), woke + 5_000), all.slice(0, 2), 'and a book that goes then is gone at once again');
+  // One whose feed stays away is let go after a while; a pause shorter than a sleep changes nothing.
+  assert.deepEqual(drawn(all, woke + 6_000), all);
+  const again = woke + 6_000 + BOOKS_AWAY_MS + 1;
+  assert.deepEqual(drawn(all.slice(1), again), all);
+  for (let t = again + 1_000; t < again + BOOKS_BACK_MS; t += 1_000) assert.deepEqual(drawn(all.slice(1), t), all);
+  assert.deepEqual(drawn(all.slice(1), again + BOOKS_BACK_MS), all.slice(1));
+  assert.deepEqual(drawn(all, again + BOOKS_BACK_MS + 1_000), all);
+  assert.deepEqual(drawn(all.slice(1), again + BOOKS_BACK_MS + 1_000 + BOOKS_AWAY_MS), all.slice(1));
 });
 
 test('counts and the empty-view message describe what the filter leaves', () => {

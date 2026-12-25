@@ -1,7 +1,7 @@
 import { t } from '../i18n.ts';
 import { price as fmtPrice } from '../format.ts';
 import { AUTHOR } from '../author.ts';
-import type { AlertPanel } from '../sound/alerts.ts';
+import type { AlertPanel, MoreRows } from '../sound/alerts.ts';
 import { botOf, chatOf, discordOutcome, discordSend, ntfyOutcome, ntfySend, telegramMe, telegramOutcome, telegramSend, telegramUpdates, type Outcome, type Problem } from './channels.ts';
 import { Delivery, type ChannelId, type Outgoing, type Sender } from './delivery.ts';
 import { askDesktop, desktopPermission, popUp } from './desktop.ts';
@@ -110,6 +110,9 @@ export class Notify {
     return out.filter(offered);
   }
 
+  /** Rows a members' feature adds to what is sent (inner/argus-notice.ts). */
+  more: MoreRows | null = null;
+
   /** Whether Notify is on with somewhere to send: the Notify button is lit, and the panels' alerts are looked for even with Sounds off. */
   get active(): boolean { return this.#s.on && this.channels().length > 0; }
 
@@ -120,6 +123,8 @@ export class Notify {
     if (panel === 'drawing') return send.bells;
     if (panel === 'script') return send.scripts;
     if (panel === 'oi') return false;
+    // Its own switch has been asked already (inner/argus-notice.ts).
+    if (panel === 'argus') return true;
     return send.panels;
   }
 

@@ -10,6 +10,7 @@ import { FootprintLod } from '../panes/footprint.ts';
 import { fitPrices } from '../panes/heat-zoom.ts';
 import { layoutMode, type LayoutMode } from '../device.ts';
 import { axisOf, fillsArea, type DockTab } from '../dock.ts';
+import { fitCandles } from '../phone-map.ts';
 
 let provider: ((state: AppState) => number) | null = null;
 
@@ -88,6 +89,8 @@ function cssHeight(selector: string): number {
 }
 /** The phone compact bar's second row (the timeframes) at <= 680 px: mobile.css `.tb-time`'s border-box min-height. */
 export const SIGNAL_PHONE_TIME_ROW_H = 44;
+/** The phone compact bar's first row at <= 680 px: mobile.css `.tb-main`'s border-box min-height (46 px). */
+export const SIGNAL_PHONE_MAIN_ROW_H = 46;
 /** The covering tab this phone page opens on, from the page's own `<main data-tab>`; empty when no page or dock is there. */
 function currentTab(): string {
   if (typeof document === 'undefined') return '';
@@ -125,7 +128,7 @@ export function readSignalScreen(): SignalScreen {
   const topBar = layout === 'desktop'
     ? measuredBar || 72
     : layout === 'phone' && width <= 680
-      ? (measuredBar > 0 ? measuredBar + (covered ? stylesheetTimeRowHeight() : 0) : 48 + SIGNAL_PHONE_TIME_ROW_H)
+      ? (measuredBar > 0 ? measuredBar + (covered ? stylesheetTimeRowHeight() : 0) : SIGNAL_PHONE_MAIN_ROW_H + SIGNAL_PHONE_TIME_ROW_H)
       : measuredBar || 46;
   const bottomBar = layout === 'desktop' ? cssHeight('.statusbar') || 24 : layout === 'phone' ? cssHeight('.dock') || 52 : 0;
   return { width, height, layout, topBar, bottomBar };
@@ -135,9 +138,9 @@ export function likelyPlotHeight(screen: SignalScreen): number {
   return Math.max(1, screen.height - screen.topBar - screen.bottomBar - SIGNAL_TIME_AXIS_H);
 }
 /** The latest contiguous run of chart candles, at most 110 and with gaps over three candles left out (as the map's `fit` takes it). */
-function recentCandles(candles: AppState['candles'], tfMs: number): AppState['candles'] {
+function recentCandles(candles: AppState['candles'], tfMs: number, most = 110): AppState['candles'] {
   let from = candles.length;
-  while (from > 0 && candles.length - from < 110 && (from === candles.length || candles[from]![0] - candles[from - 1]![0] <= tfMs * 3)) from--;
+  while (from > 0 && candles.length - from < most && (from === candles.length || candles[from]![0] - candles[from - 1]![0] <= tfMs * 3)) from--;
   return candles.slice(Math.max(0, from));
 }
 /**
@@ -157,15 +160,21 @@ export function fallbackSignalRowStep(state: AppState, coin: string = currentCoi
   if (!(fine > 0)) return 0;
   const plotH = likelyPlotHeight(screen);
   if (!(plotH > 0)) return 0;
-  const candles = recentCandles(state.candles, tfMs);
+  // The map's own opening width and candles (phone-map.ts `fitCandles`): a phone's map is framed on fewer, wider candles, and its gutter is
+  // the slim price scale plus the profile stripe when the book profile shows. Unchanged desktop estimate.
+  const phone = screen.layout !== 'desktop';
+  const plotW = phone
+    ? Math.max(1, screen.width - 18 - (state.show.profile ? 16 : 0))
+    : Math.max(200, screen.width * 0.618);
+  const most = fitCandles(plotW, phone);
+  const candles = recentCandles(state.candles, tfMs, most);
   const prices = fitPrices(candles, state.mark.price);
   if (!prices || !(prices.p1 > prices.p0)) return 0;
   const last = candles[candles.length - 1];
-  const t1 = last ? last[0] + tfMs : tfMs * 110;
-  const spanBars = Math.max(40, Math.min(110, candles.length || 80));
+  const t1 = last ? last[0] + tfMs : tfMs * most;
+  const spanBars = Math.max(40, Math.min(most, candles.length || 80));
   const view = { t0: t1 - tfMs * spanBars, t1, p0: prices.p0, p1: prices.p1 };
   const priceSpan = prices.p1 - prices.p0;
-  const plotW = screen.layout === 'desktop' ? Math.max(200, screen.width * 0.618) : Math.max(1, screen.width);
   return chartRowStepWith(fallbackOwner, {
     state, drawnStep: 0, fine, rowPx: price => price * plotH / priceSpan,
     level: px => new FootprintLod().level(px), view, tfMs, candles, plotW, plotH, coin, report: false,

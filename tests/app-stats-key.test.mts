@@ -26,12 +26,12 @@ test("the pane says its messages through the wrapping helper, never as one line 
   assert.ok(panes.includes('this.h >= 56 ? 3 : 2'), 'three lines where the pane has the height');
 });
 
-test('the key is sized as a header key on a desktop, drawn in pixels on Classic 95, and comes before the "?" on a phone', () => {
+test('the key is sized as a header key on a desktop, drawn in pixels on Classic 95, and gives way on a phone to the key every panel has', () => {
   assert.match(css, /\.pane\.bars \.pane-head > \.stats-gear \{[^}]*width: var\(--head-key\); height: var\(--head-key\)/);
   assert.match(chrome, /\.pane\.bars \.pane-head > \.stats-gear > svg \{ display: none; \}/);
   assert.match(chrome, /\.pane\.bars \.pane-head > \.stats-gear::before/);
-  assert.match(mobile, /\.pane\.bars \.pane-head \.stats-gear \{ order: 1;[^}]*margin-left: auto;/);
-  assert.match(mobile, /\.pane\.bars \.pane-head:not\(\.tuned\) > strong \+ button\.help \{ order: 2; margin-left: 0; \}/);
+  assert.doesNotMatch(mobile, /stats-gear/);
+  assert.match(read('pane-head.css'), /html\[data-layout\^="phone"\] \.pane\.phoned > \.pane-head:not\(\.ph-row\)[^{]*\{ display: none; \}/);
 });
 
 test('the shared sliders are one drawing at any size', () => {

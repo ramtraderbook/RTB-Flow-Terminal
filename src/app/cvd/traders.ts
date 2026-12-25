@@ -1,5 +1,5 @@
 import type { InfoLine } from '../infobox.ts';
-import { clock } from '../format.ts';
+import { clock, price as fmtPrice } from '../format.ts';
 import { t } from '../i18n.ts';
 import { cellBought, cellOfGroup, cellSold } from '../live-flows.ts';
 import { FLOW_SHORT_SHARE, flowLanes, slotCover, type FlowLane, type FlowSlot } from '../live-lanes.ts';
@@ -142,6 +142,17 @@ export function traderTopLabel(model: TraderModel, w: FlowWindows, height: numbe
   const steps = [[venue, who, ...caption, ...unit, net], [venue, who, ...unit, net], [venue, who, net]];
   return steps.find(lines => labelHeight(lines) <= Math.max(3 * LABEL_LINE, height - 6)) ?? steps[2]!;
 }
+
+/**
+ * The legend of the phone's chart, which draws Everyone's line and the price over it: the top row's label and, under it, the price's short line with the
+ * newest price, as `heroLabel` (text.ts) has it for the other two views. Null: there is no line to draw, and the price stands alone.
+ */
+export function traderHeroLabel(model: TraderModel | null, w: FlowWindows, price: number, height: number): LabelLine[] {
+  const line: LabelLine[] = Number.isFinite(price) ? [{ text: fmtPrice(price), tone: 'text', swatch: 'price' }] : [];
+  return [...(model ? traderTopLabel(model, w, height - line.length * LABEL_LINE) : []), ...line];
+}
+/** Everyone's net at a moment, as the phone's line under the header reads it out. */
+export const everyoneNet = (model: Pick<TraderModel, 'short' | 'pending'>, net: number): string => `${partial(model) ? '≈' : ''}${signedAmount(net)}`;
 
 /** The box under the pointer on a row or, `top`, on Everyone. */
 export function traderHover(row: TraderRow, model: TraderModel, w: FlowWindows, cursor: FlowCursor | null, top: boolean): InfoLine[] {

@@ -15,9 +15,10 @@ export const MAGNET_PX: Readonly<Record<Exclude<MagnetMode, 'off'>, { mouse: num
 /** A target caught stays caught until the pointer is this many times its radius away. */
 export const RELEASE = 1.5;
 
-export type SnapField = 'open' | 'high' | 'low' | 'close' | 'wall';
-/** A place a point can land: its time and price, where that is on the plot, what it is, and a wall's resting USD. */
-export interface SnapTarget { t: number; p: number; x: number; y: number; field: SnapField; usd?: number }
+/** `turn`, `cost` and `line` are the Macro chart's own (macro/magnet.ts): a high or low that mattered, a price many coins last moved at, a line drawn there. */
+export type SnapField = 'open' | 'high' | 'low' | 'close' | 'wall' | 'turn' | 'cost' | 'line';
+/** A place a point can land: its time and price, where that is on the plot, what it is, a wall's resting USD, and its own words where it has some. */
+export interface SnapTarget { t: number; p: number; x: number; y: number; field: SnapField; usd?: number; label?: string }
 
 /** The candle under the pointer as the map draws it: its centre's time and x, and its prices with their y. */
 export interface CandleUnder { t: number; x: number; open: number; high: number; low: number; close: number; y: (p: number) => number }

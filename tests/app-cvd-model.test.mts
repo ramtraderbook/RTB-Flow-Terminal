@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { FlowBook } from '../src/app/flow-book.ts';
 import { Ranker } from '../src/app/cvd/rank.ts';
 import { buildModel, type CvdModel } from '../src/app/cvd/model.ts';
-import { CVD_DEFAULTS, readCvd } from '../src/app/cvd/settings.ts';
+import { CVD_DEFAULTS, rankWindowMs, readCvd } from '../src/app/cvd/settings.ts';
 import { laneNet } from '../src/app/cvd/hero.ts';
 import { aggregateHover, aggregateLabel, divergence, flowWindows, labelHeight, lengthText, rowHover, rowLabel, signedUsd, windowName, type FlowWindows } from '../src/app/cvd/text.ts';
 import { hueGap, hueOf, laneColors, nearDirection } from '../src/app/cvd/colors.ts';
@@ -296,4 +296,39 @@ test('the aggregate label says which kind it is and how many exchanges the filte
   assert.equal(aggregateLabel(m, W(), 120, { kind: 'perp', hidden: 0 })[0]!.text, 'ALL PERP VENUES');
   assert.ok(!aggregateLabel(m, W(), 120, { kind: 'perp', hidden: 0 }).some(l => /filtered/.test(l.text)), 'nothing hidden, nothing said');
   assert.ok(aggregateLabel(m, W(), 60, { kind: 'spot', hidden: 6 }).length <= 4, 'a short row keeps to its height');
+});
+
+test('a phone has one choice of time: the rows\' order and shares are over the time pressed (Karl, 2026-12-23: on "5m" they were the last hour\'s)', () => {
+  assert.deepEqual((['map', '5m', '15m', '1h', '4h', '24h'] as const).map(span => rankWindowMs({ span, rank: '15m' }, true) / 60_000), [60, 5, 15, 60, 240, 1_440], 'before a key is pressed the chart is up to an hour');
+  assert.equal(rankWindowMs({ span: '5m', rank: '24h' }, false), 86_400_000, 'a computer has a setting of its own beside the span');
+  // Binance traded most of the hour and nothing in the last ten minutes, Bybit less all through.
+  const book = new FlowBook(), ids = ['binance:BTCUSDT', 'bybit:BTCUSDT'];
+  feed(book, 'binance:BTCUSDT', 50_000, 50_000, 3_600, 600); feed(book, 'bybit:BTCUSDT', 20_000, 5_000, 3_600);
+  const over = (ms: number): CvdModel => model(book, ids, { t0: NOW - ms, drawnMs: ms });
+  const rows = (m: CvdModel): [string, number][] => m.rows.map(r => [r.key, Math.round(r.share * 100)]);
+  assert.deepEqual(rows(over(3_600_000)), [['binance', 77], ['bybit', 23]]);
+  assert.deepEqual(rows(over(300_000)), [['bybit', 100]], 'five minutes: only who traded in them');
+  assert.equal(over(300_000).rows[0]!.lanes[0]!.delta, 15_000 * 300, 'the box\'s buys and sells are of those minutes too');
+  // The window's name is the key's, for the lines and the shares alike.
+  const w = W({ t0: NOW - 300_000, chip: '5m', rankSec: 300, drawn: true });
+  assert.equal(w.rank, '5m'); assert.equal(w.same, true, 'one block of figures');
+  assert.equal(W({ chip: null, t0: NOW - 26 * 60_000, rankSec: 3_600, rankFrom: NOW - 26 * 60_000, drawn: true }).rank, '26 min', 'a page just opened names the minutes it holds');
+});
+
+test('a phone\'s shares count the minutes from before the page was opened, as its lines do', () => {
+  // Seconds of the last hour only; the three hours before them held as minutes (a little past where the seconds begin, as they are asked for), in which
+  // Bybit traded far more.
+  const book = new FlowBook(), ids = ['binance:BTCUSDT', 'bybit:BTCUSDT'], n = 182, t0 = NOW - 240 * 60_000, t1 = t0 + n * 60_000;
+  feed(book, 'binance:BTCUSDT', 10_000, 10_000, 3_600); feed(book, 'bybit:BTCUSDT', 1_000, 1_000, 3_600);
+  const minutes = (id: string, buy: number, sell: number) => ({ id, t0, buy: new Float32Array(n).fill(buy), sell: new Float32Array(n).fill(sell), px: new Float32Array(n).fill(60_000), lo: new Float32Array(n), hi: new Float32Array(n).fill(buy - sell) });
+  book.loadMinutes({ from: t0, to: t1, instruments: [minutes('binance:BTCUSDT', 60_000, 60_000), minutes('bybit:BTCUSDT', 6_000_000, 3_000_000)] }, ids, t0, t1);
+  const four = 4 * 3_600_000, drawn = model(book, ids, { t0: NOW - four, drawnMs: four }), own = model(book, ids, { t0: NOW - four });
+  assert.deepEqual(drawn.rows.map(r => r.key), ['bybit', 'binance']);
+  assert.deepEqual(own.rows.map(r => r.key), ['binance', 'bybit'], 'a ranking window of its own counts the seconds, as before');
+  // The minutes from the end of the one the window begins in to the first whole minute of the seconds, then the seconds.
+  const lane = drawn.rows[0]!.lanes[0]!;
+  assert.equal(lane.delta, 180 * 3_000_000); assert.equal(lane.gross, 180 * 9_000_000 + 3_541 * 2_000);
+  assert.equal(drawn.perp!.gross, drawn.rows.reduce((sum, r) => sum + r.gross, 0), 'the top row adds the same trades');
+  const coins = model(book, ids, { t0: NOW - four, drawnMs: four, coins: true });
+  assert.ok(coins.rows[0]!.lanes[0]!.coins!.gross > 0 && Math.abs(coins.perp!.coins!.gross - coins.rows.reduce((sum, r) => sum + r.coins!.gross, 0)) < 1e-6);
 });

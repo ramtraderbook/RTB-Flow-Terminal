@@ -401,7 +401,7 @@ test('nothing the mode does writes any saved store key or layout key; its key li
 });
 
 test('the pure packs carry every new mode text in all eleven languages, with placeholders and no asterisk in keys', () => {
-  const keys = ["Entering switches Trades and Liquidations (the chart marks, not the liquidation levels column) off so they do not cover the numbers. Inside the mode their usual buttons and keys can switch either on; leaving restores what you had, or keeps a switch you left different from the mode's setting, and entering again switches both off.", 'Footprint mode', 'Enter footprint mode', 'Leave footprint mode', 'Leave', 'Heat behind', 'Candles across', 'Show statistics under the candles', 'Zones and untouched POC in the mode', 'Turn Stacked imbalance zones and Untouched points of control on while in the mode; off turns them off. Leaving restores the zone and point-of-control switches you had.', 'The map fitted to readable footprint candles on both axes, with the statistics under the chart.', 'Zoom stays free in the mode. Leaving restores the zoom and price axis, the heatmap, the Footprint switch and the Bar stats rows you had.', "Applying a layout leaves the mode so the layout stands; saving a layout while in the mode records the mode's panels and rows, not those you had outside."];
+  const keys = ["Entering switches Trades and Liquidations (the chart marks, not the liquidation levels column) off so they do not cover the numbers. Inside the mode their usual buttons and keys can switch either on; leaving restores what you had, or keeps a switch you left different from the mode's setting, and entering again switches both off.", 'Footprint mode', 'Enter footprint mode', 'Leave footprint mode', 'Heat behind', 'Candles across', 'Show statistics under the candles', 'Zones and untouched POC in the mode', 'Turn Stacked imbalance zones and Untouched points of control on while in the mode; off turns them off. Leaving restores the zone and point-of-control switches you had.', 'The map fitted to readable footprint candles on both axes, with the statistics under the chart.', 'Zoom stays free in the mode. Leaving restores the zoom and price axis, the heatmap, the Footprint switch and the Bar stats rows you had.', "Applying a layout leaves the mode so the layout stands; saving a layout while in the mode records the mode's panels and rows, not those you had outside."];
   const first = packOf(`src/rtb/i18n/${codes[0]!}.json`);
   for (const code of codes) {
     const pack = packOf(`src/rtb/i18n/${code}.json`);
@@ -502,4 +502,32 @@ test('price fit covers one candle, a gap in the series and a flat candle with a 
   const fineFixed = fitPriceRange({ candles: PAD_CANDLES(at, tf, [[110, 110, 110, 110]]), tfMs: tf, view, plotH: 540, grouping: 1 });
   assert.ok(fineFixed);
   assert.ok(Math.abs((fineFixed.p1 - fineFixed.p0) - 540 * fine / 12) < 1e-9);
+});
+
+
+test('targetView keeps the map liveShare floor under the live candle slot when asked (new phone lanes and margins)', () => {
+  const tf = 300_000, at = 1_700_000_000_000 + tf * 0.98, span = tf * 3, share = 1 / 3;
+  const current = { t0: at - span, t1: at, p0: 100, p1: 120 };
+  const plain = targetView(current, true, at, span, tf, 0);
+  const withLanes = targetView(current, true, at, span, tf, share);
+  assert.ok(plain.liveMargin < span * share, 'the candle slot alone leaves less than the phone lanes need');
+  assert.ok(Math.abs(withLanes.liveMargin - span * share) < 1e-6, 'the lane share floors the margin');
+  assert.equal(withLanes.view.t1 - withLanes.view.t0, span, 'the span is unchanged');
+  assert.ok(withLanes.view.t0 <= at - tf + 1e-6 || withLanes.view.t1 >= Math.floor(at / tf) * tf + tf - 1e-6);
+  assert.deepEqual(targetView(current, true, at, span, tf, 0), plain);
+});
+
+test('a Skiron layer snapshot is read, taken and restored like the other layers', () => {
+  const s = { show: { footprint: false, stats: false }, barStats: ['vol'], layer: 'skiron' as const };
+  const snapshot = modeSnapshotOf(s, view(), false, 1_700_000_000_000, PLACE);
+  assert.equal(snapshot.layer, 'skiron');
+  const entered = enter(defaultModeState(), snapshot, { plotW: 412, tfMs: 300_000, phonePortrait: false, dpr: 1 });
+  assert.equal(entered.patch!.layer, 'liquidity');
+  const loaded = readModeState(JSON.parse(JSON.stringify(modeStateToJson(entered.state))));
+  assert.equal(loaded.snapshot!.layer, 'skiron');
+  const left = leave(loaded, 1_700_000_001_000);
+  assert.equal(left.patch!.layer, 'skiron');
+  // Older/bad layer strings are still dropped.
+  const junk = readModeState({ active: false, snapshot: { ...snapshot, layer: 'nope' } });
+  assert.equal(junk.snapshot!.layer, undefined);
 });

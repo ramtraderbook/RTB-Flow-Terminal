@@ -34,8 +34,8 @@ export const BAR_CONTROL_IDS = [
   'traded', 'tpo', 'keyLevels', 'vwap', 'scripts',
   // Alerts deck (split buttons + notify bell)
   'highlights', 'notify', 'sound', 'waves',
-  // Plus deck (dedicated space for Plus chart layers & future Plus features)
-  'positions',
+  // Plus deck (dedicated space for Plus chart layers & future Plus features); the last two are the $100 plan's (inner/feeds.ts)
+  'positions', 'skiron', 'argus',
   // Tools deck (page actions; fold arrow stays pinned to the trailing Tools deck edge)
   'plus', 'guide', 'author', 'install', 'shot',
 ] as const;
@@ -107,6 +107,9 @@ export const BAR_CONTROLS: readonly BarControlDef[] = [
   { id: 'waves', homeDeck: 'alerts', kind: 'split', label: () => t('Waves'), crossDeck: true, suggestHide: true, hasSettings: true, toggleable: true },
   // Plus
   { id: 'positions', homeDeck: 'plus', kind: 'split', label: () => t('PnL positions'), crossDeck: true, suggestHide: true, hasSettings: true, toggleable: true },
+  // The $100 plan's: on its members' bar alone, and named nowhere to anyone else (toolbar.ts `innerOffered`). Argus is read, not switched.
+  { id: 'skiron', homeDeck: 'plus', kind: 'split', label: () => 'Skiron', crossDeck: true, hasSettings: true, toggleable: true },
+  { id: 'argus', homeDeck: 'plus', kind: 'split', label: () => 'Argus', crossDeck: true, hasSettings: true },
   // Tools
   { id: 'plus', homeDeck: 'tools', kind: 'tool', label: () => 'Plus' },
   { id: 'guide', homeDeck: 'tools', kind: 'tool', label: () => t('Guide') },

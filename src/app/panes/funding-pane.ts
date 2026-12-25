@@ -5,12 +5,14 @@ import { helpButton } from '../help.ts';
 import { setTip } from '../tip.ts';
 import { t, tn } from '../i18n.ts';
 import { addTune } from '../pane-tune.ts';
+import { PaneHead, byDefault, leverOf, rowOf, type Piece } from '../pane-head.ts';
+import { toneOf } from '../pane-answers.ts';
 import { FADED_ALPHA, FADED_MARK_ALPHA, boxedRows, frontLast, hiddenAmong, hoverLine, lineLook, linesCount, showAllLines, toggleLine } from './line-isolate.ts';
 import { LineMenu } from './line-menu.ts';
 import { clock } from '../format.ts';
 import { HoverCard } from '../hovercard.ts';
 import type { InfoLine } from '../infobox.ts';
-import { AXIS_W, leftGutter } from './heat-pane.ts';
+import { leftGutter, scaleW } from './heat-pane.ts';
 import { TimePane, setHtml } from './lower-panes.ts';
 import { PaneTable, headed, placeTable, tableInk, tableLines, type TableCell, type TableRoom } from './pane-table.ts';
 import { mixHex, type Palette } from '../theme.ts';
@@ -226,21 +228,49 @@ export class FundingPane extends TimePane {
     const group = document.createElement('span'); group.className = 'ctl ctl-group'; group.append(wrap, this.#lineMenu.button, table); this.head.append(group);
     addTune(this.head, [wrap, this.#lineMenu.button, table], t('Funding'), { fold: true });
     this.#syncVenues();
+    this.#phone = this.#phoneHead();
   }
 
+  /** Its row and drawer on a phone, where it stands under the map without a tab of its own (pane-head.ts). */
+  readonly #phone: PaneHead;
+  #phoneHead(): PaneHead {
+    const store = this.store, d = byDefault();
+    return new PaneHead(this.root, this.head, {
+      name: t('Funding'), help: 'fundingPane',
+      rows: () => [
+        rowOf(this.#venue, t('Venue'), this.#shownFor(d.fundingVenue) ?? undefined, 0),
+        this.#every && this.#drawable.length > 1 ? { kind: 'any', label: t('Lines'), keys: this.#drawable.map(id => ({ id, label: venueLabel(id), color: VENUE_LINE[id] ?? this.palette.text, on: !this.#hidden.has(id) })),
+          toggle: id => this.#toggle(id), reset: () => store.set({ hiddenLines: showAllLines(store.state.hiddenLines, 'funding') }) } : null,
+        leverOf(this.#tableBox, t('Table'), d.fundingTable),
+      ],
+    });
+  }
+  /** Whether this drawing said its figures (else the row has the name alone), and the lines the drawer last knew. */
+  #spoke = false; #synced = '';
+  /** What the row says: the funding at the time read, in the words of the pane's own line. */
+  #says(rate: number | null, rest: readonly Piece[], at: number | null): void {
+    this.#spoke = true;
+    this.#phone.say({ lead: rate === null ? { text: t('Funding') } : { text: `${t('Funding')} ${rateText(rate)}`, tone: toneOf(rate) }, rest: [...(rate === null ? [] : [{ text: '/ 8 h' }]), ...rest], at: at === null ? null : clock(at, true) });
+  }
+
+  /** What the menu shows for a saved choice: every venue, or the one it comes to for this coin (none was ever chosen: the first that lists it). */
+  #shownFor(pick: AppState['fundingVenue']): string | null {
+    const markets = currentCoin().markets, listed = FUNDING_VENUES.filter(v => markets[v]);
+    return showsEvery(pick, listed.length) ? 'all' : fundingVenueOf(pick, v => !!markets[v]);
+  }
   /** The venues that list a perpetual of the coin, in the menu after "Every venue", and the one shown selected. */
   #syncVenues(): void {
     const markets = currentCoin().markets, listed = FUNDING_VENUES.filter(v => markets[v]);
     const key = listed.join(',');
     if (key !== this.#listed) { this.#listed = key; this.#venue.replaceChildren(...(listed.length >= 2 ? [new Option(t('Every venue'), 'all')] : []), ...listed.map(v => new Option(venueLabel(v), v))); }
-    const shown = showsEvery(this.store.state.fundingVenue, listed.length) ? 'all' : fundingVenueOf(this.store.state.fundingVenue, v => !!markets[v]);
+    const shown = this.#shownFor(this.store.state.fundingVenue);
     if (shown && this.#venue.value !== shown) this.#venue.value = shown;
     const every = shown === 'all';
     if (this.#lineMenu.button.hidden === every) this.#lineMenu.button.hidden = !every;
   }
 
   /** Reflect the settings in the header's controls and draw again. */
-  settingsChanged(): void { this.#syncVenues(); this.#tableBox.checked = this.store.state.fundingTable; this.invalidate(); }
+  settingsChanged(): void { this.#syncVenues(); this.#tableBox.checked = this.store.state.fundingTable; this.#phone.sync(); this.invalidate(); }
 
   /** What the pane drew last, for the Range summary of a selection made in it (range/funding-lines.ts); null with no venue for the coin, or every venue shown. */
   get rangeHeld(): FundingPaneHeld | null { return this.#rangeHeld; }
@@ -291,7 +321,7 @@ export class FundingPane extends TimePane {
    * `lines`: what the card says that the rows do not (one venue: when it settles, who opened), under the rows.
    */
   #drawTable(venue: FundingVenue | null, shown: FundingView | null, tf: number, at: number, now: number, pointed: boolean, all?: { views: ReadonlyMap<FundingVenue, FundingView>; venues: readonly VenueFunding[]; median: { per8h: number } | null }, lines: readonly InfoLine[] = []): ReturnType<PaneTable['draw']> {
-    const { ctx, palette: p, view: v } = this, coin = currentCoin(), room: TableRoom = { w: this.w, h: this.h, plotW: this.plotW, axisW: AXIS_W, pointing: this.pointer !== null, rest: !pointed };
+    const { ctx, palette: p, view: v } = this, coin = currentCoin(), room: TableRoom = { w: this.w, h: this.h, plotW: this.plotW, axisW: scaleW(this.store.state), pointing: this.pointer !== null, rest: !pointed };
     const listed = FUNDING_VENUES.filter(x => coin.markets[x]), heads = ['', t('Funding'), 'APR', t('Premium')], minCols = 2;
     // One venue: a row that repeats the header; no table, and the popup stays.
     if (listed.length < 2) return null;
@@ -332,7 +362,7 @@ export class FundingPane extends TimePane {
       ctx.textAlign = 'left';
       for (const value of ticks.values) {
         const yy = y(value); if (yy < 4 || yy > this.h - 4) continue;
-        ctx.fillStyle = value === 0 ? p.text : p.muted; ctx.fillText(tickText(value, ticks.digits), this.w - AXIS_W + 6, yy);
+        ctx.fillStyle = value === 0 ? p.text : p.muted; this.scaleSays(tickText(value, ticks.digits), yy);
       }
     };
   }
@@ -355,7 +385,8 @@ export class FundingPane extends TimePane {
     ctx.beginPath(); ctx.arc(x, y, 3.5, 0, Math.PI * 2); ctx.fillStyle = color; ctx.fill(); ctx.lineWidth = 1.5; ctx.strokeStyle = p.bg; ctx.stroke(); ctx.lineWidth = 1;
   }
 
-  #paint(): void {
+  #paint(): void { this.#spoke = false; this.#paintNow(); if (!this.#spoke) this.#says(null, [], null); }
+  #paintNow(): void {
     const { ctx, palette: p } = this, ph = this.h, state: AppState = this.store.state;
     const readout = this.head.querySelector('.readout'), coin = currentCoin();
     this.#syncVenues();
@@ -378,6 +409,7 @@ export class FundingPane extends TimePane {
     const hidden = hiddenAmong(state.hiddenLines.funding, listed, this.#drawable);
     this.#hidden = hidden; this.#every = true;
     this.#lineMenu.sync(linesCount(hidden, listed));
+    if (this.#synced !== this.#drawable.join()) { this.#synced = this.#drawable.join(); this.#phone.sync(); }
     const need = medianNeeds(listed.length), venues = shown.map(s => ({ rows: s.rows, forming: s.forming })), median = this.#medianOf(venues, shown.map(x => x.data.rows), v.t0, v.t1, now, need);
     const hover = state.hover, at = hover ? Math.min(hover.t, now) : now, cut = this.#medianMemo?.clock ?? now;
     // Scale: zero, the base rate, and every venue's steps in view: its settlements, then its rate under way (`fundingTail`: the rate now, or in a replay the newest record carried to the clock), dashed.
@@ -464,6 +496,7 @@ export class FundingPane extends TimePane {
     this.leftTag = !(placed?.plate && placed.left < 64);
     if (hover && this.pointer && !placed) this.#lines = card;
     const tone = (x: number): string => x > 0 ? 'bid' : x < 0 ? 'ask' : '';
+    this.#says(medianNow?.per8h ?? null, medianNow ? [{ text: t('Median') }, { text: `APR ${rateText(medianNow.per8h * PER_YEAR, 2)}` }, { text: t('{n} of {m} venues', { n: medianNow.n, m: listed.length }) }] : [{ text: t('Too few venues for a median here.') }], hover ? at : null);
     setHtml(readout, medianNow
       ? `${key(p.text)}${t('Median')} <b class="${tone(medianNow.per8h)}">${rateText(medianNow.per8h)}</b> / 8 h · APR ${rateText(medianNow.per8h * PER_YEAR, 2)} <span class="muted">${t('{n} of {m} venues', { n: medianNow.n, m: listed.length })}</span>`
       : `<span class="muted">${t('Too few venues for a median here.')}</span>`);
@@ -618,7 +651,7 @@ export class FundingPane extends TimePane {
     // The scale's values, and the band's even line.
     labels();
     ctx.fillStyle = p.muted; ctx.textAlign = 'left';
-    if (band) ctx.fillText('50%', this.w - AXIS_W + 6, mid);
+    if (band) this.scaleSays('50%', mid);
     // Cut to the plot with an ellipsis: some languages say it in half again as many letters (the pane's help says it whole).
     if (band && !opens.length) { ctx.fillStyle = p.muted; ctx.fillText(fitText(s => ctx.measureText(s).width, t('Who opened shows where Hyperliquid\'s minute readings and flow are held (its perpetual counted in the OI pane).'), pw - 16), 8, mid); }
     // Readout and popup: the time under the pointer, else now; past now (the view's room on the right) it stays at now, as the other panes
@@ -638,6 +671,8 @@ export class FundingPane extends TimePane {
     const share = hourOpens ? buyerShare(hourOpens) : null;
     if (share !== null) parts.push(`${t('Buyers opened')} <b class="${share > 0.5 ? 'bid' : share < 0.5 ? 'ask' : ''}">${Math.round(share * 100)}%</b>`);
     if (!hasPremium(venue)) parts.push(`<span class="muted">${t('no premium history')}</span>`);
+    this.#says(shownRow?.per8h ?? null, [{ text: name }, ...(shownRow ? [{ text: `APR ${rateText(shownRow.per8h * PER_YEAR, 2)}` }] : []), ...(premiumAt !== null ? [{ text: `${t('Premium')} ${rateText(premiumAt)}` }] : []),
+      ...(share !== null ? [{ text: `${t('Buyers opened')} ${Math.round(share * 100)}%` }] : [])], hover ? at : null);
     setHtml(readout, `${parts.join(' · ')} <span class="muted">${name}</span>`);
   }
 }

@@ -1,0 +1,20 @@
+{
+ "id": "2026-12-24-horizon-two-years",
+ "date": "2026-12-24",
+ "kind": "better",
+ "plus": true,
+ "text": {
+  "en": "With Pro, Horizon in the Macro view now looks two years ahead instead of one. Its record, the share of past prices that ended inside the range, is now also shown for 18 months and two years.",
+  "de": "Mit Pro reicht Horizon in der Ansicht Macro jetzt zwei Jahre voraus statt wie bisher ein Jahr. Die Bilanz, also welcher Anteil früherer Preise innerhalb des Bereichs endete, wird nun auch für 18 Monate und zwei Jahre angezeigt.",
+  "es": "Con Pro, en la vista Macro, Horizon abarca ahora dos años por delante en lugar de uno. Su historial, la proporción de precios pasados que terminaron dentro del rango, se muestra también para 18 meses y dos años.",
+  "fr": "Avec Pro, dans la vue Macro, Horizon s'étend désormais deux ans en avant au lieu d'un. Son bilan, la part des prix passés qui ont fini dans la fourchette, s'affiche aussi pour 18 mois et deux ans.",
+  "it": "Con Pro, nella vista Macro, Horizon si estende ora due anni in avanti invece di uno. Il suo storico, la quota di prezzi passati finiti dentro l'intervallo, compare anche per 18 mesi e due anni.",
+  "ja": "Pro では、Macro 表示の Horizon がこれまでの 1 年先から 2 年先まで延びました。過去の価格のうち範囲内で終わった割合を示す実績も、18 か月と 2 年の分が表示されるようになりました。",
+  "ko": "Pro가 있으면 Macro 화면의 Horizon이 이제 1년 앞 대신 2년 앞까지 이어집니다. 과거 가격 중 범위 안에서 끝난 비율인 기록도 18개월과 2년 시점에 함께 표시됩니다.",
+  "pt": "Com o Pro, na vista Macro, o Horizon alcança agora dois anos à frente em vez de um. O seu histórico, a proporção de preços passados que terminaram dentro do intervalo, passa também a aparecer para 18 meses e dois anos.",
+  "ru": "С Pro диапазон Horizon в режиме Macro теперь строится на два года вперёд вместо одного. Его статистика, то есть доля прошлых цен, которые в итоге оказались внутри него, также показана для 18 месяцев и двух лет.",
+  "tr": "Pro ile Macro görünümündeki Horizon artık bir yıl yerine iki yıl ileriye uzanıyor. Geçmiş fiyatların ne kadarının aralık içinde kapandığını gösteren istatistiği 18 ay ve iki yıl için de yer alıyor.",
+  "uk": "З Pro діапазон Horizon у режимі Macro тепер будується на два роки вперед замість одного. Його статистика, тобто частка минулих цін, які в підсумку опинилися всередині нього, також показана для 18 місяців і двох років.",
+  "zh": "开通 Pro 后，Macro 视图中的 Horizon 现在向前延伸两年，而不是一年。它的历史记录，即过去价格最终落在区间内的比例，也一并显示 18 个月和两年的数据。"
+ }
+}

@@ -16,12 +16,13 @@ import {
 } from './glass/surface.ts';
 import { recommendedThemes, themeMenuGroups } from './theme-pairings.ts';
 import { createLookPreview, type PreviewMode } from './look-preview.ts';
+import type { StudioPart, StudioPartTell, StudioView } from './look-view.ts';
 import type { MiniLive } from './look-scene.ts';
 import { HAND_DEFAULTS, HAND_STYLES, readHand, sameHand, type HandSettings, type HandStyle } from './glass/hand.ts';
 import { createStudioGlass } from './studio-glass.ts';
 import {
   BACKLIGHT_STYLES, CAP_STYLES, FINISH_STYLES, FOCUS_STYLES, FPS_STYLES, LED_GLOW_STYLES, LED_STYLES, PHILOSOPHIES,
-  LookSession, applyLookToElement, designMeta, designsInPhilosophy, philosophyMeta, resolveLook,
+  LookSession, STRIPE_DEFAULT, applyLookToElement, designMeta, designsInPhilosophy, philosophyMeta, resolveLook, stripeOf, wholeLook,
   type BacklightStyle, type CapStyle, type DesignId, type DesignPhilosophy, type FinishStyle,
   type FocusStyle, type FpsStyle, type LedGlowStyle, type LedStyle, type LookSettings, type LookSnapshot,
 } from './look.ts';
@@ -37,6 +38,10 @@ export interface LookStudioCallbacks {
   onCustomizeBar?: () => void;
   /** Called after Apply commits to the store so the toolbar and status bar can refit cleanly. */
   onApplied(): void;
+  /** The part of the Studio that belongs to the other view of the page, while that one shows (look-view.ts). */
+  view?: StudioView | null;
+  /** What this page has to choose of that others have not (look-view.ts). */
+  part?: (tell: StudioPartTell) => StudioPart | null;
 }
 
 const EDIT_THEMES_ACTION = 'edit-themes';
@@ -318,8 +323,11 @@ const GLASS_NOTE: Readonly<Record<SurfaceGlass, () => string>> = {
   fluted: () => t('Vertical ribs bend the blurred chart sideways.'),
 };
 const HAND_LABEL: Readonly<Record<HandStyle, () => string>> = { rings: () => t('Rings'), wake: () => t('Fine line'), off: () => t('Off') };
-type StudioTab = 'style' | 'glass' | 'customize';
+/** `view`: the other view's own tab, the first where there is one. */
+type StudioTab = 'view' | 'style' | 'glass' | 'customize';
 const STUDIO_TABS: readonly StudioTab[] = ['style', 'glass', 'customize'];
+/** The least height (px) the Studio takes under another view's bar; with less it covers the bar, and its picture of the view has to do. */
+const UNDER_BAR_MIN_H = 520;
 
 type GlassSliderKey = 'rim' | 'calm' | 'frost' | 'split';
 const GLASS_SLIDERS: readonly {
@@ -413,18 +421,27 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
   let stagedHand: HandSettings = { ...initialHand };
   let hoverHand: HandSettings | null = null;
   const session = new LookSession(initial);
-  const isDirty = (): boolean => session.dirty() || stagedMaterial !== initialMaterial || !sameGlass(stagedGlass, initialGlass) || !sameHand(stagedHand, initialHand);
+  /** The other view that shows on the page, with its own tab, its own picture and what it keeps itself. */
+  const other = cb.view ?? null;
+  const tabs: readonly StudioTab[] = other ? ['view', ...STUDIO_TABS] : STUDIO_TABS;
+  const lookDirty = (): boolean => session.dirty() || stagedMaterial !== initialMaterial || !sameGlass(stagedGlass, initialGlass) || !sameHand(stagedHand, initialHand);
+  const isDirty = (): boolean => lookDirty() || (other?.dirty() ?? false);
   let closed = false;
   let openDrop: { close(): void } | null = null;
   let suppressBackdropClick = false;
-  let previewMode: PreviewMode = 'app';
+  let previewMode: PreviewMode = other ? 'view' : 'app';
   let comparing = false;
   let holdPointerId: number | null = null;
   let holdKeyboard = false;
   let holdTouchTap = false;
   let suppressNextCompareClick = false;
-  let activeTab: StudioTab = 'style';
-  const tabScroll: Record<StudioTab, number> = { style: 0, glass: 0, customize: 0 };
+  let activeTab: StudioTab = other ? 'view' : 'style';
+  const tabScroll: Record<StudioTab, number> = { view: 0, style: 0, glass: 0, customize: 0 };
+  /** How far down the window the other view's bar reached when the Studio was placed (px), and the same while the Studio stands under it (0: it does not). */
+  let barEnd = 0;
+  let clearTop = 0;
+  /** And how high the page's bottom bar is, while that stays in sight. */
+  let clearFoot = 0;
   let focusHovered = false;
   let focusFocused = false;
   let focusSticky = false;
@@ -464,9 +481,17 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
   };
 
   // ---- Left Inspector (336px, fixed height, scrollable with stable gutter, Style | Glass | Customize tabs) ----
-  const styleTabBtn = el('button', { type: 'button', class: 'ls-tab on', role: 'tab', textContent: t('Style') });
+  const styleTabBtn = el('button', { type: 'button', class: other ? 'ls-tab' : 'ls-tab on', role: 'tab', textContent: t('Style') });
   styleTabBtn.dataset.tab = 'style';
-  styleTabBtn.setAttribute('aria-selected', 'true');
+  styleTabBtn.setAttribute('aria-selected', other ? 'false' : 'true');
+
+  const viewTabBtn = el('button', { type: 'button', class: 'ls-tab on', role: 'tab' },
+    el('span', { class: 'ls-tab-label', textContent: other?.word ?? '' }),
+    el('span', { class: 'ls-tab-dot', ariaHidden: 'true' }),
+  );
+  viewTabBtn.dataset.tab = 'view';
+  viewTabBtn.dataset.modified = '0';
+  viewTabBtn.setAttribute('aria-selected', 'true');
 
   // Always there, whatever Waves is: the five Pop-up glasses were once at the foot of Style and only while Waves was on, and nobody found them.
   const glassTabBtn = el('button', { type: 'button', class: 'ls-tab', role: 'tab' },
@@ -486,8 +511,9 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
   customizeTabBtn.dataset.modified = '0';
   customizeTabBtn.setAttribute('aria-selected', 'false');
 
-  const tabBar = el('div', { class: 'ls-tabs', role: 'tablist', ariaLabel: t('Design Studio') }, styleTabBtn, glassTabBtn, customizeTabBtn);
-  const tabBtnOf: Readonly<Record<StudioTab, HTMLButtonElement>> = { style: styleTabBtn, glass: glassTabBtn, customize: customizeTabBtn };
+  const tabBar = el('div', { class: 'ls-tabs', role: 'tablist', ariaLabel: t('Design Studio') }, ...(other ? [viewTabBtn] : []), styleTabBtn, glassTabBtn, customizeTabBtn);
+  tabBar.dataset.count = String(tabs.length);
+  const tabBtnOf: Readonly<Record<StudioTab, HTMLButtonElement>> = { view: viewTabBtn, style: styleTabBtn, glass: glassTabBtn, customize: customizeTabBtn };
 
   // ---- Style Tab: 1) 5 Canonical Philosophies × 14 Design Chips (2-column equal-width grid) ----
   const designPills = new Map<DesignId, HTMLButtonElement>();
@@ -753,7 +779,7 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
   const glassPane = el('div', { class: 'ls-tab-pane ls-pane-glass', role: 'tabpanel', hidden: true }, wavesSection, handBlock, glassBlock, tuneBlock);
 
   const customBtn = el('button', { type: 'button', class: 'ls-tool-btn ls-custom-btn', textContent: t('Make your own…'), tip: t('Create or edit a custom colour theme') });
-  const stylePane = el('div', { class: 'ls-tab-pane ls-pane-style', role: 'tabpanel' },
+  const stylePane = el('div', { class: 'ls-tab-pane ls-pane-style', role: 'tabpanel', hidden: other !== null },
     designSection,
     themeSection,
     customBtn,
@@ -840,22 +866,40 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
   const fpsGroup = buildSegGroup('fps', t('FPS meter'), FPS_STYLES, FPS_LABEL);
   const backlightGroup = buildSegGroup('backlight', t('Key backlight'), BACKLIGHT_STYLES, BACKLIGHT_LABEL, 'ls-backlight-seg');
 
-  const customizePane = el('div', { class: 'ls-tab-pane ls-pane-customize', role: 'tabpanel', hidden: true }, anatomyList);
-  const inspectorScroll = el('div', { class: 'ls-inspector-scroll' }, stylePane, glassPane, customizePane);
+  // ---- What only this page has (look-view.ts): first on its tab, where it is found ----
+  let part = cb.part?.({
+    attempt: look => { clearHoverDesc(); applySnapshot(session.previewLook(look)); },
+    choose: look => {
+      clearHoverDesc();
+      if (comparing && useTouchCompare()) comparing = false;
+      applySnapshot(session.stageLook(look), true);
+    },
+  }) ?? null;
+
+  const customizePane = el('div', { class: 'ls-tab-pane ls-pane-customize', role: 'tabpanel', hidden: true }, ...(part ? [part.section] : []), anatomyList);
+  const viewPane = other ? el('div', { class: 'ls-tab-pane ls-pane-view', role: 'tabpanel' }, other.build({
+    changed: chosen => {
+      if (chosen && comparing && useTouchCompare()) comparing = false;
+      applySnapshot(session.active(), true);
+    },
+    say: words => { hoverDesc = words; syncDesignDesc(); },
+  })) : null;
+  const inspectorScroll = el('div', { class: 'ls-inspector-scroll' }, ...(viewPane ? [viewPane] : []), stylePane, glassPane, customizePane);
   const inspector = el('div', { class: 'ls-inspector' }, tabBar, inspectorScroll);
 
   // ---- Right Hero Stage (Preview Mode Switch + Sample data + Compare A/B + Nested Miniature + Caption Strip) ----
   const modeMeta: readonly { id: PreviewMode; label: () => string }[] = [
-    { id: 'app', label: () => t('App') },
+    ...(other ? [{ id: 'view' as const, label: () => other.word }] : []),
+    { id: 'app', label: () => (other ? t('Live') : t('App')) },
     { id: 'panel', label: () => t('Panel') },
     { id: 'states', label: () => t('States & menu') },
   ];
   const modeBtns = new Map<PreviewMode, HTMLButtonElement>();
   const modeSeg = el('div', { class: 'seg plain ls-mode-seg', role: 'group', ariaLabel: t('Preview') });
   for (const m of modeMeta) {
-    const b = el('button', { type: 'button', textContent: m.label(), class: m.id === 'app' ? 'on' : '' });
+    const b = el('button', { type: 'button', textContent: m.label(), class: m.id === previewMode ? 'on' : '' });
     b.dataset.mode = m.id;
-    b.setAttribute('aria-pressed', m.id === 'app' ? 'true' : 'false');
+    b.setAttribute('aria-pressed', m.id === previewMode ? 'true' : 'false');
     b.onclick = () => setPreviewMode(m.id);
     modeBtns.set(m.id, b);
     modeSeg.append(b);
@@ -889,12 +933,18 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
 
   // ---- Footer (Reset | Customize top bar… | Cancel + Apply) ----
   const resetBtn = el('button', { type: 'button', class: 'ls-reset-btn', textContent: t('Reset'), tip: t('Restore default appearance') });
+  const barTools = other?.more ?? (cb.onCustomizeBar ? {
+    label: t('Customize top bar…'),
+    applies: t('Apply & customize top bar…'),
+    tip: t('Drag buttons, rename decks, and create custom blocks directly on the top bar'),
+    run: cb.onCustomizeBar,
+  } : null);
   const barCustBtn = el('button', {
     type: 'button',
     class: 'ls-tool-btn ls-bar-btn',
-    textContent: t('Customize top bar…'),
-    tip: t('Drag buttons, rename decks, and create custom blocks directly on the top bar'),
-    hidden: !cb.onCustomizeBar || compactBar(),
+    textContent: barTools?.label ?? '',
+    tip: barTools?.tip ?? '',
+    hidden: !barTools || compactBar(),
   });
   const cancelBtn = el('button', { type: 'button', class: 'ls-cancel-btn', textContent: t('Cancel') });
   const applyBtn = el('button', { type: 'button', class: 'ls-apply-btn', textContent: t('Apply') });
@@ -945,8 +995,11 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
     initialCompact: isNarrow(),
     ...(cb.miniature ? { live: cb.miniature } : {}),
     onLive: () => { sampleBadge.style.display = 'none'; },
+    ...(other ? { view: other.mini } : {}),
+    ...(part ? { foot: part.mini } : {}),
   });
   stageCanvas.append(preview.host);
+  if (other) preview.setMode('view');
 
   // The page behind, seen through the glass on trial (the miniature's own, so hover, sliders and Hold to compare show on both).
   const pagePalette = paletteOf(session.committed.theme);
@@ -1010,7 +1063,13 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
       const padY = window.innerHeight <= 420 ? 8 : 16;
       const maxH = Math.max(180, window.innerHeight - padY * 2);
       const w = Math.min(1152, Math.max(320, window.innerWidth - 32));
-      const h = Math.min(704, maxH);
+      // Under the other view's bar, where there is the height: what is tried there shows on that bar itself.
+      const bar = barEnd = other ? Math.ceil(other.bar.getBoundingClientRect().bottom) : 0;
+      clearTop = bar > 0 && window.innerHeight - bar - 8 - padY >= UNDER_BAR_MIN_H ? bar : 0;
+      // And over the page's bottom bar, where something on it wears what is tried.
+      const foot = part?.bar?.isConnected ? Math.ceil(window.innerHeight - (part.bar.closest('.statusbar') ?? part.bar).getBoundingClientRect().top) : 0;
+      clearFoot = foot > 0 && window.innerHeight - (clearTop ? clearTop + 8 : padY) - foot - 8 >= UNDER_BAR_MIN_H ? foot : 0;
+      const h = clearTop || clearFoot ? Math.min(704, window.innerHeight - (clearTop ? clearTop + 8 : padY) - (clearFoot ? clearFoot + 8 : padY)) : Math.min(704, maxH);
       root.style.width = `${w}px`;
       root.style.height = `${h}px`;
       root.style.maxHeight = `${maxH}px`;
@@ -1018,12 +1077,18 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
         drag.clamp(true);
       } else {
         root.style.left = `${Math.max(16, Math.round((window.innerWidth - w) / 2))}px`;
-        root.style.top = `${Math.max(padY, Math.round((window.innerHeight - h) / 2))}px`;
+        root.style.top = `${Math.max(padY, clearTop ? clearTop + 8 : 0, Math.min(Math.round((window.innerHeight - h) / 2), window.innerHeight - h - (clearFoot ? clearFoot + 8 : 0)))}px`;
       }
     }
+    if (narrow) clearTop = clearFoot = 0;
+    setData(backdrop, 'clear', clearTop || clearFoot ? '1' : '0');
+    backdrop.style.setProperty('--ls-clear', `${clearTop}px`);
+    backdrop.style.setProperty('--ls-clear-foot', `${clearFoot}px`);
     preview.resize();
     sheet.place(narrow);
   };
+
+  const barSize = other && typeof ResizeObserver === 'function' ? new ResizeObserver(() => { if (!closed && Math.ceil(other.bar.getBoundingClientRect().bottom) !== barEnd) place(); }) : null;
 
   // ---- Diff-Guarded Control Synchronization (ZERO layout reads!) ----
   let previewRaf = 0;
@@ -1043,12 +1108,12 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
 
   const syncDirtyUi = (): void => {
     const dirty = isDirty();
-    const hideBarCust = !cb.onCustomizeBar || compactBar();
+    const hideBarCust = !barTools || compactBar();
     if (barCustBtn.hidden !== hideBarCust) barCustBtn.hidden = hideBarCust;
     if (lastCtrlDirty !== dirty) {
       lastCtrlDirty = dirty;
       setData(dirtyPip, 'dirty', dirty ? '1' : '0');
-      setText(barCustBtn, dirty ? t('Apply & customize top bar…') : t('Customize top bar…'));
+      if (barTools) setText(barCustBtn, dirty ? barTools.applies : barTools.label);
     }
     setText(customBtn, customThemeActionLabel(session.staged.theme, dirty));
   };
@@ -1219,8 +1284,14 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
       setText(row.readout, `${v}%`);
     }
 
+    if (other) {
+      const mod = other.modified();
+      setData(viewTabBtn, 'modified', mod ? '1' : '0');
+      setAria(viewTabBtn, 'aria-label', mod ? `${other.word} · ${t('Modified')}` : other.word);
+    }
+
     // Customize tab modified indicator (based strictly on staged anatomy overrides).
-    const anatMod = hasAnatomyOverrides(staged.look);
+    const anatMod = hasAnatomyOverrides(staged.look) || (part !== null && stripeOf(staged.look) !== STRIPE_DEFAULT);
     if (lastCtrlAnatMod !== anatMod) {
       lastCtrlAnatMod = anatMod;
       setData(customizeTabBtn, 'modified', anatMod ? '1' : '0');
@@ -1275,6 +1346,7 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
       holdPointerId = null;
       holdKeyboard = false;
     }
+    other?.compare(comparing);
     const displaySnap = comparing ? session.committed : snap;
     const displayMat: SurfaceMaterial = comparing ? initialMaterial : activeMaterial();
     const displayGlass: GlassSettings = comparing ? initialGlass : activeGlass();
@@ -1293,6 +1365,7 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
       preview.update(displaySnap, displayMat);
     }
     sheet.show(displayMat, displayGlass);
+    part?.show(displaySnap, displayMat, session.staged.look);
     syncControls(snap);
   };
 
@@ -1314,10 +1387,11 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
     activeTab = next;
     openDrop?.close();
     clearHoverDesc();
-    for (const tab of STUDIO_TABS) {
+    for (const tab of tabs) {
       setClass(tabBtnOf[tab], 'on', next === tab);
       setAria(tabBtnOf[tab], 'aria-selected', next === tab ? 'true' : 'false');
     }
+    if (viewPane) viewPane.hidden = next !== 'view';
     stylePane.hidden = next !== 'style';
     glassPane.hidden = next !== 'glass';
     customizePane.hidden = next !== 'customize';
@@ -1333,13 +1407,14 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
     preview.setGlassPreview(next === 'glass'); // the miniature opens a pop-up, so the glass is seen on one
     applySnapshot(session.clearPreview(), true);
   };
+  viewTabBtn.onclick = () => setTab('view');
   styleTabBtn.onclick = () => setTab('style');
   glassTabBtn.onclick = () => setTab('glass');
   customizeTabBtn.onclick = () => setTab('customize');
   tabBar.onkeydown = e => {
     if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
       e.preventDefault();
-      const n = STUDIO_TABS.length, next = STUDIO_TABS[(STUDIO_TABS.indexOf(activeTab) + (e.key === 'ArrowRight' ? 1 : n - 1)) % n]!;
+      const n = tabs.length, next = tabs[(tabs.indexOf(activeTab) + (e.key === 'ArrowRight' ? 1 : n - 1)) % n]!;
       setTab(next);
       tabBtnOf[next].focus({ preventScroll: true });
     }
@@ -1459,7 +1534,7 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
         const custom = ownThemes.find(x => x.id === id);
         hoverMaterial = custom?.material ?? null;
         hoverGlass = custom?.glass ? readGlass(custom.glass) : null;
-        session.previewLook(custom?.look ?? null);
+        session.previewLook(custom?.look ? wholeLook(custom.look) : null);
         applySnapshot(session.previewTheme(id === 'auto' ? auto : id));
       },
       onSelect: id => {
@@ -1472,7 +1547,7 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
         if (custom?.material) stagedMaterial = custom.material;
         if (custom?.glass) stagedGlass = readGlass(custom.glass);
         let next = session.stageTheme(id === 'auto' ? auto : id, id !== 'auto');
-        if (custom?.look) next = session.stageLook(custom.look);
+        if (custom?.look) next = session.stageLook(wholeLook(custom.look));
         applySnapshot(next, true);
       },
     }, 'left', { keepPanel: true, title: t('Theme'), host: root, onClose: () => { openDrop = null; hoverMaterial = null; hoverGlass = null; session.previewLook(null); } });
@@ -1512,7 +1587,7 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
   barCustBtn.onclick = () => {
     const commit = isDirty();
     close(commit);
-    cb.onCustomizeBar?.();
+    barTools?.run();
   };
 
   resetBtn.onclick = () => {
@@ -1529,12 +1604,14 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
     hoverHand = null;
     focusSticky = false;
     syncFocusPreview();
+    other?.reset();
     applySnapshot(session.reset(auto), true);
   };
   cancelBtn.onclick = () => close(false);
   closeBtn.onclick = () => close(false);
-  backdrop.onclick = () => {
+  backdrop.onclick = e => {
     if (suppressBackdropClick) { suppressBackdropClick = false; return; }
+    if ((clearTop && e.clientY < clearTop) || (clearFoot && e.clientY >= window.innerHeight - clearFoot)) return; // the bar left clear is there to be looked at
     if (openDrop) return;
     close(false);
   };
@@ -1586,7 +1663,8 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
   const close = (commit = false): void => {
     if (closed) return;
     const finalSnap = session.staged;
-    const shouldCommit = commit && isDirty();
+    const shouldCommit = commit && lookDirty();
+    const keepOther = commit && (other?.dirty() ?? false);
     if (shouldCommit) {
       const customList = loadCustomThemes();
       const activeCustom = customList.find(x => x.id === finalSnap.theme);
@@ -1611,6 +1689,7 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
     activeStudio = null;
     if (previewRaf) { cancelAnimationFrame(previewRaf); previewRaf = 0; }
     openDrop?.close();
+    barSize?.disconnect();
     preview.destroy();
     sheet.destroy();
     drag.reset();
@@ -1624,6 +1703,8 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
     window.removeEventListener('pointerup', onWindowPointerEnd);
     window.removeEventListener('pointercancel', onWindowPointerEnd);
     studioHost.remove();
+    other?.close(keepOther);
+    part?.close();
     if (shouldCommit) {
       store.set({
         ...themeChange(store.state, finalSnap.theme, finalSnap.themePicked),
@@ -1639,6 +1720,19 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
     if (anchor.isConnected && !compactBar()) anchor.focus({ preventScroll: true });
   };
 
+  // It is this page's no longer (a pass that ended while the Studio is open): it goes as if it had never been there, and with it what was chosen of it.
+  part?.ended(() => {
+    if (!part || closed) return;
+    const gone = part;
+    part = null;
+    gone.close();
+    gone.section.remove();
+    gone.mini.remove();
+    session.previewLook(null);
+    applySnapshot(session.stageLook({ stripe: stripeOf(session.committed.look) }), true);
+    place();
+  });
+
   activeStudio = { close };
   document.addEventListener('pointerdown', onDocPointerDown, true);
   document.addEventListener('keydown', onKey, true);
@@ -1648,6 +1742,8 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
   window.addEventListener('pointercancel', onWindowPointerEnd);
 
   place();
+  // The other view's bar fits itself to a window that changes a moment after the Studio does: the Studio goes under it again then.
+  if (barSize && other) barSize.observe(other.bar);
   applySnapshot(session.active(), true);
   if (isNarrow()) root.focus({ preventScroll: true });
   else applyBtn.focus({ preventScroll: true });

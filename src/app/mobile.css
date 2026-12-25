@@ -34,12 +34,25 @@ html[data-bar="compact"] .tb-bar { display: flex; align-items: center; gap: 0 8p
 html[data-bar="compact"] .tb-row { display: contents; }
 html[data-bar="compact"] .toolbar :is(button, select) { min-height: 38px; border-radius: var(--radius); padding: 0 12px; }
 html[data-bar="compact"] .toolbar .brand { order: 0; flex: none; margin-right: 4px; }
-/* Mobile & iPad top-bar Install button beside the coin button (Fable + Karl, 2026-12-06): keeps the exact classic 38 px toolbar button
+/* The price and the day's change right after the coin (bar-quote.ts; Karl, 2026-12-23), on every tab. Two forms, by the room the row has (toolbar.ts
+   `#fitRow`): one line, or the change under the price beside the Install key. Figures of one width, so nothing beside them moves as they tick. */
+.bar-quote { display: none; }
+html[data-bar="compact"] .toolbar .bar-quote:not([data-form="none"]) { order: 0; flex: none; display: flex; align-items: baseline; gap: 5px; margin: 0 2px; white-space: nowrap; font-variant-numeric: tabular-nums; line-height: 1.12; }
+html[data-bar="compact"] .toolbar .bar-quote[data-form="stack"] { flex-direction: column; align-items: flex-start; gap: 1px; }
+.bar-quote b { font-size: 17px; font-weight: 700; letter-spacing: -.01em; }
+.bar-quote span { font-size: 13px; font-weight: 600; }
+.bar-quote[data-form="stack"] b { font-size: 15px; }
+.bar-quote[data-form="stack"] span { font-size: 12px; }
+.bar-quote .up { color: var(--bid-ink, var(--bid)); }
+.bar-quote .down { color: var(--ask-ink, var(--ask)); }
+/* The mark goes whole where the row has no room for it beside the price (toolbar.ts `#fitRow`). */
+html[data-bar="compact"] .toolbar .brand.no-room { display: none; }
+/* Mobile & iPad top-bar Install button before the bar's other keys (Fable + Karl, 2026-12-06): keeps the exact classic 38 px toolbar button
    format (matching BTC, theme, Settings, fold), putting all the craft inside the icon — a 6-bar faceted-glass LED-meter download arrow
    whose light cascades smoothly down into the tray. Icon-only on narrow phones; icon + "Install" on wider screens / iPad. */
 .install-bar { display: none; }
 html[data-bar="compact"] .toolbar button.install-bar:not([hidden]) {
-  order: 0; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  order: 4; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
   min-height: 38px; padding: 0 10px; font-size: 13px; font-weight: 600; white-space: nowrap;
 }
 /* A tablet held upright has the timeframes on the same row: with the word beside its arrow the row ended past the edge (820 px in German and
@@ -83,22 +96,15 @@ html[data-bar="compact"] .toolbar .bar-collapse { order: 7; flex: none; width: 4
    Settings' tools fold the bar there (toolbar.ts: the same two conditions); a tablet's wider bar keeps both. */
 html[data-bar="compact"] .toolbar .plus-btn { position: relative; order: 6; flex: none; width: 56px; padding: 0; font-size: 14px; font-weight: 700; letter-spacing: .01em; }
 html[data-layout^="phone"][data-bar="compact"] .toolbar.has-plus .bar-collapse { display: none; }
-/* Its light: five segments under the word, like the Install key's meter. Out without Plus, lit with it, running while the server is asked; held,
-   they light. Never a fill of the key, and no buy or sell colour. */
-html[data-bar="compact"] .toolbar .plus-btn { display: inline-grid; place-items: center; padding-bottom: 5px; background-image: none; }
-html[data-bar="compact"] .toolbar .plus-btn::after {
-  content: ""; position: absolute; left: calc(50% - 14px); bottom: 6px; width: 28px; height: 3px;
-  background: repeating-linear-gradient(90deg, var(--plus-light, color-mix(in srgb, var(--text) 24%, transparent)) 0 4px, transparent 4px 6px);
+/* What it looks like with a plan on is styles.css's, the same on both bars. A light runs under the word while the server is asked for the pass and
+   while the window it opens is on its way. */
+html[data-bar="compact"] .toolbar .plus-btn { display: inline-grid; place-items: center; background-image: none; }
+html[data-bar="compact"] .toolbar .plus-btn:is([data-light="checking"], [data-opening])::before {
+  content: ""; position: absolute; z-index: 1; left: calc(50% - 14px); bottom: 5px; width: 28px; height: 3px;
+  background: repeating-linear-gradient(90deg, color-mix(in srgb, currentColor 88%, transparent) 0 4px, transparent 4px 6px); animation: plus-run 1.1s linear infinite;
 }
-html[data-bar="compact"] .toolbar .plus-btn[data-light="on"] { --plus-light: color-mix(in srgb, var(--ui) 72%, var(--text)); }
-html[data-bar="compact"] .toolbar .plus-btn[data-light="on"]::after { filter: drop-shadow(0 0 2px color-mix(in srgb, var(--ui) 55%, transparent)); }
-html[data-bar="compact"] .toolbar .plus-btn:is([data-light="checking"], [data-opening], :active)::before {
-  content: ""; position: absolute; z-index: 1; left: calc(50% - 14px); bottom: 6px; width: 28px; height: 3px;
-  background: repeating-linear-gradient(90deg, color-mix(in srgb, var(--ui) 72%, var(--text)) 0 4px, transparent 4px 6px); animation: plus-run 1.1s linear infinite;
-}
-html[data-bar="compact"] .toolbar .plus-btn:active:not([data-opening])::before { animation: none; }
 /* Without Plus the key's edge and word are the accent's (Karl, 2026-12-07: the key was "not that obvious for many"), the size they were; a light
-   runs twice round that edge on opening (toolbar.ts `greetPlus`). The Liq tab's key carries it as a filled mark. */
+   runs twice round that edge on opening (plus/button.ts `greetPlus`). The Liq tab's key carries it as a filled mark. */
 html[data-bar="compact"] { --plus-ink: color-mix(in srgb, var(--ui) 82%, var(--text)); }
 html[data-bar="compact"] .toolbar .plus-btn[data-light="off"] { color: var(--plus-ink); }
 html[data-bar="compact"]:not([data-frame="bevel"]) .toolbar .plus-btn[data-light="off"] { border-color: var(--plus-ink); }
@@ -159,6 +165,11 @@ html {
 html[data-bar="compact"] .toolbar .flip-btn { order: 6; display: inline-flex; align-items: center; justify-content: center; flex: none; width: 44px; padding: 0; }
 html[data-bar="compact"] .flip-btn::before { content: ""; width: 20px; height: 20px; background: currentColor; -webkit-mask: var(--mark-moon) center / contain no-repeat; mask: var(--mark-moon) center / contain no-repeat; }
 html[data-bar="compact"] .flip-btn[data-to="light"]::before { -webkit-mask-image: var(--mark-sun); mask-image: var(--mark-sun); }
+/* On a phone and an upright tablet the price has that key's place, and the key is the second of Settings' tools, with its words (Karl, 2026-12-23). */
+html[data-layout^="phone"][data-bar="compact"] .toolbar .flip-btn { display: none; }
+html:not([data-layout^="phone"]) .flip-tile { display: none; }
+.flip-tile::before { content: ""; width: 18px; height: 18px; background: currentColor; -webkit-mask: var(--mark-moon) center / contain no-repeat; mask: var(--mark-moon) center / contain no-repeat; }
+.flip-tile[data-to="light"]::before { -webkit-mask-image: var(--mark-sun); mask-image: var(--mark-sun); }
 /* Recentre is a symbol in the bar: the word would not fit beside seven timeframes. A flex box, not a grid: the hidden word is an item of its own,
    and in a grid it took a row of its own and lifted the symbol 3.8 px above the middle of the button (Karl, 2026-10-26). */
 html[data-bar="compact"] .tb-time > button { flex: none; width: 44px; padding: 0; font-size: 0; display: inline-flex; align-items: center; justify-content: center; }
@@ -184,31 +195,34 @@ html[data-bar="compact"] .tb-time > button::before { content: ""; width: 20px; h
 html[data-layout="phone"] .toolbar .notice.tour-invite { position: fixed; top: auto; bottom: calc(60px + var(--safe-b, 0px)); }
 html[data-layout="phone-landscape"] .toolbar .notice.tour-invite { position: fixed; top: auto; bottom: 8px; right: calc(70px + env(safe-area-inset-right, 0px)); }
 /* The Tape tab's switch makes eight things on the top row (2026-11-14), nine with Install: under 480 px the Install button is an icon-only
-   classic key matching the utility keys' footprint, the keys 40 px and 2 px apart; under 390 px they are 36 px, the edges 8 px. Where a long
-   coin's name still needs room the page's own name gives it, whole (it wraps out of sight), so no key is ever cut off. */
+   classic key matching the utility keys' footprint, the keys 40 px and 4 px apart; under 400 px (an iPhone's 393 and 390) they are 36 px, the
+   edges 8 px; under 375 px the keys are 3 px apart. What a long coin's name still needs is given by toolbar.ts `#fitRow`: the mark, then the Waves. */
 @media (max-width: 479px) {
   html[data-layout="phone"][data-bar="compact"] .toolbar button.install-bar:not([hidden]) { width: 40px; padding: 0; }
   html[data-layout="phone"][data-bar="compact"] .toolbar button.install-bar .install-label { display: none; }
   html[data-layout="phone"][data-bar="compact"] .tb-main { gap: 2px; }
   html[data-layout="phone"][data-bar="compact"] .toolbar :is(.flip-btn, .more-btn, .bar-collapse, .tape-view-btn:not([hidden]), .waves-btn:not([hidden])) { width: 40px; }
   html[data-layout="phone"][data-bar="compact"] .toolbar .plus-btn { width: 52px; }
-  html[data-layout="phone"][data-bar="compact"] .toolbar .brand { display: flex; flex: 0 1 auto; flex-wrap: wrap; min-width: 0; height: 22px; overflow: hidden; line-height: 22px; }
-  html[data-layout="phone"][data-bar="compact"] .toolbar .brand::after { content: ""; order: -1; width: .01px; height: 22px; }
-  /* The mark at the width the row has for it beside BTC, Install and Plus (35.8 px): a pixel more and it would wrap away. */
+  html[data-layout="phone"][data-bar="compact"] .toolbar .status { width: 16px; }
+  html[data-layout="phone"][data-bar="compact"] .toolbar .brand:not(.no-room) { display: flex; height: 22px; line-height: 22px; }
+  /* The mark at the width the row has for it beside BTC, the price, Install and Plus (35.8 px). */
   html[data-layout="phone"][data-bar="compact"] .toolbar .brand .lmf-plate { padding: 0 3px; font-size: 12px; letter-spacing: .04em; text-indent: .04em; }
 }
-@media (max-width: 389px) {
+@media (max-width: 399px) {
   html[data-layout="phone"][data-bar="compact"] .tb-main { padding: 0 8px; }
-  html[data-layout="phone"][data-bar="compact"] .toolbar .status { width: 22px; }
   html[data-layout="phone"][data-bar="compact"] .toolbar .plus-btn { width: 48px; }
   html[data-layout="phone"][data-bar="compact"] .toolbar :is(.flip-btn, .more-btn, .bar-collapse, .tape-view-btn:not([hidden]), .waves-btn:not([hidden]), button.install-bar:not([hidden])) { width: 36px; }
+}
+@media (max-width: 374px) {
+  html[data-layout="phone"][data-bar="compact"] .tb-main { gap: 3px; }
+  html[data-layout="phone"][data-bar="compact"] .toolbar .status { width: 12px; }
 }
 
 /* Held sideways the one row holds the timeframes too: under 820 px its keys close up the same way, or Plus and Recentre end past the edge
    (measured with Install offered, 714 px of them on a 640 px phone), and the timeframes may give up some of theirs, to 200 px (under 620 px
    until the Waves key joined the row: at 640 px with Install offered it then ended a pixel past the edge, and with VIRTUAL's name at 667 px
    3 px into the margin). Where even then there is no room for the Waves key (a 568 px phone with Install offered, a long coin's name at
-   600 px), it gives way, as measured by toolbar.ts `#fitWaves`. */
+   600 px), it gives way, as measured by toolbar.ts `#fitRow`. */
 @media (max-width: 819px) {
   html[data-layout="phone-landscape"][data-bar="compact"] .tb-bar { gap: 0 4px; }
   html[data-layout="phone-landscape"][data-bar="compact"] .toolbar button.install-bar .install-label { display: none; }
@@ -329,7 +343,7 @@ html[data-bar="compact"]:not([data-frame="bevel"]) .panel .field:has(> select:di
 .sheet .seg.toggles button.on { background: color-mix(in srgb, var(--ui) 15%, var(--panel)); border-color: var(--ui); color: var(--text); text-shadow: .45px 0 0 currentColor; }
 .sheet .seg.toggles button.on::before { content: ""; position: absolute; left: 6px; top: 50%; width: 12px; height: 12px; margin-top: -6px; background: var(--ui); -webkit-mask: var(--mark-check) center / contain no-repeat; mask: var(--mark-check) center / contain no-repeat; }
 .sheet .seg:is(.scope, .zone-seg) { display: flex; width: 100%; }
-.sheet .seg:is(.scope, .zone-seg) button { flex: 1 1 0; border-radius: 0; margin-left: -1px; }
+.sheet .seg:is(.scope, .zone-seg) button { flex: 1 1 0; border-radius: 0; margin-left: -1px; } .sheet .seg.map-layer button { padding-inline: 4px; } .sheet .seg.zone-seg button { white-space: nowrap; padding-inline: 6px; }
 .sheet .seg:is(.scope, .zone-seg) button:first-child { border-radius: var(--radius) 0 0 var(--radius); margin-left: 0; } .sheet .seg:is(.scope, .zone-seg) button:last-child { border-radius: 0 var(--radius) var(--radius) 0; }
 .sheet .scale { display: flex; flex-direction: column; gap: 4px; width: 100%; }
 .sheet .legend { height: 20px; }
@@ -478,9 +492,13 @@ html[data-bar="compact"] .panel-head > .text-size button { min-height: 40px; }
 html[data-bar="compact"] .guide-section :is(p, li, .note), html[data-bar="compact"] :is(table.keys, .guide-none) { font-size: var(--read); line-height: 1.6; overflow-wrap: break-word; }
 html[data-bar="compact"] .guide-section h2 { font-size: calc(14px + var(--read) * .5); line-height: 1.25; overflow-wrap: anywhere; }
 html[data-bar="compact"] .guide-section code { font-size: .9em; overflow-wrap: anywhere; }
+html[data-bar="compact"] .guide-books > button { height: 36px; min-height: 36px; font-size: 14px; }
+html[data-bar="compact"] .guide-show { height: 32px; min-height: 32px; margin: 2px 0 2px 2px; padding: 0 12px 0 10px; font-size: calc(var(--read) * .85); vertical-align: middle; }
+html[data-bar="compact"] .guide-section p > :is(.guide-tour, .guide-go) { height: 44px; min-height: 44px; padding: 0 18px; font-size: calc(var(--read) * .95); }
 html[data-bar="compact"] .guide-section kbd { font-size: .85em; }
 html[data-bar="compact"] .guide-section .note b { font-size: .8em; }
 html[data-bar="compact"] .fig :is(figcaption, .fig-hover) { font-size: calc(var(--read) * .9); }
+html[data-bar="compact"] .help-guide-fig.skiron-fig:empty { min-height: 411px; }
 html[data-bar="compact"] .guide-hit-t > b { font-size: var(--read); }
 html[data-bar="compact"] .guide-hit-s { font-size: calc(var(--read) * .9); }
 html[data-bar="compact"] .guide-end :is(p, button) { font-size: calc(var(--read) * .9); }
@@ -492,6 +510,13 @@ html[data-bar="compact"] .guide-head > .text-size button { min-height: 42px; }
   html[data-bar="compact"] .guide-head > .text-size { order: 4; }
   html[data-bar="compact"] .guide-head > .text-size button { min-height: 44px; }
   html[data-bar="compact"] .guide-head > .guide-jump { order: 3; flex: 1 1 calc(100% - 114px); width: auto; }
+}
+/* A phone held sideways has little height: the guide's head in one row, the section picker between its name and its keys. */
+@media (max-height: 520px) and (min-width: 640px) {
+  html[data-layout="phone-landscape"]:not([data-frame="bevel"]) .guide-head { flex-wrap: nowrap; padding: 6px 14px; }
+  html[data-layout="phone-landscape"]:not([data-frame="bevel"]) .guide-head > div:first-child { flex: none; } html[data-layout="phone-landscape"]:not([data-frame="bevel"]) .guide-head .sub { display: none; }
+  html[data-layout="phone-landscape"]:not([data-frame="bevel"]) .guide-head > .guide-jump { order: 1; flex: 1 1 0; } html[data-layout="phone-landscape"]:not([data-frame="bevel"]) .guide-head > .text-size { order: 2; }
+  html[data-layout="phone-landscape"]:not([data-frame="bevel"]) .guide-head > .guide-tour { order: 3; } html[data-layout="phone-landscape"]:not([data-frame="bevel"]) .guide-head > .guide-x { order: 4; }
 }
 /* The Classic frame's windows: the keys as high as its title bar's own, and in the guide's grid at the end of the picker's row. */
 html[data-frame="bevel"][data-bar="compact"] .panel-head > .text-size button { min-height: 30px; height: 30px; }
@@ -543,13 +568,12 @@ html[data-layout^="phone"] main[data-tab="map"] .pane.sizes:not([hidden]) { disp
 @media (max-height: 520px) { html[data-layout="phone-landscape"] main[data-tab="map"] .pane.sizes:not([hidden]) { flex-basis: 50% !important; } }
 html[data-layout^="phone"] main[data-tab="map"]:is(:has(.pane.lt:not([hidden])), :has(.pane.funding:not([hidden]))) .pane.sizes:not([hidden]) { flex-basis: 30% !important; }
 html[data-layout^="phone"] main[data-tab="map"]:has(.pane.lt:not([hidden])):has(.pane.funding:not([hidden])):has(.pane.sizes:not([hidden])) :is(.pane.lt, .pane.funding):not([hidden]) { flex-basis: 20% !important; }
-/* Held sideways its line goes on the title's row, as the flow column's does: there is the width, and the rows need the height. */
-html[data-layout="phone-landscape"] .pane.sizes .pane-head .readout { order: 1; flex: 1 1 0; align-self: center; padding: 0 4px; }
 
 /* The handle between the map and the pane: a sheet-style pill that drags to resize. */
 .dock-grip { display: none; }
 html[data-layout^="phone"] main:not([data-tab="map"]) > .dock-grip { display: grid; place-items: center; order: 1; flex: 0 0 20px; position: relative; z-index: 6; background: var(--panel); border-top: 1px solid var(--line); touch-action: none; cursor: row-resize; }
-.dock-grip::before { content: ""; position: absolute; inset: -12px 0; }
+/* Its reach is over the map alone: under it stand the pane's keys (pane-head.ts), which it lay over with 12 px of theirs. */
+.dock-grip::before { content: ""; position: absolute; inset: -14px 0 0; }
 .dock-grip i { width: 40px; height: 4px; background: color-mix(in srgb, var(--text) 26%, transparent); transition: background .12s, width .12s; }
 .dock-grip.active i { background: var(--ui); width: 56px; }
 
@@ -559,6 +583,9 @@ html[data-layout^="phone"] .dock { display: flex; background: var(--panel); bord
 .dock-tab { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 52px; padding: 5px 2px 4px; border: 0; border-radius: 0; background: transparent; color: var(--muted); font-size: 11.5px; font-weight: 600; line-height: 1.1; }
 .dock-tab[hidden] { display: none; }
 .dock-tab svg { width: 22px; height: 22px; flex: none; }
+/* More wears the icon and the name of its tab that is open (dock.ts `#wearMore`), its own three dots small at the corner. */
+.dock-face { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; }
+.dock-face > svg.dock-dots { position: absolute; left: calc(50% + 12px); top: -3px; width: 13px; height: 13px; }
 .dock-tab.on { background: transparent; color: var(--text); }
 .dock-tab.on svg { color: var(--ui); }
 /* The mark under the open tab slides to the one chosen (dock.ts `ink`): the top of its button upright, its edge on the rail. */
@@ -571,10 +598,27 @@ html[data-layout="phone-landscape"] .dock-ink.slide { transition: transform .26s
 /* A tab under a finger answers at once: its icon gives a little. */
 .dock-tab svg { transition: transform .12s ease-out; }
 .dock-tab:active svg { transform: scale(.86); }
+/* More (dock.ts): the tabs the bar has no button for, in a tray that rises from the bar, where the thumb is; held sideways it stands beside the rail.
+   `--dock-at` is how far the bar's inner edge is from the screen's. Over everything of the page but its sheets. */
+.dock-tray, .dock-veil { display: none; }
+html[data-layout^="phone"] .dock-veil:not([hidden]) { display: block; position: fixed; z-index: 50; inset: 0 0 var(--dock-at, 60px); background: rgba(8, 10, 14, .34); animation: pane-in .16s ease-out; }
+html[data-layout^="phone"] .dock-tray:not([hidden]) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; position: fixed; z-index: 51; left: 0; right: 0; bottom: var(--dock-at, 60px);
+  padding: 10px; background: var(--panel); border-top: 1px solid var(--line); box-shadow: 0 -8px 28px rgba(0, 0, 0, .26); animation: tray-in .18s cubic-bezier(.2, .85, .2, 1); }
+@keyframes tray-in { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
+@media (min-width: 560px) { html[data-layout="phone"] .dock-tray:not([hidden]) { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+html[data-layout="phone-landscape"] .dock-veil:not([hidden]) { inset: 0 var(--dock-at, 60px) 0 0; }
+html[data-layout="phone-landscape"] .dock-tray:not([hidden]) { left: auto; right: var(--dock-at, 60px); bottom: 0; width: min(440px, calc(100vw - var(--dock-at, 60px))); padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px)); border-left: 1px solid var(--line); }
+.dock-tray > .dock-tile { display: flex; align-items: center; gap: 11px; min-width: 0; min-height: 58px; padding: 7px 11px; white-space: normal; text-align: left; line-height: 1.25; }
+.dock-tray > .dock-tile[hidden] { display: none; }
+.dock-tile svg { flex: none; width: 24px; height: 24px; color: var(--muted); }
+.dock-tile.on svg { color: var(--ui); }
+.dock-tile > span { flex: 1 1 0; min-width: 0; }
+.dock-tile b { display: block; font-size: 14.5px; font-weight: 650; }
+.dock-tile small { display: block; margin-top: 1px; font-size: 12px; font-weight: 400; color: var(--muted); }
 /* A pane that comes up (a tab chosen) fades in rather than appearing: the animation starts when its box does. */
 @keyframes pane-in { from { opacity: 0; } to { opacity: 1; } }
 html[data-layout^="phone"] main > .pane:not([hidden]), html[data-layout^="phone"] main :is(.chart-col, .side-col, .flow-col) > .pane:not([hidden]) { animation: pane-in .18s ease-out; }
-/* Ten tabs share the width: a longer word than English has ("Глубина", "Profundidade") shrinks a little more instead of running into its neighbour's. */
+/* Up to eleven tabs share the width: a longer word than English has ("Глубина", "Profundidade") shrinks a little more instead of running into its neighbour's. */
 html[data-layout^="phone"] .dock-tab { font-size: min(11.5px, 2.55vw); }
 html[data-layout="phone"] .dock { padding: 0 0 var(--safe-b); }
 
@@ -870,11 +914,6 @@ html[data-layout="phone"] main[data-tab="book"] { display: flex; flex-direction:
 html[data-layout="phone"] main[data-tab="book"] .pane.heat, html[data-layout="phone"] main[data-tab="book"] > .dock-grip { display: none; }
 html[data-layout="phone"]:has(main[data-tab="book"]) .toolbar .tb-time { display: none; }
 html[data-layout="phone"] main[data-tab="book"] .pane.ladder:not([hidden]) { display: flex; flex-direction: column; flex: 1 1 0; min-height: 0; order: 0; }
-/* The tab already says "Tape": its header is the readout and help on one slim row (its choices are in Settings). */
-html[data-layout^="phone"] .pane.candle .pane-head strong { display: none; }
-html[data-layout^="phone"] .pane.candle .pane-head { flex-wrap: nowrap; min-height: 0; column-gap: 6px; }
-html[data-layout^="phone"] .pane.candle .pane-head .readout { order: 0; flex: 1 1 auto; padding-bottom: 0; }
-html[data-layout^="phone"] .pane.candle .pane-head button.help { order: 1; flex: none; }
 .candle-body { position: relative; flex: 1 1 0; min-height: 0; overflow: hidden; background: var(--bg); }
 .candle-body canvas { position: absolute; left: 0; top: 0; }
 .candle-body .candle-fg { touch-action: none; }
@@ -889,7 +928,7 @@ html[data-layout="phone-landscape"] main:not([data-tab="map"]) .pane.heat { grid
 html[data-layout="phone-landscape"] main:not([data-tab="map"]) > .dock-grip { display: grid; grid-column: 2; grid-row: 1; flex: none; border-top: 0; border-left: 1px solid var(--line); cursor: col-resize; }
 html[data-layout="phone-landscape"] .dock-grip i { width: 4px; height: 40px; }
 html[data-layout="phone-landscape"] .dock-grip.active i { width: 4px; height: 56px; }
-html[data-layout="phone-landscape"] .dock-grip::before { inset: 0 -12px; }
+html[data-layout="phone-landscape"] .dock-grip::before { inset: 0 0 0 -14px; }
 html[data-layout="phone-landscape"] main[data-tab="book"] .pane.ladder:not([hidden]),
 html[data-layout="phone-landscape"] main[data-tab="depth"] .pane.depth:not([hidden]),
 html[data-layout="phone-landscape"] main[data-tab="oi"] .pane.oi:not([hidden]),
@@ -926,39 +965,35 @@ html[data-layout^="phone"] .pane-head strong { font-size: 13px; }
    running delta in the colours of the lines. The map's own span is not among the chips: the view fills the area, with no map to follow. */
 .pane.cvd .pane-head .readout { display: none; }
 html[data-layout^="phone"] .pane.cvd .pane-head { flex-wrap: wrap; gap: 6px 8px; padding: 6px var(--ph-edge) 0; }
-/* The Tape tab's head is one row (its title, Settings, ?): the room above its keys below them too, as the Flow tab's rows under its keys give
-   it (Karl, 2026-11-30: no space between the buttons and the bottom of the row). Sideways the head has its own 4 px above and below. */
-html[data-layout="phone"] .pane.cvd[data-view="trades"] .pane-head { padding-bottom: 6px; }
 html[data-layout^="phone"] .pane.cvd .pane-head strong, html[data-layout^="phone"] .pane.cvd .cvd-span-select, html[data-layout^="phone"] .pane.cvd .cvd-seg button[data-span="map"] { display: none; }
 html[data-layout^="phone"] .pane.cvd .cvd-seg { display: flex; order: 0; flex: 1 1 0; min-width: 0; }
 html[data-layout^="phone"] .pane.cvd .cvd-seg button { flex: 1 1 0; min-width: 0; min-height: var(--ph-ctl-h); padding: 0 2px; font-size: 14px; }
 html[data-layout^="phone"] .pane.cvd .pane-head .cvd-gear { order: 1; margin-left: 0; width: var(--ph-key-w); min-height: var(--ph-ctl-h); padding: 0; display: inline-grid; place-items: center; }
-/* Bar stats' settings key: a key of a finger's size, as the flow column's. */
-html[data-layout^="phone"] .pane.bars .pane-head .stats-gear { order: 1; flex: none; width: var(--ph-key-w); min-height: var(--ph-ctl-h); padding: 0; margin-left: auto; display: inline-grid; place-items: center; }
-/* Its key first, then the "?", as on every other tab (the "?" right after a title otherwise takes the line's free room, before the key). */
-html[data-layout^="phone"] .pane.bars .pane-head:not(.tuned) > strong + button.help { order: 2; margin-left: 0; }
 html[data-layout^="phone"] .pane.cvd .pane-head button.help { order: 2; }
 html[data-layout^="phone"] .pane.cvd .pane-head .readout { display: block; order: 9; flex: 1 0 100%; font-size: 13px; padding: 2px 2px 5px; font-variant-numeric: tabular-nums; }
 /* A phone's Tape is a tab of its own (2026-11-14; `CvdPane.phoneView`): the Tape's first row keeps its name before the settings and the help;
-   its menus are the row under it (one row does not fit at 360 px in Italian or Turkish). The Flow tab's first row is its two views, Flow and
-   Sizes, as two keys of a finger's size before the settings and the help, and its time spans have the row under them to themselves (Karl,
-   2026-11-29: Sizes "in view", where it was in no menu he could find). The readout is the flow lines'. */
+   its menus are the row under it (one row does not fit at 360 px in Italian or Turkish). The Flow tab's first row is its three views, By venue,
+   By size and By trader, as keys of a finger's size before the settings and the help, each as wide as its words ask of the row, and its time
+   spans have the row under them to themselves (Karl, 2026-11-29: Sizes "in view", where it was in no menu he could find; 2026-12-23: By trader
+   too). The readout is the flow lines'. */
 html[data-layout^="phone"] .pane.cvd .pane-head strong.cvd-views { display: none; }
 html[data-layout^="phone"] .pane.cvd:not([data-view="trades"]) .pane-head strong.cvd-views { display: flex; order: 0; flex: 1 1 0; min-width: 0; max-width: none; overflow: visible; font-size: 15px; }
-html[data-layout^="phone"] .pane.cvd .pane-head strong.cvd-views .cvd-view { flex: 1 1 0; min-width: 0; min-height: var(--ph-ctl-h); padding: 0 6px; font-size: 15px; font-weight: 700; }
+html[data-layout^="phone"] .pane.cvd .pane-head strong.cvd-views .cvd-view { flex: 1 1 auto; min-width: 0; min-height: var(--ph-ctl-h); padding: 0 6px; font-size: 15px; font-weight: 700; }
+html[data-layout^="phone"] .pane.cvd.narrower .pane-head strong.cvd-views .cvd-view { padding: 0 4px; font-size: 13px; }
 html[data-layout^="phone"] .pane.cvd .pane-head strong.cvd-views .cvd-view[data-view="trades"] { display: none; }
-html[data-layout^="phone"] .pane.cvd .pane-head strong.cvd-views .cvd-view[data-view="traders"] { display: none; }
+/* By trader's groups are a row of the header, over the readout, at a finger's size. The view has no use for the gear, whose place stays empty, so
+   that the three views' keys do not move under the finger. Without Plus the way there stands under the words in the rows' room. */
+html[data-layout^="phone"] .pane.cvd .pane-head .cvd-split { order: 8; flex: 1 0 100%; min-width: 0; padding: 0; border: 0; }
+html[data-layout^="phone"] .pane.cvd .pane-head .cvd-split .seg { flex-wrap: nowrap; }
+html[data-layout^="phone"] .pane.cvd .pane-head .cvd-split .seg button { min-height: var(--ph-ctl-h); padding: 0 6px; font-size: 14px; }
+html[data-layout^="phone"] .pane.cvd[data-view="traders"] .pane-head .cvd-gear { visibility: hidden; }
+html[data-layout^="phone"] .cvd-wrap > .pos-plus-link { position: absolute; left: 50%; transform: translateX(-50%); min-height: var(--ph-ctl-h); padding: 0 16px; font-size: 15px; white-space: nowrap; }
 html[data-layout="phone"] .pane.cvd:not([data-view="trades"]) .cvd-seg { order: 3; flex: 1 0 100%; }
-/* Held sideways the two keys stand at the row's start at their words' width, the spans and the readout after them. */
+/* Held sideways the three keys stand at the row's start at their words' width, the spans and the readout after them. */
 html[data-layout="phone-landscape"] .pane.cvd:not([data-view="trades"]) .pane-head strong.cvd-views { flex: 0 0 auto; }
-html[data-layout="phone-landscape"] .pane.cvd .pane-head strong.cvd-views .cvd-view { flex: 0 0 auto; padding: 0 12px; }
-.cvd-phone-title { display: none; }
-html[data-layout^="phone"] .pane.cvd[data-view="trades"] .pane-head .cvd-phone-title { display: block; order: 0; flex: 1 1 0; min-width: 0; align-self: center; padding-left: 2px; font-size: 16px; font-weight: 700; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html[data-layout="phone-landscape"] .pane.cvd .pane-head strong.cvd-views .cvd-view { flex: 0 0 auto; padding: 0 9px; }
 html[data-layout^="phone"] .pane.cvd .pane-head .readout[hidden], html[data-layout^="phone"] .pane.cvd .cvd-seg[hidden] { display: none; }
-/* Trades' controls at touch size: its menus at 16 px (iOS zooms the page into a smaller one) and a resume key a thumb can hit. */
-html[data-layout^="phone"] .trades-bar { padding: 4px var(--ph-edge) 6px; font-size: 13px; flex-wrap: wrap; }
-html[data-layout^="phone"] .trades-mode, html[data-layout^="phone"] .trades-unit, html[data-layout^="phone"] .trades-floor { font-size: 15px; min-height: var(--ph-ctl-h); padding: 0 8px; }
-html[data-layout^="phone"] .trades-pin { font-size: 15px; min-height: var(--ph-ctl-h); padding: 0 10px; }
+/* The Tape's strip and its resume key at a thumb's size (its choices are in the shared row: pane-head.ts). */
 html[data-layout^="phone"] .tls-row { padding: 6px var(--ph-edge) 6px 8px; font-size: 13px; }
 html[data-layout^="phone"] .trades-resume { padding: 8px 18px; font-size: 14px; bottom: 14px; }
 html[data-layout^="phone"] .trades-inspector { font-size: 14px; }
@@ -968,10 +1003,16 @@ html[data-layout^="phone"] .pane.cvd .readout .pp b { color: var(--cvd-perp); }
 html[data-layout^="phone"] .pane.cvd .readout .sp, html[data-layout^="phone"] .pane.cvd .readout .pp { margin-left: 6px; }
 html[data-layout^="phone"] .pane.cvd .readout .when { color: var(--muted); margin-right: 2px; }
 html[data-layout^="phone"] .pane.cvd .readout .since { color: var(--muted); margin-left: 8px; font-size: 11.5px; }
-/* Held sideways there is the width to put the line on the row of the chips, and no height to spare. */
+/* Held sideways there is the width to put the line on the row of the chips, and no height to spare: it wraps to a second small line there rather
+   than lose its end. By trader's groups are a row under it all. */
 html[data-layout="phone-landscape"] .pane.cvd .pane-head { flex-wrap: nowrap; align-items: center; padding: 4px var(--ph-edge); }
-html[data-layout="phone-landscape"] .pane.cvd .cvd-seg { flex: 0 0 min(340px, 46%); }
-html[data-layout="phone-landscape"] .pane.cvd .pane-head .readout { order: 1; flex: 1 1 0; padding: 0 4px; }
+html[data-layout="phone-landscape"] .pane.cvd[data-view="traders"] .pane-head { flex-wrap: wrap; padding-top: 5px; }
+html[data-layout="phone-landscape"] .pane.cvd .pane-head .cvd-split { order: 10; }
+html[data-layout="phone-landscape"] .pane.cvd .pane-head .cvd-split .seg { flex: 0 1 auto; }
+html[data-layout="phone-landscape"] .pane.cvd .pane-head .cvd-split .seg button { padding: 0 12px; }
+html[data-layout="phone-landscape"] .pane.cvd .cvd-seg { flex: 0 0 min(340px, 30%); }
+html[data-layout="phone-landscape"] .pane.cvd .pane-head .readout { display: flex; flex-wrap: wrap; align-content: center; column-gap: 8px; order: 1; flex: 1 1 0; padding: 0 4px; font-size: 12px; line-height: 15px; max-height: 30px; }
+html[data-layout="phone-landscape"] .pane.cvd .readout > :is(.when, .sp, .pp, .since) { margin: 0; }
 html[data-layout="phone-landscape"] .pane.cvd .pane-head .cvd-gear { order: 2; }
 html[data-layout^="phone"] .pane-head .readout { order: 9; flex: 1 0 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; padding-bottom: 3px; }
 /* A control's name is a small caption above it: there is no room beside it, and "Auto · 100" alone does not say what it sets. */
@@ -1031,18 +1072,6 @@ html[data-layout^="phone"] .pane-head.tuned > strong { align-self: center; }
 .sheet .tune-body > button { width: 100%; margin-top: 8px; }
 .sheet .tune-body > [hidden] { display: none; }
 
-/* The Liquidity Tracker's header: the half-lives are chips, one tap each, and the title goes (a rule from when a tab said "LT": it has had
-   none since 2026-11-01, when Liq took its place). */
-.lt-halves { display: none; }
-html[data-layout^="phone"] .pane.lt .pane-head .lt-halves { display: flex; flex: 1 1 0; min-width: 0; margin: 0; }
-html[data-layout^="phone"] .pane.lt .pane-head > strong { display: none; }
-html[data-layout^="phone"] .pane.lt .lt-halves .cap { display: block; }
-html[data-layout^="phone"] .pane.lt .lt-halves .seg { display: flex; }
-html[data-layout^="phone"] .pane.lt .lt-halves .seg button { flex: 1 1 0; min-width: 0; min-height: var(--ph-ctl-h); padding: 0 2px; font-size: 14px; }
-html[data-layout^="phone"] .pane.lt .lt-halves .seg button.far:not(.on) { display: none; }
-html[data-layout^="phone"] .pane.lt .lt-halves .seg button.on { background: var(--text); border-color: var(--text); color: var(--panel); font-weight: 650; }
-/* Where there is room (a phone held sideways) the half-life says its name beside the chips. */
-
 /* ---- a touch screen that keeps the desktop's arrangement (a tablet held sideways): the same panes with fingers' room --------------- */
 @media (pointer: coarse) {
   html[data-layout="desktop"] main { grid-template-columns: minmax(0, 1fr) 14px var(--side-w); }
@@ -1081,6 +1110,7 @@ html[data-layout^="phone"] .pane.lt .lt-halves .seg button.on { background: var(
 
 @media (prefers-reduced-motion: reduce) {
   .sheet, .sheet-scrim, .dock-tab svg, .sheet .glass-tune > summary::before { transition: none; }
+  .dock-tray, .dock-veil { animation: none !important; }
   .dock-ink.slide { transition: none !important; }
   html[data-layout^="phone"] main .pane { animation: none !important; }
   html[data-bar="compact"] .panel, html[data-bar="compact"] .menu { animation: none; }

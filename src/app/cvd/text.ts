@@ -82,13 +82,15 @@ export interface FlowWindows {
  * `now`: the page's clock, for the date of an end on another day.
  */
 export function flowWindows(o: { t0: number; t1: number; live: boolean; chip: string | null; rankSec: number; rankEnd: number; rankLive: boolean; rankFrom?: number | null; rebase: boolean; bare: boolean; now: number;
+  /** The ranking window is the one drawn (a phone's, `rankWindowMs`): it goes by that one's name. */
+  drawn?: boolean;
   /** The two windows may be said as one where they are (not in the By size view, whose lines are read from bars and its ranking figures from minutes). */
   merge: boolean }): FlowWindows {
   const at = (end: number): string => clock(end, !sameDay(end, o.now));
   // The ranking window's figures held for less than its length are said over what they hold ("Last 4 min", "4 min share 27%"; at least a
   // minute), until the page has held its seconds for the whole window: never two blocks of the same figures under two names.
   const from = o.rankFrom ?? null, partial = from !== null && from > o.rankEnd - o.rankSec * 1000 + 1_000 && from < o.rankEnd;
-  const length = o.chip ?? lengthText(o.t1 - o.t0), rank = partial ? lengthText(Math.max(60_000, o.rankEnd - from)) : rankText(o.rankSec);
+  const length = o.chip ?? lengthText(o.t1 - o.t0), rank = o.drawn ? length : partial ? lengthText(Math.max(60_000, o.rankEnd - from)) : rankText(o.rankSec);
   const rankCaption = o.rankLive ? t('Last {span}', { span: rank }) : t('{span} to {time}', { span: rank, time: at(o.rankEnd) });
   return {
     caption: o.live ? [t('Last {span}', { span: length })] : [length, t('to {time}', { time: at(o.t1) })], length, rank, rankCaption,

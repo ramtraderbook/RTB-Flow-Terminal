@@ -8,7 +8,7 @@
 import { inEnglish } from '../../i18n.ts';
 import { errorText, warningText } from '../messages.ts';
 import { MAX_TABLE_ROWS, MAX_TABLE_VALUES, PLOT_FIELDS, TABLE_TEXT, type PlotKind, type ScriptTable, type Warning } from '../protocol.ts';
-import { MAX_SCRIPTS, MAX_SOURCE_CHARS, SCRIPT_API } from '../records.ts';
+import { MAX_RUNNING, MAX_SCRIPTS, MAX_SOURCE_CHARS, SCRIPT_API } from '../records.ts';
 import { EXCHANGES, FULL_RUN_MS, MAX_PLOTS, MAX_SOURCES, PLOTS, RUN_MS, STEPS_PER_CANDLE } from './analysis.ts';
 import { BUILTINS } from './builtins.ts';
 import type { ScriptError } from './lexer.ts';
@@ -223,7 +223,7 @@ export function referenceMarkdown(): string {
   out.push('', '## A table on the chart', '', 'A script that writes figures rather than drawing them:', '', '```js', TABLE_EXAMPLE, '```');
   out.push('', '## Markets', '', `source(x, exchange=...) takes these exchange names: ${Object.keys(EXCHANGES).join(', ')}. type= is spot or perp; quote= is the quote currency (USDT, USDC, USD, ...). A filter can also be an option: exchange=options.venue.`, '');
   out.push('## Not supported', '', ...NOT_SUPPORTED.map(n => `- ${n}`), '');
-  out.push('## Limits', '', `At most ${MAX_SCRIPTS} scripts of ${MAX_SOURCE_CHARS.toLocaleString('en')} characters, ${MAX_PLOTS} plots and ${MAX_SOURCES} different sets of markets a script (the unfiltered one counted); about ${STEPS_PER_CANDLE.toLocaleString('en')} steps a candle; ${FULL_RUN_MS / 1000} s a run from the first candle and ${RUN_MS / 1000} s a live update of the newest candles; arrays of ${MAX_ARRAY.toLocaleString('en')} elements and texts of ${MAX_TEXT.toLocaleString('en')} characters. A run that passes them stops with its line and column.`, '');
+  out.push('## Limits', '', `At most ${MAX_RUNNING} scripts on at once (${MAX_SCRIPTS} kept) of ${MAX_SOURCE_CHARS.toLocaleString('en')} characters, ${MAX_PLOTS} plots and ${MAX_SOURCES} different sets of markets a script (the unfiltered one counted); about ${STEPS_PER_CANDLE.toLocaleString('en')} steps a candle; ${FULL_RUN_MS / 1000} s a run from the first candle and ${RUN_MS / 1000} s a live update of the newest candles; arrays of ${MAX_ARRAY.toLocaleString('en')} elements and texts of ${MAX_TEXT.toLocaleString('en')} characters. A run that passes them stops with its line and column.`, '');
   out.push('## Errors', '', 'An error stops the script and says its line and column. Each code below is what Copy for AI and the panel report; X stands for the name or the text the error is about.', '');
   for (const e of ERRORS) {
     out.push(`### ${e.code}`, '', `${errorSentence(e.code)} ${ERROR_WHEN[e.when]}${e.note ? ` ${e.note}` : ''}`, '');

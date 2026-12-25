@@ -528,7 +528,7 @@
   "Pine Script: no //@version, no ta.*, no plot(), no close / high / low as bare names (use $price.close), no := (use =)"
  ],
  "limits": {
-  "scripts": 20,
+  "scripts": 200,
   "characters": 60000,
   "plots": 64,
   "marketSets": 24,

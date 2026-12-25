@@ -1,11 +1,12 @@
 import { volText, type Bar } from './footprint.ts';
-import type { CandleRow, OiBar } from '../store.ts';
+import type { AppState, CandleRow, OiBar } from '../store.ts';
+import { isPhone } from '../device.ts';
 import { price as fmtPrice, usd } from '../format.ts';
 import { SIZE_EDGES } from '../../shared/footprint.ts';
 import { scaledUsd, sizeScale } from '../coin.ts';
 import { overFromBoxes } from '../sizes.ts';
 import type { StatOptions } from '../stat-options.ts';
-import { t } from '../i18n.ts';
+import { t, tn } from '../i18n.ts';
 import type { InfoLine } from '../infobox.ts';
 import { oiDeltaByTime } from '../oi-change.ts';
 import { windowsOf } from '../keylevels/levels.ts';
@@ -652,6 +653,9 @@ export const PRESETS: Readonly<Record<'default' | 'flow' | 'all' | 'none', reado
   none: [],
 };
 
+/** The statistics on the screen: the ones chosen, or what a phone's Stats tab was set to look at instead (`phoneStats`). */
+export const statsShown = (s: Pick<AppState, 'barStats' | 'phoneStats'>): readonly string[] => !isPhone() || s.phoneStats === 'mine' ? s.barStats : PRESETS[s.phoneStats];
+
 const byId = new Map(BAR_STATS.map(def => [def.id, def]));
 
 /**
@@ -792,7 +796,7 @@ export function statCellLines(cell: StatCell): InfoLine[] {
 export function viewCellLines(label: string, cell: ViewCell | null, title: string, candles: number): InfoLine[] {
   return [
     { text: label, bold: true },
-    { label: t('In view'), text: t('{n} candles', { n: candles }) },
+    { label: t('In view'), text: tn(candles, '{n} candle', '{n} candles') },
     { label: t('Value'), text: cell?.value ?? '–', color: cell?.tone ?? 'text', bold: true },
     ...(cell ? [{ text: cell.how, wrap: true }] : [{ text: t('Nothing to sum or compare for these candles.'), wrap: true }]),
     { text: title, color: 'muted' as const, wrap: true, rule: true },

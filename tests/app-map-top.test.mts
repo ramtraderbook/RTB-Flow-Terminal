@@ -73,7 +73,7 @@ test('every column\'s heading draws on the grid: its name on the tools\' row, it
   assert.equal(heat.match(/t\('LEVEL MAX/g)?.length, 1); assert.equal(heat.match(/t\('CUM MAX/g)?.length, 1); assert.doesNotMatch(heat, /t\('TP MAX/);
   assert.equal(heat.match(/this\.#sayBarMax\(ctx,/g)?.length, 3, 'the book, one liquidation column, each column of a split');
   assert.match(heat, /ctx\.fillRect\(-left, ph, w \+ left, TIME_H\);[\s\S]{0,900}?for \(const \{ x, text \} of this\.#barMax\) ctx\.fillText\(text, x, ph \+ TIME_H \/ 2\);/);
-  assert.match(heat, /this\.#barMax = \[\];\r?\n\s+if \(liqColumnShown\(state\)\)/, 'made afresh each frame');
+  assert.match(heat, /this\.#barMax = \[\];\r?\n\s+if \(liqColumnW\(state\)\)/, 'made afresh each frame');
   // The split drawn (2026-12-03: under side by side without room for every column, the groups added up, said first).
   assert.match(heat, /const tip = \[\.\.\.narrow, splitTip\(drawn, coins, sharedScale\(drawn\), sameScale, counted\)\]\.join\('\\n'\);/);
   // The take profits' scale is in what the button was last fitted for: choosing another says so in the tip at once.
@@ -83,7 +83,7 @@ test('every column\'s heading draws on the grid: its name on the tools\' row, it
   assert.match(heat, /top = `\$\{heading\.historyTop\}px`/);
   // The settings look is taken off the button wherever the split is not drawn (too narrow, unsplit, locked), and the button stands at the
   // column's inset there; under a drawn split it is the settings button at the column's right end, holding no words.
-  assert.match(heat, /button\.classList\.remove\('split-tune'\); button\.style\.maxWidth = `\$\{room\}px`; button\.style\.width = ''; button\.textContent = pairName\(pair\);/);
+  assert.match(heat, /button\.classList\.remove\('split-tune'\); button\.style\.maxWidth = `\$\{room\}px`; button\.style\.width = ''; button\.textContent = pair\.split === 'cohorts' && isHandset\(\) \? t\('All three'\) : pairName\(pair\);/, 'the split by name; the three groups in short on a phone on its side (2026-12-23), whose column cuts their names off');
   assert.match(heat, /button\.classList\.remove\('split-tune'\); button\.style\.width = '';\n/);
   assert.match(heat, /button\.classList\.add\('split-tune'\); button\.style\.maxWidth = ''; button\.style\.width = ''; button\.replaceChildren\(\);/);
   assert.match(heat, /const at = tune \? x \+ W - HEAD_INSET - toolsH\(html\.frame\) : x \+ HEAD_INSET;/);

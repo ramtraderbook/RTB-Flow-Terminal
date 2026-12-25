@@ -39,6 +39,8 @@ export const ENGLISH_LABELS: Readonly<Record<BarControlId, string>> = {
   liquidations: 'Liquidations',
   liqLevels: 'Liq levels',
   positions: 'PnL positions',
+  skiron: 'Skiron',
+  argus: 'Argus',
   absorption: 'Absorption',
   traded: 'Volume profile',
   tpo: 'TPO',

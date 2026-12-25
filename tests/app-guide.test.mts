@@ -186,6 +186,16 @@ test('inline markup turns into parts and never into markup', () => {
   assert.equal(plain('no markup'), 'no markup');
 });
 
+test('the Compass\'s figure draws at every width and moment, names the zone its needle is in, and says what the pointer is on', () => {
+  const scene = SCENES['macro-compass'], darkTheme = { ...theme, bg: '#0f1115', panel: '#151821', text: '#e8eaed', dark: true };
+  for (const th of [theme, darkTheme]) for (const w of [280, 420, 760]) for (const [u, said] of [[0.02, 'Balanced'], [0.2, 'Extreme risk'], [0.455, 'Deep value'], [0.56, 'Value'], [0.8, 'Balanced'], [0.99, 'Balanced']] as const) {
+    const { g, texts } = measuringCanvas(); scene.draw(g, w, scene.height, u, th, null);
+    assert.equal(texts.filter(x => x.text === said).length, 2, `${said} at ${u}: among the zones and under the gauge`); assert.ok(texts.some(x => x.text === 'Today')); assert.ok(texts.every(x => x.size >= 8));
+  }
+  const at = (x: number, y: number): string => scene.describe!(600, scene.height, x, y) ?? '';
+  assert.match(at(60, 260), /^Below its balance/); assert.match(at(60, 70), /^Above its balance/); assert.match(at(60, 165), /^Near its balance/); assert.match(at(380, 165), /a future day/); assert.match(at(500, 150), /^The gauge/); assert.equal(at(2, 100), '');
+});
+
 test('the Plus self-healing figure draws cleanly across widths, themes and animation phases and describes each region', () => {
   const scene = SCENES['plus-heal'];
   assert.ok(scene, 'plus-heal scene is registered');

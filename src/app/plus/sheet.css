@@ -22,8 +22,6 @@
 .px-body { position: relative; flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 24px 40px; container: px / inline-size; }
 @media (min-width: 640px) { .px-sheet:not(.px-phone) .px-head { cursor: grab; touch-action: none; user-select: none; } }
 /* The demo's stage: the demo module draws into it (a placeholder until it is part of the app: nothing shows). */
-.px-stage { margin-top: 18px; }
-.px-stage:empty { display: none; }
 .px-access { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 20px 32px; margin-top: 56px; padding: 24px; border: 1px solid var(--line); border-radius: 8px; scroll-margin-top: 16px; }
 .px-access.stack { grid-template-columns: minmax(0, 1fr); }
 .px-access.stack .px-key { max-width: 540px; }
@@ -119,6 +117,19 @@ html[data-layout="phone"] .px-phone .px-feat h2 { order: -2; margin: 0; }
 .px-sheet .px-foot .pt-box .pt-login { min-height: 44px; padding: 0 4px; border: 0; border-image: none; background: none !important; box-shadow: none; color: var(--text); font-size: 14px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
 .px-foot > .px-status { justify-content: center; min-height: 40px; align-items: center; font-weight: 600; }
 .px-foot > .px-status .px-check { margin: 0; }
+/* The switch in the head, and Pro's opening on a phone, whose first line is its title. */
+.px-sheet:not(.px-phone) .px-head:has(.px-sides) { height: 60px; }
+.px-phone .px-head:has(.px-sides) { height: calc(56px + env(safe-area-inset-top, 0px)); gap: 6px; }
+.px-phone .px-sides { flex: 1 1 auto; max-width: 300px; }
+.px-phone .px-side-key { min-width: 0; min-height: 40px; padding: 0 6px; }
+.px-phone .px-side-name b { font-size: 16px; }
+.px-phone .px-hero-pro { padding-top: 16px; }
+.px-phone .px-hero-pro h1 { font-size: 24px; line-height: 1.2; }
+.px-phone .px-hero-pro .px-sub { font-size: 15px; line-height: 1.4; }
+.px-phone .px-hero-pro .px-avail { margin-top: 10px; }
+.px-phone .px-incl { min-height: 40px; }
+.px-phone .px-feat .px-vis.px-moves { padding: 0; }
+@media (min-width: 620px) and (orientation: portrait) { .px-phone .px-body > .px-side { max-width: 560px; } }
 /* Sideways: the foot beside what scrolls, each picture beside its words. */
 html[data-layout="phone-landscape"] .px-sheet.px-phone { display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) 264px; }
 html[data-layout="phone-landscape"] .px-phone .px-head { grid-column: 1 / -1; height: 46px; }

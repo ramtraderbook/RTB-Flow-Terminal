@@ -75,6 +75,8 @@ body { margin: 0; background: var(--bg, #fff); color: var(--text, #1b1d1e); font
 .plus-page .px-trust { margin-top: 36px; padding-top: 20px; }
 .plus-page .px-trust-list { margin-top: 10px; gap: 6px 18px; color: var(--muted, #5b6470); font-size: 13px; }
 .plus-page .px-trust-fine { margin-top: 6px; }
+.plus-page .fig-play { border: 1px solid var(--line); background: var(--bg); color: var(--text); cursor: pointer; }
+.plus-page .fig-canvas { touch-action: pan-y; }
 .plus-page footer { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 24px; margin-top: 18px; color: var(--muted, #5b6470); font-size: 13px; }
 .plus-page footer p { margin: 0; }
 .plus-page footer a { color: inherit; text-underline-offset: 2px; }

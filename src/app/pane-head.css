@@ -1,0 +1,130 @@
+/*
+ * What stands over a panel's chart on a phone (pane-head.ts): the plate (the dock's handle), the row and the drawer. Every panel wears these and nothing
+ * of its own, so its tops, heights and edges are the same pixels in each: 20 px of plate, 44 of row (2 + 40 + 2), 10 px edges, 8 px between two things.
+ * The designs' own looks come from the page's buttons (`button`, `button.on`), which the keys here are; this file gives them their places and sizes.
+ */
+.ph-row, .ph-name, .ph-scope { display: none; }
+html[data-layout^="phone"] .pane.phoned > .pane-head:not(.ph-row), html[data-layout^="phone"] .pane.cvd[data-view="trades"] > .pane-head, html[data-layout^="phone"] .trades.phoned > .trades-bar { display: none; }
+
+/* ---- the plate -------------------------------------------------------------------------------------------------------------------------- */
+html[data-layout="phone"] main:not([data-tab="map"]) > .dock-grip { grid-template-columns: minmax(0, 1fr) 40px minmax(0, 1fr); gap: 8px; padding: 0 var(--ph-edge); }
+html[data-layout="phone"] .dock-grip :is(.ph-name, .ph-scope) { display: block; min-width: 0; line-height: 19px; white-space: nowrap; overflow: hidden; }
+html[data-layout="phone"] .dock-grip .ph-name { justify-self: start; font-size: 12px; font-weight: 700; color: var(--text); }
+html[data-layout="phone"] .dock-grip .ph-scope { justify-self: end; font-size: 11px; font-weight: 500; color: var(--muted); font-variant-numeric: tabular-nums; }
+html[data-layout="phone"] .dock-grip .ph-scope.caveat { color: var(--caution); font-weight: 600; }
+html[data-layout="phone"] .dock-grip .ph-scope.at { color: var(--text); font-weight: 700; }
+html[data-layout="phone"] .dock-grip i { justify-self: center; }
+
+/* ---- the row ---------------------------------------------------------------------------------------------------------------------------- */
+/* As heavy as the flow column's rules for its own header, which is over this row on the Tape's list. */
+html[data-layout^="phone"] .pane .pane-head.ph-row { display: flex; flex-flow: row nowrap; flex: none; align-items: stretch; gap: 8px; box-sizing: border-box; height: 44px; min-height: 44px; margin: 0; padding: 2px var(--ph-edge); border: 0; box-shadow: inset 0 -1px 0 var(--line); touch-action: none; }
+html[data-layout^="phone"] .pane-head.ph-row > .ph-answer { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; height: 40px; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; color: var(--text); text-align: left; text-shadow: none; touch-action: none; cursor: default; overflow: hidden; }
+html[data-layout^="phone"] .pane-head.ph-row > button.ph-answer { cursor: pointer; }
+html[data-layout^="phone"] .pane-head.ph-row > button.ph-answer:focus-visible { outline: 2px solid var(--ui); outline-offset: 1px; }
+.ph-lead { display: flex; align-items: center; gap: 6px; max-width: 100%; height: 21px; font-size: 16px; line-height: 21px; white-space: nowrap; }
+.ph-lead b { font-weight: 700; font-variant-numeric: tabular-nums; }
+.ph-rest { display: flex; gap: 4px; max-width: 100%; height: 14px; font-size: 11px; font-weight: 500; line-height: 14px; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ph-rest:empty { display: none; }
+.ph-rest > span + span::before { content: "·"; display: inline-block; width: 8px; margin-left: -4px; text-align: center; color: var(--muted); font-weight: 500; }
+:is(.ph-row, .ph-drawer) .bid { color: var(--bid); } :is(.ph-row, .ph-drawer) .ask { color: var(--ask); }
+:is(.ph-row, .ph-drawer) .muted { color: var(--muted); } :is(.ph-row, .ph-drawer) .warn { color: var(--caution); }
+/* The small mark that says a press opens the figures: over the map, where they grow. */
+.ph-up { flex: none; width: 0; height: 0; border: 4px solid transparent; border-top-width: 0; border-bottom: 5px solid color-mix(in srgb, var(--muted) 85%, transparent); }
+.ph-answer.open .ph-up { border-bottom-color: var(--ui); transform: rotate(180deg); }
+.ph-answer.shut .ph-up { visibility: hidden; }
+
+/* A key of the row: a finger's square, in the page's own button look. */
+html[data-layout^="phone"] .pane-head.ph-row > .ph-key { position: relative; flex: none; display: grid; place-items: center; box-sizing: border-box; width: 40px; height: 40px; min-height: 0; margin: 0; padding: 0; }
+html[data-layout^="phone"] .pane-head.ph-row > .ph-key[hidden] { display: none; }
+html[data-layout^="phone"]:not([data-frame="bevel"]) .pane-head.ph-row > .ph-key.open { background: color-mix(in srgb, var(--ui) 16%, var(--panel)); border-color: var(--ui); }
+.ph-dot { position: absolute; right: 5px; top: 5px; width: 6px; height: 6px; border-radius: 50%; background: var(--ui); display: none; }
+.ph-settings.changed > .ph-dot { display: block; }
+
+/* The Depth pane's lens: over the plot on a desktop, a key of the row here, its glass filled while it is on. */
+html[data-layout^="phone"] .pane.phoned > .depth-lens { display: none; }
+.ph-lens svg { width: 20px; height: 20px; overflow: visible; }
+.ph-lens :is(.lens-ring, .lens-handle) { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
+.ph-lens .lens-glass { fill: transparent; } .ph-lens.on .lens-glass { fill: color-mix(in srgb, currentColor 30%, transparent); }
+.ph-lens .lens-glint { fill: none; stroke: currentColor; stroke-width: 1.2; stroke-linecap: round; opacity: 0; } .ph-lens.on .lens-glint { opacity: .9; }
+
+/* ---- one of two or three ------------------------------------------------------------------------------------------------------------------- */
+:is(.ph-row, .ph-drawer) .ph-slot { position: relative; flex: none; display: flex; box-sizing: border-box; height: 40px; border-radius: var(--radius); background: var(--well, var(--bg)); }
+:is(.ph-row, .ph-drawer) .ph-slot[hidden] { display: none; }
+:is(.ph-row, .ph-drawer) .ph-slot::after { content: ""; position: absolute; inset: 0; border: 1px solid color-mix(in srgb, var(--edge, var(--line)) 70%, var(--line)); border-radius: inherit; pointer-events: none; }
+html[data-layout^="phone"] :is(.ph-row, .ph-drawer) .ph-slot > button.ph-cap { position: absolute; left: 3px; top: 3px; box-sizing: border-box; width: calc(var(--wide, 40px) - 6px); height: 34px; min-height: 0; margin: 0; padding: 0; border-radius: max(0px, calc(var(--radius) - 2px)); transform: translateX(var(--at, 0px)); transition: transform .2s cubic-bezier(.3, .9, .25, 1), width .2s cubic-bezier(.3, .9, .25, 1); pointer-events: none; }
+html[data-layout^="phone"] :is(.ph-row, .ph-drawer) .ph-slot.still > button.ph-cap { transition: none; }
+html[data-layout^="phone"] :is(.ph-row, .ph-drawer) .ph-slot > button.ph-opt { position: relative; z-index: 1; flex: none; box-sizing: border-box; height: 40px; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: var(--radius); background: none; box-shadow: none; text-shadow: none; font-size: 13px; font-weight: 600; line-height: 40px; text-align: center; white-space: nowrap; color: color-mix(in srgb, var(--text) 62%, var(--muted)); transition: color .15s; }
+html[data-layout^="phone"] :is(.ph-row, .ph-drawer) .ph-slot > button.ph-opt[aria-checked="true"] { color: var(--ph-ink, var(--text)); }
+html[data-layout^="phone"] :is(.ph-row, .ph-drawer) .ph-slot > button.ph-opt:disabled { color: color-mix(in srgb, var(--muted) 60%, transparent); text-shadow: none; }
+html[data-layout^="phone"] :is(.ph-row, .ph-drawer) .ph-slot > button.ph-opt:focus-visible { outline: 2px solid var(--ui); outline-offset: -2px; }
+html[data-layout^="phone"] :is(.ph-row, .ph-drawer) .ph-slot > button.ph-pick { display: none; width: 100%; }
+html[data-layout^="phone"] :is(.ph-row, .ph-drawer) .ph-slot.listed > :is(button.ph-cap, button.ph-opt) { display: none; }
+html[data-layout^="phone"] :is(.ph-row, .ph-drawer) .ph-slot.listed > button.ph-pick { display: flex; }
+.ph-slot.listed::after { display: none; }
+/* One key with a list. */
+html[data-layout^="phone"] :is(.ph-row, .ph-drawer) button.ph-pick { display: flex; align-items: center; justify-content: space-between; gap: 6px; box-sizing: border-box; height: 40px; min-height: 0; margin: 0; padding: 0 8px 0 10px; border-radius: var(--radius); font-size: 13px; font-weight: 600; line-height: 1.15; white-space: nowrap; }
+.ph-arrow { flex: none; width: 14px; height: 14px; background: currentColor; opacity: .75; -webkit-mask: var(--mark-chevron) center / contain no-repeat; mask: var(--mark-chevron) center / contain no-repeat; }
+
+/* ---- the drawer ------------------------------------------------------------------------------------------------------------------------------- */
+/* At the menu sheet's own heights: over the page's one glass canvas (`.ui-glass`, 50; 53 in full screen), which paints a sheet's glass from under it. */
+.ph-veil { position: fixed; z-index: 54; background: rgba(8, 10, 14, .3); animation: ph-fade .16s; }
+.sheet.ph-drawer { z-index: 55; box-sizing: border-box; max-width: 640px; margin: 0 0 0 auto; padding: 0; border-width: 1px 0 0; border-radius: var(--radius) var(--radius) 0 0; box-shadow: 0 -6px 18px var(--shadow, rgba(0, 0, 0, .3)); transform: none; transition: none; outline: none; animation: ph-rise .2s cubic-bezier(.2, .85, .2, 1); }
+.sheet.ph-drawer.aside { border-width: 1px 1px 0 1px; border-radius: var(--radius) 0 0 0; animation-name: ph-in; }
+.sheet.ph-drawer.under { border-width: 0 0 1px; border-radius: 0 0 var(--radius) var(--radius); box-shadow: 0 6px 18px var(--shadow, rgba(0, 0, 0, .3)); animation-name: ph-fall; }
+@keyframes ph-fall { from { transform: translateY(-14px); opacity: 0; } }
+@keyframes ph-rise { from { transform: translateY(22px); opacity: 0; } }
+@keyframes ph-in { from { transform: translateX(22px); opacity: 0; } }
+@keyframes ph-fade { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .sheet.ph-drawer, .ph-veil { animation: none; } html[data-layout^="phone"] :is(.ph-row, .ph-drawer) .ph-slot > button.ph-cap { transition: none; } }
+.ph-top { flex: none; display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 var(--ph-edge, 10px); background: var(--title, var(--panel)); border-bottom: 1px solid var(--line); }
+.ph-top h3 { margin: 0; font-size: 15px; font-weight: 700; white-space: nowrap; }
+.ph-top .ph-when { flex: 1 1 0; min-width: 0; font-size: 12px; font-weight: 500; color: var(--muted); white-space: nowrap; overflow: hidden; font-variant-numeric: tabular-nums; }
+html[data-layout^="phone"] .ph-top > button { flex: none; box-sizing: border-box; width: 40px; height: 40px; min-height: 0; margin: 0; padding: 0; }
+html[data-layout^="phone"] .ph-top > button.ph-reset { width: auto; padding: 0 10px; font-size: 13px; font-weight: 600; }
+html[data-layout^="phone"] .ph-top > button.ph-reset[hidden] { display: none; }
+html[data-layout^="phone"] .ph-top > button.help { font-size: 0; line-height: 0; } html[data-layout^="phone"] .ph-top > button.help::after { inset: 0; }
+/* The bevel frame draws its help key as a 16 px box with a pixel mark: here it is a key like the others, its mark twice as large, as on the sheets. */
+:root[data-frame="bevel"][data-layout^="phone"] .ph-top > button.help { width: 40px; height: 40px; margin: 0; }
+:root[data-frame="bevel"][data-layout^="phone"] .ph-top > button.help::before { left: calc(50% - 6px); top: calc(50% - 9px); width: 12px; height: 18px; -webkit-mask-size: 12px 18px; mask-size: 12px 18px; }
+.ph-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+.ph-set { display: flex; align-items: center; justify-content: space-between; gap: 12px; box-sizing: border-box; min-height: 45px; padding: 2px var(--ph-edge, 10px); border-top: 1px solid color-mix(in srgb, var(--line) 70%, transparent); }
+.ph-set:first-child { border-top: 0; min-height: 44px; }
+label.ph-set { cursor: pointer; }
+.ph-label { flex: 0 1 auto; min-width: 0; font-size: 14px; line-height: 17px; color: var(--text); }
+.ph-set > .switch { flex: none; }
+html[data-layout^="phone"] .ph-set > .size-ctl { flex: none; width: 168px; }
+html[data-layout^="phone"] .ph-set > .size-ctl .size-value { flex: 1 1 0; width: auto; height: 40px; min-height: 40px; padding: 0 10px; font-size: 16px; }
+html[data-layout^="phone"] .ph-set > .size-ctl .size-menu { width: 40px; height: 40px; min-height: 40px; font-size: 16px; }
+html[data-layout^="phone"]:not([data-frame="bevel"]) .ph-set > .size-ctl::after { right: 14px; }
+.ph-fader { display: flex; align-items: center; gap: 10px; flex: 0 1 220px; min-width: 0; }
+.ph-fader input { flex: 1 1 0; min-width: 0; height: 40px; margin: 0; }
+.ph-value { flex: none; min-width: 34px; text-align: right; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
+/* Any of these: each key wears its line's stroke, filled while the line is drawn. */
+.ph-set.many { flex-direction: column; align-items: stretch; gap: 4px; padding: 9px var(--ph-edge, 10px) 8px; }
+.ph-any { display: flex; flex-wrap: wrap; gap: 6px; }
+html[data-layout^="phone"] .ph-any > button.ph-lamp { position: relative; flex: 1 1 auto; box-sizing: border-box; height: 40px; min-height: 0; margin: 0; padding: 0 10px 0 28px; font-size: 13px; font-weight: 600; text-align: left; white-space: nowrap; color: var(--muted); }
+html[data-layout^="phone"] .ph-any > button.ph-lamp::before { content: ""; position: absolute; left: 10px; top: 50%; width: 10px; height: 10px; margin-top: -5px; box-sizing: border-box; border: 2px solid color-mix(in srgb, var(--line-ink, var(--ui)) 55%, var(--panel)); border-radius: 2px; background: none; }
+html[data-layout^="phone"] .ph-any > button.ph-lamp.on { color: var(--text); }
+html[data-layout^="phone"]:not([data-frame="bevel"]) .ph-any > button.ph-lamp.on { background: color-mix(in srgb, var(--line-ink, var(--ui)) 14%, var(--panel)); border-color: color-mix(in srgb, var(--line-ink, var(--ui)) 70%, var(--line)); box-shadow: none; }
+html[data-layout^="phone"] .ph-any > button.ph-lamp.on::before { background: var(--line-ink, var(--ui)); border-color: var(--line-ink, var(--ui)); }
+.ph-note { margin: 0; padding: 9px var(--ph-edge, 10px); font-size: 12px; line-height: 1.4; color: var(--muted); }
+/* The reading: a name, its figures under their columns at one right edge, each in its side's colour. */
+.ph-figures table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.ph-figures :is(th, td) { height: 32px; padding: 0 0 0 12px; font-size: 13px; text-align: right; white-space: nowrap; }
+.ph-figures tbody tr { border-top: 1px solid color-mix(in srgb, var(--line) 60%, transparent); }
+.ph-figures table > tbody:first-child > tr:first-child { border-top: 0; }
+.ph-figures tbody th { font-weight: 500; text-align: left; color: var(--text); padding-left: var(--ph-edge, 10px); white-space: normal; line-height: 1.2; }
+.ph-figures td { font-weight: 600; color: var(--text); }
+.ph-figures :is(th, td):last-child { padding-right: var(--ph-edge, 10px); }
+.ph-figures thead th { height: 24px; font-size: 11px; font-weight: 500; color: var(--muted); }
+.ph-figures tr.rule { border-top-color: var(--muted); }
+.ph-figures tr.strong th { font-weight: 700; }
+.ph-swatch { display: inline-block; width: 12px; height: 3px; margin: 0 7px 3px 0; border-radius: 1px; vertical-align: middle; }
+.ph-more { border-top: 1px solid var(--line); }
+html[data-layout^="phone"] .ph-more > button.ph-how { display: flex; align-items: center; justify-content: space-between; box-sizing: border-box; width: 100%; height: 44px; min-height: 0; margin: 0; padding: 0 var(--ph-edge); border: 0; border-radius: 0; background: none; box-shadow: none; text-shadow: none; font-size: 14px; font-weight: 600; color: var(--text); text-align: left; }
+.ph-how[aria-expanded="true"] .ph-arrow { transform: rotate(180deg); }
+.ph-help { padding: 2px var(--ph-edge, 10px) 14px; font-size: 13.5px; line-height: 1.5; } .ph-help[hidden] { display: none; }
+.ph-help p { margin: 0 0 9px; } .ph-help .lead { font-weight: 600; }
+
+/* The Classic frame: the slot is a sunken field, its edge two pixels of the desktop's own. */
+:root[data-frame="bevel"] :is(.ph-row, .ph-drawer) .ph-slot::after { border: 2px solid; border-color: var(--bv-c-sunken); border-image: var(--bv-sunken) 2 / 2px; }

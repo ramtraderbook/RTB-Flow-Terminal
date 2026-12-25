@@ -44,6 +44,7 @@ import { TapeRing, tapeCapacity } from './tape/ring.ts';
 import { isPhone } from './device.ts';
 import type { SumRow } from '../shared/print-sums.ts';
 import { ChartPriceHistory } from './price-history.ts';
+import { BooksBack } from './scope.ts';
 import { ColumnHolds, columnReach, columnStepFor, overviewStep, settledBefore, type ColumnDrop } from './column-holds.ts';
 /** How many VWAP histories are kept before those not asked for in five minutes are let go (one market's lines use up to nine). */
 const VWAP_HISTORIES = 16;
@@ -689,6 +690,9 @@ export class Hub {
     this.onFlowChanged();
   }
   #healGen = 0;
+  readonly #booksBack = new BooksBack();
+  /** The books the map is drawn from: those listed, and for a moment after a sleep those listed before it (`BooksBack`). */
+  mapBooks(): ReturnType<BooksBack['books']> { return this.#booksBack.books(this.store.state.levels, Date.now()); }
   /** The local server committed healed SQLite history over `[from, to)` for `ids`: drop browser gap caches first, then refresh affected views. */
   healed(from: number, to: number, ids: string[]): void {
     this.#healGen++;
@@ -2035,7 +2039,7 @@ export class Hub {
    * days (Research_Findings.md).
    */
   async loadColumns(view: Bounds, widthPx: number): Promise<void> {
-    const books = this.store.state.levels?.books.map(book => book.id) ?? [];
+    const books = this.mapBooks().map(book => book.id);
     const archiveMin = this.source.archiveMinStep?.() ?? undefined;
     // Compute step using live feed books (never letting an offline/disabled listed market poison `depthSinceOf` to Infinity on 1m/ETH/SOL).
     const baseIds = [...new Set([...books, ...bookIds(this.store.state)])];

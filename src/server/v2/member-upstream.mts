@@ -152,7 +152,7 @@ export class Upstream {
 
   /** The hours there are files of for a coin, oldest first, and the link they are under (the $100 tier's); null for a coin that is not recorded. */
   async hours(coin: string, stop?: AbortSignal): Promise<{ hours: number[]; link: string } | null> {
-    const o = await this.#list(`${coin.toLowerCase()}/hours.json`, () => new MemberError('inner_circle_required', 'downloads are part of Inner Circle, and the membership connected to this recorder does not include them'), stop);
+    const o = await this.#list(`${coin.toLowerCase()}/hours.json`, () => new MemberError('inner_circle_required', 'downloads are part of Pro, and the membership connected to this recorder does not include them'), stop);
     if (!o) return null;
     const hours = Array.isArray(o.hours) ? o.hours.filter(isTime).sort((a, b) => a - b) : [];
     return { hours, link: o.link as string };

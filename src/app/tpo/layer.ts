@@ -66,6 +66,8 @@ export type TpoWindow = EditedWindow & { name: string };
 /** What a frame gives the layer. */
 export interface TpoFrame {
   state: AppState; view: View; pw: number; ph: number; now: number; replay: boolean;
+  /** Where names at the plot's right end stop, left of what stands there; the end itself without it. */
+  edge?: number;
   /** The markets switched on inside the Spot / Perp filter (`flowIds`), whose candles judge which blocks stood alone. */
   peerIds: readonly string[];
   /** A calendar window's name as the map writes it (Nov 9, Week, London). */
@@ -522,7 +524,7 @@ export class TpoLayer {
     const profiles = this.profiles(f);
     const order = [...profiles].sort((a, b) => b.from - a.from).map(x => x.key);
     const names = new Map(this.windows(f).map(w => [w.key, w.name]));
-    this.#geos = paintTpo(ctx, { profiles, settings: s, view: f.view, pw: f.pw, ph: f.ph, p, labels, fold, rank: key => order.indexOf(key), name: x => names.get(x.key) ?? '', now: f.now, linesFor });
+    this.#geos = paintTpo(ctx, { profiles, settings: s, view: f.view, pw: f.pw, ph: f.ph, edge: f.edge ?? f.pw, p, labels, fold, rank: key => order.indexOf(key), name: x => names.get(x.key) ?? '', now: f.now, linesFor });
   }
 
   #foldNow(now: number): number {

@@ -51,9 +51,9 @@ export function periodDate(t: number, period: PeriodKind, zone: string): string 
  * Draw the lines in the palette's level colour over a halo, each across the period it belongs to, an untouched one running on dotted, with its
  * name and price at its right end where there is room (the more important first; one that would cover another is left out). A level of an
  * earlier period still running on (its period ended before `now`) says which period it is, and gives way to the current ones. Returns the
- * tags wanted on the price axis: one for each line that reaches the right edge.
+ * tags wanted on the price axis: one for each line that reaches the right edge. `edge`: where the names stop, left of what stands at that end.
  */
-export function paintKeyLevels(ctx: CanvasRenderingContext2D, lines: readonly KeyLine[], v: View, pw: number, ph: number, p: Palette, s: KeyLevelSettings, now: number, zone: string, board: LabelBoard = new LabelBoard()): KeyTag[] {
+export function paintKeyLevels(ctx: CanvasRenderingContext2D, lines: readonly KeyLine[], v: View, pw: number, ph: number, p: Palette, s: KeyLevelSettings, now: number, zone: string, board: LabelBoard = new LabelBoard(), edge = pw): KeyTag[] {
   const tags: KeyTag[] = [], labels: { text: string; x: number; y: number; rank: number; alpha: number }[] = [];
   if (!lines.length) return tags;
   const halo = p.dark ? 'rgba(0,0,0,0.55)' : 'rgba(255,255,255,0.75)';
@@ -75,7 +75,7 @@ export function paintKeyLevels(ctx: CanvasRenderingContext2D, lines: readonly Ke
     if (right > x1) stroke(Math.max(-4, x1), right, y, RUN_ON, width);
     const older = l.reached !== undefined && l.to <= now, code = codeOf(l), rank = rankOf(l) + (older ? OLDER_RANK : 0);
     const text = older ? `${code} ${fmtPrice(l.price)} · ${periodDate(l.of, l.period, zone)}` : `${code} ${fmtPrice(l.price)}`;
-    if (s.labels && right - Math.max(0, x0) > 60) labels.push({ text, x: Math.min(pw - 2, right - 2), y, rank, alpha: ctx.globalAlpha });
+    if (s.labels && right - Math.max(0, x0) > 60) labels.push({ text, x: Math.min(edge - 2, right - 2), y, rank, alpha: ctx.globalAlpha });
     if (s.tags && right >= pw - 1) tags.push({ key: `${code}|${l.window}`, y, rank, text: code, older });
   }
   ctx.setLineDash([]);
@@ -96,20 +96,24 @@ export const placeKeyTags = (tags: readonly KeyTag[], blocked: readonly Band[], 
 /** Whether a price label on the axis at `y` would sit under one of the tags (it is then left out, so no half-covered number shows). */
 export const underTag = (tags: readonly KeyTag[], y: number): boolean => tags.some(k => Math.abs(k.y - y) < TAG_H / 2 + 6);
 
+/** The widest a tag on a phone's narrow scale is drawn, px. */
+const SLIM_TAG_W = 74;
 /** Draw the tags `placeKeyTags` kept, in their colour (outlined for a level of an earlier period). */
-export function paintKeyTags(ctx: CanvasRenderingContext2D, tags: readonly KeyTag[], axisX: number, axisW: number, p: Palette): void {
+export function paintKeyTags(ctx: CanvasRenderingContext2D, tags: readonly KeyTag[], scaleX: number, scaleW: number, p: Palette, slim = false): void {
   if (!tags.length) return;
   ctx.save();
   ctx.font = '600 10px ui-sans-serif, system-ui, sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
   for (const tag of tags) {
     const y = Math.round(tag.y), color = tag.color ?? p.level;
+    // A phone's scale is narrower than a name: the tag is as wide as its own and reaches over the plot's end.
+    const axisW = slim ? Math.max(scaleW, Math.min(SLIM_TAG_W, Math.ceil(ctx.measureText(tag.text).width) + 9)) : scaleW, axisX = scaleX + scaleW - axisW, pad = slim ? 4 : 6;
     if (tag.older) { // outlined: a level of an earlier period still running on
       ctx.fillStyle = p.panel; ctx.fillRect(axisX + 1, y - TAG_H / 2, axisW - 1, TAG_H);
       ctx.strokeStyle = color; ctx.lineWidth = 1; ctx.strokeRect(axisX + 1.5, y - TAG_H / 2 + 0.5, axisW - 2, TAG_H - 1);
       ctx.fillStyle = color;
     } else { ctx.fillStyle = color; ctx.fillRect(axisX + 1, y - TAG_H / 2, axisW - 1, TAG_H); ctx.fillStyle = p.bg; }
     // A name wider than the axis (RVWAP 365D, a long translation) is drawn a little narrower rather than cut at the edge.
-    ctx.fillText(tag.text, axisX + 6, y + 0.5, Math.max(12, axisW - 8));
+    ctx.fillText(tag.text, axisX + pad, y + 0.5, Math.max(12, axisW - 8));
   }
   ctx.restore();
 }

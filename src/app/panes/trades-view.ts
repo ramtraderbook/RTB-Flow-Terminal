@@ -8,6 +8,7 @@ import { scaledUsd, unscaledUsd } from '../coin.ts';
 import { SIZE_MAX_USD } from '../sizes.ts';
 import { heading, note, numberRow, selectRow, sizeRow, switchRow, togglePanel, type Panel } from '../ui.ts';
 import { isPhone } from '../device.ts';
+import { PaneHead, rowOf } from '../pane-head.ts';
 import { openSheet } from '../sheet.ts';
 import { markOf } from '../venue-marks.ts';
 import { venueLabel } from '../venues.ts';
@@ -15,7 +16,7 @@ import { PALETTES, type Palette } from '../theme.ts';
 import { STRIDE, BOUNDARY, type TapeRing } from '../tape/ring.ts';
 import { SecondTally, tallySeconds, FILL_STEP } from '../trades/tally.ts';
 import { OrderScan, coincidences, copyBlock, emptyBlock, fullScale, olderFor, type Block, type FlowLike, type OlderPrints, type PrintLike, type RecordedPrints } from '../trades/blocks.ts';
-import { TRADES_LIQ_MINIMUMS, TRADES_MINIMUMS, TRADE_UNITS, UNIT_MAX_S, readUnit, type TapeMode, type TradesSettings } from '../trades/settings.ts';
+import { TRADES_DEFAULTS, TRADES_LIQ_MINIMUMS, TRADES_MINIMUMS, TRADE_UNITS, UNIT_MAX_S, readUnit, type TapeMode, type TradesSettings } from '../trades/settings.ts';
 import { liqBlockFullScale, liqCoins, liqSideMatches, lowerBoundLiq } from '../trades/liquidations.ts';
 import { inCoins, units } from '../units.ts';
 import { SEAM_SLACK_MS, TNS_FLOOR_USD, TnsBook } from '../tns/model.ts';
@@ -161,7 +162,7 @@ export class TradesView {
     };
     this.#unit.onchange = () => {
       const v = this.#unit.value;
-      if (v === 'custom') { this.#syncMenus(); this.openSettings(this.#unit); return; }
+      if (v === 'custom') { this.#syncMenus(); this.openSettings(isPhone() ? this.#phone.settings : this.#unit); return; }
       const unit = readUnit(Number(v), this.store.state.trades.unit);
       if (unit !== this.store.state.trades.unit) this.#set({ unit });
     };
@@ -201,7 +202,33 @@ export class TradesView {
     this.blocks.reader.coinsOn = inCoins;
     new ResizeObserver(() => this.#layout()).observe(this.root);
     this.#syncMenus();
+    this.#phone = this.#phoneHead();
   }
+
+  /** Its row and drawer on a phone (pane-head.ts), in place of the column's header and the menus' row. It fills the area, so its name stands in the row. */
+  readonly #phone: PaneHead;
+  #phoneHead(): PaneHead {
+    const now = (): TradesSettings => this.store.state.trades, d = TRADES_DEFAULTS;
+    return new PaneHead(this.root, this.#bar, {
+      name: t('Tape'), help: 'trades', widest: () => [t('Tape')],
+      slot: { label: t('Show'), options: () => [...this.#mode.options].map(o => ({ value: o.value, label: o.text })), value: () => this.#mode.value, set: v => this.#show(v) },
+      rows: () => {
+        const s = now(), liq = s.mode === 'liquidations';
+        return [
+          rowOf(this.#unit, t('Group by'), String(d.unit)),
+          this.#floor.disabled ? null : rowOf(this.#floor, liq ? t('Smallest liquidation') : t('Smallest order'), liq ? String(scaledUsd(d.liqMinUsd)) : '0'),
+          { kind: 'choice', label: t('Side'), value: s.side, base: d.side, set: v => this.#set({ side: v === 'buy' || v === 'sell' ? v : 'both' }),
+            options: [{ value: 'both', label: t('Both') }, { value: 'buy', label: liq ? t('Shorts liquidated') : t('Buys only') }, { value: 'sell', label: liq ? t('Longs liquidated') : t('Sells only') }] },
+          s.unit === 0 ? { kind: 'lever', label: t('Group bursts'), on: s.group, base: d.group, set: group => this.#set({ group }) } : null,
+          liq ? null : { kind: 'lever', label: t('Pin recent liquidations'), on: s.pinLiq, base: d.pinLiq, set: pinLiq => this.#set({ pinLiq }) },
+          { kind: 'key', label: t('Liquidation sounds'), text: t('Edit…'), press: anchor => { this.openSettings(anchor); this.#soundHead?.scrollIntoView({ block: 'start' }); } },
+          // Since when the list runs, or its bars' scale: the row has no room for it beside the three choices.
+          this.#status.textContent ? { kind: 'note', text: this.#status.textContent } : null,
+        ];
+      },
+    });
+  }
+  #soundHead: HTMLElement | null = null;
 
   dispose(): void { window.clearTimeout(this.#jobTimer); window.clearTimeout(this.#fillTimer); window.clearInterval(this.#tick); this.orders.dispose(); this.pair.dispose(); this.liqStrip.dispose(); }
   #unitNow(): number { return this.store.state.trades.unit; }
@@ -329,6 +356,7 @@ export class TradesView {
       this.#floor.replaceChildren(...sizes.map(v => new Option(v === 0 ? t('Any size') : `≥ $${fmtUsd(v)}`, String(v))));
     }
     this.#floor.value = String(sizes.find(v => Math.abs(v - chosen) <= 1e-6 * Math.max(1, chosen)) ?? chosen);
+    this.#phone?.sync();
   }
 
   /** The settings panel (the column's settings key opens it in this view, and Custom… in the Group by menu). */
@@ -362,7 +390,7 @@ export class TradesView {
       selectRow(t('Side'), t('Both sides, or only the market buys or only the market sells.'), sideChoices, s.side, v => this.#set({ side: v === 'buy' || v === 'sell' ? v : 'both' })),
       switchRow(t('Group bursts'), t('Each order only: orders of one market and side in the same tenth of a second are one row, their sizes added up and their price weighted by size; ×5 says how many orders.'), s.group, group => this.#set({ group })),
       switchRow(t('Pin recent liquidations'), t('Keep the latest liquidations docked at the top while viewing Trades or Trades + Liq so cascades stay in view even on a busy tape.'), s.pinLiq, pinLiq => this.#set({ pinLiq })),
-      heading(t('Liquidation sounds')),
+      (this.#soundHead = heading(t('Liquidation sounds'))),
       ...liqSoundRows(this.store, this.sounds, () => this.#rebuildPanel()),
       ...coverageLines(activeMarkets).map(line => note(line.text)),
     );
@@ -609,7 +637,8 @@ export class TradesView {
     this.blocks.root.style.flexBasis = wide ? `${LIST_W}px` : '';
     if (wide) this.#inspect();
   }
-  #syncStatus(): void {
+  #syncStatus(): void { this.#writeStatus(); this.#phone.say({ lead: { text: t('Tape') }, rest: (this.#status.textContent ?? '').split(' · ').map(text => ({ text })) }); }
+  #writeStatus(): void {
     if (this.#paired) { setText(this.#status, this.pair.status); delete this.#status.dataset.tip; return; }
     const unit = this.#unitNow(), s = this.store.state.trades, liqMode = s.mode === 'liquidations';
     // With the Spot or Perp filter on, the status names the kind first (a phone's filter is in Settings, out of sight).

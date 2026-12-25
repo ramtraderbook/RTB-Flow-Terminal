@@ -55,8 +55,8 @@ test('the pointer finds the selected drawing\'s handles first, then the topmost 
 });
 
 test('a pointer\'s move is the same time and price wherever it starts', () => {
-  assert.deepEqual(deltaOf(pr, { x: 100, y: 100 }, { x: 150, y: 90 }), { dt: H / 2, dp: 2 });
-  assert.deepEqual(deltaOf(pr, { x: 700, y: 400 }, { x: 750, y: 390 }), { dt: H / 2, dp: 2 });
+  assert.deepEqual(deltaOf(pr, { x: 100, y: 100 }, { x: 150, y: 90 }), { dt: H / 2, dp: 2, k: 1 });
+  assert.deepEqual(deltaOf(pr, { x: 700, y: 400 }, { x: 750, y: 390 }), { dt: H / 2, dp: 2, k: 1 });
 });
 
 test('left and right are by time: a line placed from right to left runs on to the right edge past its right-hand point', () => {

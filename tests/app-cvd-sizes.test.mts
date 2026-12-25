@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { buildSizeModel, lineAt, rasterise, sizeTf, type SizeBars, type SizeInput } from '../src/app/cvd/sizes.ts';
 import { flowWindows, sizeRowLabel, sizeRowHover } from '../src/app/cvd/text.ts';
 import { BANDS } from '../src/app/size-history/model.ts';
@@ -193,4 +194,15 @@ test('in coins (issue 9) a bar is its dollars over the price at the middle of wh
   // Priced nowhere (the price track not loaded yet): a dash, not "0 BTC".
   const none = buildSizeModel({ ...base, coins: { priceAt: () => NaN } }).rows[0]!;
   assert.ok(Number.isNaN(none.lanes[0]!.coins!.delta) && Number.isNaN(none.coins!.gross));
+});
+
+test('the price is asked from a bar before the window, whose first bar begins before it and is valued at its middle (2026-12-23: every figure of a day was a dash)', () => {
+  const pane = fs.readFileSync('src/app/panes/cvd-pane.ts', 'utf8');
+  assert.match(pane, /const barMs = this\.#view\(\) === 'sizes' \? SIZE_TFS\.find\(x => x\.tf === sizeTf\(t1 - t0, columns, this\.#sizeTf\)\)\?\.ms \?\? 0 : 0;\n\s+this\.#loadPrice\(now, t0, barMs\);/);
+  assert.match(pane, /source\.candles\(id, '1m', from - lead - 120_000, /);
+  // What it did: the window begins 4.5 minutes into a five-minute bar, the first price held two minutes before the window.
+  const five = 5 * M, bars = Array.from({ length: 4 }, (_, i) => bar(i * five, box(0, 1_000), box(0, 0)));
+  const drawn = (from: number) => buildSizeModel(input(held(bars, 0, 4 * five), null, { tfMs: five, t0: 4.5 * M, t1: 4 * five, columns: 4, now: 4 * five, coins: { priceAt: at => at >= from ? 50_000 : Number.NaN } })).rows[0]!;
+  assert.match(sizeRowLabel(drawn(2.51 * M), W, 60)[1]!.text, /–$/);
+  assert.doesNotMatch(sizeRowLabel(drawn(-2 * M), W, 60)[1]!.text, /–$/);
 });

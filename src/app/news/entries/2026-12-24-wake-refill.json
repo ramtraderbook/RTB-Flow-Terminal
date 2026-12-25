@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-24-wake-refill",
+ "date": "2026-12-24",
+ "kind": "fixed",
+ "text": {
+  "en": "When your phone or computer wakes up, the page fills in what it missed: the heat map, trades, liquidations and open interest for those minutes come from the recorded history.",
+  "de": "Wenn dein Handy oder Computer aufwacht, holt die Seite nach, was sie verpasst hat: Heatmap, Trades, Liquidationen und Open Interest dieser Minuten kommen aus der aufgezeichneten Historie.",
+  "es": "Cuando el móvil o el ordenador se reactiva, la página rellena lo que se perdió: el mapa de calor, los trades, las liquidaciones y el interés abierto de esos minutos vienen del historial grabado.",
+  "fr": "Quand votre téléphone ou votre ordinateur se réveille, la page complète ce qu'elle a manqué : la heatmap, les trades, les liquidations et l'open interest de ces minutes viennent de l'historique enregistré.",
+  "it": "Quando il telefono o il computer si riattiva, la pagina recupera ciò che ha perso: heatmap, trade, liquidazioni e open interest di quei minuti arrivano dallo storico registrato.",
+  "ja": "スマートフォンやパソコンがスリープから復帰すると、その間に抜けた分をページが補います。その時間のヒートマップ、取引、清算、建玉は記録済みの履歴から読み込まれます。",
+  "ko": "휴대폰이나 컴퓨터가 깨어나면 페이지가 놓친 부분을 채웁니다. 그 시간의 히트맵, 거래, 청산, 미결제약정을 기록된 과거 데이터에서 가져옵니다.",
+  "pt": "Quando o telemóvel ou o computador acorda, a página completa o que perdeu: o mapa de calor, os trades, as liquidações e o open interest desses minutos vêm do histórico gravado.",
+  "ru": "Когда телефон или компьютер просыпается, страница восполняет пропущенное: тепловая карта, сделки, ликвидации и открытый интерес за эти минуты берутся из записанной истории.",
+  "tr": "Telefonunuz ya da bilgisayarınız uyandığında sayfa kaçırdıklarını tamamlıyor: O dakikaların ısı haritası, işlemleri, tasfiyeleri ve açık pozisyonu kaydedilmiş geçmişten geliyor.",
+  "uk": "Коли телефон або комп'ютер прокидається, сторінка заповнює пропущене: теплова карта, угоди, ліквідації та відкритий інтерес за ці хвилини беруться із записаної історії.",
+  "zh": "手机或电脑从休眠中恢复后，页面会补上错过的内容：那几分钟的热力图、成交、强平和持仓量都来自已记录的历史。"
+ }
+}

@@ -28,8 +28,20 @@ import { decodeTile, headUrl, packMs, packStarts, packUrl, type TileColumn, type
 export { MAX_REBIN_BINS, MAX_REBIN_RATIO, rebin };
 
 const MINUTE = 60_000;
-/** A head is the open pack: the service makes a new one each hour; one in use is asked again (a revalidation) this often. */
+/** A head is the open pack: the service makes a new one each hour; one in use is asked again (a revalidation) at least this often. */
 export const HEAD_FRESH_MS = 10 * MINUTE;
+/** The new head is out within this of the hour it takes in (seen: 17 to 74 seconds). */
+export const HEAD_DUE_MS = 90_000;
+/** The soonest a head is asked again. */
+export const HEAD_LATE_MS = 30_000;
+/**
+ * How long a head that reaches `through` is good for: until the one with the next hour is due, and once that is late, half a minute, then as
+ * long again as it is late. Taken for ten minutes whatever the hour, a head fetched in the minute after an hour's end (a phone woken then)
+ * left that hour black at its zoom until ten past, while the next zoom, asked a minute later, drew it (2026-12-24).
+ */
+export function headFresh(through: number, now: number): number {
+  return Math.min(HEAD_FRESH_MS, Math.max(HEAD_LATE_MS, Math.abs(through + 60 * MINUTE + HEAD_DUE_MS - now)));
+}
 /** A pack the service has none of (404) is asked again after this, if the view still needs it. */
 export const MISSING_FRESH_MS = 10 * MINUTE;
 /** Waits before a failed file is tried again, one after another (the last repeats). */
@@ -153,7 +165,7 @@ export class ArchiveColumns {
     for (const url of [...this.#ranges.keys()]) if (!this.#held.has(url) && !this.#flying.has(url) && !this.#failed.has(url) && !queued.has(url)) this.#ranges.delete(url);
     this.#pump();
     if (!came || !level) return;
-    for (const [url, held] of this.#held) if (this.#needed(url) && now - held.at >= held.fresh) this.#want(url);
+    for (const [url, held] of this.#held) if (this.#needed(url) && this.#stale(held)) this.#want(url);
     for (const url of this.#failed.keys()) if (this.#needed(url)) this.#want(url);
   }
 
@@ -318,11 +330,17 @@ export class ArchiveColumns {
     if (held) {
       // Used: last to go.
       this.#held.delete(url); this.#held.set(url, held);
-      if (this.now() - held.at >= held.fresh) this.#want(url);
+      if (this.#stale(held)) this.#want(url);
       return held.file;
     }
     this.#want(url);
     return undefined;
+  }
+
+  /** Whether a file is due to be asked again: its time is up, or it is a head that ends before what another zoom's head has said is out. */
+  #stale(held: Held): boolean {
+    const age = this.now() - held.at;
+    return age >= held.fresh || (age >= HEAD_LATE_MS && held.file !== null && held.file.head && this.#info !== null && held.file.through < this.#info.through);
   }
 
   #want(url: string): void {
@@ -421,7 +439,7 @@ export class ArchiveColumns {
       if (epoch !== this.#epoch) return;
       const range = this.#ranges.get(url), file = decodeTile(bytes, this.#info?.packSpan);
       if (!file || (range && file.level !== range.level)) throw new Error('not a tile file');
-      this.#keep(url, file, bytes.byteLength, head ? HEAD_FRESH_MS : Infinity);
+      this.#keep(url, file, bytes.byteLength, head ? headFresh(file.through, this.now()) : Infinity);
       this.#failed.delete(url);
       if (!range) return;
       if (!head) { this.#arrived(range); return; }

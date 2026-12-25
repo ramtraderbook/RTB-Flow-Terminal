@@ -138,16 +138,16 @@ test('the columns on both sides together leave the map half the pane: the neares
   } finally { setCompactGutters(false, 2000); }
 });
 
-test('beside the liquidation column a compact map keeps the book profile as a strip; without that column, or on a desktop, it stays whole', () => {
+test('a compact map with liquidation levels keeps the book profile as its one strip, for the levels are its lanes; without them, or on a desktop, it stays whole', () => {
   const base = { show: { traded: false, profile: true }, traded: { placements: setOf() }, liqLevels: { on: true, column: true } } as unknown as AppState;
   const noLiq = { ...base, liqLevels: { on: false, column: true } } as unknown as AppState;
   try {
     setCompactGutters(true, 390);
     assert.equal(profileColumnW(base), PROFILE_STRIP_W);
-    // A phone: the axis and two strips, the liquidation levels' and the book's (Karl, 2026-11-01 the book's, 2026-11-03 the levels').
-    assert.equal(gutter(base), AXIS_W + 2 * PROFILE_STRIP_W, 'a phone: the axis and the two strips');
-    assert.equal(gutter(base), 58 + 32, 'a 390 px map loses 90 px to them, not 158');
-    assert.equal(profileColumnW(noLiq), PROFILE_W, 'no liquidation column: the profile keeps its column');
+    // A phone: the axis and the book's strip (Karl, 2026-11-01); the levels' own strip of 2026-11-03 went on 2026-12-23.
+    assert.equal(gutter(base), AXIS_W + PROFILE_STRIP_W, 'a phone: the axis and the one strip');
+    assert.equal(gutter(base), 58 + 16, 'a 390 px map loses 74 px to them, not 158');
+    assert.equal(profileColumnW(noLiq), PROFILE_W, 'no liquidation levels: the profile keeps its column');
     assert.equal(profileColumnW({ ...base, show: { traded: false, profile: false } } as unknown as AppState), 0);
     setCompactGutters(false, 2000);
     assert.equal(profileColumnW(base), 128);

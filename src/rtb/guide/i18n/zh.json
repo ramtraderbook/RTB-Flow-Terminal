@@ -1,4 +1,5 @@
 {
+  "RTB Flow Terminal shows you where the orders are. An exchange keeps a list of everyone waiting to buy below the price and everyone waiting to sell above it: the **order book**. This page reads that list from the largest exchanges, adds them together and draws it as a map that moves with the price. Where a lot of size is waiting, the map lights up: those are the **walls** price tends to react to.": "RTB Flow Terminal 告诉你挂单都在哪里。交易所会保存一份清单，列出所有在价格下方等着买入的人和在价格上方等着卖出的人：这就是**订单簿**。本页从最大的几家交易所读取这份清单，把它们相加，画成一张随价格移动的地图。哪里等着大量挂单，地图就亮起来：这些就是价格往往会做出反应的**挂单墙**。",
   "A candle's point of control and value area": "一根蜡烛的控制点与价值区域",
   "Both are read from the rows as the footprint groups them now. With automatic grouping, zooming regroups the rows, so the point of control and the edges of the value area move with them: they are levels of the rows on screen, not fixed prices.": "两者都按 footprint 现在的分组行读取。使用自动分组时，缩放会重新分组行，因此控制点和价值区域的边缘也会随之移动：它们是屏幕上这些行的水平位，不是固定的价格。",
   "Their marks are in a neutral colour, never in the buy or sell colour: they are price levels, not sides.": "它们的标记使用中性颜色，绝不使用买入或卖出颜色：这是价格水平位，不表示买卖一方。",

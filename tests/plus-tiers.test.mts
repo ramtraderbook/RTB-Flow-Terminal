@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import ts from 'typescript';
-import { DAY_MS, PLUS_API, PLUS_ENT, PLUS_FREE, PLUS_TIERS, freeFrom, loopbackPage, plusApi, plusOnSale, plusPlaced, plusTiers, setPlusFreeForTests, setPlusTiersForTests, standInsAllowed } from '../src/app/plus/config.ts';
+import { DAY_MS, PLUS_API, PLUS_ENT, PLUS_FREE, PLUS_TIERS, freeFrom, horizonEnt, loopbackPage, plusApi, plusOnSale, plusPlaced, plusTiers, setPlusFreeForTests, setPlusTiersForTests, standInsAllowed } from '../src/app/plus/config.ts';
 import { PLUS_GEN_STORE, PLUS_STORE, Plus, entOf, plus, plusEnt, type Post } from '../src/app/plus/pass.ts';
 import { DEPTH_HISTORY_ACCESS, depthHistoryPass, plusLit, tierStanding } from '../src/app/plus/tiers.ts';
 import { ATTEMPT_PARAM, PATREON_STARTED, RETURN_MAX, boundedReturn, claimPatreon, claimPost, patreonBox, patreonNow, patreonOutcome, patreonStartUrl, patreonView, pressLogin, readClaim, readReturn, resetPatreonForTests, restoreLongReturn, returnAddress, startPatreon, takePatreonReturn, takeReturn, takeWayBack, type ReturnHost, type Session } from '../src/app/plus/patreon.ts';
@@ -476,6 +476,7 @@ test('the way back from Patreon under the tiers: the fragment and the nonce take
   assert.deepEqual(patreonView({ standing: 'ended', why: 'replaced', unverified: false }, null).status, { tone: 'plain', text: 'Plus has ended in this browser. Everything free stays.' });
   // A membership this browser could not keep is said to hold in this tab only (Sol, P3-10).
   assert.deepEqual(patreonView({ standing: 'on', why: '', unverified: false, unstored: true }, null).status, { tone: 'ok', text: 'Plus is on in this tab only.' });
+  assert.deepEqual([false, true].map(unstored => patreonView({ standing: 'on', why: '', unverified: false, unstored, pro: true }, null).status?.text), ['Pro is on in this browser.', 'Pro is on in this tab only.']);
   reset();
 });
 
@@ -778,8 +779,8 @@ test('nothing opens Plus by itself: every call of togglePlus, pressPlus, seePlus
   };
   for (const name of ['togglePlus', 'pressPlus', 'seePlus', 'startPatreon']) reached(name, 0);
   // The callers known today, so that the test cannot pass by finding none.
-  for (const want of ['pressPlus ← toolbar.ts', 'togglePlus ← panes/lower-panes.ts', 'togglePlus ← panes/liq-pane.ts', 'locked ← levels-control.ts', '#press ← panes/liq-pane.ts', 'pressLogin ← plus/patreon.ts', 'see ← plus/panel.ts',
-    'togglePlus ← positions/toggle.ts', 'togglePlus ← panes/positions-pane.ts']) {
+  for (const want of ['pressPlus ← plus/button.ts', 'togglePlus ← panes/lower-panes.ts', 'togglePlus ← panes/liq-pane.ts', 'locked ← levels-control.ts', '#press ← panes/liq-pane.ts', 'pressLogin ← plus/patreon.ts', 'see ← plus/panel.ts',
+    'togglePlus ← positions/toggle.ts', 'togglePlus ← panes/positions-pane.ts', 'seePlus ← macro/compass-key.ts', 'seePlus ← macro/horizon-key.ts']) {
     assert.ok(traced.includes(want), `${want} not traced: ${traced.join(', ')}`);
   }
   // The return from Patreon calls none of them: what it came to waits for the visitor to look.
@@ -788,12 +789,13 @@ test('nothing opens Plus by itself: every call of togglePlus, pressPlus, seePlus
 });
 
 test('the toolbar holds the Plus button where Plus is placed (sold, or the tiers), and lights it by the pass\'s level under the tiers', () => {
-  const toolbar = fs.readFileSync('src/app/toolbar.ts', 'utf8');
-  assert.match(toolbar, /const tools = !plusPlaced\(\)\r?\n\s+\? deck\('tools', 'RTB FLOW', \[this\.#guide, this\.#author\]/);
+  const toolbar = fs.readFileSync('src/app/toolbar.ts', 'utf8'), button = fs.readFileSync('src/app/plus/button.ts', 'utf8');
+  assert.match(toolbar, /const tools = !plusPlaced\(\)\n\s+\? deck\('tools', 'RTB FLOW', \[this\.#guide, this\.#author\]/); // RTB: our brand mark
   assert.match(toolbar, /tools\.classList\.toggle\('deck-tools-plus', plusPlaced\(\)\);/);
   assert.match(toolbar, /this\.#more, \.\.\.\(plusPlaced\(\) \? \[this\.#plus\] : \[\]\), this\.#collapse/, 'the compact bar ends in it');
-  assert.match(toolbar, /const on = plusLit\(\), m = plus\(\);\n\s+this\.#plus\.classList\.toggle\('on', on && !compactBar\(\)\);/);
-  assert.match(toolbar, /onclick: \(\) => \{ pressPlus\(this\.#plus\); \}/, 'it opens its panel on a click only');
+  assert.match(button, /const on = plusLit\(\), m = plus\(\), pro = proLit\(\), word = pro \? PRO_KEY : PLUS_NAME;/);
+  assert.match(button, /key\.classList\.toggle\('on', on\); key\.dataset\.tier = pro \? 'pro' : on \? 'plus' : 'none';/, 'lit on both bars, and it says which plan');
+  assert.match(button, /onclick: \(\) => \{ pressPlus\(key\); \}/, 'it opens its panel on a click only');
   reset(); assert.equal(plusPlaced(), true, 'the tiers are on since the launch');
   setPlusTiersForTests(false); assert.equal(plusPlaced(), false, 'Plus free without them: no button');
   reset();
@@ -1226,11 +1228,12 @@ test('on a phone each line of the pop-up of a member closes it and opens its fea
     const body = document.createElement('div') as unknown as FakeElement, went: string[] = [];
     document.body.append(body as unknown as Node);
     const go = (id: string) => () => { went.push(id); };
-    const pop = createStatusPop({ member: member('on', 10) as never, redraw: () => {}, close: go('close'), see: () => {}, doors: () => ({ groups: go('groups'), history: go('history'), trades: go('trades') }), tiers: true, ent: () => 10 });
-    pop.build(body as unknown as HTMLElement);
+    const pop = createStatusPop({ member: member('on', 10) as never, redraw: () => {}, close: go('close'), see: () => {}, doors: () => ({ groups: go('groups'), history: go('history'), trades: go('trades'), compass: go('compass'), horizon: go('horizon'), skiron: go('skiron'), argus: go('argus'), data: go('data') }), tiers: true, ent: () => ent });
+    let ent = 10; pop.build(body as unknown as HTMLElement); assert.equal(!!body.querySelector('[data-focus="door-horizon"]'), horizonEnt() <= 10, 'Horizon only where Plus opens it'); assert.ok(!body.querySelector('[data-focus="door-skiron"]') && !/Argus|Skiron/.test(body.textContent), 'what Pro adds is not a Plus member\'s'); body.replaceChildren();
+    ent = 100; pop.build(body as unknown as HTMLElement);
     assert.doesNotMatch(body.textContent, /PnL positions/);
-    for (const id of ['groups', 'history', 'trades']) (body.querySelector(`[data-focus="door-${id}"]`) as unknown as HTMLElement).click();
-    assert.deepEqual(went, ['close', 'groups', 'close', 'history', 'close', 'trades']);
+    for (const id of ['skiron', 'argus', 'data', 'groups', 'history', 'trades', 'compass', 'horizon']) (body.querySelector(`[data-focus="door-${id}"]`) as unknown as HTMLElement).click();
+    assert.deepEqual(went, ['close', 'skiron', 'close', 'argus', 'close', 'data', 'close', 'groups', 'close', 'history', 'close', 'trades', 'close', 'compass', 'close', 'horizon']);
     pop.destroy(); body.remove();
   } finally { done(); reset(); }
 });

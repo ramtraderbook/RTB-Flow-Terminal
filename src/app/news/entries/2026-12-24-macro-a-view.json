@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-24-macro-a-view",
+ "date": "2026-12-24",
+ "kind": "new",
+ "text": {
+  "en": "The page now has a second view: Macro. It shows the whole price history of ten coins on one chart, with Bitcoin since 2010. Turn the round knob in the toolbar's first box from Live to Macro, or press W. Point at any day, and everything on the page shows only what was known by then.",
+  "de": "Die Seite hat jetzt eine zweite Ansicht: Macro. Sie zeigt die ganze Preisgeschichte von zehn Coins in einem Chart, Bitcoin seit 2010. Dreh den Drehregler im ersten Feld der Werkzeugleiste von Live auf Macro oder drücke W. Zeige auf einen beliebigen Tag, und alles auf der Seite zeigt nur, was bis dahin bekannt war.",
+  "es": "La página tiene ahora una segunda vista: Macro. Muestra todo el historial de precios de diez monedas en un gráfico, con Bitcoin desde 2010. Gira el mando de la primera casilla de la barra de herramientas de En vivo a Macro, o pulsa W. Señala cualquier día y toda la página muestra solo lo que se sabía hasta entonces.",
+  "fr": "La page a maintenant une seconde vue : Macro. Elle montre tout l'historique du prix de dix cryptos sur un graphique, avec Bitcoin depuis 2010. Tournez le bouton rotatif du premier bloc de la barre d'outils de En direct à Macro, ou appuyez sur W. Pointez un jour : toute la page ne montre que ce qui était connu alors.",
+  "it": "La pagina ha ora una seconda vista: Macro. Mostra tutto lo storico dei prezzi di dieci monete su un solo grafico, con Bitcoin dal 2010. Gira la manopola nel primo riquadro della barra degli strumenti da Live a Macro, o premi W. Punta un giorno qualsiasi e tutta la pagina mostra solo quello che si sapeva fino ad allora.",
+  "ja": "ページに2つ目のビュー「マクロ」が加わりました。10銘柄の価格の全履歴を1枚のチャートに表示し、ビットコインは2010年からです。ツールバー最初のボックスの丸いノブをライブからマクロに回すか、Wを押してください。どの日を指しても、ページ全体がその日までに分かっていたことだけを表示します。",
+  "ko": "페이지에 두 번째 보기인 매크로가 생겼습니다. 코인 열 개의 전체 가격 기록을 차트 하나에 보여 주며, 비트코인은 2010년부터입니다. 도구 모음 첫 번째 칸의 둥근 노브를 실시간에서 매크로로 돌리거나 W를 누르세요. 어느 날이든 가리키면 페이지의 모든 것이 그때까지 알려진 것만 보여 줍니다.",
+  "pt": "A página agora tem uma segunda visão: Macro. Ela mostra todo o histórico de preços de dez moedas em um gráfico, com o Bitcoin desde 2010. Gire o botão giratório da primeira caixa da barra de ferramentas de Ao vivo para Macro, ou pressione W. Aponte para um dia, e tudo na página mostra só o que se sabia até então.",
+  "ru": "На странице появился второй вид: Макро. Он показывает всю историю цен десяти монет на одном графике, биткоина — с 2010 года. Поверните круглый регулятор в первом блоке панели инструментов из «Вживую» в «Макро» или нажмите W. Наведите на любой день, и вся страница покажет только то, что было известно к тому времени.",
+  "tr": "Sayfanın artık ikinci bir ekranı var: Macro. On coinin tüm fiyat geçmişini, Bitcoin'i 2010'dan itibaren, tek grafikte gösterir. Araç çubuğunun ilk kutusundaki döner düğmeyi Canlı'dan Macro'ya çevirin ya da W tuşuna basın. Herhangi bir günün üzerine gelin; sayfadaki her şey yalnızca o güne kadar bilinenleri gösterir.",
+  "uk": "Тепер сторінка має другий вигляд: «Макро». Він показує всю історію ціни десяти монет на одному графіку, для біткоїна з 2010 року. Поверніть круглу ручку в першій комірці панелі інструментів із «Наживо» на «Макро» або натисніть W. Наведіть на будь-який день, і все на сторінці покаже лише те, що було відомо на той час.",
+  "zh": "页面现在有了第二个视图：宏观。它在一张图表上显示十个币种的全部价格历史，其中比特币从 2010 年起。把工具栏第一个框里的圆形旋钮从“实时”转到“宏观”，或按 W。指向任意一天，页面上的一切都只显示当时已知的信息。"
+ }
+}

@@ -1,0 +1,46 @@
+import type { Pt } from '../../geometry.ts';
+import type { Anchor, Drawing } from '../../model.ts';
+import type { Projection } from '../../geometry.ts';
+import type { Ctx } from '../context.ts';
+import { MAX_KIT_POINTS } from '../hook.ts';
+import type { Opt, Tool } from '../tool.ts';
+import { head, t, tc } from '../words.ts';
+
+/** A stroke with as few points as keep it within `slack` pixels of the hand's (Douglas and Peucker's way), never more than a drawing holds. */
+export function thinned(pts: readonly Pt[], slack: number, most = MAX_KIT_POINTS): number[] {
+  if (pts.length < 3) return pts.map((_, i) => i);
+  for (let s = slack; ; s *= 1.5) {
+    const keep = new Set([0, pts.length - 1]), todo: [number, number][] = [[0, pts.length - 1]];
+    while (todo.length) { const [a, b] = todo.pop()!, p = pts[a]!, q = pts[b]!, len = Math.hypot(q.x - p.x, q.y - p.y); let far = 0, at = -1; for (let i = a + 1; i < b; i++) { const r = pts[i]!, d = len < 1e-6 ? Math.hypot(r.x - p.x, r.y - p.y) : Math.abs((q.x - p.x) * (p.y - r.y) - (p.x - r.x) * (q.y - p.y)) / len; if (d > far) { far = d; at = i; } } if (far > s && at > 0) { keep.add(at); todo.push([a, at], [at, b]); } }
+    if (keep.size <= most) return [...keep].sort((x, y) => x - y);
+  }
+}
+/** A stroke drawn through its points without corners. */
+function smooth(q: readonly Pt[]): Pt[] {
+  if (q.length < 3) return [...q]; const out: Pt[] = [q[0]!]; for (let i = 0; i + 1 < q.length; i++) { const a = q[Math.max(0, i - 1)]!, b = q[i]!, c = q[i + 1]!, d = q[Math.min(q.length - 1, i + 2)]!, n = Math.min(8, Math.max(1, Math.ceil(Math.hypot(c.x - b.x, c.y - b.y) / 7))); for (let k = 1; k <= n; k++) { const u = k / n, u2 = u * u, u3 = u2 * u, f = (p: number, r: number, s: number, w: number): number => 0.5 * (2 * r + (s - p) * u + (2 * p - 5 * r + 4 * s - w) * u2 + (3 * r - p - 3 * s + w) * u3); out.push({ x: f(a.x, b.x, c.x, d.x), y: f(a.y, b.y, c.y, d.y) }); } } return out;
+}
+const pen = (slack: number) => (d: Drawing, pr: Projection): Drawing => { const pts = d.points.map(q => ({ x: pr.x(q.t), y: pr.y(q.p) })); return { ...d, points: thinned(pts, slack).map(i => d.points[i]!) }; };
+/**
+ * A circle's two radii, in time and in price, as they make it round on the screen it is drawn on. They are worked out anew only when its edge is
+ * moved against its middle: moved whole, or looked at another way, it stays the size it is.
+ */
+function rounded(d: Drawing, pr: Projection): Drawing {
+  const [a, b] = d.points; if (!a || !b) return d; const growth = d.ruler === 'growth', f = (p: number): number => growth ? Math.log(p) : p, vt = b.t - a.t, vv = f(b.p) - f(a.p), was = d.opts ?? {}; if (Math.abs((was.vt as number) - vt) < 1 && Math.abs((was.vv as number) - vv) < 1e-9 * Math.max(1, Math.abs(f(a.p)))) return d;
+  const x = pr.x(a.t), y = pr.y(a.p), r = Math.hypot(pr.x(b.t) - x, pr.y(b.p) - y); return { ...d, opts: { ...was, vt, vv, rt: Math.abs(pr.t(x + r) - a.t), rv: Math.abs(f(pr.p(y - r)) - f(a.p)) } };
+}
+const quad = (c: Ctx, a: Anchor, b: Anchor, m: Anchor): Pt[] => { const [p, q, r] = [c.at(a.t, a.p), c.at(b.t, b.p), c.at(m.t, m.p)], k = { x: 2 * r.x - (p.x + q.x) / 2, y: 2 * r.y - (p.y + q.y) / 2 }; return Array.from({ length: 33 }, (_, i) => { const u = i / 32, v = 1 - u; return { x: v * v * p.x + 2 * v * u * k.x + u * u * q.x, y: v * v * p.y + 2 * v * u * k.y + u * u * q.y }; }); };
+const FILL: Readonly<Record<string, Opt>> = { fill: { kind: 'switch', label: () => tc('Filled', 'a shape'), start: true } };
+const filled = (c: Ctx, pts: readonly Pt[], alpha = 0.13): void => { if (c.opt('fill', true)) c.fill(pts, { alpha }); };
+
+export const FORMS_TOOLS: readonly Tool[] = [
+  { id: 'brush', family: 'forms', points: [2, MAX_KIT_POINTS], pen: true, ruler: 'none', look: { width: 2, color: 'purple' }, settle: pen(1.1), steps: () => [t('Hold and draw')], glyph: '<path d="M3 18c4 2 4-6 8-5s1 7 5 5 3-10 5-12"/>', name: () => t('Brush'), says: () => t('Draw by hand.'), handles: () => [], build(c) { c.line(smooth(c.q)); } },
+  { id: 'marker', family: 'forms', points: [2, MAX_KIT_POINTS], pen: true, ruler: 'none', look: { width: 3, color: 'amber' }, settle: pen(2.2), steps: () => [t('Hold and draw')], glyph: '<path d="M4 20h9M7 16l8-11 4 3-8 11-5 1z"/>', name: () => t('Highlighter'), says: () => t('A broad stroke that lets candles show through.'), handles: () => [], build(c) { c.line(smooth(c.q), { w: 6 + 5 * c.d.style.width, alpha: 0.3 }); } },
+  { id: 'path', family: 'forms', points: [2, 60], ruler: 'none', look: { width: 2, color: 'purple' }, steps: () => [t('The next corner')], glyph: '<path d="m3 18 5-9 5 6 4-9 4 3"/><circle cx="8" cy="9" r="1.3"/><circle cx="13" cy="15" r="1.3"/>', name: () => t('Path'), says: () => t('A line through as many corners as you like: the way you think it goes.'), opts: { arrow: { kind: 'switch', label: () => t('Arrow at the end'), start: true }, close: { kind: 'switch', label: () => tc('Closed', 'a path'), start: false } }, build(c) { const q = c.q; if (c.opt('close', false) && q.length > 2) { filled(c, q); c.line([...q, q[0]!]); return; } c.line(q); if (c.opt('arrow', true) && q.length > 1) head(c, q[q.length - 2]!, q[q.length - 1]!, {}, 11); } },
+  { id: 'circle', family: 'forms', points: 2, look: { width: 2, color: 'purple' }, steps: () => [t('The centre'), t('Its edge')], glyph: '<circle cx="12" cy="12" r="8.5"/>', name: () => t('Circle'), says: () => t('Round where you draw it, and tied to its days and prices afterwards.'), opts: FILL, settle: rounded, build(c) { const rt = c.opt('rt', 0), rv = c.opt('rv', 0), o = c.q[0]!, e = c.q[1]!, r = Math.hypot(e.x - o.x, e.y - o.y), a = c.a[0]!, pts = Array.from({ length: 65 }, (_, i) => { const x = Math.cos(i / 32 * Math.PI), y = Math.sin(i / 32 * Math.PI); return rt > 0 && !c.draft ? c.at(a.t + rt * x, c.g(c.f(a.p) + rv * y)) : { x: o.x + r * x, y: o.y + r * y }; }); filled(c, pts); c.line(pts); } },
+  { id: 'ellipse', family: 'forms', points: 2, look: { width: 2, color: 'purple' }, steps: () => [t('One corner'), t('The opposite corner')], glyph: '<ellipse cx="12" cy="12" rx="9.5" ry="6"/>', name: () => t('Ellipse'), says: () => t('Fits inside the box between two corners.'), opts: FILL, build(c) { const [p, q] = [c.q[0]!, c.q[1]!], cx = (p.x + q.x) / 2, cy = (p.y + q.y) / 2, rx = Math.abs(q.x - p.x) / 2, ry = Math.abs(q.y - p.y) / 2, pts = Array.from({ length: 65 }, (_, i) => ({ x: cx + rx * Math.cos(i / 32 * Math.PI), y: cy + ry * Math.sin(i / 32 * Math.PI) })); filled(c, pts); c.line(pts); } },
+  { id: 'triangle', family: 'forms', points: 3, steps: () => [t('The first corner'), t('The second corner'), t('The third corner')], look: { width: 2, color: 'purple' }, glyph: '<path d="M4 19 12 5l8 14z"/>', name: () => t('Triangle'), says: () => t('Three corners.'), opts: FILL, build(c) { if (c.n < 3) { c.line(c.q); return; } filled(c, c.q); c.line([...c.q, c.q[0]!]); } },
+  { id: 'tilted', family: 'forms', points: 3, look: { width: 2, color: 'purple' }, steps: () => [t('Where one side starts'), t('Where it ends'), t('How wide it is')], glyph: '<path d="m3 14 12-9 6 5-12 9z"/>', name: () => t('Tilted box'), says: () => t('A box at any angle.'), opts: FILL, build(c) { const [a, b, x] = c.q; if (!x) { c.line(c.q); return; } const dx = b!.x - a!.x, dy = b!.y - a!.y, n = Math.hypot(dx, dy) || 1, w = ((x.x - a!.x) * -dy + (x.y - a!.y) * dx) / n, ox = -dy / n * w, oy = dx / n * w, pts = [a!, b!, { x: b!.x + ox, y: b!.y + oy }, { x: a!.x + ox, y: a!.y + oy }]; filled(c, pts); c.line([...pts, a!]); } },
+  { id: 'arc', family: 'forms', points: 3, look: { width: 2, color: 'purple' }, steps: () => [t('Where it starts'), t('Where it ends'), t('How far it bends')], glyph: '<path d="M3 18C6 4 18 4 21 18"/>', name: () => t('Arc'), says: () => t('A bend between two points.'), opts: { fill: { kind: 'switch', label: () => tc('Filled', 'a shape'), start: true } }, build(c) { const [a, b, x] = c.a; if (!a || !b || !x) { c.line(c.q); return; } const pts = quad(c, a, b, x); filled(c, pts); c.line(pts); } },
+  { id: 'curve', family: 'forms', points: 3, look: { width: 2, color: 'purple' }, steps: () => [t('Where it starts'), t('Where it ends'), t('A point it goes through')], glyph: '<path d="M3 20C4 9 12 5 21 4"/>', name: () => t('Curve'), says: () => t('From one point to another through a third.'), opts: { arrow: { kind: 'switch', label: () => t('Arrow at the end'), start: false } }, build(c) { const [a, b, x] = c.a; if (!a || !b || !x) { c.line(c.q); return; } const pts = quad(c, a, b, x); c.line(pts); if (c.opt('arrow', false)) head(c, pts[29]!, pts[32]!, {}, 11); } },
+  { id: 'scurve', family: 'forms', points: 4, look: { width: 2, color: 'purple' }, steps: () => [t('Where it starts'), t('Where it ends'), t('The first bend'), t('The second bend')], glyph: '<path d="M3 17c5-14 8-14 9-5s5 9 9-5"/>', name: () => t('Double curve'), says: () => t('Two bends between two points.'), build(c) { if (c.n < 4) { c.line(c.q); return; } const [a, b, k, m] = c.q as [Pt, Pt, Pt, Pt]; c.line(Array.from({ length: 49 }, (_, i) => { const u = i / 48, v = 1 - u; return { x: v ** 3 * a.x + 3 * v * v * u * k.x + 3 * v * u * u * m.x + u ** 3 * b.x, y: v ** 3 * a.y + 3 * v * v * u * k.y + 3 * v * u * u * m.y + u ** 3 * b.y }; })); } },
+];

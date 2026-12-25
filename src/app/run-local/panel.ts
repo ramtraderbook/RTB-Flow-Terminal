@@ -69,7 +69,7 @@ export function buildRunLocal(body: HTMLElement, ctx: RunLocalContext): void {
     status);
 
   if (ctx.local) {
-    const restore = button(t('Back up and restore…'), () => ctx.openBackup(restore), t('Everything the page keeps in this browser, to one file and back'));
+    const restore = button(t('My data…'), () => ctx.openBackup(restore), t('Everything the page keeps in this browser, to one file and back'));
     body.append(
       section(t('By hand'),
         note(t('Stop the recorder with Ctrl+C in its window, then in its folder:')),
@@ -92,7 +92,7 @@ export function buildRunLocal(body: HTMLElement, ctx: RunLocalContext): void {
         commandList(INSTALL_COMMANDS, say),
         note(t('Keep that window open while it records, and open {address}. Next time, {command} in the same folder starts it again.', { address: LOCAL_ADDRESS, command: 'npm run live' }))),
       section(t('Bring your layouts'),
-        note(t('Your layouts, scripts, drawings and themes are kept in this browser, for this address. Save a backup here, then restore it on your copy: Layouts › Back up and restore… › Restore a backup…')),
+        note(t('Your layouts, scripts, drawings and themes are kept in this browser, for this address. Save a backup here, then restore it on your copy: Layouts › My data… › Open a file…')),
         el('div', { class: 'layout-tools' }, save),
         saved));
   }

@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-24-phone-price-scale",
+ "date": "2026-12-24",
+ "kind": "better",
+ "text": {
+  "en": "On a phone, the price scale takes far less room, so the chart is wider: prices run vertically beside the Live map and are shortened in the Macro view, such as 48.2K.",
+  "de": "Auf dem Handy braucht die Preisskala viel weniger Platz, der Chart ist also breiter: Neben der Live-Karte stehen die Preise senkrecht, in der Ansicht Macro sind sie gekürzt, etwa 48.2K.",
+  "es": "En el móvil, la escala de precios ocupa mucho menos, así que el gráfico es más ancho: junto al mapa en vivo los precios van en vertical y en la vista Macro se abrevian, por ejemplo 48.2K.",
+  "fr": "Sur téléphone, l'échelle des prix prend beaucoup moins de place et le graphique est plus large : les prix sont écrits à la verticale à côté de la carte en direct et abrégés dans la vue Macro, par exemple 48.2K.",
+  "it": "Sul telefono la scala dei prezzi occupa molto meno spazio, quindi il grafico è più largo: accanto alla mappa live i prezzi sono in verticale e nella vista Macro sono abbreviati, per esempio 48.2K.",
+  "ja": "スマートフォンの価格目盛りがずっと細くなり、チャートが広くなりました。ライブのマップでは価格を縦向きに、マクロ表示では 48.2K のように短く表示します。",
+  "ko": "휴대폰에서 가격 눈금이 차지하는 폭이 크게 줄어 차트가 넓어졌습니다. 실시간 지도 옆에서는 가격이 세로로 서고, 매크로 화면에서는 48.2K처럼 짧게 표시됩니다.",
+  "pt": "No telemóvel, a escala de preços ocupa muito menos espaço e o gráfico fica mais largo: ao lado do mapa ao vivo os preços ficam na vertical e na vista Macro são abreviados, por exemplo 48.2K.",
+  "ru": "На телефоне шкала цен занимает намного меньше места, и график стал шире: рядом с живой картой цены стоят вертикально, а в режиме Макро они сокращены, например 48.2K.",
+  "tr": "Telefonda fiyat ölçeği çok daha az yer kaplıyor, grafik de daha geniş: Canlı haritanın yanında fiyatlar dikey duruyor, Macro görünümünde ise 48.2K gibi kısaltılıyor.",
+  "uk": "На телефоні шкала цін займає набагато менше місця, і графік став ширшим: поруч із живою картою ціни стоять вертикально, а в режимі Макро вони скорочені, наприклад 48.2K.",
+  "zh": "在手机上，价格刻度占用的空间大幅减少，图表更宽：实时地图旁的价格竖排显示，宏观视图中的价格则缩写，例如 48.2K。"
+ }
+}

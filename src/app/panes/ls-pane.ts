@@ -1,6 +1,7 @@
 import { TIMEFRAMES, type Hub } from '../hub.ts';
 import { oiMarketIds } from '../market-choice.ts';
 import type { Store, AppState } from '../store.ts';
+import { paneOn } from '../pane-on.ts';
 import type { View } from '../view.ts';
 import { helpButton } from '../help.ts';
 import { setTip } from '../tip.ts';
@@ -10,13 +11,17 @@ import { HoverCard } from '../hovercard.ts';
 import type { InfoLine } from '../infobox.ts';
 import { VENUE_LINE, venueLabel } from '../venues.ts';
 import { drawVenueMark } from '../venue-marks.ts';
-import { AXIS_W, leftGutter } from './heat-pane.ts';
+import { leftGutter, scaleW } from './heat-pane.ts';
 import { TimePane, setHtml } from './lower-panes.ts';
+import type { EndTag } from './end-tags.ts';
 import { PaneTable, ratioFigure, sideRatio, tableInk, tableLines, type TableCell, type TableRoom } from './pane-table.ts';
 import { BALANCED_RATIO, ratioWords } from '../mirror.ts';
 import type { Palette } from '../theme.ts';
 import type { Pt } from '../touch.ts';
 import { addTune } from '../pane-tune.ts';
+import { PaneHead, byDefault, leverOf, rowOf, type Piece, type Reading, type Row } from '../pane-head.ts';
+import { shareAnswer, shareWidest, tableReading } from '../pane-answers.ts';
+import { isPhone, layoutMode } from '../device.ts';
 import { FADED_ALPHA, FADED_MARK_ALPHA, boxedRows, frontLast, hiddenAmong, hoverLine, lineLook, linesCount, showAllLines, toggleLine } from './line-isolate.ts';
 import { LineMenu } from './line-menu.ts';
 import { HOLD_PERIODS, LS_BUDGET_MS, LS_ROUND_MS, LS_SOON_MS, lsDrawnIn, placeEnds, lsFollowDelay, lsLanded, lsMessage, lsPeriods, lsReach, lsWindow, populationText, stepEnd, type LsHeld } from './ls-window.ts';
@@ -126,6 +131,9 @@ export function hlTableRows(lines: readonly HlLine[], time: number, p: Pick<Pale
     return [name, { text: `${(q * 100).toFixed(1)}%`, color: tableInk(p.bid, p) }, { text: `${((1 - q) * 100).toFixed(1)}%`, color: tableInk(p.ask, p) }, lsRatioCell(q, p)];
   });
 }
+
+/** Who the exchanges' lines count, as the header's choice says it. */
+const LS_WHO = (): Record<LsMetric, string> => ({ accounts: t('All accounts'), topAccounts: t('Top traders, accounts'), topPositions: t('Top traders, positions') });
 
 /** The lowest and highest share over the steps drawn in [t0, t1] (a reading counts while it holds, as the lines are drawn); null when no step is in view. */
 export function lsRange(series: readonly Pick<LsSeries, 'points' | 'periodMs'>[], t0: number, t1: number): { lo: number; hi: number } | null {
@@ -409,7 +417,7 @@ export class LsPane extends TimePane {
     const wrap = this.#exchangesCtl; wrap.className = 'ctl'; wrap.append(t('Exchanges'));
     setTip(wrap, t('Which series the exchanges show: every account, their top traders counted by account, or their top traders counted by the size of their positions (Bybit publishes one). Off leaves Hyperliquid\'s lines alone, on a scale of their own.'));
     const control = document.createElement('select');
-    for (const [value, text] of [['accounts', t('All accounts')], ['topAccounts', t('Top traders, accounts')], ['topPositions', t('Top traders, positions')], ['off', t('Off')]] as const) control.append(new Option(text, value));
+    for (const [value, text] of [...Object.entries(LS_WHO()), ['off', t('Off')]] as [string, string][]) control.append(new Option(text, value));
     const chosen = (): string => this.store.state.lsExchanges ? this.store.state.lsMetric : 'off';
     control.value = chosen();
     // Off keeps the series chosen (the select shows Off; choosing a series turns them on with it).
@@ -440,7 +448,42 @@ export class LsPane extends TimePane {
     wrap.append(control); group.append(wrap, this.#netNote, this.#groupsSeg, this.#lineMenu.button, split, unit, table);
     addTune(this.head, [this.#netNote, this.#groupsSeg, this.#lineMenu.button, split, unit, table], t('Long/Short'), { fold: true });
     this.#sync.push(() => { const value = chosen(); if (control.value !== value) control.value = value; });
+    this.#phone = this.#phoneHead(control);
+    this.#sync.push(() => this.#phone.sync());
   }
+
+  /** Its row, plate and drawer on a phone (pane-head.ts), the figures behind what the row says, and which views and lines there are to choose, as last drawn. */
+  readonly #phone: PaneHead;
+  #reading: (() => Reading) | null = null;
+  #can = { net: false, exchanges: true, hl: false, netOn: false };
+  #phoneHead(exchanges: HTMLSelectElement): PaneHead {
+    const store = this.store, d = byDefault();
+    return new PaneHead(this.root, this.head, {
+      name: t('Long/Short'), tab: 'ls', help: () => this.#can.netOn ? 'lsNet' : 'lsPane',
+      slot: { label: t('Show'), options: () => this.#can.net ? [{ value: 'share', label: t('Long share') }, { value: 'net', label: t('By PnL') }] : [], value: () => this.#can.netOn ? 'net' : 'share', set: v => store.set({ lsView: v === 'net' ? 'net' : 'share' }) },
+      rows: (): (Row | null)[] => {
+        const s = store.state, table = leverOf(this.#tableBox, t('Table'), d.lsTable);
+        if (this.#can.netOn) return [{ kind: 'choice', label: t('Groups'), options: [{ value: 'live', label: t('Live labels') }, { value: 'fixed', label: t('Fixed groups') }], value: s.lsNetGroups, base: d.lsNetGroups, set: v => store.set({ lsNetGroups: v as LsNetGroups }) }, table];
+        return [
+          this.#can.exchanges ? rowOf(exchanges, t('Exchanges'), d.lsExchanges ? d.lsMetric : 'off') : null,
+          this.#can.hl ? rowOf(this.#hlSplit, venueLabel(HL), d.lsHl) : null,
+          this.#can.hl && s.lsHl !== 'off' ? rowOf(this.#hlUnit, t('Count'), d.lsHlUnit) : null,
+          this.#menuLines.length > 1 ? { kind: 'any', label: t('Lines'), keys: this.#menuLines.map(line => ({ id: line.key, label: line.label, color: line.color, on: !hiddenAmong(s.hiddenLines.ls, this.#rowKeys, this.#drawable).has(line.key) })),
+            toggle: key => this.#toggle(key), reset: () => store.set({ hiddenLines: showAllLines(store.state.hiddenLines, 'ls') }) } : null,
+          table,
+        ];
+      },
+      reading: () => this.#reading?.() ?? null,
+      widest: () => [...shareWidest(), ...(this.#can.net ? [`${t('Difference')} +12.0%`] : [])], narrow: () => [...shareWidest(), 'Δ +12.0%'],
+    });
+  }
+  /** What can be chosen changed (another coin, a pass, the lines drawn): the row and an open drawer follow. */
+  #offer(net: boolean, netOn: boolean, exchanges: boolean, hl: boolean): void {
+    const c = this.#can, sig = this.#menuLines.map(line => line.key).join();
+    if (c.net === net && c.netOn === netOn && c.exchanges === exchanges && c.hl === hl && sig === this.#offered) return;
+    this.#can = { net, netOn, exchanges, hl }; this.#offered = sig; this.#phone.sync(); if (c.netOn !== netOn) this.#phone.restyle();
+  }
+  #offered = '';
 
   /**
    * Only the header's choices that mean something now are shown (Karl's screenshot of 2026-12-01 had Count beside Hyperliquid Off): the
@@ -467,14 +510,14 @@ export class LsPane extends TimePane {
   }
 
   /** Reflect the table's switch and draw again (nothing is read for it). */
-  tableChanged(): void { this.#tableBox.checked = this.store.state.lsTable; this.invalidate(); }
+  tableChanged(): void { this.#tableBox.checked = this.store.state.lsTable; this.#phone.sync(); this.invalidate(); }
 
   /** Reflect Hyperliquid's split and count and draw again (the same files hold every split). */
   hlChanged(): void {
     const { lsHl, lsHlUnit } = this.store.state;
     if ((HL_SPLITS as readonly string[]).includes(lsHl) && this.#hlSplit.value !== lsHl) this.#hlSplit.value = lsHl;
     if ((HL_UNITS as readonly string[]).includes(lsHlUnit) && this.#hlUnit.value !== lsHlUnit) this.#hlUnit.value = lsHlUnit;
-    this.invalidate(); this.rangeStale();
+    this.#phone.sync(); this.invalidate(); this.rangeStale();
   }
 
   /**
@@ -636,7 +679,7 @@ export class LsPane extends TimePane {
    */
   #warm(ids: readonly string[], state: AppState, from: number, to: number, periods: ReadonlyMap<string, number>): void {
     // Not for a pane that is off or a page that is away.
-    if (this.root.hidden || !state.show.ls || document.hidden) return;
+    if (this.root.hidden || !paneOn(state, 'ls') || document.hidden) return;
     // Keyed by each venue's period asked (`lsViewPeriod`): a zoom into another is another series of the cache, warmed again; a window whose
     // end only moved on by minutes is the same.
     const chosen = ids.filter(id => LS_CHOSEN_VENUES.includes(id.slice(0, id.indexOf(':'))));
@@ -790,7 +833,7 @@ export class LsPane extends TimePane {
     if (!blank) {
       const { values, digits } = rateTicks(min, max, bottom - top, 22), baseline = ctx.textBaseline;
       ctx.fillStyle = p.muted; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-      for (const value of values) ctx.fillText(tickText(value, Math.min(digits, 1)), this.w - AXIS_W + 6, y(value));
+      for (const value of values) this.scaleSays(tickText(value, Math.min(digits, 1)), y(value));
       ctx.textBaseline = baseline;
     } else {
       ctx.fillStyle = p.muted; ctx.textAlign = 'left';
@@ -806,7 +849,7 @@ export class LsPane extends TimePane {
     const within = bar ? gaps.filter(g => g.from < bar.end && g.to > bar.start) : [];
     if (bar) this.reads(bar.start, bar.end);
     const card = netCardLines({ bar, time, barMs, live, fixed, latest: !hover, gap, within });
-    const room: TableRoom = { w: this.w, h: ph, plotW: pw, axisW: AXIS_W, pointing: this.pointer !== null, rest: !hover };
+    const room: TableRoom = { w: this.w, h: ph, plotW: pw, axisW: scaleW(this.store.state), pointing: this.pointer !== null, rest: !hover };
     const heads = [venueLabel(HL), t('Net'), t('Open value'), ...(fixed ? [t('Members')] : [])];
     // The table keeps its place over a time with no reading (dashes, and why under them): it went away under the pointer otherwise.
     const at = bar?.start ?? Math.floor(time / barMs) * barMs;
@@ -814,6 +857,19 @@ export class LsPane extends TimePane {
     const placed = state.lsTable && !blank ? this.#table.draw(ctx, p, room, { heads, minCols: 2, plateMin: 2, focus: -1, foot, rows: netTableRows(bar, fixed, p), lines: tableLines(card), restKey: `${state.marketId}\u0001net\u0001${state.lsNetGroups}\u0001${barMs}` }) : null;
     if (hover && this.pointer && !placed) this.#lines = card;
     const neg = hlName(live ? 'neg' : 'negFixed'), pos = hlName(live ? 'pos' : 'posFixed');
+    if (isPhone()) {
+      const read = bar, when = clock(at, true), older = !!hover && read !== newest;
+      if (!read) { this.#reading = null; this.#phone.nothing(hover ? when : null); }
+      else {
+        // In plain ink (an exposure is neither a buy nor a sell) and by the bar's own name: it is measured against both groups' positions together, each
+        // figure under it against that group's own, so "longer by" would be wrong, and may even name the wrong group where one is much the larger.
+        const lead: Piece = { text: `${t('Difference')} ${netPct(read.value)}`, less: `Δ ${netPct(read.value)}` };
+        // A pair: both of them, or neither (`less`).
+        const own = (g: NetGroup, key: string): Piece[] => g.own === null ? [] : [`${hlName(key)} ${netPct(g.own)}`].map(text => ({ text, less: text })), lean = netLean(read, live);
+        this.#reading = () => tableReading(['', ...heads.slice(1)], netTableRows(read, fixed, p), `${when} · ${netAverageName(barMs, read.partial)}`, undefined, lean ? [netSentence(lean)] : []);
+        this.#phone.say({ lead, rest: [...own(read.pos, 'pos'), ...own(read.neg, 'neg')], at: older ? when : null, scope: `${venueLabel(HL)} · ${live ? t('Live labels') : t('Fixed groups')}` });
+      }
+    }
     setHtml(readout, bar ? `${t('Difference')} <b>${netPct(bar.value)}</b> · ${pos} ${netText(bar.pos.own)} · ${neg} ${netText(bar.neg.own)}${bar.partial ? ` · <span class="muted">${netAverageName(barMs, true)}</span>` : ''}` : '');
   }
 
@@ -827,7 +883,7 @@ export class LsPane extends TimePane {
     // was) draws the long shares, its choice hidden.
     const offered = hlCan && this.#hl.readable(Date.now()), net = offered && state.lsView === 'net';
     this.#modeControls(offered, net, listed.length > 0);
-    if (net) { this.#showControls(false, false, false); this.#lineMenu.sync(''); this.#netPaint(state, now, tf, readout); return; }
+    if (net) { this.#menuLines = []; this.#offer(true, true, false, false); this.#showControls(false, false, false); this.#lineMenu.sync(''); this.#netPaint(state, now, tf, readout); return; }
     if (this.#netDrawn) { this.#netDrawn = false; this.rangeChanged(); }
     const ids = state.lsExchanges ? listed : [], hlOn = state.lsHl !== 'off' && hlCan;
     this.#showControls(listed.length > 0, hlCan, hlOn);
@@ -837,7 +893,7 @@ export class LsPane extends TimePane {
       // Wrapped to the plot (a phone's pane is narrower than one sentence), the lines standing around the pane's middle.
       const rows = why.flatMap(text => wrapText(s => ctx.measureText(s).width, text, Math.max(80, pw - 24)));
       rows.forEach((line, i) => ctx.fillText(line, 12, ph / 2 + (i - (rows.length - 1) / 2) * 15));
-      setHtml(readout, ''); this.#rangeHeld = null; this.#rangeOf = null; return;
+      setHtml(readout, ''); this.#rangeHeld = null; this.#rangeOf = null; this.#menuLines = []; this.#offer(offered, false, listed.length > 0, hlCan); this.#reading = null; this.#phone.nothing(); return;
     }
     if (ids.length) this.#load(state, ids, tf);
     // Replay: only what had been published by the moment shown.
@@ -860,18 +916,18 @@ export class LsPane extends TimePane {
     const drawable = [...shown.map(s => keyOf(s.id)), ...hl.map(hlKey)], hidden = hiddenAmong(state.hiddenLines.ls, rowKeys, drawable);
     this.#rowKeys = rowKeys; this.#drawable = drawable;
     this.#menuLines = rowKeys.map((key, i) => ({ key, label: i < series.length ? venueLabel(series[i]!.id) : `${venueLabel(HL)} ${hlName(hl[i - series.length]!.key)}`, color: rowColors[i]! }));
-    this.#lineMenu.sync(linesCount(hidden, rowKeys));
+    this.#lineMenu.sync(linesCount(hidden, rowKeys)); this.#offer(offered, false, listed.length > 0, hlCan);
     const shownOn = shown.filter(s => !hidden.has(keyOf(s.id))), hlOnly = hl.filter(line => !hidden.has(hlKey(line)));
     const range = lsRange([...shownOn, ...hlOnly], v.t0, v.t1), blank = !range;
     const lo = range?.lo ?? 0.45, hi = range?.hi ?? 0.55;
     const pad = Math.max((hi - lo) * 0.1, 0.005), min = lo - pad, max = hi + pad, top = 8, bottom = ph - 8;
     const y = (share: number): number => top + (1 - (share - min) / (max - min)) * (bottom - top);
     ctx.save(); ctx.beginPath(); ctx.rect(0, 0, pw, ph); ctx.clip();
-    // Half long, half short, where it is inside the scale (the scale fits the lines: they move by tenths of a percent).
-    if (min < 0.5 && max > 0.5) {
+    // Half long, half short, where it is inside the scale (the scale fits the lines: they move by tenths of a percent); an empty plot has no scale.
+    if (!blank && min < 0.5 && max > 0.5) {
       ctx.strokeStyle = p.muted; ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.moveTo(0, Math.round(y(0.5)) + 0.5); ctx.lineTo(pw, Math.round(y(0.5)) + 0.5); ctx.stroke(); ctx.setLineDash([]);
     }
-    const ends: { id: string; x: number; y: number; tag?: string; keep?: boolean; faded?: boolean }[] = [];
+    const ends: { id: string; x: number; y: number; tag?: string; keep?: boolean; faded?: boolean }[] = [], tags: EndTag[] = [];
     // Every line, an exchange's in its venue's colour and Hyperliquid's in its blue ramp (hl-sides.ts), as steps: a reading holds until the next,
     // and a gap longer than its hold breaks the line. The line a pointer is on (its table row, or its row in the Lines menu) is drawn last and
     // thicker, the others faded; hidden lines are not drawn.
@@ -881,16 +937,17 @@ export class LsPane extends TimePane {
     for (const d of frontLast(drawn, d => d.id, focus)) {
       const s = d.line, { front, faded } = lineLook(d.id, focus);
       ctx.globalAlpha = faded ? FADED_ALPHA : 1; ctx.strokeStyle = d.color; ctx.lineWidth = front ? 2.6 : 1.5; ctx.beginPath();
-      let last: { x: number; y: number } | null = null, prevEnd = -Infinity;
+      let last: { x: number; y: number } | null = null, prevEnd = -Infinity, share = 0;
       for (let i = 0; i < s.points.length; i++) {
         const q = s.points[i]!, end = stepEnd(s, i);
         if (end < v.t0 || q.t > v.t1) { prevEnd = end; continue; }
         const x0 = v.xOf(q.t, pw), x1 = v.xOf(end, pw), yq = y(q.long);
         if (last && prevEnd === q.t) ctx.lineTo(x0, yq); else ctx.moveTo(x0, yq);
-        ctx.lineTo(x1, yq); last = { x: x1, y: yq }; prevEnd = end;
+        ctx.lineTo(x1, yq); last = { x: x1, y: yq }; prevEnd = end; share = q.long;
       }
       ctx.stroke(); ctx.lineWidth = 1; ctx.globalAlpha = 1;
       if (last) ends.push({ id: d.mark, ...(d.tag ? { tag: d.tag } : {}), keep: d.id === focus, faded, ...last });
+      if (last && s.points[s.points.length - 1]!.t <= v.t1) tags.push({ y: last.y, text: `${(share * 100).toFixed(1)}%`, color: d.color });
     }
     // Each line's venue mark (or Hyperliquid's tag) where it ends, kept apart from the others and inside the pane; a faded line's faded too.
     for (const e of placeEnds(ends, top + 6, bottom - 6)) {
@@ -907,11 +964,12 @@ export class LsPane extends TimePane {
     ctx.restore();
     ctx.fillStyle = p.muted; ctx.textAlign = 'left';
     const pct = (share: number): string => `${(share * 100).toFixed(1)}%`;
+    this.endTags(tags);
     // The scale's figures only where lines are drawn (an empty plot's 45 % and 55 % were made up), once where the lines are flat.
     if (!blank) {
-      ctx.fillText(pct(hi), this.w - AXIS_W + 6, y(hi));
-      if (pct(lo) !== pct(hi)) ctx.fillText(pct(lo), this.w - AXIS_W + 6, y(lo));
-      if (min < 0.5 && max > 0.5 && Math.abs(y(0.5) - y(hi)) > 14 && Math.abs(y(0.5) - y(lo)) > 14) ctx.fillText('50%', this.w - AXIS_W + 6, y(0.5));
+      this.scaleSays(pct(hi), y(hi));
+      if (pct(lo) !== pct(hi)) this.scaleSays(pct(lo), y(lo));
+      if (min < 0.5 && max > 0.5 && Math.abs(y(0.5) - y(hi)) > 14 && Math.abs(y(0.5) - y(lo)) > 14) this.scaleSays('50%', y(0.5));
     }
     if (blank) {
       ctx.textAlign = 'left';
@@ -927,7 +985,7 @@ export class LsPane extends TimePane {
     const hover = state.hover;
     // The readings in the table's rows, and under them the card's lines (why a venue has none, who each line counts): a table drawn, complete or not,
     // takes the card's place, as on every pane with one.
-    const room: TableRoom = { w: this.w, h: ph, plotW: pw, axisW: AXIS_W, pointing: this.pointer !== null, rest: !hover }, card = [...lsCardLines(series, time, state.timeframe), ...hlCardLines(hl, time, state.lsHlUnit, state.lsHl), ...hlMissing];
+    const room: TableRoom = { w: this.w, h: ph, plotW: pw, axisW: scaleW(this.store.state), pointing: this.pointer !== null, rest: !hover }, card = [...lsCardLines(series, time, state.timeframe), ...hlCardLines(hl, time, state.lsHlUnit, state.lsHl), ...hlMissing];
     // One series: a row that repeats the header; no table, and the popup stays. Hyperliquid's lines alone: the head names it, the rows the groups.
     const alone = !series.length && hl.length > 0;
     const rows = boxedRows([...lsTableRows(series, time, p), ...hlTableRows(hl, time, p, alone)], rowKeys, rowColors, hidden, p.muted);
@@ -943,6 +1001,20 @@ export class LsPane extends TimePane {
       const at = hlAt(line, time), tag = hlTag(line.key);
       return at ? `${tag} <b class="${at.point.long > 0.5 ? 'bid' : at.point.long < 0.5 ? 'ask' : ''}">${pct(at.point.long)}</b>` : `<span class="muted">${tag} –</span>`;
     });
+    if (isPhone()) {
+      const shares = [...shownOn.flatMap(s => { const q = lsAt(s.points, time, s.periodMs); return q ? [q.long * 100] : []; }), ...hlOnly.flatMap(line => { const at = hlAt(line, time); return at ? [at.point.long * 100] : []; })];
+      const lead = shareAnswer(shares), when = clock(time, true), older = !!hover && Number.isFinite(newest) && time < newest;
+      const readable = series.filter(s => s.status !== 'serverOnly'), read = readable.filter(s => s.status !== 'failed' && lsAt(s.points, time, s.periodMs)).length;
+      if (!lead) { this.#reading = null; this.#phone.nothing(hover ? when : null); }
+      else {
+        this.#reading = () => tableReading(['', t('Longs'), t('Shorts'), '×'], rows, when);
+        // Counted alike in both lines: the venues whose reading is in the answer, Hyperliquid's groups being one. Sideways the caveat stands in this line itself.
+        const extra = hlOnly.length && !series.some(s => keyOf(s.id) === 'hyperliquid') ? 1 : 0, venues = shownOn.filter(s => lsAt(s.points, time, s.periodMs)).length + extra, who = LS_WHO()[state.lsMetric];
+        const short = !this.#loading && read < readable.length;
+        this.#phone.say({ lead, rest: short && layoutMode() === 'phone-landscape' ? [] : [{ text: tn(venues, '{n} venue', '{n} venues') }], at: older ? when : null, scope: ids.length ? who : venueLabel(HL),
+          caveat: short ? t('{n} of {m} venues', { n: read + extra, m: readable.length + extra }) : null });
+      }
+    }
     // Eight bands' figures do not fit a header (they were cut at its end): it names them, and the table and the popup read them.
     const bands = state.lsHl === 'pnl' ? t('8 PnL bands') : state.lsHl === 'size' ? t('8 size bands') : '';
     setHtml(readout, `${t('long')} ${[...parts, ...(hlOnly.length ? [`${venueLabel(HL)} ${bands ? `<span class="muted">${bands}</span>` : hlParts.join(' ')}`] : [])].join(' ')}`);

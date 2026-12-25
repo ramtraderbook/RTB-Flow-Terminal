@@ -175,7 +175,7 @@ export function depthBandLines(b: DepthBand): InfoLine[] {
 /**
  * What the liquidation column's card says for the row [lo, hi) under the pointer: the side's levels and the row's prices, what still stands
  * there (and for Liq + stops its two parts), how many positions or orders the snapshot puts there and the largest, then the band from the
- * price to the pointer and its mirror, which side is heavier and by how much (`liqBandVerdict`), with their totals where no pill shows them (a phone's strip).
+ * price to the pointer and its mirror, which side is heavier and by how much (`liqBandVerdict`), with their totals where no pill shows them (a split's sub-column).
  */
 /**
  * The prices the liquidation card speaks of for a pointer at `at`: the column's row (`step` wide), on the snapshot's own bins (`unit` wide,

@@ -551,6 +551,19 @@ export const GLOWS: Record<LevelStyle, { ground: number; bands: readonly GlowBan
   plain: { ground: 1, bands: [] },
 };
 const GLOW_FULL = 1, GLOW_GONE = 4;
+/** The most pixels of the picture on a touch screen: a phone's whole plot at its sharpest, a large tablet's at one row to a CSS pixel. */
+const TOUCH_MOST = 900_000;
+/**
+ * The picture's size for a plot of `pw` by `ph` CSS pixels: a column to two of them and a row to each (at true prices; else to two), twice the rows
+ * on a sharp screen (`up`). A phone's plot is a third of a desktop's and its screen draws two or three points to a pixel, so it gets a column to
+ * each and the doubled rows as well (Karl, 2026-12-23: the phone's map must not look worse than the desktop's); a tablet's plot is held to
+ * `TOUCH_MOST`.
+ */
+export function pictureOf(pw: number, ph: number, dpr: number, touch: boolean, atPrices: boolean): { cols: number; cells: number; up: 1 | 2 } {
+  const cells = Math.max(1, atPrices ? Math.min(1400, Math.round(ph)) : Math.min(1000, Math.round(ph / 2))), fits = (cols: number): boolean => cols * cells * 2 <= TOUCH_MOST;
+  const cols = Math.max(1, Math.min(1200, Math.round(touch && dpr >= 1.5 && fits(pw) ? pw : pw / 2)));
+  return { cols, cells, up: dpr >= 1.25 && (!touch || fits(cols)) ? 2 : 1 };
+}
 export interface GlowInput {
   cols: number; cells: number; style: LevelStyle;
   /** Rows of the picture to one of the grid's (which are a CSS pixel each), and a price cell's height in CSS pixels. */

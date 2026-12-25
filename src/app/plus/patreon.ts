@@ -31,7 +31,7 @@
  */
 import { el } from '../dom.ts';
 import { t } from '../i18n.ts';
-import { PLUS_API, issuerOriginOf, PLUS_CONTACT, PLUS_ENT, plusTiers } from './config.ts';
+import { PLUS_API, issuerOriginOf, PLUS_CONTACT, PLUS_ENT, PRO_ENT, plusTiers } from './config.ts';
 import { entNamed, entOf, errorOf, parsePass, plus, readGrant, type Plus, type Post } from './pass.ts';
 import { withTimeout } from './request-timeout.ts';
 import { cannotHere, offlineText, onText } from './key.ts';
@@ -417,11 +417,11 @@ export interface PatreonView {
  * "until tomorrow" would read as Plus ending tomorrow. A membership this browser could not keep (`unstored`) says it holds in this tab only;
  * a page that can start no login (`elsewhere`) says where it works.
  */
-export function patreonView(m: { standing: TierStanding; why: string; unverified: boolean; unstored?: boolean; elsewhere?: boolean; levelled?: boolean; upstream?: boolean; unavailable?: boolean }, last: PatreonOutcome | null): PatreonView {
+export function patreonView(m: { standing: TierStanding; why: string; unverified: boolean; unstored?: boolean; elsewhere?: boolean; levelled?: boolean; upstream?: boolean; unavailable?: boolean; pro?: boolean }, last: PatreonOutcome | null): PatreonView {
   // A member who joined a moment ago is not in the Worker's member list yet: a login again makes it look once more (coordinator, 2026-12-02).
   const noTier = t('No Plus tier on this Patreon account. Joined just now? Log in again in a minute.');
   // Below Plus's level: a Patreon login's key (its pass names a level: the member list does not hold a Plus tier for it yet), or a gift key's.
-  const status: PatreonView['status'] = m.standing === 'on' ? { tone: 'ok', text: m.unstored ? t('Plus is on in this tab only.') : onText(null) }
+  const status: PatreonView['status'] = m.standing === 'on' ? { tone: 'ok', text: m.pro ? (m.unstored ? t('Pro is on in this tab only.') : t('Pro is on in this browser.')) : m.unstored ? t('Plus is on in this tab only.') : onText(null) }
     : m.standing === 'below' ? { tone: 'plain', text: m.levelled ? noTier : t('Your key no longer opens Plus.') }
       : m.standing === 'ended' ? { tone: 'plain', text: m.why === 'membership_ended' ? t('Your Patreon membership no longer includes Plus.') : t('Plus has ended in this browser. Everything free stays.') }
         : m.standing === 'checking' ? (m.unverified ? { tone: 'error', text: m.upstream ? patreonDown() : m.unavailable ? unavailable() : offlineText() } : { tone: 'checking', text: t('Checking Plus with the server…') })
@@ -449,7 +449,7 @@ export function patreonNow(member: Pick<Plus, 'state' | 'pass'> & Partial<Pick<P
   // that is let go, without a word to the listeners, as the surfaces are drawn now (Sol r3, P3-3).
   if (standing === 'on' && outcome !== null && outcome.kind !== 'claiming') outcome = null;
   return patreonView({ standing, why: member.why ?? '', unverified, unstored: member.unstored === true, elsewhere: origin !== '' && !loginHere({ framed: false, origin }),
-    levelled: entNamed(pass), upstream: unverified && member.unverifiedWhy === 'upstream', unavailable: unverified && member.unverifiedWhy === 'not_configured' }, outcome);
+    levelled: entNamed(pass), pro: entOf(pass) >= PRO_ENT, upstream: unverified && member.unverifiedWhy === 'upstream', unavailable: unverified && member.unverifiedWhy === 'not_configured' }, outcome);
 }
 
 /** What a login that just came back and left Plus off has to say (it failed, or the account has no Plus tier), or null (it worked, or the visitor cancelled it). */

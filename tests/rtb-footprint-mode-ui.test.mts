@@ -6,6 +6,7 @@ import { LANGUAGES } from '../src/app/i18n.ts';
 import { SECTIONS } from '../src/app/guide/content.ts';
 import { guideStrings } from '../src/app/guide/strings.ts';
 import { RTB_MODE_SECTION, RTB_SECTIONS, RTB_SIGNALS_SECTION } from '../src/rtb/guide/sections.ts';
+import { RTB_GUIDE_REBRANDED } from '../src/rtb/guide/overlay.ts';
 
 const codes = LANGUAGES.map(l => l.code).filter(code => code !== 'en');
 const read = (file: string): string => fs.readFileSync(path.resolve(file), 'utf8');
@@ -43,7 +44,7 @@ test('the mode guide section is the fourth RTB section, joins SECTIONS and keeps
 
 test('the eleven RTB guide packs translate every mode section string and keep upstream guide keys out of the overlay', () => {
   const strings = guideStrings([...RTB_SECTIONS, RTB_MODE_SECTION, RTB_SIGNALS_SECTION], '');
-  const expected = [...new Set(strings)].sort();
+  const expected = [...new Set([...strings, ...RTB_GUIDE_REBRANDED])].sort();
   assert.ok(expected.includes(RTB_MODE_SECTION.title), 'title is a guide string');
   for (const code of codes) {
     const pack = json(`src/rtb/guide/i18n/${code}.json`) as Record<string, string>;
@@ -60,7 +61,7 @@ test('the eleven RTB guide packs translate every mode section string and keep up
 
 test('the page overlay packs carry every mode text in all eleven languages', () => {
   const keys = [
-    'Footprint mode', 'Enter footprint mode', 'Leave footprint mode', 'Leave', 'Heat behind', 'Candles across',
+    'Footprint mode', 'Enter footprint mode', 'Leave footprint mode', 'Heat behind', 'Candles across', // RTB: 'Leave' is upstream's word now (in its pack)
     'Show statistics under the candles',
     'Zones and untouched POC in the mode',
     'Turn Stacked imbalance zones and Untouched points of control on while in the mode; off turns them off. Leaving restores the zone and point-of-control switches you had.',

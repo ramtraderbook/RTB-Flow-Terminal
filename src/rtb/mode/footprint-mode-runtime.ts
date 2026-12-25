@@ -218,6 +218,10 @@ export function createFootprintModeRuntime(deps: FootprintModeDeps, env: Footpri
   let appliedHeat: number | null = null;
   let toolFocus = false, barFocus = false;
   let destroyed = false;
+  /** RTB: Macro view resting: while it shows our tab, timers and observers rest and wake when the Live view returns. */
+  const inMacroView = (): boolean => { try { return typeof document !== 'undefined' && document.documentElement?.dataset?.view === 'macro'; } catch { return false; } };
+  let resting = inMacroView();
+  const isResting = (): boolean => resting || inMacroView();
   /** RTB: measure the Bar stats pane header and column while the mode holds its temporary height (Layout owns the height). */
   let statsColumnObserver: ResizeObserver | null = null;
   let statsObservedColumn: HTMLElement | null = null;
@@ -253,13 +257,13 @@ export function createFootprintModeRuntime(deps: FootprintModeDeps, env: Footpri
   const observeStatsColumn = (column: HTMLElement): void => {
     if (typeof ResizeObserver !== 'function' || statsObservedColumn === column) return;
     statsColumnObserver?.disconnect();
-    statsColumnObserver = new ResizeObserver(() => { if (state.active && !destroyed) syncStatsPane(); });
+    statsColumnObserver = new ResizeObserver(() => { if (state.active && !destroyed && !isResting()) syncStatsPane(); });
     statsColumnObserver.observe(column);
     statsObservedColumn = column;
   };
   function syncStatsPane(): void {
     const layout = deps.layout;
-    if (!layout) return;
+    if (!layout || isResting()) return;
     const active = state.active && state.showStats && layoutMode() === 'desktop' && store.state.show.stats === true;
     if (!active) {
       if (statsHeightHeld) { statsHeightHeld = false; layout.setTemporaryHeight('bars', null); }
@@ -334,9 +338,9 @@ export function createFootprintModeRuntime(deps: FootprintModeDeps, env: Footpri
   }
 
   function startHeartbeat(): void {
-    if (heartbeat) return;
+    if (heartbeat || isResting()) return;
     if (typeof window === 'undefined' || typeof window.setInterval !== 'function') return;
-    heartbeat = window.setInterval(() => { if (state.active && !destroyed) persist(); }, MODE_HEARTBEAT_MS);
+    heartbeat = window.setInterval(() => { if (state.active && !destroyed && !isResting()) persist(); }, MODE_HEARTBEAT_MS);
   }
   function stopHeartbeat(): void {
     if (!heartbeat) return;
@@ -402,15 +406,18 @@ export function createFootprintModeRuntime(deps: FootprintModeDeps, env: Footpri
     }
   }
   function placeInkOnFp(): void {
-    if (!runtime || !state.active || !isPhoneLayout() || !runtime.fpBtn) return;
+    if (!runtime || !state.active || !isPhoneLayout() || isResting() || !runtime.fpBtn) return;
     placeInk(runtime.fpBtn);
     if (runtime.fpBtn.classList.contains('on')) inkOnFp = true;
   }
   function restoreInkToDockTab(): void {
-    if (!runtime || !isPhoneLayout()) return;
+    if (!runtime || !isPhoneLayout() || isResting()) return;
     const active = dock.tab;
-    const button = dock.root.querySelector<HTMLButtonElement>(`button[data-tab="${active}"]`);
-    placeInk(button);
+    // RTB: upstream's new dock gives a pane under More no visible bar button; its mark sits on the More key then.
+    const buttons = tabButtons().filter(button => String(button.dataset.tab) === active && String(button.dataset.tab) !== FOOTPRINT_MODE_TAB && !button.hidden);
+    const root = dock.root as unknown as { querySelector?: (selector: string) => HTMLElement | null };
+    const more = buttons[0] ?? (typeof root.querySelector === 'function' ? root.querySelector('.dock-more') : null);
+    placeInk(more);
   }
 
   /** Every dock tab button (our FP button included), whether the root is a real DOM or a minimal test double. */
@@ -449,7 +456,7 @@ export function createFootprintModeRuntime(deps: FootprintModeDeps, env: Footpri
   }
 
   function showDockActive(placeInkNow = true): void {
-    if (!runtime || !state.active || !isPhoneLayout()) return;
+    if (!runtime || !state.active || !isPhoneLayout() || isResting()) return;
     markTabs(true);
     inkOnFp = true;
     if (placeInkNow) placeInkOnFp();
@@ -481,7 +488,7 @@ export function createFootprintModeRuntime(deps: FootprintModeDeps, env: Footpri
   /** On a desktop compact bar (a wide touch tablet) the map corner tools are removed: mount our own FP* key in the toolbar. */
   function ensureBarControl(): void {
     const rt = runtime, barBtn = rt?.fpBar;
-    if (!rt || !barBtn) return;
+    if (!rt || !barBtn || isResting()) return;
     const doc = typeof document !== 'undefined' ? document : null;
     const bar = doc?.querySelector<HTMLElement>('.toolbar .tb-bar') ?? null;
     if (!bar) {
@@ -489,11 +496,11 @@ export function createFootprintModeRuntime(deps: FootprintModeDeps, env: Footpri
       if (rt.observedToolbar !== null) { rt.barObserver?.disconnect(); rt.barObserver = null; rt.observedToolbar = null; }
       return;
     }
-    if (barBtn.parentElement !== bar) {
-      const spacer = bar.querySelector<HTMLElement>('.spacer');
-      if (spacer && spacer.parentElement === bar) spacer.before(barBtn);
-      else bar.append(barBtn);
-    }
+    // RTB: upstream's compact bar keeps its spacer inside .tb-row.tb-main; mount FP in that row beside it (or the bar itself in a minimal DOM).
+    const spacer = bar.querySelector<HTMLElement>('.spacer');
+    if (spacer && spacer.parentElement) {
+      if (barBtn.parentElement !== spacer.parentElement || barBtn.nextElementSibling !== spacer) spacer.before(barBtn);
+    } else if (barBtn.parentElement !== bar) bar.append(barBtn);
     updateBarTool();
     if (barFocus && doc && doc.activeElement !== barBtn) barBtn.focus();
     const toolbar = bar.parentElement ?? bar;
@@ -509,7 +516,7 @@ export function createFootprintModeRuntime(deps: FootprintModeDeps, env: Footpri
   /** Put the FP control where a person can see it without covering map text: corner tools (desktop) or compact toolbar. */
   function ensureMapTool(): void {
     const rt = runtime, tool = rt?.fpTool, bar = rt?.fpBar;
-    if (!rt || !tool || !bar) return;
+    if (!rt || !tool || !bar || isResting()) return;
     if (isPhoneLayout()) {
       if (tool.parentElement) tool.remove();
       toolFocus = false;
@@ -555,7 +562,7 @@ export function createFootprintModeRuntime(deps: FootprintModeDeps, env: Footpri
 
   function updateVisuals(placeInkNow = true): void {
     const rt = runtime;
-    if (!rt) return;
+    if (!rt || isResting()) return;
     const nextHeat = state.active ? modeHeatStrength(paletteOf(store.state.theme), state.heatBehind) : null, heatChanged = nextHeat !== appliedHeat;
     appliedHeat = nextHeat;
     setFootprintModeHeat(nextHeat);
@@ -600,6 +607,20 @@ export function createFootprintModeRuntime(deps: FootprintModeDeps, env: Footpri
     }
   }
 
+  /** RTB: Macro view entered or left: rest everything per-frame while it shows and sync everything again on return. */
+  function syncResting(): void {
+    const next = inMacroView();
+    if (next === resting) return;
+    resting = next;
+    if (resting) {
+      stopHeartbeat();
+      if (pendingRaf && typeof cancelAnimationFrame === 'function') { cancelAnimationFrame(pendingRaf); pendingRaf = 0; }
+      return;
+    }
+    updateVisuals(true);
+    if (state.active) { startHeartbeat(); if (pendingFit) schedulePendingFit(); }
+  }
+
   function currentTfMs(): number { return TIMEFRAMES[store.state.timeframe] ?? 3_600_000; }
 
   function plotHeight(): number {
@@ -630,15 +651,22 @@ export function createFootprintModeRuntime(deps: FootprintModeDeps, env: Footpri
     return fit ? { ...view, p0: fit.p0, p1: fit.p1 } : { ...view };
   }
 
+  /** RTB: upstream's liveShare floor (lanes of levels right of the live edge), when the pane exposes it. */
+  function modeLiveShare(): number {
+    const h = heat as unknown as { modeLiveShare?: () => number };
+    try { const v = h.modeLiveShare?.(); return typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : 0; } catch { return 0; }
+  }
+
   function refitMode(): void {
     if (!state.active) return;
+    if (isResting()) { pendingFit = true; return; }
     if (!plotReady()) { pendingFit = true; schedulePendingFit(); return; }
     pendingFit = false;
     const tfMs = currentTfMs();
     const target = zoomTarget({ plotW: heat.plotW, tfMs, setting: state.candles, phonePortrait: layoutMode() === 'phone', dpr: dprOf(), numberSize: state.numberSize, signals: state.signals });
     const follow = store.state.followLive;
     resetFootprintModeLiveFollow(follow);
-    const next = targetView(heat.view, follow, pageNow(), target.spanMs, currentTfMs());
+    const next = targetView(heat.view, follow, pageNow(), target.spanMs, currentTfMs(), modeLiveShare());
     heat.setModeView(fittedView(next.view), follow, next.liveMargin);
     viewApplied = true;
     modeLiveMargin = next.liveMargin;
@@ -648,7 +676,7 @@ export function createFootprintModeRuntime(deps: FootprintModeDeps, env: Footpri
 
   /** The late one-shot price fit: the first own candles of the current timeframe that arrive after a time-only entry or refit. */
   function tryLatePriceFit(): void {
-    if (!state.active || !viewApplied || !priceFitPending) return;
+    if (isResting() || !state.active || !viewApplied || !priceFitPending) return;
     const s = store.state;
     if (s.seriesInstrument !== s.marketId) { priceFitPending = false; return; }
     if (!ownCandlesReady()) return;
@@ -659,7 +687,7 @@ export function createFootprintModeRuntime(deps: FootprintModeDeps, env: Footpri
   }
 
   function schedulePendingFit(): void {
-    if (pendingRaf || !pendingFit) return;
+    if (pendingRaf || !pendingFit || isResting()) return;
     if (typeof requestAnimationFrame === 'function') {
       pendingRaf = requestAnimationFrame(() => {
         pendingRaf = 0;
@@ -669,7 +697,7 @@ export function createFootprintModeRuntime(deps: FootprintModeDeps, env: Footpri
     }
   }
   function tryPendingFit(): void {
-    if (!pendingFit || !state.active) return;
+    if (!pendingFit || !state.active || isResting()) return;
     if (!plotReady()) return;
     pendingFit = false;
     refitMode();
@@ -696,7 +724,7 @@ export function createFootprintModeRuntime(deps: FootprintModeDeps, env: Footpri
     persist();
     applyModePatch(entered.patch);
     if (ready) {
-      const view = targetView(snapshot.view, snapshot.follow, now, entered.zoom.spanMs, currentTfMs());
+      const view = targetView(snapshot.view, snapshot.follow, now, entered.zoom.spanMs, currentTfMs(), modeLiveShare());
       heat.setModeView(fittedView(view.view), snapshot.follow, view.liveMargin);
       viewApplied = true;
       pendingFit = false;
@@ -880,14 +908,14 @@ export function createFootprintModeRuntime(deps: FootprintModeDeps, env: Footpri
   });
 
   if (typeof MutationObserver === 'function') {
-    const rootObserver = new MutationObserver(() => { if (runtime) { markHeatCanvas(); ensureMapTool(); } });
+    const rootObserver = new MutationObserver(() => { if (runtime && !isResting()) { markHeatCanvas(); ensureMapTool(); } });
     rootObserver.observe(heat.root, { childList: true });
     runtime.rootObserver = rootObserver;
   }
 
   // Tapping Map while FP is active leaves the mode before the Map button's own handler runs (the dock tab is already Map).
   dock.root.addEventListener('click', event => {
-    if (!state.active) return;
+    if (!state.active || isResting()) return;
     const target = event.target instanceof Element ? event.target.closest<HTMLElement>('button[data-tab]') : null;
     const tab = target?.dataset.tab ?? '';
     const action = modeTabAction(tab, true);
@@ -897,8 +925,9 @@ export function createFootprintModeRuntime(deps: FootprintModeDeps, env: Footpri
   // Any other dock tab change leaves the mode; a Map change while active keeps the ink under FP.
   const originalOnChange = dock.onChange;
   dock.onChange = tab => {
+    syncResting();
     originalOnChange(tab);
-    if (!state.active) return;
+    if (resting || !state.active) return;
     if (tab !== 'map') leaveMode({ showMap: false, restoreView: true, keepStats: tab === 'stats' });
     else showDockActive();
   };
@@ -908,21 +937,21 @@ export function createFootprintModeRuntime(deps: FootprintModeDeps, env: Footpri
   const originalShow = dock.show.bind(dock);
   dock.show = tab => {
     originalShow(tab);
-    if (!state.active || !isPhoneLayout()) return;
+    if (resting || !state.active || !isPhoneLayout()) return;
     if (dock.tab !== 'map') leaveMode({ showMap: false, restoreView: true, keepStats: tab === 'stats' });
     else showDockActive();
   };
   const originalSelect = dock.select.bind(dock);
   dock.select = tab => {
     originalSelect(tab);
-    if (!state.active || !isPhoneLayout()) return;
+    if (resting || !state.active || !isPhoneLayout()) return;
     leaveMode({ showMap: false, restoreView: true, keepStats: tab === 'stats' });
   };
   const originalSync = typeof dock.sync === 'function' ? dock.sync.bind(dock) : null;
   if (originalSync) {
     dock.sync = show => {
       originalSync(show);
-      if (!state.active || !isPhoneLayout()) return;
+      if (resting || !state.active || !isPhoneLayout()) return;
       if (dock.tab !== 'map') leaveMode({ showMap: false, restoreView: true });
       else showDockActive();
     };
@@ -953,6 +982,11 @@ export function createFootprintModeRuntime(deps: FootprintModeDeps, env: Footpri
 
   const unsubscribe = store.subscribe((current, changed) => {
     if (destroyed) return;
+    // RTB: while Macro shows the mode rests; a footprint-off change still leaves it cleanly for when Live returns.
+    if (isResting()) {
+      if (state.active && changed.has('show') && !current.show.footprint) leaveMode({ showMap: false, restoreView: true, keepFootprintOff: true });
+      return;
+    }
     if (changed.has('theme')) updateVisuals(false);
     if (state.active) {
       if (changed.has('show') && !current.show.footprint) {
@@ -979,14 +1013,14 @@ export function createFootprintModeRuntime(deps: FootprintModeDeps, env: Footpri
     else syncStatsPane();
   });
 
-  const offLayoutMode = onLayoutMode(() => { updateVisuals(); if (pendingFit) tryPendingFit(); });
+  const offLayoutMode = onLayoutMode(() => { if (isResting()) return; updateVisuals(); if (pendingFit) tryPendingFit(); });
 
   let plotObserver: ResizeObserver | null = null;
   let dockObserver: ResizeObserver | null = null;
   if (typeof ResizeObserver === 'function') {
-    plotObserver = new ResizeObserver(() => { if (pendingFit) tryPendingFit(); });
+    plotObserver = new ResizeObserver(() => { if (pendingFit && !isResting()) tryPendingFit(); });
     plotObserver.observe(heat.root);
-    dockObserver = new ResizeObserver(() => { if (state.active && isPhoneLayout()) placeInkOnFp(); });
+    dockObserver = new ResizeObserver(() => { if (state.active && isPhoneLayout() && !isResting()) placeInkOnFp(); });
     dockObserver.observe(dock.root);
   }
 
@@ -995,7 +1029,7 @@ export function createFootprintModeRuntime(deps: FootprintModeDeps, env: Footpri
     const before = { heatBehind: state.heatBehind, candles: state.candles, showStats: state.showStats, candleLevels: state.candleLevels, zonesPoc: state.zonesPoc, signals: state.signals, numberSize: state.numberSize };
     const rowsBefore = state.rows.join('\u0000');
     syncSettingsFromStorage();
-    if (!runtime || destroyed) return;
+    if (!runtime || destroyed || isResting()) return;
     if (state.rows.join('\u0000') !== rowsBefore) { /* rows applied by the next enter or panel redraw */ }
     if (state.active && state.heatBehind !== before.heatBehind) updateVisuals(false);
     if (state.active && state.candles !== before.candles) refitMode();

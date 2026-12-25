@@ -1,5 +1,6 @@
 import { PREVIOUS_CVD_SOURCES, PREVIOUS_HEATMAP_SOURCES, PREVIOUS_VWAP_SOURCES } from './starter-previous.ts';
 import { t } from '../i18n.ts';
+import { isPhone } from '../device.ts';
 import { ROW_DEFAULT, SCRIPT_API, type ScriptRecord } from './records.ts';
 
 /**
@@ -444,7 +445,8 @@ export const STARTER_ID = 'vwap-with-bands', HEATMAP_ID = 'stochastic-heat-map',
 
 /**
  * The scripts a page starts with before it has kept any: the rolling VWAP with its bands on the map, on (Karl, 2026-10-28: shown to every
- * visitor), and the stochastic heat map in a row under the map, off until switched on (it was on from 2026-10-27; a row under the map takes
+ * visitor), but off on a phone (Karl, 2026-12-23: its three lines and the row that names them lay over the price on the small map), and the
+ * stochastic heat map in a row under the map, off until switched on (it was on from 2026-10-27; a row under the map takes
  * height from it), and the spot and perpetual CVD with its tags in a row, off (a user's, 2026-11-11), and the strong and weak highs and lows
  * on the map, off (a user's, 2026-11-17), and the liquidation profile table on the map, off (Karl, 2026-12-20), so the Scripts panel opens on
  * five to read, change and learn from.
@@ -453,7 +455,7 @@ export const STARTER_ID = 'vwap-with-bands', HEATMAP_ID = 'stochastic-heat-map',
  */
 export function starterScripts(): ScriptRecord[] {
   return [
-    { id: STARTER_ID, name: t('VWAP with bands'), source: VWAP_SOURCE, options: {}, on: true, api: SCRIPT_API, height: ROW_DEFAULT, place: 'map' },
+    { id: STARTER_ID, name: t('VWAP with bands'), source: VWAP_SOURCE, options: {}, on: !isPhone(), api: SCRIPT_API, height: ROW_DEFAULT, place: 'map' },
     { id: HEATMAP_ID, name: t('Stochastic heat map'), source: HEATMAP_SOURCE, options: {}, on: false, api: SCRIPT_API, height: 160, place: 'pane' },
     { id: CVD_ID, name: t('Spot and perpetual CVD'), source: CVD_SOURCE, options: {}, on: false, api: SCRIPT_API, height: ROW_DEFAULT, place: 'pane' },
     { id: SWING_ID, name: t('Strong and weak highs and lows'), source: SWING_SOURCE, options: {}, on: false, api: SCRIPT_API, height: ROW_DEFAULT, place: 'map' },
