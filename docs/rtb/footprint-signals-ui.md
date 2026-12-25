@@ -24,7 +24,7 @@ drawing, settings, hover, legend and status modules live beside them but outside
   coverage not reaching this candle or size, and confirmed cap; not-judged answers kept apart from nothing found; live orders never cut
   by a slow PC clock). Coverage is cached per print-book revision/version and view, not re-read on idle frames. An unchanged frame returns the same
   maps/objects with zero detector work. Every switch off clears the last frame so no stale hover text remains. `SignalsFrame` has `exhaustion`, `unusual`, `orders`, `coverage`, `unjudged`, `path`.
-- `signal-draw.ts` — draws the three marks after bars and numbers in every painter (default bars and the three styles): shrinking
+- `signal-draw.ts` — draws the three marks after bars and numbers in every painter (default bars and the three styles), each with its own opacity (the numbers' level when numbers print, else the bars' level, the same in every style, never the canvas opacity left by the last row; JD-B-101): shrinking
   tabs (exhaustion), solid neutral tab (unusual), solid side-coloured pennants (large orders buy/sell, both stacked with a 1 px
   ink gap). Every shape is painted over a **solid panel-colour halo** (the panel colour, `candleHalo(p)` = `p.panel`, `SIGNAL_HALO_PX = 1` px
   outside the ink, opaque at full presence) before its ink; neutral ink uses `footprintText`; side pennants use `numberInk`, which
@@ -66,16 +66,20 @@ $0.10, $0.10 and $0.25. It never depends on zoom or the grouping. `signalFineWan
 whole candles plus `SIGNAL_FINE_MARGIN_BARS` (2) candles on each side.
 
 `SignalHost` (new module, keeping upstream hooks tiny) keeps a second `FootprintData` (`fine`) loaded through the same footprint
-route with that fixed row step, only while **Exhaustion at the extremes** is on and the footprint draws, with its own budget and
-settled bars kept; it is cleared when exhaustion is off and follows `olderChanged`/`lateHours` like the other loads.
+route with that fixed row step, only while **Exhaustion at the extremes** is on, the footprint draws, its marks can draw at the
+current level of detail (bars present and numbers or tall enough rows) and the view spans at most `SIGNAL_FINE_MAX_CANDLES`
+(120) candles; a zoomed-out view over a week asks nothing. The load is bounded by `withFootprintDeadline` (20 s), so a request
+that never settles frees the loader for the next frame and a late answer is dropped (JD-A-101, JD-B-103). It keeps its own budget
+and settled bars, is cleared when exhaustion is off, and follows `olderChanged`/`lateHours` like the other loads.
 `signalUnusualFrom` extends the footprint load backward by the allowed recent stretch (`length × span factor` = 60 slots, never beyond the week kept; nothing extra on 1d) while
 **Unusual cells** is on, so the live map actually holds the baseline those cells are judged against even with holes in the recording. `SignalsView.frame`
 reads exhaustion from that fine data (falling back to the drawn data only when no fine load is supplied, e.g. old adapter tests),
 draws the mark at the drawn row that holds the fine extreme (by the middle of the fine row, never the nearest row boundary), and passes the fine step so hover figures and prices are the fine
-ones. When the fine load is absent (step 0 / no bars — an older server or not yet answered), or the detector answers
-`judged: false`, the row is reported as **not judged** (reason `fine-missing`, `range` or `history`), apart from “judged, nothing
-found”: the panel's one-line note says `Not judged on some candles:` plus the plain reasons, and the row hover says “Range too
-small to judge” where the range cannot resolve the bands.
+ones. When the fine load is absent (step 0 / no bars), or the detector answers
+`judged: false`, the row is reported as **not judged** (reason `fine-loading` while it is in flight or not answered yet, `fine-missing`
+where the source gave no fine rows, `range` or `history`), apart from “judged, nothing found”: the panel's one-line note says
+`Not judged on some candles:` plus the plain reasons, and the row hover says “Still loading fine rows…” from “No fine rows from
+this source”, and “Range too small to judge” where the range cannot resolve the bands (JD-B-106).
 
 Measured on the live local server `http://127.0.0.1:8787` with GET only (Hyperliquid BTC-PERP, 16 candles per question: a
 12-candle mode view plus the 2-candle margin each side): 5m at the fixed $2 step returned 29,114 bytes in 2.2 ms (1.8 ms repeat);
@@ -103,6 +107,10 @@ signals on 116.6 / 166.6 ms.
 The fine load has its own `SignalsCache`: sharing one with the drawn rows reset both on every frame, so an unchanged frame
 recomputed everything. An unchanged frame with a fine load now returns the same frame object.
 
+`HeatPane.footprintCellUnder` widens the row hit to `SignalHost.hitWidth(layout)` (the column plus its reserved end piece), so
+pointing at a mark in the 14 px end piece shows that row's hover (JD-B-102). The exhaustion switch, legend and tooltip say exactly
+3 equal price bands (not “3 or more”; JD-B-107).
+
 Unusual cells and large orders are read from the drawn rows; `signal-row-step.ts` publishes that step (or, with the footprint
 hidden, the one it would draw) so their alerts judge the same rows. When no map step has been published yet (a phone opened on a tab
 that covers the map), the alerts work out a sound step of their own (`fallbackSignalRowStep`) from the fine step for the price, the
@@ -115,13 +123,17 @@ step rules as soon as it draws.
 `src/app/footprint/signal-alert-panel.ts` appends the **Footprint signals** rows to the Sounds panel: the three alert
 switches (`sounds.panels.footprint.exhaustion|unusual|orders`, all off), the order alert's own **Smallest order to alert
 (USD)** threshold (`sounds.panels.footprint.minOrderUsd`, default BTC-sized $5M, scaled with the coin) and the marks'
-**Smallest large order** (`state.footprint.signalMinOrderUsd`), plus notes stating the two-minute settlement wait, that
-the footprint need not be shown, that bars load only while a switch is on, that hidden or sleeping tabs may miss a candle
-like other candle-close alerts, that nothing fires in a replay, and that unusual cells need 30 recorded candles (not on
-1d). Returning from replay, another coin, market set or timeframe, sounds off or sleep arms afresh, so only candles that settle
+**Smallest large order** (`state.footprint.signalMinOrderUsd`, default $1.5M); the notes say the order alert has a size of its own
+($5M) above the marks' ($1.5M; JD-A-105), the two-minute settlement wait, that the footprint need not be shown, that bars load only
+while a switch is on, that a hidden tab whose timers slow to about once a minute still alerts for the candle settled since its
+last tick while a tab asleep for minutes (a gap over 90 s) misses those candles (JD-B-104), that nothing fires in a replay, and
+that unusual cells need 30 recorded candles (not on 1d). Returning from replay, another coin, market set or timeframe, sounds off or sleep arms afresh, so only candles that settle
 while the alerts are active and watched alert; the order alert's orders are private rows of its own (it never touches the hub's
 book or floors), the hub is handed to the loader when `main.ts` builds the alerts (one marked line), an unanswered request stops
-holding the loader after 20 s and its late answer is dropped, the hover and the alerts say one order or several with `tn()`, coverage
+holding the loader after 20 s and its late answer is dropped, the alert's print call asks `printsOf` for the chart's markets alone
+where available, else narrows a cut answer by size and tells a cut that may hide an alert order in Recent (JD-A-104), the
+footprint bars loads have the same 20 s deadline (JD-A-101), the hover and the alerts say one order or several with `tn()` (the
+unusual alert's `marked {n}` included; JD-B-108), coverage
 and the per-answer stamp come from the hub's own answer evidence, and a flat baseline omits sigma. The alert switches are also
 persisted in `state.sounds` (read field by field by `readPanelSounds`) and obey the
 master Sounds switch, the four-sounds cap, the Recent list and Notify's Panel alerts switch and sender lock.

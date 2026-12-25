@@ -19,6 +19,11 @@ export function signalRowLayout<T extends BaseRowLayout>(base: T, settings: Sign
   return { ...base, colWidth: Math.max(1, base.colWidth - reserve), endPiece: Math.min(reserve, Math.max(0, base.colWidth - 1)) };
 }
 
+/** Width of the row's column including the signal end piece: the hit area of a footprint row while marks reserve room. */
+export function signalRowHitWidth(layout: BaseRowLayout & { endPiece?: number }): number {
+  return layout.colWidth + (layout.endPiece ?? 0);
+}
+
 export const SIGNAL_MARK_PRIORITY = ['orders', 'exhaustion', 'unusual'] as const;
 export type SignalMarkKind = (typeof SIGNAL_MARK_PRIORITY)[number];
 

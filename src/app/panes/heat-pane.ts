@@ -120,7 +120,7 @@ import { publishSignalRowStep } from '../footprint/signal-row-step.ts'; // RTB: 
 import { footprintRowStep } from '../footprint/grouping-status.ts'; // RTB: fixed price grouping seam (pure decision, hysteresis and notice in our module)
 import { footprintModeLiveFollow, footprintModeLod } from '../../rtb/mode/footprint-mode-lod.ts'; // RTB: footprint mode keeps the heat map at its own strength
 import { footprintPainter } from '../footprint/styles/index.ts'; // RTB: footprint style table seam
-import { SignalHost, signalPrintFloor, signalUnusualFrom } from '../footprint/signal-host.ts'; // RTB: footprint signals seam
+import { SignalHost } from '../footprint/signal-host.ts'; // RTB: footprint signals seam
 import { withFootprintNumberSize, numberFrameGeometry } from '../footprint/number-size.ts'; // RTB: printed number size seam
 import { cutForReplay, paintVwap, type VwapLine } from '../vwap/paint.ts';
 import { DRAG_MIN_PX, MINUTE, selects, type RangeSelection } from '../range/selection.ts';
@@ -2206,7 +2206,7 @@ export class HeatPane {
     if (this.#leftCss !== leftCss) { this.#leftCss = leftCss; this.root.style.setProperty('--gutter-left', leftCss); }
     this.#fitCorner(this.plotW);
     this.#manageRaster();
-    const printsFloor = signalPrintFloor(state); if (printsFloor !== null) this.hub.ensurePrints(this.view, printsFloor); // RTB: Trades and signal prints share one floor
+    this.#signals.ensurePrints(state, this.hub, this.view); // RTB: Trades and signal prints share one floor
     if (state.liquidations.on) this.hub.ensureLiquidations(this.view, scaledUsd(state.liquidations.minUsd));
     if (state.keyLevels.on && anyLine(state.keyLevels)) this.#ensureKeyLevels(state);
     if (state.vwap.on) this.#ensureVwap(state);
@@ -2307,7 +2307,7 @@ export class HeatPane {
     // without rows carry no coins): the row statistics read the view alone.
     const coinRun = coinRunOf(inCoins(), state.barStatOptions, this.#statSums.coins);
     const dayRows = state.show.stats && state.barStatOptions.cvdFrom === 'day' && enabledStats(state.barStats).some(def => def.running && readsRows(def, this.#statSums.totals, coinRun));
-    const from = signalUnusualFrom(dayRows ? Math.min(v.t0, dayStartOf(v.t0, resolveZone('page', state.timeZone))) : v.t0, state.footprint, TIMEFRAMES[state.timeframe] ?? 3_600_000); // RTB: unusual baseline bars loaded before the view
+    const from = this.#signals.unusualFrom(dayRows ? Math.min(v.t0, dayStartOf(v.t0, resolveZone('page', state.timeZone))) : v.t0, state.footprint, TIMEFRAMES[state.timeframe] ?? 3_600_000); // RTB: unusual baseline bars loaded before the view
     const cuts = dayRows && coinRun ? linesToAsk([state.barStatOptions.retailUsd, state.barStatOptions.whaleUsd], scaledUsd) : [];
     // A map zoomed out past drawing its rows reads none of a membership's older history for them (weeks of files, for nothing seen).
     const tfMs = TIMEFRAMES[state.timeframe] ?? 3_600_000, unseen = this.hub.older?.first != null && this.plotW * tfMs / (v.t1 - v.t0) < OLDER_ROWS_PX && !this.statsReadRows(state);
@@ -2411,13 +2411,13 @@ export class HeatPane {
     const { markets, window, rowStep, cuts } = this.#footprintAsk(state);
     if (!markets.length) this.#footprint.clear();
     if (markets.length) this.#footprint.ensure(markets.join(','), state.timeframe, window, rowStep, this.#footprintLoad, () => this.invalidate(), cuts, this.hub.sourceNow());
-    this.#signals.ensureFine({ data: this.#footprint, state, view: v, drawn, markets, tf: state.timeframe, tfMs, load: this.#footprintLoad, onLoad: () => this.invalidate(), sourceNow: this.hub.sourceNow() }); // RTB: fixed fine exhaustion load
     const rowH = rowStep > 0 ? Math.abs(v.yOf(0, ph) - v.yOf(rowStep, ph)) : 0;
     // The candles drawn, the exchange's before the chart's own among them: a view older than the chart's candles has its footprint too (Plus).
     const factor = visibilityFactor(this.candlesDrawn(state), tfMs, v, pw, ph, rowH || 1, rowStep || 1);
     // The table alone draws nothing on the map: the footprint's level of detail stays off, and with it the heatmap's dimming and the traps.
     this.#lodFrame = this.#lod.step(now, { enabled: drawn, hasData: this.#footprint.bars.size > 0, widthCss: pw * tfMs / (v.t1 - v.t0), rowHeightCss: rowH, factor });
     this.#lodFrame = footprintModeLod(this.#lodFrame); // RTB: footprint mode keeps the heat map at its own strength
+    this.#signals.ensureFine({ data: this.#footprint, state, view: v, drawn, markets, tf: state.timeframe, tfMs, load: this.#footprintLoad, onLoad: () => this.invalidate(), sourceNow: this.hub.sourceNow(), lod: this.#lodFrame, rowPx: rowH }); // RTB: fixed fine exhaustion load, only while marks can draw
     // A trap needs the candles and the footprint to be the same market's; a chart showing a reference series instead says nothing about this market's flow.
     // Only while the footprint shows: switched off with the table still on, its fade must not start another scan.
     if (drawn && this.#lodFrame.barAlpha > 0.05 && state.seriesInstrument === state.marketId && !replaying()) {
@@ -7166,12 +7166,13 @@ export class HeatPane {
     if (!(step > 0) || this.#lodFrame.barAlpha < 0.3) return null;
     const tfMs = TIMEFRAMES[this.store.state.timeframe] ?? 3_600_000, start = Math.floor(t / tfMs) * tfMs, bar = data.bars.get(start);
     if (!bar || (replaying() && start + tfMs > pageNow())) return null;
-    const slot = pw * tfMs / (v.t1 - v.t0), layout = this.#signals.layout(footprintLayout(slot), this.store.state.footprint), left = v.xOf(start, pw) + layout.colLeft; // RTB: signal end piece reserves room
-    if (x < left || x > left + layout.colWidth) return null;
+    const slot = pw * tfMs / (v.t1 - v.t0), layout = this.#signals.rowLayout(slot, this.store.state.footprint), left = v.xOf(start, pw) + layout.colLeft; // RTB: signal end piece reserves room
+    const hitWidth = this.#signals.hitWidth(layout); // RTB: hovering a mark in the end piece is its row
+    if (x < left || x > left + hitWidth) return null;
     const cell = rowCellAt(bar, step, price);
     if (!cell) return null;
     const ph = this.plotH, rowPx = Math.abs(v.yOf(0, ph) - v.yOf(step, ph));
-    return { bar, cell, x: left, y: v.yOf(cell.low + step, ph), w: layout.colWidth, h: Math.max(1, rowPx - 1) };
+    return { bar, cell, x: left, y: v.yOf(cell.low + step, ph), w: hitWidth, h: Math.max(1, rowPx - 1) };
   }
   #footprintUnder(x: number, t: number, price: number, pw: number): ReturnType<HeatPane['footprintCellUnder']> { return this.footprintCellUnder(x, t, price, pw); }
 

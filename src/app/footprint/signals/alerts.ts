@@ -2,8 +2,7 @@
 // settled, reading the same detectors and settings as the marks, and loading their bars only while a switch is on.
 import type { AppState } from '../../store.ts';
 import type { Bar } from '../types.ts';
-import type { FootprintLoad } from '../../panes/footprint.ts';
-import { FOOTPRINT_SETTLE_MS, FootprintData } from '../../panes/footprint.ts';
+import { FOOTPRINT_SETTLE_MS, FOOTPRINT_REFRESH_MS, FootprintData, type FootprintLoad } from '../../panes/footprint.ts';
 import { TIMEFRAMES } from '../../hub.ts';
 import { candleExact, type SignalContext } from './common.ts';
 import { exhaustionOfDetailed, type ExhaustionBandFigures } from './exhaustion.ts';
@@ -20,6 +19,7 @@ import { replaying } from '../../replay/clock.ts';
 import { price as fmtPrice } from '../../format.ts';
 import { amount, figure, inCoins } from '../../units.ts';
 import { t, tn } from '../../i18n.ts';
+import { withFootprintDeadline } from '../signal-load.ts';
 
 export type FootprintAlertKind = 'exhaustion' | 'unusual' | 'orders';
 export const FOOTPRINT_ALERT_KINDS: readonly FootprintAlertKind[] = Object.freeze(['exhaustion', 'unusual', 'orders']);
@@ -80,16 +80,18 @@ interface UnusualFigure { volume: number; threshold: number; sigma: number; pric
 function buildUnusualText(coin: string, tf: string, f: UnusualFigure, step: number): string {
   const header = t('{label} · {coin} {timeframe}', { label: KIND_LABEL.unusual(), coin, timeframe: tf });
   // A flat baseline has no sigma: it is left out rather than printed as 0σ.
+  const price = fmtPrice(f.price, step), volume = amount(toUnits(f.volume, f.price)), threshold = amount(toUnits(f.threshold, f.price));
+  const params: Record<string, string> = { price, volume, threshold };
+  if (f.sigma > 0) params.sigma = f.sigma.toFixed(1);
   const body = f.sigma > 0
-    ? t('{price}: volume {volume} against threshold {threshold} ({sigma}σ) · marked {n}', {
-      price: fmtPrice(f.price, step), volume: amount(toUnits(f.volume, f.price)), threshold: amount(toUnits(f.threshold, f.price)), sigma: f.sigma.toFixed(1), n: String(f.count),
-    })
-    : t('{price}: volume {volume} against threshold {threshold} · marked {n}', {
-      price: fmtPrice(f.price, step), volume: amount(toUnits(f.volume, f.price)), threshold: amount(toUnits(f.threshold, f.price)), n: String(f.count),
-    });
+    ? tn(f.count, '{price}: volume {volume} against threshold {threshold} ({sigma}σ) · marked {n}', '{price}: volume {volume} against threshold {threshold} ({sigma}σ) · marked {n}', params)
+    : tn(f.count, '{price}: volume {volume} against threshold {threshold} · marked {n}', '{price}: volume {volume} against threshold {threshold} · marked {n}', params);
   return `${header} · ${body}`;
 }
 interface OrderFigure { price: number; buy?: BigOrderSide; sell?: BigOrderSide; cut: boolean; trimmed: boolean; uncovered: boolean }
+function buildOrdersCutText(coin: string, tf: string): string {
+  return `${t('{label} · {coin} {timeframe}', { label: KIND_LABEL.orders(), coin, timeframe: tf })} · ${t('Not complete: the answer was cut at 5,000 orders')}`;
+}
 function buildOrdersText(coin: string, tf: string, f: OrderFigure, step: number): string {
   const parts: string[] = [];
   if (f.buy && f.buy.count > 0) parts.push(tn(f.buy.count, 'bought {n} order, {sum} total, largest {largest}', 'bought {n} orders, {sum} total, largest {largest}', { sum: amount(toUnits(f.buy.sum, f.price)), largest: amount(toUnits(f.buy.largest, f.price)) }));
@@ -110,6 +112,15 @@ export class FootprintAlerts {
   readonly data = new FootprintData();
   readonly rows = new FootprintData();
   #rowsStep = 0;
+  /** The row step read once for the candle being judged (JD-A-102), and whether it came from the map; fallback may give way once to a map step. */
+  #rowsPick: { key: string; step: number; map: boolean } | null = null;
+  /** Candles covered but not exact yet are asked again after this pause while fresh (JD-A-103). */
+  readonly #retryAt = new Map<string, number>();
+  #lastNow: number | null = null;
+  #lastGapMs = 0;
+  #lastTickSourceNow: number | null = null;
+  #prevTickSourceNow: number | null = null;
+  readonly #load: FootprintLoad;
   readonly #deps: FootprintAlertDeps;
   /** The source-clock settlement time from which each kind's candles alert, and whether they must also have closed after it. */
   readonly #armed: Record<FootprintAlertKind, { at: number; close: boolean }> = {
@@ -126,14 +137,18 @@ export class FootprintAlerts {
 
   constructor(deps: FootprintAlertDeps) {
     this.#deps = deps;
+    this.#load = withFootprintDeadline(deps.load);
     if (deps.hub) rememberPrintsHub(deps.hub);
   }
 
   /** Late-recorded history came in: reload the bars for the next settled candle with them. */
   lateHours(): void { this.#drop(); }
-  #drop(): void { this.data.clear(); this.rows.clear(); }
+  #drop(): void { this.data.clear(); this.rows.clear(); this.#retryAt.clear(); this.#rowsPick = null; }
   /** Ticks were not running (a sleeping or hidden tab): disarm; on return only candles that settle from then on alert. */
-  sleep(): void { this.#stop(); }
+  sleep(): void {
+    this.#stop();
+    this.#lastNow = null; this.#lastGapMs = 0; this.#lastTickSourceNow = null; this.#prevTickSourceNow = null;
+  }
   #stop(markInitial = true): void {
     this.#running = false;
     this.#context = '';
@@ -146,6 +161,7 @@ export class FootprintAlerts {
   #handledKey(ctx: string, kind: FootprintAlertKind, t: number): string { return `${ctx}|${kind}|${t}`; }
   #mark(ctx: string, kind: FootprintAlertKind, t: number): void {
     const key = this.#handledKey(ctx, kind, t);
+    this.#retryAt.delete(key);
     if (this.#handled.has(key)) return;
     this.#handled.add(key);
     if (this.#handled.size > 5000) { const first = this.#handled.values().next().value; if (first !== undefined) this.#handled.delete(first); }
@@ -157,9 +173,28 @@ export class FootprintAlerts {
     this.#deps.fire({ ...alert, kind, at: now, key: `${ctx}|${kind}|${t}` });
   }
 
-  tick(now: number): void {
+  /** A data answer landed: look again at the same tick, so a throttled tab whose timer is a minute away still judges it at once. */
+  #loaded(): void {
+    if (!this.#running || this.#lastNow === null || !(this.#lastGapMs > 0)) return;
+    const now = this.#lastNow, gap = this.#lastGapMs;
+    queueMicrotask(() => { if (this.#running && this.#lastNow === now) this.tick(now, gap); });
+  }
+
+  /** `gapMs`: the real gap since the previous alert tick when it was a throttled tab (passed by `footprintAlertsTick`). */
+  tick(now: number, gapMs = 0): void {
     const s = this.#deps.state();
     const sourceNow = this.#deps.sourceNow ? this.#deps.sourceNow() : now;
+    const sameTick = this.#lastNow === now;
+    let prevSourceNow = this.#prevTickSourceNow;
+    let throttleGapMs = this.#lastGapMs;
+    if (!sameTick) {
+      this.#prevTickSourceNow = this.#lastTickSourceNow;
+      this.#lastTickSourceNow = sourceNow;
+      this.#lastNow = now;
+      this.#lastGapMs = gapMs > 0 ? gapMs : 0;
+      prevSourceNow = this.#prevTickSourceNow;
+      throttleGapMs = this.#lastGapMs;
+    }
     const sw = s.sounds.panels.footprint;
     const active = FOOTPRINT_ALERT_KINDS.filter(k => sw?.[k] === true);
     const markets = this.#deps.markets(s);
@@ -187,7 +222,8 @@ export class FootprintAlerts {
     const lim = sourceNow - tfMs - FOOTPRINT_SETTLE_MS;
     const t = Math.floor(lim / tfMs) * tfMs;
     if (!Number.isFinite(t)) return;
-    const settleAt = t + tfMs + FOOTPRINT_SETTLE_MS;
+    const settleAt = t + tfMs + FOOTPRINT_SETTLE_MS, age = sourceNow - settleAt;
+    const freshLimit = BAR_FRESH_MS + throttleGapMs;
     const eligible: FootprintAlertKind[] = [];
     for (const kind of active) {
       if (this.#isHandled(ctx, kind, t)) continue;
@@ -195,11 +231,14 @@ export class FootprintAlerts {
       // Only a candle that settles while the alerts are active and watched alerts (a page open before the close, at start).
       // And a candle that closed before the page opened never alerts, even after another context re-arms.
       if (settleAt < arm.at || (arm.close && !(t + tfMs > arm.at)) || !(t + tfMs > openedAt)) { this.#mark(ctx, kind, t); continue; }
-      if (sourceNow - settleAt > BAR_FRESH_MS) { this.#mark(ctx, kind, t); continue; }
+      const normalFresh = age <= BAR_FRESH_MS;
+      const throttledFresh = throttleGapMs > 0 && prevSourceNow !== null && settleAt > prevSourceNow && age <= freshLimit;
+      if (!normalFresh && !throttledFresh) { this.#mark(ctx, kind, t); continue; }
       eligible.push(kind);
     }
     if (!eligible.length) return;
     const minUsd = scaledUsd(signalMinOrderUsd(s.footprint));
+    const alertMinUsd = scaledUsd(sw.minOrderUsd ?? 5_000_000);
 
     const need: FootprintAlertKind[] = [];
     for (const kind of eligible) {
@@ -210,7 +249,7 @@ export class FootprintAlerts {
 
     // Orders: the alert's own candle window (private rows), never the hub's book or windows.
     const prints = this.#deps.prints;
-    if (need.includes('orders') && prints) ensureOwnPrints(prints.book(), Math.floor(t), Math.ceil(t + tfMs), minUsd);
+    if (need.includes('orders') && prints) ensureOwnPrints(prints.book(), Math.floor(t), Math.ceil(t + tfMs), minUsd, markets, alertMinUsd);
 
     // Candle exactness and what is loaded are judged on the source's clock, like the candle's own times.
     const exactAt = (data: FootprintData, from: number): { bar: Bar; ctx: SignalContext } | null => {
@@ -221,7 +260,7 @@ export class FootprintAlerts {
       return { bar, ctx: signalCtx };
     };
     const load = (data: FootprintData, from: number, step: number): boolean => {
-      data.ensure(markets.join(','), tf, { t0: from, t1: t + tfMs, p0: 0, p1: 1 }, step, this.#deps.load, () => {}, [], sourceNow);
+      data.ensure(markets.join(','), tf, { t0: from, t1: t + tfMs, p0: 0, p1: 1 }, step, this.#load, () => this.#loaded(), [], sourceNow);
       // Keep only the bars this alert still needs (baseline plus margin); older ones are let go.
       let pruned = false;
       for (const key of [...data.bars.keys()]) if (key < from - 2 * tfMs) { data.bars.delete(key); pruned = true; }
@@ -231,15 +270,29 @@ export class FootprintAlerts {
 
     let fineReady = false, rowsReady = false, rowsFrom = t;
     if (need.includes('exhaustion')) {
+      const retryKey = this.#handledKey(ctx, 'exhaustion', t), due = this.#retryAt.get(retryKey);
+      if (due !== undefined && sourceNow >= due) { this.data.forget(); this.#retryAt.delete(retryKey); }
       const fine = this.data.fine > 0 ? this.data.fine : footprintFineAt(s.mark.price);
       fineReady = load(this.data, t, signalFineStep(tfMs, fine, s.mark.price));
     }
     if (need.some(k => k !== 'exhaustion')) {
-      const published = this.#deps.rowStep ? this.#deps.rowStep(s) : signalRowStep(s);
-      // RTB: a map that never drew (a phone opened on a tab that covers the map) published no step: the engine works out the one the map would draw.
-      const step = published > 0 || this.#deps.rowStep ? published : fallbackSignalRowStep(s, coin);
+      const rowKinds = need.filter(k => k !== 'exhaustion');
+      const due = rowKinds.some(k => { const d = this.#retryAt.get(this.#handledKey(ctx, k, t)); return d !== undefined && sourceNow >= d; });
+      if (due) { this.rows.forget(); for (const k of rowKinds) this.#retryAt.delete(this.#handledKey(ctx, k, t)); }
+      // The step is read once for this candle at its settlement and kept until it is judged (JD-A-102); only a fallback
+      // (no map step yet) gives way once to a map step published while the load is out.
+      const publishedNow = this.#deps.rowStep ? this.#deps.rowStep(s) : signalRowStep(s);
+      const candleKey = `${ctx}|${t}`;
+      let pick = this.#rowsPick && this.#rowsPick.key === candleKey ? this.#rowsPick : null;
+      if (pick && pick.step > 0 && !pick.map && publishedNow > 0) pick = { key: candleKey, step: publishedNow, map: true };
+      if (!pick || !(pick.step > 0)) {
+        const step = publishedNow > 0 || this.#deps.rowStep ? publishedNow : fallbackSignalRowStep(s, coin);
+        pick = step > 0 ? { key: candleKey, step, map: publishedNow > 0 || !!this.#deps.rowStep } : null;
+      }
+      this.#rowsPick = pick;
+      const step = pick ? pick.step : 0;
       if (step > 0) {
-        // Another zoom or grouping is another set of rows: those held are not judged in its place.
+        // Another set of rows (or the map step taking over the fallback): those held are not judged in its place.
         if (step !== this.#rowsStep) { this.rows.clear(); this.#rowsStep = step; }
         if (need.includes('unusual')) rowsFrom = unusualLoadFrom(t, tfMs);
         rowsReady = load(this.rows, rowsFrom, step);
@@ -251,7 +304,18 @@ export class FootprintAlerts {
       const data = kind === 'exhaustion' ? this.data : this.rows;
       if (!(kind === 'exhaustion' ? fineReady : rowsReady)) continue;
       const found = exactAt(data, kind === 'unusual' ? rowsFrom : t);
-      if (!found) { this.#mark(ctx, kind, t); continue; }
+      if (!found) {
+        // Covered but not exact yet (its last minute not in the first answer): while fresh, do not mark it handled;
+        // ask again after a pause and judge it when exact (JD-A-103).
+        const from = kind === 'unusual' ? rowsFrom : t, bar = data.bars.get(t);
+        const incomplete = data.covers(from, t + tfMs) && !!bar && data.step > 0 && !candleExact(bar, { tfMs, now: sourceNow, sourceNow });
+        if (incomplete && age <= freshLimit) {
+          const rk = this.#handledKey(ctx, kind, t);
+          if (!this.#retryAt.has(rk)) this.#retryAt.set(rk, sourceNow + FOOTPRINT_REFRESH_MS);
+          continue;
+        }
+        this.#mark(ctx, kind, t); continue;
+      }
       const { bar, ctx: signalCtx } = found;
       if (kind === 'exhaustion') {
         const { result, detail } = exhaustionOfDetailed(bar, signalCtx, {});
@@ -293,16 +357,16 @@ export class FootprintAlerts {
         const book = prints.book();
         // The alert's own private rows for this candle; the hub's book, floors and windows are never read or touched here.
         const from = Math.floor(t), to = Math.ceil(t + tfMs);
-        ensureOwnPrints(book, from, to, minUsd);
-        const own = ownPrintsFor(book, from, to, minUsd);
+        ensureOwnPrints(book, from, to, minUsd, markets, alertMinUsd);
+        const own = ownPrintsFor(book, from, to, minUsd, markets);
         if (!own) continue; // its own window is not in yet: wait while the candle is still fresh
         let cut = false, trimmed = false, uncovered = false;
-        if (own.floor + (own.cut ? 0.01 : 0) > minUsd + 1e-9) { if (own.cut) cut = true; else uncovered = true; }
+        const effectiveFloor = own.floor + (own.cut ? 0.01 : 0);
+        if (effectiveFloor > minUsd + 1e-9) { if (own.cut) cut = true; else uncovered = true; }
         const ids = new Set(markets);
         const rows: AlertPrint[] = [];
         for (const p of own.rows) if (p && p.id !== undefined && ids.has(p.id) && p.t >= t && p.t < t + tfMs) rows.push(p);
         const result = bigOrdersOf(rows, bar, signalCtx, { minUsd, cut: cut || trimmed });
-        const alertMinUsd = scaledUsd(sw.minOrderUsd ?? 5_000_000);
         const qualifying = result.exact ? result.markedRows.filter(r => Math.max(r.buy.largest, r.sell.largest) >= alertMinUsd - 1e-9) : [];
         if (result.exact && qualifying.length) {
           const top = [...qualifying].sort((a, b) => (b.buy.sum + b.sell.sum) - (a.buy.sum + a.sell.sum) || a.low - b.low)[0]!;
@@ -315,6 +379,11 @@ export class FootprintAlerts {
           const coins = toUnits(usd, price);
           const size: AlertSize = { usd, coins: Number.isFinite(coins) ? coins : 0, signed: false, words: () => buildOrdersText(coin, tf, fig, data.step) };
           this.#emit(ctx, kind, t, now, { side, text, size });
+        } else if (result.exact && cut && effectiveFloor > alertMinUsd + 1e-9) {
+          // The cap may hide an order that would have alerted: told in Recent (and Notify), never silently (JD-A-104).
+          const text = buildOrdersCutText(coin, tf);
+          const size: AlertSize = { usd: 0, coins: 0, signed: false, words: () => text };
+          this.#emit(ctx, kind, t, now, { side: null, text, size });
         }
         this.#mark(ctx, kind, t);
       }

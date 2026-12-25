@@ -487,7 +487,7 @@ async function main(): Promise<void> {
     cvd.trades.invalidateRange(from, to);
     heat.lateHours(from, to); cvd.lateHours(from, to); script.lateHours(from, to); bars.invalidate(); sizes.invalidate(); lt.invalidate();
     for (const d of depthAll()) d.lateHours(from, to);
-    alerts.lateHours(); range.lateHours(from, to);
+    alerts.lateHours(); alerts.footprint?.lateHours?.(); range.lateHours(from, to); // RTB: footprint signals too
   };
   // Plus coming or going changes what the levels show (the free view without it, `liq-view.ts`): the map, the Liq tab and the Depth pane draw again.
   plus().subscribe(() => { heat.invalidate(); liq.invalidate(); for (const d of depthAll()) d.refresh(); });

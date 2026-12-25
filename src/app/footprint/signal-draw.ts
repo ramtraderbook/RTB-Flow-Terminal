@@ -152,12 +152,14 @@ export function paintSignalMarks(
   const prints = lod.sellBuyAlpha > 0.01 && mode !== 'none';
   // None where numbers do not print unless the row is still tall enough for the marks to read on their own.
   if (!prints && rowPx < SIGNAL_STANDALONE_MIN_ROW_PX) return;
+  // RTB: marks set their own opacity (the numbers' level when numbers print, else the bars' level), the same in every
+  // style, never the canvas opacity a row left behind (JD-B-101).
+  const baseAlpha = prints ? lod.sellBuyAlpha : lod.barAlpha;
   const presence = Math.min(1, Math.max(0, lod.barAlpha / 0.25));
   if (!(presence > 0)) return;
   const neutral = footprintText(p), halo = candleHalo(p);
   const endW = layout.endPiece ?? signalReserve(settings) ?? SIGNAL_END_PIECE_PX;
   const colRight0 = layout.colLeft + layout.colWidth;
-  const baseAlpha = ctx.globalAlpha;
   for (const t of frame.visibleTimes) {
     const bar = data.bars.get(t);
     if (!bar || bar.t + tfMs > until || bar.t + tfMs < view.t0 || bar.t > view.t1) continue;

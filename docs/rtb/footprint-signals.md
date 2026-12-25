@@ -126,7 +126,10 @@ cache.bigOrdersAt(data, t, prints, printsRevision, ctx, options) // options.cut 
 5m and 15m, $5 at 1h** (4×, 8×, 8× and 20× BTC's $0.25 fine step), $10 at 4h and $20 at 1d; at ETH around $3,000 (grid $0.50,
 fine $0.025) it gives $0.05, $0.10, $0.10 and $0.25. It never depends on zoom or grouping. `signalFineWant(view, tfMs, margin)`
 asks only for the view's whole candles plus `SIGNAL_FINE_MARGIN_BARS` (2) candles on each side, never a day. Exhaustion reads this
-second load while it is on and the footprint draws; unusual cells, large orders and the POC path stay on the drawn rows. The mark
+second load while it is on and the footprint draws, asked only while its marks can draw (level of detail) and for at most
+`SIGNAL_FINE_MAX_CANDLES` (120) candles, so a zoomed-out view over a week asks nothing. The load has a 20 s deadline in our code
+(`withFootprintDeadline`): a request that never settles releases the `FootprintData` and the next look asks again, a late answer is
+dropped (JD-A-101). Unusual cells, large orders and the POC path stay on the drawn rows. The mark
 is drawn at the drawn row holding the fine extreme and the hover gives the fine figures and prices.
 Exhaustion's hover reports the measured equal-price-band volumes (from the inside toward the extreme) with each band's share of the
 candle's total volume, never the row sequence; when both fine extremes land in one drawn row both are kept in the hover and drawn
@@ -206,10 +209,14 @@ $5M 2.6 %. The default is $1.5M (BTC-sized).
 - A candle is eligible only once it is closed and **settled**: `end + FOOTPRINT_SETTLE_MS` (two minutes) after its close, so late
   trades the recorder settles in that window are included. It must be fully recorded (`candleExact`, all minutes present) and it
   must have closed after the page opened (its close time is later than the page's opening) and within `BAR_FRESH_MS` (30 s) of its
-  settlement time. Only a candle that **settles while the alerts are active and watched** alerts: a page opened before the close is
-  armed from its opening; a return from replay, another coin, market set or timeframe, all switches or sounds off, or a sleep
-  (`FootprintAlerts.sleep`, called when the tab is hidden or a tick gap exceeds `FOOTPRINT_SLEEP_GAP_MS`) arms afresh from the
-  source's now, so a candle that settled while away never alerts. **A candle that closed before the page opened never alerts,
+  settlement time (extended by the real tick gap on a throttled tab). Only a candle that **settles while the alerts are active and watched** alerts: a page opened before the close is
+  armed from its opening; a return from replay, another coin, market set or timeframe, all switches or sounds off, or a real sleep
+  (`footprintAlertsTick` in `signal-tick.ts` calls `FootprintAlerts.sleep` when the gap exceeds `FOOTPRINT_SLEEP_GAP_MS`, 90 s) arms afresh from the
+  source's now, so a candle that settled while away never alerts. A throttled hidden tab (ticks about a minute apart, gap up to
+  90 s) is not a sleeping computer: it still judges the candle that settled since its last tick, with freshness extended by the
+  real gap, never a candle older than one missed look and never twice for one candle (JD-B-104). If a candle is covered but not
+  exact yet (its last minute is missing from the first answer), it is not marked handled while fresh: after `FOOTPRINT_REFRESH_MS`
+  the bars are asked again and it is judged when exact (JD-A-103). **A candle that closed before the page opened never alerts,
   whatever re-arms**: the page's opening is kept on the source's clock (`startedAt`, moved onto `sourceNow` on the first tick) and
   every candidate must close strictly after it, so a market list, coin or timeframe change after the first tick cannot bring an
   older candle back. Nothing fires in a replay. A handled key
@@ -217,8 +224,10 @@ $5M 2.6 %. The default is $1.5M (BTC-sized).
   candle twice.
 - The alerts judge **the very rows the marks do**: exhaustion on its fixed fine load, unusual cells and large orders on the drawn
   grouping's row step (`signal-row-step.ts`, published by the map; with the footprint hidden, the step it would draw at this
-  zoom), with the same detector defaults, `signalMinOrderUsd` and strongest-3-rows cap. The step is read when the candle settles, so
-  a zoom or grouping change after that does not re-judge it. **A map that never drew publishes no step** (a phone opened on a tab that
+  zoom), with the same detector defaults, `signalMinOrderUsd` and strongest-3-rows cap. The step is read once for each candle at its
+  settlement and kept until it is judged: a zoom or the map's first draw while its load is out cannot change it (JD-A-102). The only
+  exception is a candle judged while no map step exists yet (a map that never drew, or its step not published yet): the engine's
+  fallback step is used and gives way once to the map's step when it arrives. **A map that never drew publishes no step** (a phone opened on a tab that
   covers the map, the map suspended before its first frame), so the engine works out a sound step of its own
   (`fallbackSignalRowStep`), never a fixed constant:
   - the fine step is the recording's for this coin price (`footprintFineAt`);
@@ -233,13 +242,16 @@ $5M 2.6 %. The default is $1.5M (BTC-sized).
   - the saved grouping setting applies as on the map: `auto`, or a fixed multiple of the fine step, subject to the same 3 px minimum
     row height and 5,000-row cap with the map's fallback to Auto (its own hysteresis, never the map's). The Footprint mode's number size
     reaches the state's `numberSize`, so it is what the fallback reads.
-  The alert's price is the middle of the row it judged at that step. Once the map draws, its published step rules over the fallback.
-  The step is still read once when the candle settles: the map drawing later never fires that candle again. The order alert has its own sensitivity threshold, **Smallest order to
-  alert (USD)** in the Sounds panel (default BTC-sized `$5,000,000`, scaled with the coin); raising the marks' own
+  The alert's price is the middle of the row it judged at that step. Once the map draws, its published step rules over the fallback
+  for a candle not yet read; a step read once for a candle is kept. The order alert has its own sensitivity threshold, **Smallest order to
+  alert (USD)** in the Sounds panel (default BTC-sized `$5,000,000`, scaled with the coin), above the marks' **Smallest large order**
+  (default `$1,500,000`): a large order below the alert size marks its row but does not alert; raising the marks' own
   `signalMinOrderUsd` also raises what the alert can see. Its side is that of the named row's larger sum (none when even, which
-  plays one repeated note). The order alert's orders are its own: `signals/print-windows.ts` asks `source.prints` (looked up
-  when called, so a source attached or replaced after the hub was made, like `ChartHistory`, is seen) for the candle's window
-  and keeps its rows privately for at most four candles; nothing of it touches `hub.prints`, `printsFrom`, `printsWithin`, the
+  plays one repeated note). The order alert's orders are its own: `signals/print-windows.ts` asks `source.printsOf` for the chart's
+  markets alone where the source takes them (`printsOf`, the route's `inst`; looked up when called, so a source attached or replaced
+  after the hub was made, like `ChartHistory`, is seen), else asks `source.prints` and, when that answer is cut at 5,000, narrows by
+  size (to `Smallest order to alert (USD)`), for the candle's window and keeps its rows privately for at most four candles; a cut
+  that may hide an alert order is told in Recent (and Notify) rather than silently (JD-A-104). Nothing of it touches `hub.prints`, `printsFrom`, `printsWithin`, the
   floors or trimming, so the map, Tapes and bubbles read exactly what they read without the alerts whatever the alerts do. There is
   no fallback to the hub's book before the first map frame: `main.ts` hands the hub to the alerts when they are made (one marked
   line, `hub,`, where `FootprintAlerts` is built), so the loader knows its source and book from the start. **One request holds the
@@ -255,10 +267,14 @@ $5M 2.6 %. The default is $1.5M (BTC-sized).
   exhaustion, the drawn step for unusual cells and large orders, with the baseline stretch of up to 60 slots for unusual cells).
   The baseline is never asked beyond the week the recording keeps (`unusualLoadFrom`), and where 30 candles can never be had (1d)
   nothing is asked and unusual cells are not judged; marks use the same rule. Bars older than the current window are pruned.
+  Both loads handed to the alert's `FootprintData` objects are bounded by `withFootprintDeadline` (20 s): a footprint request that
+  never settles rejects, frees the loader and is asked again on the next tick after its pause, a late answer is dropped; the alert
+  of the candle still comes when the second request answers inside its freshness (JD-A-101).
 - Firing goes through the existing panel alert machinery (`Alerts.footprintAlert` → `#fire`): the master Sounds switch and volume,
   the four-sounds-in-ten-seconds cap, the Recent list, Notify's **Panel alerts** switch and one-tab sender lock all apply without a
-  second path. A hidden or throttled tab follows the same rule as candle-close alerts: it may miss a candle that settled while its
-  timers were held back, and the panel note says so.
+  second path. A hidden tab whose timers slow to about once a minute still alerts for the candle that settled since its last tick,
+  freshness extended by the real gap, never twice for one candle; a tab asleep for minutes (a gap over 90 s) misses those candles and
+  alerts again from the first candle that settles after it wakes. The panel note and guide say so (JD-B-104).
 - Text names the kind, coin, timeframe, price and measured figures, in the page's units (`amount`/`figure`; the `AlertSize` keeps
   the sentence rewrite for the Recent list when units change). Exhaustion reports the shrinking band volumes (`→`) and its high/low
   price; unusual cells report the strongest cell's volume against its threshold and sigma, and on a flat baseline (sigma exactly
@@ -271,8 +287,13 @@ $5M 2.6 %. The default is $1.5M (BTC-sized).
   `tn()` (`1 order`, `2 orders`) in both the hover and the alerts, with the eleven RTB overlay packs carrying each language's plural
   forms (Russian and Ukrainian one/few/many/other included).
 - Where the panel says what it needs: Sound panel notes state the two-minute wait, that the page must stay open and timers running,
-  that no alert fires in replay, that hidden/sleeping tabs may miss one, and that unusual cells need 30 recorded candles and are not
-  judged on 1d.
+  that no alert fires in replay, what a throttled hidden tab does and that a sleeping one misses old candles (a gap over 90 s),
+  that the order alert's size is its own above the marks' (default $5M against $1.5M), and that unusual cells need 30 recorded
+  candles and are not judged on 1d.
+- The fine load is asked only while its marks can draw and for a bounded stretch (120 candles); a zoomed-out view over a week
+  asks nothing. The hover and panel note tell fine rows still loading (`fine-loading`) apart from no fine rows from the source
+  (`fine-missing`) (JD-B-106). The exhaustion rule uses exactly three equal price bands, said as three in panel and guide
+  (JD-B-107).
 
 ### Unusual cells on the drawn rows (live, 2026-12-24)
 

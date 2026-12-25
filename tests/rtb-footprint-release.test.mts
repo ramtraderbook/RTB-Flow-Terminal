@@ -128,19 +128,19 @@ test('1 a normal candle still alerts exactly once', async () => {
   assert.equal(w.fired.length, 1);
 });
 
-test('1 Alerts.tick still tells the footprint alerts during replay and after a gap, so they disarm', () => {
+test('1 Alerts.tick hands the footprint alerts every tick (replay included)', () => {
   class FakePlayer { play(): boolean { return true; } unlock(): Promise<void> { return Promise.resolve(); } }
   const state = initialState();
   const alerts = new Alerts({ state }, new FlowBook(), new FakePlayer() as never, () => T0);
-  let ticks = 0, sleeps = 0;
-  alerts.footprint = { tick: () => { ticks++; }, sleep: () => { sleeps++; } } as never;
+  let ticks = 0;
+  alerts.footprint = { tick: () => { ticks++; } } as never;
   alerts.tick(T0);
   assert.equal(ticks, 1, 'running tick is handed over');
   startReplay(T0);
   try { alerts.tick(T0 + 1_000); } finally { stopReplay(); }
   assert.equal(ticks, 2, 'footprint tick still called during replay');
   alerts.tick(T0 + 60_000);
-  assert.ok(sleeps >= 1, 'a long gap between ticks is a sleep');
+  assert.equal(ticks, 3, 'a later tick is still handed over (the engine tells throttling from sleep)');
 });
 
 // ---- 2. An empty prints answer that widens coverage refreshes the hover ----------------------------------------------------------

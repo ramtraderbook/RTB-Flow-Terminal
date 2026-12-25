@@ -13,7 +13,7 @@ const labelOf = (kind: FootprintAlertKind): string =>
   kind === 'exhaustion' ? t('Exhaustion at the extremes') : kind === 'unusual' ? t('Unusual cells') : t('Large orders in their cell');
 const tipOf = (kind: FootprintAlertKind): string =>
   kind === 'exhaustion'
-    ? t('Marks 3 or more equal price bands in the outer 15% of the candle whose aggressive volume shrinks toward the extreme (buys at the high, sells at the low), all counted markets together; boundary rows are split by price. Hollow when approximate; not judged where the range is too small to give every band a row.')
+    ? t('Marks 3 equal price bands in the outer 15% of the candle whose aggressive volume shrinks toward the extreme (buys at the high, sells at the low), all counted markets together; boundary rows are split by price. Hollow when approximate; not judged where the range is too small to give every band a row.')
     : kind === 'unusual'
       ? t('Marks at most the 3 strongest rows of a candle whose volume is much more than the rows of recent candles: over 3.5 standard deviations above the mean of the rows of the previous 30 fully recorded closed candles inside a recent stretch (at least 12 rows, all prices pooled). Hollow when approximate.')
       : t("Marks at most the strongest 3 rows of a candle by the sum of their recorded market orders from this size up (a buy at its lowest fill, a sell at its highest): a solid pennant in its side's colour over a panel-colour halo, hollow when approximate. The hover still tells the large orders of any row. A cut or missing answer is said in the note and the hover.");
@@ -50,8 +50,8 @@ export function footprintAlertRows(store: Store, rerender: () => void): HTMLElem
       { min: scaledUsd(25_000), step: scaledUsd(100_000), value: scaledUsd(signalMinOrderUsd(fp)) },
       v => { if (Number.isFinite(v)) { store.set({ footprint: { ...store.state.footprint, signalMinOrderUsd: markMinOrderFromDisplay(v) } }); rerender(); } },
     ),
-    note(t('Alerts wait two minutes after the candle closes for late trades and fire once for each kind. They read the chart\'s markets and timeframe, need the footprint\'s recorded bars and the same Smallest large order and 3-row cap as the marks, and load those bars only while a switch here is on: the Footprint itself need not be shown.')),
-    note(t('They obey Sounds and Notify\'s Panel alerts switch; a tab that is hidden or asleep may miss the candle it was for, as the candle-close alerts do, and none fires in a replay. Unusual cells need the previous 30 recorded candles and the recording keeps a week, so they are not judged on 1d candles.')),
+    note(t('Alerts wait two minutes after the candle closes for late trades and fire once for each kind. They read the chart\'s markets and timeframe, need the footprint\'s recorded bars and the same Smallest large order (default $1.5M) and 3-row cap as the marks, and load those bars only while a switch here is on: the Footprint itself need not be shown. The order alert has a size of its own, Smallest order to alert (USD) (default $5M), above the marks\' $1.5M: an order below it marks its row but does not alert.')),
+    note(t('They obey Sounds and Notify\'s Panel alerts switch and none fires in a replay. A hidden tab whose timers slow to about once a minute still alerts for the candle that settled since its last tick, never twice for one candle; a tab that sleeps for minutes (a gap over 90 s) misses those candles and alerts again from the first candle that settles after it wakes. Unusual cells need the previous 30 recorded candles and the recording keeps a week, so they are not judged on 1d candles.')),
   ];
   return rows;
 }

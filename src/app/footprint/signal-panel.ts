@@ -18,7 +18,7 @@ export type SignalLegendKey = 'exhaustion' | 'unusual' | 'orders' | 'path' | 'zo
 
 export function signalLegendItems(): { key: SignalLegendKey; name: string; desc: string }[] {
   return [
-    { key: 'exhaustion', name: t('Exhaustion at the extremes'), desc: t('Volume shrinks across 3 or more equal price bands toward the extreme, all counted markets together.') },
+    { key: 'exhaustion', name: t('Exhaustion at the extremes'), desc: t('Volume shrinks across 3 equal price bands toward the extreme, all counted markets together.') },
     { key: 'unusual', name: t('Unusual cells'), desc: t('Much more volume than the rows of recent candles.') },
     { key: 'orders', name: t('Large orders in their cell'), desc: t('From the chosen size: at most the strongest 3 rows of a candle by the sum of its large orders, a solid side-coloured pennant over a panel-colour halo.') },
     { key: 'path', name: t('Point-of-control path between candles'), desc: t('A thin line joining consecutive exact candles\' points of control, with a node where they join.') },
@@ -74,7 +74,7 @@ export function footprintSignalRows(store: Store, rebuild: () => void): HTMLElem
   syncNotes();
   return [
     heading(ours(t('Signals'))),
-    switchRow(ours(t('Exhaustion at the extremes')), t('Marks 3 or more equal price bands in the outer 15% of the candle whose aggressive volume shrinks toward the extreme (buys at the high, sells at the low), all counted markets together; boundary rows are split by price. Hollow when approximate; not judged where the range is too small to give every band a row.'), sw.exhaustion, on => setFlag({ signalExhaustion: on })),
+    switchRow(ours(t('Exhaustion at the extremes')), t('Marks 3 equal price bands in the outer 15% of the candle whose aggressive volume shrinks toward the extreme (buys at the high, sells at the low), all counted markets together; boundary rows are split by price. Hollow when approximate; not judged where the range is too small to give every band a row.'), sw.exhaustion, on => setFlag({ signalExhaustion: on })),
     switchRow(ours(t('Unusual cells')), t('Marks at most the 3 strongest rows of a candle whose volume is much more than the rows of recent candles: over 3.5 standard deviations above the mean of the rows of the previous 30 fully recorded closed candles inside a recent stretch (at least 12 rows, all prices pooled). Hollow when approximate.'), sw.unusual, on => setFlag({ signalUnusual: on })),
     switchRow(ours(t('Large orders in their cell')), t('Marks at most the strongest 3 rows of a candle by the sum of their recorded market orders from this size up (a buy at its lowest fill, a sell at its highest): a solid pennant in its side\'s colour over a panel-colour halo, hollow when approximate. The hover still tells the large orders of any row. A cut or missing answer is said in the note and the hover.'), sw.orders, on => setFlag({ signalOrders: on })),
     switchRow(ours(t('Point-of-control path between candles')), t('Draws a thin line along each exact candle\'s point-of-control row base and across the gap to the next exact candle, with a node where they join; broken where a candle has no point of control or is incomplete.'), sw.pocPath, on => setFlag({ signalPocPath: on })),

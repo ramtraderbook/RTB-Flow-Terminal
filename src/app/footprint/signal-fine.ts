@@ -6,6 +6,9 @@ import { gridStepFor } from '../../shared/grid.ts';
 /** Extra candles before and after the view asked for the fine rows (kept with the view's own candles). */
 export const SIGNAL_FINE_MARGIN_BARS = 2;
 
+/** The most candles the fine exhaustion load asks for: a zoomed-out view over days is never loaded at the fine step. */
+export const SIGNAL_FINE_MAX_CANDLES = 120;
+
 /**
  * Target price size as a share of the coin's page grid (`gridStepFor(markPrice)`): at BTC's $10 grid this gives
  * $1 at 1m, $2 at 5m and 15m, $5 at 1h, $10 at 4h and $20 at 1d. Rounded up to a whole multiple of the recorded fine step.

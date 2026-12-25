@@ -50,14 +50,16 @@ export function notJudgedReason(value: unknown, fallback: string = 'history'): s
   const raw = typeof o.notJudged === 'string' ? o.notJudged : typeof o.reason === 'string' ? o.reason : typeof o.why === 'string' ? o.why : typeof o.status === 'string' ? o.status : '';
   if (!flag && !raw) return null;
   const text = raw.toLowerCase();
+  if (text && /loading/.test(text)) return 'fine-loading';
   if (text && /fine-load|fine load|no fine|older server/.test(text)) return 'fine-missing';
   if (text && /range|too small|narrow/.test(text)) return 'range';
   if (text && /coarse|fine|row|step|bucket|band/.test(text)) return 'coarse';
-  if (fallback === 'range' || fallback === 'fine-missing' || fallback === 'history' || fallback === 'coarse') return fallback;
+  if (fallback === 'range' || fallback === 'fine-missing' || fallback === 'fine-loading' || fallback === 'history' || fallback === 'coarse') return fallback;
   return 'history';
 }
 
 export function notJudgedReasonText(reason: string): string {
+  if (reason === 'fine-loading') return t('Still loading fine rows…');
   if (reason === 'fine-missing') return t('No fine rows from this source');
   if (reason === 'range') return t('Range too small to judge');
   return reason === 'coarse' ? t('Rows too coarse to judge') : t('Too little recent history');

@@ -37,6 +37,8 @@ export interface SignalFrameRequest {
   markets: readonly string[];
   prints?: SignalPrintSource | null;
   cache?: SignalsCache;
+  /** The fine exhaustion load's state while it is not ready: loading (in flight or not answered yet) or unavailable. */
+  fineStatus?: 'loading' | 'ready' | 'unavailable';
 }
 
 export interface OrderCoverage { /** A confirmed cap: the answer was cut at its limit above the requested size. */ cut: boolean; /** Coverage does not reach this candle or the chosen order size (window missing/outside or the book was trimmed). */ uncovered: boolean; /** No print source/book coverage yet for this candle. */ notLoaded?: boolean }
@@ -231,7 +233,7 @@ export class SignalsView {
     };
     if (sw.exhaustion) for (const t of visible) {
       if (fineReq === undefined) markUnjudged(t, exhaustion.get(t), 'range');
-      else if (!fineAvailable || !fineReq || !fineReq.bars.has(t)) markUnjudged(t, undefined, 'fine-missing');
+      else if (!fineAvailable || !fineReq || !fineReq.bars.has(t)) markUnjudged(t, undefined, req.fineStatus === 'loading' ? 'fine-loading' : 'fine-missing');
       else markUnjudged(t, exhaustion.get(t), 'range');
     }
     if (sw.unusual) for (const t of visible) markUnjudged(t, unusual.get(t), 'history');
