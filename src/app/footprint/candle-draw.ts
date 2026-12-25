@@ -72,30 +72,19 @@ function trace(ctx: CanvasRenderingContext2D, segs: readonly [number, number, nu
   for (const [x1, y1, x2, y2] of segs) { ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); }
 }
 
-/**
- * Per-candle marks in the left gutter beside each candle:
- * - Point of control: a BLOCK at the busiest row's height, target 6 wick widths (6 marks at DPR 1-3, about 6 CSS px) extending left from
- *   the spine column (never under the spine's own mark width, shrunk to the free gutter less 1 device px); height is the row's height less
- *   1 device px top and bottom (no 10-mark cap). Solid when exact; approximate is hollow (outline `mark`, panel interior) or, where the block
- *   is too narrow for a hollow interior, split by a centred horizontal gap of 2 mark widths. Same gutter placement as the bracket (so with
- *   the bracket on the spine passes through the block). Drawn in every text mode and units identically. The thin row LINE of the point of
- *   control is painted before the rows by `candle-underlay.ts` (`paintCandleUnderlay`), under the bars and numbers, not here.
- * - Value area: the bracket spine at VAL..VAH with end ticks in the same gutter, dashed when approximate.
- * All halos of the frame are drawn first, then all marks (bracket and block), so no candle's halo can cover another candle's mark.
- * Everything is on whole device pixels and follows the shape actually drawn for the chart type. Drawn only while footprint bars are drawn
- * and does nothing when both switches are off.
- */
-export function paintCandleLevels(ctx: CanvasRenderingContext2D, data: FootprintData, lod: LodFrame, tfMs: number, view: View, pw: number, ph: number,
-  p: Palette, settings: FootprintSettings, cache: CandleValueCache = candleValueCache, sourceNow = pageNow(), originCss = 0,
-  chartType: ChartType = 'candles'): void {
-  if (!(settings.candlePoc || settings.candleValue)) return;
+interface CandleLevelBox { x: number; y: number; w: number; h: number }
+
+/** Builds the frame's mark geometry (bracket and block), shared by the painter and the mode's overlay keep-out boxes. */
+function frameMarks(data: FootprintData, lod: LodFrame, tfMs: number, view: View, pw: number, ph: number, settings: FootprintSettings,
+  cache: CandleValueCache, sourceNow: number, originCss: number, chartType: ChartType): { marks: FrameMark[]; ratio: number; mark: number } | null {
+  if (!(settings.candlePoc || settings.candleValue)) return null;
   const frame = candleFrame(data, lod, tfMs, view, pw, ph, settings);
-  if (!frame) return;
+  if (!frame) return null;
   const values = cache.get(data, settings);
-  if (!values.size) return;
+  if (!values.size) return null;
   const { step, slot, rowPx, layout } = frame, ratio = pixelRatio();
   const now = pageNow(), settleNow = replaying() ? Infinity : sourceNow;
-  const narrow = Math.max(0, Math.min(1, lod.narrowing)), mark = wickMost(ratio), markColor = levelColorOf(settings.levelColor, p);
+  const narrow = Math.max(0, Math.min(1, lod.narrowing)), mark = wickMost(ratio);
   const presence = markPresence(lod);
   const marks: FrameMark[] = [];
   for (const bar of data.bars.values()) {
@@ -139,6 +128,47 @@ export function paintCandleLevels(ctx: CanvasRenderingContext2D, data: Footprint
       }
     }
   }
+  return { marks, ratio, mark };
+}
+
+/** RTB: boxes of the per-candle value-area brackets and POC blocks drawn this frame, in plot px (the mode's overlay text keeps clear of them). */
+export function candleLevelBoxes(data: FootprintData, lod: LodFrame, tfMs: number, view: View, pw: number, ph: number, settings: FootprintSettings,
+  cache: CandleValueCache = candleValueCache, sourceNow = pageNow(), originCss = 0, chartType: ChartType = 'candles'): CandleLevelBox[] {
+  const built = frameMarks(data, lod, tfMs, view, pw, ph, settings, cache, sourceNow, originCss, chartType);
+  if (!built) return [];
+  const { marks, ratio, mark } = built, out: CandleLevelBox[] = [];
+  for (const rec of marks) {
+    if (rec.kind === 'bracket') {
+      let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+      for (const [ax, ay, bx, by] of rec.segs) { x0 = Math.min(x0, ax, bx); x1 = Math.max(x1, ax, bx); y0 = Math.min(y0, ay, by); y1 = Math.max(y1, ay, by); }
+      const half = mark / ratio / 2;
+      if (x1 >= x0 && y1 >= y0) out.push({ x: x0 - half, y: y0 - half, w: x1 - x0 + 2 * half, h: y1 - y0 + 2 * half });
+    } else {
+      out.push({ x: rec.xDev / ratio - originCss, y: rec.yDev / ratio, w: rec.wDev / ratio, h: rec.hDev / ratio });
+    }
+  }
+  return out;
+}
+
+/**
+ * Per-candle marks in the left gutter beside each candle:
+ * - Point of control: a BLOCK at the busiest row's height, target 6 wick widths (6 marks at DPR 1-3, about 6 CSS px) extending left from
+ *   the spine column (never under the spine's own mark width, shrunk to the free gutter less 1 device px); height is the row's height less
+ *   1 device px top and bottom (no 10-mark cap). Solid when exact; approximate is hollow (outline `mark`, panel interior) or, where the block
+ *   is too narrow for a hollow interior, split by a centred horizontal gap of 2 mark widths. Same gutter placement as the bracket (so with
+ *   the bracket on the spine passes through the block). Drawn in every text mode and units identically. The thin row LINE of the point of
+ *   control is painted before the rows by `candle-underlay.ts` (`paintCandleUnderlay`), under the bars and numbers, not here.
+ * - Value area: the bracket spine at VAL..VAH with end ticks in the same gutter, dashed when approximate.
+ * All halos of the frame are drawn first, then all marks (bracket and block), so no candle's halo can cover another candle's mark.
+ * Everything is on whole device pixels and follows the shape actually drawn for the chart type. Drawn only while footprint bars are drawn
+ * and does nothing when both switches are off.
+ */
+export function paintCandleLevels(ctx: CanvasRenderingContext2D, data: FootprintData, lod: LodFrame, tfMs: number, view: View, pw: number, ph: number,
+  p: Palette, settings: FootprintSettings, cache: CandleValueCache = candleValueCache, sourceNow = pageNow(), originCss = 0,
+  chartType: ChartType = 'candles'): void {
+  const built = frameMarks(data, lod, tfMs, view, pw, ph, settings, cache, sourceNow, originCss, chartType);
+  if (!built) return;
+  const { marks, ratio, mark } = built, markColor = levelColorOf(settings.levelColor, p);
   ctx.save();
   // Pass 1: every halo of the frame first.
   for (const rec of marks) {

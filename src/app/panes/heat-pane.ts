@@ -116,7 +116,7 @@ import { vwapTargets, type VwapMarketState } from '../vwap/markets.ts';
 import { anchorsOf } from '../vwap/settings.ts';
 import { resolveRule, ruleCode, ruleKey, ruleSpan, searchBarMs, type Anchor, type AnchorRule, type Resolved } from '../anchors/anchors.ts';
 import { FootprintMarks } from '../footprint/marks.ts';
-import { paintCandleLevels } from '../footprint/candle-draw.ts'; // RTB: per-candle POC / value area overlay
+import { candleLevelBoxes, paintCandleLevels } from '../footprint/candle-draw.ts'; // RTB: per-candle POC / value area overlay
 import { paintCandleUnderlay } from '../footprint/candle-underlay.ts'; // RTB: point-of-control row line under the rows
 import { appendCandleLevelLines } from '../footprint/value-lines.ts'; // RTB: append POC / VAH / VAL hover lines
 import { FootprintRuns, paintRuns } from '../footprint/runs.ts';
@@ -127,7 +127,8 @@ import { modeLaneShare } from '../../rtb/mode/footprint-mode.ts'; // RTB: the si
 import { footprintPainter } from '../footprint/styles/index.ts'; // RTB: footprint style table seam
 import { SignalHost } from '../footprint/signal-host.ts'; // RTB: footprint signals seam
 import { withFootprintNumberSize, numberFrameGeometry } from '../footprint/number-size.ts'; // RTB: printed number size seam
-import { footprintColumnBoxes, modeExtremeTag } from '../footprint/extreme-tag.ts'; // RTB: mode price tags clear of footprint figures/marks/badges
+import { footprintColumnBoxes, modeExtremeTag, type Box as ModeBox } from '../footprint/extreme-tag.ts'; // RTB: mode price tags clear of footprint figures/marks/badges
+import { modeBoxClear, modeKeepOut } from '../footprint/mode-captions.ts'; // RTB: mode overlay text and plates clear of footprint figures/marks/badges/brackets
 import { cutForReplay, paintVwap, type VwapLine } from '../vwap/paint.ts';
 import { DRAG_MIN_PX, MINUTE, selects, type RangeSelection } from '../range/selection.ts';
 import { distancePct } from './ladder-info.ts';
@@ -635,6 +636,8 @@ export class HeatPane {
   #profileHover: { y: number; x?: number; column: 'liq' | 'book' | 'seam' } | null = null;
   /** Where this frame's note under the legend (Liquidation levels') stands, laid out before the stripe's captions so they keep clear of it. */
   #liqNoteBox: { x0: number; x1: number; top: number; bottom: number } | null = null;
+  /** RTB: footprint rows and candle-level marks kept clear of overlay text and plates while the footprint mode is on. */
+  #modeAvoid: ModeBox[] = [];
   /** Each lane of the stripe's rows in view as last painted (the levels', the take profits', a split's right set's), kept by their keys (liq-stripe.ts). */
   readonly #liqHeld: StripeHeld = noStripeHeld();
   /** The wide liquidation column as last drawn with its curves (its left and width, the curves' width, their dollars at full width), for `#paintLiqReadout`. */
@@ -2638,6 +2641,7 @@ export class HeatPane {
     ctx.setTransform(this.#dpr, 0, 0, this.#dpr, this.#dpr * left, 0);
     ctx.font = '11px ui-sans-serif, system-ui, sans-serif';
     ctx.textBaseline = 'middle';
+    this.#modeAvoid = this.#modeFootprintAvoid(state, pw, ph); // RTB: overlay text/plates avoid the mode's footprint data
     // Background layer: paint the Liquidations raster before PnL position circles, grid, watermark, and candles so it never covers overlays.
     this.#liqLockAt = null; this.#liqWhoOn = false;
     if (state.layer === 'liquidation') this.#paintLiqHeat(ctx, state, pw, ph); else this.#clearLiqHeat();
@@ -2708,6 +2712,7 @@ export class HeatPane {
     this.#paintAbsorption(ctx, state, pw, ph);
     // The Volume profile's, the key levels' and the VWAP's names at the lines' right ends share one board, so none is printed over another.
     this.#valueTags = this.#paintValueLines(ctx, state, pw, ph);
+    this.#labels.avoid = this.#modeAvoid.map(b => ({ x0: b.x, y0: b.y, x1: b.x + b.w, y1: b.y + b.h })); // RTB: line name plates clear of footprint in the mode
     this.#keyTags = state.keyLevels.on ? paintKeyLevels(ctx, this.#keyLevelLines(state), v, pw, ph, p, state.keyLevels, pageNow(), this.#keyLevelContext(state).zone, this.#labels, this.#plotEnd(pw)) : [];
     this.#vwapTags = state.vwap.on ? paintVwap(ctx, this.#vwapLines(state), v, pw, ph, p, state.vwap, this.#labels, state.vwap.anchors[currentCoin().coin] ?? [], this.#plotEnd(pw)) : [];
     this.scriptLayer?.(ctx, pw, ph, this.#plotEnd(pw));
@@ -2809,6 +2814,7 @@ export class HeatPane {
   /** The block of the next hour, its head under whatever stands over it: a phone's Draw key, or the corner tools where a narrow map keeps them in its corner. */
   #paintBlock(ctx: CanvasRenderingContext2D, pw: number, ph: number): void {
     const at = this.#blockAt; if (!at) return;
+    if (this.#modeAvoid.length && !modeBoxClear({ x: at.x0, y: 0, w: at.x1 - at.x0, h: ph }, this.#modeAvoid)) return; // RTB: the block and its heading keep clear of footprint figures in the mode
     const tools = this.#cornerTools(pw), under = tools && tools.x1 > at.x0 && tools.x0 < at.x1 ? tools.y1 + 5 : null;
     this.skiron?.paintBlock(ctx, { x0: at.x0, x1: at.x1, pw, ph, under, view: this.view, board: this.#labels });
   }
@@ -4041,7 +4047,7 @@ export class HeatPane {
     if (this.#laneNames) { this.#paintLaneNames(ctx, this.#laneNames); this.#laneNames = null; return; }
     if (!plates?.length) return;
     const look = document.documentElement.dataset.frame, size = rowNameSize(wide < NARROW_PLOT), SAMPLE = 12, warn = t('Out of date');
-    const keep = captionKeepOut({ corner: this.#cornerTools(wide), legend: this.#legendBox, note: this.#liqNoteBox, names: this.#stripNames });
+    const keep = modeKeepOut(captionKeepOut({ corner: this.#cornerTools(wide), legend: this.#legendBox, note: this.#liqNoteBox, names: this.#stripNames }), this.#modeAvoid); // RTB: captions keep clear of footprint data in the mode
     ctx.save();
     ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
     // Titled lanes out of date say so under their titles (Karl, 2026-11-24): one plate under them all where all are (one snapshot), else one under
@@ -4089,8 +4095,10 @@ export class HeatPane {
     const p = this.#palette, wide = this.plotW, pw = this.#plotEnd(wide), size = rowNameSize(wide < NARROW_PLOT), SAMPLE = 12, warn = t('Out of date'), corner = this.#cornerTools(wide), named = this.#laneNamed, down = step === 'upright' && textRunsDown();
     ctx.save();
     ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; ctx.font = bodyFont(10);
-    const held = this.#followHeld(), note = this.#liqNoteBox, { y, plates, brackets } = laneNames(step, items, { held, packed: wide < NARROW_PLOT || isPhone(), keepOut: captionKeepOut({ corner: null, legend: this.#legendBox, note, names: this.#stripNames }),
+    const held = this.#followHeld(), note = this.#liqNoteBox, { y, plates, brackets } = laneNames(step, items, { held, packed: wide < NARROW_PLOT || isPhone(), keepOut: modeKeepOut(captionKeepOut({ corner: null, legend: this.#legendBox, note, names: this.#stripNames }), this.#modeAvoid), // RTB: captions keep clear of footprint data in the mode
       top: Math.max(plateTop(document.documentElement.dataset.frame), corner ? corner.y1 + 4 : 0), right: pw, bottom: this.plotH - 2, h: PLATE_H, oldW: Math.ceil(down ? downLength(ctx, warn) : ctx.measureText(warn).width) + 12, wasY: named?.y ?? null });
+    // RTB: in the mode a caption with no whole place clear of footprint data is left out, never cut short or laid over a figure.
+    if (this.#modeAvoid.length) plates.splice(0, plates.length, ...plates.filter(pl => modeBoxClear({ x: pl.x, y: pl.y, w: pl.w, h: pl.h }, this.#modeAvoid) && (pl.says !== 'whole' || pl.h >= items[pl.item]!.tall)));
     if (named) named.y = y;
     if (held) {
       ctx.beginPath(); ctx.rect(0, 0, wide, this.plotH); ctx.rect(0, 0, this.#legendBox.right, this.#legendBox.bottom); if (note) ctx.rect(note.x0, note.top, note.x1 - note.x0, note.bottom - note.top);
@@ -4982,6 +4990,16 @@ export class HeatPane {
     batch.paint(ctx, { halo: p.dark ? 'rgba(0,0,0,0.55)' : 'rgba(255,255,255,0.7)', edge: 1 - 0.85 * narrowing, tint: Math.min(1, narrowing * 1.5) });
   }
 
+  /** RTB: boxes of the mode's footprint row columns and candle-level brackets for overlay text/plates to keep clear of (empty outside the mode). */
+  #modeFootprintAvoid(state: AppState, pw: number, ph: number): ModeBox[] {
+    if (!(footprintModeHeat() !== null && state.show.footprint && this.#lodFrame.barAlpha > 0.005 && this.#footprint.step > 0)) return [];
+    const v = this.view, tfMs = TIMEFRAMES[state.timeframe] ?? 3_600_000, slot = pw * tfMs / (v.t1 - v.t0), lay = this.#signals.rowLayout(slot, state.footprint);
+    return [
+      ...footprintColumnBoxes(this.#footprint.bars.values(), { tfMs, pw, ph, step: this.#footprint.step, xOf: (t, w) => v.xOf(t, w), yOf: (q, h) => v.yOf(q, h), colLeft: lay.colLeft, colWidth: lay.colWidth + (lay.endPiece ?? 0), from: v.t0, to: v.t1 }),
+      ...candleLevelBoxes(this.#footprint, this.#lodFrame, tfMs, v, pw, ph, state.footprint, undefined, this.hub.sourceNow(), this.#left, this.#drawnType(state)),
+    ];
+  }
+
   /**
    * The highest and the lowest price of the candles on screen, each with a tiny tag of its exact price on a short leader beside its candle (Karl,
    * 2026-12-01; chart-extremes.ts): of the candles drawn (the longer ones zoomed out), or of the closes where the price is a line (the type, or
@@ -4999,13 +5017,8 @@ export class HeatPane {
     const place = this.#candlePlace(len, zoomed ? 0 : this.#lodFrame.narrowing, type === 'bars'), xOf = closes ? place.x : place.middle;
     const gap = closes ? 4 : Math.max(2, place.shape.body / this.#dpr / 2) + 3;
     const tags = found.high.price === found.low.price ? [found.high] : [found.high, found.low];
-    // RTB: in Footprint mode the tags must never cover footprint figures, marks or venue badges; outside it nothing changes.
-    const modeFootprint = footprintModeHeat() !== null && state.show.footprint && this.#lodFrame.barAlpha > 0.005 && this.#footprint.step > 0;
-    const avoid: { x: number; y: number; w: number; h: number }[] = [];
-    if (modeFootprint) {
-      const tfMs = TIMEFRAMES[state.timeframe] ?? 3_600_000, slot = pw * tfMs / (v.t1 - v.t0), lay = this.#signals.rowLayout(slot, state.footprint);
-      avoid.push(...footprintColumnBoxes(this.#footprint.bars.values(), { tfMs, pw, ph, step: this.#footprint.step, xOf: (t, w) => v.xOf(t, w), yOf: (q, h) => v.yOf(q, h), colLeft: lay.colLeft, colWidth: lay.colWidth + (lay.endPiece ?? 0), from: v.t0, to: v.t1 }));
-    }
+    // RTB: in Footprint mode the tags must never cover footprint figures, marks, venue badges or value brackets; outside it nothing changes.
+    const modeFootprint = this.#modeAvoid.length > 0, avoid: ModeBox[] = [...this.#modeAvoid];
     ctx.save();
     ctx.font = '10px ui-sans-serif, system-ui, sans-serif'; ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; ctx.lineWidth = 1;
     for (const e of tags) {
@@ -6146,6 +6159,7 @@ export class HeatPane {
     ctx.font = '600 10px ui-sans-serif, system-ui, sans-serif'; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
     for (const l of labels.sort((a, b) => a.rank - b.rank)) {
       const w = ctx.measureText(l.text).width + 8, right = Math.min(this.#plotEnd(pw) - 2, l.x - 2), box = { x0: right - w, x1: right, y0: l.y - 7, y1: l.y + 7 };
+      if (this.#modeAvoid.length && !modeBoxClear({ x: box.x0, y: box.y0, w, h: 14 }, this.#modeAvoid)) continue; // RTB: mode profile labels keep clear of footprint figures
       if (!this.#labels.claim(box)) continue;
       ctx.globalAlpha = l.alpha * 0.85; ctx.fillStyle = p.panel; ctx.fillRect(box.x0, box.y0, w, 14);
       ctx.globalAlpha = l.alpha; ctx.fillStyle = p.poc; ctx.fillText(l.text, right - 4, l.y);

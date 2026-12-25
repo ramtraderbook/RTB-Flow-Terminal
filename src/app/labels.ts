@@ -9,12 +9,15 @@ export interface LabelBox { x0: number; x1: number; y0: number; y1: number }
  */
 export class LabelBoard {
   readonly #kept: LabelBox[] = [];
+  /** RTB: boxes the mode's line-name plates keep clear of (empty outside the footprint mode). */
+  avoid: readonly LabelBox[] = [];
 
   /** Begin a frame. */
   clear(): void { this.#kept.length = 0; }
 
   /** Keep `box` and say so; when it would cover a kept one, keep nothing and say so. */
   claim(box: LabelBox): boolean {
+    for (const a of this.avoid) if (a.x0 < box.x1 && box.x0 < a.x1 && a.y0 < box.y1 && box.y0 < a.y1) return false; // RTB: mode plates clear of footprint figures
     for (const k of this.#kept) if (k.x0 < box.x1 && box.x0 < k.x1 && k.y0 < box.y1 && box.y0 < k.y1) return false;
     this.#kept.push(box);
     return true;

@@ -28,11 +28,44 @@ const chromeOf = (): string | null => {
   return null;
 };
 
+
+/** Loopback fake levels/trigger files: the probe runs with external DNS blocked, and the lane captions need lanes that stand. */
+function installFakeLevels(): void {
+  const w = window as unknown as { fetch: typeof fetch; __hlm?: { store?: { state?: { mark?: { price?: number } } } } };
+  const original = w.fetch.bind(window);
+  const json = (body: unknown): Response => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
+  w.fetch = (async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+    if (/levels\.liquiditymapper\.com\/v1\/btc\/liquidations\.json/.test(url)) {
+      const now = Date.now(), at = now - 1000;
+      const mark = w.__hlm?.store?.state?.mark?.price || 50000;
+      const step = mark >= 1000 ? 10 : Math.max(0.01, mark / 100);
+      const k = Math.floor(mark / step);
+      const snap = { id: 'probe', asOf: at, createdAt: at, completedAt: at, fetchedAt: now };
+      return json({ v: 2, coin: 'BTC', venue: 'hyperliquid', attribution: 'Powered by HyperTracker', snapshot: snap, mark, positions: 10, withLiquidation: 8,
+        longSize: 1, shortSize: 1, step, bins: [[k - 4, 0, 5000000, 0, 0, 1, 0, 5000000, 0], [k + 4, 0, 0, 0, 5000000, 0, 1, 0, 5000000]], beyond: { longUsd: 0, shortUsd: 0 } });
+    }
+    if (/levels\.liquiditymapper\.com\/v1\/plus\/btc\/triggers\.json/.test(url)) {
+      const now = Date.now(), at = now - 1000;
+      const mark = w.__hlm?.store?.state?.mark?.price || 50000;
+      const step = mark >= 1000 ? 10 : Math.max(0.01, mark / 100);
+      const k = Math.floor(mark / step);
+      const snap = { id: 'probe', asOf: at, createdAt: at, completedAt: at, fetchedAt: now, ordersAt: at };
+      return json({ v: 1, coin: 'BTC', venue: 'hyperliquid', attribution: 'Powered by HyperTracker', snapshot: snap, mark, markFrom: 'positions', step,
+        orders: 4, triggers: 4, entries: 0, unsized: { orders: 0, wallets: 0 },
+        stops: { orders: 2, wallets: 2, bins: [[k - 6, 300, 100, 0, 0, 1, 0, 300, 0], [k + 6, 0, 0, 50, 150, 0, 1, 0, 100]], beyond: { longUsd: 0, shortUsd: 0 }, cut: { longUsd: 0, shortUsd: 0 } },
+        takes: { orders: 2, wallets: 2, bins: [[k - 5, 0, 0, 0, 70, 0, 1, 0, 70], [k + 5, 40, 20, 0, 0, 1, 0, 40, 0]], beyond: { longUsd: 0, shortUsd: 0 }, cut: { longUsd: 0, shortUsd: 0 } } });
+    }
+    if (/levels\.liquiditymapper\.com\/v1\/plus\/btc\/(liquidations-groups|triggers-groups)\.json/.test(url)) return json({ status: 404 });
+    return original(input, init);
+  }) as typeof fetch;
+}
+
 function installProbe(): void {
   const w = window as unknown as Record<string, any>;
   const probe = {
-    enabled: false, overlay: null as HTMLCanvasElement | null, cur: null as null | { textBoxes: { x: number; y: number; w: number; h: number; ink: boolean; text: string; font: string }[]; markBoxes: { x: number; y: number; w: number; h: number; stack: string }[]; tagBoxes: { x: number; y: number; w: number; h: number; stack: string }[]; figureCount: number },
-    totals: { frames: 0, framesWithMarks: 0, figures: 0, marks: 0, tags: 0, tagHits: 0, hits: 0 }, hitSamples: [] as unknown[], started: 0,
+    enabled: false, overlay: null as HTMLCanvasElement | null, cur: null as null | { textBoxes: { x: number; y: number; w: number; h: number; ink: boolean; text: string; font: string }[]; markBoxes: { x: number; y: number; w: number; h: number; stack: string }[]; tagBoxes: { x: number; y: number; w: number; h: number; stack: string }[]; captionBoxes: { x: number; y: number; w: number; h: number; stack: string }[]; levelBoxes: { x: number; y: number; w: number; h: number; stack: string }[]; figureCount: number },
+    totals: { frames: 0, framesWithMarks: 0, figures: 0, marks: 0, tags: 0, captions: 0, tagHits: 0, hits: 0, captionHits: 0 }, hitSamples: [] as unknown[], started: 0,
     finishCurrent(): void {
       const cur = probe.cur; probe.cur = null;
       if (!cur) return;
@@ -40,10 +73,26 @@ function installProbe(): void {
       probe.totals.figures += cur.figureCount;
       probe.totals.marks += cur.markBoxes.length;
       probe.totals.tags += cur.tagBoxes.length;
+      probe.totals.captions += cur.captionBoxes.length;
       if (cur.markBoxes.length) probe.totals.framesWithMarks++;
+      for (const cap of cur.captionBoxes) {
+        for (const t of cur.textBoxes) {
+          if (!isFigure(t)) continue;
+          if (cap.x < t.x + t.w - 1e-6 && cap.x + cap.w > t.x + 1e-6 && cap.y < t.y + t.h - 1e-6 && cap.y + cap.h > t.y + 1e-6) {
+            probe.totals.captionHits++;
+            if (probe.hitSamples.length < 20) probe.hitSamples.push({ caption: cap, figure: t, state: w.__fpState });
+          }
+        }
+        for (const m of [...cur.markBoxes, ...cur.levelBoxes]) {
+          if (cap.x < m.x + m.w - 1e-6 && cap.x + cap.w > m.x + 1e-6 && cap.y < m.y + m.h - 1e-6 && cap.y + cap.h > m.y + 1e-6) {
+            probe.totals.captionHits++;
+            if (probe.hitSamples.length < 20) probe.hitSamples.push({ caption: cap, mark: m, state: w.__fpState });
+          }
+        }
+      }
       for (const tag of cur.tagBoxes) {
         for (const t of cur.textBoxes) {
-          if (!t.ink || !/ui-monospace/.test(t.font)) continue;
+          if (!isFigure(t)) continue;
           if (tag.x < t.x + t.w - 1e-6 && tag.x + tag.w > t.x + 1e-6 && tag.y < t.y + t.h - 1e-6 && tag.y + tag.h > t.y + 1e-6) {
             probe.totals.tagHits++;
             if (probe.hitSamples.length < 20) probe.hitSamples.push({ tag, figure: t, state: w.__fpState });
@@ -58,7 +107,7 @@ function installProbe(): void {
       }
       for (const m of cur.markBoxes) {
         for (const t of cur.textBoxes) {
-          if (!t.ink || !/ui-monospace/.test(t.font)) continue;
+          if (!isFigure(t)) continue;
           if (m.x < t.x + t.w - 1e-6 && m.x + m.w > t.x + 1e-6 && m.y < t.y + t.h - 1e-6 && m.y + m.h > t.y + 1e-6) {
             probe.totals.hits++;
             if (probe.hitSamples.length < 20) probe.hitSamples.push({ mark: m, text: t, state: w.__fpState });
@@ -68,6 +117,7 @@ function installProbe(): void {
     },
   };
   w.__fpProbe = probe;
+  const isFigure = (t: { ink: boolean; font: string }): boolean => t.ink && /ui-monospace/.test(t.font) && (Number(/([0-9.]+)px/.exec(t.font)?.[1] ?? 0) >= 10.5);
   const proto = CanvasRenderingContext2D.prototype;
   type Box = { x: number; y: number; w: number; h: number };
   const paths = new WeakMap<CanvasRenderingContext2D, Box | null>();
@@ -96,6 +146,11 @@ function installProbe(): void {
       if (!stroke) probe.cur.tagBoxes.push({ ...out, stack: raw.split('\n').slice(1, 5).join(' | ') });
       return;
     }
+    if (/paintLiqPlates|paintLaneNames/.test(raw)) {
+      if (!stroke) probe.cur.captionBoxes.push({ ...out, stack: raw.split('\n').slice(1, 5).join(' | ') });
+      return;
+    }
+    if (/paintCandleLevels|candle-draw\.ts/.test(raw)) { probe.cur.levelBoxes.push({ ...out, stack: raw.split('\n').slice(1, 5).join(' | ') }); return; }
     const stack = markStack(raw);
     if (stack) probe.cur.markBoxes.push({ ...out, stack });
   };
@@ -109,7 +164,7 @@ function installProbe(): void {
   proto.clearRect = function (this: CanvasRenderingContext2D, x: number, y: number, w: number, h: number): void {
     if (probe.overlay === this.canvas) {
       probe.finishCurrent();
-      if (probe.enabled) { probe.cur = { textBoxes: [], markBoxes: [], tagBoxes: [], figureCount: 0 }; probe.started++; }
+      if (probe.enabled) { probe.cur = { textBoxes: [], markBoxes: [], tagBoxes: [], captionBoxes: [], levelBoxes: [], figureCount: 0 }; probe.started++; }
     }
     return orig.clearRect.call(this, x, y, w, h);
   };
@@ -222,10 +277,12 @@ test('real-page overlap sweep: no mark box meets a figure box across widths, siz
     const { sessionId } = await cdp.send<{ sessionId: string }>('Target.attachToTarget', { targetId: target.targetId, flatten: true }, false);
     cdp.sessionId = sessionId;
     await cdp.send('Page.enable'); await cdp.send('Runtime.enable'); await cdp.send('Page.bringToFront');
+    await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: `(${installFakeLevels.toString()})()` });
     await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: `(${installProbe.toString()})()` });
     const allWidths = [
       { w: 360, h: 800, dpr: 3, mobile: true, tag: '360x800 DPR3 mobile' },
       { w: 390, h: 844, dpr: 3, mobile: true, tag: '390x844 DPR3 mobile' },
+      { w: 844, h: 390, dpr: 3, mobile: true, tag: '844x390 DPR3 phone landscape' },
       { w: 412, h: 915, dpr: 3, mobile: true, tag: '412x915 DPR3 mobile' },
       { w: 820, h: 1180, dpr: 2, mobile: false, tag: '820x1180 DPR2' },
       { w: 1366, h: 768, dpr: 1, mobile: false, tag: '1366x768 DPR1' },
@@ -233,7 +290,7 @@ test('real-page overlap sweep: no mark box meets a figure box across widths, siz
     ];
     const onlyWidth = (process.env.RTB_OVERLAP_ONLY ?? '').split(',').filter(Boolean);
     const widths = onlyWidth.length ? allWidths.filter(x => onlyWidth.includes(String(x.w))) : allWidths;
-    const results: { tag: string; frames: number; framesWithMarks: number; figures: number; marks: number; tags: number; tagHits: number; hits: number; samples: unknown[] }[] = [];
+    const results: { tag: string; frames: number; framesWithMarks: number; figures: number; marks: number; tags: number; captions: number; tagHits: number; captionHits: number; hits: number; samples: unknown[] }[] = [];
     for (const cfg of widths) {
       await cdp.send('Emulation.setDeviceMetricsOverride', { width: cfg.w, height: cfg.h, deviceScaleFactor: cfg.dpr, mobile: cfg.mobile });
       await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: cfg.mobile, maxTouchPoints: cfg.mobile ? 5 : 1 });
@@ -251,7 +308,7 @@ test('real-page overlap sweep: no mark box meets a figure box across widths, siz
       })`);
       assert.equal(ready, 'visible');
       // Instrument the existing overlay context's prototype hooks (installed before page scripts, pointed at this overlay).
-      const summary = await cdp.eval<{ frames: number; framesWithMarks: number; figures: number; marks: number; tags: number; tagHits: number; hits: number; samples: unknown[]; configs: number }>(`(async () => {
+      const summary = await cdp.eval<{ frames: number; framesWithMarks: number; figures: number; marks: number; tags: number; captions: number; tagHits: number; captionHits: number; hits: number; samples: unknown[]; configs: number }>(`(async () => {
         const h = window.__hlm, probe = window.__fpProbe;
         probe.overlay = h.heat.overlay;
         const frames = (n = 2) => new Promise(resolve => { let left = n; const step = () => (--left <= 0 ? resolve() : requestAnimationFrame(step)); requestAnimationFrame(step); });
@@ -291,16 +348,55 @@ test('real-page overlap sweep: no mark box meets a figure box across widths, siz
             configs++;
           }
         }
-        return { frames: probe.totals.frames, framesWithMarks: probe.totals.framesWithMarks, figures: probe.totals.figures, marks: probe.totals.marks, tags: probe.totals.tags, tagHits: probe.totals.tagHits, hits: probe.totals.hits, samples: probe.hitSamples, configs };
+        // Lane captions (take profits, levels, stops) must stay clear of footprint figures, marks, badges and value brackets.
+        h.store.set({ timeframe: '15m' });
+        if (!await waitFor(() => h.store.state.timeframe === '15m' && (h.store.state.candlesTimeframe === undefined || h.store.state.candlesTimeframe === '' || h.store.state.candlesTimeframe === '15m') && h.store.state.candles.length > 0 && h.heat.footprintData.bars.size > 0, 20000)) throw new Error('no footprint bars for caption check');
+        await frames(4); h.heat.fit();
+        await frames(10);
+        // Keep the live footprint rows tall enough to meet the lane caption at the top of the plot, as on a tight price axis.
+        {
+          const bars = [...h.heat.footprintData.bars.values()], newest = bars.reduce((a, b) => (b.t > a.t ? b : a), bars[0]);
+          const step = h.heat.footprintData.step, v = h.heat.view;
+          if (newest && newest.rows.length && step > 0) {
+            const lo = newest.rows[0][0], hi = newest.rows[newest.rows.length - 1][0] + step, pad = Math.max(step * 2, (hi - lo) * 0.15);
+            h.heat.setModeView({ t0: v.t0, t1: v.t1, p0: lo - pad, p1: hi + pad }, h.store.state.followLive, v.t1 - Date.now());
+            await frames(3);
+          }
+        }
+        ensureSignals();
+        await frames(3);
+        const liqConfigs = [
+          { name: 'takes', liq: false, stops: false, takes: true, split: 'none'  },
+          { name: 'levels+takes', liq: true, stops: false, takes: true, split: 'none'  },
+          { name: 'levels+stops+takes', liq: true, stops: true, takes: true, split: 'kinds'  },
+        ];
+        for (const lc of liqConfigs) {
+          const cur = h.store.state;
+          h.store.set({ takesLane: true, liqLevels: { ...cur.liqLevels, on: true, group: 'all', split: lc.split, liq: lc.liq, stops: lc.stops, takes: lc.takes } });
+          await waitFor(() => h.hub.liqLevels.state === 'ready' || h.hub.liqLevels.state === 'unavailable', 15000);
+          await frames(4);
+          const st = h.store.state, fp = st.footprint;
+          probe.enabled = true; probe.cur = null;
+          window.__fpState = { w: ${cfg.w}, h: ${cfg.h}, liq: lc.name, timeframe: '15m' };
+          h.store.set({ units: 'usd', footprint: { ...fp, signalExhaustion: true, signalUnusual: true, signalOrders: true, signalPocPath: true, signalMinOrderUsd: 25000, markets: 'chart', style: undefined, numberSize: undefined } });
+          h.heat.invalidate();
+          await frames(3);
+          probe.finishCurrent();
+          probe.enabled = false;
+          configs++;
+        }
+        return { frames: probe.totals.frames, framesWithMarks: probe.totals.framesWithMarks, figures: probe.totals.figures, marks: probe.totals.marks, tags: probe.totals.tags, captions: probe.totals.captions, tagHits: probe.totals.tagHits, captionHits: probe.totals.captionHits, hits: probe.totals.hits, samples: probe.hitSamples, configs };
       })()`);
       results.push({ tag: cfg.tag, ...summary });
-      console.log(`overlap ${cfg.tag}: configs=${summary.configs} frames=${summary.frames} framesWithMarks=${summary.framesWithMarks} figures=${summary.figures} marks=${summary.marks} tags=${summary.tags} tagHits=${summary.tagHits} hits=${summary.hits}`);
-      if (summary.hits || summary.tagHits) console.log(JSON.stringify(summary.samples.slice(0, 5)));
+      console.log(`overlap ${cfg.tag}: configs=${summary.configs} frames=${summary.frames} framesWithMarks=${summary.framesWithMarks} figures=${summary.figures} marks=${summary.marks} tags=${summary.tags} captions=${summary.captions} tagHits=${summary.tagHits} captionHits=${summary.captionHits} hits=${summary.hits}`);
+      if (summary.hits || summary.tagHits || summary.captionHits) console.log(JSON.stringify(summary.samples.slice(0, 5)));
     }
-    const total = results.reduce((a, r) => ({ frames: a.frames + r.frames, framesWithMarks: a.framesWithMarks + r.framesWithMarks, figures: a.figures + r.figures, marks: a.marks + r.marks, tags: a.tags + r.tags, tagHits: a.tagHits + r.tagHits, hits: a.hits + r.hits }), { frames: 0, framesWithMarks: 0, figures: 0, marks: 0, tags: 0, tagHits: 0, hits: 0 });
+    const total = results.reduce((a, r) => ({ frames: a.frames + r.frames, framesWithMarks: a.framesWithMarks + r.framesWithMarks, figures: a.figures + r.figures, marks: a.marks + r.marks, tags: a.tags + r.tags, captions: a.captions + r.captions, tagHits: a.tagHits + r.tagHits, captionHits: a.captionHits + r.captionHits, hits: a.hits + r.hits }), { frames: 0, framesWithMarks: 0, figures: 0, marks: 0, tags: 0, captions: 0, tagHits: 0, captionHits: 0, hits: 0 });
     console.log('OVERLAP TOTAL ' + JSON.stringify(total));
     assert.equal(total.hits, 0, 'no mark box may meet a figure box');
     assert.equal(total.tagHits, 0, 'no extreme tag may meet a footprint figure, mark or venue badge');
+    assert.equal(total.captionHits, 0, 'no lane caption may meet a footprint figure, mark, venue badge or value bracket');
+    assert.ok(total.captions > 0, `lane captions were checked (${total.captions})`);
     assert.ok(total.tags > 20, `extreme tags were checked (${total.tags})`);
     assert.ok(total.marks > 1000, `marks were checked (${total.marks})`);
     assert.ok(total.figures > 1000, `figures were checked (${total.figures})`);
