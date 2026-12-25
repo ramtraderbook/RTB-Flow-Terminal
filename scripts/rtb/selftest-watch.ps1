@@ -66,6 +66,17 @@ if (item === 'hang') {
     setTimeout(() => process.exit(0), 100).unref();
   });
   setInterval(() => { }, 1000);
+} else if (item.startsWith('slow:') || item.startsWith('exit:')) {
+  // slow:<ms> keeps listening that long after Ctrl+C, then exits 0; exit:<code> fails on Ctrl+C.
+  const [kind, value] = item.split(':');
+  const server = http.createServer((req, res) => res.end('{"ok":true}'));
+  server.listen(port, '127.0.0.1', () => {
+    if (readyFile) fs.writeFileSync(readyFile, String(process.pid));
+  });
+  process.on('SIGINT', () => {
+    setTimeout(() => process.exit(kind === 'exit' ? Number(value) : 0), kind === 'slow' ? Number(value) : 100);
+  });
+  setInterval(() => { }, 1000);
 } else {
   const code = Number(item);
   process.exit(Number.isFinite(code) ? code : 1);
@@ -76,6 +87,10 @@ if (item === 'hang') {
 $mockPreamble = @'
 function global:Get-ScheduledTask {
     param([string]$TaskName, $ErrorAction, [switch]$WhatIf)
+    if ($env:RTB_TEST_OWNER_STOP -and -not (Test-Path -LiteralPath ($env:RTB_TEST_OWNER_STOP + '.done'))) {
+        [System.IO.File]::WriteAllText(($env:RTB_TEST_OWNER_STOP + '.done'), '')
+        Start-Process -FilePath 'powershell.exe' -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ('"' + $env:RTB_TEST_OWNER_STOP + '"')) -WindowStyle Hidden -Wait
+    }
     if ($env:RTB_TEST_MARKER_ON_TASK_QUERY -eq '1' -and $env:RTB_STATE_DIR) {
         [void][System.IO.Directory]::CreateDirectory($env:RTB_STATE_DIR)
         [System.IO.File]::WriteAllText((Join-Path $env:RTB_STATE_DIR 'deliberate-stop'), [datetime]::UtcNow.ToString('o'))
@@ -947,7 +962,9 @@ try {
         $envCmd6['RTB_STOP_TIMEOUT_MS'] = '2000'
         $envCmd6['RTB_TEST_SLEEP_CAP_MS'] = '100'
         $marker6 = Join-Path $state6 'deliberate-stop'
-        $r6 = Invoke-RtbRunner -Body ("& '" + $rtbScript + "' restart") -EnvVars $envCmd6 -TimeoutMs 15000
+        $r6 = Invoke-RtbRunner -Body ("& '" + $rtbScript + "' restart") -EnvVars $envCmd6 -TimeoutMs 150000
+        $alive6 = $null -ne (Get-Process -Id (Get-TempLeafPid -Path $ready6) -ErrorAction SilentlyContinue)
+        Check ($alive6 -and $r6.StdOut -match 'still running; nothing was started' -and $r6.StdOut -match 'rtb status') '6a: restart of a server that never closes leaves it running and points to rtb status' ("alive $alive6; out $($r6.StdOut)")
         Check ($ready6Ok -and $r6.ExitCode -ne 0 -and -not (Test-Path -LiteralPath $marker6)) '6: aborted restart with supervised launcher leaves no marker' ("ready $ready6Ok; exit $($r6.ExitCode); marker $(Test-Path -LiteralPath $marker6); out $($r6.StdOut) $($r6.StdErr)")
         [System.IO.File]::WriteAllText($marker6, 'preexisting-marker')
         $r6b = Invoke-RtbRunner -Body ("& '" + $rtbScript + "' stop") -EnvVars $envCmd6 -TimeoutMs 15000
@@ -1009,6 +1026,153 @@ try {
             (Get-TempLeafPid -Path $ready7)
         ))
     }
+
+    # (9)-(14) restart against a server that closes slowly or badly, and against a newer owner's stop.
+    function New-RestartScenario {
+        param([string]$Name, [string]$Plan)
+        $port = Get-FreeLoopbackPort
+        $state = Join-Path $tempRoot ('state-' + $Name)
+        New-Item -ItemType Directory -Path $state -Force | Out-Null
+        New-Item -ItemType Directory -Path (Join-Path $tempRoot ('runtime-' + $Name)) -Force | Out-Null
+        $planFile = Join-Path $tempRoot ('plan-' + $Name + '.txt')
+        [System.IO.File]::WriteAllText($planFile, "$Plan`nserve`n")
+        $envS = @{
+            PORT = [string]$port
+            RTB_STATE_DIR = $state
+            RTB_ENV_FILE = (Join-Path $tempRoot 'absent.env')
+            HISTORY_DB = (Join-Path $tempRoot ('runtime-' + $Name + '\history.sqlite'))
+            RTB_STOP_TIMEOUT_MS = '1000'
+            RTB_TEST_PLAN_FILE = $planFile
+            RTB_TEST_READY_FILE = (Join-Path $tempRoot ('ready-' + $Name + '.txt'))
+            RTB_TEST_TASK_STATE = 'Ready'
+            RTB_TEST_TASK_RUNNER = (New-RtbRunnerScript -Body ("& '" + $rtbScript + "' run -Managed -Supervise -NodePath '" + $nodeExe + "'"))
+            RTB_TEST_TASK_PID_LOG = (Join-Path $tempRoot ('taskpid-' + $Name + '.txt'))
+            RTB_TEST_START_LOG = (Join-Path $tempRoot ('start-' + $Name + '.txt'))
+            RTB_TEST_SLEEP_CAP_MS = '1000'
+            RTB_ECHO = '0'
+        }
+        $runner = Start-RtbRunner -Body ("& '" + $rtbScript + "' run -Managed -Supervise -NodePath '" + $nodeExe + "'") -EnvVars $envS
+        $ready = Wait-FileExists -Path $envS.RTB_TEST_READY_FILE -TimeoutMs 20000
+        return [pscustomobject]@{ Port = $port; State = $state; Env = $envS; Runner = $runner; Ready = $ready; Marker = (Join-Path $state 'deliberate-stop') }
+    }
+    # Not -Wait: that also waits for the server the command leaves running.
+    function Invoke-RtbCommand {
+        param([string]$Command, [hashtable]$EnvVars, [int]$TimeoutMs = 90000)
+        $run = Start-RtbRunner -Body ("& '" + $rtbScript + "' " + $Command) -EnvVars $EnvVars
+        $null = $run.Process.Handle
+        return Wait-RtbCommand -Run $run -TimeoutMs $TimeoutMs
+    }
+    function Wait-RtbCommand {
+        param($Run, [int]$TimeoutMs = 90000)
+        $code = -999
+        if ($Run.Process.WaitForExit($TimeoutMs)) { $code = $Run.Process.ExitCode } else { Stop-OwnTestProcess -Ids @($Run.Process.Id) }
+        return [pscustomobject]@{ ExitCode = $code; StdOut = (Read-SharedText -Path $Run.OutFile); StdErr = (Read-SharedText -Path $Run.ErrFile) }
+    }
+    function Get-ScenarioResult {
+        param($S)
+        $listening = $false
+        $client = New-Object System.Net.Sockets.TcpClient
+        try { $client.Connect('127.0.0.1', $S.Port); $listening = $true } catch { } finally { $client.Close() }
+        return [pscustomobject]@{ Listening = $listening; Marker = (Test-Path -LiteralPath $S.Marker); Started = (Read-SharedText -Path $S.Env.RTB_TEST_START_LOG) }
+    }
+    function Stop-Scenario {
+        param($S)
+        if ($null -eq $S) { return }
+        $tasks = @((Read-SharedText -Path $S.Env.RTB_TEST_TASK_PID_LOG) -split '\s+' | Where-Object { $_ -match '^\d+$' } | ForEach-Object { [int]$_ })
+        Stop-OwnTestProcess -Ids @($tasks + @(
+            (Get-TempLeafPid (Join-Path $S.State 'launcher.pid')),
+            (Get-TempLeafPid (Join-Path $S.State 'server.pid')),
+            (Get-TempLeafPid -Path $S.Env.RTB_TEST_READY_FILE),
+            $S.Runner.Process.Id
+        ))
+    }
+    $logDir = Join-Path $repoRoot 'data\logs'
+
+    foreach ($case in @(
+        @{ Name = '9'; Plan = 'slow:7000'; Label = '9: restart of a server closing past the stop timeout brings it back, over the old supervisor''s marker' },
+        @{ Name = '10'; Plan = 'exit:3'; Label = '10: restart starts a server that is gone after a failed stop (non-zero exit)' },
+        @{ Name = '11'; Plan = 'slow:100'; Label = '11: restart starts a server that is gone after a failed stop (last-exit missing)' }
+    )) {
+        $s = $null
+        try {
+            $s = New-RestartScenario -Name $case.Name -Plan $case.Plan
+            # A directory in place of last-exit.json: the launcher cannot write the record the stop reads.
+            if ($case.Name -eq '11') {
+                New-Item -ItemType Directory -Path (Join-Path $s.State 'last-exit.json') -Force | Out-Null
+                $s.Env['RTB_STOP_TIMEOUT_MS'] = '30000'
+            }
+            $before = @(Get-ChildItem -LiteralPath $logDir -File | Get-Content | Select-String 'recorded deliberate stop').Count
+            $r = Invoke-RtbCommand -Command 'restart' -EnvVars $s.Env -TimeoutMs 120000
+            $got = Get-ScenarioResult $s
+            $after = @(Get-ChildItem -LiteralPath $logDir -File | Get-Content | Select-String 'recorded deliberate stop').Count
+            $rewritten = ($case.Name -ne '9' -or $after -gt $before)
+            Check ($s.Ready -and $r.ExitCode -eq 0 -and $got.Listening -and -not $got.Marker -and $rewritten -and $r.StdOut -match 'the server is down; starting it') $case.Label ("ready $($s.Ready); exit $($r.ExitCode); listening $($got.Listening); marker $($got.Marker); supervisor marker $($after - $before); out $($r.StdOut) $($r.StdErr)")
+        } catch {
+            Check $false $case.Label $_.Exception.Message
+        } finally { Stop-Scenario $s }
+    }
+
+    # A real second 'rtb stop': while the restart's own stop waits (12) and while it waits for a slow close (13).
+    foreach ($case in @(
+        @{ Name = '12'; Timeout = '30000'; Delay = 0; Label = '12: an owner''s stop during the restart''s stop keeps the server down' },
+        @{ Name = '13'; Timeout = '1000'; Delay = 4000; Label = '13: an owner''s stop while the restart waits for a slow close keeps the server down' }
+    )) {
+        $s = $null
+        $restart = $null
+        try {
+            $s = New-RestartScenario -Name $case.Name -Plan 'slow:10000'
+            $envR = $s.Env.Clone()
+            $envR['RTB_STOP_TIMEOUT_MS'] = $case.Timeout
+            $restart = Start-RtbRunner -Body ("& '" + $rtbScript + "' restart") -EnvVars $envR
+            $null = $restart.Process.Handle
+            $requested = Wait-FileExists -Path $s.Marker -TimeoutMs 20000
+            [System.Threading.Thread]::Sleep([int]$case.Delay)
+            $envO = $s.Env.Clone()
+            $envO['RTB_STOP_TIMEOUT_MS'] = '30000'
+            $owner = Invoke-RtbCommand -Command 'stop' -EnvVars $envO
+            $ended = Wait-RtbCommand -Run $restart
+            $watch = Invoke-RtbCommand -Command 'watch' -EnvVars $s.Env
+            $got = Get-ScenarioResult $s
+            Check ($s.Ready -and $requested -and $owner.ExitCode -eq 0 -and $ended.ExitCode -gt 0 -and -not $got.Listening -and $got.Marker -and -not $got.Started -and $watch.ExitCode -eq 0 -and $ended.StdOut -match "another 'rtb stop'") $case.Label ("owner $($owner.ExitCode); restart exit $($ended.ExitCode); listening $($got.Listening); marker $($got.Marker); task started '$($got.Started)'; out $($ended.StdOut) $($ended.StdErr)")
+        } catch {
+            Check $false $case.Label $_.Exception.Message
+        } finally {
+            if ($null -ne $restart) { Stop-OwnTestProcess -Ids @($restart.Process.Id) }
+            Stop-Scenario $s
+        }
+    }
+
+    # An owner's stop between the restart's start phase and its last marker clear.
+    $s = $null
+    try {
+        $s = New-RestartScenario -Name '14' -Plan 'serve'
+        $envR = $s.Env.Clone()
+        $envR['RTB_STOP_TIMEOUT_MS'] = '30000'
+        $envR['RTB_TEST_OWNER_STOP'] = New-RtbRunnerScript -Body ("& '" + $rtbScript + "' stop")
+        $r = Invoke-RtbCommand -Command 'restart' -EnvVars $envR
+        $got = Get-ScenarioResult $s
+        Check ($s.Ready -and (Test-Path -LiteralPath ($envR.RTB_TEST_OWNER_STOP + '.done')) -and $r.ExitCode -ne 0 -and -not $got.Listening -and $got.Marker -and -not $got.Started) '14: an owner''s stop just before the start is not erased' ("exit $($r.ExitCode); listening $($got.Listening); marker $($got.Marker); task started '$($got.Started)'; out $($r.StdOut) $($r.StdErr)")
+    } catch {
+        Check $false '14: an owner''s stop just before the start is not erased' $_.Exception.Message
+    } finally { Stop-Scenario $s }
+
+    # Plain stop, start and restart are as before, and today's readers honour the marker stop writes.
+    $s = $null
+    try {
+        $s = New-RestartScenario -Name '15' -Plan 'serve'
+        [System.IO.File]::WriteAllText($s.Env.RTB_TEST_PLAN_FILE, "serve`nserve`n")
+        $s.Env['RTB_STOP_TIMEOUT_MS'] = '30000'
+        $stop = Invoke-RtbCommand -Command 'stop' -EnvVars $s.Env
+        $watch = Invoke-RtbCommand -Command 'watch' -EnvVars $s.Env
+        $down = Get-ScenarioResult $s
+        $start = Invoke-RtbCommand -Command 'start' -EnvVars $s.Env
+        $up = Get-ScenarioResult $s
+        $restart = Invoke-RtbCommand -Command 'restart' -EnvVars $s.Env -TimeoutMs 150000
+        $again = Get-ScenarioResult $s
+        Check ($s.Ready -and $stop.ExitCode -eq 0 -and $watch.ExitCode -eq 0 -and -not $down.Listening -and $down.Marker -and -not $down.Started -and $start.ExitCode -eq 0 -and $up.Listening -and -not $up.Marker -and $restart.ExitCode -eq 0 -and $again.Listening -and -not $again.Marker) '15: plain stop, start and restart unchanged; watch honours the stop marker' ("stop $($stop.ExitCode) $($down.Listening) $($down.Marker); start $($start.ExitCode) $($up.Listening); restart $($restart.ExitCode) $($again.Listening) $($again.Marker); out $($restart.StdOut) $($restart.StdErr)")
+    } catch {
+        Check $false '15: plain stop, start and restart unchanged' $_.Exception.Message
+    } finally { Stop-Scenario $s }
 
     # (8) refused unmanaged run (exit 2) does not delete the marker.
     try {

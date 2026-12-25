@@ -20,7 +20,7 @@ Run from a terminal in the repository folder (`rtb ...` in `cmd.exe` or
 | `rtb start` | Starts the server hidden in the background, detached from the calling terminal so closing that terminal does not stop it. If the startup task is installed, starts it via the task. Waits until the port is listening. |
 | `rtb start -Visible` | Starts the server in a new visible console window; output is also appended to the daily log. |
 | `rtb stop [-Force]` | Requests graceful shutdown. `-Force` terminates the recorded server tree only after a timeout and an identity check; without it a timeout refuses to kill. |
-| `rtb restart` | Stops, then starts again (`-Visible` also works). |
+| `rtb restart` | Stops, then starts again (`-Visible` also works). A server that closes slowly is waited for, and a newer `rtb stop` wins (see How restart works). |
 | `rtb status` | One-command summary: running or not, PID, uptime, port listening + owning PID, `GET /api/health`, venues from `/api/orderbooks/venues` (live highlighted), `data/runtime` size and free disk, log path + last 5 lines, startup task installed/state, automatic restart count and last restart (time and exit code), current git commit and ahead/behind vs its upstream. No fetch unless `-Fetch` is passed. |
 | `rtb logs [-Follow]` | Shows the latest daily log (last 100 lines); `-Follow` tails it live. |
 | `rtb run` | Reserved for the startup task and internal use. Direct use refuses with exit 2; use `rtb start` or `rtb start -Visible`. The managed run loads `rtb.env` and starts the same server command as `npm run live`, logging its output. When launched by the installed task with `-Supervise`, it supervises the server and restarts it after an abnormal exit (see below). |
@@ -189,6 +189,26 @@ to loopback. Add the tailnet/proxy host name to `HLM_ALLOWED_HOSTS` in
   count and last restart time/exit code).
 - `data/runtime/` holds the SQLite recordings and is never touched by the `rtb`
   scripts.
+
+## How restart works
+
+`rtb restart` stops the server as `rtb stop` does, then starts it. If the stop
+reports an error, restart waits about 60 seconds more for a server that is still
+closing. Once neither the port listener nor the managed launcher remains, it
+says so and starts the server. If either still runs, it aborts: nothing is
+started or killed, the exit code is non-zero, and you should run `rtb status`.
+A server that closes only after that stays down until `rtb start`.
+
+A newer owner's stop wins. If another `rtb stop`, `rtb restore` or `rtb restart`
+runs while this restart is stopping or waiting, this restart does not start the
+server, leaves the deliberate-stop marker in place and exits non-zero. Those
+commands write the marker time with `+00:00`; the supervisor, which records a
+deliberate stop on any clean server exit, writes it with `Z`. So Ctrl+C in the
+server window, or Task Scheduler ending it cleanly, is not taken as a newer
+command, and the restart starts the server.
+
+If the `rtb restart` command itself is killed half way, the server may be left
+stopped: run `rtb status`, then `rtb start`.
 
 ## How shutdown works
 
