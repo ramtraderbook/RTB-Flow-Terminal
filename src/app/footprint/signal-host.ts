@@ -21,6 +21,9 @@ export class SignalHost {
   readonly view = new SignalsView();
   /** The fixed fine-step load for the exhaustion detector only. */
   readonly fine = new FootprintData();
+  /** One deadline wrapper per underlying fine load, so its outstanding cap and backoff persist across frames. */
+  #fineRaw: FootprintLoad | null = null;
+  #fineLoad: FootprintLoad | null = null;
 
   /** The print source with the view's own coverage in its revision: an answer that adds coverage and no print is still a new one. */
   #printsSeen: (SignalPrintSource & { of: SignalPrintSource }) | null = null;
@@ -35,6 +38,11 @@ export class SignalHost {
 
   /** Clear the fine exhaustion load (no bars, no pending answer, no onLoad). */
   clearFine(): void { this.fine.clear(); }
+
+  #boundedFineLoad(load: FootprintLoad): FootprintLoad {
+    if (this.#fineRaw !== load) { this.#fineRaw = load; this.#fineLoad = withFootprintDeadline(load); }
+    return this.#fineLoad!;
+  }
 
   /** Ensure the fine exhaustion load for the drawn view plus its small margin, or clear it when exhaustion is off and nothing is drawn.
    *  Asked only while the marks can draw at this level of detail and for a bounded stretch of candles (JD-B-103); the load is bounded in
@@ -56,7 +64,7 @@ export class SignalHost {
         const want = signalFineWant(o.view, o.tfMs);
         const candles = o.tfMs > 0 ? Math.ceil((want.to - want.from) / o.tfMs) : Infinity;
         if (candles <= SIGNAL_FINE_MAX_CANDLES) {
-          this.fine.ensure(o.markets.join(','), o.tf, { t0: want.from, t1: want.to, p0: o.view.p0, p1: o.view.p1 }, step, withFootprintDeadline(o.load), o.onLoad, [], o.sourceNow);
+          this.fine.ensure(o.markets.join(','), o.tf, { t0: want.from, t1: want.to, p0: o.view.p0, p1: o.view.p1 }, step, this.#boundedFineLoad(o.load), o.onLoad, [], o.sourceNow);
           return;
         }
       }

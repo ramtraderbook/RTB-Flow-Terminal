@@ -214,7 +214,11 @@ $5M 2.6 %. The default is $1.5M (BTC-sized).
   (`footprintAlertsTick` in `signal-tick.ts` calls `FootprintAlerts.sleep` when the gap exceeds `FOOTPRINT_SLEEP_GAP_MS`, 90 s) arms afresh from the
   source's now, so a candle that settled while away never alerts. A throttled hidden tab (ticks about a minute apart, gap up to
   90 s) is not a sleeping computer: it still judges the candle that settled since its last tick, with freshness extended by the
-  real gap, never a candle older than one missed look and never twice for one candle (JD-B-104). If a candle is covered but not
+  real gap, never a candle older than one missed look and never twice for one candle (JD-B-104). Ticks 2 to 89 s apart keep a
+  short queue (at most three) of every candle that settled since the last tick while the page lived, each with its own row
+  step, freshness (`BAR_FRESH_MS` plus that real gap) and loads, judged in order and once each, removed when judged or stale;
+  no candle from a real sleep or closed before the page opened is queued, and any bars or prints answer wakes the judge so an
+  exact 60 s cadence still alerts when prints arrive just after the bars. If a candle is covered but not
   exact yet (its last minute is missing from the first answer), it is not marked handled while fresh: after `FOOTPRINT_REFRESH_MS`
   the bars are asked again and it is judged when exact (JD-A-103). **A candle that closed before the page opened never alerts,
   whatever re-arms**: the page's opening is kept on the source's clock (`startedAt`, moved onto `sourceNow` on the first tick) and
@@ -250,8 +254,10 @@ $5M 2.6 %. The default is $1.5M (BTC-sized).
   plays one repeated note). The order alert's orders are its own: `signals/print-windows.ts` asks `source.printsOf` for the chart's
   markets alone where the source takes them (`printsOf`, the route's `inst`; looked up when called, so a source attached or replaced
   after the hub was made, like `ChartHistory`, is seen), else asks `source.prints` and, when that answer is cut at 5,000, narrows by
-  size (to `Smallest order to alert (USD)`), for the candle's window and keeps its rows privately for at most four candles; a cut
-  that may hide an alert order is told in Recent (and Notify) rather than silently (JD-A-104). Nothing of it touches `hub.prints`, `printsFrom`, `printsWithin`, the
+  size (to `Smallest order to alert (USD)`), for the candle's window and keeps its rows privately for at most four candles. A cut
+  is judged on the answer BEFORE filtering by market (`getPrintsOf` keeps `everyone`), so an old server's cut that leaves no order
+  of the chart's markets still gives its warning in Recent (and Notify), never silently (JD-A-104). Its request is aborted after
+  the same 20 s deadline, backs off, keeps at most two unsettled requests per loader, and a late answer is dropped. Nothing of it touches `hub.prints`, `printsFrom`, `printsWithin`, the
   floors or trimming, so the map, Tapes and bubbles read exactly what they read without the alerts whatever the alerts do. There is
   no fallback to the hub's book before the first map frame: `main.ts` hands the hub to the alerts when they are made (one marked
   line, `hub,`, where `FootprintAlerts` is built), so the loader knows its source and book from the start. **One request holds the
@@ -272,9 +278,11 @@ $5M 2.6 %. The default is $1.5M (BTC-sized).
   of the candle still comes when the second request answers inside its freshness (JD-A-101).
 - Firing goes through the existing panel alert machinery (`Alerts.footprintAlert` → `#fire`): the master Sounds switch and volume,
   the four-sounds-in-ten-seconds cap, the Recent list, Notify's **Panel alerts** switch and one-tab sender lock all apply without a
-  second path. A hidden tab whose timers slow to about once a minute still alerts for the candle that settled since its last tick,
-  freshness extended by the real gap, never twice for one candle; a tab asleep for minutes (a gap over 90 s) misses those candles and
-  alerts again from the first candle that settles after it wakes. The panel note and guide say so (JD-B-104).
+  second path. The footprint tick runs after every other panel, so it never takes the last sound slot from them (JD-B-108). A hidden
+  tab whose timers slow to about once a minute still alerts for the candle that settled since its last tick, freshness extended by
+  the real gap, never twice for one candle; the 90 s gap is only a heuristic, and a phone in a pocket or a suspended tab may miss
+  alerts, while a tab asleep for minutes misses those candles and alerts again from the first candle that settles after it wakes.
+  The panel note and guide say so (JD-B-104).
 - Text names the kind, coin, timeframe, price and measured figures, in the page's units (`amount`/`figure`; the `AlertSize` keeps
   the sentence rewrite for the Recent list when units change). Exhaustion reports the shrinking band volumes (`→`) and its high/low
   price; unusual cells report the strongest cell's volume against its threshold and sigma, and on a flat baseline (sigma exactly
@@ -287,9 +295,9 @@ $5M 2.6 %. The default is $1.5M (BTC-sized).
   `tn()` (`1 order`, `2 orders`) in both the hover and the alerts, with the eleven RTB overlay packs carrying each language's plural
   forms (Russian and Ukrainian one/few/many/other included).
 - Where the panel says what it needs: Sound panel notes state the two-minute wait, that the page must stay open and timers running,
-  that no alert fires in replay, what a throttled hidden tab does and that a sleeping one misses old candles (a gap over 90 s),
-  that the order alert's size is its own above the marks' (default $5M against $1.5M), and that unusual cells need 30 recorded
-  candles and are not judged on 1d.
+  that no alert fires in replay, what a throttled hidden tab does (the 90 s gap is a heuristic; a phone in a pocket or a suspended
+  tab may miss alerts) and that a sleeping one misses old candles, that the order alert's size is its own above the marks'
+  (default $5M against $1.5M), and that unusual cells need 30 recorded candles and are not judged on 1d.
 - The fine load is asked only while its marks can draw and for a bounded stretch (120 candles); a zoomed-out view over a week
   asks nothing. The hover and panel note tell fine rows still loading (`fine-loading`) apart from no fine rows from the source
   (`fine-missing`) (JD-B-106). The exhaustion rule uses exactly three equal price bands, said as three in panel and guide

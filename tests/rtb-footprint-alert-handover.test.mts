@@ -53,7 +53,8 @@ test('a request that hangs: asked again after 20 s, the alert comes inside the 3
   await r.tick();
   for (let i = 1; i < 20; i++) { set(S + i * 1000); await r.tick(); }
   assert.equal(r.fired.length, 0); assert.equal(out.length, 1);
-  set(S + 22_000); await r.tick(); await r.tick();
+  set(S + 22_000); await r.tick(); // timeout detected: abort and back off
+  set(S + 28_000); await r.tick(); await r.tick();
   assert.equal(r.fired.length, 1); assert.equal(out.length, 2);
   out[0]!([order(T + 2 * M), order(T + 3 * M)]); await turn(); set(S + 23_000); await r.tick();
   assert.equal(r.fired.length, 1); assert.match(r.fired[0]!.text, /bought 1 order,/);

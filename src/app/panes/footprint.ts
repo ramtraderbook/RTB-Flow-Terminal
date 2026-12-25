@@ -191,7 +191,7 @@ const RECHECK_MS = 5 * 60_000, RECHECK_SPAN_MS = 3_600_000;
 const FOOTPRINT_MAX_BARS = 3_000;
 
 /** `priority`: where the source puts the question among those waiting (`Source.footprint`). */
-export type FootprintLoad = (inst: string, tf: string, from: number, to: number, rowStep: number, cuts: readonly number[], budget: number, venues: boolean, sums: boolean, priority?: 'high' | 'low') => Promise<FootprintResponse>;
+export type FootprintLoad = (inst: string, tf: string, from: number, to: number, rowStep: number, cuts: readonly number[], budget: number, venues: boolean, sums: boolean, priority?: 'high' | 'low', signal?: AbortSignal) => Promise<FootprintResponse>; // RTB: optional signal
 
 /**
  * The most bars the Bar stats' bars without rows hold with their margin (`statsMargin`), well under FOOTPRINT_MAX_BARS: a margin that pushed

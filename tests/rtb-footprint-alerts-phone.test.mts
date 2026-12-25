@@ -153,7 +153,10 @@ test('2 a print request that never settles does not stop later order alerts: aft
     assert.equal(ensureOwnPrints(book, T0, T0 + TF5, 25_000), 'waiting', 'still within the limit: only one request in flight');
     assert.equal(queue.length, 1);
     now = T0 + 20_001;
-    assert.equal(ensureOwnPrints(book, T0, T0 + TF5, 25_000), 'waiting', 'after the limit the next request may go');
+    assert.equal(ensureOwnPrints(book, T0, T0 + TF5, 25_000), 'waiting', 'timed out: backs off before asking again');
+    assert.equal(queue.length, 1);
+    now = T0 + 26_000;
+    assert.equal(ensureOwnPrints(book, T0, T0 + TF5, 25_000), 'waiting', 'after the backoff the next request may go');
     assert.equal(queue.length, 2);
     const fresh: Print = { t: T0 + 2_000, id: MARKET, side: 'buy', price: 48_000, usd: 6_000_000 };
     queue[0]!.resolve([{ ...fresh, t: T0 + 1_000 }]); // the timed-out answer comes late: dropped

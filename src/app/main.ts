@@ -146,6 +146,7 @@ import './chrome/studio.css';
 import './chrome/studio-preview.css';
 import { attachFootprintMode } from '../rtb/mode/footprint-mode-ui.ts'; // RTB: footprint mode entry and phone tab
 import { FootprintAlerts } from './footprint/signals/alerts.ts'; // RTB: footprint signal alerts at candle settlement
+import { footprintLoadForSignals } from './footprint/signal-load.ts'; // RTB: cancellable footprint load for the alerts
 import { resizeBarStatsPaneOnRows, sizeBarStatsPaneAtBoot } from '../rtb/mode/footprint-mode-stats.ts'; // RTB: footprint mode keeps its Bar stats height
 import { onNicknames } from './trader-names.ts';
 import { loginTrouble, takePatreonReturn } from './plus/patreon.ts';
@@ -824,7 +825,7 @@ async function main(): Promise<void> {
   // RTB: footprint signal alerts fire through the panel machinery above, loading their footprint bars only while a switch is on.
   alerts.footprint = new FootprintAlerts({
     state: () => store.state, startedAt: Date.now(), coin: () => currentCoin().coin, markets: s => heat.footprintMarkets(s),
-    load: (inst, tf, from, to, rowStep, cuts, budget, venues, sums, priority) => hub.footprint(inst, tf, from, to, rowStep, cuts, budget, venues, sums, priority),
+    load: footprintLoadForSignals(hub), // RTB: signal carried to the server route
     prints: { book: () => hub.prints, revision: () => hub.printsRevision, printsFrom: (from, to) => hub.printsFrom(from, to), printsWithin: (from, to) => hub.printsWithin(from, to) },
     hub, sourceNow: () => hub.sourceNow(), // RTB: hand the hub to the alert print loader when the alerts are made, before the map's first frame
     canRun: () => store.state.sounds.on || alerts.out?.sends('footprint') === true,

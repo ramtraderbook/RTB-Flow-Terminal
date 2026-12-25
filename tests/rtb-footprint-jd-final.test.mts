@@ -96,8 +96,10 @@ test('A101 a hanging footprint load of the alerts is rejected after 20 s: the ne
 test('A101 the map\'s fine exhaustion load is bounded too: after 20 s it is free and the next frame asks again', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const realPerf = Object.getOwnPropertyDescriptor(globalThis, 'performance')!;
+  const realNow = Date.now;
   let perf = 1_000_000;
   (globalThis as { performance: Performance }).performance = { now: () => perf } as Performance;
+  Date.now = () => perf;
   try {
     const state = makeState('1m', { exhaustion: true });
     state.footprint = { ...state.footprint, signalExhaustion: true };
@@ -125,7 +127,7 @@ test('A101 the map\'s fine exhaustion load is bounded too: after 20 s it is free
     (late as unknown as (body: FootprintResponse) => void)({ step: 1, fine: 0.25, bars: [], from: T0 });
     await flush(); await flush();
     assert.equal(loaded, 1, 'the late answer is dropped');
-  } finally { Object.defineProperty(globalThis, 'performance', realPerf); }
+  } finally { Date.now = realNow; Object.defineProperty(globalThis, 'performance', realPerf); }
 });
 
 // ---- B104: throttled hidden tab vs real sleep -----------------------------------------------------------------------------------

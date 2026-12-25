@@ -22,19 +22,26 @@ export interface HubPrintsLike {
   sourceNow(): number;
 }
 interface PrintsLookup {
-  prints?: (from: number, to: number, minUsd?: number) => Promise<Print[]>;
+  prints?: (from: number, to: number, minUsd?: number, signal?: AbortSignal) => Promise<Print[]>;
   /** The prints call that takes the markets (`inst`) the route supports: those of `only.ids` alone, from minUsd. */
   printsOf?: (from: number, to: number, minUsd: number, only: { max: number; ids: readonly string[] }, signal?: AbortSignal) => Promise<PrintsOf>;
 }
-interface HubState { readonly hub: HubPrintsLike; answers: number; main: PrintsWindow | null; own: OwnPrints[]; busy: { id: number; at: number } | null; seq: number }
+interface HubState {
+  readonly hub: HubPrintsLike; answers: number; main: PrintsWindow | null; own: OwnPrints[];
+  busy: { id: number; at: number; controller: AbortController } | null; seq: number;
+  outstanding: number; backoffUntil: number; backoffMs: number;
+}
 const MAX_OWN = 4;
 /** RTB: how long one of the alert's own print requests holds the loader before the next may ask (a late answer is dropped). */
 export const OWN_PRINT_TIMEOUT_MS = 20_000;
+/** First pause after a timed-out print request; doubled after each timeout up to a cap. */
+const OWN_PRINT_BACKOFF_MS = 5_000;
+const OWN_PRINT_BACKOFF_MAX_MS = 300_000;
 const hubs = new WeakMap<object, HubState>();
 
 /** RTB: remember a hub for its print book (no source is read here); callable anytime, e.g. from the map's frame. */
 export function rememberPrintsHub(hub: HubPrintsLike): void {
-  if (!hubs.has(hub.prints)) hubs.set(hub.prints, { hub, answers: 0, main: null, own: [], busy: null, seq: 0 });
+  if (!hubs.has(hub.prints)) hubs.set(hub.prints, { hub, answers: 0, main: null, own: [], busy: null, seq: 0, outstanding: 0, backoffUntil: 0, backoffMs: 0 });
 }
 /** RTB: remember a hub passed where a print source is expected (the map hands its hub to the signals frame). */
 export function rememberPrintsSource(source: unknown): void {
@@ -64,10 +71,12 @@ export function ownPrintsFor(book: object, from: number, to: number, minUsd: num
   return st ? ownFor(st, from, to, minUsd, markets?.length ? markets.join(',') : '') : undefined;
 }
 /** RTB: make sure the alert's private window for one candle is asked; bounded (one request in flight, at most four candles kept).
- * A request still unanswered after OWN_PRINT_TIMEOUT_MS no longer holds the loader: the next may ask and a late answer is dropped.
+ * A request still unanswered after OWN_PRINT_TIMEOUT_MS is aborted and no longer holds the loader; the next may ask after its
+ * backoff and a late answer is dropped. A source that cannot cancel keeps at most two unsettled requests per loader.
  * `markets`: the chart's markets; the source's printsOf is asked for them alone when it exists (cap counts only those), else the
- * prints call is narrowed by size (`narrowMinUsd`) when a cut answer is answered with another ask. */
-export function ensureOwnPrints(book: object, from: number, to: number, minUsd: number, markets?: readonly string[], narrowMinUsd?: number): 'ready' | 'waiting' | 'unavailable' {
+ * prints call is narrowed by size (`narrowMinUsd`) when a cut answer is answered with another ask. `wake` is called when a
+ * successful answer lands, so the alert judge looks at it at once (JD-B-104). */
+export function ensureOwnPrints(book: object, from: number, to: number, minUsd: number, markets?: readonly string[], narrowMinUsd?: number, wake?: () => void): 'ready' | 'waiting' | 'unavailable' {
   const st = hubs.get(book);
   if (!st || !(to > from)) return 'unavailable';
   const idsKey = markets?.length ? markets.join(',') : '';
@@ -75,36 +84,55 @@ export function ensureOwnPrints(book: object, from: number, to: number, minUsd: 
   const now = Date.now();
   if (st.busy) {
     if (now - st.busy.at < OWN_PRINT_TIMEOUT_MS) return 'waiting';
-    st.busy = null; // timed out: the old answer, if it ever comes, no longer matches the current request
+    st.busy.controller.abort();
+    st.busy = null;
+    st.backoffMs = st.backoffMs > 0 ? Math.min(st.backoffMs * 2, OWN_PRINT_BACKOFF_MAX_MS) : OWN_PRINT_BACKOFF_MS;
+    st.backoffUntil = now + st.backoffMs;
   }
+  if (st.outstanding >= 2 || now < st.backoffUntil) return 'waiting';
   // Look `source.prints` up at the call: a source attached or replaced after the hub was made (ChartHistory) is seen.
   const source = st.hub.source as PrintsLookup | null | undefined;
   if (typeof source?.printsOf !== 'function' && typeof source?.prints !== 'function') return 'unavailable';
   const id = ++st.seq;
-  st.busy = { id, at: now };
+  const controller = new AbortController();
+  st.busy = { id, at: now, controller };
   const live = to >= now; // judged when asking, never when the answer comes
-  const complete = (rows: readonly Print[], requestedMin: number, floorTold?: number): void => {
+  const complete = (rows: readonly Print[], requestedMin: number, floorTold?: number, cutTold?: boolean): void => {
     if (!st.busy || st.busy.id !== id) return; // a late answer from a timed-out request is dropped
     const askedAt = st.busy.at;
     if (Date.now() - askedAt >= OWN_PRINT_TIMEOUT_MS) { st.busy = null; return; } // answered too late: dropped
     st.busy = null;
-    const cut = rows.length >= PRINTS_PER_ANSWER;
+    st.backoffMs = 0; st.backoffUntil = 0;
+    const cut = cutTold ?? rows.length >= PRINTS_PER_ANSWER;
     const floor = Math.max(wholeFrom(rows, requestedMin), floorTold !== undefined && Number.isFinite(floorTold) ? floorTold : 0);
     const w: OwnPrints = { t0: from, t1: to, min: minUsd, cut, live, floor, rows: [...rows], idsKey };
     st.own = [...st.own.filter(x => !(x.t0 === from && x.t1 === to && x.min === minUsd && x.idsKey === idsKey)), w].slice(-MAX_OWN);
+    if (wake) queueMicrotask(wake);
   };
   const failed = (): void => { if (st.busy?.id === id) st.busy = null; };
+  const run = <T>(call: () => Promise<T>, ok: (value: T) => void, no: () => void): void => {
+    st.outstanding++;
+    let down = false;
+    const release = (): void => { if (!down) { down = true; st.outstanding = Math.max(0, st.outstanding - 1); } };
+    let answer: Promise<T>;
+    try { answer = Promise.resolve(call()); } catch { release(); no(); return; }
+    answer.then(value => { release(); ok(value); }, () => { release(); no(); });
+  };
   try {
     if (typeof source?.printsOf === 'function' && idsKey) {
-      Promise.resolve(source.printsOf.call(source, from, to, minUsd, { max: Infinity, ids: [...markets!] }))
-        .then(res => complete(res.prints, minUsd, res.floor), failed);
+      run(() => source.printsOf!.call(source, from, to, minUsd, { max: Infinity, ids: [...markets!] }, controller.signal), res => {
+        // JD-A-104: judge the 5,000 cap on the answer BEFORE filtering by market. An old server's cut that leaves no order
+        // of the chart's markets still keeps `everyone`, so its cut is seen and told.
+        const full = res.everyone ?? res.prints;
+        complete(res.prints, minUsd, Math.max(wholeFrom(full, minUsd), res.floor), full.length >= PRINTS_PER_ANSWER);
+      }, failed);
     } else {
       const prints = source!.prints!;
-      Promise.resolve(prints.call(source, from, to, minUsd)).then(rows => {
+      run(() => prints.call(source, from, to, minUsd, controller.signal), rows => {
         // A cut answer of everyone's orders may hide the chart's own: narrow by size (to the alert's size when given) and ask once more.
         const top = narrowMinUsd !== undefined && Number.isFinite(narrowMinUsd) && narrowMinUsd > minUsd ? narrowMinUsd : undefined;
-        if (rows.length >= PRINTS_PER_ANSWER && idsKey && top !== undefined) {
-          Promise.resolve(prints.call(source, from, to, top)).then(more => complete(more, top), () => complete(rows, minUsd));
+        if (rows.length >= PRINTS_PER_ANSWER && idsKey && top !== undefined && st.busy?.id === id && !controller.signal.aborted) {
+          run(() => prints.call(source, from, to, top, controller.signal), more => complete(more, top), () => complete(rows, minUsd));
         } else complete(rows, minUsd);
       }, failed);
     }

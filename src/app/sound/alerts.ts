@@ -164,9 +164,9 @@ export class Alerts {
 
   /** One look at everything (every second); `now` is the clock, so a test steps it. */
   tick(now: number): void {
-    footprintAlertsTick(this, now); // RTB: footprint signal alerts on every tick (replay included; gaps and errors in our module)
-    if (replaying()) return;
+    if (replaying()) { footprintAlertsTick(this, now); return; }
     this.#flow(now); this.#book(now); this.#bars(now); this.#depthPane(now); this.#oi(now);
+    footprintAlertsTick(this, now); // RTB: footprint signal alerts run last, so they never take a sound slot from another panel
   }
   get #s(): AppState { return this.host.state; }
 

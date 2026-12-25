@@ -252,6 +252,7 @@ test('after a sleep or return, candles that settled while away do not alert; the
   assert.equal(w.fired.length, 0); assert.equal(w.asked.length, 0, 'a missed candle does not even load');
   const T1 = T0 + TF5;
   map.set(T1, bar(T1, exhaustionRows()));
+  await settleTick(w, T1 + TF5 + SETTLE - 1_000); // awake before it settles
   await settleTick(w, T1 + TF5 + SETTLE + 1_000);
   assert.equal(w.fired.length, 1, 'the next settled candle alerts normally');
   assert.ok(w.fired[0]!.key.includes(String(T1)));
@@ -305,6 +306,7 @@ test('a coin change starts a new context; text follows the coin and the units fo
     w.engine.tick(T0 + TF5 + SETTLE + 2_000); await flush();
     const T1 = T0 + TF5;
     map.set(T1, bar(T1, exhaustionRows()));
+    await settleTick(w, T1 + TF5 + SETTLE - 1_000); // awake before it settles
     await settleTick(w, T1 + TF5 + SETTLE + 1_000);
     assert.equal(w.fired.length, 2);
     assert.match(w.fired[1]!.text, /ETH/);
