@@ -547,3 +547,10 @@ test('1: one lane or none gives no liveShare floor: targetView equals the plain 
     assert.ok(modeLaneShare(3, liveShare(3, plotW, compact)) > 0, 'three lanes keep their share');
   }
 });
+
+
+test('C: the page uses the one tested modeLaneShare rule', () => {
+  const heat = readText('src/app/panes/heat-pane.ts');
+  assert.match(heat, /import \{[^}]*modeLaneShare[^}]*\} from '\.\.\/\.\.\/rtb\/mode\/footprint-mode\.ts';/);
+  assert.match(heat, /modeLiveShare\(\): number \{ return modeLaneShare\(this\.#lanesAsked\(this\.store\.state\), this\.#liveShare\(\)\); \}/);
+});

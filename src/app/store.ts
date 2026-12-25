@@ -763,7 +763,8 @@ export class Store {
   offerSkiron(on: boolean): void {
     if (on === this.#skiron) return;
     this.#skiron = on;
-    if ((this.#layerOnBtc ?? this.state.layer) === 'skiron') this.set({ layer: 'skiron' });
+    // RTB: while the mode holds its temporary layer, an offer leaves what is drawn alone; the saved choice returns on leaving.
+    if (this.#rtbHeldLayer === null && (this.#layerOnBtc ?? this.state.layer) === 'skiron') this.set({ layer: 'skiron' });
   }
   /** Whether they can be chosen here, beside the liquidation heat map. */
   get skironOffered(): boolean { return this.#skiron && this.liqMap; }

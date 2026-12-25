@@ -12,6 +12,7 @@ const overlaps = (a: Box, b: Box): boolean => a.x < b.x + b.w - 1e-6 && a.x + a.
  * low) where that fits, else on the candle's free side (right, then left), else on the other side of the wick; null where there is no room.
  */
 export function modeExtremeTag(o: ModeExtremeTagInput): ExtremeTagPlacement | null {
+  if (!Number.isFinite(o.x) || !Number.isFinite(o.y) || o.y < 0 || o.y > o.ph) return null;
   const fits = (box: Box): boolean => box.x >= 1 && box.y >= 1 && box.x + box.w <= o.pw - 2 && box.y + box.h <= o.ph - 1 && !o.avoid.some(a => overlaps(box, a));
   const topAt = (y: number): number => Math.max(1, Math.min(o.ph - o.h - 1, y - o.h / 2));
   const vertical = (above: boolean): ExtremeTagPlacement | null => {

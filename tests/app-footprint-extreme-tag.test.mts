@@ -35,3 +35,10 @@ test('footprintColumnBoxes covers each drawn bar rows from its top to its bottom
   assert.equal(boxes.length, 1, 'only a bar with rows');
   assert.deepEqual(boxes[0], { x: 70, y: 160, w: 60, h: 40 });
 });
+
+
+test('A: a price outside the plot has no tag, however the tag would be placed', () => {
+  for (const y of [-300, -3, 403, 900]) {
+    assert.equal(modeExtremeTag({ x: 90, y, w: 60, h: 14, pw: 800, ph: 400, gap: 5, high: y < 0, avoid: [] }), null, `y=${y}`);
+  }
+});

@@ -123,6 +123,7 @@ import { FootprintRuns, paintRuns } from '../footprint/runs.ts';
 import { publishSignalRowStep } from '../footprint/signal-row-step.ts'; // RTB: the alerts judge the marks' rows
 import { footprintRowStep } from '../footprint/grouping-status.ts'; // RTB: fixed price grouping seam (pure decision, hysteresis and notice in our module)
 import { footprintModeHeat, footprintModeLiveFollow, footprintModeLod } from '../../rtb/mode/footprint-mode-lod.ts'; // RTB: footprint mode keeps the heat map at its own strength
+import { modeLaneShare } from '../../rtb/mode/footprint-mode.ts'; // RTB: the single tested lane-share rule
 import { footprintPainter } from '../footprint/styles/index.ts'; // RTB: footprint style table seam
 import { SignalHost } from '../footprint/signal-host.ts'; // RTB: footprint signals seam
 import { withFootprintNumberSize, numberFrameGeometry } from '../footprint/number-size.ts'; // RTB: printed number size seam
@@ -1791,7 +1792,7 @@ export class HeatPane {
     this.#rasteredKey = ''; this.onView(); this.invalidate();
   }
   setModeView(v: Bounds, follow: boolean, liveMargin: number): void { this.#demo = null; this.#stopFling(); this.#roomAsked = 0; this.#roomMove = null; if (this.#roomTimer) { clearTimeout(this.#roomTimer); this.#roomTimer = null; } this.#blockAt = null; this.view.set(v); this.#priceFit = null; this.#liveMargin = liveMargin; this.#priceHeld = false; this.#panDx = 0; this.#panDy = 0; this.#settlePending = false; this.#followPaused = false; this.#handled = true; if (this.store.state.followLive !== follow) this.store.set({ followLive: follow }); this.#rasteredKey = ''; this.#atCandles = null; this.onView(); this.invalidate(); } // RTB: footprint mode view and follow hook
-  modeLiveShare(): number { return this.#lanesAsked(this.store.state) >= 2 ? this.#liveShare() : 0; } // RTB: footprint mode keeps lane room only when two or more lanes draw
+  modeLiveShare(): number { return modeLaneShare(this.#lanesAsked(this.store.state), this.#liveShare()); } // RTB: footprint mode keeps lane room only when two or more lanes draw
 
   /**
    * The rule TradingView's charts keep: the map follows the market while the live edge is on it, at the zoom it has, and stays where it was left

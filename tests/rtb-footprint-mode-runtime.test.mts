@@ -2192,3 +2192,41 @@ test('8: the mode heartbeat keeps beating while Macro rests it', async () => {
     assert.equal(fakes.intervals.size, 0, 'leaving the mode stops the heartbeat');
   } finally { env.fakes.restore(); }
 });
+
+
+test('B: an Skiron offer while the mode holds the temporary layer changes nothing drawn; saved Skiron returns on leaving; without the mode it behaves as upstream', async () => {
+  const fakes = installFakes({ width: 1400, height: 900 });
+  const flush = async (n = 8): Promise<void> => { for (let i = 0; i < n; i++) await Promise.resolve(); };
+  const savedLayer = (): unknown => (JSON.parse(fakes.storage.getItem('hlm-app-v2') ?? '{}') as { layer?: unknown }).layer;
+  const runtime = (store: RealStore) => createFootprintModeRuntime({ store, dock: new FakeDock() as unknown as Dock, heat: new FakeHeat() as unknown as HeatPane, refreshPanel: () => {} }, { storage: fakes.storage, session: fakes.session, now: () => AT, pageId: 'skiron-offer' });
+  try {
+    const btc = new RealStore(initialState(false, false), true);
+    btc.set({ layer: 'skiron' }); await flush();
+    assert.equal(savedLayer(), 'skiron');
+    assert.equal(btc.state.layer, 'liquidity');
+    const c = runtime(btc);
+    c.toggle(); await flush();
+    assert.equal(c.active(), true);
+    assert.equal(savedLayer(), 'skiron');
+    assert.equal(btc.state.layer, 'liquidity');
+    btc.offerSkiron(true); await flush();
+    assert.equal(btc.state.layer, 'liquidity', 'the offer does not draw Skiron behind the footprint while the mode holds the layer');
+    assert.equal(savedLayer(), 'skiron', 'saved Skiron stays');
+    c.leave(); await flush();
+    assert.equal(savedLayer(), 'skiron', 'saved Skiron stays after leaving');
+    assert.equal(btc.state.layer, 'skiron', 'saved Skiron comes back on leaving');
+    c.destroy();
+
+    // A page that never uses the mode behaves exactly as upstream's offerSkiron.
+    const plain = new RealStore(initialState(false, false), true);
+    plain.set({ layer: 'skiron' }); await flush();
+    assert.equal(plain.state.layer, 'liquidity');
+    plain.offerSkiron(true); await flush();
+    assert.equal(plain.state.layer, 'skiron');
+  } finally { fakes.restore(); }
+});
+
+test('D: phone-landscape keeps More fixed at the rail end when Stats is an own tab', () => {
+  const css = fs.readFileSync('src/rtb/mode/footprint-mode.css', 'utf8');
+  assert.match(css, /html\[data-layout="phone-landscape"\] \.dock \.dock-more \{ position: sticky; bottom: 0; z-index: 2; background: var\(--panel\); \}/);
+});
