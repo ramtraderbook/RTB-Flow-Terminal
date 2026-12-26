@@ -122,7 +122,7 @@ import { appendCandleLevelLines } from '../footprint/value-lines.ts'; // RTB: ap
 import { FootprintRuns, paintRuns } from '../footprint/runs.ts';
 import { publishSignalRowStep } from '../footprint/signal-row-step.ts'; // RTB: the alerts judge the marks' rows
 import { footprintRowStep } from '../footprint/grouping-status.ts'; // RTB: fixed price grouping seam (pure decision, hysteresis and notice in our module)
-import { footprintModeHeat, footprintModeLiveFollow, footprintModeLod } from '../../rtb/mode/footprint-mode-lod.ts'; // RTB: footprint mode keeps the heat map at its own strength
+import { footprintModeHeat, footprintModeLiveFollow, footprintModeLod, modeTagRoomKey } from '../../rtb/mode/footprint-mode-lod.ts'; // RTB: footprint mode keeps the heat map at its own strength
 import { modeLaneShare } from '../../rtb/mode/footprint-mode.ts'; // RTB: the single tested lane-share rule
 import { footprintPainter } from '../footprint/styles/index.ts'; // RTB: footprint style table seam
 import { SignalHost } from '../footprint/signal-host.ts'; // RTB: footprint signals seam
@@ -1807,13 +1807,19 @@ export class HeatPane {
     const state = this.store.state, mark = state.mark.price;
     if (!(mark > 0) || !this.#pricePainted(state) || this.#w <= 0 || this.plotW <= 0) return 0;
     const tf = this.#zoomedShown(state) ? this.drawnTf(state) : TIMEFRAMES[state.timeframe] ?? 3_600_000;
-    const key = `${Math.floor(pageNow() / tf)}|${this.#w}|${this.plotW}|${state.timeframe}|${SLIM ? 1 : 0}`;
+    const tagText = this.#tagPrice(mark);
+    // RTB: the key carries the instrument, the coin and the tag text's shape (digits normalised), so a coin or market change measures
+    // again while a tick that changes only digits keeps the room held within the candle (no sliding).
+    const key = modeTagRoomKey({
+      candle: Math.floor(pageNow() / tf), paneW: this.#w, plotW: this.plotW, timeframe: state.timeframe, slim: SLIM,
+      instrument: state.seriesInstrument || state.marketId, coin: currentCoin().coin, text: tagText,
+    });
     if (this.#modeRoom.key === key) return this.#modeRoom.px;
     const ctx = this.#ctx, font = ctx.font;
     let px = 0;
     try {
       ctx.font = '11px ui-sans-serif, system-ui, sans-serif';
-      const wide = SLIM ? Math.max(AXIS_W, Math.ceil(ctx.measureText(this.#tagPrice(mark).replace(/\d/g, '8')).width) + 8) : AXIS_W;
+      const wide = SLIM ? Math.max(AXIS_W, Math.ceil(ctx.measureText(tagText.replace(/\d/g, '8')).width) + 8) : AXIS_W;
       px = Math.max(0, wide - (this.#w - this.plotW));
     } catch { px = 0; } finally { ctx.font = font; }
     this.#modeRoom = { key, px };

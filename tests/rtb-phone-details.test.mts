@@ -137,19 +137,22 @@ test('follow-up S3: the phone pane is capped to its side share (sideways 38 %, u
   assert.equal(phoneStatsPaneHeight(44, seven, opts, { areaPx: 343, share: 0 }), 190);
 });
 
-test('follow-up S3: table scroll rests on whole rows and snaps to the nearest rest position', () => {
-  assert.deepEqual(barStatsScrollStops(20, 0), [0]);
-  assert.deepEqual(barStatsScrollStops(20, 63), [0, 23, 43, 63]);
-  assert.deepEqual(barStatsScrollStops(20, 60), [0, 23, 43]);
-  assert.equal(snapBarStatsScroll(0, 20, 63), 0);
-  assert.equal(snapBarStatsScroll(5, 20, 63), 0, 'a short drag rests at the top');
-  assert.equal(snapBarStatsScroll(18, 20, 63), 23, 'past the midpoint it snaps to the next whole-row rest');
-  assert.equal(snapBarStatsScroll(30, 20, 63), 23);
-  assert.equal(snapBarStatsScroll(63, 20, 63), 63, 'under is a rest position: the last rows align at the top');
-  assert.equal(snapBarStatsScroll(999, 20, 63), 63, 'never past under');
-  assert.equal(snapBarStatsScroll(-50, 20, 63), 0);
-  assert.equal(snapBarStatsScroll(NaN, 20, 63), 0);
-  assert.equal(snapBarStatsScroll(5, 0, 63), 0);
+test('follow-up S3: table scroll rests on whole rows from the real bands and snaps to the nearest rest position', () => {
+  const rows = (n: number): { h: number; row: boolean }[] => Array.from({ length: n }, () => ({ h: 20, row: true }));
+  const seven = rows(7);
+  assert.deepEqual(barStatsScrollStops([], 0), [0]);
+  assert.deepEqual(barStatsScrollStops(seven, 63), [0, 3, 23, 43, 63]);
+  assert.deepEqual(barStatsScrollStops(seven, 60), [0, 3, 23, 43, 60]);
+  assert.equal(snapBarStatsScroll(0, seven, 63), 0);
+  assert.equal(snapBarStatsScroll(1, seven, 63), 0, 'a very short drag rests at the top');
+  assert.equal(snapBarStatsScroll(2, seven, 63), 3, 'past the midpoint of the first stop it snaps to it');
+  assert.equal(snapBarStatsScroll(18, seven, 63), 23, 'past the midpoint it snaps to the next whole-row rest');
+  assert.equal(snapBarStatsScroll(30, seven, 63), 23);
+  assert.equal(snapBarStatsScroll(63, seven, 63), 63, 'under is a rest position: the last rows align at the top');
+  assert.equal(snapBarStatsScroll(999, seven, 63), 63, 'never past under');
+  assert.equal(snapBarStatsScroll(-50, seven, 63), 0);
+  assert.equal(snapBarStatsScroll(NaN, seven, 63), 0);
+  assert.equal(snapBarStatsScroll(5, [], 63), 0);
 });
 
 test('follow-up: in the mode even Normal rows coarsen until they print figures; outside the mode Normal stays identity', () => {

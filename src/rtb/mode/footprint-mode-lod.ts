@@ -19,6 +19,25 @@ export function modeTagRoomTime(roomPx: number, plotW: number, span: number): nu
 }
 
 /**
+ * RTB: the cache key for the live price tag's room: held per candle and layout, re-measured when the instrument or the coin changes or the
+ * tag's text shape (length and separators, digits normalised) changes, and unchanged while only digits change within a candle so the view
+ * never slides.
+ */
+export function modeTagRoomKey(o: {
+  readonly candle: number;
+  readonly paneW: number;
+  readonly plotW: number;
+  readonly timeframe: string;
+  readonly slim: boolean;
+  readonly instrument: string;
+  readonly coin: string;
+  readonly text: string;
+}): string {
+  const digits = String(o.text ?? '').replace(/\d/g, '8');
+  return `${o.candle}|${o.paneW}|${o.plotW}|${o.timeframe}|${o.slim ? 1 : 0}|${o.instrument}|${o.coin}|${digits.length}|${digits}`;
+}
+
+/**
  * While the mode is active the heat map stays at full strength inside its canvas (so the shader and the 2D fallback
  * keep the ramps colour, not a washed grey), and our stylesheet applies the theme-derived strength to that canvas
  * alone. Off clears it. Outside the mode the frame is the very object upstream produced, untouched (S3).

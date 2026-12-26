@@ -16,7 +16,8 @@ import { clock, price as fmtPrice, usd } from '../format.ts';
 import { gutter, leftGutter, scaleText, scaleW, timeTicks, AXIS_W, SLIM, type HeatPane } from './heat-pane.ts';
 import { BAR_STATS, GROUP_SHORT, GROUP_TITLES, HEAD_H, PRESETS, coverageOf, csvCell, csvHead, statTitle, dayStartOf, deviation, enabledStats, liquidationBuckets, pinnedLines, pinsAfterClick, readsRows, coinRunOf, rowScale, statCellLines, statDef, statsShown, strength, tableBands, viewCellLines, type StatCell, type StatDef, type StatGroup, type StatInput, type StatTone, type TableBand, type ViewCell } from './bar-stats.ts';
 import { barFigureClear, barFigureLeft, barNameRight } from '../../rtb/mode/bar-stats-names.ts'; // RTB: row names never cover a figure
-import { snapBarStatsScroll } from '../../rtb/mode/bar-stats-scroll.ts'; // RTB: scroll rests on whole table rows
+import { barStatsBandIndex, barStatsBandLayout, snapBarStatsScroll } from '../../rtb/mode/bar-stats-scroll.ts'; // RTB: scroll rests on whole table rows
+import { footprintModeHeat } from '../../rtb/mode/footprint-mode-lod.ts'; // RTB: whole-row scroll/paint only in Footprint mode
 import { resolveZone } from '../traded/settings.ts';
 import { resetKeys } from '../delta/candles.ts';
 import { liquidationCover, type LiquidationDays } from '../liq-days.ts';
@@ -2801,7 +2802,7 @@ export class BarStatsPane extends TimePane {
   #bodyCanvas = document.createElement('canvas');
   #body: { key: string; paint: unknown; options: unknown; view: unknown } | null = null;
   /** The bands as last drawn, top to bottom (what a click on a header folds). */
-  #layout: { band: TableBand; y: number; h: number }[] = [];
+  #layout: { band: TableBand; y: number; h: number; painted: boolean }[] = [];
   protected override ownsPoint(x: number): boolean { return !!this.#viewSpan && x >= this.#viewSpan[0] && x <= this.#viewSpan[1]; }
 
   /** A click on a kind's header folds or unfolds its rows; on a candle it pins it alone (on the pinned one, lets it go), and with Shift it adds it to the pinned ones. Not while the Range tool selects. */
@@ -2809,7 +2810,7 @@ export class BarStatsPane extends TimePane {
     const state = this.store.state;
     if (this.rangeGesture || e.ctrlKey || e.metaKey || state.rangeTool) { this.rangeGesture = false; return; }
     const box = this.canvas.getBoundingClientRect(), x = e.clientX - box.left - leftGutter(state), y = e.clientY - box.top;
-    const hit = this.#layout.find(b => y >= b.y && y < b.y + b.h);
+    const hit = this.#layout[barStatsBandIndex(this.#layout, y)]; // RTB: only painted rows/heads answer
     if (hit?.band.kind === 'head') {
       const group = hit.band.group, folded = state.barStatOptions.folded;
       this.store.set({ barStatOptions: { ...state.barStatOptions, folded: folded.includes(group) ? folded.filter(g => g !== group) : [...folded, group] } });
@@ -2948,17 +2949,26 @@ export class BarStatsPane extends TimePane {
     const bands = tableBands(defs, options), rowCount = bands.filter(b => b.kind === 'row').length, top = 3;
     const rowH = Math.max(isPhone() ? PHONE_ROW : 15, (ph - 6 - (bands.length - rowCount) * HEAD_H) / Math.max(1, rowCount));
     this.#under = isPhone() ? Math.max(0, Math.ceil(6 + (bands.length - rowCount) * HEAD_H + rowCount * rowH - ph)) : 0; this.#scroll = Math.min(this.#scroll, this.#under);
-    const scroll = isPhone() ? snapBarStatsScroll(this.#scroll, rowH, this.#under) : this.#scroll; // RTB: rows shown at rest are whole (snap to whole rows)
+    // RTB: whole-row scroll snapping and whole-band painting apply in Footprint mode only; outside it the raw offset, clipped partial rows
+    // and the former hit tests are kept exactly as before (743042cc).
+    const modeOn = footprintModeHeat() !== null;
+    const scrollBands = bands.map(band => ({ h: band.kind === 'head' ? HEAD_H : rowH, row: band.kind === 'row' }));
+    const scroll = isPhone() && modeOn ? snapBarStatsScroll(this.#scroll, scrollBands, this.#under) : this.#scroll;
     {
-      const more = this.#under > scroll + 0.01 ? 'yes' : 'no'; // RTB: says when statistic rows are hidden below (finger scroll)
-      if (this.root.dataset.rtbMore !== more) this.root.dataset.rtbMore = more;
-      // RTB: the chevron stands inside the plot's right end (past the centred cell values), so it covers no figure.
-      const rightPos = `${Math.max(4, Math.round(this.w - pw) + 4)}px`;
-      try { if (this.root.style?.getPropertyValue?.('--rtb-more-right') !== rightPos) this.root.style?.setProperty?.('--rtb-more-right', rightPos); } catch { /* no style (tests) */ }
+      if (modeOn) {
+        const more = this.#under > scroll + 0.01 ? 'yes' : 'no'; // RTB: says when statistic rows are hidden below (finger scroll)
+        if (this.root.dataset.rtbMore !== more) this.root.dataset.rtbMore = more;
+        // RTB: the chevron stands inside the plot's right end (past the centred cell values), so it covers no figure.
+        const rightPos = `${Math.max(4, Math.round(this.w - pw) + 4)}px`;
+        try { if (this.root.style?.getPropertyValue?.('--rtb-more-right') !== rightPos) this.root.style?.setProperty?.('--rtb-more-right', rightPos); } catch { /* no style (tests) */ }
+      } else {
+        if (this.root.dataset.rtbMore !== undefined) delete this.root.dataset.rtbMore;
+        try { if (this.root.style?.getPropertyValue?.('--rtb-more-right')) this.root.style?.removeProperty?.('--rtb-more-right'); } catch { /* no style (tests) */ }
+      }
     }
-    let y0 = top - scroll;
-    const layout = this.#layout = bands.map(band => { const h = band.kind === 'head' ? HEAD_H : rowH, at = { band, y: y0, h }; y0 += h; return at; });
-    const gridBottom = y0, slot = pw * tfMs / (v.t1 - v.t0), cells = options.cells, filled = cells === 'filled' || cells === 'unusual';
+    const placed = barStatsBandLayout(scrollBands, top, scroll, ph, modeOn);
+    const layout = this.#layout = bands.map((band, i) => ({ band, y: placed[i]!.y, h: placed[i]!.h, painted: placed[i]!.painted }));
+    const gridBottom = top - scroll + scrollBands.reduce((a, b) => a + b.h, 0), slot = pw * tfMs / (v.t1 - v.t0), cells = options.cells, filled = cells === 'filled' || cells === 'unusual';
     const visible = times.map((_, i) => i).filter(i => times[i]! + tfMs > v.t0 && times[i]! < v.t1);
     if (!visible.length) { this.#say(t('No executions recorded for the candles in view.')); return []; }
     // A candle the recording holds only in part: the rows read from executions are drawn faint there (rec % says how much).
@@ -2968,7 +2978,7 @@ export class BarStatsPane extends TimePane {
     const vx = pw + 3, vw = Math.min(this.w - pw - 6, 120);
     this.#viewSpan = vw >= 24 ? [vx, vx + vw] : null;
     const box = this.pointer ? this.canvas.getBoundingClientRect() : null, local = box ? this.pointer!.x - box.left - leftGutter(state) : -1, overView = this.ownsPoint(local);
-    const bandAt = (y: number): number => layout.findIndex(b => y >= b.y && y < b.y + b.h);
+    const bandAt = (y: number): number => barStatsBandIndex(layout, y); // RTB: only painted bands answer the pointer
     const hv = state.hover, viewBand = overView && box ? bandAt(this.pointer!.y - box.top) : -1;
     const under = hv && !overView ? times.findIndex(start => hv.t >= start && hv.t < start + tfMs) : -1;
     // Past the newest candle this pane's own pointer reads the newest (readAt); another pane's pointer there marks nothing here.
@@ -3018,7 +3028,7 @@ export class BarStatsPane extends TimePane {
     // The View column's figures, worked out again only for other candles in view or other figures.
     if (this.#viewSpan && table.view?.at !== viewAt) table.view = { at: viewAt, cells: defs.map((def, r) => def.view?.(shownInputs[r]!, visible, shownValues[r]!) ?? null) };
     // The units too: the figures written change with them, the paint (the dollars') does not.
-    const bodyKey = `${v.t0}|${v.t1}|${pw}|${this.w}|${ph}|${this.dpr}|${this.#viewSpan ? `${vx}:${vw}` : '-'}|${layout.map(l => `${l.y}:${l.h}`).join(',')}${coins ? '|coins' : ''}`;
+    const bodyKey = `${v.t0}|${v.t1}|${pw}|${this.w}|${ph}|${this.dpr}|${this.#viewSpan ? `${vx}:${vw}` : '-'}|${layout.map(l => `${l.y}:${l.h}:${l.painted ? 1 : 0}`).join(',')}${coins ? '|coins' : ''}`;
     if (!this.#body || this.#body.key !== bodyKey || this.#body.paint !== this.#rowPaint || this.#body.options !== options || this.#body.view !== table.view) {
       const canvas = this.#bodyCanvas, cw = Math.max(1, Math.round(this.w * this.dpr)), chh = Math.max(1, Math.round(this.h * this.dpr));
       if (canvas.width !== cw || canvas.height !== chh) { canvas.width = cw; canvas.height = chh; }
@@ -3030,8 +3040,8 @@ export class BarStatsPane extends TimePane {
       b.save(); b.font = '10px ui-sans-serif, system-ui, sans-serif';
       for (const { band } of layout) if (band.kind === 'row') nameLabelW.set(band.index, b.measureText(labelOf.get(band.def.id)!).width);
       b.restore();
-      layout.forEach(({ band, y, h }) => {
-        if (y < -0.01 || y + h > ph + 0.01) return; // RTB: only whole rows (or headers) are drawn, never one cut at an edge
+      layout.forEach(({ band, y, h, painted }) => {
+        if (!painted) return; // RTB: in the mode only whole rows/heads are drawn, never one cut at an edge
         if (band.kind === 'head') { this.#head(b, band, y, h, false); return; }
         // `values` (dollars) shade, rank and judge; `texts` (the page's units) are written, and their sign gives a figure its side's colour.
         const { def, index: rowIndex } = band, values = rowsValues[rowIndex]!, texts = shownValues[rowIndex]!, ranked = def.scale !== 'plain' && def.scale !== 'category';
@@ -3080,8 +3090,8 @@ export class BarStatsPane extends TimePane {
         const viewCells = table.view.cells;
         b.save();
         b.globalAlpha = 0.6; b.strokeStyle = p.line; b.beginPath(); b.moveTo(Math.round(pw) + 0.5, top); b.lineTo(Math.round(pw) + 0.5, gridBottom); b.stroke(); b.globalAlpha = 1;
-        for (const { band, y, h } of layout) {
-          if (band.kind !== 'row') continue;
+        for (const { band, y, h, painted } of layout) {
+          if (band.kind !== 'row' || !painted) continue; // RTB: View figures only on painted rows
           const cell = viewCells[band.index] ?? null;
           const fill = cell && cell.tone !== 'text' ? mixHex(p.panel, toneColor(cell.tone), 0.22) : mixHex(p.panel, p.ui, 0.08);
           b.fillStyle = fill; b.fillRect(vx, y, vw, h - 1);
@@ -3166,9 +3176,8 @@ export class BarStatsPane extends TimePane {
     this.#sayCandle(table, read, read !== latest, markets.length, labelOf, shown, toneOf, bar ? coverageOf(bar, times[read]!, tfMs, now) : null);
     // The row names last, over the tints and boxes.
     ctx.textAlign = 'left'; ctx.font = '10px ui-sans-serif, system-ui, sans-serif';
-    for (const { band, y, h } of layout) {
-      if (band.kind !== 'row') continue;
-      if (y < -0.01 || y + h > ph + 0.01) continue; // RTB: a row's name only where its whole row is in view
+    for (const { band, y, h, painted } of layout) {
+      if (band.kind !== 'row' || !painted) continue; // RTB: a row's name only where its whole row is in view
       const label = labelOf.get(band.def.id)!, w = ctx.measureText(label).width + 10;
       ctx.globalAlpha = 0.88; ctx.fillStyle = p.panel; ctx.fillRect(2, y + 2, w, h - 5); ctx.globalAlpha = 1; ctx.fillStyle = p.muted; ctx.fillText(label, 6, y + (h - 1) / 2);
     }
