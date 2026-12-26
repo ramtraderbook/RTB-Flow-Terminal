@@ -37,7 +37,7 @@ function slowing(c: Ctx): Slowing | null {
 
 export const CHANNELS: readonly Tool[] = [
   {
-    id: 'regress', family: 'channels', points: 2, runs: true, look: { right: true, width: 1 }, tested: 'price', auto: 'range', steps: stretch, glyph: '<path d="M4 19 20 9"/><path d="M4 14 20 4M4 23l16-10" stroke-dasharray="2 2"/>',
+    id: 'regress', family: 'channels', points: 2, runs: true, look: { right: true, width: 1 }, tested: 'price', auto: 'range', steps: stretch, glyph: '<path d="M4 17.28 20 7.28"/><path d="M4 12.28 20 2.28M4 21.28l16-10" stroke-dasharray="2 2"/>',
     name: () => t('Fitted channel'), says: () => t('The straight line that best fits a stretch, with the band that held most of its days, and how well the band held afterwards.'),
     opts: { width: { kind: 'pick', label: () => t('The band holds'), start: 'most', of: () => [['most', t('90 % of its days')], ['all', t('All of its days')], ['two', t('Two standard deviations')]] } },
     build(c) {
@@ -50,7 +50,7 @@ export const CHANNELS: readonly Tool[] = [
     },
   },
   {
-    id: 'snug', family: 'channels', points: 2, runs: true, look: { right: true, width: 1 }, tested: 'price', auto: 'range', steps: stretch, glyph: '<path d="M4 17 20 7M4 21 20 11"/><path d="m5 19 3-4 3 2 3-5 3 2 3-5"/>',
+    id: 'snug', family: 'channels', points: 2, runs: true, look: { right: true, width: 1 }, tested: 'price', auto: 'range', steps: stretch, glyph: '<path d="M4 15 20 5M4 19 20 9"/><path d="m5 17 3-4 3 2 3-5 3 2 3-5"/>',
     name: () => t('Tightest channel'), says: () => t('Finds the narrowest pair of parallel lines that holds every high and low in the stretch you drag over.'),
     build(c) {
       const f = snug(c); if (!f) return; const t0 = c.timeOf(f.from), t1 = c.timeOf(f.to), end = c.d.extendRight ? c.t1 : t1; c.between(f.lo, f.hi, t0, t1);
@@ -63,7 +63,7 @@ export const CHANNELS: readonly Tool[] = [
     },
   },
   {
-    id: 'slowing', family: 'channels', points: 2, ruler: 'growth', look: { right: true, width: 1, color: 'purple' }, tested: 'price', auto: 'range', steps: stretch, glyph: '<path d="M4 20C6 11 11 7 20 6"/><path d="M4 23c2-9 7-13 16-14" stroke-dasharray="2 2"/><path d="M4 16C6 7 11 3 20 2" stroke-dasharray="2 2"/>',
+    id: 'slowing', family: 'channels', points: 2, ruler: 'growth', look: { right: true, width: 1, color: 'purple' }, tested: 'price', auto: 'range', steps: stretch, glyph: '<path d="M4 19.43C6 10.43 11 6.43 20 5.43"/><path d="M4 22.43c2-9 7-13 16-14" stroke-dasharray="2 2"/><path d="M4 15.43C6 6.43 11 2.43 20 1.43" stroke-dasharray="2 2"/>',
     name: () => t('Slowing channel'), says: () => t('A bending channel where growth slows as a coin ages. Fits a straight line to the stretch you drag over, with time also counted in multiples since the coin began.'),
     build(c) {
       const f = slowing(c); if (!f) return; const price = (add: number): PriceAt => x => Math.exp(f.at + add + f.k * Math.log(Math.max(1, (x - f.born) / DAY))), t0 = c.timeOf(f.from), t1 = c.timeOf(f.to);
@@ -78,7 +78,7 @@ export const CHANNELS: readonly Tool[] = [
     },
   },
   {
-    id: 'flat', family: 'channels', points: 3, runs: true, look: { width: 1 }, tested: 'price', auto: flattest, steps: () => [t('Where the slanted line starts'), t('Where it ends'), t('The flat price')], glyph: '<path d="M4 6h16M4 20 20 9"/>',
+    id: 'flat', family: 'channels', points: 3, runs: true, look: { width: 1 }, tested: 'price', auto: flattest, steps: () => [t('Where the slanted line starts'), t('Where it ends'), t('The flat price')], glyph: '<path d="M4 5h16M4 19 20 8"/>',
     name: () => t('Flat top or bottom'), says: () => t('One side holds a flat price while the other closes in, showing the day the two would meet.'),
     build(c) {
       const [a, b, x] = [c.a[0]!, c.a[1]!, c.a[2] ?? c.a[1]!], price = c.run(a, b, false, c.d.extendRight); if (!price) return; const t0 = Math.min(a.t, b.t), t1 = c.d.extendRight ? c.t1 : Math.max(a.t, b.t); c.level(x.p, t0, t1); c.between(price, () => x.p, t0, Math.max(a.t, b.t));
@@ -86,7 +86,7 @@ export const CHANNELS: readonly Tool[] = [
     figures(c) { const m = meets(c); return m === null ? [] : [figure(t('They meet'), `${dayWords(m)} · ${lasted((m - Math.max(c.a[0]!.t, c.a[1]!.t)) / DAY)}`)]; },
   },
   {
-    id: 'disjoint', family: 'channels', points: 4, runs: true, look: { width: 1 }, tested: 'price', auto: twoAndTwo, steps: () => [t('Where the first line starts'), t('Where it ends'), t('Where the second line starts'), t('Where it ends')], glyph: '<path d="M4 6 20 9M4 20l16-6"/>',
+    id: 'disjoint', family: 'channels', points: 4, runs: true, look: { width: 1 }, tested: 'price', auto: twoAndTwo, steps: () => [t('Where the first line starts'), t('Where it ends'), t('Where the second line starts'), t('Where it ends')], glyph: '<path d="M4 5 20 8M4 19l16-6"/>',
     name: () => t('Two lines'), says: () => t('Two lines at any slope, showing the space between them, how it narrows or widens, and where they cross.'),
     build(c) {
       const [a, b, x, y] = c.a; if (!a || !b) return; const p = c.run(a, b, c.d.extendLeft, c.d.extendRight); if (!x || !y) return; const r = c.run(x, y, c.d.extendLeft, c.d.extendRight); if (!p || !r) return; const t0 = Math.max(Math.min(a.t, b.t), Math.min(x.t, y.t)), t1 = Math.min(Math.max(a.t, b.t), Math.max(x.t, y.t)); if (t1 > t0) c.between(p, r, t0, t1);

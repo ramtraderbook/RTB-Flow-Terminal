@@ -47,18 +47,16 @@ const row = (root: FakeElement): string[] => (root.querySelector('.mc-swipe')!.c
 const key = (what: string): HTMLElement => { const e = document.createElement('button'); e.dataset['what'] = what; return e; };
 const pins = new MacroStore().state.pins, inOrder = (names: readonly string[], all: readonly string[]): boolean => names.every((n, i) => i === 0 || all.indexOf(names[i - 1]!) < all.indexOf(n));
 
-test('on a phone two gauges stand first: all the signals at once, then the coins at a loss; the lamps wait at the end', () => {
+test('on a phone three gauges stand first: all the signals at once, the Compass, then the coins at a loss; the lamps wait at the end', () => {
   const all = new Map<string, HTMLElement>(); device(390, 844, true, () => {
-    const host: Partial<BarHost> = { all: () => all.get('all') ?? (all.set('all', key('ALL')), all.get('all')!), compass: () => all.get('compass') ?? (all.set('compass', key('COMPASS')), all.get('compass')!), compassOwn: () => false };
-    const { root } = bar('BTC', host), seen = row(root); assert.equal(seen[0], 'ALL'); assert.equal(seen.at(-1), 'lamps'); assert.equal(seen.length, pins.length + 3, 'every pinned one is there');
-    assert.deepEqual([seen[1], seen[2], seen[3]].map(s => /loss|real|200/i.exec(s!)?.[0]?.toLowerCase()), ['loss', 'real', '200'], seen.join(' | ')); assert.equal(seen[4], 'COMPASS', 'a Compass that is not one\'s own waits behind the first few');
+    const host: Partial<BarHost> = { all: () => all.get('all') ?? (all.set('all', key('ALL')), all.get('all')!), compass: () => all.get('compass') ?? (all.set('compass', key('COMPASS')), all.get('compass')!) };
+    const { root } = bar('BTC', host), seen = row(root); assert.deepEqual(seen.slice(0, 2), ['ALL', 'COMPASS']); assert.equal(seen.at(-1), 'lamps'); assert.equal(seen.length, pins.length + 3, 'every pinned one is there');
+    assert.deepEqual([seen[2], seen[3], seen[4]].map(s => /loss|real|200/i.exec(s!)?.[0]?.toLowerCase()), ['loss', 'real', '200'], seen.join(' | '));
   });
-  // The member's own Compass is second.
-  all.clear(); device(390, 844, true, () => { const { root } = bar('BTC', { all: () => key('ALL'), compass: () => key('COMPASS'), compassOwn: () => true }); assert.deepEqual(row(root).slice(0, 2), ['ALL', 'COMPASS']); });
 });
 
 test('a tablet has the room for the lamps first and keeps the order of the pins; held sideways a phone\'s lamps have a place of their own', () => {
-  device(820, 1180, true, () => { const seen = row(bar('BTC', { all: () => key('ALL'), compass: () => key('COMPASS'), compassOwn: () => false }).root); assert.deepEqual(seen.slice(0, 3), ['lamps', 'ALL', 'COMPASS']); assert.match(seen[3]!, /200W/); });
+  device(820, 1180, true, () => { const seen = row(bar('BTC', { all: () => key('ALL'), compass: () => key('COMPASS') }).root); assert.deepEqual(seen.slice(0, 3), ['lamps', 'ALL', 'COMPASS']); assert.match(seen[3]!, /200W/); });
   device(844, 390, true, () => { const { root } = bar('BTC', { all: () => key('ALL') }), seen = row(root); assert.equal(seen[0], 'ALL'); assert.ok(!seen.includes('lamps')); assert.ok(root.querySelector('.mc-lamps'), 'beside the row'); });
 });
 

@@ -451,7 +451,7 @@ export class ScriptPane extends TimePane {
         hide.onclick = () => this.toggleHidden(place.id);
         const open = el('button', { type: 'button', class: 'script-row-open', ariaLabel: t('Open this script to change it'), tip: t('Open this script to change it') });
         open.onclick = () => this.openScript(place.id, open);
-        const off = el('button', { type: 'button', class: 'script-row-off', textContent: '×', ariaLabel: t('Switch this script off (it stays in Scripts…)'), tip: t('Switch this script off (it stays in Scripts…)') });
+        const off = el('button', { type: 'button', class: 'script-row-off', ariaLabel: t('Switch this script off (it stays in Scripts…)'), tip: t('Switch this script off (it stays in Scripts…)') });
         off.onclick = () => this.switchOff(place.id);
         box = el('span', { class: 'script-row-tool' }, hide, open, off);
         made.set(place.id, box); layer.append(box);

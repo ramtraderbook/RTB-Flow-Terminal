@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-25-all-signals-level",
+ "date": "2026-12-25",
+ "kind": "better",
+ "text": {
+  "en": "In the Macro view, point to the right of today in All signals. A horizontal line now extends back across all earlier days, and the scale shows the reading (for example, 17 or 95). You can see which past highs and lows are at the same level.",
+  "de": "Zeig in der Ansicht Macro im Streifen „Alle Signale“ auf einen Punkt rechts von heute. Eine waagerechte Linie reicht von dort über alle früheren Tage zurück. An der Skala siehst du den Messwert (z. B. 17 oder 95) und erkennst, welche früheren Hochs und Tiefs auf gleicher Höhe liegen.",
+  "es": "En la vista Macro, señala un punto a la derecha de hoy en «Todas las señales». Una línea horizontal se extiende hacia atrás por todos los días anteriores y la escala muestra la lectura (por ejemplo, 17 o 95). Así ves con qué máximos y mínimos anteriores coincide.",
+  "fr": "Dans la vue Macro, pointez à droite d’aujourd’hui dans le bandeau « Tous les signaux ». Une ligne horizontale remonte sur tous les jours précédents et l’échelle affiche le relevé (par exemple 17 ou 95). Vous voyez ainsi quels sommets et creux passés sont au même niveau.",
+  "it": "Nella vista Macro, sposta il puntatore a destra di oggi nella striscia «Tutti i segnali». Una linea orizzontale si estende all’indietro su tutti i giorni precedenti e la scala mostra la lettura (per esempio 17 o 95). Così vedi con quali massimi e minimi passati coincide.",
+  "ja": "マクロビューの「総合シグナル」で今日より右側を指すと、その位置から左へ、過去の全期間にわたって水平線が伸び、目盛りに指標値（17や95など）が表示されます。過去のどのピークや底と同じ水準かがひと目でわかります。",
+  "ko": "매크로 보기의 ‘전체 신호’에서 오늘보다 오른쪽을 가리키면 그 지점에서 과거 전체 구간을 가로지르는 수평선이 그어지고, 눈금에 17이나 95 같은 지표값이 표시됩니다. 과거의 어느 고점이나 저점과 같은 수준인지 한눈에 볼 수 있습니다.",
+  "pt": "Na visão Macro, aponte para a direita de hoje na faixa “Todos os sinais”. Uma linha horizontal se estende dali por todo o histórico, e a escala mostra a leitura (por exemplo, 17 ou 95). Assim, você vê com quais máximas e mínimas anteriores ela coincide.",
+  "ru": "В виде Макро наведите указатель на панель «Все сигналы» правее сегодняшнего дня. Горизонтальная линия тянется от этой точки назад через все предыдущие дни, а на шкале видно показание, например 17 или 95. Сразу видно, с какими прошлыми максимумами и минимумами оно совпадает.",
+  "tr": "Macro ekranında “Tüm sinyaller” şeridinde imleci bugünün sağına getirin. Yatay çizgi buradan geçmiş günlerin tamamına uzanır, ölçekte de gösterge değeri (örneğin 17 ya da 95) görünür. Böylece değerin geçmişteki hangi zirve ve diplerle aynı düzeyde olduğunu görebilirsiniz.",
+  "uk": "У вигляді «Макро» наведіть вказівник на смужку «Усі сигнали» праворуч від сьогодні. Від цієї точки горизонтальна лінія тягнеться назад через усі попередні дні, а шкала показує значення, наприклад 17 або 95. Одразу видно, з якими минулими максимумами й мінімумами воно збігається.",
+  "zh": "在宏观视图的「综合信号」副图中，将指针移到今天右侧。现在，一条水平线会从指向的位置向左贯穿此前的所有日期，刻度轴上会显示读数，比如 17 或 95。你可以一眼看出它与过去哪些高点和低点处在同一水平。"
+ }
+}

@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-25-path-marks",
+ "date": "2026-12-25",
+ "kind": "better",
+ "text": {
+  "en": "In the Macro view, you can now check the marks across a path to the right of today. Pin a price, then point at a mark or tap it to see which range the reading would enter, on which day and at what price.",
+  "de": "In der Ansicht Macro sagen dir die Querstriche auf einem Weg rechts von heute jetzt, was sie bedeuten. Halte einen Preis fest und zeige auf einen Strich oder tippe ihn an. Du siehst, in welchen Bereich der Messwert wechseln würde, an welchem Tag und bei welchem Preis.",
+  "es": "En la vista Macro ya puedes consultar las marcas transversales de un camino a la derecha de hoy. Fija un precio y señala o toca una marca para ver en qué rango entraría la lectura, en qué fecha y a qué precio.",
+  "fr": "Dans la vue Macro, vous pouvez désormais consulter les traits en travers d’un chemin à droite d’aujourd’hui. Fixez un prix, puis pointez un trait ou touchez-le pour voir dans quelle plage passerait le relevé, quel jour et à quel prix.",
+  "it": "Nella vista Macro ora puoi consultare le tacche trasversali su un percorso a destra di oggi. Fissa un prezzo, poi punta una tacca o toccala per vedere in quale fascia entrerebbe la lettura, in che giorno e a quale prezzo.",
+  "ja": "マクロビューで、今日より右側の道筋を横切る目印の詳細を確認できるようになりました。価格を固定して目印にカーソルを合わせるか、タップすると、どの日にどの価格で指標値がどの範囲に入るかが分かります。",
+  "ko": "매크로 보기에서 이제 오늘 오른쪽의 경로를 가로지르는 표시를 확인할 수 있습니다. 가격을 고정한 뒤 표시 위에 커서를 올리거나 표시를 탭하면 어느 날, 어떤 가격에서 지표값이 어느 구간으로 넘어가는지 볼 수 있습니다.",
+  "pt": "Na visão Macro, agora você pode consultar as marcas transversais em um caminho à direita de hoje. Fixe um preço e aponte para uma marca ou toque nela para ver em qual faixa a leitura entraria, em que dia e a que preço.",
+  "ru": "В виде Макро теперь можно узнать, что означают поперечные отметки на пути правее сегодняшнего дня. Закрепите цену и наведите указатель на отметку или коснитесь её, чтобы узнать, в какой диапазон перешло бы показание, в какой день и при какой цене.",
+  "tr": "Macro ekranında artık bugünün sağındaki yolun enine işaretlerini inceleyebilirsiniz. Bir fiyatı sabitleyin, ardından bir işaretin üzerine gelin veya dokunun. Gösterge değerinin hangi gün, hangi fiyatta ve hangi aralığa geçeceğini görebilirsiniz.",
+  "uk": "У вигляді «Макро» тепер можна дізнатися, що означають поперечні позначки на шляху праворуч від сьогодні. Зафіксуйте ціну й наведіть вказівник на позначку або торкніться її, щоб побачити, у який діапазон перейшов би показник, якого дня та за якої ціни.",
+  "zh": "现在，你可以在宏观视图中查看今天右侧路径上短横线的含义。固定一个价格后，把光标移到短横线上或点按它，就能看到读数会在哪一天、以什么价格进入哪个区间。"
+ }
+}

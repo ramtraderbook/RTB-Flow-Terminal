@@ -8,7 +8,7 @@ const read = (file: string): string => fs.readFileSync(path.join(process.cwd(), 
 
 test('the Plus page opens on the presentation the app\'s sheet shows: the hero, the demo with the page\'s own levels control, the feature sections and what stays free; no picture', () => {
   const page = read('src/app/plus/page.ts');
-  for (const want of [/import '\.\/present\.css';/, /import '\.\.\/levels-control\.css';/, /from '\.\/demo\/index\.ts'/, /mountDemo\(stage, \{ control: demoControl, tiers: plusTiers\(\) \}\)/, /mountVisuals\(feats\.hosts, \{ tiers: plusTiers\(\) \}\)/, /hero\('plus-title'/, /features\(day\)/, /trust\(\)/]) {
+  for (const want of [/import '\.\/present\.css';/, /import '\.\.\/levels-control\.css';/, /from '\.\/demo\/index\.ts'/, /mountDemo\(stage, \{ control: demoControl, tiers: plusTiers\(\) \}\)/, /mountVisuals\(feats\.hosts, \{ tiers: plusTiers\(\) \}\)/, /hero\('plus-title'/, /features\(day, false, stage\)/, /trust\(\)/]) {
     assert.match(page, want);
   }
   assert.ok(!/history\.webp/.test(page) && !fs.existsSync(path.join(process.cwd(), 'src/app/public/plus/history.webp')), 'the static picture is gone');

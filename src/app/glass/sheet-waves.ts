@@ -9,16 +9,25 @@ import { pulseFor } from './waves.ts';
  * Not the page's wave field (waves.ts). That one is made for many small waves among bars and walls; rings this large came back from its soaking
  * edges, and pulses this few left its grid to be seen. Here each ring is reckoned exactly, from where and when it began: a crest, a few smaller
  * ones behind it, thinner as it spreads. At most `MAX_RINGS` run at once and one starts every `START_GAP_MS`, the largest order waiting: the show
- * here is a few great rings, the traffic is the page's. Opened, and at each change of the glass, the Studio sends one from its own border, so how
- * the glass on trial bends shows on a quiet market too.
+ * here is a few great rings, the traffic is the page's. Opened in glass, the Studio sends one from its own border, and no other after it.
  *
- * It draws only while a ring is under way or the picture behind changed, over at most `MAX_PIXELS` whatever the screen, and it gives up for this
- * opening on a computer that cannot keep up (`SLOW_FRAME_MS`): the calm sheet stays. With reduced motion it is never made.
+ * The medium they run in is a slow one (2026-12-24: behind the open window the first, quick ones drew the eye off the settings). The edge of the
+ * eye's view answers most to what changes about eight times a second and to what begins at once, and hardly to a change slower than once a second. As first made (620 px a second, crests of 30 px, there within 90 ms) a wave went by each place
+ * four times a second. Now one takes about five seconds to pass, a calm breath, and it is long, half as high, and swells up instead of starting.
+ * Slow alone was not enough: thin bright lines creeping along looked like a page that lags. Measured on the same orders, a tenth of the pull is left
+ * (Research_Files/studio_waves_20261224).
+ *
+ * It draws only while a ring is under way or the picture behind changed, 30 times a second at most and over at most `MAX_PIXELS` whatever the screen
+ * (long soft waves need no more), and it gives up for this opening on a computer that cannot keep up (`SLOW_FRAME_MS`): the calm sheet stays. With
+ * reduced motion it is never made.
  */
-export const MAX_RINGS = 8, START_GAP_MS = 380;
+export const MAX_RINGS = 4, START_GAP_MS = 6_000;
 /** A ring's pace (CSS px a second on a window 1080 high; a larger one is crossed in the same time), its life (ms) and its crest's half width (CSS px). */
-export const PACE = 620, LIFE_MS = 4_200, CREST = 30;
-const MAX_PIXELS = 2.1e6, FRAME_MS = 15, RING_GAP_MS = 1_100;
+export const PACE = 72, LIFE_MS = 18_000, CREST = 110;
+/** How long a ring takes to swell up, and how high it stands beside an order's own strength. */
+const RISE_MS = 2_400, HEIGHT = 0.5;
+/** Fluted's ribs have edges to keep; every other sheet is soft all over. */
+const RIB_PIXELS = 2.1e6, MAX_PIXELS = 1e6, FRAME_MS = 30;
 /** A frame longer than this for `SLOW_FOR_MS` on end, on average, is a computer that cannot keep up. */
 const SLOW_FRAME_MS = 42, SLOW_FOR_MS = 2_500;
 /** One rib of Fluted (CSS px), and how much wider than itself the slice is that each gathers. */
@@ -35,8 +44,8 @@ export interface Ring { x: number; y: number; amp: number; side: 0 | 1 | 2; at: 
 export function ringAt(ring: Ring, now: number, height: number): { reach: number; amp: number; width: number } {
   const age = Math.max(0, now - ring.at), unit = Math.max(1, height / 1080), reach = PACE * unit * age / 1000;
   // A ring around a point thins as it grows; the Studio's starts long already. Both come up from nothing, and are gone at the end of their life.
-  const thin = ring.side === 2 ? 1 : 1 / Math.sqrt(1 + reach / (420 * unit)), left = Math.max(0, 1 - age / LIFE_MS);
-  return { reach, amp: ring.amp * thin * Math.min(1, age / 90) * Math.min(1, left * 1.6) * left ** 0.5, width: unit * (CREST * (0.75 + 0.35 * Math.min(1.3, ring.amp)) + reach * 0.012) };
+  const thin = ring.side === 2 ? 1 : 1 / Math.sqrt(1 + reach / (420 * unit)), left = Math.max(0, 1 - age / LIFE_MS), up = Math.min(1, age / RISE_MS);
+  return { reach, amp: HEIGHT * ring.amp * thin * up * up * (3 - 2 * up) * Math.min(1, left * 1.6) * left ** 0.5, width: unit * (CREST * (0.75 + 0.35 * Math.min(1.3, ring.amp)) + reach * 0.012) };
 }
 
 const VERT = `#version 300 es
@@ -61,7 +70,7 @@ float tilt(float x) {
 void main() {
   vec2 p = vec2(gl_FragCoord.x, px.y - gl_FragCoord.y) * css / px, q = p;
   if (ribs) { float i = floor(p.x / ${RIB}.0); q.x = (i + 0.5 + (p.x / ${RIB}.0 - i - 0.5) * ${RIB_REACH.toFixed(1)}) * ${RIB}.0; }
-  float pic = look.x, rim = look.y, split = look.z, inside = look.w, soft = 7.0 / (1.0 + frost * 4.0), part = split * 0.30;
+  float pic = look.x, rim = look.y, split = look.z, inside = look.w, soft = 7.0 / (1.0 + frost * 4.0), part = split * 0.16;
   vec2 slope = vec2(0.0); vec3 crest = vec3(0.0), wash = vec3(0.0); float sum = 1e-4;
   for (int i = 0; i < ${MAX_RINGS}; i++) {
     if (i >= n) break;
@@ -111,6 +120,8 @@ export interface SheetWaves {
   order(x: number, y: number, usd: number, min: number, side: 0 | 1): void;
   /** One ring from the Studio's border. */
   ring(amp: number): void;
+  /** Every ring under way or waiting is gone at once (Solid). */
+  calm(): void;
   destroy(): void;
 }
 
@@ -125,8 +136,8 @@ export function createSheetWaves(canvas: HTMLCanvasElement, colors: WaveColors, 
   let building: Building, page: WebGLTexture | null;
   try { building = startProgram(gl, VERT, FRAG); page = gl.createTexture(); } catch { return null; }
   let loc: Map<string, WebGLUniformLocation | null> | null = null, look: WaveLook | null = null, source: HTMLCanvasElement | null = null;
-  let fresh = false, dirty = true, off = false, raf = 0, W = 0, H = 0, ringed = -Infinity;
-  let rings: Ring[] = [], next: Ring | null = null, startedAt = -Infinity, last = 0, mean = 0, slowSince = 0;
+  let fresh = false, dirty = true, off = false, raf = 0, W = 0, H = 0, most = 0;
+  let rings: Ring[] = [], next: Ring | null = null, startedAt = -Infinity, last = 0, seen = 0, mean = 0, slowSince = 0;
   const places = new Float32Array(MAX_RINGS * 4), shapes = new Float32Array(MAX_RINGS * 2);
   gl.bindTexture(gl.TEXTURE_2D, page);
   for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]] as const) gl.texParameteri(gl.TEXTURE_2D, k, v);
@@ -143,10 +154,10 @@ export function createSheetWaves(canvas: HTMLCanvasElement, colors: WaveColors, 
   const add = (ring: Ring): void => { rings.push(ring); if (rings.length > MAX_RINGS) rings.shift(); };
   const draw = (now: number): void => {
     const u = (n: string): WebGLUniformLocation | null => loc!.get(n) ?? null, s = look!, box = o.studio(), gain = o.gain();
-    const w = window.innerWidth, h = window.innerHeight;
-    if (w !== W || h !== H) {
-      W = w; H = h;
-      const k = Math.min(1, Math.sqrt(MAX_PIXELS / Math.max(1, w * h)));
+    const w = window.innerWidth, h = window.innerHeight, pixels = s.ribs ? RIB_PIXELS : MAX_PIXELS;
+    if (w !== W || h !== H || pixels !== most) {
+      W = w; H = h; most = pixels;
+      const k = Math.min(1, Math.sqrt(pixels / Math.max(1, w * h)));
       canvas.width = Math.max(4, Math.round(w * k)); canvas.height = Math.max(4, Math.round(h * k));
     }
     gl.bindTexture(gl.TEXTURE_2D, page);
@@ -171,10 +182,11 @@ export function createSheetWaves(canvas: HTMLCanvasElement, colors: WaveColors, 
     o.changed();
     return !off;
   };
-  /** Frames that stay long for a while: the calm sheet is kinder to this computer. */
+  /** The page's frames, not only those drawn here, that stay long for a while: the calm sheet is kinder to this computer. */
   const keepsUp = (at: number): boolean => {
-    const dt = at - last;
-    if (!(last > 0) || dt > 400) { mean = 0; slowSince = 0; return true; }
+    const dt = at - seen, first = !(seen > 0);
+    seen = at;
+    if (first || dt > 400) { mean = 0; slowSince = 0; return true; }
     mean = mean ? mean + (dt - mean) * 0.08 : dt;
     if (mean <= SLOW_FRAME_MS) { slowSince = 0; return true; }
     slowSince ||= at;
@@ -183,23 +195,24 @@ export function createSheetWaves(canvas: HTMLCanvasElement, colors: WaveColors, 
   function frame(at: number): void {
     raf = 0;
     if (off) return;
-    if (last && at > last && at - last < FRAME_MS) { wake(); return; }
+    const pace = !loc || keepsUp(at);
+    if (pace && last && at > last && at - last < FRAME_MS) { wake(); return; }
     try {
       if (gl.isContextLost()) { giveUp(new Error('context lost')); return; }
       if (!isReady()) { if (!off) wake(); return; }
       if (!look) return;
-      if (!keepsUp(at)) { giveUp(new Error('slow frames')); return; }
+      if (!pace) { giveUp(new Error('slow frames')); return; }
       const now = performance.now(), before = rings.length;
       if (next && now - next.at > START_GAP_MS * 2) next = null;
       if (next && now - startedAt > START_GAP_MS) { add({ ...next, at: now }); startedAt = now; next = null; }
       rings = rings.filter(r => now - r.at < LIFE_MS);
       // One more drawing once the last ring is gone, then only with a new picture.
       if (rings.length || before || dirty || fresh) draw(now);
-      if (rings.length || next) { last = at; wake(); } else last = 0;
+      if (rings.length || next) { last = at; wake(); } else last = seen = 0;
     } catch (error) { giveUp(error); }
   }
   const onLost = (e: Event): void => { e.preventDefault(); giveUp(new Error('context lost')); };
-  const onVisible = (): void => { last = 0; if (!document.hidden) { dirty = true; wake(); } else if (raf) { cancelAnimationFrame(raf); raf = 0; } };
+  const onVisible = (): void => { last = seen = 0; if (!document.hidden) { dirty = true; wake(); } else if (raf) { cancelAnimationFrame(raf); raf = 0; } };
   canvas.addEventListener('webglcontextlost', onLost);
   document.addEventListener('visibilitychange', onVisible);
 
@@ -215,10 +228,10 @@ export function createSheetWaves(canvas: HTMLCanvasElement, colors: WaveColors, 
       wake();
     },
     ring(amp) {
-      const at = performance.now();
-      if (off || at - ringed < RING_GAP_MS) return;
-      ringed = at; add({ x: 0, y: 0, amp, side: 2, at }); wake();
+      if (off) return;
+      add({ x: 0, y: 0, amp, side: 2, at: performance.now() }); wake();
     },
+    calm() { rings = []; next = null; dirty = true; wake(); },
     destroy() {
       off = true;
       if (raf) { cancelAnimationFrame(raf); raf = 0; }

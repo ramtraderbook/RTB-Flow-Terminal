@@ -4,7 +4,7 @@ import { screenRatio } from './pixel-ratio.ts';
 import type { StatusBar } from './statusbar.ts';
 
 /** The least and the greatest width of the display, and what stays free on either side of it (CSS px). */
-export const LED_MIN = 300, LED_MAX = 560, SIDE = 14;
+export const LED_MIN = 302, LED_MAX = 560, SIDE = 12;
 /**
  * How wide it is in the `free` middle of the bar, and how far from the bar's buttons: in the middle of it; null where there is too little room (pure, tested).
  * `notice`: what the notice of a newer page takes while it stands there, to the left of it.

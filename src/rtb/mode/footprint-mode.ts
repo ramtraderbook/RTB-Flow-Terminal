@@ -29,7 +29,7 @@ export const DEFAULT_MODE_ROWS: readonly string[] = Object.freeze(['delta', 'cvd
 
 export type CandleFit = 'auto' | 2 | 3 | 5 | 8;
 export type ModeNumberSize = FootprintNumberSize;
-export type ModeLayer = 'liquidity' | 'liquidation' | 'skiron'; // RTB: upstream's Skiron layer is restored too
+export type ModeLayer = 'liquidity' | 'liquidation'; // RTB: layers the mode can hold temporarily (upstream's Skiron heat layer was retired)
 export type ModeChange = 'timeframe' | 'market' | 'replay' | 'goTo' | 'bars';
 
 export { HEAT_FACTORS, type HeatBehind } from './footprint-mode-heat.ts';
@@ -175,7 +175,7 @@ const readSnapshot = (value: unknown): ModeSnapshot | null => {
     ...(typeof s.signalUnusual === 'boolean' ? { signalUnusual: s.signalUnusual } : {}),
     ...(typeof s.signalOrders === 'boolean' ? { signalOrders: s.signalOrders } : {}),
     ...(typeof s.signalPocPath === 'boolean' ? { signalPocPath: s.signalPocPath } : {}),
-    ...(s.layer === 'liquidity' || s.layer === 'liquidation' || s.layer === 'skiron' ? { layer: s.layer } : {}), // RTB: preserve Skiron too
+    ...(s.layer === 'liquidity' || s.layer === 'liquidation' ? { layer: s.layer } : {}), // RTB: preserve the saved layer choice
   };
 };
 const cloneSnapshot = (snapshot: ModeSnapshot): ModeSnapshot => ({ ...snapshot, barStats: [...snapshot.barStats], view: { ...snapshot.view } });
@@ -226,7 +226,7 @@ export function modeSnapshotOf(state: { show: { footprint: boolean; stats: boole
     numberSize: numberSizeFromSetting(fp.numberSize),
     signalExhaustion: fp.signalExhaustion === true, signalUnusual: fp.signalUnusual === true,
     signalOrders: fp.signalOrders === true, signalPocPath: fp.signalPocPath === true,
-    ...(state.layer === 'liquidity' || state.layer === 'liquidation' || state.layer === 'skiron' ? { layer: state.layer } : {}), // RTB: preserve Skiron too
+    ...(state.layer === 'liquidity' || state.layer === 'liquidation' ? { layer: state.layer } : {}), // RTB: preserve the saved layer choice
   };
 }
 

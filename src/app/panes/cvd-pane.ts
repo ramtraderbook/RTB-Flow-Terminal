@@ -15,7 +15,6 @@ import { flowWindow } from '../cvd/window.ts';
 import { MAX_PINNED, rankingKey } from '../cvd/settings.ts';
 import { venueLabel } from '../venues.ts';
 import { selectRow, sizeRow, switchRow, numberRow, togglePanel, note, heading, type Panel } from '../ui.ts';
-import { settingsIcon } from '../pane-tune.ts';
 import { flowHistoryRows } from '../size-history/switch.ts';
 import { COMMON_SIZES, SIZE_FLOOR_USD, SIZE_MAX_USD, sizeText } from '../sizes.ts';
 import { currentCoin, scaledUsd, unscaledUsd } from '../coin.ts';
@@ -540,7 +539,6 @@ export class CvdPane {
       this.#spanSelect.append(new Option(span === 'map' ? t('Map span') : SPAN_LABELS[span], span));
     }
     this.#spanSelect.onchange = () => this.#set({ span: this.#spanSelect.value as CvdSpan });
-    this.#gear.innerHTML = settingsIcon(15);
     this.#gear.onclick = () => this.openSettings();
     // The span buttons are the header's one cell (ui/fit-grid.ts): on the title's line when they fit there, a whole row under it when not.
     seg.dataset.fit = 'row';

@@ -117,7 +117,7 @@ export const PATTERNS: readonly Tool[] = [
     },
   },
   {
-    id: 'abcd', family: 'patterns', points: 4, look: { width: 2, color: 'purple' }, auto: shaped([4, q => equalLegs(q) !== null]), steps: () => ['A', 'B', 'C', 'D'], glyph: '<path d="m4 6 5 11 5-7 5 10"/>',
+    id: 'abcd', family: 'patterns', points: 4, look: { width: 2, color: 'purple' }, auto: shaped([4, q => equalLegs(q) !== null]), steps: () => ['A', 'B', 'C', 'D'], glyph: '<path d="m4.5 5 5 11 5-7 5 10"/>',
     name: () => t('ABCD'), says: () => t('Two legs of the same size. After three points, it marks where the second would match the first in price and time.'),
     build(c) {
       const [a, b, x] = c.a, q = c.q; c.line(q); names(c, ['A', 'B', 'C', 'D']); if (!a || !b || !x) return; const d = { t: x.t + (b.t - a.t), p: c.g(c.f(x.p) + c.f(b.p) - c.f(a.p)) };
@@ -127,7 +127,7 @@ export const PATTERNS: readonly Tool[] = [
     figures(c) { if (c.n < 4) return []; const [a, b, x, d] = c.a as [Anchor, Anchor, Anchor, Anchor], size = (c.f(d.p) - c.f(x.p)) / (c.f(b.p) - c.f(a.p)), time = (d.t - x.t) / (b.t - a.t); return [figure(t('Second leg against the first'), shareOf(size), Math.abs(size - 1) < 0.1 ? 'ok' : 'near'), figure(t('Its time against the first'), shareOf(time), Math.abs(time - 1) < 0.2 ? 'ok' : 'near'), ...past(c, 'equal', 4, equalLegs)]; },
   },
   {
-    id: 'shoulders', family: 'patterns', points: 5, look: { width: 2, color: 'purple' }, auto: shaped([5, q => isShoulders(q) !== null]), steps: () => [t('The first shoulder'), t('The neck after it'), t('The head'), t('The neck again'), t('The second shoulder')], glyph: '<path d="m2 17 4-7 3 4 3-10 3 10 3-4 4 7"/><path d="M4 14.5h16" stroke-dasharray="2 2"/>',
+    id: 'shoulders', family: 'patterns', points: 5, look: { width: 2, color: 'purple' }, auto: shaped([5, q => isShoulders(q) !== null]), steps: () => [t('The first shoulder'), t('The neck after it'), t('The head'), t('The neck again'), t('The second shoulder')], glyph: '<path d="m2 18.5 4-7 3 4 3-10 3 10 3-4 4 7"/><path d="M4 16h16" stroke-dasharray="2 2"/>',
     name: () => t('Head and shoulders'), says: () => t('Works either way up. Lamps check the shape. It also shows the neck’s break, the target and what happened after earlier ones in this coin.'),
     build(c) {
       const q = c.q; c.line(q); if (q.length < 4) return; const n1 = c.a[1]!, n2 = c.a[3]!; if (n1.t === n2.t) return; const neck = c.through(n1, n2), from = c.a[0]!.t, end = Math.max(c.a[c.n - 1]!.t, n2.t); c.curve(neck, from, end, { w: 1.6 }); c.curve(neck, end, c.t1, { w: 1, dash: [5, 4], alpha: 0.7 });
@@ -138,13 +138,13 @@ export const PATTERNS: readonly Tool[] = [
     },
   },
   {
-    id: 'double', family: 'patterns', points: [3, 5], look: { width: 2, color: 'purple' }, auto: shaped([3, q => isDouble(q) !== null]), steps: () => [t('The first top or bottom'), t('The turn between'), t('The second top or bottom'), t('Another turn between, for a triple'), t('The third top or bottom')], glyph: '<path d="M3 19 8 6l4 8 4-8 5 13"/><path d="M4 14h16" stroke-dasharray="2 2"/>',
+    id: 'double', family: 'patterns', points: [3, 5], look: { width: 2, color: 'purple' }, auto: shaped([3, q => isDouble(q) !== null]), steps: () => [t('The first top or bottom'), t('The turn between'), t('The second top or bottom'), t('Another turn between, for a triple'), t('The third top or bottom')], glyph: '<path d="M3 18.5 8 5.5l4 8 4-8 5 13"/><path d="M4 13.5h16" stroke-dasharray="2 2"/>',
     name: () => t('Double or triple top or bottom'), says: () => t('Price turns at the same level two or three times. Shows the line between, its break and target.'),
     build(c) { c.line(c.q); const d = double(c); if (!d) return; const from = c.a[0]!.t, end = c.a[c.n - 1]!.t; c.level(d.neck, from, end, { w: 1.6 }); c.level(d.neck, end, c.t1, { dash: [5, 4], alpha: 0.7 }); targetLine(c, d.target, end); },
     figures(c) { const d = double(c); if (!d) return []; return [figure(t('How far apart'), changeText(Math.exp(Math.abs(d.off)) - 1), Math.abs(d.off) < 0.12 * d.size ? 'ok' : 'near'), ...ends(c, () => d.neck, c.day(c.a[c.n - 1]!.t), d.down, d.target, (d.down ? Math.max : Math.min)(...c.a.filter((_, i) => i % 2 === 0).map(q => q.p))), ...past(c, 'double', 3, isDouble)]; },
   },
   {
-    id: 'closing', family: 'patterns', points: 4, look: { width: 2, color: 'purple' }, auto: converging, steps: () => [t('The first high'), t('The second high'), t('The first low'), t('The second low')], glyph: '<path d="M3 5 21 11M3 20 21 13"/><path d="m4 18 3-11 4 10 3-8 3 5"/>',
+    id: 'closing', family: 'patterns', points: 4, look: { width: 2, color: 'purple' }, auto: converging, steps: () => [t('The first high'), t('The second high'), t('The first low'), t('The second low')], glyph: '<path d="M3 4.5 21 10.5M3 19.5 21 12.5"/><path d="m4 17.5 3-11 4 10 3-8 3 5"/>',
     name: () => t('Triangle or wedge'), says: () => t('Names the shape from two highs and two lows, finds the day its sides meet and marks a break target equal to its starting width.'),
     build(c) {
       const w = wedge(c); if (!w) { c.line(c.q.slice(0, 2)); c.line(c.q.slice(2)); return; } const end = w.meet !== null ? Math.min(w.meet, w.t1 + (w.t1 - w.t0) * 1.5) : w.t1 + (w.t1 - w.t0) * 0.5; const starts = [Math.min(c.a[0]!.t, c.a[1]!.t), Math.min(c.a[2]!.t, c.a[3]!.t)] as const; c.between(w.top, w.foot, Math.max(...starts), w.t1, { alpha: 0.09 });
@@ -157,7 +157,7 @@ export const PATTERNS: readonly Tool[] = [
     },
   },
   {
-    id: 'pole', family: 'patterns', points: 4, look: { width: 2, color: 'purple' }, auto: shaped([4, isFlag]), steps: () => [t('Where the pole starts'), t('The end of the pole'), t('The flag’s first turn'), t('Its second turn')], glyph: '<path d="M5 21 9 4M9 4l9 4M7.5 10l9 4"/>',
+    id: 'pole', family: 'patterns', points: 4, look: { width: 2, color: 'purple' }, auto: shaped([4, isFlag]), steps: () => [t('Where the pole starts'), t('The end of the pole'), t('The flag’s first turn'), t('Its second turn')], glyph: '<path d="M5.5 20.5 9.5 3.5M9.5 3.5l9 4M8 9.5l9 4"/>',
     name: () => t('Flag'), says: () => t('A sharp move and a rest leaning the other way. Marks a target of the same size if the pattern holds.'),
     build(c) {
       const [a, b, x, y] = c.a, q = c.q; if (!a || !b) return; c.line([q[0]!, q[1]!], { w: 3 }); if (!x || !y || b.t === y.t) { c.line(q.slice(1)); return; } const top = c.through(b, y), foot = c.along(b, y, x), end = Math.max(x.t, y.t); c.curve(top, b.t, end); c.curve(foot, b.t, end); c.between(top, foot, b.t, end, { alpha: 0.14 }); targetLine(c, c.g(c.f(y.p) + c.f(b.p) - c.f(a.p)), end);
@@ -171,13 +171,13 @@ export const PATTERNS: readonly Tool[] = [
     figures(c) { const [a, b, x, y] = c.a; if (!a || !b || !x) return []; const down = b.p > a.p, rim = down ? Math.min(a.p, x.p) : Math.max(a.p, x.p), left = (b.t - a.t) / (x.t - a.t), depth = Math.abs(lg(b.p / rim)); return [figure(tc('Depth', 'how deep a shape goes'), changeText(b.p / rim - 1)), figure(t('The bottom is in the middle'), shareText(left), Math.abs(left - 0.5) < 0.18 ? 'ok' : 'near'), ...(y ? [figure(t('The handle gave back'), shareText(Math.abs(lg(y.p / x.p)) / depth), Math.abs(lg(y.p / x.p)) < 0.5 * depth ? 'ok' : 'near')] : []), ...ends(c, () => rim, c.day((y ?? x).t), down, c.g(2 * c.f(rim) - c.f(b.p)), (down ? Math.max : Math.min)(c.mix(rim, b.p, 0.5), (y ?? x).p))]; },
   },
   {
-    id: 'drives', family: 'patterns', points: 6, look: { width: 2, color: 'purple' }, auto: shaped([6, isDrives]), steps: () => [t('Where it starts'), t('The first drive'), t('The turn after it'), t('The second drive'), t('The turn after it'), t('The third drive')], glyph: '<path d="m2 20 4-9 3 5 4-9 3 5 5-10"/>',
+    id: 'drives', family: 'patterns', points: 6, look: { width: 2, color: 'purple' }, auto: shaped([6, isDrives]), steps: () => [t('Where it starts'), t('The first drive'), t('The turn after it'), t('The second drive'), t('The turn after it'), t('The third drive')], glyph: '<path d="m2.5 21 4-9 3 5 4-9 3 5 5-10"/>',
     name: () => t('Three drives'), says: () => t('Three pushes of similar size and length, with the last often weaker.'),
     build(c) { c.line(c.q); names(c, ['', '1', 'A', '2', 'B', '3']); if (c.n >= 6) { c.line([c.q[1]!, c.q[3]!, c.q[5]!], { w: 1, dash: [3, 3], alpha: 0.7 }); } },
     figures(c) { if (c.n < 6) return []; const v = c.a.map(q => c.f(q.p)), of = (i: number, j: number): number => Math.abs((v[i + 1]! - v[i]!) / (v[j + 1]! - v[j]!)), like = (x: number, s: Span): Figure['lamp'] => within(x, s, 0.06) ? 'ok' : 'near'; return [figure(t('A took back'), shareOf(of(1, 0)), like(of(1, 0), [0.618, 0.786])), figure(t('2 against A'), shareOf(of(2, 1)), like(of(2, 1), [1.27, 1.618])), figure(t('B took back'), shareOf(of(3, 2)), like(of(3, 2), [0.618, 0.786])), figure(t('3 against B'), shareOf(of(4, 3)), like(of(4, 3), [1.27, 1.618]))]; },
   },
   {
-    id: 'box', family: 'patterns', points: 2, look: { width: 1, color: 'purple' }, tested: 'price', auto: tightest, steps: () => [t('Where the range starts'), t('Where it ends')], glyph: '<path d="M4 7h16v10H4z"/><path d="m5 15 3-6 3 6 3-6 3 6"/><path d="M20 7h2M20 17h2" stroke-dasharray="1 1"/>',
+    id: 'box', family: 'patterns', points: 2, look: { width: 1, color: 'purple' }, tested: 'price', auto: tightest, steps: () => [t('Where the range starts'), t('Where it ends')], glyph: '<path d="M3.5 7h16v10H3.5z"/><path d="m4.5 15 3-6 3 6 3-6 3 6"/><path d="M19.5 7h2M19.5 17h2" stroke-dasharray="1 1"/>',
     name: () => t('Range and its break'), says: () => t('Drag over a stretch. Shows its highest and lowest price, the day the market first closed outside and a target equal to the range’s height.'),
     build(c) { const b = box(c); if (!b) return; const { lo, hi, t0, t1, on, up } = b, end = on >= 0 ? c.timeOf(on) : c.t1; c.between(() => lo, () => hi, t0, t1, { alpha: 0.12 }); c.line([c.at(t0, lo), c.at(t0, hi)]); for (const p of [lo, hi]) { c.level(p, t0, t1); c.level(p, t1, end, { dash: [5, 4], alpha: 0.75 }); } if (on >= 0) { const q = c.at(c.timeOf(on), c.days!.c[on]!); c.dot(q, 4, { ink: up ? 'good' : 'bad' }); targetLine(c, up ? c.g(2 * c.f(hi) - c.f(lo)) : c.g(2 * c.f(lo) - c.f(hi)), c.timeOf(on)); } },
     figures(c) { const b = box(c); if (!b) return []; const target = b.up ? c.g(2 * c.f(b.hi) - c.f(b.lo)) : c.g(2 * c.f(b.lo) - c.f(b.hi)); let hit = -1; if (b.on >= 0) for (let i = b.on; i < c.days!.n; i++) if (b.up ? c.days!.h[i]! >= target : c.days!.l[i]! <= target) { hit = i; break; }

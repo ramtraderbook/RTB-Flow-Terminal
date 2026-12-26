@@ -223,7 +223,7 @@ test('chrome.css, chrome/studio.css, and styles.css enforce non-overlapping fold
   // Anatomy overrides must beat Bevel specificity (LED pill/badge/jewel, gear end-cap, focus ring/dashed/brackets, Classic 95 dark checkmarks).
   assert.ok(chrome.includes(':root[data-led="badge"]:not([data-bar="compact"]) .statusbar .status-controls .led-btn'), 'badge LED beats bevel statusbar padding specificity');
   assert.ok(chrome.includes(':root[data-led="pill"]:not([data-bar="compact"]) .toolbar.cockpit .led-btn'), 'pill LED beats bevel toolbar padding specificity');
-  assert.ok(chrome.includes(':root[data-frame="bevel"][data-cap="gear"]:not([data-bar="compact"]) .split > .split-cfg::before'), 'gear cap beats bevel sliders specificity');
+  assert.ok(chrome.includes(':root[data-frame="bevel"][data-cap="gear"]:not([data-bar="compact"]) .split > .split-cfg {'), 'gear cap beats bevel sliders specificity');
   assert.ok(chrome.includes(':root[data-focus="ring"] :is(button, select, summary):focus-visible'), 'ring focus overrides bevel dotted focus');
   assert.ok(chrome.includes(':where([data-design="mixer"]:not([data-frame="bevel"])) :is(.toolbar, .statusbar, .pane-head, .panel, .sheet, .replay-bar, .ls-specimen) button.on:where('), 'Analog Mixer latching rocker active rule present in chrome.css');
   assert.ok(chrome.includes(':root[data-led="badge"][data-theme="light"]:not([data-bar="compact"]) .led-btn[data-state="on"][data-note="running"]::before'), 'light WARN badge uses white text');

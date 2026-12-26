@@ -13,7 +13,8 @@ export function dismissToast(): void {
   window.clearTimeout(current.timer); current.root.remove(); current = null;
 }
 
-export function toast(text: string, options: ToastOptions = {}): void {
+/** Returns what takes this message away before its time, and never a newer one. */
+export function toast(text: string, options: ToastOptions = {}): () => void {
   dismissToast();
   // Two choices or more: the words on a line of their own over them, or a phone squeezes them a word a line.
   const many = (options.actions?.length ?? 0) > 1;
@@ -23,5 +24,6 @@ export function toast(text: string, options: ToastOptions = {}): void {
     root.append(el('button', { type: 'button', class: 'toast-action', textContent: label, onclick: () => { dismissToast(); run(); } }));
   }
   document.body.append(root);
-  current = { root, timer: window.setTimeout(dismissToast, options.ms ?? 9_000) };
+  const shown = { root, timer: window.setTimeout(dismissToast, options.ms ?? 9_000) }; current = shown;
+  return () => { if (current === shown) dismissToast(); };
 }

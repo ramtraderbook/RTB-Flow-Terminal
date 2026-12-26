@@ -17,9 +17,9 @@
 .px-brand b { font-weight: 700; }
 .px-brand span { overflow: hidden; color: var(--muted); font-size: 13px; text-overflow: ellipsis; }
 .px-x { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 10px; font-size: 13px; }
-.px-x-mark { width: 12px; height: 12px; background: currentColor; clip-path: polygon(12% 0, 50% 38%, 88% 0, 100% 12%, 62% 50%, 100% 88%, 88% 100%, 50% 62%, 12% 100%, 0 88%, 38% 50%, 0 12%); }
+.px-x-mark { align-self: stretch; width: 12px; background: currentColor; -webkit-mask: var(--lone-cut-12) center / 100% 100% no-repeat; mask: var(--lone-cut-12) center / 100% 100% no-repeat; }
 /* Its own containing block: an unseen heading (.vh) placed in the sheet's made the sheet itself taller than it is, and something to scroll. */
-.px-body { position: relative; flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 24px 40px; container: px / inline-size; }
+.px-body { position: relative; flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 24px 40px; --px-gut: 24px; container: px / inline-size; }
 @media (min-width: 640px) { .px-sheet:not(.px-phone) .px-head { cursor: grab; touch-action: none; user-select: none; } }
 /* The demo's stage: the demo module draws into it (a placeholder until it is part of the app: nothing shows). */
 .px-access { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 20px 32px; margin-top: 56px; padding: 24px; border: 1px solid var(--line); border-radius: 8px; scroll-margin-top: 16px; }
@@ -49,9 +49,10 @@
   .px-sheet { left: 0; top: 0; width: 100%; height: 100%; border: 0; border-radius: 0; box-shadow: none; transform: translateY(10px); }
   .px-layer.in .px-sheet { transform: none; }
   .px-head { height: 56px; padding: 0 max(6px, env(safe-area-inset-right, 0px)) 0 max(16px, env(safe-area-inset-left, 0px)); }
-  .px-body { padding: 0 max(16px, env(safe-area-inset-right, 0px)) max(32px, env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)); }
+  .px-body { --px-gut: 16px; padding: 0 max(16px, env(safe-area-inset-right, 0px)) max(32px, env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)); }
   .px-x { justify-content: center; width: 44px; min-height: 44px; padding: 0; }
   .px-x-text { display: none; }
+  .px-x-mark { flex: 1 1 auto; }
   .px-subscribe, .px-key .key-go, .px-key .key-show { min-height: 44px; }
   .px-key .key-in { height: 44px; }
   .px-access h2 { font-size: 20px; }
@@ -81,15 +82,20 @@
 .px-phone .px-brand b { font-size: 17px; }
 .px-phone .px-x { width: 44px; min-height: 44px; padding: 0; border-color: transparent; background: none; box-shadow: none; justify-content: center; }
 .px-phone .px-x-text { display: none; }
-.px-phone .px-body { padding: 0 max(16px, env(safe-area-inset-right, 0px)) 28px max(16px, env(safe-area-inset-left, 0px)); }
+.px-phone .px-x-mark { flex: 1 1 auto; }
+.px-phone .px-body { --px-gut: 16px; padding: 0 max(16px, env(safe-area-inset-right, 0px)) 28px max(16px, env(safe-area-inset-left, 0px)); }
 .px-phone .px-feat { display: flex; flex-direction: column; align-items: stretch; gap: 10px; margin-top: 22px; }
 .px-phone .px-feat .px-vis { order: -1; padding: 12px 12px 8px; }
 .px-phone .px-feat h2 { margin: 0 0 3px; font-size: 18px; }
 .px-phone .px-feat p { color: var(--text); font-size: 15px; line-height: 1.4; }
-/* The first section is what the sheet opens on, the groups side by side: its title, the ladder that splits, then its words. */
-.px-phone .px-feat:first-child { gap: 12px; margin-top: 16px; }
-.px-phone .px-feat:first-child h2 { margin: 0; font-size: 24px; line-height: 1.2; }
-.px-phone .px-feat:first-child .px-vis { padding: 0; border: 0; background: none; }
+.px-phone .px-part { margin-top: 30px; }
+.px-phone .px-part-head { min-height: 38px; }
+/* The first part begins right under the sheet's head, whose edge is its own; its first section is what the sheet opens on: its title, the picture, then its words. */
+.px-phone #px-side-plus > .px-part:first-child { margin-top: 0; } .px-phone #px-side-plus > .px-part:first-child > .px-part-head { border-top: 0; }
+.px-phone .px-part > .px-feat:first-of-type { margin-top: 16px; }
+.px-phone #px-side-plus > .px-part:first-child > .px-feat:first-of-type { gap: 12px; }
+.px-phone #px-side-plus > .px-part:first-child > .px-feat:first-of-type h2 { margin: 0; font-size: 24px; line-height: 1.2; }
+.px-phone #px-side-plus > .px-part:first-child > .px-feat:first-of-type .px-vis { padding: 0; border: 0; background: none; }
 /* Upright, each section's title is over its picture: under it, a picture read as the section's before. */
 html[data-layout="phone"] .px-phone .px-feat .px-feat-text { display: contents; }
 html[data-layout="phone"] .px-phone .px-feat h2 { order: -2; margin: 0; }
@@ -137,7 +143,7 @@ html[data-layout="phone-landscape"] .px-phone .px-body { min-height: 0; padding-
 html[data-layout="phone-landscape"] .px-phone .px-feat { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); align-items: center; gap: 16px; }
 /* On a narrow one the ladder has the whole column: beside its words its names were cut. */
 @media (max-width: 700px) {
-  html[data-layout="phone-landscape"] .px-phone .px-feat:first-child { display: flex; align-items: stretch; gap: 10px; }
+  html[data-layout="phone-landscape"] .px-phone #px-side-plus > .px-part:first-child > .px-feat:first-of-type { display: flex; align-items: stretch; gap: 10px; }
 }
 html[data-layout="phone-landscape"] .px-phone .px-feat h2 { margin: 0 0 4px; }
 html[data-layout="phone-landscape"] .px-phone .px-feat.px-words { display: block; }

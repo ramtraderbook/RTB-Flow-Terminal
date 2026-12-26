@@ -16,6 +16,7 @@ import '../guide/figure.css';
 import './present.css';
 import './key.css';
 import '../levels-control.css';
+import '../lone-marks.css';
 import { el } from '../dom.ts';
 import { language, t } from '../i18n.ts';
 import { historyUrls, readIndex } from '../liq-history.ts';
@@ -85,8 +86,7 @@ const top = el('div', { class: 'px-top', hidden: true }), topFine = el('div', { 
 /** The buy row once more at the end of the page, before "Already have Plus?" (on sale only; drawn by the same function as the hero's). */
 const endTop = el('div', { class: 'px-top', hidden: true }), endFine = el('div', { class: 'px-top-fine', hidden: true });
 const endBox = el('section', { class: 'buy-end', hidden: true, ariaLabel: t('Get Plus') }, endTop, endFine);
-const feats = features(day);
-const stage = el('section', { class: 'px-stage', ariaLabel: t('Interactive demo') });
+const stage = el('section', { class: 'px-stage', ariaLabel: t('Interactive demo') }), feats = features(day, false, stage);
 const rest = el('div', { class: 'plus-rest' }), foot = el('div', { class: 'plus-foot' });
 const heroBox = hero('plus-title', onPill, cta, top);
 /** The availability pill the hero draws ("$10 a month" on sale, else "Gift keys only today"). */
@@ -94,7 +94,7 @@ const pricePill = heroBox.querySelector<HTMLElement>('.px-avail > .px-pill:not(.
 heroBox.querySelector('.px-avail')?.after(topFine);
 // Under the tiers the page has the sheet's switch between Plus and Pro (present.ts): `#pro` in the address opens it on Pro. What follows them is of both.
 const panels = { plus: 'plus-side', pro: 'pro-side' } as const, pro = plusTiers() ? proFeatures(null) : null;
-const plusSide = el('div', { class: 'px-side', id: panels.plus }, heroBox, stage, ...feats.root), proSide = pro ? el('div', { class: 'px-side', id: panels.pro }, proHero('pro-title', () => turnTo('plus')), ...pro.root) : null;
+const plusSide = el('div', { class: 'px-side', id: panels.plus }, heroBox, ...feats.root), proSide = pro ? el('div', { class: 'px-side', id: panels.pro }, proHero('pro-title', () => turnTo('plus')), ...pro.root) : null;
 const switcher = proSide ? sideSwitch(panels, side => turnTo(side)) : null;
 let proDrawn = false;
 function turnTo(side: Side, told = true): void {

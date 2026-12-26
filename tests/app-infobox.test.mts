@@ -40,6 +40,19 @@ test('a rule adds height once, above the first row of a wrapped sentence only', 
   assert.equal(wrapped.rows[0]!.rule, true);
 });
 
+test('a part of a whole is a bar across the box: a row of its own that sets no width, full to its part and pale beyond', () => {
+  const lines: InfoLine[] = [{ label: 'This one', text: '$8M' }, { text: '80%', share: 0.8, color: 'buy' }, { text: 'all of it and more', share: 7 }];
+  const laid = layoutInfo(measure, lines), bare = layoutInfo(measure, [lines[0]!]);
+  assert.deepEqual([laid.width, laid.height - bare.height, laid.rows[1]!.share, laid.rows[2]!.share], [bare.width, 2 * INFO.lineH, 0.8, 1]);
+  const rects: number[][] = [], set: Record<string, unknown> = {};
+  const ctx = new Proxy(set, { get: (o, k) => k === 'measureText' ? (s: string) => ({ width: s.length * 6 }) : k === 'roundRect' ? (...a: number[]) => { rects.push([...a, o.globalAlpha as number]); } : k in o ? o[k as string] : () => {}, set: (o, k, v) => { o[k as string] = v; return true; } }) as unknown as CanvasRenderingContext2D;
+  const box = paintInfoBox(ctx, lines, 100, 100, { x0: 0, y0: 0, x1: 900, y1: 700 }, PALETTES.nightfall)!, room = box.w - 2 * INFO.pad;
+  const [part, rest, full] = rects.slice(-3) as [number[], number[], number[]];
+  assert.ok(Math.abs(part[2]! - 0.8 * room) <= 1 && part[0] === box.x + INFO.pad && part[5] === 1, String(part));
+  assert.ok(rest[0]! === part[0]! + part[2]! + 2 && Math.abs(rest[0]! + rest[2]! - (box.x + box.w - INFO.pad)) < 1e-6 && rest[5]! < 0.5, 'the rest pale, a gap between the two');
+  assert.equal(full[2], room, 'all of it: one bar');
+});
+
 test('a bar-stat popup names the statistic, the candle and the value, and only adds what is known', () => {
   const cell: StatCell = { label: 'delta', title: 'Buy minus sell volume of the bar (USD)', value: '-2.1M', tone: 'sell', time: 'Oct 5 21:00', previous: '+0.4M', rank: 3, of: 24, sigma: 2.14, partial: null };
   const lines = statCellLines(cell);

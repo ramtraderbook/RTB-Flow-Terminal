@@ -10,6 +10,7 @@ import { TIMEFRAMES } from '../../shared/series.ts';
 import { BAR_FRESH_MS } from './alerts.ts';
 import { scaledUsd, sizeScale } from '../coin.ts';
 import { replaying } from '../replay/clock.ts';
+import type { SwitchClick } from './switch-click.ts';
 
 /**
  * What was decided for one event: kept for the test harness and for the panel's "last sounds" line. `coins`: the event's coins (each print's
@@ -48,7 +49,7 @@ export class Sounds {
     this.#timer = window.setInterval(() => this.#drain(), 100);
     this.store.subscribe((state, changed) => {
       if (changed.has('sounds')) {
-        this.engine.setVolume(state.sounds.volume);
+        this.engine.setVolume(state.sounds.volume); void this.#clicks();
         // Switched off: what was waiting to sound is not played when the timer next comes round.
         if (!state.sounds.on) { this.#coalescer.clear(); this.#liqCoalescer.clear(); }
         else {
@@ -58,8 +59,18 @@ export class Sounds {
       }
       if (changed.has('candles')) this.#onCandles();
     });
-    this.store.set({ soundState: this.engine.state });
+    this.store.set({ soundState: this.engine.state }); void this.#clicks();
   }
+  /** The click of the switch between the page's views, while that is switched on: what makes it is fetched only then. */
+  knob: SwitchClick | null = null;
+  async #clicks(): Promise<void> {
+    if (!this.store.state.sounds.click) { this.knob = null; return; }
+    if (this.knob) return;
+    const m = await import('./switch-click.ts').catch(() => null); // not to be had: the switch turns in silence
+    if (m && this.store.state.sounds.click) this.knob ??= new m.SwitchClick(this.engine, () => this.store.state.sounds);
+  }
+  /** Hear it once, in the panel where it was just switched on. */
+  hearKnob(): void { void this.engine.unlock(); void this.#clicks().then(() => this.knob?.turned('sent', 1, 2)); }
   stop(): void { if (this.#timer !== undefined) window.clearInterval(this.#timer); }
 
   /** New large prints from the live stream. */

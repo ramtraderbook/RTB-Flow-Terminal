@@ -70,11 +70,11 @@ test('the more coins last moved at a price, the stronger its colour', () => {
   }, many);
 });
 
-test('its two shares stand upright beside it; a low chart has room for the larger; bars say theirs across, with the coins', () => {
+test('its two shares stand upright beside it; a low chart has room for the larger; bars say theirs across, with the amount in BTC', () => {
   const said = (marks: readonly Mark[]): Mark[] => marks.filter(m => / at a loss$| in profit$/.test(m.text)), side = (m: Mark): string => m.text.replace(/^.*%\s/u, '');
   chart(412, 700, (c, marks) => { c.still(); const two = said(marks); assert.deepEqual(two.map(m => m.turned), [true, true]); assert.deepEqual(two.map(m => side(m)), ['at a loss', 'in profit']); for (const m of two) assert.ok(m.x > c.plotW - 17 && m.x < c.plotW, `${m.x}`); assert.ok(two[0]!.y < two[1]!.y - 80); });
   chart(412, 170, (c, marks) => { c.still(); assert.deepEqual(said(marks).map(side), ['in profit']); }); chart(412, 170, (c, marks) => { c.still(); assert.deepEqual(said(marks).map(side), ['at a loss']); }, 30);
-  chart(1200, 700, (c, marks) => { c.still(); assert.deepEqual(said(marks).map(m => m.turned), [false, false]); assert.equal(marks.filter(m => / coins$/.test(m.text)).length, 2); });
+  chart(1200, 700, (c, marks) => { c.still(); assert.deepEqual(said(marks).map(m => m.turned), [false, false]); assert.equal(marks.filter(m => /^[\d.,]+[KM]? BTC$/.test(m.text)).length, 2); });
 });
 
 test('a finger finds it from a little beside it, a mouse only on it, and neither takes a strip or the dates for it', () => chart(412, 700, c => {

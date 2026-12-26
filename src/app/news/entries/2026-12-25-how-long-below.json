@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-25-how-long-below",
+ "date": "2026-12-25",
+ "kind": "new",
+ "text": {
+  "en": "In the Macro view, hover over a line on the price chart, or tap it on a phone, to see how long the price had been above or below it by that day, next to every time before. In the indicator charts below, the line at your pointer now counts the days on both sides and always shades the side with fewer.",
+  "de": "Zeige in der Ansicht Macro auf eine Linie im Preischart oder tippe sie auf dem Handy an: Du siehst, wie lange der Preis bis zu diesem Tag schon darüber oder darunter lag, neben allen früheren Phasen. In den Indikatoren darunter zählt die Linie am Zeiger die Tage auf beiden Seiten und schattiert immer die seltenere.",
+  "es": "En la vista Macro, pasa el puntero por una línea del gráfico de precios o tócala en el móvil: verás cuánto tiempo llevaba el precio por encima o por debajo ese día, junto a todos los tramos anteriores. En los indicadores de abajo, la línea del puntero cuenta los días a ambos lados y siempre sombrea el que tiene menos.",
+  "fr": "Dans la vue Macro, survolez une ligne du graphique des prix ou touchez-la sur téléphone : vous voyez depuis quand le prix était au-dessus ou en dessous ce jour-là, à côté de toutes les périodes précédentes. Dans les indicateurs du bas, la ligne du pointeur compte les jours de chaque côté et ombre toujours le plus rare.",
+  "it": "Nella vista Macro, ferma il puntatore su una linea del grafico dei prezzi o toccala sul telefono: vedi da quanto il prezzo era sopra o sotto quel giorno, accanto a tutti i periodi precedenti. Negli indicatori in basso, la linea del puntatore conta i giorni su entrambi i lati e ombreggia sempre quello con meno giorni.",
+  "ja": "マクロビューで価格チャートの線にポインタを合わせるか、スマートフォンでタップすると、その日までに価格が線の上または下にどれだけ続いていたかを、過去のすべての期間と並べて確認できます。下の指標チャートでは、ポインタ位置の線を境に上下の日数を数え、少ない側に常に網掛けを付けます。",
+  "ko": "매크로 보기에서 가격 차트의 선에 포인터를 올리거나 휴대폰에서 탭하면 그날까지 가격이 선 위나 아래에 머문 일수를 이전의 모든 구간과 함께 볼 수 있습니다. 아래 지표 차트에서는 이제 포인터 위치의 선을 기준으로 양쪽의 일수를 세고, 일수가 더 적은 쪽을 항상 음영으로 표시합니다.",
+  "pt": "Na visão Macro, passe o ponteiro sobre uma linha do gráfico de preços, ou toque nela no celular, para ver há quanto tempo o preço estava acima ou abaixo naquele dia, ao lado de todos os trechos anteriores. Nos indicadores abaixo, a linha do ponteiro agora conta os dias dos dois lados e sempre sombreia o que tem menos.",
+  "ru": "В виде Макро наведите указатель на линию на графике цены или коснитесь её на телефоне: вы увидите, сколько дней к этой дате цена держалась выше или ниже линии, рядом со всеми прошлыми периодами. В индикаторах внизу линия под указателем теперь считает дни по обе стороны и всегда закрашивает ту, где их меньше.",
+  "tr": "Macro ekranında imleci fiyat grafiğindeki bir çizginin üzerinde tutun veya telefonda çizgiye dokunun: fiyatın o güne kadar çizginin üstünde ya da altında ne kadar kaldığını, önceki tüm dönemlerle yan yana görürsünüz. Alttaki göstergelerde imlecin çizgisi artık iki yandaki günleri sayar ve hep az olan tarafı gölgeler.",
+  "uk": "У вигляді «Макро» наведіть вказівник на лінію на графіку ціни або торкніться її на телефоні: ви побачите, скільки днів на ту дату ціна трималася вище чи нижче лінії, поруч з усіма попередніми періодами. В індикаторах унизу лінія під вказівником тепер рахує дні з обох боків і завжди затінює той, де їх менше.",
+  "zh": "在宏观视图中，把指针移到价格图表的一条线上，或在手机上点按这条线，即可查看截至当天价格已在这条线上方或下方持续多久，并与此前每次对比。下方的指标副图现在以指针处的线为界统计两侧的天数，并始终用阴影标出天数较少的一侧。"
+ }
+}

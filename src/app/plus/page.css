@@ -5,7 +5,7 @@
 html[data-theme="dark"] { color-scheme: dark; }
 body { margin: 0; background: var(--bg, #fff); color: var(--text, #1b1d1e); font: 15px/1.55 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
 /* The container px, as the sheet's body is: the shared feature sections stack by its width (present.css). */
-.plus-page { max-width: 880px; margin: 0 auto; padding: 28px 20px 48px; container: px / inline-size; }
+.plus-page { max-width: 880px; margin: 0 auto; padding: 28px 20px 48px; --px-gut: 20px; container: px / inline-size; }
 .plus-rest a { color: var(--ui, #1f6feb); }
 .plus-head { display: flex; align-items: baseline; gap: 8px; font-size: 14px; }
 .plus-head b { font-weight: 700; }
@@ -82,7 +82,7 @@ body { margin: 0; background: var(--bg, #fff); color: var(--text, #1b1d1e); font
 .plus-page footer a { color: inherit; text-underline-offset: 2px; }
 .plus-page footer a:hover { color: var(--text, #1b1d1e); }
 @media (max-width: 640px) {
-  .plus-page { padding: 18px 16px 36px; }
+  .plus-page { padding: 18px 16px 36px; --px-gut: 16px; }
   .plus-page .px-buy, .plus-page .px-top [id^="plus-paid-again"] { min-height: 44px; }
   .plus-rest .key-form .key-in { height: 44px; }
   .plus-rest .key-form :is(.key-go, .key-show) { min-height: 44px; }

@@ -18,9 +18,17 @@
 .px-feat h2 { margin: 0 0 8px; font-size: 22px; line-height: 1.25; font-weight: 650; }
 .px-feat p { margin: 0; color: var(--muted); }
 .px-feat p + p { margin-top: 10px; font-size: 14px; }
+.px-feat p + p.px-note { font-size: 12.5px; }
+/* What is found in one view, under that view's name (present.ts `part`): the name goes from edge to edge (`--px-gut`: the room beside the words) and stays
+   at the top while its part scrolls by, so it is plain at every section of it where that thing is. */
+.px-part { margin-top: 40px; }
+.px-part-head { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; gap: 10px; min-height: 40px; margin: 0 calc(-1 * var(--px-gut, 0px)); padding: 0 var(--px-gut, 0px); border: solid var(--line); border-width: 1px 0; background: color-mix(in srgb, var(--ui) 7%, var(--panel)); }
+.px-body .px-part-head h2, .px-part-head h2 { margin: 0; font-size: 16px; line-height: 1.3; font-weight: 650; }
+.px-part-mark { flex: none; display: block; width: 30px; height: 24px; } .px-part-mark svg { display: block; }
+.px-part > .px-feat:first-of-type { margin-top: 28px; }
 .px-vis { min-width: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); padding: 14px 16px 10px; }
 .px-vis:empty { display: none; }
-.px-feat:has(> .px-vis:empty) { grid-template-columns: minmax(0, 1fr); }
+.px-feat:has(> .px-vis:empty:not(.px-moves)) { grid-template-columns: minmax(0, 1fr); } /* one still coming keeps its place */
 .px-trust { margin-top: 40px; padding-top: 24px; border-top: 1px solid var(--line); }
 .px-trust-lead { display: flex; gap: 10px; margin: 0; font-size: 16px; }
 .px-trust-lead .px-check { margin-top: 5px; }

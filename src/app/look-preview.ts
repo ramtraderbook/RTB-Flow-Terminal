@@ -142,7 +142,7 @@ function drawPencilIcon(): Element {
   svg.setAttribute('viewBox', '0 0 24 24');
   svg.setAttribute('aria-hidden', 'true');
   const path = document.createElementNS(SVG_NS, 'path');
-  path.setAttribute('d', 'M4 20l4.5-1.2L19 8.3 15.7 5 5.2 15.5 4 20z');
+  path.setAttribute('d', 'M4.5 19.5l4.5-1.2L19.5 7.8 16.2 4.5 5.7 15 4.5 19.5z');
   svg.append(path);
   return svg;
 }

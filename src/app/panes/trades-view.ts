@@ -77,7 +77,7 @@ export class TradesView {
   #mode = el('select', { class: 'trades-mode', ariaLabel: t('Show') });
   #unit = el('select', { class: 'trades-unit', ariaLabel: t('Group by') });
   #floor = el('select', { class: 'trades-floor', ariaLabel: t('Smallest order') });
-  #pinBtn = el('button', { type: 'button', class: 'trades-pin', textContent: '◆', ariaLabel: t('Pin recent liquidations'), tip: t('Pin recent liquidations above the Tape') });
+  #pinBtn = el('button', { type: 'button', class: 'trades-pin lone', ariaLabel: t('Pin recent liquidations'), tip: t('Pin recent liquidations above the Tape') });
   #status = el('span', { class: 'trades-status' });
   #body = el('div', { class: 'trades-body' });
   #inspector = el('div', { class: 'trades-inspector', hidden: true, role: 'region', ariaLabel: t('Block details') });

@@ -67,16 +67,16 @@ export function openSheet(opener: HTMLElement, member: Pick<Plus, 'state' | 'unt
   const onPillText = el('span', { textContent: t('Plus is on in this browser') });
   const onPill = el('span', { class: 'px-pill on', hidden: true }, el('span', { class: 'px-check', ariaHidden: 'true' }), onPillText);
   const cta = el('button', { type: 'button', class: 'px-cta' });
-  const foot = plusTiers(), phone = isPhone() && foot, feats = features(plusDate, phone), titleId = phone ? feats.root[0]!.getAttribute('aria-labelledby')! : 'px-title';
+  const foot = plusTiers(), phone = isPhone() && foot, stage = el('section', { class: 'px-stage', ariaLabel: t('Interactive demo') });
+  const feats = features(plusDate, phone, phone ? null : stage), titleId = phone ? feats.first : 'px-title';
   if (first !== undefined) feats.setFirst(first);
-  const stage = el('section', { class: 'px-stage', ariaLabel: t('Interactive demo') });
   const accessTitle = el('h2', { id: 'px-access-title' });
   const access = el('section', { class: foot ? 'px-access px-foot' : 'px-access', id: 'px-access' });
   access.setAttribute('aria-labelledby', accessTitle.id);
   const toPro = el('button', { type: 'button', class: 'px-link', textContent: t('See what Pro adds'), onclick: () => { show('pro'); } });
   const offer = el('div', { class: 'px-trust-fine px-terms' }, el('p', { class: 'px-price', textContent: patreonOffer() }), toPro);
   const plusSide = phone ? [...feats.root, trust(), offer, legal()]
-    : [hero(titleId, onPill, cta), ...feats.root.slice(0, feats.lead), stage, ...feats.root.slice(feats.lead), ...(foot ? [] : [access]), trust(), ...(foot ? [offer] : []), legal()];
+    : [hero(titleId, onPill, cta), ...feats.root, ...(foot ? [] : [access]), trust(), ...(foot ? [offer] : []), legal()];
   // Pro's side, under the tiers alone: made with the sheet, its pictures when it is first shown. The Data window (data/panel.ts), whose samples are anyone's, is not on a phone.
   const samples = (): void => { finish(true); void lazy(() => import('../data/panel.ts')).then(m => m?.openData(focusBack(opener) ?? opener)); };
   const pro = foot ? proFeatures(phone ? null : samples) : null, proOn = el('span', { class: 'px-pill on', hidden: true }, el('span', { class: 'px-check', ariaHidden: 'true' }), el('span', { textContent: t('Pro is on in this browser') }));
@@ -213,8 +213,8 @@ export function openSheet(opener: HTMLElement, member: Pick<Plus, 'state' | 'unt
   // The demo's numbers build when it mounts: after the opening has started, so the sheet comes at once.
   let demo: { destroy(): void } | null = null;
   const mountTimer = window.setTimeout(() => { if (mountDemo && open?.close === finish) demo = mountDemo(phone ? null : stage, feats.hosts); proSeen(); toSection(); }, 0);
-  // The section asked for at the top of the sheet: once as it opens, and again with the pictures in, which take room above it.
-  const toSection = (): void => { const s = at ? sheet.querySelector<HTMLElement>(`#${at}`)?.closest<HTMLElement>('.px-feat') : null; if (s) { const top = s.getBoundingClientRect().top - body.getBoundingClientRect().top - 18; if (top > 60 || body.scrollTop > 0) body.scrollTop += top; } };
+  // The section asked for at the top of the sheet, under the name of its part: once as it opens, and again with the pictures in, which take room above it.
+  const toSection = (): void => { const s = at ? sheet.querySelector<HTMLElement>(`#${at}`)?.closest<HTMLElement>('.px-feat') : null; if (s) { const top = s.getBoundingClientRect().top - body.getBoundingClientRect().top - 18 - (s.closest('.px-part')?.querySelector<HTMLElement>('.px-part-head')?.offsetHeight ?? 0); if (top > 60 || body.scrollTop > 0) body.scrollTop += top; } };
   toSection();
   const finish = (restore: boolean): void => {
     if (open?.close !== finish) return;

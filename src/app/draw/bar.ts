@@ -12,6 +12,7 @@ import type { DrawSettings } from './settings.ts';
 import { alertEnded, canAlert } from './alerts.ts';
 import { colorOf } from './paint.ts';
 import { kit } from './kit/hook.ts';
+import { lone } from '../ui/lone.ts';
 import type { Palette } from '../theme.ts';
 
 /**
@@ -33,24 +34,24 @@ const GLYPHS = {
   zone: '<rect x="4" y="7" width="16" height="10" rx="1"/>',
   vline: '<path d="M12 3v18" stroke-dasharray="3 2.5"/>',
   note: '<path d="M4 5h16v10h-9l-4 4v-4H4z"/>',
-  fib: '<path d="M4 6h16M4 10.5h16M4 15h16M4 19h16"/><path d="M5 19L19 6" stroke-dasharray="2 2"/>',
-  channel: '<path d="M3 15L16 5M8 20L21 10"/>',
+  fib: '<path d="M4 5.5h16M4 10h16M4 14.5h16M4 18.5h16"/><path d="M5 18.5L19 5.5" stroke-dasharray="2 2"/>',
+  channel: '<path d="M3 14.5L16 4.5M8 19.5L21 9.5"/>',
   position: '<rect x="4" y="4" width="16" height="16" rx="1"/><path d="M4 12.5h16"/><path d="M9 9.5l3-3 3 3"/>',
   kit: '<path d="M4 20 20 4M4 20l16-6M4 20 13 4"/>',
   flip: '<path d="M7 20V4M4 7l3-3 3 3"/><path d="M17 4v16M14 17l3 3 3-3"/>',
   magnet: '<path d="M6 4v8a6 6 0 0 0 12 0V4"/><path d="M6 8h3M15 8h3"/>',
-  undo: '<path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>',
-  redo: '<path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/>',
-  list: '<path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1.2"/><circle cx="4.5" cy="12" r="1.2"/><circle cx="4.5" cy="18" r="1.2"/>',
-  pen: '<path d="M4 20l4.5-1L19 8.5 15.5 5 5 15.5z"/><path d="M13.5 7l3.5 3.5"/>',
+  undo: '<path d="M9 13.5L4 8.5l5-5"/><path d="M4 8.5h10a6 6 0 0 1 0 12h-3"/>',
+  redo: '<path d="M15 13.5l5-5-5-5"/><path d="M20 8.5H10a6 6 0 0 0 0 12h3"/>',
+  list: '<path d="M9.35 6h11M9.35 12h11M9.35 18h11"/><circle cx="4.85" cy="6" r="1.2"/><circle cx="4.85" cy="12" r="1.2"/><circle cx="4.85" cy="18" r="1.2"/>',
+  pen: '<path d="M4.5 19.5l4.5-1L19.5 8 16 4.5 5.5 15z"/><path d="M14 6.5l3.5 3.5"/>',
   close: '<path d="M6 6l12 12M18 6L6 18"/>',
   dashed: '<path d="M3 12h4M10 12h4M17 12h4"/>',
-  left: '<path d="M21 12H5M9 8l-4 4 4 4"/>',
-  right: '<path d="M3 12h16M15 8l4 4-4 4"/>',
-  ray: '<circle cx="5" cy="12" r="1.8"/><path d="M7 12h12M15 8l4 4-4 4"/>',
+  left: '<path d="M20 12H4M8 8l-4 4 4 4"/>',
+  right: '<path d="M4 12h16M16 8l4 4-4 4"/>',
+  ray: '<circle cx="5.9" cy="12" r="1.8"/><path d="M7.9 12h12M15.9 8l4 4-4 4"/>',
   leader: '<circle cx="5" cy="18" r="1.8"/><path d="M6.5 16.5L12 10"/><rect x="12" y="4" width="9" height="7" rx="1"/>',
-  bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20a2 2 0 0 0 4 0"/>',
-  inspect: '<circle cx="10.5" cy="10.5" r="5.5"/><path d="M15 15l5 5"/>',
+  bell: '<path d="M6 14.5V9.5a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 18.5a2 2 0 0 0 4 0"/>',
+  inspect: '<circle cx="10" cy="10" r="5.5"/><path d="M14.5 14.5l5 5"/>',
   lock: '<rect x="5" y="11" width="14" height="9" rx="1.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
   copy: '<rect x="8" y="8" width="11" height="11" rx="1.5"/><path d="M5 15V6a1 1 0 0 1 1-1h9"/>',
   trash: '<path d="M4 7h16M10 7V4h4v3M6 7l1 13h10l1-13"/>',
@@ -67,11 +68,8 @@ export function pictureOf(paths: string): SVGSVGElement {
   svg.innerHTML = paths;
   return svg;
 }
-export const iconButton = (name: GlyphName, label: string, tip: string, cls = 'draw-icon'): HTMLButtonElement => {
-  const b = el('button', { type: 'button', class: cls, ariaLabel: label, tip });
-  b.append(glyph(name));
-  return b;
-};
+/** A key that shows one of them alone, `size` CSS pixels across (ui/lone.ts). */
+export const iconButton = (name: GlyphName, label: string, tip: string, cls = 'draw-icon', size = 16, stroke = 1.7): HTMLButtonElement => lone(el('button', { type: 'button', class: cls, ariaLabel: label, tip }), GLYPHS[name], size, stroke);
 
 /** The tools in the order the rail offers them: levels and zones first, the map's own question (Karl, 2026-10-28). */
 const TOOL_ORDER: readonly DrawKind[] = ['level', 'zone', 'trend', 'vline', 'note', 'fib', 'channel', 'position'];
@@ -208,7 +206,7 @@ export class DrawBar {
   #magnet = el('button', { type: 'button', class: 'draw-icon draw-magnet' });
   #undo = iconButton('undo', t('Undo'), t('Undo (Ctrl+Z, ⌘Z on a Mac)'));
   #redo = iconButton('redo', t('Redo'), t('Redo (Ctrl+Shift+Z or Ctrl+Y)'));
-  #listButton = el('button', { type: 'button', class: 'draw-icon draw-list-btn', tip: t('Drawings: this coin\'s list, the settings, a file to keep them in') });
+  #listButton = iconButton('list', '', t('Drawings: this coin\'s list, the settings, a file to keep them in'), 'draw-icon draw-list-btn');
   #panel: Panel | null = null;
   /** The selected drawing the editor was built for, and the controls that follow its fields. */
   #editFor = '';
@@ -230,7 +228,7 @@ export class DrawBar {
     this.phoneButton.onclick = () => this.toggle();
     for (const kind of TOOL_ORDER) {
       const b = el('button', { type: 'button', class: 'draw-icon draw-tool', ariaLabel: toolName(kind), tip: toolTip(kind) });
-      b.append(glyph(kind));
+      lone(b, GLYPHS[kind]);
       b.onclick = () => { if (this.draw.tool === kind) this.draw.disarm(); else this.draw.arm(kind); };
       this.#toolButtons.set(kind, b); this.rail.append(b);
     }
@@ -278,7 +276,7 @@ export class DrawBar {
     this.#magnet.dataset.tip = t('Magnet: {mode}. Weak lands a point on the open, high, low or close of the candle under the pointer when it is within a few pixels, Strong from further, Off never; walls of resting liquidity too while that is on in Drawings. Hold Alt to place freely. Click to change.', { mode: magnetWord(s.magnet) });
     this.#undo.disabled = !d.canUndo || d.readOnly; this.#redo.disabled = !d.canRedo || d.readOnly;
     const n = d.list().length;
-    (this.#listButton.lastChild as HTMLElement).textContent = n ? String(n) : '';
+    (this.#listButton.lastChild as HTMLElement).textContent = n ? String(n) : ''; this.#listButton.classList.toggle('lone', !n);
     this.#listButton.setAttribute('aria-label', tn(n, '{n} drawing', '{n} drawings'));
     this.#syncSelection();
     this.#figuresAt = 0; this.#syncFigures(performance.now());

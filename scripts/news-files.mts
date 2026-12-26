@@ -60,7 +60,7 @@ export const newsFilesOf = (entries: readonly NewsSource[]): Map<string, string>
 /**
  * Puts the list into a build and serves it from the development server, and builds the newest entries' ids into the page (`__NEWS_IDS__`: the
  * dot on the button, and what an old tab does not have yet). The files keep their names from build to build, so a page always asks for the
- * newest; nothing else in the build names them (no preload), and the page has no service worker that could hold them back.
+ * newest; nothing else in the build names them (no preload), and no service worker stands between the page and its files (away/browser.ts).
  */
 export function newsFiles(dir: string): Plugin {
   return {

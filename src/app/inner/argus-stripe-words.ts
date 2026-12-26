@@ -39,7 +39,11 @@ export function stripeTexts(s: Stands): string[] {
   const all = ((): string[] => {
     switch (s.what) {
       case 'news': { const [long, short] = headline(s.news), change = changeWords(s.news, true); return [joined(long, change), joined(short, change), long, short]; }
-      case 'warning': { const long = t('Big BTC move likely'), short = t('Big move likely'); return [joined(long, t('{n} min left', { n: s.left })), joined(short, t('{n} min left', { n: s.left })), joined(short, t('{n} min', { n: s.left })), short]; }
+      case 'warning': {
+        // Bigger than what, wherever there is room for it: "big" alone everyone measures by another ruler. In the tightest form the minutes have their sign.
+        const whole = s.than === 'usual' ? t('BTC move likely bigger than usual') : t('BTC move likely bigger than last hour'), long = t('Bigger BTC move likely'), short = t('Bigger move likely'), left = t('{n} min left', { n: s.left }), min = t('{n} min', { n: s.left }), sign = `${s.left}'`;
+        return [joined(whole, left), joined(whole, min), joined(whole, sign), joined(long, left), joined(long, min), joined(long, sign), joined(short, min), joined(short, sign), short];
+      }
       case 'last': return [...agoWords(s.ago).map(ago => joined(NAME, ago)), NAME];
       case 'offline': return [joined(NAME, t('offline')), NAME];
       default: return [NAME];

@@ -73,10 +73,10 @@
 ) > input[type="checkbox"]:checked::after {
   content: "";
   position: absolute;
-  inset: 1px;
+  inset: 0;
   background: var(--on-ui, #fff);
-  -webkit-mask: var(--mark-check) center / contain no-repeat;
-  mask: var(--mark-check) center / contain no-repeat;
+  -webkit-mask: var(--lone-check-share) center / 100% 100% no-repeat;
+  mask: var(--lone-check-share) center / 100% 100% no-repeat;
 }
 
 /* Philosophy-authentic radio buttons in .period-grid (strictly excluding .anchor-grid so per-line accentColor stays untouched) */
@@ -2423,14 +2423,6 @@ html[data-material="glass"][data-philosophy="glassmorphism"]:not([data-frame="be
 :root[data-frame="bevel"]:not([data-bar="compact"]) .panel.deck-popover .split > .split-cfg {
   width: var(--deck-pop-cap-w, 24px);
   margin-left: 0;
-}
-:root[data-frame="bevel"]:not([data-bar="compact"]) .panel.deck-popover .split > .split-cfg::before {
-  left: calc(50% - 5px);
-  top: calc(50% - 4px);
-}
-:root[data-frame="bevel"][data-cap="gear"]:not([data-bar="compact"]) .panel.deck-popover .split > .split-cfg::before {
-  left: calc(50% - 5px);
-  top: calc(50% - 5px);
 }
 
 /* 7A-3. Analog Mixer (`data-design="mixer"`, non-bevel) */

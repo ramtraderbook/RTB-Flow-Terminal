@@ -44,7 +44,7 @@ export const partText = (id: PartId): string => ({
   market: () => tg('Which coin you see, and how far back.'),
   dials: () => tg('The gauges, one for each indicator you keep in the bar. Left means low and right means high, compared with all days before. Near either end, the gauge lights up. Press a gauge to draw its indicator.'),
   lamps: () => tg('The panel of lamps, one for each indicator. A lamp lights at the top when it calls the price high, and at the bottom when it calls it low. Press it to list them all.'),
-  compass: () => tg('The Compass, for Plus members: how far the price is from its own balance.'),
+  compass: () => tg('The Compass: how far the price is from its own balance.'),
   tools: () => tg('The drawing tools, in families. Point at one to see what it would draw on the chart.'),
   chart: () => tg('Every day of the coin\'s life. Point at one and the whole page moves to it: watch the gauges, the lamps and the column at the right.'),
   coins: () => tg('Every coin at the price where it last moved, on the day you point at: teal is in profit, purple is at a loss.'),

@@ -8,8 +8,8 @@ import { bucketsOf, depthColumns, depthTable, levelsAt, weightsOf, windowEnd } f
 import { Player, SCENES, idleCaption, type SceneStep } from '../src/app/plus/demo/scenes.ts';
 import { mountDemo } from '../src/app/plus/demo/demo.ts';
 import { mountVisuals } from '../src/app/plus/demo/visuals.ts';
-import { ASKS, ENDS, LINE, SUPPOSED, TODAY, knownAt, lineAt, needleAt, passes, signals, zoneAt } from '../src/app/plus/demo/compass-line.ts';
-import { ENDS_AT, INNER, OUTER, PAST, inside, opened, wayAt } from '../src/app/plus/demo/horizon-ways.ts';
+import { ASKS, ENDS, LINE, SUPPOSED, TODAY, knownAt, lineAt, needleAt, signals, zoneAt } from '../src/app/plus/demo/compass-line.ts';
+import { ENDS_AT, EXAMPLES, INNER, OUTER, inside, opened, placeOf, wayAt } from '../src/app/plus/demo/horizon-ways.ts';
 import { TIERS_SCENES } from '../src/app/plus/demo/scenes.ts';
 import { emptyLevels, lessLevels } from '../src/app/plus/demo/model.ts';
 import { BLOCK_HH, BLOCKS, demoPositions, dotRadius, sizeClass } from '../src/app/plus/demo/positions.ts';
@@ -1112,10 +1112,10 @@ test('the module asks nothing of the network and touches none of the app\'s sett
       assert.ok(allowed.has(spec) || /^\.\/[\w-]+\.ts$/.test(spec), `${file} imports ${spec}`);
     }
   }
-  // What it borrows from the app imports nothing more.
-  for (const borrowed of ['src/app/i18n.ts', 'src/app/format.ts', 'src/app/plus/name.ts', 'src/app/macro/compass-words.ts', 'src/app/macro/meter-shape.ts']) {
-    const imports = [...fs.readFileSync(borrowed, 'utf8').matchAll(/^import[^'"]*['"]([^'"]+)['"]/gm)].map(m => m[1]);
-    assert.ok(imports.every(s => /^\.\.?\/i18n\.ts$/.test(s!)), `${borrowed}: ${imports.join(', ')}`);
+  // What it borrows from the app imports nothing more: only the words, and for the Compass's the counting of days, which imports nothing itself. A type is gone from what is built.
+  for (const borrowed of ['src/app/i18n.ts', 'src/app/format.ts', 'src/app/plus/name.ts', 'src/app/macro/compass-words.ts', 'src/app/macro/streaks.ts', 'src/app/macro/meter-shape.ts']) {
+    const imports = [...fs.readFileSync(borrowed, 'utf8').matchAll(/^import(?! type\b)[^'"]*['"]([^'"]+)['"]/gm)].map(m => m[1]);
+    assert.ok(imports.every(s => /^\.\.?\/i18n\.ts$/.test(s!) || borrowed.endsWith('/compass-words.ts') && s === './streaks.ts'), `${borrowed}: ${imports.join(', ')}`);
   }
 });
 
@@ -1274,7 +1274,7 @@ test('the trade history on the chart picture mounts with illustrative label and 
   } finally { page.uninstall(); }
 });
 
-test('the Compass\'s picture is an example: zones as tall as one another, one mark of each signal, a needle that goes where the line goes; and it stands still for who asked for that', () => {
+test('the picture of the Compass\'s signals is an example: zones as tall as one another, one mark of each signal and one message for each on the phone, the newest on top; and it stands still for who asked for that', () => {
   demoData();
   for (const still of [false, true]) {
     const page = new FakePage();
@@ -1287,28 +1287,32 @@ test('the Compass\'s picture is an example: zones as tall as one another, one ma
       assert.equal(byClass(host, 'pd-vis-tag').textContent, 'Illustrative data');
       const bands = of('pd-cband').map(e => Number(e.getAttribute('height'))); assert.equal(bands.length, 7); assert.ok(bands.every(h => h === bands[0]), 'nothing of where the real zones meet');
       assert.deepEqual(of('pd-cname').map(e => e.textContent), ['Deep value', 'Value', 'Value watch', 'Balanced', 'Risk watch', 'Cycle risk', 'Extreme risk']);
-      assert.equal(of('pd-csign').length, 4); assert.deepEqual(of('pd-chere').filter(e => e.getAttribute('opacity') === '1').map(e => e.textContent), ['Value'], 'at rest: the end of the line');
+      assert.equal(of('pd-csign').length, 4); assert.deepEqual(of('pd-pname').map(e => e.textContent), ['Cycle risk', 'Extreme risk', 'Value', 'Deep value'], 'in the order the line comes to them');
+      assert.deepEqual(of('pd-pcard').map(e => Number(/translate\(0 (\d+)\)/.exec(e.parent!.getAttribute('transform')!)![1])), [117, 78, 39, 0], 'at rest all four are there, the last one on top'); assert.equal(of('pd-psign').length, still ? 4 : 8, 'each of them flies over but for who wants nothing to move');
       const moving = svg.all().filter(e => /^animate/.test(e.tagName)); assert.equal(moving.length > 0, !still);
       for (const a of moving) {
-        const times = a.getAttribute('keyTimes')!.split(';').map(Number), n = a.getAttribute('values')!.split(';').length; assert.equal(times.length, n); assert.equal(times[0], 0); assert.ok(times.every((t, i) => i === 0 || t >= times[i - 1]!));
+        const times = a.getAttribute('keyTimes')!.split(';').map(Number), n = (a.getAttribute('values') ?? a.getAttribute('keyPoints'))!.split(';').length; assert.equal(times.length, n); assert.equal(times[0], 0); assert.ok(times.every((t, i) => i === 0 || t >= times[i - 1]!));
         if (a.getAttribute('calcMode') !== 'discrete') assert.equal(times.at(-1), 1); if (a.getAttribute('calcMode') === 'spline') assert.equal(a.getAttribute('keySplines')!.split(';').length, n - 1);
       }
       assert.equal(page.frames.size + page.timers.size + page.resizes.size + page.views.size, 0, 'nothing timed or watched in JS'); assert.deepEqual(page.network, []);
       v.destroy(); assert.equal(host.children.length, 0);
     } finally { if (had) Object.defineProperty(globalThis, 'matchMedia', had); else delete (globalThis as { matchMedia?: unknown }).matchMedia; page.uninstall(); }
   }
-  // Until today the needle is where the line is, then where the price asked about stands; the names change where it crosses from one zone into the next.
+  // The guide's picture of the same line: until today the needle is where the line is, then where the price asked about stands.
   for (let k = 0; k <= 50; k++) { const u = ENDS * k / 50; assert.ok(Math.abs(needleAt(u) - lineAt(knownAt(u))) < 1e-9, `at ${u}`); } assert.equal(lineAt(1), TODAY); assert.equal(needleAt(ASKS), TODAY); assert.equal(needleAt(0.9), SUPPOSED); assert.equal(knownAt(0.99), 0);
-  const all = passes(); for (let u = 0; u < 1; u += 0.013) assert.equal(zoneAt(needleAt(u)), all.filter(p => p.at <= u).at(-1)!.zone, `the name at ${u}`); assert.equal(LINE[0], SUPPOSED, 'so the round begins where it ends');
-  const zones = passes().map(p => p.zone); assert.deepEqual(zones, [3, 4, 3, 4, 5, 6, 5, 4, 3, 2, 3, 2, 1, 0, 1, 2, 3]); assert.deepEqual(signals().map(s => s.deep), [false, true, false, true]);
+  assert.equal(LINE[0], SUPPOSED, 'so the round begins where it ends'); assert.deepEqual([0, 0.2, 0.5, 0.8, 1].map(zoneAt), [0, 1, 3, 5, 6]); assert.deepEqual(signals().map(s => s.deep), [false, true, false, true]);
 });
 
-test('Horizon\'s picture is an example: a fan as wide on both sides, ten ways from today that end where its ranges mean them to; and it stands still for who asked for that', () => {
+test('Horizon\'s picture is an example, and a second one: a fan that leans up after a fall and one that leans down after a rise, ten ways from today that end where the ranges mean them to; and it stands still for who asked for that', () => {
   demoData();
   // What the two ranges mean, said by the ten ends; every way starts from today's price, as the days before it end there.
-  assert.equal(ENDS_AT.length, 10); assert.equal(ENDS_AT.filter(v => inside(v, OUTER)).length, 8); assert.equal(ENDS_AT.filter(v => inside(v, INNER)).length, 5); assert.equal(PAST.at(-1), 0);
-  ENDS_AT.forEach((v, way) => { assert.equal(wayAt(way, 0), 0); assert.ok(Math.abs(wayAt(way, 1) - v) < 1e-12); for (let u = 0; u <= 1; u += 0.01) assert.ok(Math.abs(wayAt(way, u)) < 1.75, `way ${way} at ${u} stays in the picture`); });
-  assert.equal(opened(0), 0); assert.equal(opened(1), 1);
+  assert.equal(ENDS_AT.length, 10); assert.equal(ENDS_AT.filter(v => inside(v, OUTER)).length, 8); assert.equal(ENDS_AT.filter(v => inside(v, INNER)).length, 5); assert.equal(opened(0), 0); assert.ok(Math.abs(opened(1) - 1) < 1e-12);
+  // Which way each leans: its middle at the end, against the way the price had come.
+  assert.deepEqual(EXAMPLES.map(ex => Math.sign(placeOf(ex, 1, 0))), [1, -1]); assert.deepEqual(EXAMPLES.map(ex => Math.sign(ex.past.at(-1)! - ex.past[6]!)), [-1, 1]);
+  for (const ex of EXAMPLES) {
+    assert.equal(ex.past.at(-1), 0); for (const v of ex.past) assert.ok(ex.y - 38 * v > 24 && ex.y - 38 * v < 172);
+    ENDS_AT.forEach((v, way) => { assert.ok(placeOf(ex, 0, wayAt(way, 0)) === 0); assert.ok(Math.abs(wayAt(way, 1) - v) < 1e-12); for (let u = 0; u <= 1; u += 0.01) { const y = ex.y - 38 * placeOf(ex, u, wayAt(way, u)); assert.ok(y > 18 && y < 174, `way ${way} at ${u.toFixed(2)} stays in the picture: ${y.toFixed(1)}`); } });
+  }
   for (const still of [false, true]) {
     const page = new FakePage();
     page.install();
@@ -1318,8 +1322,8 @@ test('Horizon\'s picture is an example: a fan as wide on both sides, ten ways fr
       const host = new FakeElement('div', page), v = mountVisuals({ horizon: host } as unknown as { horizon: HTMLElement });
       const svg = host.all().find(e => e.tagName === 'svg')!, of = (cls: string): FakeElement[] => svg.all().filter(e => e.classList.contains(cls));
       assert.equal(byClass(host, 'pd-vis-tag').textContent, 'Illustrative data');
-      assert.equal(of('pd-zend').length, 10); assert.equal(of('pd-zend').filter(e => e.classList.contains('pd-zout')).length, 2, 'a hollow end for whoever is outside');
-      assert.deepEqual(of('pd-zcount').map(e => e.textContent), ['5/10', '8/10']); assert.ok(svg.textContent.includes('8 end inside the outer range, 5 inside the inner one'));
+      const n = still ? 1 : 2; assert.equal(of('pd-zend').length, 10 * n); assert.equal(of('pd-zend').filter(e => e.classList.contains('pd-zout')).length, 2 * n, 'a hollow end for whoever is outside');
+      assert.deepEqual(of('pd-zcount').map(e => e.textContent), ['5/10', '8/10', '5/10', '8/10'].slice(0, 2 * n)); assert.ok(svg.textContent.includes('8 end inside the outer range, 5 inside the inner one'));
       assert.ok(!/[$€]/.test(svg.textContent), 'no price in it: it would be taken for a forecast');
       const moving = svg.all().filter(e => /^animate/.test(e.tagName)); assert.equal(moving.length > 0, !still);
       for (const a of moving) { const times = a.getAttribute('keyTimes')!.split(';').map(Number); assert.equal(times.length, a.getAttribute('values')!.split(';').length); assert.equal(times[0], 0); assert.equal(times.at(-1), 1); assert.ok(times.every((q, i) => i === 0 || q >= times[i - 1]!)); }

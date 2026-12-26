@@ -31,7 +31,7 @@ function kept(c: Ctx): { form: ForkForm; n: number }[] {
 
 export const FORKS: readonly Tool[] = [
   {
-    id: 'fork', family: 'forks', points: 3, look: { width: 1 }, tested: 'price', auto: 'turns', steps: () => [t('The first turn'), t('The second turn'), t('The third turn')], glyph: '<path d="M3 19 21 8M10 8l11-6M13 19l8-5"/><path d="m10 8 3 11"/>',
+    id: 'fork', family: 'forks', points: 3, look: { width: 1 }, tested: 'price', auto: 'turns', steps: () => [t('The first turn'), t('The second turn'), t('The third turn')], glyph: '<path d="M3 20.5 21 9.5M10 9.5l11-6M13 20.5l8-5"/><path d="m10 9.5 3 11"/>',
     name: () => t('Pitchfork'), says: () => t('From three turns, the middle line runs between the last two and the outer lines pass through them. Draws all four forms from the same points and shows which one matched the market since.'),
     opts: { form: { kind: 'pick', label: () => t('Form'), start: 'andrews', of: () => FORMS.map(f => [f, formName(f)] as const) }, levels: { kind: 'levels', label: () => t('Lines on each side'), start: '0.5, 1' } },
     build(c) {
@@ -46,7 +46,7 @@ export const FORKS: readonly Tool[] = [
     },
   },
   {
-    id: 'forkfan', family: 'forks', points: 3, look: { width: 1 }, tested: 'price', auto: 'turns', steps: () => [t('The first turn'), t('The second turn'), t('The third turn')], glyph: '<path d="M3 20 20 3M3 20 21 9M3 20l18-5"/><path d="m17 4 3 12"/>',
+    id: 'forkfan', family: 'forks', points: 3, look: { width: 1 }, tested: 'price', auto: 'turns', steps: () => [t('The first turn'), t('The second turn'), t('The third turn')], glyph: '<path d="M3 20.5 20 3.5M3 20.5 21 9.5M3 20.5l18-5"/><path d="m17 4.5 3 12"/>',
     name: () => t('Pitchfan'), says: () => t('Lines from the first turn through shares of the line between the next two.'), opts: { levels: { kind: 'levels', label: () => t('Shares'), start: '0, 0.25, 0.5, 0.75, 1' } },
     build(c) {
       const [a, b, x] = c.a; if (!a || !b) return; if (!x) { c.line([c.q[0]!, c.q[1]!]); return; } c.line([c.q[1]!, c.q[2]!], { w: 1, alpha: 0.7 });

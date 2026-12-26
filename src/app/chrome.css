@@ -29,7 +29,7 @@
 /* The Levels pop-up's rows stand 12 px from its edges: its title and × stand with them (the classic frame has a title bar of its own). */
 :where(html:not([data-frame="bevel"])) .lv-pop > .panel-head { padding-inline: 12px; }
 .panel-head h3 { font-size: 12px; font-weight: 700; letter-spacing: .02em; }
-.panel-x { width: 20px; height: 20px; --cross: 8px; --weight: 1.6px; }
+.panel-x { width: 20px; height: 20px; }
 .panel .srow .x:hover { color: var(--ask); }
 /* Flat by design, so the raised look of a button does not reach them: a menu row, a tab, a tool in a floating bar, a drag handle. */
 .menu-item, .dock-tab, .shot-bar button, .panel .grip { box-shadow: none; }
@@ -48,16 +48,11 @@
    2026-10-16). The glyph keeps a share of the box, so a phone's larger button does not get a heavier "?". */
 button.help {
   position: relative; width: 16px; height: 16px; margin: 0 6px 0 3px; border-radius: var(--radius); border: 1px solid var(--edge); background: var(--face); color: var(--text); font-size: 0; line-height: 0;
-  box-shadow: none;
+  box-shadow: none; --lone: var(--lone-help-share);
 }
 button.help:active:not(:disabled) { box-shadow: none; }
-button.help::before {
-  content: ""; position: absolute; inset: max(2px, 17%); background: currentColor;
-  -webkit-mask: var(--mark-help) center / contain no-repeat;
-  mask: var(--mark-help) center / contain no-repeat;
-}
 button.help:hover, button.help.open { color: var(--bg); background: var(--text); border-color: var(--text); }
-.theme-btn::after { content: ""; flex: none; width: 0; height: 0; border: 4px solid transparent; border-top-color: currentColor; border-bottom-width: 0; margin-left: 2px; }
+.theme-btn::after { content: ""; flex: none; align-self: stretch; width: 8px; margin-left: 2px; background: currentColor; -webkit-mask: var(--lone-drop-8) center / 100% 100% no-repeat; mask: var(--lone-drop-8) center / 100% 100% no-repeat; }
 
 /* Over the map: nothing that blurs or softens what is painted underneath, which repaints all the time. */
 .pane.heat :is(.map-recenter, .map-select, .map-goto, .map-draw, .map-layout, .map-max, .liq-kind, .liq-history) { border-radius: var(--radius); background: var(--face); -webkit-backdrop-filter: none; backdrop-filter: none; }
@@ -73,13 +68,9 @@ dialog.guide::backdrop { background: rgba(8, 10, 14, .55); }
 .guide-head { background: var(--title); border-bottom: 1px solid var(--edge); }
 .fig { border-color: var(--edge); }
 /* The language button: a drawn globe and the language's code. */
-.language-btn { display: inline-flex; align-items: center; gap: 6px; }
-.language-btn::before {
-  content: ""; flex: none; width: 14px; height: 14px; background: currentColor;
-  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M3 12h18M12 3c3.2 3 3.2 15 0 18M12 3c-3.2 3-3.2 15 0 18'/%3E%3C/svg%3E") center / contain no-repeat;
-  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M3 12h18M12 3c3.2 3 3.2 15 0 18M12 3c-3.2 3-3.2 15 0 18'/%3E%3C/svg%3E") center / contain no-repeat;
-}
-.language-btn::after { content: ""; flex: none; width: 0; height: 0; border: 4px solid transparent; border-top-color: currentColor; border-bottom-width: 0; margin-left: 2px; }
+.language-btn { display: inline-flex; align-items: center; gap: 6px; --lone: var(--lone-globe-14); }
+.language-btn::before { width: 14px; }
+.language-btn::after { content: ""; flex: none; align-self: stretch; width: 8px; margin-left: 2px; background: currentColor; -webkit-mask: var(--lone-drop-8) center / 100% 100% no-repeat; mask: var(--lone-drop-8) center / 100% 100% no-repeat; }
 .sheet .language-btn { justify-content: center; }
 /* The tick that marks the chosen row of a menu is a typed character, and some languages' fonts draw it wider than the usual 14 px. */
 .menu-item { grid-template-columns: auto minmax(0, 1fr) 18px; }
@@ -268,17 +259,12 @@ input[type="number"], input[type="text"] { border: 1px solid var(--edge); border
   --bv-check-white: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='7'%20height='7'%20shape-rendering='crispEdges'%3E%3Cpath%20fill='%23ffffff'%20d='M6%200h1v1h-1zM5%201h2v1h-2zM0%202h1v1h-1zM4%202h3v1h-3zM0%203h2v1h-2zM3%203h3v1h-3zM0%204h5v1h-5zM1%205h3v1h-3zM2%206h1v1h-1z'/%3E%3C/svg%3E");
   --bv-down: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='7'%20height='4'%20shape-rendering='crispEdges'%3E%3Cpath%20fill='%230a0a0a'%20d='M0%200h7v1h-7zM1%201h5v1h-5zM2%202h3v1h-3zM3%203h1v1h-1z'/%3E%3C/svg%3E");
   --bv-down-off: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='8'%20height='5'%20shape-rendering='crispEdges'%3E%3Cpath%20fill='%23808080'%20d='M0%200h7v1h-7zM1%201h5v1h-5zM2%202h3v1h-3zM3%203h1v1h-1z'/%3E%3Cpath%20fill='%23ffffff'%20d='M6%201h2v1h-2zM5%202h2v1h-2zM4%203h2v1h-2zM4%204h1v1h-1z'/%3E%3C/svg%3E");
-  --bv-close: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='8'%20height='7'%20shape-rendering='crispEdges'%3E%3Cpath%20fill='%230a0a0a'%20d='M0%200h2v1h-2zM6%200h2v1h-2zM1%201h2v1h-2zM5%201h2v1h-2zM2%202h4v1h-4zM3%203h2v1h-2zM2%204h4v1h-4zM1%205h2v1h-2zM5%205h2v1h-2zM0%206h2v1h-2zM6%206h2v1h-2z'/%3E%3C/svg%3E");
-  --bv-question: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='6'%20height='9'%20shape-rendering='crispEdges'%3E%3Cpath%20fill='%230a0a0a'%20d='M1%200h4v1h-4zM0%201h2v1h-2zM4%201h2v1h-2zM0%202h2v1h-2zM4%202h2v1h-2zM3%203h2v1h-2zM2%204h2v1h-2zM2%205h2v1h-2zM2%207h2v1h-2zM2%208h2v1h-2z'/%3E%3C/svg%3E");
   --bv-grip: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='12'%20height='12'%20shape-rendering='crispEdges'%3E%3Cpath%20fill='%23808080'%20d='M11%202h1v1h-1zM10%203h1v1h-1zM9%204h1v1h-1zM8%205h1v1h-1zM7%206h1v1h-1zM11%206h1v1h-1zM6%207h1v1h-1zM10%207h1v1h-1zM5%208h1v1h-1zM9%208h1v1h-1zM4%209h1v1h-1zM8%209h1v1h-1zM3%2010h1v1h-1zM7%2010h1v1h-1zM11%2010h1v1h-1zM2%2011h1v1h-1zM6%2011h1v1h-1zM10%2011h1v1h-1z'/%3E%3Cpath%20fill='%23ffffff'%20d='M11%203h1v1h-1zM10%204h1v1h-1zM9%205h1v1h-1zM8%206h1v1h-1zM7%207h1v1h-1zM11%207h1v1h-1zM6%208h1v1h-1zM10%208h1v1h-1zM5%209h1v1h-1zM9%209h1v1h-1zM4%2010h1v1h-1zM8%2010h1v1h-1zM3%2011h1v1h-1zM7%2011h1v1h-1zM11%2011h1v1h-1z'/%3E%3C/svg%3E");
   --bv-gripper: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='5'%20height='12'%20shape-rendering='crispEdges'%3E%3Cpath%20fill='%23ffffff'%20d='M0%200h1v1h-1zM3%200h1v1h-1zM0%201h1v1h-1zM3%201h1v1h-1zM0%202h1v1h-1zM3%202h1v1h-1zM0%203h1v1h-1zM3%203h1v1h-1zM0%204h1v1h-1zM3%204h1v1h-1zM0%205h1v1h-1zM3%205h1v1h-1zM0%206h1v1h-1zM3%206h1v1h-1zM0%207h1v1h-1zM3%207h1v1h-1zM0%208h1v1h-1zM3%208h1v1h-1zM0%209h1v1h-1zM3%209h1v1h-1zM0%2010h1v1h-1zM3%2010h1v1h-1zM0%2011h1v1h-1zM3%2011h1v1h-1z'/%3E%3Cpath%20fill='%23808080'%20d='M1%200h1v1h-1zM4%200h1v1h-1zM1%201h1v1h-1zM4%201h1v1h-1zM1%202h1v1h-1zM4%202h1v1h-1zM1%203h1v1h-1zM4%203h1v1h-1zM1%204h1v1h-1zM4%204h1v1h-1zM1%205h1v1h-1zM4%205h1v1h-1zM1%206h1v1h-1zM4%206h1v1h-1zM1%207h1v1h-1zM4%207h1v1h-1zM1%208h1v1h-1zM4%208h1v1h-1zM1%209h1v1h-1zM4%209h1v1h-1zM1%2010h1v1h-1zM4%2010h1v1h-1zM1%2011h1v1h-1zM4%2011h1v1h-1z'/%3E%3C/svg%3E");
   /* Keys of a window's title bar and marks of a menu (maps in newglyphs.py beside build.py): the minimize key's bar, the restore key's two
      windows, three dots for a key that opens a menu, the bullet beside the one chosen of a list, and sliders for a key that opens settings. */
-  --bv-minimize: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='6'%20height='2'%20shape-rendering='crispEdges'%3E%3Cpath%20fill='%230a0a0a'%20d='M0%200h6v1h-6zM0%201h6v1h-6z'/%3E%3C/svg%3E");
   --bv-restore: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='8'%20height='9'%20shape-rendering='crispEdges'%3E%3Cpath%20fill='%230a0a0a'%20d='M2%200h6v1h-6zM2%201h6v1h-6zM2%202h1v1h-1zM7%202h1v1h-1zM0%203h6v1h-6zM7%203h1v1h-1zM0%204h6v1h-6zM7%204h1v1h-1zM0%205h1v1h-1zM5%205h3v1h-3zM0%206h1v1h-1zM5%206h1v1h-1zM0%207h1v1h-1zM5%207h1v1h-1zM0%208h6v1h-6z'/%3E%3C/svg%3E");
-  --bv-more: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='8'%20height='2'%20shape-rendering='crispEdges'%3E%3Cpath%20fill='%230a0a0a'%20d='M0%200h2v1h-2zM3%200h2v1h-2zM6%200h2v1h-2zM0%201h2v1h-2zM3%201h2v1h-2zM6%201h2v1h-2z'/%3E%3C/svg%3E");
   --bv-bullet: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='6'%20height='6'%20shape-rendering='crispEdges'%3E%3Cpath%20fill='%230a0a0a'%20d='M1%200h4v1h-4zM0%201h6v1h-6zM0%202h6v1h-6zM0%203h6v1h-6zM0%204h6v1h-6zM1%205h4v1h-4z'/%3E%3C/svg%3E");
-  --bv-sliders: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='11'%20height='9'%20shape-rendering='crispEdges'%3E%3Cpath%20fill='%230a0a0a'%20d='M3%200h3v1h-3zM0%201h11v1h-11zM3%202h3v1h-3zM7%203h3v1h-3zM0%204h11v1h-11zM7%205h3v1h-3zM1%206h3v1h-3zM0%207h11v1h-11zM1%208h3v1h-3z'/%3E%3C/svg%3E");
   --bv-bullet-white: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='6'%20height='6'%20shape-rendering='crispEdges'%3E%3Cpath%20fill='%23ffffff'%20d='M1%200h4v1h-4zM0%201h6v1h-6zM0%202h6v1h-6zM0%203h6v1h-6zM0%204h6v1h-6zM1%205h4v1h-4z'/%3E%3C/svg%3E");
   --bv-led-on: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='7'%20height='7'%20shape-rendering='crispEdges'%3E%3Crect%20width='7'%20height='7'%20fill='%23009a44'/%3E%3Crect%20x='1'%20y='1'%20width='2'%20height='2'%20fill='%23b8ffd6'/%3E%3C/svg%3E");
   --bv-led-run: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='7'%20height='7'%20shape-rendering='crispEdges'%3E%3Crect%20width='7'%20height='7'%20fill='%23d49b1a'/%3E%3Crect%20x='1'%20y='1'%20width='2'%20height='2'%20fill='%23fff2c2'/%3E%3C/svg%3E");
@@ -390,8 +376,7 @@ input[type="number"], input[type="text"] { border: 1px solid var(--edge); border
 :root[data-frame="bevel"] button.help { width: 16px; height: 16px; margin-left: 2px; margin-right: 4px; }
 /* Beside a name it is the desktop's help key, as large as the other keys of a title bar (16 x 14), its mark where the desktop drew it. */
 :root[data-frame="bevel"]:not([data-bar="compact"]) button.help { height: 14px; }
-:root[data-frame="bevel"]:not([data-bar="compact"]) button.help::before { top: 1px; }
-:root[data-frame="bevel"] button.help::before { inset: auto; left: 4px; top: 2px; width: 6px; height: 9px; -webkit-mask: var(--bv-question) 0 0 / 6px 9px no-repeat; mask: var(--bv-question) 0 0 / 6px 9px no-repeat; }
+:root[data-frame="bevel"] button.help { --lone: var(--lone-bv-question); }
 
 /* ---- the lamp of a feature's button is a check box in this look: a white sunken square, a black check when it is on --------------------------- */
 :root[data-frame="bevel"] .led-btn { padding-left: 22px; }
@@ -489,9 +474,9 @@ input[type="number"], input[type="text"] { border: 1px solid var(--edge); border
 :where([data-frame="bevel"]) .toolbar .deck.deck-tools > legend { background: transparent; box-shadow: none; border-radius: 0; }
 :where([data-frame="bevel"]) .toolbar .brand .lmf-plate, :where([data-frame="bevel"]) .toolbar .deck.deck-tools > legend.tools-legend .lmf-plate { border-radius: 0; color: var(--bar-text); background: var(--bv-bar-bg); padding: 0 4px; }
 :where([data-frame="bevel"]) .toolbar .deck.deck-tools > legend.tools-legend .tools-legend-rule { height: 2px; background: linear-gradient(var(--lo) 0 1px, var(--hi) 1px 2px); }
-:root[data-frame="bevel"] .toolbar.cockpit .deck-tools .tools-legend > .bar-collapse { position: static; width: 16px; height: 14px; padding: 0; border: 1px solid; border-color: var(--bv-c-raised); border-image: var(--bv-raised) 2 / 2px; border-radius: 0; background-color: var(--face); color: var(--text); }
+:root[data-frame="bevel"] .toolbar.cockpit .deck-tools .tools-legend > .bar-collapse { width: 16px; height: 14px; padding: 0; border: 1px solid; border-color: var(--bv-c-raised); border-image: var(--bv-raised) 2 / 2px; border-radius: 0; background-color: var(--face); color: var(--text); }
 :root[data-frame="bevel"] .toolbar.cockpit .deck-tools .tools-legend > .bar-collapse:active { border-width: 2px 0 0 2px; border-color: var(--bv-c-pressed); border-image: var(--bv-pressed) 2 / 2px; }
-:root[data-frame="bevel"] .toolbar.cockpit .deck-tools .tools-legend > .bar-collapse::before { place-self: start; width: 6px; height: 2px; margin: 8px 0 0 3px; -webkit-mask: var(--bv-minimize) 0 0 / 6px 2px no-repeat; mask: var(--bv-minimize) 0 0 / 6px 2px no-repeat; }
+:root[data-frame="bevel"] .toolbar.cockpit .deck-tools .tools-legend > .bar-collapse { --lone: var(--lone-bv-minimize); }
 :root[data-frame="bevel"]:not([data-bar="compact"]) .toolbar.cockpit.collapsed { padding: 0 2px; }
 :root[data-frame="bevel"]:not([data-bar="compact"]) .toolbar.collapsed > .bar-expand { position: relative; height: 18px; border: 0; background: var(--face); color: var(--text); }
 :root[data-frame="bevel"]:not([data-bar="compact"]) .toolbar.collapsed > .bar-expand::before {
@@ -506,12 +491,11 @@ input[type="number"], input[type="text"] { border: 1px solid var(--edge); border
    the restore windows in the middle of the folded strip. */
 :root[data-frame="bevel"][data-bar="compact"] .toolbar :is(.bar-collapse, .bar-expand) { color: var(--text); }
 :root[data-frame="bevel"][data-bar="compact"] .toolbar.collapsed > .bar-expand { background: var(--face); }
-:root[data-frame="bevel"][data-bar="compact"] .toolbar .bar-collapse::before { align-self: end; width: 12px; height: 4px; margin-bottom: 9px; -webkit-mask: var(--bv-minimize) 0 0 / 12px 4px no-repeat; mask: var(--bv-minimize) 0 0 / 12px 4px no-repeat; }
-:root[data-frame="bevel"][data-bar="compact"] .toolbar.collapsed > .bar-expand::before { width: 16px; height: 18px; transform: none; -webkit-mask: var(--bv-restore) 0 0 / 16px 18px no-repeat; mask: var(--bv-restore) 0 0 / 16px 18px no-repeat; }
+:root[data-frame="bevel"][data-bar="compact"] .toolbar .bar-collapse { --lone: var(--lone-bv-minimize-2x); }
+:root[data-frame="bevel"][data-bar="compact"] .toolbar.collapsed > .bar-expand::before { align-self: center; width: 16px; height: 18px; transform: none; -webkit-mask: var(--bv-restore) 0 0 / 16px 18px no-repeat; mask: var(--bv-restore) 0 0 / 16px 18px no-repeat; }
 /* A small triangle after a button's name is drawn, not typed. */
 :root[data-frame="bevel"] :is(.coin-btn, .theme-btn, .language-btn, .ls-drop-btn)::after {
-  content: ""; display: inline-block; flex: none; width: 7px; height: 4px; border: 0; margin: 0 0 0 5px; vertical-align: middle; font-size: 0; opacity: 1; color: var(--text); background: currentColor;
-  -webkit-mask: var(--bv-down) 0 0 / 7px 4px no-repeat; mask: var(--bv-down) 0 0 / 7px 4px no-repeat;
+  content: ""; flex: none; align-self: stretch; width: 7px; margin: 0 0 0 5px; opacity: 1; background: var(--text); -webkit-mask: var(--lone-bv-down) center / 100% 100% no-repeat; mask: var(--lone-bv-down) center / 100% 100% no-repeat;
 }
 
 /* ---- bars: the status bar's items sit in sunken fields, the pane headers are etched strips ---------------------------------------------------- */
@@ -555,11 +539,7 @@ input[type="number"], input[type="text"] { border: 1px solid var(--edge); border
 :where([data-frame="bevel"]) :is(.panel-x, .guide-x, .notice-close, .panel .srow .x, .sheet-x):hover { background: var(--face); color: var(--text); border-color: transparent; }
 :where([data-frame="bevel"]) :is(.panel-x, .guide-x, .notice-close, .panel .srow .x, .sheet-x):active { border-width: 2px 0 0 2px; border-color: var(--bv-c-pressed); border-image: var(--bv-pressed) 2 / 2px; }
 :root[data-frame="bevel"]:not([data-bar="compact"]) :is(.panel-x, .guide-x, .notice-close, .panel .srow .x) { width: 16px; height: 14px; flex: none; }
-:root[data-frame="bevel"] :is(.panel-x, .guide-x, .notice-close, .panel .srow .x, .sheet-x)::before {
-  content: ""; left: calc(50% - 4px); top: calc(50% - 4px); width: 8px; height: 7px; margin: 0; border-radius: 0; transform: none; background: currentColor;
-  -webkit-mask: var(--bv-close) 0 0 / 8px 7px no-repeat; mask: var(--bv-close) 0 0 / 8px 7px no-repeat;
-}
-:root[data-frame="bevel"] :is(.panel-x, .guide-x, .notice-close, .panel .srow .x, .sheet-x)::after { content: none; }
+:root[data-frame="bevel"] :is(.panel-x, .guide-x, .notice-close, .panel .srow .x, .sheet-x) { --lone: var(--lone-bv-close); }
 
 /* ---- menus: the desktop's. A raised frame, flush under what opened it (menu.ts reads --menu-gap); rows 18 px high, lit in navy from edge to edge;
    the mark in a gutter at the left, a bullet beside the one chosen of a list (the desktop's mark for one choice among several, a check being for a
@@ -720,23 +700,16 @@ input[type="number"], input[type="text"] { border: 1px solid var(--edge); border
 :root[data-frame="bevel"]:not([data-bar="compact"]):not([data-layout^="phone"]) .pane-head:not(.side-head) > .pane-tools { top: 4px; height: 20px; align-items: center; }
 /* Its keys at the end are the title bar's: black drawings (a grey one was the desktop's look for a key that cannot be pressed), the menu's three dots drawn too. */
 :root[data-frame="bevel"] .pane-head :is(.pane-x, .pane-more, .pane-range, .pane-max, .pane-add, .pane-data), :root[data-frame="bevel"] .pane-head :is(.pane-x, .pane-more, .pane-range, .pane-max, .pane-add, .pane-data):hover { color: var(--text); }
-:root[data-frame="bevel"]:not([data-bar="compact"]) .pane-range::before { width: 10px; height: 9px; }
-:root[data-frame="bevel"]:not([data-bar="compact"]) :is(.pane-max, .pane-add, .pane-data)::before { width: 10px; height: 10px; }
-:root[data-frame="bevel"]:not([data-bar="compact"]) .pane-more::before { width: 8px; height: 2px; -webkit-mask: var(--bv-more) 0 0 / 8px 2px no-repeat; mask: var(--bv-more) 0 0 / 8px 2px no-repeat; }
+:root[data-frame="bevel"]:not([data-bar="compact"]) .pane-range { --lone: var(--lone-range-9); }
+:root[data-frame="bevel"]:not([data-bar="compact"]) .pane-max { --lone: var(--lone-max-10); } :root[data-frame="bevel"]:not([data-bar="compact"]) .pane-max[data-state="on"] { --lone: var(--lone-unmax-10); }
+:root[data-frame="bevel"]:not([data-bar="compact"]) .pane-add { --lone: var(--lone-plus-10); } :root[data-frame="bevel"]:not([data-bar="compact"]) .pane-data { --lone: var(--lone-download-10); }
+:root[data-frame="bevel"]:not([data-bar="compact"]) .pane-more { --lone: var(--lone-bv-more); }
 /* The flow column's settings key is one of the header's keys, square, its sliders drawn (the split buttons' too); Bar stats' is the same key. */
 :root[data-frame="bevel"]:not([data-bar="compact"]) .pane.cvd .pane-head > .cvd-gear,
-:root[data-frame="bevel"]:not([data-bar="compact"]) .pane.bars .pane-head > .stats-gear { position: relative; width: var(--head-key); height: var(--head-key); padding: 0; }
-:root[data-frame="bevel"]:not([data-bar="compact"]) .pane.cvd .pane-head > .cvd-gear > svg,
-:root[data-frame="bevel"]:not([data-bar="compact"]) .pane.bars .pane-head > .stats-gear > svg { display: none; }
-:root[data-frame="bevel"]:not([data-bar="compact"]) .pane.cvd .pane-head > .cvd-gear::before,
-:root[data-frame="bevel"]:not([data-bar="compact"]) .pane.bars .pane-head > .stats-gear::before,
-:root[data-frame="bevel"]:not([data-bar="compact"]) .split > .split-cfg::before { content: ""; position: absolute; width: 11px; height: 9px; margin: 0; transform: none; background: currentColor; -webkit-mask: var(--bv-sliders) 0 0 / 11px 9px no-repeat; mask: var(--bv-sliders) 0 0 / 11px 9px no-repeat; }
-/* Where the desktop put a mark that cannot sit in the middle: a pixel up and to the left of it (whole pixels from the key's inner edge). */
-:root[data-frame="bevel"]:not([data-bar="compact"]) .pane.cvd .pane-head > .cvd-gear::before,
-:root[data-frame="bevel"]:not([data-bar="compact"]) .pane.bars .pane-head > .stats-gear::before { left: 3px; top: 4px; }
-:root[data-frame="bevel"]:not([data-bar="compact"]) .split > .split-cfg::before { left: 2px; top: 5px; }
+:root[data-frame="bevel"]:not([data-bar="compact"]) .pane.bars .pane-head > .stats-gear { width: var(--head-key); height: var(--head-key); padding: 0; --lone: var(--lone-bv-sliders); }
+:root[data-frame="bevel"]:not([data-bar="compact"]) .split > .split-cfg { --lone: var(--lone-bv-sliders); }
 /* A phone's split buttons keep their drawn sliders in the middle of a wider key. */
-:root[data-frame="bevel"][data-bar="compact"] .split > .split-cfg::before { width: 11px; height: 11px; }
+:root[data-frame="bevel"][data-bar="compact"] .split > .split-cfg { --lone: var(--lone-settings-11); }
 
 /* The handle that moves a pane or a row is a gripper: two raised lines side by side. */
 :root[data-frame="bevel"] .pane-head .grip { font-size: 0; display: inline-block; width: 7px; height: 14px; margin: 0 2px 0 0; background: var(--bv-gripper) 1px 1px / 5px 12px no-repeat; }
@@ -774,7 +747,7 @@ input[type="number"], input[type="text"] { border: 1px solid var(--edge); border
 }
 :root[data-frame="bevel"] .sheet-head h3, :root[data-frame="bevel"][data-bar="compact"] .panel-head h3 { font-size: 15px; font-weight: 700; letter-spacing: 0; color: var(--bar-text); }
 :root[data-frame="bevel"][data-bar="compact"] :is(.sheet-x, .panel-x) { width: 32px; height: 30px; min-height: 0; flex: none; border-radius: 0; }
-:root[data-frame="bevel"][data-bar="compact"] :is(.panel-x, .guide-x, .sheet-x, .panel .srow .x)::before { left: calc(50% - 8px); top: calc(50% - 7px); width: 16px; height: 14px; -webkit-mask-size: 16px 14px; mask-size: 16px 14px; }
+:root[data-frame="bevel"][data-bar="compact"] :is(.panel-x, .guide-x, .sheet-x, .panel .srow .x) { --lone: var(--lone-bv-close-2x); }
 :root[data-frame="bevel"][data-bar="compact"] .panel-body, :root[data-frame="bevel"] .sheet-body { background: var(--face); }
 :root[data-frame="bevel"][data-bar="compact"] .panel-tools { padding: 8px 14px; }
 :root[data-frame="bevel"] .sheet-sec-head { border-bottom: 1px solid var(--edge-lit); box-shadow: inset 0 -1px 0 var(--lo); margin-bottom: 8px; padding-bottom: 4px; }
@@ -796,13 +769,12 @@ input[type="number"], input[type="text"] { border: 1px solid var(--edge); border
 /* The "?" in a sheet or a pane header: a larger key, the question mark drawn at twice its size where there is room. */
 :root[data-frame="bevel"][data-bar="compact"] button.help { margin: 0 2px; }
 :root[data-frame="bevel"][data-bar="compact"] .sheet-sec-head button.help, :root[data-frame="bevel"][data-bar="compact"] .panel-tools button.help { width: 28px; height: 28px; }
-:root[data-frame="bevel"][data-bar="compact"] :is(.sheet-sec-head, .panel-tools) button.help::before { left: calc(50% - 6px); top: calc(50% - 9px); width: 12px; height: 18px; -webkit-mask-size: 12px 18px; mask-size: 12px 18px; }
+:root[data-frame="bevel"][data-bar="compact"] :is(.sheet-sec-head, .panel-tools) button.help { --lone: var(--lone-bv-question-2x); }
 :root[data-frame="bevel"][data-layout^="phone"] :is(.pane-head, .liq-head, .liq-what) button.help { width: var(--ph-key-w); height: var(--ph-ctl-h); margin: 0; }
 :root[data-frame="bevel"][data-layout^="phone"] .pane-head:not(.tuned) > strong + button.help { margin-left: auto; }
 :root[data-frame="bevel"][data-layout^="phone"] .pane.bars .pane-head:not(.tuned) > strong + button.help { margin-left: 0; }
-:root[data-frame="bevel"][data-bar="compact"] :is(.pane-head, .liq-what) button.help::before { left: calc(50% - 3px); top: calc(50% - 5px); }
 /* A lamp is a check box of 20 px on a phone, its check drawn at twice the size; so are the plain check boxes. */
-:root[data-frame="bevel"] .sheet .led-btn { padding-left: 40px; }
+:root[data-frame="bevel"] .sheet .led-btn { padding-inline: 40px; }
 :root[data-frame="bevel"] .sheet .led-btn::before { left: 10px; top: calc(50% - 10px); width: 20px; height: 20px; }
 :root[data-frame="bevel"] .sheet .led-btn[data-state="on"]::before,
 :root[data-frame="bevel"] .sheet .led-btn[data-state="on"][data-note]::before,
@@ -820,9 +792,7 @@ input[type="number"], input[type="text"] { border: 1px solid var(--edge); border
 :root[data-frame="bevel"][data-bar="compact"] :is(.sheet, .panel) input[type="range"]::-webkit-slider-thumb { width: 16px; height: 28px; margin-top: -12px; }
 /* The top bar of a phone: a square lamp for the connection, three square dots for Settings. */
 :root[data-frame="bevel"] :is(.toolbar .status, .statusbar .status-conn)::before { border-radius: 0; }
-:root[data-frame="bevel"][data-bar="compact"] .more-btn svg { display: none; }
-:root[data-frame="bevel"][data-bar="compact"] .more-btn::before { content: ""; width: 4px; height: 4px; background: currentColor; box-shadow: -9px 0 currentColor, 9px 0 currentColor; }
-:root[data-frame="bevel"][data-bar="compact"] .more-btn.open::before { margin: 1px 0 0 1px; }
+:root[data-frame="bevel"][data-bar="compact"] .more-btn { --lone: var(--lone-bv-dots); }
 
 /* The bar of tabs under a phone's map: tabs hanging from the page, the chosen one a little taller and joined to it. */
 :root[data-frame="bevel"][data-layout^="phone"] .dock { background: var(--face); border-top: 1px solid var(--lo); box-shadow: inset 0 1px 0 var(--edge-lit); padding-left: 4px; padding-right: 4px; }
@@ -1055,7 +1025,7 @@ html[data-material="glass"][data-frame="textmode"] :is(.panel, .lv-pop).glass-ov
 :root[data-frame="bevel"] .bar-ed-chip,
 :root[data-frame="bevel"] .bar-ed-pill { background: var(--face); border: 1px solid var(--bv-c-sunken); border-image: var(--bv-field) 1 / 1px; }
 :root[data-frame="bevel"] .bar-ed-keep { background: var(--face); color: var(--text); font-weight: 700; }
-:root[data-frame="bevel"] .toolbar.cockpit.bar-editing .bar-ed-mini { height: 15px; min-width: 15px; padding: 0 3px; font-size: 10px; line-height: 11px; }
+:root[data-frame="bevel"] .toolbar.cockpit.bar-editing .bar-ed-mini { width: 17px; }
 :where([data-frame="textmode"]) .bar-editor { box-shadow: none; border-bottom: 2px double var(--line); }
 :where([data-frame="textmode"]) .bar-ed-keep { background: var(--text); color: var(--bg); border-color: var(--text); }
 html[data-material="glass"] :is(.toolbar, .statusbar, .dock, .panel, .menu) :is(button:not(.on):not(.help):not(.menu-item):not(.data-item):not(.chip):not(.dock-tab):not(.waves-btn):not(.tour-btn):not(.tour-invite-go):not(.key-go):not(.data-go):not(.pos-why):not(.rl-copy-prompt):not(.bar-ed-keep):not(.bar-grip):not(.ls-apply-btn):not(.install:hover):not(:active), select) { background-color: color-mix(in srgb, var(--face) 82%, transparent); }
@@ -1069,9 +1039,6 @@ html[data-material="glass"] :is(.look-studio, .look-studio .menu, .look-studio .
 html[data-material="glass"][data-frame="bevel"] :is(.look-studio, .look-studio .menu, .look-studio .ls-inline-panel) { background: var(--face); }
 
 /* ==== Orthogonal Design Systems (`html[data-design]`) & Component Anatomy (`data-led`, `data-focus`, `data-cap`, `data-finish`) === */
-:root {
-  --mark-gear: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.1' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='3.5'/%3E%3Cpath d='M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z'/%3E%3C/svg%3E");
-}
 
 /* --- Amber Phosphor tactile keycap refinement (Opus + Astra: clear surface step on warm CRT chassis; scoped to Skeuomorphism/Baseline Editor so Material, Neumorphism, Glassmorphism, and Flat Design stay authentic) --- */
 :where([data-theme-id="amber"]:is([data-design="machined"], [data-design="neows"], [data-design="baseline"]):not([data-frame="bevel"])) .toolbar :is(button:where(:not(.on, .menu-item, .help, .bar-collapse, .bar-expand, .bar-grip, .bar-ed-mini, .bar-ed-keep)), select) {
@@ -2798,8 +2765,8 @@ html[data-bar="compact"]:where([data-philosophy="minimal"]:not([data-frame="beve
   background: var(--ui); border-color: var(--ui);
 }
 :where([data-design="vellum"], [data-design="precision"], [data-design="avionics"], [data-philosophy="material"], [data-philosophy="neumorphism"], [data-philosophy="glassmorphism"], [data-philosophy="minimal"]):not([data-frame="bevel"]) :is(.panel .opt, .panel .tier-name, .panel .gf-names, .panel .tune-panel > .ctl, .keylevel-grid:not(.anchor-grid) label, dialog.venues .venue-list label, .pane .popover label, .bar-ed-check) > input[type="checkbox"]:checked::after {
-  content: ""; position: absolute; inset: 1px; background: var(--on-ui, #fff);
-  -webkit-mask: var(--mark-check) center / contain no-repeat; mask: var(--mark-check) center / contain no-repeat;
+  content: ""; position: absolute; inset: 0; background: var(--on-ui, #fff);
+  -webkit-mask: var(--lone-check-share) center / 100% 100% no-repeat; mask: var(--lone-check-share) center / 100% 100% no-repeat;
 }
 :where([data-design="vellum"]:not([data-frame="bevel"])) :is(.panel .opt, .panel .tier-name, .panel .gf-names, .panel .tune-panel > .ctl, .keylevel-grid:not(.anchor-grid) label, dialog.venues .venue-list label, .pane .popover label, .bar-ed-check) > input[type="checkbox"] {
   border-radius: 0;
@@ -3117,16 +3084,8 @@ html[data-bar="compact"]:where([data-design="vellum"], [data-design="precision"]
 }
 
 /* --- Split Settings End-Cap Icon (`data-cap`) — wins over Bevel's `:root[data-frame="bevel"]:not([data-bar="compact"])` --- */
-:root[data-cap="gear"] .split > .split-cfg::before {
-  width: 11px; height: 11px;
-  -webkit-mask: var(--mark-gear) center / contain no-repeat;
-  mask: var(--mark-gear) center / contain no-repeat;
-}
-:root[data-frame="bevel"][data-cap="gear"]:not([data-bar="compact"]) .split > .split-cfg::before {
-  left: 3px; top: 4px; width: 10px; height: 10px;
-  -webkit-mask: var(--mark-gear) center / contain no-repeat;
-  mask: var(--mark-gear) center / contain no-repeat;
-}
+:root[data-cap="gear"] .split > .split-cfg { --lone: var(--lone-gear-11); }
+:root[data-frame="bevel"][data-cap="gear"]:not([data-bar="compact"]) .split > .split-cfg { --lone: var(--lone-gear-10); }
 
 /* --- Explicit Button Surface Finish Override (`data-finish`) ---
    Target list wrapped in `:where(...)` so specificity stays strictly `(0,4,0)` — beating every philosophy button/close-key/split-cfg

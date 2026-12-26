@@ -71,7 +71,7 @@ export const FIB: readonly Tool[] = [
     figures(c) { const s = backs(c); return [figure(t('Earlier moves like this'), tn(s.length, '{n} move', '{n} moves')), ...(s.length > 3 ? [figure(t('The middle move gave back'), shareOf(at(s, 0.5)))] : [])]; },
   },
   {
-    id: 'piles', family: 'fib', points: 2, look: { width: 1, color: 'amber' }, tested: 'price', auto: 'range', steps: () => [t('Where the stretch starts'), t('Where it ends')], glyph: '<path d="M3 8h9M3 9.5h12M3 11h7M3 17h10M3 18.5h6"/><path d="M15 9.5h6M13 17h8" stroke-dasharray="2 2"/>',
+    id: 'piles', family: 'fib', points: 2, look: { width: 1, color: 'amber' }, tested: 'price', auto: 'range', steps: () => [t('Where the stretch starts'), t('Where it ends')], glyph: '<path d="M3 6.75h9M3 8.25h12M3 9.75h7M3 15.75h10M3 17.25h6"/><path d="M15 8.25h6M13 15.75h8" stroke-dasharray="2 2"/>',
     name: () => t('Where levels pile up'), says: () => t('Draws retracements of every large move in a stretch at once and keeps only the prices where many line up, compared with how many would by chance.'), opts: { count: { kind: 'number', label: () => t('Prices'), start: 4, min: 1, max: 8, step: 1 } },
     build(c) {
       const from = Math.min(c.a[0]!.t, c.a[1]!.t), to = Math.max(c.a[0]!.t, c.a[1]!.t), x0 = c.pr.x(from), x1 = c.pr.x(to), all = piles(c, c.opt('count', 4)), near = c.days ? nearOf(c.days) : 0.02;
@@ -81,7 +81,7 @@ export const FIB: readonly Tool[] = [
     figures(c) { const all = piles(c, c.opt('count', 4)); return all.length ? all.map(x => figure(money(x.p), t('{n} of {of} moves (by chance: {luck})', { n: x.n, of: x.of, luck: x.luck.toFixed(1) }))) : [figure(t('Large moves here'), t('Too few to say'))]; },
   },
   {
-    id: 'fibext', family: 'fib', points: 3, runs: true, look: { width: 1, color: 'amber' }, tested: 'price', auto: 'turns', steps: three, glyph: '<path d="M4 18 9 9l3 5"/><path d="M12 14h9M12 9.5h9M12 5h9"/>',
+    id: 'fibext', family: 'fib', points: 3, runs: true, look: { width: 1, color: 'amber' }, tested: 'price', auto: 'turns', steps: three, glyph: '<path d="M3.5 18.5 8.5 9.5l3 5"/><path d="M11.5 14.5h9M11.5 10h9M11.5 5.5h9"/>',
     name: () => t('Fibonacci extension'), says: () => t('Extends the length of one move from where the next one starts.'), opts: { levels: levels(RUN) },
     build(c) {
       const [a, b, x] = c.a; if (!a || !b) return; c.line(c.q, { w: 1, dash: [4, 4], alpha: 0.8 }); if (!x) return; const t1 = c.d.extendRight ? c.t1 : x.t + Math.max(Math.abs(b.t - a.t), Math.abs(x.t - b.t));
@@ -89,7 +89,7 @@ export const FIB: readonly Tool[] = [
     },
   },
   {
-    id: 'fibchannel', family: 'fib', points: 3, look: { width: 1, color: 'amber' }, runs: true, tested: 'price', auto: 'turns', steps: () => [t('Where the line starts'), t('Where it ends'), t('How wide the channel is')], glyph: '<path d="M3 20 18 11M3 16l18-11M3 12 15 5" /><path d="M3 23 21 13" stroke-dasharray="2 2"/>',
+    id: 'fibchannel', family: 'fib', points: 3, look: { width: 1, color: 'amber' }, runs: true, tested: 'price', auto: 'turns', steps: () => [t('Where the line starts'), t('Where it ends'), t('How wide the channel is')], glyph: '<path d="M3 18 18 9M3 14l18-11M3 10 15 3" /><path d="M3 21 21 11" stroke-dasharray="2 2"/>',
     name: () => t('Fibonacci channel'), says: () => t('Parallel lines at shares of a channel’s width.'), opts: { levels: levels(RUN) },
     build(c) {
       const [a, b, x] = c.a; if (!a || !b || a.t === b.t) return; const base = c.through(a, b); if (!x) { c.curve(base, a.t, b.t); return; } const w = c.f(x.p) - c.f(base(x.t)), t0 = Math.min(a.t, b.t), t1 = c.d.extendRight ? c.t1 : Math.max(a.t, b.t);
@@ -103,7 +103,7 @@ export const FIB: readonly Tool[] = [
     figures: c => [figure(t('One step'), lasted(Math.abs(c.a[1]!.t - c.a[0]!.t) / DAY)), ...next(c, STEP.map(n => c.a[0]!.t + n * (c.a[1]!.t - c.a[0]!.t)))],
   },
   {
-    id: 'fibtime', family: 'fib', points: 3, ruler: 'none', look: { width: 1, color: 'amber' }, tested: 'time', auto: 'turns', steps: three, glyph: '<path d="M4 18 8 7l4 8"/><path d="M12 4v16M15 4v16M18 4v16M21 4v16" stroke-dasharray="2 2"/>',
+    id: 'fibtime', family: 'fib', points: 3, ruler: 'none', look: { width: 1, color: 'amber' }, tested: 'time', auto: 'turns', steps: three, glyph: '<path d="M3.5 19 7.5 8l4 8"/><path d="M11.5 5v16M14.5 5v16M17.5 5v16M20.5 5v16" stroke-dasharray="2 2"/>',
     name: () => t('Fibonacci time extension'), says: () => t('Extends one move’s time span from where the next one starts.'), opts: { levels: levels('0.382, 0.618, 1, 1.382, 1.618, 2, 2.618') },
     build(c) { const [a, b, x] = c.a; c.line(c.q, { w: 1, dash: [4, 4], alpha: 0.8 }); if (!a || !b || !x) return; for (const v of levelsOf(c.opt('levels', '0.382, 0.618, 1, 1.382, 1.618, 2, 2.618'))) { const z = x.t + (b.t - a.t) * v; c.upright(z, v === 1 ? { w: 1.6 } : {}); c.text({ x: c.pr.x(z) + 4, y: c.pr.h - 12 }, shareOf(v)); } names(c, ['A', 'B', 'C']); },
     figures: c => c.a.length < 3 ? [] : next(c, levelsOf(c.opt('levels', '0.382, 0.618, 1, 1.382, 1.618, 2, 2.618')).map(v => c.a[2]!.t + (c.a[1]!.t - c.a[0]!.t) * v)),
@@ -124,12 +124,12 @@ export const FIB: readonly Tool[] = [
     build(c) { const uv = c.uv(c.a[0]!, c.a[1]!); c.line([c.q[0]!, c.q[1]!], { w: 1, dash: [4, 4], alpha: 0.7 }); for (const v of levelsOf(c.opt('levels', '0.382, 0.618, 1, 1.618, 2.618')).filter(x => x > 0)) { c.line(round(uv, v, 0, 2 * Math.PI), { mark: 'price', ...(v === 1 ? { w: 1.6 } : { alpha: 0.85 }) }); const q = uv(0, Math.SQRT2 * v); c.text({ x: q.x, y: q.y - 7 }, shareOf(v), { align: 'center' }); } },
   },
   {
-    id: 'fibarcs', family: 'fib', points: 2, look: { width: 1, color: 'amber' }, tested: 'price', auto: 'swing', steps: move, glyph: '<path d="M4 20 12 8"/><path d="M12 4a4 4 0 0 1 0 8M12 1a7 7 0 0 1 0 14M12 20c7 0 10-6 10-12"/>',
+    id: 'fibarcs', family: 'fib', points: 2, look: { width: 1, color: 'amber' }, tested: 'price', auto: 'swing', steps: move, glyph: '<path d="M3 21.5 11 9.5"/><path d="M11 5.5a4 4 0 0 1 0 8M11 2.5a7 7 0 0 1 0 14M11 21.5c7 0 10-6 10-12"/>',
     name: () => t('Fibonacci arcs'), says: () => t('Half rings after a move’s end at shares of its size: how far price may give back, getting smaller the longer it takes.'), opts: { levels: levels('0.236, 0.382, 0.5, 0.618, 0.786, 1') },
     build(c) { const uv = c.uv(c.a[0]!, c.a[1]!); c.line([c.q[0]!, c.q[1]!], { w: 1, dash: [4, 4], alpha: 0.7 }); for (const v of levelsOf(c.opt('levels', '0.236, 0.382, 0.5, 0.618, 0.786, 1')).filter(x => x > 0)) { c.line(round(uv, v, -HALF, HALF, 1, 1), { mark: 'price', ...(v === 1 ? { w: 1.6 } : { alpha: 0.85 }) }); const q = uv(1 + Math.SQRT2 * v, 1); c.text({ x: q.x + 4, y: q.y }, shareOf(v)); } },
   },
   {
-    id: 'fibwedge', family: 'fib', points: 3, look: { width: 1, color: 'amber' }, auto: 'turns', steps: () => [t('The tip'), t('The end of one side'), t('The end of the other side')], glyph: '<path d="M3 20 20 4M3 20l18-3"/><path d="M8 15q3 2 2 4M13 10q5 4 3 8M20 4q4 8 1 13"/>',
+    id: 'fibwedge', family: 'fib', points: 3, look: { width: 1, color: 'amber' }, auto: 'turns', steps: () => [t('The tip'), t('The end of one side'), t('The end of the other side')], glyph: '<path d="M2.35 20 19.35 4M2.35 20l18-3"/><path d="M7.35 15q3 2 2 4M12.35 10q5 4 3 8M19.35 4q4 8 1 13"/>',
     name: () => t('Fibonacci wedge'), says: () => t('Arcs between two lines from one turn, at shares of their length.'), opts: { levels: levels('0.236, 0.382, 0.5, 0.618, 0.786, 1') },
     build(c) {
       const [a, b, x] = c.a; if (!a || !b) return; c.line([c.q[0]!, c.q[1]!]); if (!x) return; c.line([c.q[0]!, c.q[2]!]); const f = (q: Anchor): [number, number] => [q.t - a.t, c.f(q.p) - c.f(a.p)], [ub, vb] = f(b), [ux, vx] = f(x);
@@ -137,7 +137,7 @@ export const FIB: readonly Tool[] = [
     },
   },
   {
-    id: 'fibspiral', family: 'fib', points: 2, look: { width: 1, color: 'amber' }, auto: 'swing', steps: () => [t('The centre'), t('A point on the spiral')], glyph: '<path d="M12 12c0-1.5 2-1.5 2 0 0 2.5-4 2.5-4-.5 0-4 7-4 7 1 0 6.5-11 6-11-1.5C6 3 20 3 21 12"/>',
+    id: 'fibspiral', family: 'fib', points: 2, look: { width: 1, color: 'amber' }, auto: 'swing', steps: () => [t('The centre'), t('A point on the spiral')], glyph: '<path d="M10.5 12.93c0-1.5 2-1.5 2 0 0 2.5-4 2.5-4-.5 0-4 7-4 7 1 0 6.5-11 6-11-1.5C4.5 3.93 18.5 3.93 19.5 12.93"/>',
     name: () => t('Golden spiral'), says: () => t('Grows by 1.618 with every quarter turn. Mostly decorative.'), opts: { other: { kind: 'switch', label: () => t('Reverse direction'), start: false } },
     build(c) { const uv = c.uv(c.a[0]!, c.a[1]!), way = c.opt('other', false) ? -1 : 1; c.line([c.q[0]!, c.q[1]!], { w: 1, dash: [4, 4], alpha: 0.6 }); c.line(Array.from({ length: 220 }, (_, i) => { const w = -5 * Math.PI + i / 219 * 8 * Math.PI, r = Math.SQRT2 * PHI ** (w / HALF); return uv(r * Math.cos(Math.PI / 4 + way * w), r * Math.sin(Math.PI / 4 + way * w)); })); },
   },

@@ -13,7 +13,7 @@ export const FAVOURITES_MAX = 30;
 export const FAVOURITES_STORE = 'lmf.favourites';
 /** Outer radius (CSS px) of a favourite's star on the chart, fixed regardless of circle size. */
 export const FAVOURITE_STAR_RADIUS = 4.5;
-/** Inner-to-outer radius ratio of the five-pointed star (matching `--mark-star`). */
+/** Inner-to-outer radius ratio of the five-pointed star (as in `--lone-star-13`). */
 export const FAVOURITE_STAR_INNER = 0.45;
 
 export type StarPoint = readonly [number, number];

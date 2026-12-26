@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { HeatGL } from '../src/app/heatmap/gl.ts';
+import { HeatGL, heatEnd } from '../src/app/heatmap/gl.ts';
 import { HeatCanvas, cellColours, heatPlacement, heatRenderer, shade } from '../src/app/heatmap/canvas.ts';
 import type { HeatStyle } from '../src/app/heatmap/gl.ts';
 import { buildLut } from '../src/app/heatmap/lut.ts';
@@ -195,34 +195,36 @@ test('a window wholly below $1 colours every drawn cell at the ramp\'s top, as t
   }
 });
 
+/** A WebGL2 context as far as `HeatGL` touches it: its shader link done when `complete` says so, and what each picture was cut to. */
+const makeGl = (complete: () => boolean, linkOk: boolean) => {
+  let syncChecked = 0, drawn = 0, lost = false, cut: number[] | null = null;
+  const cuts: (number[] | null)[] = [];
+  const gl = {
+    VERTEX_SHADER: 1, FRAGMENT_SHADER: 2, COMPILE_STATUS: 3, LINK_STATUS: 4, TEXTURE_2D: 5,
+    TEXTURE_MIN_FILTER: 6, TEXTURE_MAG_FILTER: 7, TEXTURE_WRAP_S: 8, TEXTURE_WRAP_T: 9,
+    LINEAR: 10, NEAREST: 11, CLAMP_TO_EDGE: 12, BLEND: 13, SRC_ALPHA: 14, ONE_MINUS_SRC_ALPHA: 15,
+    ONE: 16, ZERO: 17, R32F: 18, RG32F: 19, RED: 20, RG: 21, FLOAT: 22, RGBA8: 23, RGBA: 24,
+    UNSIGNED_BYTE: 25, UNPACK_ALIGNMENT: 26, COLOR_BUFFER_BIT: 27, TEXTURE0: 28, TEXTURE1: 29,
+    TEXTURE2: 30, TRIANGLES: 31, MAX_TEXTURE_SIZE: 32, SCISSOR_TEST: 33,
+    getExtension: (name: string) => name === 'KHR_parallel_shader_compile' ? { COMPLETION_STATUS_KHR: 99 }
+      : name === 'WEBGL_lose_context' ? { loseContext() { lost = true; } } : null,
+    createShader: () => ({}), shaderSource() {}, compileShader() {},
+    createProgram: () => ({}), attachShader() {}, linkProgram() {},
+    getShaderParameter: () => { syncChecked++; return true; },
+    getShaderInfoLog: () => '',
+    getProgramParameter: (_p: unknown, pname: number) => pname === 99 ? complete() : (syncChecked++, linkOk),
+    getProgramInfoLog: () => linkOk ? '' : 'parallel link failed',
+    getUniformLocation: () => ({}),
+    createTexture: () => ({}), bindTexture() {}, texParameteri() {}, texImage2D() {}, pixelStorei() {},
+    enable() {}, disable(what: number) { if (what === 33) cut = null; }, scissor(...box: number[]) { cut = box; }, blendFunc() {}, isContextLost: () => false, viewport() {}, clearColor() {}, clear() {},
+    useProgram() {}, activeTexture() {}, uniform1i() {}, uniform1f() {}, uniform4f() {}, uniform3fv() {},
+    drawArrays() { drawn++; cuts.push(cut); },
+  };
+  return { gl, cuts, get syncChecked() { return syncChecked; }, get drawn() { return drawn; }, get lost() { return lost; } };
+};
+
 test('HeatGL defers shader link checks under KHR_parallel_shader_compile and notifies onFailed if parallel linking fails', t => {
   t.mock.method(console, 'info', () => {});
-  const makeGl = (complete: () => boolean, linkOk: boolean) => {
-    let syncChecked = 0, drawn = 0, lost = false;
-    const gl = {
-      VERTEX_SHADER: 1, FRAGMENT_SHADER: 2, COMPILE_STATUS: 3, LINK_STATUS: 4, TEXTURE_2D: 5,
-      TEXTURE_MIN_FILTER: 6, TEXTURE_MAG_FILTER: 7, TEXTURE_WRAP_S: 8, TEXTURE_WRAP_T: 9,
-      LINEAR: 10, NEAREST: 11, CLAMP_TO_EDGE: 12, BLEND: 13, SRC_ALPHA: 14, ONE_MINUS_SRC_ALPHA: 15,
-      ONE: 16, ZERO: 17, R32F: 18, RG32F: 19, RED: 20, RG: 21, FLOAT: 22, RGBA8: 23, RGBA: 24,
-      UNSIGNED_BYTE: 25, UNPACK_ALIGNMENT: 26, COLOR_BUFFER_BIT: 27, TEXTURE0: 28, TEXTURE1: 29,
-      TEXTURE2: 30, TRIANGLES: 31, MAX_TEXTURE_SIZE: 32,
-      getExtension: (name: string) => name === 'KHR_parallel_shader_compile' ? { COMPLETION_STATUS_KHR: 99 }
-        : name === 'WEBGL_lose_context' ? { loseContext() { lost = true; } } : null,
-      createShader: () => ({}), shaderSource() {}, compileShader() {},
-      createProgram: () => ({}), attachShader() {}, linkProgram() {},
-      getShaderParameter: () => { syncChecked++; return true; },
-      getShaderInfoLog: () => '',
-      getProgramParameter: (_p: unknown, pname: number) => pname === 99 ? complete() : (syncChecked++, linkOk),
-      getProgramInfoLog: () => linkOk ? '' : 'parallel link failed',
-      getUniformLocation: () => ({}),
-      createTexture: () => ({}), bindTexture() {}, texParameteri() {}, texImage2D() {}, pixelStorei() {},
-      enable() {}, blendFunc() {}, isContextLost: () => false, viewport() {}, clearColor() {}, clear() {},
-      useProgram() {}, activeTexture() {}, uniform1i() {}, uniform1f() {}, uniform4f() {}, uniform3fv() {},
-      drawArrays() { drawn++; },
-    };
-    return { gl, get syncChecked() { return syncChecked; }, get drawn() { return drawn; }, get lost() { return lost; } };
-  };
-
   let ready = false;
   const ok = makeGl(() => ready, true);
   const renderer = new HeatGL(fakeCanvas(ok.gl) as unknown as HTMLCanvasElement);
@@ -272,4 +274,30 @@ test('HeatGL defers shader link checks under KHR_parallel_shader_compile and not
   assert.equal(failedCalls, 1, 'notifies caller to swap to 2D fallback');
   assert.equal(bad.lost, true, 'releases broken WebGL2 context');
   assert.equal(badRenderer.pending, false);
+});
+
+// 2026-12-24: the column under way, a quarter of an hour of it from afar, was drawn past "now" over the first lane of levels beside the newest candle.
+test('nothing of the heatmap is drawn right of the time it ends at, on either canvas, and without one all of it is', t => {
+  const view = { t0: 1000, t1: 2000, p0: 100, p1: 200 };
+  assert.deepEqual([heatEnd(view, undefined, 300), heatEnd(view, 1500, 300), heatEnd(view, 2500, 300), heatEnd(view, 900, 300), heatEnd(view, NaN, 300)], [300, 150, 300, 0, 300]);
+  const gl = makeGl(() => true, true), renderer = new HeatGL(fakeCanvas(gl.gl) as unknown as HTMLCanvasElement);
+  renderer.upload(new Float32Array([100, 100]), 1, 1, view);
+  renderer.draw(view, { ...STYLE, until: 1500 }); renderer.draw(view, STYLE); renderer.draw(view, { ...STYLE, until: 2500 });
+  assert.deepEqual(gl.cuts, [[0, 0, 150, 150], null, null], 'the next picture is whole again');
+
+  const said: string[] = [], context = {
+    setTransform() {}, clearRect() {}, putImageData() {}, imageSmoothingEnabled: true, globalAlpha: 1,
+    save() { said.push('save'); }, restore() { said.push('restore'); }, beginPath() {}, rect(...box: number[]) { said.push(`rect ${box}`); }, clip() { said.push('clip'); }, drawImage() { said.push('picture'); },
+  };
+  const page = globalThis as { document?: unknown; ImageData?: unknown }, was = { document: page.document, ImageData: page.ImageData };
+  t.after(() => { page.document = was.document; page.ImageData = was.ImageData; });
+  page.document = { createElement: () => ({ width: 0, height: 0, addEventListener() {}, getContext: () => context }) };
+  page.ImageData = class { data: Uint8ClampedArray; constructor(readonly width: number, readonly height: number) { this.data = new Uint8ClampedArray(width * height * 4); } };
+  const plain = new HeatCanvas({ width: 300, height: 150, addEventListener() {}, getContext: () => context } as unknown as HTMLCanvasElement);
+  plain.upload(new Float32Array([1e6, 1e6]), 1, 1, view);
+  plain.draw(view, { ...STYLE, until: 1500 });
+  assert.deepEqual(said, ['save', 'rect 0,0,150,150', 'clip', 'picture', 'restore']);
+  plain.draw(view, { ...STYLE, until: 1500 }); assert.equal(said.length, 5, 'the same picture is not drawn again');
+  plain.draw(view, { ...STYLE, until: 1510 }); assert.equal(said.length, 10, 'one that ends elsewhere is');
+  plain.draw(view, STYLE); assert.deepEqual(said.slice(10), ['save', 'picture', 'restore'], 'the whole of it');
 });

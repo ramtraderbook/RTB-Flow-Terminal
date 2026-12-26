@@ -113,6 +113,11 @@ export class Notify {
   /** Rows a members' feature adds to what is sent (inner/argus-notice.ts). */
   more: MoreRows | null = null;
 
+  /** What a member gets while the page is closed, as the first part of the Notify panel (away/start.ts, with a member's first pass); null for anybody else. */
+  away: (() => HTMLElement) | null = null;
+  /** Whether alerts of this panel come to this browser by themselves: the open page then leaves its own pop-up out, or there would be two of each. */
+  covered: (panel: AlertPanel) => boolean = () => false;
+
   /** Whether Notify is on with somewhere to send: the Notify button is lit, and the panels' alerts are looked for even with Sounds off. */
   get active(): boolean { return this.#s.on && this.channels().length > 0; }
 
@@ -133,11 +138,13 @@ export class Notify {
 
   /**
    * Send an alert that went off (sound/alerts.ts): how many channels took it and whether any of them sent it; null where this tab does not send
-   * it (another tab of the coin does, or Notify does not want it) or no channel took it.
+   * it (another tab of the coin does, or Notify does not want it) or no channel took it. One that comes here by itself as well (`covered`) is told,
+   * though no channel is left for it.
    */
   deliver(panel: AlertPanel, text: string, key: string, at: number): { channels: number; done: Promise<boolean> } | null {
     if (!this.sends(panel)) return null;
-    const pushed = this.delivery.push(messageOf(text, this.coin, this.price(), at, key, panel === 'drawing'), this.#senders(this.channels()));
+    const covered = this.covered(panel), to = this.channels().filter(id => !covered || id !== 'desktop'); if (covered && !to.length) return { channels: 0, done: Promise.resolve(true) };
+    const pushed = this.delivery.push(messageOf(text, this.coin, this.price(), at, key, panel === 'drawing'), this.#senders(to));
     return pushed.channels.length ? { channels: pushed.channels.length, done: pushed.done } : null;
   }
 

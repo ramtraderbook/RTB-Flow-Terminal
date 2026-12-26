@@ -197,8 +197,8 @@ test('every column box is drawn last, on the pointer\'s layer: no column edge, b
   // The overlay's five column boxes are kept for the pointer's layer, never painted on the overlay, where later strokes cross them.
   for (const name of ['#paintTraded', '#paintProfile', '#paintLiqColumn', '#paintLiqSplit', '#paintSeam']) {
     const b = body(name);
-    assert.match(b, /this\.#columnBoxes\.push\(c => \{ paint(Mirror|Info)Box\(c, /, `${name} keeps its box`);
-    assert.doesNotMatch(b, /paint(Mirror|Info)Box\(ctx, /, `${name} paints no box on the overlay`);
+    assert.match(b, /this\.#columnBoxes\.push\(c => \{ paint(Mirror|Info|Column)Box\(c, /, `${name} keeps its box`);
+    assert.doesNotMatch(b, /paint(Mirror|Info|Column)Box\(ctx, /, `${name} paints no box on the overlay`);
   }
   // Each overlay frame starts them afresh before any column is painted; the pointer's layer paints them after everything else it draws.
   const overlay = body('#paintOverlay'), reset = overlay.indexOf('this.#columnBoxes = [];');

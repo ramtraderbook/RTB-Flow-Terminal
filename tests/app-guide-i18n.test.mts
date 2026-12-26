@@ -4,13 +4,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { LANGUAGES } from '../src/app/i18n.ts';
 import { SECTIONS } from '../src/app/guide/content.ts';
-import { figureStrings, guideStrings, markupOf } from '../src/app/guide/strings.ts';
+import { figureStrings, guideStrings, markupOf, PICTURES } from '../src/app/guide/strings.ts';
 import { mergeGuidePacks } from '../src/rtb/guide/overlay.ts'; // RTB: merge guide overlay packs
 import { setGuideWords, tg } from '../src/app/guide/words.ts';
 import { appRoot } from '../scripts/i18n-keys.mts';
 
 const dir = path.join(appRoot, 'guide', 'i18n');
-const figuresSource = fs.readFileSync(path.join(appRoot, 'guide', 'figures.ts'), 'utf8');
+const sourceOf = (file: string): string => fs.readFileSync(path.join(appRoot, 'guide', file), 'utf8'), figuresSource = PICTURES.map(sourceOf).join('\n');
 const strings = guideStrings(SECTIONS, figuresSource);
 const languages = LANGUAGES.filter(l => l.code !== 'en').map(l => l.code);
 const pack = (code: string): Record<string, string> => mergeGuidePacks( // RTB: upstream's pack with our guide overlay under it
@@ -24,6 +24,8 @@ test('the guide has words to translate: its text and what its pictures draw', ()
   assert.ok(strings.some(s => s.startsWith('The heatmap and the book show what traders')), 'a paragraph');
   assert.equal((figuresSource.match(/\btg\(/g) ?? []).length, figureStrings(figuresSource).length, 'every tg() in the pictures is given a plain literal, so its text can be found');
   assert.ok(!strings.some(s => /<|>/.test(s)), 'no markup in what is translated');
+  // A picture in a file of its own had its words in English in every language, and nothing said so.
+  assert.ok(strings.includes('The panel of lamps')); assert.deepEqual(fs.readdirSync(path.join(appRoot, 'guide')).filter(f => f.endsWith('.ts') && !['strings.ts', 'words.ts', ...PICTURES].includes(f) && figureStrings(sourceOf(f)).length), [], 'words drawn in a file that is not among them');
 });
 
 test('every language has a guide pack, and it says every text of the guide and nothing the guide no longer says', () => {

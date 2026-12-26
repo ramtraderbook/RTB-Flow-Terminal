@@ -1,0 +1,20 @@
+{
+ "id": "2026-12-25-argus-bigger",
+ "date": "2026-12-25",
+ "kind": "better",
+ "plus": true,
+ "text": {
+  "en": "When Argus warns, its strip of lights now says what the move would be bigger than: \"BTC move likely bigger than last hour\" instead of \"Big BTC move likely\". Where space is tight, it says \"Bigger move likely\". Skiron's pop-up now also notes that its column updates every minute.",
+  "de": "Wenn Argus warnt, nennt sein Leuchtstreifen nun den Vergleich: „BTC-Move wohl größer als letzte Stunde“ statt „BTC: wohl großer Move“. Bei wenig Platz steht „Move wohl größer“. Das Pop-up von Skiron weist nun auch darauf hin, dass seine Spalte jede Minute aktualisiert wird.",
+  "es": "Cuando Argus avisa, su tira de luces indica ahora frente a qué sería mayor el movimiento: «Probable mov. BTC mayor que última hora» en vez de «Sacudida BTC probable». Si hay menos espacio, dice «Mayor mov. probable». El recuadro de Skiron también indica que su columna se actualiza cada minuto.",
+  "fr": "Quand Argus avertit, sa bande lumineuse précise maintenant la comparaison : « BTC devrait bouger plus que l'heure passée » au lieu de « gros remous BTC probables ». Avec moins de place, il affiche « Devrait bouger plus ». L'infobulle de Skiron indique aussi que sa colonne est mise à jour chaque minute.",
+  "it": "Quando Argus avvisa, la sua striscia luminosa indica ora il confronto: «BTC: probabile più mov. dell'ultima ora» anziché «Probabile scossa BTC». Con meno spazio mostra «Probabile più mov.». Il riquadro di Skiron ora segnala anche che la colonna si aggiorna ogni minuto.",
+  "ja": "Argus が警告するとき、光の帯に何より大きく動くのかを示すようになりました。「BTCは大きく動く公算」に代わり「BTCは直近1時間より大きく動く公算」などと表示され、幅が狭いときは「より大きく動く公算」になります。Skiron のポップアップにも、列が毎分更新される旨を追記しました。",
+  "ko": "Argus가 경고할 때 빛 띠가 이제 무엇보다 큰 움직임인지 알려 줍니다. \"BTC 큰 움직임 가능성\" 대신 \"BTC, 지난 1시간보다 더 크게 움직일 듯\"처럼 표시되며, 공간이 좁을 때는 \"더 크게 움직일 듯\"으로 나옵니다. Skiron 팝업에도 열이 매분 업데이트된다는 안내가 추가되었습니다.",
+  "pt": "Quando o Argus avisa, a faixa de luzes agora mostra a comparação: \"BTC deve oscilar mais que na última hora\" em vez de \"Mexida BTC provável\". Com menos espaço, exibe \"Deve oscilar mais\". O pop-up do Skiron agora também diz que sua coluna é atualizada a cada minuto.",
+  "ru": "Когда Argus предупреждает, его световая полоса теперь уточняет сравнение: «Вероятен ход BTC больше прошлого часа» вместо «вероятен рывок BTC». Когда места мало, на ней «Вероятен ход больше». В подсказке Skiron теперь также указано, что столбец обновляется каждую минуту.",
+  "tr": "Argus uyardığında ışık şeridi artık hareketin neye göre daha büyük olacağını yazıyor: \"BTC: sert hamle olası\" yerine \"BTC: son saatten daha sert hamle olası\". Yer daraldığında \"Daha sert hamle olası\" görünüyor. Skiron açılır penceresi artık sütunun her dakika güncellendiğini de belirtiyor.",
+  "uk": "Коли Argus попереджає, його світлова смуга тепер уточнює порівняння: «Ймовірний рух BTC більший за минулу год.» замість «BTC: ймовірний ривок». Коли місця менше, вона показує «Мабуть, більший рух». У підказці Skiron тепер також зазначено, що його стовпець оновлюється щохвилини.",
+  "zh": "Argus 发出预警时，灯带现在会说明波动比什么更大，例如用“BTC 波动很可能大于上一小时”取代“BTC 很可能大幅波动”；空间较窄时显示“波动很可能更大”。Skiron 的弹窗现在也注明其纵列每分钟更新一次。"
+ }
+}

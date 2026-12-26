@@ -23,10 +23,10 @@
   <main>
     <nav><a href="../">Open the map</a> · <a href="../plus/">Plus</a> · <a href="../terms/">Terms</a> · <a href="../privacy/">Privacy</a> · <a href="../refunds/">Refunds</a></nav>
     <h1>Privacy</h1>
-    <p class="muted">LiquidityMapperFast · last changed 7 December 2026</p>
+    <p class="muted">LiquidityMapperFast · last changed 25 December 2026</p>
 
     <h2>In short</h2>
-    <p>The map has no account and shows no advertising, and the page sets no cookies of its own, except short-lived ones on plus.liquiditymapper.com while you log in to Plus with Patreon. Two counts are kept, and this site sees only their totals: visits, counted without cookies by Cloudflare Web Analytics, and requests per website on the liquidation-level server (see What is counted). Your settings, drawings and scripts are kept in your own browser. For Plus, this site keeps no name, email or payment details (see Plus).</p>
+    <p>The map has no account and shows no advertising, and the page sets no cookies of its own, except short-lived ones on plus.liquiditymapper.com while you log in to Plus with Patreon. Two counts are kept, and this site sees only their totals: visits, counted without cookies by Cloudflare Web Analytics, and requests per website on the liquidation-level server (see What is counted). Your settings, drawings and scripts are kept in your own browser. For Plus, this site keeps no name, email or payment details (see Plus). If you switch on messages for when the page is closed, it keeps where to send them, encrypted (see Messages while the page is closed).</p>
 
     <h2>What stays in your browser</h2>
     <p>Settings, layouts, drawings, scripts and recorded market data are stored in your browser's own storage on your device. They are not sent to this site. Clearing your browser's data for this site removes them.</p>
@@ -35,8 +35,10 @@
     <ul>
       <li>The page's files, from Cloudflare, which hosts the site.</li>
       <li>Market data, straight from the exchanges' public services. Each exchange sees a request from your address, as any website you visit does.</li>
-      <li>Recorded history and liquidation levels, from this site's data servers, through Cloudflare.</li>
+      <li>Recorded history, liquidation levels and the Compass's readings, from this site's data servers, through Cloudflare.</li>
+      <li>In the Macro view: Bitcoin's newest on-chain figures, from Bitview (bitview.space), a free public service.</li>
       <li>Only in a browser that holds a Plus key: fresh passes, from this site's Plus server (plus.liquiditymapper.com), about once a day (more often while it cannot be reached). Logging in to Plus takes your browser to Patreon and back through the Plus server.</li>
+      <li>Only in a browser that is logged in to Plus: which messages are switched on, from the Plus server, when you open a panel with their switches, and once a day while they are on in that browser. When you switch them on for a browser, it also asks its own push service for an address (see Messages while the page is closed).</li>
       <li>With Notify, only if you set it up: your alerts, sent by your browser to the service you chose (your own Telegram bot, an ntfy topic or a Discord webhook). The message holds the alert's words (a price, your drawing's label) and a link to the chart. It goes from your browser to that service and never through this site; the service handles it under its own policy, and anyone who knows an ntfy topic can read what is sent to it. Your bot token, topic and webhook address stay in your browser.</li>
     </ul>
     <p>These services see what any web server sees: your IP address, the time, the file asked for and your browser's description. Cloudflare keeps such logs for a short time for security and to count traffic. This site does not combine them into profiles and does not track you across visits.</p>
@@ -52,6 +54,20 @@
     <p>The Plus server keeps the list of paying members as keyed hashes of their Patreon user ids, each with its Plus level, and, only if a key is ever revoked, a record that ends that key. While a login completes, it holds a sealed note of it for up to two minutes. It keeps no names, emails or payment details. Your browser keeps your key and its pass; both carry your Patreon user id (a number), and neither holds your name or email.</p>
     <p>While you log in, the Plus server sets short-lived cookies on plus.liquiditymapper.com that tie the login to your browser; they serve that login only. Outside a login the page sets no cookies of its own.</p>
     <p>On patreon.com, Patreon's own privacy policy applies.</p>
+
+    <h2 id="messages">Messages while the page is closed</h2>
+    <p>Members can have some messages sent to them while the page is closed: to a browser, to Telegram, or to both. Nothing is kept for this until you switch it on. The alerts of Notify, above, are something else: your browser sends those itself.</p>
+    <p>For each place where you switch them on, the Plus server keeps:</p>
+    <ul>
+      <li>where to send them, encrypted: for a browser, the address its push service gave it, with the keys that encrypt a message for it; for Telegram, the number of your chat with this site's bot. A keyed hash of the address or the number tells the server that it knows the place already;</li>
+      <li>the keyed hash of your Patreon user id, the same as in the list of members, to see that your membership still holds and, if it has ended, since when;</li>
+      <li>the language of the messages, which kinds you switched on, and the day you did;</li>
+      <li>for seven days, which message went there and when, so that none is sent twice.</li>
+    </ul>
+    <p>It keeps no name, no phone number, no text of a message and nothing you write to the bot, and it does not learn whether you opened a message. The link that connects Telegram works once and for ten minutes; for that time the server keeps a hash of it, with your choice and your language. A member can have up to five browsers and one Telegram chat; one more replaces the oldest.</p>
+    <p>What is kept for a place is deleted at once when you switch off the last kind there, remove Plus from that browser, send /stop to the bot or block it. It is also deleted when the push service answers that the address no longer exists, and about two days after your membership ends. It is stored in the EU, with Cloudflare, whose storage can be set back to any moment of the last 30 days: after that time, what was deleted is gone for good.</p>
+    <p>A message to a browser goes through the push service of that browser: Google's, Mozilla's, Microsoft's or Apple's. Its text is encrypted for your browser, so the service cannot read it. The service sees the address, the time and that the message comes from this site, and it holds the message for up to three days if your device is off.</p>
+    <p>A message to Telegram goes through Telegram, which can read it, as with every bot. Telegram also tells this site's server what you do in the chat with the bot, with your Telegram name. The server uses only the number of the chat, the commands /start, /stop and /help, and whether you blocked the bot; it neither keeps nor logs the rest. These services work under their own privacy policies.</p>
 
     <h2>Your rights</h2>
     <p>You can ask what is held about you, and to have it corrected or deleted, by writing to <a href="mailto:support@liquiditymapper.com">support@liquiditymapper.com</a>. Depending on where you live, you may also complain to your data protection authority.</p>

@@ -113,7 +113,7 @@ html[data-design="machined"][data-frame="editor"] :is(dialog.venues, dialog.coin
 }
 :where([data-design="machined"][data-frame="editor"]) .guide-link.on .num {
   border-color: var(--ui);
-  background: linear-gradient(180deg, color-mix(in srgb, var(--hi) 14%, var(--ui)), var(--ui));
+  background: var(--ui);
   color: var(--on-ui, #fff);
 }
 :where([data-design="machined"][data-frame="editor"]) .guide-hit:is(:hover, :focus-visible) {

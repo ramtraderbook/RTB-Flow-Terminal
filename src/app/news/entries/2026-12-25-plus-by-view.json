@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-25-plus-by-view",
+ "date": "2026-12-25",
+ "kind": "better",
+ "text": {
+  "en": "The Plus and Pro windows now show whether each feature is available in the Live view, the Macro view, or both. Your current view comes first.",
+  "de": "Die Plus- und Pro-Fenster zeigen jetzt, ob eine Funktion in der Ansicht Live, in der Ansicht Macro oder in beiden verfügbar ist. Die aktuell geöffnete Ansicht steht zuerst.",
+  "es": "Las ventanas de Plus y Pro ahora muestran si cada función está disponible en la vista En vivo, en la vista Macro o en ambas. La vista que tienes abierta aparece primero.",
+  "fr": "Les fenêtres Plus et Pro indiquent désormais si chaque fonction est disponible dans la vue En direct, la vue Macro ou les deux. La vue ouverte s'affiche en premier.",
+  "it": "Le finestre di Plus e Pro ora indicano se ogni funzione è disponibile nella vista Live, nella vista Macro o in entrambe. La vista che stai usando compare per prima.",
+  "ja": "PlusとProのウィンドウで、各機能がライブビューとマクロビューのどちらで使えるか、両方で使えるかが分かるようになりました。開いているビューが先に表示されます。",
+  "ko": "이제 Plus와 Pro 창에서 각 기능을 실시간 보기, 매크로 보기 또는 두 보기 모두에서 사용할 수 있는지 확인할 수 있습니다. 현재 열려 있는 보기가 먼저 표시됩니다.",
+  "pt": "As janelas do Plus e do Pro agora mostram se cada recurso está disponível na visão Ao vivo, na visão Macro ou nas duas. A visão que você está usando aparece primeiro.",
+  "ru": "Окна Plus и Pro теперь показывают, где доступна каждая функция — в виде «Вживую», в виде Макро или в обоих. Открытый вид идёт первым.",
+  "tr": "Plus ve Pro pencereleri artık her özelliğin Canlı ekranda mı, Macro ekranında mı, yoksa her ikisinde mi kullanılabildiğini gösteriyor. Açık olan ekran ilk sırada.",
+  "uk": "У вікнах Plus і Pro тепер зазначено, де доступна кожна функція — у вигляді «Наживо», у вигляді «Макро» чи в обох. Першим показано відкритий вигляд.",
+  "zh": "Plus 和 Pro 窗口现在会标明每项功能可在实时视图、宏观视图还是两个视图中使用。当前打开的视图排在最前。"
+ }
+}

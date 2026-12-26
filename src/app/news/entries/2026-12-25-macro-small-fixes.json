@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-25-macro-small-fixes",
+ "date": "2026-12-25",
+ "kind": "fixed",
+ "text": {
+  "en": "In the Macro view, the Guide button now shows its full label in Russian and Ukrainian. The totals for coins in profit and at a loss are shown in BTC in every language. On mobile, the indicator name and value have their own line. The first tap on a Compass mark opens a pop-up with details.",
+  "de": "In der Ansicht Macro ist der Text der Taste „Anleitung“ jetzt auf Russisch und Ukrainisch ganz zu sehen. Coin-Mengen im Gewinn und im Verlust sind in allen Sprachen in BTC angegeben. Mobil stehen Indikatorname und -wert in einer eigenen Zeile. Ein Tipp auf eine Markierung im Kompass öffnet ein Detailfenster.",
+  "es": "En la vista Macro, el botón de la Guía ya muestra el texto completo en ruso y ucraniano. Las monedas en ganancia o pérdida se muestran en BTC en todos los idiomas. En el móvil, el nombre y el valor del indicador van en una línea aparte. Un toque en una marca de la Brújula abre el cuadro de detalles.",
+  "fr": "Dans la vue Macro, le libellé du bouton Guide s'affiche en entier en russe et en ukrainien. Les bitcoins en gain ou en perte s'affichent en BTC dans toutes les langues. Sur mobile, le nom et la valeur de l'indicateur ont leur propre ligne. Un seul appui sur un repère de la Boussole ouvre la fenêtre de détails.",
+  "it": "Nella vista Macro, il pulsante della Guida mostra ora il testo per intero in russo e ucraino. Le monete in profitto o in perdita sono indicate in BTC in tutte le lingue. Su mobile, nome e valore dell'indicatore hanno una riga a parte. Al primo tocco su un simbolo della Bussola si apre il riquadro dei dettagli.",
+  "ja": "マクロビューでは、ロシア語とウクライナ語でもガイドボタンの文字が最後まで表示されるようになりました。含み益・含み損のあるコインの数量は、どの言語でもBTCで表示されます。スマートフォンでは、指標名と値がボタンとは別の行に表示され、コンパスのマークを1回タップすると詳細がポップアップ表示されます。",
+  "ko": "매크로 보기에서 가이드 버튼 문구가 이제 러시아어와 우크라이나어에서도 끝까지 표시됩니다. 수익권과 손실권에 있는 코인 수량은 모든 언어에서 BTC 단위로 표시됩니다. 휴대폰에서는 지표 이름과 값이 별도 줄에 표시되고, 나침반 표시를 한 번 탭하면 상세 정보 창이 열립니다.",
+  "pt": "Na visão Macro, o botão do Guia agora exibe o texto completo em russo e ucraniano. Os totais de moedas em lucro e em prejuízo aparecem em BTC em todos os idiomas. No celular, o nome e o valor do indicador ficam em uma linha própria. O primeiro toque em um marcador da Bússola abre a janela de detalhes.",
+  "ru": "В виде Макро надпись на кнопке «Руководство» теперь целиком видна на русском и украинском. Объёмы монет в прибыли и в убытке указаны в BTC на всех языках. На телефоне название и значение индикатора вынесены на отдельную строку. Первое касание метки на Компасе открывает окно с подробностями.",
+  "tr": "Macro ekranında Kılavuz düğmesinin Rusça ve Ukraynaca metni artık eksiksiz görünüyor. Kârdaki ve zarardaki coin miktarları tüm dillerde BTC cinsinden gösteriliyor. Telefonda göstergenin adı ve değeri ayrı bir satırda. Pusula'daki bir işarete ilk dokunuşta ayrıntı penceresi açılıyor.",
+  "uk": "У вигляді «Макро» текст кнопки «Посібник» російською й українською тепер видно повністю. Обсяги монет у прибутку та збитку в усіх мовних версіях показано в BTC. На телефоні назву й значення індикатора винесено в окремий рядок. Перший дотик до позначки на Компасі відкриває вікно з деталями.",
+  "zh": "在宏观视图中，指南按钮现在能完整显示俄语和乌克兰语标签。各语言版本均以 BTC 为单位显示盈利和亏损的币量。手机上，指标名称和数值单独占一行，首次点按罗盘上的标记就会弹出详情窗口。"
+ }
+}

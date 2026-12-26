@@ -39,8 +39,8 @@ export class ArgusNotice {
     if (!this.on || !this.open()) return;
     const told = newsIn(list, this.#kept.told, now).filter(w => this.alerts.argus(Date.now(), noticeWords(w, w.t + ARGUS_HOLDS), idOf(w), FRESH_MS)).map(idOf); if (told.length) this.#keep({ ...this.#kept, told: [...this.#kept.told, ...told].slice(-20) });
   }
-  /** Its switch, the same one wherever it stands. */
-  row(again: () => void): HTMLElement { return switchRow(t('Notify me when Argus warns'), t('Once per warning while the page is open: a sound if Sounds is on, and a message wherever Notify sends.'), this.on, on => { this.set(on); again(); }); }
+  /** Its switch, the same one wherever it stands; `name`: where the panel has said already what it is about. */
+  row(again: () => void, name = t('Notify me when Argus warns')): HTMLElement { return switchRow(name, t('Once per warning while the page is open: a sound if Sounds is on, and a message wherever Notify sends.'), this.on, on => { this.set(on); again(); }); }
   /** Whether anything would come of it as the page's alerts are set. */
   reaches(sounds: boolean): boolean { return sounds || this.alerts.out?.wants('argus') === true; }
 

@@ -153,8 +153,8 @@ export class SkironBlock {
   /** What stands at that height of it: a bar as drawn, or what lies above or below the map. Null while it shows none. */
   at(y: number): { map: SkironMap; bar: SkironBar; y0: number; y1: number } | { map: SkironMap; past: 'above' | 'below' } | null {
     const d = this.#drawn; if (!d || !d.bars.length) return null;
-    // A bar ends 1 px short of its neighbour: that pixel is its own.
-    const hit = d.bars.find(b => y >= b.y0 && y <= b.y1);
+    // A bar ends 1 px short of its neighbour: that pixel is its own, all of it, for a pointer can stand between two.
+    const hit = d.bars.find(b => y >= b.y0 && y < b.y1 + 1);
     if (hit) return { map: d.map, bar: hit.of, y0: hit.y0, y1: hit.y1 };
     return { map: d.map, past: y < Math.min(...d.bars.map(b => b.y0)) ? 'above' : 'below' };
   }

@@ -168,7 +168,7 @@ export function createPositionsToggle(positions: Positions, status: () => string
                 ? t('Who holds a position is shown with PnL positions.')
                 : t('Shown with PnL positions on BTC.');
           const count = el('span', { class: 'pos-fav-count', textContent: countText, tip: countTip });
-          const del = el('button', { type: 'button', class: 'pos-fav-del', textContent: '×', ariaLabel: t('Remove from favourites'), tip: t('Remove from favourites') });
+          const del = el('button', { type: 'button', class: 'pos-fav-del lone', ariaLabel: t('Remove from favourites'), tip: t('Remove from favourites') });
           del.onclick = () => { if (favourites.store.remove(fav.address)) showUndo(fav); };
           rows.append(el('div', { class: 'pos-fav-row', role: 'listitem' }, open, count, del));
         }

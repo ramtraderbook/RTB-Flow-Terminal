@@ -1,6 +1,7 @@
 import { t, tn } from '../../i18n.ts';
 import { el, setHidden } from '../../dom.ts';
-import { isCoarse } from '../../device.ts';
+import { compactBar, isCoarse } from '../../device.ts';
+import { lone } from '../../ui/lone.ts';
 import { INDICATORS, indicator } from '../catalog.ts';
 import type { Board, Hand, Point } from './board.ts';
 import { ink, posts, ring, words as plate, type Room, type Spot } from './marks.ts';
@@ -39,10 +40,12 @@ type Of<K extends Control['do']> = Extract<Control, { do: K }>;
 
 const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v));
 const key = (text: string, onclick: () => void, cls = '', label = ''): HTMLButtonElement => { const b = el('button', { type: 'button', textContent: text, class: cls }); if (label) b.ariaLabel = label; b.onclick = onclick; return b; };
+/** What two step keys show: less and more, or a day earlier and later. */
+const LESS_MORE = ['<path d="M4 12h16"/>', '<path d="M4 12h16M12 4v16"/>'] as const, EARLIER_LATER = ['<path d="M14.5 7l-5 5 5 5"/>', '<path d="M9.5 7l5 5-5 5"/>'] as const;
 /** A reading between two keys that go a step down and up; held, they go on. */
-function stepper(less: string, more: string, step: (by: -1 | 1) => void, signs: readonly [string, string] = ['−', '+']): { root: HTMLElement; value: HTMLElement } {
+function stepper(less: string, more: string, step: (by: -1 | 1) => void, signs: readonly [string, string] = LESS_MORE): { root: HTMLElement; value: HTMLElement } {
   const value = el('output', { class: 'mc-course-value' }), one = (by: -1 | 1): HTMLButtonElement => {
-    const b = key(signs[by < 0 ? 0 : 1], () => {}, 'mc-course-step', by < 0 ? less : more); let timer = 0, fast = 0; const stop = (): void => { window.clearTimeout(timer); timer = 0; };
+    const b = lone(key('', () => {}, 'mc-course-step', by < 0 ? less : more), signs[by < 0 ? 0 : 1], compactBar() ? 13 : 11, 2.8); let timer = 0, fast = 0; const stop = (): void => { window.clearTimeout(timer); timer = 0; };
     const run = (): void => { step(by); fast++; timer = window.setTimeout(run, fast > 12 ? 30 : fast > 4 ? 80 : 160); };
     b.onpointerdown = e => { if (e.button > 0) return; stop(); fast = 0; step(by); timer = window.setTimeout(run, 380); }; for (const type of ['pointerup', 'pointercancel', 'pointerleave'] as const) b.addEventListener(type, stop); b.onclick = e => { if (e.detail === 0) step(by); }; b.oncontextmenu = e => e.preventDefault(); return b;
   };
@@ -112,7 +115,7 @@ function veil(r: Room, x0: number, x1: number): void { r.g.save(); r.g.globalAlp
 /** A day: a mouse takes it with a click; a finger finds it first and takes it with the key. */
 function day(k: Of<'day'>, h: Host): Asked {
   const { T } = h.c, b = h.board; let at: number | null = null, near: number | null = null, touch = false; const snap = (d: number): number => { const q = clamp(d, k.from, k.to); return k.snap ? k.snap(q) : q; }, says = k.says ?? ((d: number): string => k.blind ? short(T, d) : `${short(T, d)} · ${usd(T.close(d))}`);
-  const move = (by: number): void => set((at ?? near ?? Math.round((k.from + k.to) / 2)) + by, by), { root, value } = stepper(t('A day earlier'), t('A day later'), move, ['‹', '›']), free = slider(b, t('A day on the chart'));
+  const move = (by: number): void => set((at ?? near ?? Math.round((k.from + k.to) / 2)) + by, by), { root, value } = stepper(t('A day earlier'), t('A day later'), move, EARLIER_LATER), free = slider(b, t('A day on the chart'));
   const tell = (): void => { const d = at ?? near; value.classList.toggle('asks', d === null); value.textContent = d === null ? (isCoarse() ? t('Tap a day on the chart') : t('Click a day on the chart')) : says(d); b.glass.ariaValueText = value.textContent; h.draft(at === null ? null : taking({ kind: 'day', day: at }, short(T, at))); b.repaint(); };
   // A question that only some days answer snaps to the next of them; a step must still leave the one it stands on.
   const set = (d: number, by = 0): void => { let to = snap(d); if (by && to === at) for (let i = 1; i < 400 && to === at; i++) to = snap(d + Math.sign(by) * i); at = to; tell(); };

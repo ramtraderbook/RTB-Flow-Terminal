@@ -3,7 +3,8 @@
  * because many are one trader's). The service counts them (HyperLiquidMap_Levels `src/breadth.rs`, `takes.breadth` of the Plus trigger files)
  * in bands of about a quarter of a percent: the wallets with `least` dollars or more there, those of them that placed the same order together
  * (most likely one hand), and what the largest one holds. The liquidation column draws them as a strip of bars at its left edge (the ones
- * together pale) and puts a circle on every step of the curve that one trader makes. A file without them draws neither.
+ * together pale) and puts a circle on every step of the curve that one trader makes (pointed at, it has a card of its own: take-circle.ts). A
+ * file without them draws neither.
  */
 import { standingBelow, type LiqProfile, type LiqStanding } from './liq-levels.ts';
 import { rulerSpan } from './liq-math.ts';
@@ -72,12 +73,13 @@ export const breadthMax = (b: TakeBreadth, s: LiqStanding, p0: number, p1: numbe
   return Math.max(1, ...breadthBars(b, s, lo, hi).map(bar => bar.own));
 };
 
+/** A step one trader makes: its row's price, the dollars halfway up it, where the circle stands, how many it is `tall`, and its band. */
+export interface OneTraderStep { p: number; usd: number; side: TakeSide; tall: number; band: number }
 /**
- * The steps of the take profits' curve (`prof`, the rows it is drawn from) that one trader makes: the price of the largest order and the
- * dollars halfway up its row's step, where the circle stands.
+ * The steps of the take profits' curve (`prof`, the rows it is drawn from) that one trader makes, each at the price of the largest order.
  */
-export function oneTraderSteps(b: TakeBreadth, s: LiqStanding, prof: LiqProfile): { p: number; usd: number; side: TakeSide }[] {
-  const out: { p: number; usd: number; side: TakeSide }[] = [];
+export function oneTraderSteps(b: TakeBreadth, s: LiqStanding, prof: LiqProfile): OneTraderStep[] {
+  const out: OneTraderStep[] = [];
   if (!(prof.maxCum > 0)) return out;
   for (const [k, band] of b.bands) for (const side of ['long', 'short'] as const) {
     const c = band[side], r = Math.floor(c.at / prof.step) - prof.row0;
@@ -85,9 +87,15 @@ export function oneTraderSteps(b: TakeBreadth, s: LiqStanding, prof: LiqProfile)
     const all = left(s, side, k, b.step), row = prof[side][r]!, cum = (side === 'long' ? prof.cumLong : prof.cumShort)[r]!;
     // Its own row gone (price took it while others of the band stand): no step there to mark.
     if (c.top < all * ONE_TRADER_SHARE || !(row > 0) || !(cum > 0)) continue;
-    out.push({ p: (prof.row0 + r + 0.5) * prof.step, usd: Math.max(0, cum - row / 2), side });
+    out.push({ p: (prof.row0 + r + 0.5) * prof.step, usd: Math.max(0, cum - row / 2), side, tall: row, band: k });
   }
   return out;
+}
+
+/** What the circle of `band` and `side` stands for: the band's prices, the dollars waiting there, the one trader's part of them and the price of their largest order. */
+export function oneTraderIn(b: TakeBreadth, s: LiqStanding, side: TakeSide, band: number): { lo: number; hi: number; all: number; top: number; at: number } | null {
+  const c = b.bands.get(band)?.[side], all = c ? left(s, side, band, b.step) : 0;
+  return c && c.top > 0 && all > 0 ? { lo: band * b.step, hi: (band + 1) * b.step, all, top: Math.min(c.top, all), at: c.at } : null;
 }
 
 /** The strip: from `x0`, `BREADTH_W` wide, a bar a band in the colour of what its orders do, the traders together pale at its end. */

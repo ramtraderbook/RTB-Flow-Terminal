@@ -1,13 +1,12 @@
-// What Skiron draws (src/app/inner/skiron-block.ts, skiron-past.ts, skiron-legend.ts): the block of the next hour at every zoom, the hourly maps of the
-// past behind the candles, and its lines in the legend. Read off a drawing surface that notes what is put on it; every figure is invented.
+// What Skiron draws (src/app/inner/skiron-block.ts, skiron-legend.ts): the block of the next hour at every zoom, and its line in the legend. Read off a
+// drawing surface that notes what is put on it; every figure is invented.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { BLOCK_W, BLOCK_W_PHONE, SkironBlock, layBars, type BlockLabel } from '../src/app/inner/skiron-block.ts';
 import { skironBars, skironJoin, type SkironBar } from '../src/app/inner/skiron-map.ts';
-import { HOUR_LEAST_PX, SKIRON_FIRST, SkironPast, type PastDays, type PastFrame } from '../src/app/inner/skiron-past.ts';
 import { WHY_W, skironLegend, type SkironLegend } from '../src/app/inner/skiron-legend.ts';
 import { legendWords } from '../src/app/inner/skiron-words.ts';
-import type { SkironDay, SkironMap } from '../src/app/inner/files.ts';
+import type { SkironMap } from '../src/app/inner/files.ts';
 import { paintDrawings } from '../src/app/draw/paint.ts';
 import { newDrawing, type DrawKind, type Drawing } from '../src/app/draw/model.ts';
 import type { KeyLine } from '../src/app/keylevels/levels.ts';
@@ -20,7 +19,7 @@ import { paintVwap } from '../src/app/vwap/paint.ts';
 import { VWAP_DEFAULTS } from '../src/app/vwap/settings.ts';
 
 (globalThis as { Path2D?: unknown }).Path2D ??= class { /* its mark's lines: nothing is drawn */ };
-const HOUR = 3_600_000, DAY = 24 * HOUR, D0 = Date.UTC(2026, 11, 22), T = D0 + 14 * HOUR, p = paletteOf('daylight'), dark = paletteOf('nightfall');
+const HOUR = 3_600_000, T = Date.UTC(2026, 11, 22, 14), p = paletteOf('daylight'), dark = paletteOf('nightfall');
 /** A made-up map of `steps` steps round 50,000: forced selling below the price, forced buying above it, each with a peak and a few small steps on the other's side. */
 function mapOf(steps: number, t = T, tilt = 1): SkironMap {
   const mark = 50_000, step = 0.0025, mid = steps >> 1, first = mark * Math.exp(-step * (mid + 0.3)), hump = (far: number, peak: number): number => far < 0 ? (far > -3 ? 40 : 0) : 200 + 500 * Math.max(0, 5 - Math.abs(far - peak));
@@ -30,18 +29,18 @@ function mapOf(steps: number, t = T, tilt = 1): SkironMap {
 
 interface Said { text: string; x0: number; x1: number; y: number; ink: string; alpha: number }
 interface Box { x: number; y: number; w: number; h: number; ink: string; alpha: number }
-/** A drawing surface that notes the words and the boxes put on it, and the pictures; `letter`: a letter's width, 4.6 px at 10 px as the page's own type is, or wider as another language's words are longer. */
+/** A drawing surface that notes the words and the boxes put on it; `letter`: a letter's width, 4.6 px at 10 px as the page's own type is, or wider as another language's words are longer. */
 function surface(letter = 0.46) {
-  const said: Said[] = [], boxes: Box[] = [], pictures: { x: number; y: number; w: number; h: number; of: object }[] = [], clips: [number, number, number, number][] = [], patterns: number[] = [], starts: number[] = [], ramps: [number, string][][] = [], state = { font: '10px x', fillStyle: '', strokeStyle: '', globalAlpha: 1, textAlign: 'left', textBaseline: 'top', lineWidth: 1, imageSmoothingEnabled: true }, kept: (typeof state)[] = [];
+  const said: Said[] = [], boxes: Box[] = [], clips: [number, number, number, number][] = [], state = { font: '10px x', fillStyle: '', strokeStyle: '', globalAlpha: 1, textAlign: 'left', textBaseline: 'top', lineWidth: 1 }, kept: (typeof state)[] = [];
   const size = (): number => Number(/(\d+(?:\.\d+)?)px/.exec(state.font)?.[1] ?? 10), wide = (text: string): number => text.length * size() * letter; let path: [number, number, number, number] | null = null;
   const ctx = Object.assign(state, {
     canvas: {}, measureText: (text: string) => ({ width: wide(text) }), save: () => { kept.push({ ...state }); }, restore: () => { Object.assign(state, kept.pop()); },
     beginPath: () => { path = null; }, rect: (x: number, y: number, w: number, h: number) => { path = [x, y, w, h]; }, clip: () => { if (path) clips.push(path); },
     fillRect: (x: number, y: number, w: number, h: number) => { boxes.push({ x, y, w, h, ink: state.fillStyle, alpha: state.globalAlpha }); }, strokeRect: () => { /* a frame */ },
     fillText: (text: string, x: number, y: number) => { const w = wide(text), x0 = state.textAlign === 'right' ? x - w : state.textAlign === 'center' ? x - w / 2 : x; said.push({ text, x0, x1: x0 + w, y: state.textBaseline === 'top' ? y + 5 : y, ink: state.fillStyle, alpha: state.globalAlpha }); },
-    moveTo: () => { /* a line */ }, lineTo: () => { /* its other end */ }, stroke: () => { /* drawn */ }, createPattern: () => { patterns.push(0); return { setTransform: (m: { e?: number }) => { starts.push(m.e ?? 0); } }; }, translate: () => { /* moved */ }, scale: () => { /* sized */ }, setLineDash: () => { /* whole lines */ }, fill: () => { /* filled */ }, createLinearGradient: () => { const stops: [number, string][] = []; ramps.push(stops); return { addColorStop: (at: number, ink: string) => { stops.push([at, ink]); } }; }, drawImage: (of: object, x: number, y: number, w: number, h: number) => { pictures.push({ of, x, y, w, h }); },
+    moveTo: () => { /* a line */ }, lineTo: () => { /* its other end */ }, stroke: () => { /* drawn */ }, translate: () => { /* moved */ }, scale: () => { /* sized */ }, setLineDash: () => { /* whole lines */ }, fill: () => { /* filled */ },
   });
-  return { ctx: ctx as unknown as CanvasRenderingContext2D, said, boxes, pictures, clips, patterns, starts, ramps };
+  return { ctx: ctx as unknown as CanvasRenderingContext2D, said, boxes, clips };
 }
 const measure = (text: string): number => text.length * 4.6;
 const clash = (a: { x0: number; x1: number; y: number }, b: { x0: number; x1: number; y: number }): boolean => a.x0 < b.x1 - 0.5 && b.x0 < a.x1 - 0.5 && Math.abs(a.y - b.y) < 10;
@@ -164,73 +163,17 @@ test('the pointer reads the bar under it, the gap below a bar included, and what
     const b = painted({ steps, px: 5 }), hit = b.block.at(300); assert.ok(hit && 'bar' in hit);
     if (hit && 'bar' in hit) { const y = hit.y1; const below = b.block.at(y); assert.ok(below && 'bar' in below && below.bar === hit.bar); assert.ok(hit.y0 <= 300 && hit.y1 >= 300); }
     const all: SkironBar[] = []; for (let y = 0; y < b.ph; y++) { const at = b.block.at(y); assert.ok(at); if (at && 'bar' in at && !all.includes(at.bar)) all.push(at.bar); } assert.equal(all.reduce((n, x) => n + x.k1 - x.k0, 0), steps, 'every step of it can be read');
+    // Between two pixels too: whatever stands between two bars is a bar's, never what lies past the map's ends.
+    let first = b.ph, last = 0; for (let y = 0; y < b.ph; y++) { const at = b.block.at(y); if (at && 'bar' in at) { first = Math.min(first, y); last = y; } } for (let y = first; y < last; y += 0.13) { const at = b.block.at(y); assert.ok(at && 'bar' in at, `${y}`); }
     const above = b.block.at(1), under = b.block.at(b.ph - 1); assert.ok(above && 'past' in above && above.past === 'above'); assert.ok(under && 'past' in under && under.past === 'below');
     b.block.rest(); assert.equal(b.block.at(300), null);
   }
 });
 
-/** A canvas of the page's for the pictures of days, whose pixels can be read back. */
-function withPictures<R>(run: (made: { data: Uint8ClampedArray | null; puts: number }[]) => R): R {
-  const made: { data: Uint8ClampedArray | null; puts: number }[] = [], had = Object.getOwnPropertyDescriptor(globalThis, 'document');
-  const createElement = (): object => { const c = { width: 0, height: 0, data: null as Uint8ClampedArray | null, puts: 0, getContext: () => ({ createImageData: (w: number, h: number) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) }), putImageData: (image: { data: Uint8ClampedArray }) => { c.data = image.data.slice(); c.puts++; if (c.puts === 1) made.push(c); }, beginPath: () => { /* a line of the hatch */ }, moveTo: () => { /* from */ }, lineTo: () => { /* to */ }, stroke: () => { /* drawn */ } }) }; return c; };
-  Object.defineProperty(globalThis, 'document', { value: { createElement }, configurable: true, writable: true });
-  try { return run(made); } finally { if (had) Object.defineProperty(globalThis, 'document', had); else delete (globalThis as { document?: unknown }).document; }
-}
-const name = (t: number): string => new Date(t).toISOString().slice(0, 10);
-/** Three days of made-up maps, 49 and 50 steps by turns, one hour of the middle day without one. */
-function past(state: 'ready' | 'loading' | 'failed' = 'ready') {
-  const asked: string[][] = [], held = new Map<string, SkironDay>(); if (state === 'ready') for (let d = D0 - 2 * DAY; d <= D0; d += DAY) held.set(name(d), { day: name(d), maps: Array.from({ length: 24 }, (_, h) => mapOf(49 + h % 2, d + h * HOUR)).filter(m => m.t !== D0 - DAY + 5 * HOUR), none: d === D0 - DAY ? [d + 5 * HOUR] : [] });
-  const days: PastDays = { get: d => held.get(d) ?? null, state: d => held.has(d) ? 'ready' : state, want: list => { asked.push([...list]); } }; return { asked, held, past: new SkironPast(days) };
-}
-const frame = (t0: number, hours: number, more: Partial<PastFrame> = {}): PastFrame => ({ view: { t0, t1: t0 + hours * HOUR, p0: 47_500, p1: 52_500 }, pw: 1_000, ph: 700, dpr: 1, now: D0 + 23 * HOUR, palette: p, across: () => [], ...more });
-
-test('the past hours: a column an hour, tinted in the colour of the side with more; a pan draws the pictures it has', () => {
-  withPictures(made => {
-    const x = past(), s = surface(), f = frame(D0 - 40 * HOUR, 48); x.past.paint(s.ctx, f); assert.deepEqual(x.asked[0], [name(D0 - 2 * DAY), name(D0 - DAY), name(D0)], 'the days in view, no other'); assert.equal(x.past.said.state, 'drawn');
-    const n = made.length, puts = made.reduce((a, c) => a + c.puts, 0); assert.ok(n > 0 && s.pictures.length === n);
-    // Nothing right of now, whatever the pictures hold.
-    assert.deepEqual(s.clips[0], [0, 0, 1_000, 700]); const later = surface(); x.past.paint(later.ctx, frame(D0, 48)); assert.ok(Math.abs(later.clips[0]![2] - 23 / 48 * 1_000) < 1e-6);
-    // Pixels: the sell colour below the price, the buy colour above it, none grey.
-    const inks = new Set<string>(); for (const c of made) for (let i = 0; i < c.data!.length; i += 4) if (c.data![i + 3]) inks.add([c.data![i], c.data![i + 1], c.data![i + 2]].join()); const rgbOf = (hex: string): string => [1, 3, 5].map(i => Number.parseInt(hex.slice(i, i + 2), 16)).join(); assert.deepEqual([...inks].sort(), [rgbOf(p.bid), rgbOf(p.ask)].sort());
-    const before = made.length; for (let i = 1; i <= 20; i++) x.past.paint(surface().ctx, frame(D0 - 40 * HOUR + i * 60_000, 48)); assert.equal(made.length, before, 'a pan makes no picture'); assert.equal(made.reduce((a, c) => a + c.puts, 0) - puts, made.slice(n).reduce((a, c) => a + c.puts, 0), 'nor paints one again');
-    x.past.paint(surface().ctx, { ...f, palette: dark }); assert.ok(made.reduce((a, c) => a + c.puts, 0) > puts, 'another theme\'s colours are other pictures');
-  });
-});
-
-test('an hour without a map is hatched; days on their way, or not to be had, say so and tint nothing', () => {
-  withPictures(() => {
-    const x = past(), s = surface(), hatched = (of: ReturnType<typeof surface>): number[][] => of.boxes.filter(b => typeof b.ink === 'object').map(b => [b.x, b.w, b.h]), px = 1_000 / 48; x.past.paint(s.ctx, frame(D0 - 40 * HOUR, 48));
-    assert.deepEqual(hatched(s), [[Math.round(21 * px), Math.round(22 * px) - Math.round(21 * px), 700]], 'the one hour, from top to foot'); const whole = surface(); x.past.paint(whole.ctx, frame(D0, 12)); assert.deepEqual(hatched(whole), []);
-    // It moves with the chart, and is drawn once.
-    const moved = surface(); x.past.paint(moved.ctx, frame(D0 - 41 * HOUR, 48)); assert.equal(moved.patterns.length, 0); const by = hatched(moved)[0]![0]! - hatched(s)[0]![0]!, at = (s.starts[1]! - s.starts[0]! - by) % 8; assert.equal(s.starts.length, 2); assert.ok(Math.min(Math.abs(at), 8 - Math.abs(at)) <= 1, `${at}`);
-    for (const [state, says] of [['loading', 'loading'], ['failed', 'failed']] as const) { const y = past(state), t = surface(); y.past.paint(t.ctx, frame(D0 - 40 * HOUR, 48)); assert.equal(y.past.said.state, says); assert.equal(t.pictures.length, 0); }
-    const early = past(), e = surface(); early.past.paint(e.ctx, frame(SKIRON_FIRST - 9 * DAY, 48)); assert.deepEqual(early.asked[0], []); assert.equal(early.past.said.state, 'empty'); assert.equal(e.pictures.length, 0);
-  });
-});
-
-test('where an hour is thinner than 2 px nothing is tinted or asked for: the chart says to zoom in, clear of what is drawn there', () => {
-  withPictures(() => {
-    const x = past(), s = surface(), hours = 1_000 / HOUR_LEAST_PX; x.past.paint(s.ctx, frame(D0 - hours * HOUR, hours * 1.01, { across: () => [[256, 336]] })); assert.deepEqual(s.said.map(t => t.text), ['Zoom in to see the hourly maps']); assert.equal(s.pictures.length, 0); assert.equal(x.asked.length, 0); assert.equal(x.past.said.state, 'narrow');
-    assert.ok(s.said[0]!.y + 10 < 256 || s.said[0]!.y - 10 > 336); const y = surface(); x.past.paint(y.ctx, frame(D0 - hours * HOUR, hours * 0.99)); assert.equal(y.said.length, 0); assert.equal(x.past.said.state, 'drawn');
-  });
-});
-
-test('one scale for the whole view, whatever is panned into it, and a step is read as it is drawn', () => {
-  withPictures(() => {
-    const x = past(); x.past.paint(surface().ctx, frame(D0 - 40 * HOUR, 48)); const top = x.past.said.top; x.past.paint(surface().ctx, frame(D0 - 30 * HOUR, 48)); assert.equal(x.past.said.top, top); assert.ok(top > 0 && top <= 1);
-    const m = x.past.mapAt(D0 + HOUR + 1, D0 + 23 * HOUR); assert.ok(m && m !== 'gap'); const near = x.past.stepAt(m, m.mark * 1.01)!; assert.equal(near.k1 - near.k0, 1); assert.equal(x.past.stepAt(m, m.first - 1), null);
-    x.past.paint(surface().ctx, frame(D0 - 40 * HOUR, 48, { view: { t0: D0 - 40 * HOUR, t1: D0 + 8 * HOUR, p0: 20_000, p1: 80_000 } })); const wide = x.past.stepAt(m, m.mark * 1.01)!; assert.equal(wide.k1 - wide.k0, 4, 'zoomed out, steps are joined there too');
-  });
-});
-
-test('the legend: the fullest line that fits, the share in its side\'s colour, the "?" after it, and over the past the scale both sides share', () => {
-  const words = legendWords({ state: 'ready', map: mapOf(49), now: T + 60_000, then: false }), whys: number[][] = [], ask = (room: number, more: Partial<SkironLegend> = {}) => { const s = surface(), block = skironLegend(s.ctx, { room, palette: p, words, past: null, why: (x, y) => { whys.push([x, y]); }, ...more }); block.paint(s.ctx, 10, 20); return { ...s, block }; };
+test('the legend: the fullest line that fits, the share in its side\'s colour, and the "?" after it', () => {
+  const words = legendWords({ state: 'ready', map: mapOf(49), now: T + 60_000, then: false }), whys: number[][] = [], ask = (room: number, more: Partial<SkironLegend> = {}) => { const s = surface(), block = skironLegend(s.ctx, { room, palette: p, words, why: (x, y) => { whys.push([x, y]); }, ...more }); block.paint(s.ctx, 10, 20); return { ...s, block }; };
   const wide = ask(900), line = wide.said.map(t => t.text).join(''); assert.equal(line.replace(words.share, '') .length + words.share.length, words.texts[0]!.length); assert.equal(wide.said.find(t => t.text === words.share)!.ink, words.side === 'buy' ? p.bid : p.ask);
   const end = Math.max(...wide.said.map(t => t.x1)); assert.ok(whys.at(-1)![0]! > end && whys.at(-1)![0]! < end + WHY_W);
   for (const room of [900, 420, 330, 260, 200, 150]) { const r = ask(room); assert.ok(r.block.width <= Math.max(120, room - 14) + 0.5, `${room}: ${r.block.width}`); assert.ok(r.said.every(t => t.x1 <= 10 + r.block.width + 0.5)); }
-  const maps = ask(900, { past: { top: 0.12, state: 'drawn' } }); assert.ok(maps.block.height > wide.block.height); assert.ok(maps.said.some(t => t.text === '≥ 12 % forced buying') && maps.said.some(t => t.text === 'forced selling ≥ 12 %')); const stops = maps.ramps[0]!, half = stops.length / 2, rgbOf = (hex: string): string => `rgba(${[1, 3, 5].map(i => Number.parseInt(hex.slice(i, i + 2), 16)).join()},`, dark = (ink: string): number => Number(ink.split(',')[3]!.slice(0, -1));
-  assert.equal(maps.ramps.length, 1); assert.ok(stops.slice(0, half).every(([at, ink]) => at <= 0.5 && ink.startsWith(rgbOf(p.ask))) && stops.slice(half).every(([at, ink]) => at >= 0.5 && ink.startsWith(rgbOf(p.bid))), JSON.stringify(stops));
-  assert.deepEqual(stops.map(([, ink]) => dark(ink)), stops.map(([, ink]) => dark(ink)).reverse(), 'both sides by one measure'); assert.ok(dark(stops[0]![1]) > 0.5 && dark(stops[half]![1]) === 0);
-  assert.ok(ask(900, { past: { top: 0, state: 'loading' } }).said.some(t => t.text === 'Loading the hourly maps…')); assert.ok(ask(900, { past: { top: 0, state: 'failed' } }).said.some(t => t.text === 'The hourly maps cannot be loaded right now'));
-  const same = { room: 640, palette: p, words, past: null, why: null }, s = surface(); assert.equal(skironLegend(s.ctx, same), skironLegend(s.ctx, { ...same }), 'laid out once: the pointer\'s layer asks at every move');
+  const same = { room: 640, palette: p, words, why: null }, s = surface(); assert.equal(skironLegend(s.ctx, same), skironLegend(s.ctx, { ...same }), 'laid out once: the pointer\'s layer asks at every move');
 });

@@ -1,6 +1,6 @@
 import { el } from './dom.ts';
 import { isLiveCanvas } from './live-canvas.ts';
-import { lightOf, tuned, type GlassSettings } from './glass/surface.ts';
+import { GLASS_DEFAULTS, lightOf, tuned, type GlassSettings } from './glass/surface.ts';
 import type { SurfaceMaterial } from './chrome-profile.ts';
 import { setOrderSink } from './glass/sheet-feed.ts';
 import { RIB, RIB_REACH, createSheetWaves, type Box, type SheetWaves } from './glass/sheet-waves.ts';
@@ -9,7 +9,8 @@ import { rgb } from './theme.ts';
 
 /**
  * The page behind the Design Studio as one sheet of the glass being tried (Karl, 2026-12-22: "convert the entire background into whatever glass
- * settings are currently active ... it would focus the attention perfectly to the Design Studio"). While Waves is Solid it is the plain dim.
+ * settings are currently active ... it would focus the attention perfectly to the Design Studio"). While Waves is Solid it is the same soft sheet with
+ * its light out and nothing moving on it (`solidSheetOf`; Karl, 2026-12-24: the page must not jump back into sight at each switch to Solid).
  *
  * It is not a pop-up's glass drawn large. A pop-up lets 13 % of the chart through (Satin) or none (Clear), because text stands on it; a window of
  * that would be a flat wall. Nothing is read on this sheet, so `sheetOf` keeps the page recognisable behind every glass, and Clear is what its name
@@ -44,6 +45,8 @@ export interface SheetLook {
   frost: number;
   /** Fluted's ribs. */
   ribs: boolean;
+  /** Solid: no wave crosses it. */
+  still: boolean;
 }
 
 /** The sheet for one glass (pure). Frost, Border light, Inner calm and Colour split each move their own share, and always the same way as on a pop-up. */
@@ -55,12 +58,20 @@ export function sheetOf(glass: GlassSettings, dark: boolean): SheetLook {
     picture: (clear ? 0.85 * frost : 0.3 + 0.55 * frost) * (dark ? 1 : 0.8),
     dark: (dark ? 0.5 : 0.32) + light.tintSmoke * (dark ? 0.9 : 1.2),
     rim: s.rim / 100, split: s.split / 100, inside: (1 - s.calm / 100) ** 1.2, frost: s.frost / 100,
-    ribs: light.ribWidth > 0,
+    ribs: light.ribWidth > 0, still: false,
   };
 }
 
+/**
+ * The sheet while Waves is Solid (pure): as soft and as dark as the glass it is switched from, so that only the light goes. Clear would show the
+ * page sharp, so Satin's sheet stands in for it.
+ */
+export function solidSheetOf(glass: GlassSettings, dark: boolean): SheetLook {
+  return { ...sheetOf(glass.kind === 'clear' ? GLASS_DEFAULTS : glass, dark), rim: 0, split: 0, inside: 0, ribs: false, still: true };
+}
+
 export interface StudioGlass {
-  /** The glass on trial now; `solid` is the plain dim. */
+  /** The glass on trial now; `solid` is the still sheet. */
   show(material: SurfaceMaterial, glass: GlassSettings): void;
   /** The window changed; `narrow`: the Studio covers the whole screen, so nothing is drawn behind it. */
   place(narrow: boolean): void;
@@ -101,7 +112,7 @@ function sized(l: Layer, w: number, h: number): boolean {
 }
 
 /** The page the sheet lies over: its background, polarity and the sides' colours; where the Studio is, and the person's Strength (0 to 100). */
-export interface SheetPage { bg: string; dark: boolean; bid: string; ask: string; studio?: () => Box; strength?: () => number }
+export interface SheetPage { bg: string; dark: boolean; bid: string; ask: string; studio?: () => Box; strength?: () => number; /** Tests only: what makes the waves. */ makeWaves?: typeof createSheetWaves }
 
 /** Dress `backdrop` (the Studio's dim) in the glass on trial. */
 export function createStudioGlass(backdrop: HTMLElement, page: SheetPage): StudioGlass {
@@ -113,6 +124,8 @@ export function createStudioGlass(backdrop: HTMLElement, page: SheetPage): Studi
   let works = out !== null && sharp !== null && half !== null && quarter !== null && soft !== null;
   const still = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
   let waves: SheetWaves | null = null, tried = false;
+  /** The Studio's own ring is due: once, where it opens in glass. No later change of glass, nor a return from Solid, sends another (Karl, 2026-12-24). */
+  let greet = true;
   let look: SheetLook | null = null, narrow = false, blocks: Block[] | null = null, fresh = true, timer: ReturnType<typeof setTimeout> | null = null, closed = false;
 
   const wanted = (): boolean => works && !closed && !narrow && !document.hidden && look !== null && look.picture > 0.001;
@@ -184,10 +197,11 @@ export function createStudioGlass(backdrop: HTMLElement, page: SheetPage): Studi
   const drop = (): void => { setOrderSink(null); waves?.destroy(); waves = null; delete backdrop.dataset.waves; sea.remove(); };
   const wave = (): void => {
     if (still?.matches) { if (waves) { drop(); run(false); } return; }
-    if (!tried) {
+    // A Studio opened in Solid needs no waves until a glass is tried.
+    if (!tried && !look?.still) {
       tried = true;
       let gone = false;
-      waves = createSheetWaves(sea, { dark: page.dark, buy: rgb(page.bid), sell: rgb(page.ask) }, {
+      waves = (page.makeWaves ?? createSheetWaves)(sea, { dark: page.dark, buy: rgb(page.bid), sell: rgb(page.ask) }, {
         studio: page.studio ?? (() => ({ x: 0, y: 0, w: 0, h: 0 })), gain: () => strengthGain(page.strength?.() ?? 50),
         changed: () => {
           if (waves?.ready) { backdrop.dataset.waves = '1'; return; }
@@ -196,11 +210,14 @@ export function createStudioGlass(backdrop: HTMLElement, page: SheetPage): Studi
       });
       if (!waves) { sea.remove(); return; }
       if (!fresh) waves.picture(soft!.canvas);
-      waves.ring(0.8);
+      if (greet) waves.ring(0.8);
+      greet = false;
     }
-    if (!waves) return;
-    setOrderSink(look && !narrow ? waves.order : null);
-    if (look) { waves.show(look); waves.ring(0.55); }
+    if (!waves || !look) return;
+    // Solid still takes the orders, and drops them: the page's own glass would draw them unseen below the sheet.
+    setOrderSink(look.still ? () => {} : waves.order);
+    if (look.still) waves.calm();
+    waves.show(look);
   };
   const onStill = (): void => { if (key) wave(); };
   still?.addEventListener?.('change', onStill);
@@ -221,7 +238,7 @@ export function createStudioGlass(backdrop: HTMLElement, page: SheetPage): Studi
   };
 
   return {
-    show(material, glass) { look = material === 'glass' ? sheetOf(glass, page.dark) : null; dress(); },
+    show(material, glass) { if (material !== 'glass') greet = false; look = (material === 'glass' ? sheetOf : solidSheetOf)(glass, page.dark); dress(); },
     place(next) { narrow = next; blocks = null; fresh = true; dress(); waves?.place(); if (look) run(true); },
     destroy() { closed = true; stop(); still?.removeEventListener?.('change', onStill); drop(); document.removeEventListener('visibilitychange', onVisible); },
   };

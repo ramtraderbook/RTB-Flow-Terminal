@@ -19,7 +19,7 @@
 .lv-row:is(.lv-lane, .lv-surface)[hidden] { display: none; }
 .lv-ctl { display: inline-flex; align-items: center; justify-content: flex-end; min-width: 32px; }
 .lv-ctl .plus-tag { margin-left: 0; font-size: 10px; line-height: 16px; padding: 0 6px; }
-.lv-sample { display: block; overflow: visible; }
+.lv-sample { display: block; align-self: stretch; height: auto; overflow: visible; }
 .lv-ln { fill: none; stroke-width: 2; }
 .lv-ln.dash { stroke-dasharray: 3 2; }
 .lv-ln.up, .lv-mk.up { stroke: var(--candle-up, var(--bid)); }
@@ -56,7 +56,7 @@
 .lv-cell[aria-disabled="true"] { cursor: not-allowed; }
 .lv-box { position: relative; flex: none; width: 17px; height: 17px; box-sizing: border-box; border: 1.5px solid color-mix(in srgb, var(--text) 45%, transparent); border-radius: 3px; }
 .lv-cell.sel .lv-box { border-color: var(--ui); background: var(--ui); }
-.lv-cell.sel .lv-box::after { content: ""; position: absolute; inset: 0; background: var(--panel); -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.6 6.2l2.3 2.3 4.6-4.9'/%3E%3C/svg%3E") center / 100% no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.6 6.2l2.3 2.3 4.6-4.9'/%3E%3C/svg%3E") center / 100% no-repeat; }
+.lv-cell.sel .lv-box::after { content: ""; position: absolute; inset: 0; background: var(--panel); -webkit-mask: var(--lone-tick-share) center / 100% 100% no-repeat; mask: var(--lone-tick-share) center / 100% 100% no-repeat; }
 .lv-cell[aria-disabled="true"] .lv-box { opacity: .45; }
 :is(.lv-sheet, .lv-in-sheet) .lv-cell { min-height: 48px; }
 @media (pointer: coarse) { .lv-cell { min-height: 44px; } }
@@ -78,7 +78,7 @@
 .lv-view-cols { flex: none; display: inline-flex; gap: 2px; height: 11px; }
 .lv-view-cols i { width: 4px; background: currentColor; opacity: .8; }
 .lv-view-name { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
-.lv-view-lock { flex: none; width: 11px; height: 11px; background: currentColor; -webkit-mask: var(--mark-lock) center / contain no-repeat; mask: var(--mark-lock) center / contain no-repeat; }
+.lv-view-lock { flex: none; align-self: stretch; width: 11px; background: currentColor; -webkit-mask: var(--lone-lock-11) center / 100% 100% no-repeat; mask: var(--lone-lock-11) center / 100% 100% no-repeat; }
 :is(.lv-sheet, .lv-in-sheet) .lv-view { min-height: 44px; }
 @media (pointer: coarse) { .lv-view { min-height: 44px; } }
 .lv-foot { margin-top: 16px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 12px; }
@@ -88,7 +88,8 @@
 /* The Depth panes' action (levels-control.ts `levelsOffers`): a plus and its words in the page's accent, the width of the control; a press
    that cannot be done now is muted and says why. Its label is the page's text colour, so a glass face behind it still reads. */
 .lv-act { display: flex; align-items: center; gap: 8px; box-sizing: border-box; width: 100%; min-height: 32px; margin: 8px 0 2px; padding: 4px 10px; border: 1px solid var(--ui); border-radius: 6px; background: color-mix(in srgb, var(--ui) 12%, var(--panel)); color: var(--text); font: inherit; font-size: 12px; font-weight: 600; text-align: left; cursor: pointer; }
-.lv-act::before { content: ""; flex: none; width: 12px; height: 12px; background: currentColor; -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='round'%3E%3Cpath d='M12 4v16M4 12h16'/%3E%3C/svg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='round'%3E%3Cpath d='M12 4v16M4 12h16'/%3E%3C/svg%3E") center / contain no-repeat; }
+.lv-act { --lone: var(--lone-act-12); }
+.lv-act::before { width: 12px; }
 .lv-act:hover { background: color-mix(in srgb, var(--ui) 22%, var(--panel)); }
 .lv-act:focus-visible { outline: 2px solid var(--ui); outline-offset: 2px; }
 .lv-act[aria-disabled="true"] { border-color: var(--line); background: transparent; color: var(--muted); font-weight: 400; cursor: not-allowed; }
@@ -98,7 +99,7 @@
 .lv-how:hover { color: var(--text); }
 .lv-how-text { margin: 2px 0 0; color: var(--muted); }
 .lv-how-text p { margin: 0 0 4px; }
-.lv-close { flex: none; width: 44px; height: 44px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); color: var(--text); cursor: pointer; --cross: 14px; }
+.lv-close { flex: none; width: 44px; height: 44px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); color: var(--text); cursor: pointer; }
 /* The popover: 312 px under its button, a panel's title bar to drag it by (levels-control.ts), 12 px padding, a hard shadow like the corner tools'. */
 .lv-pop { position: fixed; z-index: 65; box-sizing: border-box; width: 312px; display: flex; flex-direction: column; max-height: calc(100vh - 16px); overflow: hidden; border: 1px solid var(--edge, var(--line)); border-radius: var(--radius, 8px); background: var(--panel); color: var(--text); box-shadow: 3px 3px 0 var(--shadow); }
 .lv-pop-body { min-height: 0; overflow-y: auto; padding: 10px 12px 12px; }
@@ -138,8 +139,8 @@
 .lv-fold-name { font-size: 13px; font-weight: 600; line-height: 17px; }
 .lv-fold-sum { min-width: 0; overflow: hidden; color: var(--muted); font-size: 11.5px; line-height: 15px; text-overflow: ellipsis; white-space: nowrap; }
 .lv-fold-mark { position: relative; box-sizing: border-box; width: 22px; height: 22px; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); }
-.lv-fold-mark::before { content: ''; position: absolute; left: 7px; top: 5px; width: 6px; height: 6px; border-right: 1.5px solid var(--text); border-bottom: 1.5px solid var(--text); transform: rotate(45deg); transition: transform 160ms ease, top 160ms ease; }
-.lv-fold.unfolded .lv-fold-mark::before { top: 8px; transform: rotate(-135deg); }
+.lv-fold-mark::before { content: ''; position: absolute; inset: 0; background: var(--text); -webkit-mask: var(--lone-chevron-16) center / 100% 100% no-repeat; mask: var(--lone-chevron-16) center / 100% 100% no-repeat; transition: transform 160ms ease; }
+.lv-fold.unfolded .lv-fold-mark::before { transform: rotate(180deg); }
 .lv-look-row { margin-top: 10px; }
 .lv-look-hint { min-height: 2.8em; }
 .lv-pic { display: grid; gap: 3px; margin-top: 6px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 4px; background: color-mix(in srgb, var(--text) 3%, var(--panel)); }

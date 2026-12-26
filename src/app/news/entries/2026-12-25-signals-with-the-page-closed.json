@@ -1,0 +1,20 @@
+{
+ "id": "2026-12-25-signals-with-the-page-closed",
+ "date": "2026-12-25",
+ "kind": "new",
+ "plus": true,
+ "text": {
+  "en": "You can now get signals by push notification or Telegram, even with the page closed. With Plus, turn on Compass alerts in the Compass card in the Macro view. With Pro, you can also turn on Argus's volatility warnings in the Argus panel.",
+  "de": "Signale kannst du jetzt auch bei geschlossener Seite per Push oder Telegram bekommen. Mit Plus aktivierst du Signale vom Kompass auf der Kompass-Karte in der Ansicht Macro. Mit Pro kannst du im Argus-Bereich auch Warnungen von Argus zur Volatilität aktivieren.",
+  "es": "Ya puedes recibir señales por push o Telegram incluso con la página cerrada. Con Plus, activa las señales de la Brújula en su tarjeta de la vista Macro. Con Pro, también puedes activar los avisos de Argus sobre volatilidad desde su panel.",
+  "fr": "Vous pouvez maintenant recevoir les signaux par push ou via Telegram, même quand la page est fermée. Avec Plus, activez les signaux de la Boussole depuis sa carte dans la vue Macro. Avec Pro, activez aussi les alertes d’Argus sur la volatilité depuis son panneau.",
+  "it": "Ora puoi ricevere i segnali via push o Telegram, anche a pagina chiusa. Con Plus, attiva i segnali della Bussola dalla sua scheda nella vista Macro. Con Pro, puoi attivare anche gli avvisi di Argus sulla volatilità dal suo pannello.",
+  "ja": "ページを閉じていても、プッシュ通知や Telegram でシグナルを受け取れるようになりました。Plus では、マクロビュー内のコンパスのカードでシグナルの通知をオンにできます。Pro では、値動きが大きくなりそうなときの Argus の警告も、Argus のパネルでオンにできます。",
+  "ko": "이제 페이지가 닫혀 있어도 푸시 알림이나 텔레그램으로 신호를 받을 수 있습니다. Plus에서는 매크로 보기에서 나침반 카드의 신호 알림을 켤 수 있습니다. Pro에서는 변동성에 대한 Argus 경고도 Argus 패널에서 켤 수 있습니다.",
+  "pt": "Agora você pode receber sinais por push ou Telegram, mesmo com a página fechada. Com o Plus, ative os sinais no cartão da Bússola, na visão Macro. Com o Pro, ative também os avisos do Argus sobre volatilidade no painel dele.",
+  "ru": "Сигналы теперь можно получать через пуш-уведомления или Telegram, даже когда страница закрыта. В виде Макро с Plus можно включить сигналы Компаса в его карточке. С Pro можно включить и предупреждения Argus о волатильности на панели Argus.",
+  "tr": "Artık sayfa kapalıyken bile anlık bildirimle veya Telegram üzerinden sinyal alabilirsiniz. Plus ile Pusula sinyallerini Macro ekranındaki Pusula kartından açın. Pro ile fiyat oynaklığına dair Argus uyarılarını da Argus panelinden açın.",
+  "uk": "Тепер сигнали можна отримувати в пуш-сповіщеннях або в Telegram, навіть коли сторінка закрита. З Plus увімкніть сигнали Компаса в його картці у вигляді «Макро». З Pro на панелі Argus можна також увімкнути попередження Argus про волатильність.",
+  "zh": "现在可以通过推送通知或 Telegram 接收信号，页面关闭时也能收到。Plus 用户可在宏观视图中的罗盘卡片里开启罗盘信号通知。Pro 用户还可在 Argus 面板中开启针对价格波动的 Argus 预警。"
+ }
+}

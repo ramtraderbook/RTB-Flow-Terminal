@@ -46,7 +46,7 @@ test('on the narrowest stripe every kind has room for a form of each text in eve
   const room = columnsOf(LED_MIN);
   for (const { code } of LANGUAGES) {
     setLanguage(code, code === 'en' ? {} : JSON.parse(readFileSync(path.join(appRoot, 'i18n', `${code}.json`), 'utf8')) as Record<string, string>);
-    const all: { readonly stands: Stands; readonly arrow: 'up' | null; readonly must: string }[] = [{ stands: { what: 'none' }, arrow: null, must: '' }, { stands: { what: 'offline' }, arrow: null, must: '' }, { stands: { what: 'last', t: 0, ago: { n: 47, unit: 'min' } }, arrow: null, must: '' }, { stands: { what: 'warning', t: 0, left: 58 }, arrow: null, must: '58' }];
+    const all: { readonly stands: Stands; readonly arrow: 'up' | null; readonly must: string }[] = [{ stands: { what: 'none' }, arrow: null, must: '' }, { stands: { what: 'offline' }, arrow: null, must: '' }, { stands: { what: 'last', t: 0, ago: { n: 47, unit: 'min' } }, arrow: null, must: '' }, { stands: { what: 'warning', t: 0, left: 58, than: 'hour' }, arrow: null, must: '58' }];
     for (const kind of NEWS_KINDS) all.push({ stands: { what: 'news', news: { t: 0, kind, side: 'up', coin: null, change: 0.0123, span: 15 } }, arrow: 'up', must: '' });
     for (const { stands, arrow, must } of all) {
       const face = { words: stripeWords(stands), plain: stripeTexts(stands), arrow }, why = `${code}: ${face.words.join(' | ')}`;

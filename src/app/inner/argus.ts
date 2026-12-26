@@ -102,7 +102,7 @@ class Argus implements MarksHost, PanelHost {
   /** Its switch, the same one in the panel and in the list of the Bar button; a phone has no such bar. */
   stripeSwitch(): BarSwitch | null {
     const { led } = this.env; if (layoutMode() !== 'desktop') return null;
-    return { name: t('Argus alerts in the bottom bar'), tip: `${t('Shows the latest alert. The Design Studio, under Customize, has other kinds of stripe.')} ${led.fits ? t('While the stripe is on, the recording status moves under Data.') : t('This window is too narrow for the stripe.')}`, on: led.on, set: on => { led.on = on; this.refresh(); } };
+    return { name: t('Argus anomalies in the bottom bar'), tip: `${t('Shows the latest anomaly. The Design Studio, under Customize, has other kinds of stripe.')} ${led.fits ? t('While the stripe is on, the recording status moves under Data.') : t('This window is too narrow for the stripe.')}`, on: led.on, set: on => { led.on = on; this.refresh(); } };
   }
 
   // ---- the marks (MarksHost) ----

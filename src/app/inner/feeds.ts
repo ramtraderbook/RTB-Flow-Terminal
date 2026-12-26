@@ -12,9 +12,9 @@ const LIVE_MS = 20_000, WARN_MS = 30_000, TODAY_MS = 3 * 60_000;
 const TICK_MS = 5_000;
 
 /**
- * What the $100 plan adds to the page, Bitcoin's alone: Skiron's map of the next hour (`skiron`) and its hourly maps of the past (`maps`), Argus's
- * warnings (`argus`) and what else it has said (`news`). Whoever draws one of them says while it is wanted (`demand`); nothing is asked for otherwise, nor
- * without a pass of that plan.
+ * What the $100 plan adds to the page, Bitcoin's alone: Skiron's map of the next hour (`skiron`) and the maps saved for each past hour, which Replay
+ * reads (`maps`), Argus's warnings (`argus`) and what else it has said (`news`). Whoever draws one of them says while it is wanted (`demand`); nothing is
+ * asked for otherwise, nor without a pass of that plan.
  * Nobody else sees that there is such a thing (as with the data downloads).
  */
 export class InnerFeeds {

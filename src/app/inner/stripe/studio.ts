@@ -14,8 +14,8 @@ import { inksOf } from './painter.ts';
  * what it really says. The choice is kept with the rest of the look.
  */
 const KIND: Readonly<Record<StripeStyle, { name(): string; says(): string }>> = {
-  lamps: { name: () => t('Round lamps'), says: () => t('Lamps behind dark glass. News scrolls from the right.') },
-  ticker: { name: () => t('Exchange ticker'), says: () => t('The whole line lights up in the colour of the leading side. News scrolls from the right.') },
+  lamps: { name: () => t('Round lamps'), says: () => t('Lamps behind dark glass. Anomalies scroll in from the right.') },
+  ticker: { name: () => t('Exchange ticker'), says: () => t('The whole line lights up in the colour of the leading side. Anomalies scroll in from the right.') },
   flap: { name: () => t('Split-flap board'), says: () => t('As in an old railway station: every letter flips until it is the right one.') },
   tube: { name: () => t('Hi-fi display'), says: () => t('The blue-green light of an old stereo. The letters flash up one after another.') },
   crystal: { name: () => t('LCD'), says: () => t('Dark letters on a pale screen, as on a calculator. Goes well with light themes.') },

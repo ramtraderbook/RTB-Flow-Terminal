@@ -1,5 +1,5 @@
 /**
- * The pictures of Pro's sections (present.ts `proFeatures`): the Guide's own moving figures of Skiron, of Argus's warnings and of its strip of lights, all
+ * The pictures of Pro's sections (present.ts `proFeatures`): the Guide's own moving figures of Skiron, of Argus's strip of lights and of its warnings, all
  * made-up hours; Horizon's example (horizon.ts); and the list of the recorded sets with how often each is written. The figures come with the Guide's code,
  * so they are asked for when Pro's side is first shown, and one that cannot be fetched leaves its words alone.
  */
@@ -26,7 +26,7 @@ export function mountPro(hosts: ProFeatures['hosts']): { destroy(): void } {
       if (gone) { f.dispose(); return; } made.push(f); host.append(f.root);
     });
   };
-  figure(hosts.skiron, 'skiron'); figure(hosts.argus, 'argus'); figure(hosts.stripe, 'argus-stripe');
+  figure(hosts.skiron, 'skiron'); figure(hosts.stripe, 'argus-stripe'); figure(hosts.argus, 'argus');
   hosts.data.append(el('table', { class: 'px-sets' }, el('tbody', {}, ...SETS().map(([name, often]) => el('tr', {}, el('th', { scope: 'row', textContent: name }), el('td', { textContent: often }))))));
   const pictures = hosts.horizon ? mountVisuals({ horizon: hosts.horizon }, { tiers: true }) : null;
   return { destroy: () => { gone = true; for (const f of made) f.dispose(); pictures?.destroy(); } };

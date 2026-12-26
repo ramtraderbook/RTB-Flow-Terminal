@@ -1,9 +1,12 @@
 import type { Section } from './content.ts';
 
+/** The files whose pictures draw words of the guide's own. */
+export const PICTURES = ['figures.ts', 'macro-map.ts'] as const;
+
 /**
  * Every text the guide says that a language pack has to cover: the sections (titles, paragraphs, list items, notes, captions, both sides of a
- * key row) and the words the pictures draw (every literal handed to `tg(...)` in `figures.ts`). Pure, so the test and the pack template read
- * the same list. `figuresSource` is the text of `figures.ts`.
+ * key row) and the words the pictures draw (every literal handed to `tg(...)` in the files of `PICTURES`). Pure, so the test and the pack template read
+ * the same list. `figuresSource` is the text of those files, one after the other.
  */
 export function guideStrings(sections: readonly Section[], figuresSource: string): string[] {
   const out = new Set<string>();

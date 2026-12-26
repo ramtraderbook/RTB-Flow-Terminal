@@ -122,9 +122,11 @@ test('three lanes and six: in order, as wide as each other, never outside the st
   for (const n of [3, 6]) for (const takes of [true, false]) for (let w = 0; w <= 320; w++) {
     const l = splitLanes(100, 100 + w, takes, n), all = [...(l.takes ? [l.takes] : []), ...l.lanes];
     if (w < n * 2 + 2 * (n - 1)) { assert.equal(l.lanes.length, 1); continue; }
-    assert.equal(l.lanes.length, n); assert.equal(all[0]!.x0, 100); assert.equal(all.at(-1)!.x1, 100 + w);
+    // Equal to the pixel (2026-12-24: −PnL's was up to 2 px wider than Everyone's); what does not divide stays free before the first.
+    assert.equal(l.lanes.length, n); assert.equal(all.at(-1)!.x1, 100 + w); if (l.takes) assert.equal(l.takes.x0, 100);
+    const free = l.lanes[0]!.x0 - (l.takes ? l.takes.x1 + 2 : 100); assert.ok(free >= 0 && free < n, `${n} ${w}: ${free} px free`);
     all.forEach((lane, i) => { assert.ok(lane.x1 - lane.x0 >= 2, `${n} ${w}`); if (i) assert.ok(lane.x0 - all[i - 1]!.x1 >= 2, `${n} ${w}`); });
-    assert.equal(new Set(l.lanes.slice(0, -1).map(x => x.x1 - x.x0)).size, 1);
+    assert.equal(new Set(l.lanes.map(x => x.x1 - x.x0)).size, 1, `${n} ${w}`);
   }
 });
 

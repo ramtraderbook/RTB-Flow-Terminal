@@ -91,17 +91,18 @@ export function scalesOfRuns(scales: readonly SubScale[], runs: readonly (readon
 
 /**
  * The stripe's lanes under a split (`stripePlan`), between the live edge `x0` and the plot's right edge: the take profits' lane by the live
- * edge where they show (three tenths of the stripe), then `n` lanes of levels in the column's order, as wide as each other (the last takes
- * what is left), 2 px apart, or 4 px from three wide ones on. Every lane given is at least `LANE_MIN_W` wide: on a thin stripe the take
- * profits' lane narrows so the lanes of levels keep that, and goes where it cannot keep it itself (Sol, review 2026-11-19: at 9 and 10 px a
- * lane of 1 px was captioned and answered the pointer, unpainted); with less than that the first lane takes the stripe alone.
+ * edge where they show (three tenths of the stripe), then `n` lanes of levels in the column's order, all as wide as each other (the pixels
+ * that do not divide stay free before the first; the last took them until 2026-12-24 and was the widest), 2 px apart, or 4 px from three wide
+ * ones on. Every lane given is at least `LANE_MIN_W` wide: on a thin stripe the take profits' lane narrows so the lanes of levels keep that,
+ * and goes where it cannot keep it itself (Sol, review 2026-11-19: at 9 and 10 px a lane of 1 px was captioned and answered the pointer,
+ * unpainted); with less than that the first lane takes the stripe alone.
  */
 export function splitLanes(x0: number, right: number, takes: boolean, n = 2): { takes: Lane | null; lanes: Lane[] } {
   const w = Math.max(0, right - x0), least = n * LANE_MIN_W + 2 * (n - 1);
   if (w < least) return { takes: null, lanes: [{ x0, x1: Math.max(x0, right) }] };
   const tw = takes ? Math.min(w >= 30 ? Math.round(w * 0.3) : Math.floor(w / 3), w - 2 - least) : 0, keep = takes && tw >= LANE_MIN_W;
   const from = keep ? x0 + tw + 2 : x0, gap = n > 2 && right - from >= n * 24 ? 4 : 2, each = Math.floor((right - from - gap * (n - 1)) / n);
-  return { takes: keep ? { x0, x1: x0 + tw } : null, lanes: Array.from({ length: n }, (_, i) => ({ x0: from + i * (each + gap), x1: i === n - 1 ? right : from + i * (each + gap) + each })) };
+  return { takes: keep ? { x0, x1: x0 + tw } : null, lanes: Array.from({ length: n }, (_, i) => { const end = right - (n - 1 - i) * (each + gap); return { x0: end - each, x1: end }; }) };
 }
 
 /** The least width (px) of a lane among three or more groups', and of one of a group's two under side by side: with less, fewer lanes are drawn. */

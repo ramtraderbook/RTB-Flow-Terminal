@@ -44,6 +44,10 @@ jobs:
       - run: npm run build:site
         env:
           HLM_SOURCEMAP: 'off'
+      # What a button shows is in the middle of it: the stylesheets are read, then the built page is opened in Chrome at 150 % and its buttons are
+      # measured (scripts/buttons-check.mts). The log names a button that is off and what to do. The daily run and a run by hand are not held up.
+      - if: github.event_name == 'push'
+        run: node --test build/tools/tests/app-lone-marks.test.mjs && node build/tools/scripts/buttons-check.mjs dist
       # Smoke-test standalone library declaration emit and Node ESM import.
       - run: npm run build:lib && node --input-type=module -e "await Promise.all([import('./build/lib/shared/index.js'), import('./build/lib/app/script/lang/index.js')])"
       # The coin list (src/shared/coins.ts): a market whose list cannot be read from here (some exchanges refuse US addresses, where the

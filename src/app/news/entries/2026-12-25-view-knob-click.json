@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-25-view-knob-click",
+ "date": "2026-12-25",
+ "kind": "new",
+ "text": {
+  "en": "The round knob that switches between Live and Macro can now click as you turn it, like a real one. It is off until you turn on \"View knob click\" in Sounds, and stays soft even at full page volume.",
+  "de": "Der runde Drehregler zwischen Live und Macro kann beim Drehen jetzt wie ein echter klicken. Die Funktion ist aus, bis du unter „Töne“ den „Klick des Ansichtsreglers“ einschaltest, und bleibt selbst bei voller Seitenlautstärke leise.",
+  "es": "El mando giratorio que cambia entre En vivo y Macro ahora puede hacer clic al girarlo, como uno de verdad. Está apagado hasta que actives «Clic del mando de vista» en Sonidos, y sigue siendo suave incluso con la página al máximo volumen.",
+  "fr": "Le bouton rotatif qui passe d'En direct à Macro peut désormais émettre un clic quand vous le tournez, comme un vrai. Il reste désactivé tant que vous n'activez pas « Clic du bouton de vue » dans Sons, et demeure doux même au volume maximal de la page.",
+  "it": "La manopola rotonda che passa tra Live e Macro ora può fare clic quando la giri, come una vera. Il clic è spento finché non attivi «Clic della manopola delle viste» in Suoni, e resta leggero anche al volume massimo della pagina.",
+  "ja": "ライブとマクロを切り替える丸いノブを回すと、本物のようにクリック音が鳴るようになりました。サウンドの「ビューノブのクリック音」をオンにするまでオフのままで、ページの音量を最大にしても控えめに鳴ります。",
+  "ko": "실시간과 매크로를 전환하는 둥근 노브를 돌릴 때 이제 실제 노브처럼 클릭음이 날 수 있습니다. 소리 패널에서 \"보기 노브 클릭음\"을 켜기 전까지는 꺼져 있으며, 페이지 볼륨을 최대로 올려도 소리는 부드럽게 유지됩니다.",
+  "pt": "O botão giratório que alterna entre Ao vivo e Macro agora pode fazer clique ao girar, como um de verdade. Ele fica desligado até você ativar \"Clique do botão de vista\" em Sons, e continua suave mesmo com a página no volume máximo.",
+  "ru": "Круглый поворотный регулятор между режимами Вживую и Макро теперь может мягко щёлкать при повороте, как настоящий. Функция выключена, пока вы не включите «Щелчок регулятора видов» в Звуках, а сам щелчок остаётся тихим даже на полной громкости страницы.",
+  "tr": "Canlı ile Macro arasında geçiş yapan yuvarlak döner düğme artık çevirdikçe gerçek bir düğme gibi tık sesi çıkarabiliyor. Sesler panelinden \"Görünüm düğmesi tık sesi\" seçeneğini açana kadar kapalıdır ve sayfa sesi tam açıkken bile yumuşak kalır.",
+  "uk": "Поворотна ручка між режимами Наживо та Макро тепер може клацати під час обертання, як справжня. Ця функція вимкнена, доки ви не увімкнете «Клацання ручки виглядів» у Звуках, а звук лишається тихим навіть на повній гучності сторінки.",
+  "zh": "在实时与宏观之间切换的圆形旋钮，现在转动时可以像真旋钮一样发出咔嗒声。该声音默认关闭，需在声音面板中开启“视图旋钮咔嗒声”，即便把页面音量调到最大也会保持轻柔。"
+ }
+}

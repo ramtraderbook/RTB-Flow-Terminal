@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-25-liquidation-lanes",
+ "date": "2026-12-25",
+ "kind": "fixed",
+ "text": {
+  "en": "The heatmap stops at the present moment and no longer covers the liquidation levels beside the newest candle. The lanes for Everyone, +PnL and −PnL are now the same width. On a phone, you can see the map through the button for these lanes again.",
+  "de": "Die Heatmap reicht nur noch bis zum aktuellen Zeitpunkt und verdeckt die Liquidationsniveaus neben der neuesten Kerze nicht mehr. Die Spuren für „Alle“, +PnL und −PnL sind nun gleich breit. Auf dem Handy siehst du die Karte wieder durch die Schaltfläche für diese Spuren hindurch.",
+  "es": "El mapa de calor llega solo hasta el momento actual y ya no cubre los niveles de liquidación junto a la vela más reciente. Los carriles de «Todos», +PnL y −PnL ahora tienen el mismo ancho. En el móvil, vuelves a ver el mapa a través del botón de estos carriles.",
+  "fr": "La heatmap s’arrête désormais à l’instant présent et ne recouvre plus les niveaux de liquidation à côté de la bougie la plus récente. Les bandes « Tous », +PnL et −PnL ont maintenant la même largeur. Sur téléphone, vous voyez de nouveau la carte à travers le bouton de ces bandes.",
+  "it": "La heatmap si ferma al momento attuale e non copre più i livelli di liquidazione accanto alla candela più recente. Le corsie «Tutti», +PnL e −PnL ora hanno la stessa larghezza. Sul telefono vedi di nuovo la mappa attraverso il pulsante di queste corsie.",
+  "ja": "ヒートマップは現在時刻で止まり、最新のローソク足の横にある清算レベルに重ならなくなりました。「全員」、+PnL、−PnLの3つのレーンは同じ幅になりました。スマートフォンでは、これらのレーンを切り替えるボタン越しに、マップが再び透けて見えます。",
+  "ko": "히트맵이 현재 시점에서 끝나 최신 캔들 옆의 청산 레벨을 더 이상 가리지 않습니다. '전체', +PnL, −PnL 레인의 너비가 모두 같아졌습니다. 휴대폰에서는 레인 선택 버튼 뒤의 지도가 다시 비쳐 보입니다.",
+  "pt": "O mapa de calor termina no momento atual e não cobre mais os níveis de liquidação ao lado da vela mais recente. As faixas “Todos”, +PnL e −PnL agora têm a mesma largura. No celular, você volta a ver o mapa através do botão dessas faixas.",
+  "ru": "Тепловая карта теперь заканчивается на текущем моменте и больше не перекрывает уровни ликвидаций рядом с последней свечой. Полосы «Все», +PnL и −PnL стали одинаковой ширины. На телефоне вы снова видите карту сквозь кнопку выбора этих полос.",
+  "tr": "Isı haritası artık şu anki noktada bitiyor ve en yeni mumun yanındaki tasfiye seviyelerini kapatmıyor. \"Herkes\", +PnL ve −PnL şeritleri aynı genişlikte. Telefonda bu şeritleri seçen düğme yeniden yarı saydam ve arkasındaki haritayı görebilirsiniz.",
+  "uk": "Теплова карта тепер закінчується на поточному моменті й більше не перекриває рівні ліквідацій поруч з останньою свічкою. Смуги «Усі», +PnL і −PnL стали однакової ширини. На телефоні ви знову бачите карту крізь кнопку вибору цих смуг.",
+  "zh": "热力图到当前时刻为止，不再遮挡最新 K 线旁边的强平价位。“全部”、+PnL 和 −PnL 的条带现在一样宽。在手机上，透过切换这些条带的按钮可以再次看到后面的地图。"
+ }
+}

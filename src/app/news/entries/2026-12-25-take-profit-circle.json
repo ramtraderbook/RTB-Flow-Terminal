@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-25-take-profit-circle",
+ "date": "2026-12-25",
+ "kind": "better",
+ "text": {
+  "en": "Pointing at a circle on the dashed take-profit curve now opens its own box: one trader makes that step. A bar shows how much of the step is theirs, and below it is where they buy or sell. If they cancel, that part is gone.",
+  "de": "Wer auf einen Kreis der gestrichelten Take-Profit-Kurve zeigt, sieht nun eine eigene Box: Diese Stufe stammt von einem Trader. Ein Balken zeigt seinen Anteil an der Stufe, darunter steht, wo er kauft oder verkauft. Storniert dieser Trader, ist dieser Anteil weg.",
+  "es": "Al señalar un círculo en la curva discontinua de take profit ahora se abre su propio recuadro: ese escalón es de un solo trader. Una barra muestra qué parte del escalón es suya y debajo aparece dónde compra o vende. Si ese trader cancela, esa parte desaparece.",
+  "fr": "En pointant un cercle sur la courbe en tirets des take profits, un encadré dédié s'ouvre : cette marche vient d'un seul trader. Une barre montre sa part de la marche, et vous voyez dessous où il achète ou vend. Si ce trader annule, cette part disparaît.",
+  "it": "Puntando un cerchio sulla curva tratteggiata dei take profit ora si apre un riquadro dedicato: quel gradino è di un solo trader. Una barra mostra che parte del gradino è sua e sotto si vede dove compra o vende. Se quel trader cancella, quella parte sparisce.",
+  "ja": "利益確定の破線の曲線にある丸にポインターを合わせると、専用のボックスが開くようになりました。その段差が1人のトレーダーによるものであることを伝え、本人の占める分をバーで、買いや売りの価格をその下に表示します。そのトレーダーが取り消すと、その分は消えます。",
+  "ko": "익절 점선 곡선의 원을 가리키면 이제 전용 상자가 열려 트레이더 한 명이 만든 계단임을 알려 줍니다. 막대로 그 트레이더가 차지하는 비중을 보여 주고, 그 아래에 매수나 매도 가격이 나옵니다. 그 트레이더가 취소하면 그만큼 사라집니다.",
+  "pt": "Apontando para um círculo na curva tracejada de take profit, agora aparece uma caixa própria: esse degrau é de um só trader. Uma barra mostra quanto do degrau é dele e, abaixo, onde ele compra ou vende. Se esse trader cancelar, essa parte some.",
+  "ru": "При наведении на кружок пунктирной кривой тейк-профитов теперь открывается отдельная подсказка: эту ступень создаёт один трейдер. Полоса показывает его долю в ступени, а ниже указано, по какой цене он покупает или продаёт. Если он отменит ордер, эта часть исчезнет.",
+  "tr": "Kesik çizgili kâr al eğrisindeki bir dairenin üzerine gelince artık kendi kutusu açılıyor: o basamak tek bir trader'a ait. Bir çubuk basamağın ne kadarının ona ait olduğunu gösteriyor, altında ise hangi fiyattan alış ya da satış yaptığı yazıyor. O trader iptal ederse o kısım kaybolur.",
+  "uk": "Якщо навести на кружок пунктирної кривої тейк-профітів, тепер відкривається окрема підказка: цю сходинку створює один трейдер. Смуга показує його частку в сходинці, а нижче вказано, за якою ціною він купує або продає. Якщо він скасує ордер, ця частина зникне.",
+  "zh": "将指针指向止盈虚线曲线上的圆圈，现在会打开专属提示框，说明该台阶来自单个交易者。横条显示这位交易者占了多少，下方列出买入或卖出的价位。这位交易者撤单后，这部分就会消失。"
+ }
+}

@@ -1,6 +1,5 @@
 import { el, setHidden } from './dom.ts';
 import { isPhone, layoutMode, onLayoutMode } from './device.ts';
-import { settingsIcon } from './pane-tune.ts';
 import { openMenu, type MenuItem } from './menu.ts';
 import { itemsOf } from './touch-select.ts';
 import { HELP, explain, questionButton, type HelpId } from './help.ts';
@@ -495,7 +494,7 @@ export class PaneHead {
     root.classList.add('phoned');
     this.answer = spec.reading ? el('button', { type: 'button', class: 'ph-answer', ariaHasPopup: 'dialog', ariaExpanded: 'false' }, this.#lead, this.#rest) : el('div', { class: 'ph-answer' }, this.#lead, this.#rest);
     if (spec.reading) this.#lead.append(el('i', { class: 'ph-up', ariaHidden: 'true' }));
-    this.settings.insertAdjacentHTML('afterbegin', settingsIcon(20)); this.settings.append(el('i', { class: 'ph-dot', ariaHidden: 'true' }));
+    this.settings.append(el('i', { class: 'ph-dot', ariaHidden: 'true' }));
     const slot = spec.slot; this.#slot = slot ? new SlotKeys(slot.label, v => { slot.set(v); this.sync(); }) : null;
     if (spec.key) spec.key.classList.add('ph-key');
     this.row.append(this.answer, ...(this.#slot ? [this.#slot.root] : []), ...(spec.key ? [spec.key] : []), this.settings);

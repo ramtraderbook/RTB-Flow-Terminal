@@ -1,11 +1,11 @@
 // Horizon on the chart (macro/horizon-view.ts, macro/horizon-paint.ts), its key in the bar and its card: who sees what, and when. Every number here is made up.
 import test from 'node:test';
+import type { Members } from '../src/app/macro/horizon-view.ts';
 import assert from 'node:assert/strict';
 import { FakeElement, FakeEvent, FakePage } from './fake-dom.mts';
 import { startDevice } from '../src/app/device.ts';
 import { DAY } from '../src/app/macro/candles.ts';
 import type { Pointer } from '../src/app/macro/chart.ts';
-import type { Members } from '../src/app/macro/compass-view.ts';
 import { macroPrice } from '../src/app/macro/dates.ts';
 import { FAR, LINES, dayAfter, pricesOn, readHorizon, type HorizonFile, type Line } from '../src/app/macro/horizon-file.ts';
 import { bandOf, fanPaths, placeMarks, pricesSaid, three, type Mark } from '../src/app/macro/horizon-paint.ts';
@@ -153,7 +153,7 @@ test('its card tells a visitor what it is and none of what was measured', () => 
 }));
 test('a member’s has the record against its aims, and what it comes to in words', () => withPage(good, async () => {
   const s = stand(); s.view.refresh(); await settled(); const b = document.createElement('button'); document.body.append(b); openHorizon(s.view, s.page as unknown as MacroPage, b); const card = (document.body as unknown as FakeElement).querySelector('.panel-body')!;
-  assert.deepEqual(card.querySelector('.mc-held')!.querySelectorAll('.mc-held-cell').map(c => c.textContent), MEASURED); assert.match(card.textContent, /Outer range aims for 90.*Inner range aims for 60/); assert.match(card.textContent, /Up to 100 days ahead, the outer range held about what it aims for\./); assert.match(card.textContent, /Counted on ranges made from Jan 1, 2001 to Dec 31, 2009/); assert.match(all(card), /43 of 100 inside, aims for 90/);
+  assert.deepEqual(card.querySelector('.mc-held')!.querySelectorAll('.mc-held-cell').map(c => c.textContent), MEASURED); assert.match(card.textContent, /Outer range aims for 90.*Inner range aims for 60/); assert.match(card.textContent, /Tested on past prices: how many of 100 ended inside.*For the first 3 months, the outer range was about right\. Beyond that, out to two years, it was too narrow: 43 of 100 prices ended inside, not 90\./s); assert.match(card.textContent, /Counted on ranges made from Jan 1, 2001 to Dec 31, 2009/); assert.match(all(card), /43 of 100 inside, aims for 90/);
   const keys = (): string[] => card.querySelector('.mc-choices')!.querySelectorAll('button').filter(k => !k.hidden).map(k => `${k.textContent}${k.dataset.state === 'on' ? ' on' : ''}`); assert.deepEqual(keys(), ['Draw it', 'See two years ahead']); const draw = card.querySelector('.mc-toggle')!; draw.click(); assert.deepEqual(keys(), ['Draw it on', 'See two years ahead']); assert.equal(card.querySelector('.mc-toggle'), draw, 'the key pressed stays the same key'); assert.equal(s.store.state.horizon.on, true);
   // The slider turns it to any day: the lines not come to yet are empty.
   const days = card.querySelector('.fig-scrub') as FakeElement & { oninput(): void }; days.value = '50'; days.oninput(); assert.deepEqual(card.querySelector('.mc-held')!.querySelectorAll('.mc-held-cell').map(c => c.textContent).slice(0, 2), ['96', '72']); assert.equal(card.querySelector('.mc-held')!.querySelectorAll('.mc-held-cell').at(-1)!.textContent, '');
@@ -165,7 +165,7 @@ test('where there is nothing to see its card shows no way there', async () => {
   });
 });
 test('how it held is said from the record alone', () => {
-  const said = (...wide: number[]): string => heldSaid({ from: 0, to: 1, wide: 90, narrow: 60, rows: wide.map((w, i) => ({ days: 10 * (i + 1), wide: w, narrow: 50 })) }); assert.match(said(91, 88), /^At every distance/); assert.match(said(91, 60), /^Up to 10 days ahead/); assert.match(said(70, 60), /^The outer range was too narrow at every distance/); assert.match(said(70, 92), /^At some distances/);
+  const said = (...wide: number[]): string => heldSaid({ from: 0, to: 1, wide: 90, narrow: 60, rows: wide.map((w, i) => ({ days: 10 * (i + 1), wide: w, narrow: 50 })) }); assert.match(said(91, 88), /^All the way out to two years, the outer range was about right\.$/); assert.match(said(91, 60, 71), /^For the first month, .* too narrow: 60–71 of 100 prices ended inside, not 90\.$/); assert.match(said(91, 60, 60), /too narrow: 60 of 100/); assert.match(said(70, 60), /^All the way out to two years, .* too narrow: 60–70 of 100 prices ended inside, not 90\.$/); assert.match(said(70, 92), /^For some time spans, /);
 });
 
 test('where only the plan above Plus opens it, nobody else is offered it: no window in the bar, locked or not, and nothing asked for', () => withPage(good, async () => {

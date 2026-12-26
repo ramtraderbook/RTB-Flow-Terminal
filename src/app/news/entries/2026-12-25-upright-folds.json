@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-25-upright-folds",
+ "date": "2026-12-25",
+ "kind": "better",
+ "text": {
+  "en": "When the window is too narrow for the whole top bar, Panels, Chart and Alerts now fold into small upright buttons, each about as wide as its title. The figure says how many are on; click a button to open its group.",
+  "de": "Ist das Fenster zu schmal für die ganze obere Leiste, klappen Bereiche, Chart und Hinweise jetzt zu kleinen, hochkant stehenden Tasten zusammen, jede etwa so breit wie ihr Titel. Die Zahl sagt, wie viele eingeschaltet sind; ein Klick öffnet die Gruppe.",
+  "es": "Cuando la ventana es demasiado estrecha para toda la barra superior, Paneles, Gráfico y Alertas se pliegan ahora en pequeños botones verticales, cada uno más o menos tan ancho como su título. La cifra indica cuántos están activados; haz clic en un botón para abrir su grupo.",
+  "fr": "Quand la fenêtre est trop étroite pour toute la barre du haut, Panneaux, Graphique et Alertes se replient maintenant en petits boutons verticaux, chacun à peu près aussi large que son titre. Le chiffre indique combien sont activés ; cliquez sur un bouton pour ouvrir son groupe.",
+  "it": "Quando la finestra è troppo stretta per tutta la barra in alto, Pannelli, Grafico e Avvisi ora si riducono a piccoli pulsanti verticali, ciascuno largo all'incirca quanto il suo titolo. La cifra dice quanti sono attivi; fai clic su un pulsante per aprire il suo gruppo.",
+  "ja": "ウィンドウの幅が足りず上部バーが収まらないとき、「パネル」「チャート」「アラート」は、見出しとほぼ同じ幅の小さな縦長ボタンにまとまるようになりました。数字はオンになっている数です。ボタンをクリックするとそのグループが開きます。",
+  "ko": "창이 좁아 상단 바가 다 들어가지 않을 때 패널, 차트, 알림이 이제 제목과 비슷한 너비의 작은 세로형 버튼으로 접힙니다. 숫자는 켜져 있는 항목 수이며, 버튼을 클릭하면 해당 그룹이 열립니다.",
+  "pt": "Quando a janela é estreita demais para toda a barra superior, Painéis, Gráfico e Alertas agora se recolhem em pequenos botões verticais, cada um mais ou menos da largura do seu título. O número diz quantos estão ligados; clique em um botão para abrir o grupo.",
+  "ru": "Когда окно слишком узкое для всей верхней панели, «Панели», «График» и «Оповещения» теперь сворачиваются в небольшие вертикальные кнопки, каждая примерно шириной со свой заголовок. Цифра показывает, сколько включено; нажмите кнопку, чтобы открыть группу.",
+  "tr": "Pencere üst çubuğun tamamı için çok dar olduğunda Paneller, Grafik ve Uyarılar artık her biri kabaca başlığı genişliğinde küçük dikey düğmelere katlanıyor. Sayı kaç tanesinin açık olduğunu gösterir; grubu açmak için düğmeye tıklayın.",
+  "uk": "Коли вікно завузьке для всієї верхньої панелі, «Панелі», «Графік» і «Сповіщення» тепер згортаються в невеликі вертикальні кнопки, кожна приблизно завширшки зі свій заголовок. Цифра показує, скільки ввімкнено; натисніть кнопку, щоб відкрити групу.",
+  "zh": "当窗口太窄、放不下整个顶部栏时，“面板”“图表”和“提醒”现在会收成竖直的小按钮，宽度与各自的标题相近。数字表示已开启的项数；点击按钮即可打开该组。"
+ }
+}

@@ -314,12 +314,12 @@ export class BarEditor {
           legend.dataset.dragDeck = deckId;
           const titleSpan = el('span', { class: 'bar-ed-deck-title', textContent: deckTitleOf(deckSpec) });
           const leftBtn = el('button', {
-            type: 'button', class: 'bar-ed-mini', textContent: '←',
+            type: 'button', class: 'bar-ed-mini bar-ed-left lone',
             ariaLabel: t('Move deck left'), disabled: idx <= 0,
             onclick: e => { e.stopPropagation(); this.#mutate(moveDeck(this.#draft!, deckId, idx - 1)); },
           });
           const rightBtn = el('button', {
-            type: 'button', class: 'bar-ed-mini', textContent: '→',
+            type: 'button', class: 'bar-ed-mini bar-ed-right lone',
             ariaLabel: t('Move deck right'), disabled: idx >= maxMove,
             onclick: e => { e.stopPropagation(); this.#mutate(moveDeck(this.#draft!, deckId, idx + 1)); },
           });
@@ -329,7 +329,7 @@ export class BarEditor {
             leftBtn,
             rightBtn,
             el('button', {
-              type: 'button', class: 'bar-ed-mini', textContent: '✎',
+              type: 'button', class: 'bar-ed-mini bar-ed-pen lone',
               ariaLabel: t('Rename deck'),
               onclick: e => { e.stopPropagation(); this.#renamingDeck = deckId; this.#renderDrawer(); },
             }),
@@ -337,7 +337,7 @@ export class BarEditor {
           if (isCustom) {
             tools.push(
               el('button', {
-                type: 'button', class: 'bar-ed-mini bar-ed-del', textContent: '×',
+                type: 'button', class: 'bar-ed-mini bar-ed-del lone',
                 ariaLabel: t('Remove custom deck'),
                 onclick: e => { e.stopPropagation(); this.#mutate(deleteCustomDeck(this.#draft!, deckId)); },
               }),
@@ -907,7 +907,7 @@ export class BarEditor {
             ...(isOn ? [el('span', { class: 'bar-ed-lamp', ariaHidden: 'true' })] : []),
             el('span', { textContent: def.label() }),
             el('button', {
-              type: 'button', textContent: '+', ariaLabel: t('Show {name} on bar', { name: def.label() }),
+              type: 'button', class: 'lone', ariaLabel: t('Show {name} on bar', { name: def.label() }),
               tip: t('Put back on the bar'),
               onclick: () => this.#mutate(showControl(draft, id)),
             }),

@@ -777,9 +777,9 @@ export function createFootprintModeRuntime(deps: FootprintModeDeps, env: Footpri
     syncSettingsFromStorage();
     const now = pageNow();
     const snapshot = modeSnapshotOf(store.state, heat.view, store.state.followLive, now, { coin: currentCoin().coin, marketId: store.state.marketId });
-    // RTB: the snapshot keeps the person's saved layer choice, not the coin's drawn stand-in (ETH, or Skiron while its pass loads).
+    // RTB: the snapshot keeps the person's saved layer choice, not the coin's drawn stand-in (ETH has no liquidation heat map).
     const savedLayer = (store as unknown as { rtbLayerChoice?: () => string }).rtbLayerChoice?.();
-    if (savedLayer === 'liquidity' || savedLayer === 'liquidation' || savedLayer === 'skiron') snapshot.layer = savedLayer;
+    if (savedLayer === 'liquidity' || savedLayer === 'liquidation') snapshot.layer = savedLayer;
     const ready = plotReady();
     const entered = enter(state, snapshot, {
       plotW: ready ? heat.plotW : MIN_MODE_PLOT_W,

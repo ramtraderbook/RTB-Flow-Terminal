@@ -68,9 +68,10 @@ test('the Panels deck holds twelve switches, none for the candles or Mirror, in 
     .flatMap(m => m[1]!.split(/,(?![^()]*\))/).map(sel => ({ sel: sel.trim().replace(/\s+/g, ' '), body: m[2]! })));
   const sides = /(?:^|;)\s*padding(?:-(?:left|right|inline(?:-start|-end)?))?\s*:/;
   const names = (sel: string, cls: string) => new RegExp(`\\.${cls}(?![\\w-])`).test(sel);
+  // A folded deck's pop-up hangs under the bar and adds nothing to its width.
   const reaches = (sel: string) => {
     const s = sel.replace(/:not\([^)]*\)/g, '');
-    return (names(s, 'toggles') || names(s, 'deck-panels')) && /\bbutton\b/.test(s) && !(names(s, 'sheet') && !names(s, 'toolbar') && !names(s, 'deck-panels'));
+    return (names(s, 'toggles') || names(s, 'deck-panels')) && /\bbutton\b/.test(s) && !names(s, 'deck-popover-body') && !(names(s, 'sheet') && !names(s, 'toolbar') && !names(s, 'deck-panels'));
   };
   const toggleSides = ['src/app/styles.css', 'src/app/chrome.css', 'src/app/mobile.css'].flatMap(f => rules(fs.readFileSync(f, 'utf8'))
     .filter(r => reaches(r.sel) && sides.test(r.body)).map(r => `${f}: ${r.sel}`));

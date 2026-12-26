@@ -36,7 +36,7 @@ const ROWS: Opt = { kind: 'pick', label: () => t('Rows'), start: '0', of: () => 
 
 export const VOLUME: readonly Tool[] = [
   {
-    id: 'avwap', family: 'volume', points: 1, ruler: 'none', look: { width: 2, color: 'amber' }, tested: 'price', auto: 'point', steps: () => [t('The day to start from')], glyph: '<path d="M3 8c4 9 9 9 18 3"/><circle cx="3.5" cy="8.5" r="1.6"/><path d="M8 20v-4M12 20v-6M16 20v-3"/>',
+    id: 'avwap', family: 'volume', points: 1, ruler: 'none', look: { width: 2, color: 'amber' }, tested: 'price', auto: 'point', steps: () => [t('The day to start from')], glyph: '<path d="M3.55 6.55c4 9 9 9 18 3"/><circle cx="4.05" cy="7.05" r="1.6"/><path d="M8.55 18.55v-4M12.55 18.55v-6M16.55 18.55v-3"/>',
     name: () => t('Average price since'), says: () => t('Average price of everything traded since a chosen day (an anchored VWAP). Shows whether those who came in since then are ahead.'), opts: { bands: { kind: 'pick', label: () => t('Spread around it'), start: '0', of: () => [['0', t('None')], ['1', '1'], ['2', '2'], ['3', '3']] } },
     build(c) {
       const days = c.days; if (!days) { c.dot(c.q[0]!, 4); return; } const a = c.day(c.a[0]!.t), v = c.memo('vwap', () => vwap(days, a)), n = v.mean.length, step = Math.max(1, Math.floor(1 / Math.max(0.05, c.pr.x(c.timeOf(a + 1)) - c.pr.x(c.timeOf(a))) * 1.5)), path = (k: number): Pt[] => { const pts: Pt[] = []; for (let i = 0; i < n; i += step) pts.push(c.at(c.timeOf(a + i), v.mean[i]! * Math.exp(k * v.spread[i]!))); pts.push(c.at(c.timeOf(a + n - 1), v.mean[n - 1]! * Math.exp(k * v.spread[n - 1]!))); return pts; };
@@ -45,19 +45,19 @@ export const VOLUME: readonly Tool[] = [
     figures(c) { const days = c.days; if (!days) return []; const a = c.day(c.a[0]!.t), v = c.memo('vwap', () => vwap(days, a)), m = v.mean[v.mean.length - 1]!, now = days.c[days.n - 1]!; let above = 0; for (let i = 0; i < v.mean.length; i++) if (days.c[a + i]! >= v.mean[i]!) above++; return [figure(t('Average price'), money(m)), figure(t('The price now'), `${money(now)} · ${changeText(now / m - 1)}`, now >= m ? 'ok' : 'no'), figure(t('Days above it'), shareText(above / v.mean.length)), figure(t('Since'), dayWords(c.a[0]!.t))]; },
   },
   {
-    id: 'profile', family: 'volume', points: 2, ruler: 'none', look: { width: 1, color: 'amber' }, tested: 'price', auto: lately, steps: () => [t('Where the stretch starts'), t('Where it ends')], glyph: '<path d="M4 3v18"/><path d="M4 6h5M4 9.5h9M4 13h14M4 16.5h7"/>',
+    id: 'profile', family: 'volume', points: 2, ruler: 'none', look: { width: 1, color: 'amber' }, tested: 'price', auto: lately, steps: () => [t('Where the stretch starts'), t('Where it ends')], glyph: '<path d="M5 3v18"/><path d="M5 6h5M5 9.5h9M5 13h14M5 16.5h7"/>',
     name: () => t('Volume by price'), says: () => t('Shows where money was traded in a stretch, and the price with the most of it. Each day’s dollars are spread across the prices it covered.'), opts: { rows: ROWS },
     build(c) { const days = c.days, t0 = Math.min(c.a[0]!.t, c.a[1]!.t), t1 = Math.max(c.a[0]!.t, c.a[1]!.t), x0 = c.pr.x(t0), x1 = c.pr.x(t1); for (const x of [x0, x1]) c.line([{ x, y: -9 }, { x, y: c.pr.h + 9 }], { w: 1, alpha: 0.4 }); if (!days) return; const p = c.memo(`profile|${rowsFor(c)}`, () => profileOf(days, c.day(t0), c.day(t1), rowsFor(c))); if (!p) return; bars(c, p, x0, Math.max(30, (x1 - x0) * 0.7), false); marks(c, p, t0, c.t1); },
     figures(c) { const days = c.days; if (!days) return []; const p = c.memo(`profile|${rowsFor(c)}`, () => profileOf(days, c.day(Math.min(c.a[0]!.t, c.a[1]!.t)), c.day(Math.max(c.a[0]!.t, c.a[1]!.t)), rowsFor(c))); return p ? rows(p) : []; },
   },
   {
-    id: 'profilefrom', family: 'volume', points: 1, ruler: 'none', look: { width: 1, color: 'amber' }, tested: 'price', auto: 'point', steps: () => [t('The day to start from')], glyph: '<path d="M20 3v18"/><path d="M20 6h-5M20 9.5h-9M20 13H6M20 16.5h-7"/><circle cx="4" cy="4.5" r="1.5"/>',
+    id: 'profilefrom', family: 'volume', points: 1, ruler: 'none', look: { width: 1, color: 'amber' }, tested: 'price', auto: 'point', steps: () => [t('The day to start from')], glyph: '<path d="M20.75 3v18"/><path d="M20.75 6h-5M20.75 9.5h-9M20.75 13H6.75M20.75 16.5h-7"/><circle cx="4.75" cy="4.5" r="1.5"/>',
     name: () => t('Volume by price since'), says: () => t('Volume by price from a day to now, at the right edge.'), opts: { rows: ROWS },
     build(c) { const days = c.days, t0 = c.a[0]!.t, x0 = c.pr.x(t0); c.line([{ x: x0, y: -9 }, { x: x0, y: c.pr.h + 9 }], { w: 1, alpha: 0.6 }); c.dot(c.q[0]!, 4); if (!days) return; const p = c.memo(`from|${rowsFor(c)}`, () => profileOf(days, c.day(t0), days.n - 1, rowsFor(c))); if (!p) return; bars(c, p, c.pr.w, Math.min(c.pr.w * 0.24, 260), true); marks(c, p, t0, c.t1); },
     figures(c) { const days = c.days; if (!days) return []; const p = c.memo(`from|${rowsFor(c)}`, () => profileOf(days, c.day(c.a[0]!.t), days.n - 1, rowsFor(c))); return p ? rows(p) : []; },
   },
   {
-    id: 'costday', family: 'volume', points: 1, btc: true, ruler: 'none', look: { width: 1, color: 'purple' }, tested: 'price', auto: 'point', steps: () => [t('The day')], glyph: '<path d="M5 3v18"/><path d="M5 5h3M5 8h7M5 11h12M5 14h6M5 17h9M5 20h4"/><circle cx="19" cy="6" r="2"/>',
+    id: 'costday', family: 'volume', points: 1, btc: true, ruler: 'none', look: { width: 1, color: 'purple' }, tested: 'price', auto: 'point', steps: () => [t('The day')], glyph: '<path d="M4 3v18"/><path d="M4 5h3M4 8h7M4 11h12M4 14h6M4 17h9M4 20h4"/><circle cx="18" cy="6" r="2"/>',
     name: () => t('Coins’ cost on a day'), says: () => t('Shows the prices where all coins existing on that day had last moved, and how many were in profit. Read from the chain, not from an exchange.'),
     build(c) {
       const cost = c.env.cost, a = c.a[0]!, x = c.pr.x(a.t); c.line([{ x, y: -9 }, { x, y: c.pr.h + 9 }], { w: 1, alpha: 0.6 }); const col = cost ? cost.columnAt(Math.min(a.t, c.env.now)) : -1; if (!cost || col < 0 || !c.days) return; const v = c.memo('column', () => cost.column(col)), top = Math.max(...v), price = c.days.c[c.day(a.t)]!, room = Math.min(c.pr.w * 0.26, 280), way = x + room > c.pr.w ? -1 : 1, half = 10 ** (0.5 / cost.per);

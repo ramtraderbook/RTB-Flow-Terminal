@@ -37,10 +37,19 @@ export interface InfoLine {
    * help says it). Every other line of the card is the table's too.
    */
   table?: false;
+  /** A bar across the box in the line's colour, filled this far (0 to 1) and pale beyond: a part of a whole, with the lines under it for its key. `text` says it where no bar is drawn. */
+  share?: number;
+  /** The colour (CSS) of a short stroke before the line: what it is about, as the chart draws it (the page-element card). */
+  ink?: string;
+  /**
+   * One bar of a small chart of lengths (the page-element card; elsewhere the line is its label and its text): the label names it, `text` stands at its end. Filled to
+   * `to` and outlined on to `on` (shares of the room there is), in `ink`, or in the muted colour; `dim`: paler. `at`: a hairline at that share, which the bars under it carry on.
+   */
+  bar?: { readonly to: number; readonly on?: number; readonly at?: number; readonly ink?: string; readonly dim?: boolean };
 }
 /** A piece of a line drawn in pieces: its words, colour (the line's by default), weight, face (`value`: the monospace one) and mark. */
 export interface InfoRun { text: string; color?: InfoColor; bold?: boolean; value?: boolean; mark?: string; gap?: boolean }
-export interface InfoRow { label?: string; text: string; color: InfoColor; bold: boolean; rule: boolean; mark?: string; runs?: InfoRun[] }
+export interface InfoRow { label?: string; text: string; color: InfoColor; bold: boolean; rule: boolean; mark?: string; runs?: InfoRun[]; share?: number }
 
 /** The side of a mark in the box, and the space it takes before its text. */
 export const MARK = Object.freeze({ size: 12, room: 16 });
@@ -64,6 +73,7 @@ export function layoutInfo(measure: (text: string, bold: boolean, kind: InfoKind
   const runW = (run: InfoRun, bold: boolean): number => measure(run.text, run.bold ?? bold, run.value ? 'value' : 'plain') + (run.mark ? MARK.room : 0);
   for (const line of lines) {
     const base = { color: line.color ?? 'text', bold: line.bold === true, rule: line.rule === true };
+    if (line.share !== undefined) { rows.push({ ...base, text: line.text, share: Math.max(0, Math.min(1, line.share)) }); continue; }
     if (line.runs) {
       // Pieces: one row, or, with wrap, rows broken at the gaps (the chunk from a gap to the next one moves down whole).
       let row: InfoRun[] = [], w = 0, first = true;
@@ -96,6 +106,7 @@ export function layoutInfo(measure: (text: string, bold: boolean, kind: InfoKind
   }
   let labelW = 0, valueW = 0, plainW = 0;
   for (const row of rows) {
+    if (row.share !== undefined) continue;   // as wide as the box is
     const mark = row.mark ? MARK.room : 0;
     if (row.runs) plainW = Math.max(plainW, row.runs.reduce((sum, run) => sum + runW(run, row.bold), 0));
     else if (row.label !== undefined) { labelW = Math.max(labelW, measure(row.label, false, 'label') + mark); valueW = Math.max(valueW, measure(row.text, row.bold, 'value')); }
@@ -771,6 +782,15 @@ const drawMark = (ctx: CanvasRenderingContext2D, mark: string, x: number, y: num
   const own = ownMarks.get(mark); if (own) own(ctx, x, y, MARK.size + 2, p); else drawVenueMark(ctx, mark, x, y, MARK.size);
 };
 
+/** A line's bar (`InfoLine.share`): the part full and the rest pale, a gap between the two, neither ever too short to see. */
+function paintShare(ctx: CanvasRenderingContext2D, x: number, mid: number, w: number, share: number, color: string): void {
+  const tall = 8, part = share <= 0 ? 0 : share >= 1 ? w : Math.max(3, Math.min(w - 5, Math.round(share * w)));
+  ctx.fillStyle = color;
+  if (part > 0) { ctx.globalAlpha = 1; traceRoundedRect(ctx, x, mid - tall / 2, part, tall, 2); ctx.fill(); }
+  if (part < w) { const from = part > 0 ? part + 2 : 0; ctx.globalAlpha = 0.3; traceRoundedRect(ctx, x + from, mid - tall / 2, w - from, tall, 2); ctx.fill(); }
+  ctx.globalAlpha = 1;
+}
+
 /** Draw `lines` in a box beside (x, y), kept inside `bounds`. */
 export function paintInfoBox(ctx: CanvasRenderingContext2D, lines: readonly InfoLine[], x: number, y: number, bounds: { x0: number; y0: number; x1: number; y1: number }, p: Palette, options: InfoOptions = {}): InfoRect | null {
   if (!lines.length) return null;
@@ -802,6 +822,7 @@ export function paintInfoBox(ctx: CanvasRenderingContext2D, lines: readonly Info
       ctx.globalAlpha = 1; top += INFO.rule;
     }
     const mid = top + lineH / 2;
+    if (row.share !== undefined) { paintShare(ctx, bx + pad, mid, w - 2 * pad, row.share, pick(row.color)); top += lineH; continue; }
     // A mark goes first on its line, and the line's first text after it.
     const indent = row.mark ? MARK.room : 0;
     if (row.mark) drawMark(ctx, row.mark, bx + pad + MARK.size / 2, mid, p);

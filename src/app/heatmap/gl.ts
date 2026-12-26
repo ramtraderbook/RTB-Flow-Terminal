@@ -23,6 +23,14 @@ export interface HeatStyle {
   straight?: boolean;
   /** Big levels light the rows beside them (`BOOK_GLOWS`): emphasis only, never an amount. Not on the 2D canvas, which draws the rows alone. */
   glow?: BookGlow | null;
+  /** Nothing right of this time is drawn: a column covers all of its minutes, and the one under way would end after now, over what stands there. */
+  until?: number;
+}
+/** Up to which device pixel of a picture `width` wide the heatmap is drawn (`HeatStyle.until`; the whole of it without). */
+export function heatEnd(view: Bounds, until: number | undefined, width: number): number {
+  if (until === undefined) return width;
+  const x = Math.round((until - view.t0) / (view.t1 - view.t0) * width);
+  return Number.isFinite(x) ? Math.max(0, Math.min(width, x)) : width;
 }
 
 /**
@@ -352,6 +360,9 @@ export class HeatGL implements HeatRenderer {
     gl.uniform4f(l.glow!, g ? g.from : 2, g ? g.sigma : 0, g ? g.peak : 0, g ? g.ground : 1);
     gl.uniform3fv(l.bidC!, style.bid); gl.uniform3fv(l.bidS!, style.bidSoft);
     gl.uniform3fv(l.askC!, style.ask); gl.uniform3fv(l.askS!, style.askSoft);
+    const end = heatEnd(view, style.until, this.canvas.width);
+    if (end < this.canvas.width) { gl.enable(gl.SCISSOR_TEST); gl.scissor(0, 0, end, this.canvas.height); }
     gl.drawArrays(gl.TRIANGLES, 0, 3);
+    if (end < this.canvas.width) gl.disable(gl.SCISSOR_TEST);
   }
 }

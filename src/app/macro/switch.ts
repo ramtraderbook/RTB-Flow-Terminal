@@ -5,7 +5,7 @@ import { closeMenus } from '../menu.ts';
 import { toast } from '../toast.ts';
 import { MACRO_TOUR_KEY, loadRecord, shouldInvite } from '../tour/record.ts';
 import { closePanel } from '../ui.ts';
-import { viewKnob, type Knob } from './knob.ts';
+import { viewKnob, type Knob, type KnobFeel } from './knob.ts';
 import type { MacroDeps, MacroPage } from './page.ts';
 
 /**
@@ -36,6 +36,8 @@ export const asksForMacro = (search: string): boolean => new URLSearchParams(sea
 
 export class ViewSwitch {
   now: ViewName = 'live'; page: MacroPage | null = null;
+  /** What a hand hears of the knob; null in silence. */
+  feel: () => KnobFeel | null = () => null;
   readonly #told: ((page: MacroPage) => void)[] = [];
   /** Runs `then` with the Macro view once it is there: at once, or when it is first opened. */
   whenPage(then: (page: MacroPage) => void): void { if (this.page) then(this.page); else this.#told.push(then); }
@@ -47,7 +49,7 @@ export class ViewSwitch {
   /** The switch in a deck of its own, for a full bar, and by itself for a phone's. */
   deck(): HTMLElement { return this.#deck = viewDeck(this.knob()); }
   knob(): HTMLElement {
-    const l = viewKnob<ViewName>([{ id: 'live', word: t('Live'), tip: t('The Live view: the order books, trades and liquidations of the last hours and days') }, { id: 'macro', word: t('Macro'), tip: MACRO_TIP() }], this.#at, to => { if (to === 'live' && this.page) this.page.toLive(); else void this.go(to); });
+    const l = viewKnob<ViewName>([{ id: 'live', word: t('Live'), tip: t('The Live view: the order books, trades and liquidations of the last hours and days') }, { id: 'macro', word: t('Macro'), tip: MACRO_TIP() }], this.#at, to => { if (to === 'live' && this.page) this.page.toLive(); else void this.go(to); }, () => this.feel());
     l.root.addEventListener('pointerenter', () => { void this.#load(); }, { once: true }); l.set(this.#at, this.#coming); this.#knobs.add(l); if (this.now === 'macro') requestAnimationFrame(() => this.#lineUp()); return l.root;
   }
   /** Fetch what the Macro view needs ahead of time (macro.ts). */
@@ -59,7 +61,7 @@ export class ViewSwitch {
     if (!this.#loading) this.#tourToo();
     return this.#loading ??= lazy(() => import('./macro.ts')).then(m => {
       if (!m) { this.#loading = null; return null; }
-      const page = this.page = new m.MacroPage({ store: this.host.store, coin: () => this.host.coin(), leave: coin => { void this.go('live', coin); }, guide: section => this.host.guide(section), appearance: () => this.host.appearance(), members: this.host.members, tours: this.host.tours, knob: () => this.knob(), barsMoved: () => { this.host.barsMoved(); } });
+      const page = this.page = new m.MacroPage({ store: this.host.store, coin: () => this.host.coin(), leave: coin => { void this.go('live', coin); }, guide: section => this.host.guide(section), appearance: () => this.host.appearance(), daily: this.host.daily, members: this.host.members, tours: this.host.tours, knob: () => this.knob(), barsMoved: () => { this.host.barsMoved(); } });
       document.body.append(page.root); for (const then of this.#told.splice(0)) then(page); return page;
     });
   }

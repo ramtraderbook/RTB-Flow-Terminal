@@ -5,7 +5,8 @@ import { openMenu, type MenuItem } from '../menu.ts';
 import { openPanel, type Panel } from '../ui.ts';
 import type { KeyTag } from '../keylevels/paint.ts';
 import { DrawController, type DrawHost } from '../draw/controller.ts';
-import { glyph, iconButton, magnetWord, pictureOf } from '../draw/bar.ts';
+import { glyph, iconButton, magnetWord, pictureOf, type GlyphName } from '../draw/bar.ts';
+import { lone } from '../ui/lone.ts';
 import { countsGrowth, strokesOf, type Projection, type Pt } from '../draw/geometry.ts';
 import { MAGNET_MODES, MAGNET_PX } from '../draw/magnet.ts';
 import type { Anchor, Drawing } from '../draw/model.ts';
@@ -34,8 +35,10 @@ import type { MacroPage } from './page.ts';
  */
 const EXTRA = {
   all: '<path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4z"/><path d="M17 14v6M14 17h6"/>',
-  back: '<path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>',
+  back: '<path d="M9 13.5L4 8.5l5-5"/><path d="M4 8.5h10a6 6 0 0 1 0 12h-3"/>',
 } as const;
+/** A drawing alone on a key of the rail: its size, and its lines' weight. */
+const RAIL = [18, 1.6] as const, railKey = (name: GlyphName, label: string, tip: string): HTMLButtonElement => iconButton(name, label, tip, 'draw-icon', ...RAIL);
 /** The keys that take up a tool at once, with Alt (Option), as other charts have them. */
 export const QUICK: Readonly<Record<string, string>> = { KeyT: 'trend', KeyH: 'level', KeyV: 'vline', KeyF: 'fibo', KeyM: 'measure', KeyB: 'zone', KeyN: 'note' };
 export const quickOf = (id: string): string => { const k = Object.keys(QUICK).find(q => QUICK[q] === id); return k ? `Alt ${k.slice(3)}` : ''; };
@@ -54,9 +57,9 @@ export class MacroDraw {
   readonly #families = new Map<Family, HTMLButtonElement>();
   #all = el('button', { type: 'button', class: 'draw-icon mc-all', ariaLabel: t('All the tools'), tip: t('All the tools, with search') });
   #magnet = el('button', { type: 'button', class: 'draw-icon draw-magnet' });
-  #undo = iconButton('undo', t('Undo'), t('Undo (Ctrl+Z, ⌘Z on a Mac)')); #redo = iconButton('redo', t('Redo'), t('Redo (Ctrl+Shift+Z or Ctrl+Y)'));
-  #list = el('button', { type: 'button', class: 'draw-icon draw-list-btn', tip: t('Your drawings on this coin') });
-  #away = iconButton('close', t('Close the drawing tools'), t('Close the drawing tools: the drawings stay on the chart'));
+  #undo = railKey('undo', t('Undo'), t('Undo (Ctrl+Z, ⌘Z on a Mac)')); #redo = railKey('redo', t('Redo'), t('Redo (Ctrl+Shift+Z or Ctrl+Y)'));
+  #list = iconButton('list', '', t('Your drawings on this coin'), 'draw-icon draw-list-btn', 18, 1.6);
+  #away = railKey('close', t('Close the drawing tools'), t('Close the drawing tools: the drawings stay on the chart'));
   #say = el('div', { class: 'draw-say mc-say', hidden: true, role: 'status' }); #sayText = el('span', {}); #sayGlyph = el('span', { class: 'mc-say-glyph' });
   #done = el('button', { type: 'button', class: 'draw-cancel', textContent: t('Done'), tip: t('Finish with the points placed (Enter)') });
   #back = el('button', { type: 'button', class: 'draw-cancel', textContent: t('Back'), tip: t('Undo the last point (Backspace)') });
@@ -166,7 +169,7 @@ export class MacroDraw {
   show(tool: string | null, points: readonly Anchor[] = []): void { const e = tool ? entryOf(tool) : null; if (!e && !this.#shown) return; this.#shown = e !== null; this.preview = e ? this.draw.made(e.kind, e.preset, points, 0) : null; this.page.chart.invalidateOver(); }
 
   #build(): void {
-    this.#all.append(pictureOf(EXTRA.all)); this.#all.onclick = () => this.catalogue(this.#all); this.rail.append(this.#all, el('span', { class: 'draw-sep' }));
+    lone(this.#all, EXTRA.all, ...RAIL); this.#all.onclick = () => this.catalogue(this.#all); this.rail.append(this.#all, el('span', { class: 'draw-sep' }));
     for (const f of FAMILIES) {
       const b = el('button', { type: 'button', class: 'draw-icon mc-family', ariaLabel: familyName(f) }); this.#families.set(f, b); this.rail.append(b);
       // A mouse: resting on it shows the family, a press takes up the tool last used of it. A finger: a press shows the family.
@@ -187,12 +190,12 @@ export class MacroDraw {
     const { draw, page } = this, s = page.settings.state, phone = compactBar(), touch = isCoarse(), n = draw.list().length; setHidden(this.root, page.folded); setHidden(this.rail, !this.out); this.rail.classList.toggle('phone', phone); this.#say.classList.toggle('phone', phone);
     const hand = draw.tool ? entryFor(draw.drafted(draw.draft?.points ?? [{ t: 0, p: 1 }])) : null;
     for (const [f, b] of this.#families) {
-      const e = hand?.family === f ? hand : this.lastOf(f), key = e.id; if (b.dataset.tool !== key) { b.dataset.tool = key; b.replaceChildren(pictureOf(e.glyph)); b.setAttribute('aria-label', `${familyName(f)}: ${e.name()}`); }
+      const e = hand?.family === f ? hand : this.lastOf(f), key = e.id; if (b.dataset.tool !== key) { b.dataset.tool = key; lone(b, e.glyph, ...RAIL); b.setAttribute('aria-label', `${familyName(f)}: ${e.name()}`); }
       const on = hand?.family === f; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); b.classList.toggle('idle', draw.readOnly);
     }
     (this.#magnet.lastChild as HTMLElement).textContent = s.draw.magnet === 'off' ? tc('Off', 'under the magnet: at most 6 letters') : magnetWord(s.draw.magnet); this.#magnet.classList.toggle('on', s.draw.magnet !== 'off'); this.#magnet.setAttribute('aria-label', t('Magnet: {mode}', { mode: magnetWord(s.draw.magnet) }));
     this.#magnet.dataset.tip = t('Magnet: {mode}. Each point snaps to the nearest turn, candle, line or price and shows what it is. Hold Alt to place points freely. Right-click to choose what it catches.', { mode: magnetWord(s.draw.magnet) });
-    this.#undo.disabled = !page.canUnmove(draw.list()) && (!draw.canUndo || draw.readOnly); this.#redo.disabled = !draw.canRedo || draw.readOnly; (this.#list.lastChild as HTMLElement).textContent = n ? String(n) : ''; this.#list.setAttribute('aria-label', tn(n, '{n} drawing', '{n} drawings'));
+    this.#undo.disabled = !page.canUnmove(draw.list()) && (!draw.canUndo || draw.readOnly); this.#redo.disabled = !draw.canRedo || draw.readOnly; (this.#list.lastChild as HTMLElement).textContent = n ? String(n) : ''; this.#list.classList.toggle('lone', !n); this.#list.setAttribute('aria-label', tn(n, '{n} drawing', '{n} drawings'));
     const step = draw.hint(touch), words = draw.message?.text ?? (step && touch && !draw.pen ? `${step.replace(/\.$/, '')} · ${t('hold to aim')}` : step), placed = draw.draft?.points.length ?? 0; setHidden(this.#say, !words); this.#sayText.textContent = `${hand && !draw.message ? `${hand.name()} · ` : ''}${words ?? ''}`; this.#say.classList.toggle('warn', draw.message?.warn === true);
     if (hand && this.#sayGlyph.dataset.tool !== hand.id) { this.#sayGlyph.dataset.tool = hand.id; this.#sayGlyph.replaceChildren(pictureOf(hand.glyph)); } setHidden(this.#sayGlyph, !hand);
     setHidden(this.#done, !(draw.tool && draw.most > draw.least && placed >= draw.least && !draw.pen)); setHidden(this.#back, !placed || draw.pen); setHidden(this.#cancel, !draw.tool);

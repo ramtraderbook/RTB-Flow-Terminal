@@ -1,0 +1,56 @@
+/* The messages that come while the page is closed (away/view.ts): in Argus's panel, on the Compass's card and in the Notify panel. */
+.away[hidden], .aw-line:empty, .aw-now:empty, .aw-steps[hidden] { display: none; }
+/* Where a message comes from, drawn before the words: a page that is gone and a phone with the lamp lit; a page with the lamp in it. */
+.panel h4.aw-whence { display: flex; align-items: center; gap: 9px; }
+.aw-whence > svg { flex: none; height: 14px; width: auto; fill: none; stroke: currentColor; stroke-width: 1.1; stroke-linejoin: round; stroke-linecap: round; }
+.aw-whence .aw-gone { stroke-dasharray: 1.7 2; }
+.aw-whence .aw-lit { fill: var(--bid); stroke: none; }
+.panel .field > button { flex: none; }
+/* A switch half way over: something is still to happen, in the browser's question or in Telegram. Its colour lies on the switch's own, which every design sets for itself. */
+.panel .switch.waits i::before { content: ""; position: absolute; inset: 0; border-radius: inherit; background: var(--ui); opacity: .5; animation: aw-waits 1.1s ease-in-out infinite alternate; }
+.panel .switch.waits i::after { transform: translateX(7px); }
+:root[data-frame="bevel"] .panel .switch.waits i::before { content: none; }
+:root[data-frame="bevel"] .panel .switch.waits i::after { background: var(--bv-check) center / 7px 7px no-repeat; opacity: .45; }
+@keyframes aw-waits { from { opacity: .22; } }
+.panel .switch input:disabled + i { opacity: .5; }
+.aw-line { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; margin: 6px 0 0; }
+.aw-line > .panel-note { flex: 1 1 180px; min-width: 0; margin: 0; }
+.aw-line > button { flex: none; }
+.aw-now > .panel-note:first-child { margin: 0 0 6px; }
+/* The way of an example: a lamp where it left and one where it arrives, each lit when that has happened. */
+.aw-trip { display: flex; align-items: center; margin: 0 0 6px; font-size: 11px; line-height: 16px; font-variant-numeric: tabular-nums; }
+.aw-trip > i { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--edge, var(--line)); transition: background .2s, box-shadow .2s; }
+.aw-trip > b { flex: none; width: 84px; height: 2px; margin: 0 3px; background: linear-gradient(var(--bid), var(--bid)) left / 0 100% no-repeat color-mix(in srgb, var(--text) 18%, transparent); transition: background-size .35s ease-out; }
+.aw-trip > span { margin-left: 9px; }
+.aw-trip:is([data-at="sent"], [data-at="here"]) > i:first-child, .aw-trip[data-at="here"] > i { background: var(--bid); }
+.aw-trip[data-at="sent"] > b { background-size: 55% 100%; }
+.aw-trip[data-at="here"] > b { background-size: 100% 100%; }
+/* Connecting a chat: the code for the phone's camera, or the way to Telegram on the phone itself. */
+.aw-connect { margin: 2px 0 8px; }
+.aw-scan { display: grid; grid-template-columns: 148px minmax(0, 1fr); gap: 14px; align-items: center; }
+.aw-scan > svg { display: block; width: 148px; height: 148px; border-radius: 3px; }
+.aw-scan p { margin: 0 0 10px; font-size: 12.5px; line-height: 1.45; }
+.aw-until { display: block; margin-top: 8px; color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.aw-open { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; min-height: 28px; padding: 3px 12px; border: 1px solid var(--edge, var(--line)); border-radius: var(--radius); color: var(--text); font-size: 12px; text-decoration: none; }
+.aw-open:hover { border-color: var(--ui); }
+.aw-go { margin: 4px 0 6px; }
+.aw-go .aw-open { display: flex; min-height: 46px; margin-bottom: 8px; border-color: var(--ui); background: var(--ui); color: var(--on-ui, #fff); font-size: 15px; font-weight: 600; }
+.aw-go .panel-note { margin: 0; }
+.aw-steps { margin: 2px 0 8px; }
+.aw-grid { margin-bottom: 6px; }
+.aw-grid .head { padding: 0 6px 4px; }
+.aw-grid .switch { margin: 6px 0; }
+.aw-grid .what { align-self: stretch; justify-content: center; }
+/* How often it came in the last four weeks: the answer in figures, which name the marks as well, and a calendar of them. */
+.aw-often { margin: 0 0 2px; font-weight: 600; }
+.aw-key { display: flex; flex-wrap: wrap; gap: 2px 14px; margin: 0; }
+.aw-key > span { display: inline-flex; align-items: center; gap: 6px; }
+.aw-key svg { flex: none; width: 10px; height: 10px; overflow: visible; }
+.aw-lately { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px 2px; margin: 8px 0 0; font-size: 10px; line-height: 12px; text-align: center; color: var(--muted); }
+.aw-lately > svg { grid-column: 1 / -1; display: block; width: 100%; height: auto; }
+.aw-day { fill: var(--text); fill-opacity: .06; }
+.aw-today { stroke: var(--text); stroke-opacity: .6; }
+/* The hairline tells the marks of a crowded day apart where they lie over one another. */
+.aw-mark { fill: var(--text); stroke: var(--panel, var(--bg)); stroke-width: .9; paint-order: stroke; }
+.aw-key .aw-mark { stroke: none; }
+@media (prefers-reduced-motion: reduce) { .aw-trip > i, .aw-trip > b { transition: none; } .panel .switch.waits i::before { animation: none; } }

@@ -287,7 +287,7 @@ test('every lane the stripe gives can be painted: a sweep of 0 to 40 px with and
     if (w >= LANE_MIN_W) for (const l of [u.takes, u.levels]) assert.ok(ok(l, x0, right), `${name}: unsplit ${JSON.stringify(u)}`);
   }
   // The widths that broke: 9 px drops the take profits' lane, 10 px narrows it, the two lanes of levels always paintable.
-  assert.deepEqual(splitLanes(391, 400, true), { takes: null, lanes: [{ x0: 391, x1: 394 }, { x0: 396, x1: 400 }] });
+  assert.deepEqual(splitLanes(391, 400, true), { takes: null, lanes: [{ x0: 392, x1: 395 }, { x0: 397, x1: 400 }] });
   assert.deepEqual(splitLanes(390, 400, true), { takes: { x0: 390, x1: 392 }, lanes: [{ x0: 394, x1: 396 }, { x0: 398, x1: 400 }] });
   assert.deepEqual(splitLanes(100, 400, true), { takes: { x0: 100, x1: 190 }, lanes: [{ x0: 192, x1: 295 }, { x0: 297, x1: 400 }] }, 'a wide stripe as before');
 });

@@ -2,6 +2,7 @@ import { t } from '../i18n.ts';
 import { el, setHidden } from '../dom.ts';
 import { closePanel, openPanel } from '../ui.ts';
 import { pictureOf } from '../draw/bar.ts';
+import { lone } from '../ui/lone.ts';
 import { ALIASES } from '../draw/kit/aliases.ts';
 import type { Entry } from '../draw/kit/all.ts';
 import { FAMILIES, familyName, familySays, type Family } from '../draw/kit/tool.ts';
@@ -12,7 +13,7 @@ import { quickOf, type MacroDraw } from './draw.ts';
  * turns it would be put on, so what a name means is seen before it is chosen. A press takes the tool up; the wand leaves the drawing where it was
  * shown. The catalogue holds every tool with a search that knows the names they go by elsewhere.
  */
-const WAND = '<path d="M5 19 14 10"/><path d="M17 3v4M15 5h4M20 10v3M18.5 11.5h3M10 4v2.4M8.8 5.2h2.4"/>';
+const WAND = '<path d="M3.75 20 12.75 11"/><path d="M15.75 4v4M13.75 6h4M18.75 11v3M17.25 12.5h3M8.75 5v2.4M7.55 6.2h2.4"/>';
 
 export class ToolFly {
   readonly root = el('div', { class: 'draw-editor mc-fly', hidden: true });
@@ -46,7 +47,7 @@ export class ToolFly {
   }
   #row(e: Entry, done: () => void, words: boolean): HTMLElement {
     const d = this.d, take = el('button', { type: 'button', class: 'mc-tool-take mc-flat' }, pictureOf(e.glyph), el('span', {}, el('span', { textContent: e.name() }), ...(words ? [el('small', { textContent: e.says() })] : [])));
-    const put = el('button', { type: 'button', class: 'mc-tool-put mc-flat', ariaLabel: `${t('Place it for me')}: ${e.name()}`, tip: t('Place it automatically on the turns in view') }); put.append(pictureOf(WAND)); setHidden(put, d.spots(e) === null);
+    const put = el('button', { type: 'button', class: 'mc-tool-put mc-flat', ariaLabel: `${t('Place it for me')}: ${e.name()}`, tip: t('Place it automatically on the turns in view') }); lone(put, WAND, 16, 1.5); setHidden(put, d.spots(e) === null);
     const row = el('div', { class: 'mc-tool' }, take, put); this.#rows.set(e.id, row);
     row.onpointerenter = p => { if (p.pointerType === 'touch') return; d.look(e); this.#tell(e); };
     take.onfocus = () => { if (take.matches(':focus-visible')) { d.look(e); this.#tell(e); } };

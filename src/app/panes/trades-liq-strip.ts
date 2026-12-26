@@ -30,7 +30,7 @@ export class LiqStrip {
   #titleBtn = el('button', { type: 'button', class: 'tls-title', tip: t('Switch the Tape to Liquidations') });
   #floorBadge = el('span', { class: 'tls-floor' });
   #soundBtn = el('button', { type: 'button', class: 'tls-btn tls-sound' });
-  #closeBtn = el('button', { type: 'button', class: 'tls-btn tls-close', textContent: '×', ariaLabel: t('Hide pinned liquidations'), tip: t('Hide pinned liquidations') });
+  #closeBtn = el('button', { type: 'button', class: 'tls-btn tls-close lone', ariaLabel: t('Hide pinned liquidations'), tip: t('Hide pinned liquidations') });
   #list = el('div', { class: 'tls-list' });
   #shown = false;
   #lastKey = '';

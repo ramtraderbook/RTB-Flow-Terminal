@@ -43,7 +43,7 @@ test('the way goes on to the last day, slowly past each day that was measured', 
   const stops = [20, 100, 730], at = Array.from({ length: 1001 }, (_, i) => dayAt(i / 1000, stops)); assert.equal(at[0], 0); assert.equal(at.at(-1), FAR); assert.ok(at.every((v, i) => !i || v >= at[i - 1]!)); assert.equal(dayAt(-1, stops), 0); assert.equal(dayAt(2, stops), FAR); assert.equal(dayAt(1, stops, 365), 365); assert.ok(at.every((_, i) => dayAt(i / 1000, stops, 365) <= 365));
   const pace = (day: number): number => { const i = at.findIndex(v => v >= day); return at[Math.min(1000, i + 5)]! - at[Math.max(0, i - 5)]!; }; assert.ok(pace(20) < pace(60) / 4 && pace(100) < pace(230) / 4, `${[20, 60, 100, 230].map(pace)}`);
 });
-test('the days have the names people call them by', () => { assert.deepEqual([1, 30, 90, 182, 365, 547, 730].map(daysOn), ['1 day', '30 days', '90 days', 'Half a year', 'A year', '18 months', '2 years']); });
+test('the days have the names people call them by', () => { assert.deepEqual([1, 29, 30, 89, 90, 181, 182, 365, 400, 547, 729, 730].map(daysOn), ['1 day', '29 days', '1 month', '2 months', '3 months', '5 months', 'Half a year', 'A year', '13 months', '18 months', '2 years', '2 years']); });
 
 test('it says how many are inside against what the range aims at, and its words never lie on one another', () => {
   for (const w of [240, 360, 446, 700]) for (const n of [0, 1, 20, 33, 100, 190, 240, 365, 560, 730]) {

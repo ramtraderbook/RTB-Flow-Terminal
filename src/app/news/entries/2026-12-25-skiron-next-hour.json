@@ -1,0 +1,20 @@
+{
+ "id": "2026-12-25-skiron-next-hour",
+ "date": "2026-12-25",
+ "kind": "better",
+ "plus": true,
+ "text": {
+  "en": "In Live, Skiron now shows only the next hour in its column beside the price. Its heatmap of past hours is gone. The order book or liquidation heatmap stays behind the candles. In Replay, the column shows the map saved for the hour you're viewing.",
+  "de": "Im Live-Chart zeigt Skiron in der Spalte neben dem Kurs nur noch die nächste Stunde. Skirons Heatmap für vergangene Stunden entfällt. Hinter den Kerzen bleibt das Orderbuch oder die Liquidations-Heatmap. In der Wiedergabe zeigt die Spalte die gespeicherte Karte zur jeweiligen Stunde.",
+  "es": "En directo, Skiron solo muestra la próxima hora en la columna junto al precio. Desaparece su mapa de calor de horas pasadas. Tras las velas sigue el libro de órdenes o el mapa de calor de liquidaciones. En Repetición, la columna muestra el mapa guardado de la hora que estás viendo.",
+  "fr": "En direct, Skiron affiche seulement l'heure suivante dans sa colonne à côté du prix. Sa heatmap des heures passées disparaît. Le carnet d'ordres ou la heatmap des liquidations reste derrière les bougies. En Relecture, la colonne affiche la carte enregistrée pour l'heure rejouée.",
+  "it": "In tempo reale, Skiron mostra solo la prossima ora nella colonna accanto al prezzo. La sua heatmap delle ore passate non c'è più. Dietro le candele resta il book ordini o la heatmap delle liquidazioni. In Replay, la colonna mostra la mappa salvata per l'ora che stai rivedendo.",
+  "ja": "ライブでは、Skiron は価格の横にある列に次の1時間のマップだけを表示します。Skiron の過去分のヒートマップはなくなりました。ローソク足の後ろには引き続き板情報か清算ヒートマップが表示されます。リプレイでは、再生中の時間の保存マップがその列に表示されます。",
+  "ko": "실시간 차트에서 Skiron은 이제 가격 옆 열에 다음 한 시간의 지도만 표시합니다. Skiron의 과거 시간 히트맵은 사라졌습니다. 캔들 뒤에는 오더북이나 청산 히트맵이 그대로 표시됩니다. 리플레이에서는 재생 중인 시간에 저장된 지도가 그 열에 표시됩니다.",
+  "pt": "Ao vivo, o Skiron agora só mostra a próxima hora na coluna ao lado do preço. O mapa de calor do Skiron para horas passadas foi removido. O livro de ofertas ou o mapa de calor de liquidações segue atrás das velas. Na Repetição, a coluna mostra o mapa salvo para a hora que você está revendo.",
+  "ru": "В реальном времени Skiron теперь показывает в колонке рядом с ценой только следующий час. Тепловая карта Skiron за прошедшие часы убрана. За свечами остаётся стакан заявок или тепловая карта ликвидаций. В Повторе колонка показывает карту, сохранённую для часа, который вы смотрите.",
+  "tr": "Canlı grafikte Skiron artık fiyatın yanındaki sütunda yalnızca sonraki saati gösterir. Skiron'un geçmiş saatlere ait ısı haritası kaldırıldı. Mumların arkasında emir defteri veya tasfiye ısı haritası kalır. Tekrar oynat modunda sütun, izlediğiniz saat için kaydedilen haritayı gösterir.",
+  "uk": "У реальному часі Skiron тепер показує лише наступну годину в стовпці біля ціни. Теплову карту Skiron за минулі години прибрали. За свічками залишається книга заявок або теплова карта ліквідацій. У режимі Повтор стовпець показує карту, збережену для години, яку ви переглядаєте.",
+  "zh": "实时图表上，Skiron 现在只显示下一小时的地图，就在价格旁的那一列。Skiron 的历史热力图已移除。K 线后面仍显示订单簿或强平热力图。回放时，这一列显示对应小时保存的地图。"
+ }
+}

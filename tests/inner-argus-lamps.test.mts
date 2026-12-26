@@ -36,6 +36,8 @@ test('one dark column between two letters, and an accent does not widen its lett
 const print = (text: string): number => [...text].reduce((w, c) => w + (/[\u1100-\u11ff\u3000-\u9fff\uac00-\ud7af\uff00-\uffef]/.test(c) ? 15 : 9), 0);
 test('the stripe says the longest of its texts that has room, and the last one if none has', () => {
   const words = ['A LONG ONE', 'SHORTER', 'IN'], wide = words.map(w => lampsOf(w)!.length); for (const [i, w] of wide.entries()) assert.equal(written(words, w, print).wide, w, words[i]); assert.equal(written(words, wide[0]! - 1, print).wide, wide[1]); assert.equal(written(words, 1, print).wide, wide[2]);
+  // A clock running down does not change the words beside it: the figure 1 is narrower than the others, and makes no room.
+  const clock = (n: number): readonly string[] => [`MOVE ${n}`, 'MOVE'], room = lampsOf('MOVE 58')!.length; assert.ok(lampsOf('MOVE 11')!.length < room); for (const n of [58, 41, 11]) { assert.deepEqual(written(clock(n), room - 1, print), written(['MOVE'], room, print), String(n)); assert.equal(written(clock(n), room, print).wide, lampsOf(`MOVE ${n}`)!.length); }
   const small = written(['大きな動き', '動き'], 20, print); assert.ok('print' in small && small.print === '動き' && small.wide === 15);
 });
 test('in every language each of its texts has a form for the narrowest stripe, and a warning one with its minutes', () => {
@@ -45,7 +47,7 @@ test('in every language each of its texts has a form for the narrowest stripe, a
     setLanguage(code, code === 'en' ? {} : JSON.parse(readFileSync(path.join(appRoot, 'i18n', `${code}.json`), 'utf8')) as Record<string, string>);
     for (const stands of all) assert.ok(fits(stripeWords(stands), least), `${code}: ${stripeWords(stands).join(' | ')}`);
     for (const kind of NEWS_KINDS) for (const side of ['up', 'down', null] as const) { const texts = stripeWords({ what: 'news', news: { t: 0, kind, side, coin: null, change: -0.0123, span: 15 } }); assert.ok(fits(texts, least - 8), `${code}: ${texts.join(' | ')}`); }
-    const warned = stripeWords({ what: 'warning', t: 0, left: 58 }); assert.ok(fits(warned.filter(text => text.includes('58')), least), `${code}: ${warned.join(' | ')}`);
+    for (const than of ['hour', 'usual'] as const) { const warned = stripeWords({ what: 'warning', t: 0, left: 58, than }); assert.ok(fits(warned.filter(text => text.includes('58')), least), `${code}: ${warned.join(' | ')}`); }
   }
   setLanguage('en');
 });
@@ -54,5 +56,5 @@ test('its place: the middle of what is free, no wider than it needs, not there a
   assert.equal(ledPlace(0), null); assert.equal(ledPlace(LED_MIN + 2 * SIDE - 1), null); assert.deepEqual(ledPlace(LED_MIN + 2 * SIDE), { width: LED_MIN, right: SIDE });
   for (const free of [340, 441.7, 560, 873.3, 1400]) { const { width, right } = ledPlace(free)!, left = free - width - right; assert.ok(width >= LED_MIN && width <= LED_MAX && width % 2 === 0, `${free}: ${width}`); assert.ok(left >= SIDE - 1 && right >= SIDE && Math.abs(left - right) < 3, `${free}: ${left} and ${right}`); }
   // The notice of a newer page beside it takes its room from it, but never all.
-  assert.deepEqual(ledPlace(640, 200), { width: 398, right: 0 }); assert.equal(ledPlace(440, 200)!.width, LED_MIN);
+  assert.deepEqual(ledPlace(640, 200), { width: 404, right: 0 }); assert.equal(ledPlace(440, 200)!.width, LED_MIN);
 });

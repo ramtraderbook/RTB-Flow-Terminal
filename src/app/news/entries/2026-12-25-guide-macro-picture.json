@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-25-guide-macro-picture",
+ "date": "2026-12-25",
+ "kind": "fixed",
+ "text": {
+  "en": "In the Guide, the Macro view diagram now labels and explains each part in the language you choose. Until now, it was only in English.",
+  "de": "In der Anleitung erklärt das Schaubild zur Ansicht „Macro“ die einzelnen Bereiche jetzt in deiner Sprache. Bisher war es nur auf Englisch.",
+  "es": "En la Guía, la imagen de la vista Macro ya muestra el nombre y la explicación de cada parte en tu idioma. Antes solo estaban en inglés.",
+  "fr": "Dans le Guide, le schéma de la vue Macro explique désormais chaque élément dans votre langue. Jusqu'ici, il n'était qu'en anglais.",
+  "it": "Nella Guida, lo schema della vista Macro ora mostra nomi e spiegazioni nella lingua scelta. Finora erano solo in inglese.",
+  "ja": "ガイドにある「マクロ」表示の図では、各部分の名前と説明がお使いの言語で読めるようになりました。これまでは英語のみでした。",
+  "ko": "가이드에 있는 '매크로' 보기 그림에서 각 부분의 이름과 설명이 이제 선택한 언어로 표시됩니다. 지금까지는 영어로만 나왔습니다.",
+  "pt": "No Guia, a imagem da visão Macro agora mostra o nome e a explicação de cada parte no seu idioma. Antes, só apareciam em inglês.",
+  "ru": "В Руководстве подписи и пояснения на схеме вида «Макро» теперь на вашем языке. Раньше они были только на английском.",
+  "tr": "Kılavuzdaki Macro görünümü şeması artık her bölümü kendi dilinizde açıklıyor. Şimdiye kadar yalnızca İngilizceydi.",
+  "uk": "У Посібнику підписи й пояснення на схемі вигляду «Макро» тепер вашою мовою. Раніше вони були лише англійською.",
+  "zh": "指南中介绍“宏观”视图的示意图，现在会按所选语言显示各部分名称和说明。之前只有英文。"
+ }
+}

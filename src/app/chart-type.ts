@@ -51,9 +51,4 @@ const GLYPHS: Record<ChartType, string> = {
   bars: '<path d="M8 4v16M5 8h3M8 16h3M16 6v12M13 15h3M16 9h3"/>',
   line: '<path d="M3 17l5-6 4 3 4-7 5 4"/>',
 };
-export function chartTypeGlyph(c: ChartType): SVGSVGElement {
-  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('aria-hidden', 'true'); svg.setAttribute('class', 'chart-type-glyph');
-  svg.innerHTML = GLYPHS[c];
-  return svg;
-}
+export const chartTypeGlyph = (c: ChartType): string => GLYPHS[c];

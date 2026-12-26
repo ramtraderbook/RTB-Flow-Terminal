@@ -14,6 +14,7 @@ import {
 import { GIF_LIMIT, GIF_SECONDS, planGif } from './gif-budget.ts';
 import { recordGif, type GifRecording, type GifResult } from './gif-record.ts';
 import { language, t, tn } from '../i18n.ts';
+import { lone } from '../ui/lone.ts';
 
 /**
  * Screenshot: the page freezes under a dim layer reading "Select an area". Drag to choose a region (or click a pane to take it whole),
@@ -27,28 +28,28 @@ import { language, t, tn } from '../i18n.ts';
  */
 
 const ICONS: Readonly<Record<Tool | 'undo' | 'redo' | 'copy' | 'save' | 'share' | 'link' | 'close' | 'picture' | 'gif' | 'record' | 'stop' | 'again', string>> = {
-  move: '<path d="M5 3l14 8-6 1.5L10.5 19z"/>',
+  move: '<path d="M5 4l14 8-6 1.5L10.5 20z"/>',
   pen: '<path d="M4 20l1-4L16.5 4.5a2 2 0 013 3L8 19z"/><path d="M14.5 6.5l3 3"/>',
   line: '<path d="M5 19L19 5"/>',
-  arrow: '<path d="M5 19L18 6"/><path d="M10 6h8v8"/>',
+  arrow: '<path d="M5.5 18.5L18.5 5.5"/><path d="M10.5 5.5h8v8"/>',
   block: '<path d="M3.5 9.5h9V5.5l8 6.5-8 6.5v-4h-9z"/>',
   rect: '<rect x="4" y="6" width="16" height="12" rx="1.5"/>',
-  marker: '<path d="M9 14l6-6 3 3-6 6z"/><path d="M9 14l-2 4 4-1"/><path d="M4 21h16" stroke-width="3" opacity=".45"/>',
-  text: '<path d="M5 6h14M12 6v13M9 19h6"/>',
+  marker: '<path d="M9 11.2l6-6 3 3-6 6z"/><path d="M9 11.2l-2 4 4-1"/><path d="M4 18.2h16" stroke-width="3" opacity=".45"/>',
+  text: '<path d="M5 5.5h14M12 5.5v13M9 18.5h6"/>',
   pixelate: '<rect x="4" y="4" width="16" height="16" rx="1.5"/><path d="M4 12h16M12 4v16M8 4v16M16 4v16M4 8h16M4 16h16" opacity=".5"/>',
-  blur: '<path d="M12 3c3.5 4.4 6 7.4 6 10.5a6 6 0 01-12 0C6 10.400 8.500 7.400 12 3z"/>',
-  undo: '<path d="M9 7L4 12l5 5"/><path d="M4 12h10a5 5 0 010 10h-3"/>',
-  redo: '<path d="M15 7l5 5-5 5"/><path d="M20 12H10a5 5 0 000 10h3"/>',
+  blur: '<path d="M12 3.75c3.5 4.4 6 7.4 6 10.5a6 6 0 01-12 0C6 11.15 8.500 8.15 12 3.75z"/>',
+  undo: '<path d="M9.5 4.5L4.5 9.5l5 5"/><path d="M4.5 9.5h10a5 5 0 010 10h-3"/>',
+  redo: '<path d="M14.5 4.5l5 5-5 5"/><path d="M19.5 9.5H9.5a5 5 0 000 10h3"/>',
   copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 00-2-2H6a2 2 0 00-2 2v8a2 2 0 002 2h2"/>',
   save: '<path d="M12 4v11M7 11l5 5 5-5"/><path d="M5 20h14"/>',
   link: '<path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1-1"/>',
   share: '<path d="M12 15V4M8 8l4-4 4 4"/><path d="M6 12v6a2 2 0 002 2h8a2 2 0 002-2v-6"/>',
   close: '<path d="M6 6l12 12M18 6L6 18"/>',
-  picture: '<path d="M4 8.5h3.2l1.8-2.5h6l1.8 2.5H20V19H4z"/><circle cx="12" cy="13.5" r="3.3"/>',
+  picture: '<path d="M4 8h3.2l1.8-2.5h6l1.8 2.5H20V18.5H4z"/><circle cx="12" cy="13" r="3.3"/>',
   gif: '<rect x="3.5" y="5" width="17" height="14" rx="1.5"/><path d="M3.5 8.5h17M3.5 15.5h17M7.5 5v3.5M12 5v3.5M16.5 5v3.5M7.5 15.5V19M12 15.5V19M16.5 15.5V19" opacity=".6"/><path d="M10.5 10.3v3.4l3-1.7z" fill="currentColor"/>',
   record: '<circle cx="12" cy="12" r="5.5" fill="currentColor" stroke="none"/>',
   stop: '<rect x="7" y="7" width="10" height="10" rx="1.5" fill="currentColor" stroke="none"/>',
-  again: '<path d="M19 12a7 7 0 11-2.05-4.95"/><path d="M19.5 4.5v3.5H16"/>',
+  again: '<path d="M18.75 12.25a7 7 0 11-2.05-4.95"/><path d="M19.25 4.75v3.5h-3.5"/>',
 };
 const icon = (name: keyof typeof ICONS): string => `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name]}</svg>`;
 
@@ -206,7 +207,7 @@ function openEditor(snap: Snapshot, view: ShotView | null): { close(): void } {
   const colorDots: HTMLButtonElement[] = [], widthDots: HTMLButtonElement[] = [];
   const group = (...children: HTMLElement[]): HTMLElement => el('div', { class: 'shot-group' }, ...children);
   const iconButton = (name: keyof typeof ICONS, tipText: string, onclick: () => void, extra = ''): HTMLButtonElement => {
-    const b = el('button', { type: 'button', class: `shot-btn ${extra}`.trim(), tip: tipText, ariaLabel: tipText.split(' — ')[0]!, onclick }); b.innerHTML = icon(name); return b;
+    const b = el('button', { type: 'button', class: `shot-btn ${extra}`.trim(), tip: tipText, ariaLabel: tipText.split(' — ')[0]!, onclick }); return lone(b, ICONS[name], 20, 1.8);
   };
   const primary = (name: keyof typeof ICONS, text: string, tipText: string, onclick: () => void, extra = ''): HTMLButtonElement => {
     const b = el('button', { type: 'button', class: `shot-primary ${extra}`.trim(), tip: tipText, onclick }); b.innerHTML = `${icon(name)}<span>${text}</span>`; return b;

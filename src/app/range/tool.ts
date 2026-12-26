@@ -416,12 +416,12 @@ export class RangeTool {
     // Instruments whose marks may be missing at their thresholds (an answer cut at its limit, or more than the page holds), as the map says.
     const marksCut = thresholds ? ids.filter(id => { const most = this.hub.absorptionCut.get(id), threshold = thresholds.get(id); return most !== undefined && threshold !== null && threshold !== undefined && most >= threshold; }) : [];
     const prints = state.show.bubbles ? this.hub.prints.items.filter(p => idSet.has(p.id) && inside(p.t, p.price)) : null;
-    const liquidations = state.liquidations.on || state.layer === 'skiron' ? this.hub.liquidations.items.filter(l => idSet.has(l.id) && inside(l.t, l.price)) : null;
+    const liquidations = state.liquidations.on ? this.hub.liquidations.items.filter(l => idSet.has(l.id) && inside(l.t, l.price)) : null;
     const kind = (id: string) => kindOf(state.markets, id);
     const map = this.mapWindow(), partial = map !== null && (sel.t0 < map.t0 || (!sel.live && sel.t1 > map.t1));
     // The order books on the map, and which are counted: what the coverage lines name.
     const on = new Set(activeIds(state)), books = state.levels ? state.levels.books.map(b => ({ id: b.id, on: on.has(b.id) })) : undefined;
-    const layer = state.layer === 'liquidation' || state.layer === 'skiron' ? state.layer : 'liquidity' as const, liqBox = layer === 'liquidation' && band ? this.liqBox(sel) : null;
+    const layer = state.layer === 'liquidation' ? 'liquidation' as const : 'liquidity' as const, liqBox = layer === 'liquidation' && band ? this.liqBox(sel) : null;
     return { marks, marksCut, prints, liquidations, liquidationMin: scaledUsd(state.liquidations.minUsd), kind, partial, ...(books ? { books } : {}), layer, liqBox };
   }
 

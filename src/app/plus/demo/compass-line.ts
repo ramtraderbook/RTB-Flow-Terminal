@@ -1,7 +1,6 @@
 /**
- * The example that the Compass's pictures draw (the one in what Plus adds, compass.ts, and the guide's, guide/figures.ts): a line of readings
- * through seven zones, then a price supposed on a day to come. All of it is an invention, and the zones are as tall as one another here: where
- * the real ones meet and what they read comes with a member's file alone (macro/compass-source.ts), so nothing of either can be read off it.
+ * The example that the Compass's pictures draw (the one in what Plus adds, compass-phone.ts, and the guide's, guide/figures.ts): a line of readings
+ * through seven zones, then a price supposed on a day to come. All of it is an invention, and the zones are as tall as one another here.
  * One clock runs it, 0 to 1, and everything the pictures move asks here, so that line, needle, marks and names agree.
  */
 /** The line, as shares of the dial (0 its left end, 1 its right): it turns at each of these, evenly spaced in time; and what the supposed price reads. */
@@ -23,15 +22,6 @@ export const knownAt = (u: number): number => u >= ANEW ? 0 : Math.min(1, u / EN
 export const lineAt = (share: number): number => { const k = Math.min(LINE.length - 2, Math.floor(share * (LINE.length - 1))); return LINE[k]! + (LINE[k + 1]! - LINE[k]!) * eased(share * (LINE.length - 1) - k); };
 /** The moment within a leg at which it is at `q`; null where it never is. */
 const crosses = (l: Leg, q: number): number | null => (q - l.a) * (q - l.b) >= 0 ? null : l.t0 + (l.t1 - l.t0) * Math.acos(1 - 2 * (q - l.a) / (l.b - l.a)) / Math.PI;
-/** The zones the needle passes through, each from its moment on. */
-export function passes(): { at: number; zone: number }[] {
-  const out: { at: number; zone: number }[] = [{ at: 0, zone: zoneAt(LINE[0]!) }];
-  for (const l of LEGS) {
-    const met = ZONES.slice(1).flatMap(k => { const at = crosses(l, k / ZONE_COUNT); return at === null ? [] : [{ at, zone: l.b > l.a ? k : k - 1 }]; });
-    out.push(...met.sort((x, y) => x.at - y.at));
-  }
-  return out;
-}
 /** The signals along the line, by their share of its days: the first time it comes into each of the two outer zones of either side. */
 export function signals(): { at: number; edge: number; deep: boolean }[] {
   return ([[5, true], [6, true], [2, false], [1, false]] as const).flatMap(([k, up]) => {

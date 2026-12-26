@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-25-guide-number",
+ "date": "2026-12-25",
+ "kind": "fixed",
+ "text": {
+  "en": "In the Guide's contents list, the number of the section you are reading is legible again.",
+  "de": "Im Inhaltsverzeichnis der Anleitung ist die Nummer des Abschnitts, den Sie gerade lesen, wieder lesbar.",
+  "es": "En el índice de la Guía vuelve a leerse el número de la sección actual.",
+  "fr": "Dans le sommaire du Guide, le numéro de la section en cours est de nouveau lisible.",
+  "it": "Nell’indice della Guida il numero della sezione corrente è di nuovo leggibile.",
+  "ja": "ガイドの目次で、いま読んでいるセクションの番号がまた読めるようになりました。",
+  "ko": "가이드 목차에서 지금 읽고 있는 섹션의 번호를 다시 알아볼 수 있습니다.",
+  "pt": "No índice do Guia, o número da seção que você está lendo voltou a ficar legível.",
+  "ru": "В содержании Руководства снова виден номер раздела, который вы читаете.",
+  "tr": "Kılavuzun içindekiler listesinde, okuduğunuz bölümün numarası yeniden okunabiliyor.",
+  "uk": "У змісті Посібника знову видно номер розділу, який ви читаєте.",
+  "zh": "指南目录中，正在阅读的小节编号又能看清了。"
+ }
+}

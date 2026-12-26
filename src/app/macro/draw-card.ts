@@ -4,6 +4,7 @@ import { compactBar } from '../device.ts';
 import { copyText } from '../clipboard.ts';
 import { toast } from '../toast.ts';
 import { colorName, iconButton, pictureOf, type GlyphName } from '../draw/bar.ts';
+import { lone } from '../ui/lone.ts';
 import { alertEnded, canAlert } from '../draw/alerts.ts';
 import { DRAW_COLORS, DRAW_WIDTHS, MAX_TEXT, exportText, versionOf, type DrawOpts, type Drawing } from '../draw/model.ts';
 import { handlesOf, strokesOf } from '../draw/geometry.ts';
@@ -22,7 +23,7 @@ import type { MacroDraw } from './draw.ts';
  * what a line put anywhere else would have met), then in figures; under them what can be set, its look and what can be done with it. It takes the
  * emptiest corner of the chart, goes where it is dragged, and folds to its title.
  */
-const MORE = '<path d="M5 9l7 7 7-7"/>', TEXT = '<path d="M5 5h14M12 5v14M9 19h6"/>', CLOSE = '<path d="M6 6l12 12M18 6L6 18"/>';
+const MORE = '<path d="M5 8.5l7 7 7-7"/>', LESS = '<path d="M5 15.5l7-7 7 7"/>', TEXT = '<path d="M5 5h14M12 5v14M9 19h6"/>', CLOSE = '<path d="M6 6l12 12M18 6L6 18"/>';
 type Verdict = 'more' | 'same' | 'less' | 'few';
 export const verdictOf = (e: Evidence): Verdict => (e.kind === 'price' ? e.turns < 4 : e.of < 3) ? 'few' : e.at > e.high ? 'more' : e.at < e.low ? 'less' : 'same';
 
@@ -74,8 +75,8 @@ export class DrawCard {
     const { draw, page } = this.d, id = first.id, e = entryFor(first), tool = toolOf(first.tool), set = (patch: Partial<Drawing>): void => draw.update(id, patch), now = (): Drawing | null => draw.get(id), off = (x: Drawing): boolean => x.locked || draw.readOnly;
     const pic = e ? pictureOf(e.glyph) : pictureOf(CLOSE), name = el('b', { textContent: e?.name() ?? t('Tool not available on this page') }), about = el('p', { class: 'mc-dcard-says', textContent: e?.says() ?? '', hidden: true });
     const help = el('button', { type: 'button', class: 'help', textContent: '?', ariaLabel: t('What this shows'), tip: t('What this shows') }); help.onclick = () => { setHidden(about, !about.hidden); help.classList.toggle('open', !about.hidden); };
-    const fold = el('button', { type: 'button', class: 'draw-icon mc-fold-key', ariaLabel: tc('Fold', 'a card'), tip: t('Show only the name, or all of it') }); fold.append(pictureOf(MORE)); fold.onclick = () => { this.#folded = !this.#folded; this.sync(); };
-    const close = el('button', { type: 'button', class: 'draw-icon', ariaLabel: t('Close'), tip: t('Close card (Esc)') }); close.append(pictureOf(CLOSE)); close.onclick = () => { draw.selected = null; this.d.sync(); page.chart.invalidate(); };
+    const fold = el('button', { type: 'button', class: 'draw-icon mc-fold-key', ariaLabel: tc('Fold', 'a card'), tip: t('Show only the name, or all of it') }); this.#sync.push(() => { lone(fold, this.#folded ? MORE : LESS, 13); }); fold.onclick = () => { this.#folded = !this.#folded; this.sync(); };
+    const close = el('button', { type: 'button', class: 'draw-icon', ariaLabel: t('Close'), tip: t('Close card (Esc)') }); lone(close, CLOSE, 13); close.onclick = () => { draw.selected = null; this.d.sync(); page.chart.invalidate(); };
     this.#sync.push(x => { pic.style.color = colorOf(x.style.color, page.palette); });
     const toggle = (icon: GlyphName, label: string, tip: string, read: (x: Drawing) => boolean, write: (x: Drawing, on: boolean) => Partial<Drawing>, lockable = true): HTMLButtonElement => { const b = iconButton(icon, label, tip); b.onclick = () => { const x = now(); if (x) set(write(x, !read(x))); }; this.#sync.push(x => { b.classList.toggle('on', read(x)); b.setAttribute('aria-pressed', String(read(x))); b.disabled = lockable ? off(x) : draw.readOnly; }); return b; };
 
@@ -95,7 +96,7 @@ export class DrawCard {
 
     const keys: HTMLElement[] = [];
     if (canAlert(first.kind)) keys.push(toggle('bell', t('Alert'), t('Rings a bell when the price reaches it, once, in the Live view'), x => x.alert, (x, on) => on ? { alert: true, alertOnce: true, ...(alertEnded(x, Date.now()) ? { extendRight: true } : {}) } : { alert: false }));
-    const copy = iconButton('copy', t('Copy'), t('Make a copy beside it')), asText = el('button', { type: 'button', class: 'draw-icon', ariaLabel: t('Copy as text'), tip: t('Copy as text (Ctrl+C): paste it on any chart here, or save it anywhere') }), away = iconButton('trash', t('Delete'), t('Delete it (Delete key)'), 'draw-icon danger'); asText.append(pictureOf(TEXT));
+    const copy = iconButton('copy', t('Copy'), t('Make a copy beside it')), asText = el('button', { type: 'button', class: 'draw-icon', ariaLabel: t('Copy as text'), tip: t('Copy as text (Ctrl+C): paste it on any chart here, or save it anywhere') }), away = iconButton('trash', t('Delete'), t('Delete it (Delete key)'), 'draw-icon danger'); lone(asText, TEXT);
     copy.onclick = () => draw.duplicate(id); asText.onclick = () => { const x = now(); if (x) this.copyText(x); }; away.onclick = () => draw.remove(id); this.#sync.push(x => { copy.disabled = draw.readOnly; away.disabled = off(x); });
     keys.push(toggle('lock', t('Lock'), t('When locked, it cannot be moved, changed or deleted'), x => x.locked, (_x, on) => ({ locked: on }), false), copy, asText, toggle('eye', t('Hide'), t('Hide it: show it again from your drawings list'), () => false, () => ({ hidden: true }), false), away);
     this.#luck.replaceChildren(); this.#figures.replaceChildren();

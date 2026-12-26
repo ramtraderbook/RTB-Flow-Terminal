@@ -1,4 +1,4 @@
-import { HeatGL, type Bounds, type HeatRenderer, type HeatStyle } from './gl.ts';
+import { HeatGL, heatEnd, type Bounds, type HeatRenderer, type HeatStyle } from './gl.ts';
 
 /**
  * The heatmap's renderer: WebGL2 where the browser gives the page a WebGL2 context, else the same picture on a 2D canvas (2026-11-14: on a
@@ -96,13 +96,14 @@ export class HeatCanvas implements HeatRenderer {
     const W = this.canvas.width, H = this.canvas.height, { x, y, w: dw, h: dh } = heatPlacement(view, b, W, H);
     const o = Math.min(1, Math.max(0, style.opacity));
     if (!(dw > 0) || !(dh > 0) || !(o > 0) || !Number.isFinite(x + y + dw + dh)) { this.clear(); return; }
-    const q = (v: number): number => Math.round(v * 4);
-    const drawn = `${this.#version}|${q(x)}|${q(y)}|${q(x + dw)}|${q(y + dh)}|${o}|${straight ? 1 : 0}|${W}x${H}`;
+    const q = (v: number): number => Math.round(v * 4), end = heatEnd(view, style.until, W);
+    const drawn = `${this.#version}|${q(x)}|${q(y)}|${q(x + dw)}|${q(y + dh)}|${o}|${straight ? 1 : 0}|${W}x${H}|${end}`;
     if (drawn === this.#drawn) return;
     const ctx = this.#ctx;
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, W, H);
+    if (end < W) { ctx.beginPath(); ctx.rect(0, 0, end, H); ctx.clip(); }
     ctx.imageSmoothingEnabled = false;
     ctx.globalAlpha = straight ? o : o * o;
     ctx.drawImage(this.#image!, 0, 0, w, h, x, y, dw, dh);

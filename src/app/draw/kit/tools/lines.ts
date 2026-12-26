@@ -37,7 +37,7 @@ export function roundPrices(p0: number, p1: number, steps: readonly number[]): n
 
 export const LINES: readonly Tool[] = [
   {
-    id: 'pace', family: 'lines', points: 2, runs: true, look: { right: true }, tested: 'price', auto: 'swing', glyph: '<path d="M4 19 20 6"/><path d="M4 19h9" stroke-dasharray="2 2"/><path d="M10 19a7 7 0 0 0-1.6-4.2"/>',
+    id: 'pace', family: 'lines', points: 2, runs: true, look: { right: true }, tested: 'price', auto: 'swing', glyph: '<path d="M4 18.5 20 5.5"/><path d="M4 18.5h9" stroke-dasharray="2 2"/><path d="M10 18.5a7 7 0 0 0-1.6-4.2"/>',
     name: () => t('Pace line'), says: () => t('Measures a line’s steepness as yearly growth, so it stays the same however you stretch the chart. Also shows how rare that pace is for this coin.'),
     build(c) {
       const [a, b] = c.a as [typeof c.a[0], typeof c.a[0]], price = c.run(a!, b!, c.d.extendLeft, c.d.extendRight); if (!price) return;
@@ -58,7 +58,7 @@ export const LINES: readonly Tool[] = [
     },
   },
   {
-    id: 'speed', family: 'lines', points: 2, look: { width: 1 }, tested: 'price', auto: 'swing', glyph: '<path d="M4 19 19 4M4 19 20 11M4 19l16-3"/><circle cx="4" cy="19" r="1.4"/>',
+    id: 'speed', family: 'lines', points: 2, look: { width: 1 }, tested: 'price', auto: 'swing', glyph: '<path d="M4.7 18.8 19.7 3.8M4.7 18.8 20.7 10.8M4.7 18.8l16-3"/><circle cx="4.7" cy="18.8" r="1.4"/>',
     name: () => t('Speed lines'), says: () => t('Lines from a move’s start through a third, half and two thirds of it, showing the path if the move loses that much speed.'),
     opts: { at: { kind: 'levels', label: () => t('Shares of the move'), start: '0.333, 0.5, 0.667, 1' } },
     build(c) {
@@ -91,7 +91,7 @@ export const LINES: readonly Tool[] = [
     },
   },
   {
-    id: 'since', family: 'lines', points: 1, ruler: 'none', auto: 'point', look: { width: 1 }, glyph: '<path d="M5 3v18"/><path d="M5 12h15" stroke-dasharray="2 2"/><path d="m16 8 4 4-4 4"/>',
+    id: 'since', family: 'lines', points: 1, ruler: 'none', auto: 'point', look: { width: 1 }, glyph: '<path d="M4.5 3v18"/><path d="M4.5 12h15" stroke-dasharray="2 2"/><path d="m15.5 8 4 4-4 4"/>',
     name: () => t('Since here'), says: () => t('From a day and price to today: the change, time passed, and the best and worst on the way.'), steps: () => [t('Where to count from')],
     build(c) {
       const a = c.a[0]!, q = c.q[0]!, last = c.last; c.level(a.p, a.t, last, { mark: undefined, dash: [4, 3] }); if (!c.days) return;

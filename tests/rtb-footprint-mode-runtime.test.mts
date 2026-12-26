@@ -2034,8 +2034,8 @@ test('Macro view: the mode, its tab and observers rest while Macro shows and com
   } finally { env.fakes.restore(); }
 });
 
-test('Skiron layer is restored after the mode, and the liquidations zoomed-in-only setting is left alone', () => {
-  const env = setup({ width: 1400, height: 900, initial: { layer: 'skiron', liquidations: { on: true, near: false } } });
+test('the saved layer is restored after the mode, and the liquidations zoomed-in-only setting is left alone', () => {
+  const env = setup({ width: 1400, height: 900, initial: { layer: 'liquidation', liquidations: { on: true, near: false } } });
   try {
     const { store, controller } = env;
     controller.toggle();
@@ -2043,7 +2043,7 @@ test('Skiron layer is restored after the mode, and the liquidations zoomed-in-on
     assert.equal(store.state.liquidations.on, false, 'chart liquidation marks off in the mode');
     assert.equal(store.state.liquidations.near, false, 'the near setting is not touched');
     controller.leave();
-    assert.equal(store.state.layer, 'skiron', 'the person Skiron layer comes back');
+    assert.equal(store.state.layer, 'liquidation', 'the person liquidation layer comes back');
     assert.equal(store.state.liquidations.on, true);
     assert.equal(store.state.liquidations.near, false);
   } finally { env.fakes.restore(); }
@@ -2077,7 +2077,7 @@ test('the mode live margin keeps at least the map liveShare room (new phone lane
 });
 
 
-test('2: the saved BTC liquidation/skiron layer survives entering, leaving, a reload in the mode and a coin change in it', async () => {
+test('2: the saved BTC liquidation layer survives entering, leaving, a reload in the mode and a coin change in it', async () => {
   const fakes = installFakes({ width: 1400, height: 900 });
   const flush = async (n = 8): Promise<void> => { for (let i = 0; i < n; i++) await Promise.resolve(); };
   const savedLayer = (): unknown => (JSON.parse(fakes.storage.getItem('hlm-app-v2') ?? '{}') as { layer?: unknown }).layer;
@@ -2116,33 +2116,6 @@ test('2: the saved BTC liquidation/skiron layer survives entering, leaving, a re
     assert.equal(c3.active(), false);
     assert.equal(savedLayer(), 'liquidation', 'saved liquidation survives a coin change inside the mode');
     c3.destroy();
-
-    // Skiron while its pass is still loading (not offered yet): the saved skiron survives enter/leave/reload/coin change.
-    btc.set({ layer: 'skiron' }); await flush();
-    assert.equal(savedLayer(), 'skiron');
-    assert.equal(btc.state.layer, 'liquidity');
-    const c4 = runtime(btc, 'layer-B');
-    c4.toggle(); await flush();
-    assert.equal(c4.active(), true);
-    assert.equal(savedLayer(), 'skiron', 'entering keeps saved skiron while its pass is loading');
-    c4.leave(); await flush();
-    assert.equal(savedLayer(), 'skiron', 'leaving keeps saved skiron');
-    c4.toggle(); await flush();
-    assert.equal(savedLayer(), 'skiron');
-    c4.destroy();
-    const skReload = new RealStore(initialState(false, false), true);
-    await flush();
-    const c5 = runtime(skReload, 'layer-B'); await flush();
-    assert.equal(c5.active(), false);
-    assert.equal(savedLayer(), 'skiron', 'saved skiron survives a reload inside the mode');
-    assert.equal(skReload.state.layer, 'liquidity');
-    c5.toggle(); await flush(); c5.destroy();
-    const skEth = new RealStore(initialState(false, false), false);
-    await flush();
-    const c6 = runtime(skEth, 'layer-B'); await flush();
-    assert.equal(c6.active(), false);
-    assert.equal(savedLayer(), 'skiron', 'saved skiron survives a coin change inside the mode');
-    c6.destroy();
   } finally { fakes.restore(); }
 });
 
@@ -2194,37 +2167,6 @@ test('8: the mode heartbeat keeps beating while Macro rests it', async () => {
 });
 
 
-test('B: an Skiron offer while the mode holds the temporary layer changes nothing drawn; saved Skiron returns on leaving; without the mode it behaves as upstream', async () => {
-  const fakes = installFakes({ width: 1400, height: 900 });
-  const flush = async (n = 8): Promise<void> => { for (let i = 0; i < n; i++) await Promise.resolve(); };
-  const savedLayer = (): unknown => (JSON.parse(fakes.storage.getItem('hlm-app-v2') ?? '{}') as { layer?: unknown }).layer;
-  const runtime = (store: RealStore) => createFootprintModeRuntime({ store, dock: new FakeDock() as unknown as Dock, heat: new FakeHeat() as unknown as HeatPane, refreshPanel: () => {} }, { storage: fakes.storage, session: fakes.session, now: () => AT, pageId: 'skiron-offer' });
-  try {
-    const btc = new RealStore(initialState(false, false), true);
-    btc.set({ layer: 'skiron' }); await flush();
-    assert.equal(savedLayer(), 'skiron');
-    assert.equal(btc.state.layer, 'liquidity');
-    const c = runtime(btc);
-    c.toggle(); await flush();
-    assert.equal(c.active(), true);
-    assert.equal(savedLayer(), 'skiron');
-    assert.equal(btc.state.layer, 'liquidity');
-    btc.offerSkiron(true); await flush();
-    assert.equal(btc.state.layer, 'liquidity', 'the offer does not draw Skiron behind the footprint while the mode holds the layer');
-    assert.equal(savedLayer(), 'skiron', 'saved Skiron stays');
-    c.leave(); await flush();
-    assert.equal(savedLayer(), 'skiron', 'saved Skiron stays after leaving');
-    assert.equal(btc.state.layer, 'skiron', 'saved Skiron comes back on leaving');
-    c.destroy();
-
-    // A page that never uses the mode behaves exactly as upstream's offerSkiron.
-    const plain = new RealStore(initialState(false, false), true);
-    plain.set({ layer: 'skiron' }); await flush();
-    assert.equal(plain.state.layer, 'liquidity');
-    plain.offerSkiron(true); await flush();
-    assert.equal(plain.state.layer, 'skiron');
-  } finally { fakes.restore(); }
-});
 
 test('D: phone-landscape keeps More fixed at the rail end when Stats is an own tab', () => {
   const css = fs.readFileSync('src/rtb/mode/footprint-mode.css', 'utf8');

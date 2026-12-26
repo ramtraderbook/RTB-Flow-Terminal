@@ -38,12 +38,13 @@ function entryRow(placeholder: string, label: string, value: string, take: (text
 export function buildNotifyPanel(notify: Notify, draw: DrawController, store: Store, rerender: () => void, tools: HTMLElement, body: HTMLElement): void {
   const s = notify.settings, coin = currentCoin().coin;
   const where = notify.channels();
-  // The state in the strip at the top: what the switch does now, in one line.
+  // The state in the strip at the top: what the switch does now, in one line. Under a member's messages it stands with what it speaks of.
   const state = !s.on ? t('Notify is off') : !where.length ? t('Nowhere to send yet: switch on a pop-up or a phone channel below') : notify.sender.holder ? t('Sending from this tab') : t('Another tab of this coin sends; this one takes over when it closes');
-  const stateEl = el('span', { class: 'sound-state', textContent: state });
+  const { away } = notify, stateEl = el(away ? 'p' : 'span', { class: away ? 'panel-note notify-state' : 'sound-state', textContent: state });
   stateEl.dataset.state = !s.on || !where.length ? 'off' : notify.sender.holder ? 'on' : 'locked';
-  tools.append(stateEl);
 
+  // A member's messages that come without this page stand first, with the heading that sets what follows apart from them.
+  if (away) body.append(away(), stateEl); else tools.append(stateEl);
   body.append(
     switchRow(t('Send alerts'), t('A pop-up and messages to your phone for the alerts chosen below. They come from this tab: they stop when it closes or the computer sleeps. Sounds go their own way.'), s.on, on => { notify.set({ on }); rerender(); }),
     note(t('Alerts run in this tab: keep it open (a pinned tab is not put to sleep) and the computer awake. A phone gets messages; it does not watch the price itself.')),
@@ -76,9 +77,9 @@ export function buildNotifyPanel(notify: Notify, draw: DrawController, store: St
   }
 
   if (offered('telegram')) {
-    // Telegram: the person's own bot (a shared one's token would be in this open page for anyone to use).
+    // Telegram: the person's own bot (a shared one's token would be in this open page for anyone to use). A member has the page's bot as well, in the table above.
     const tg = s.telegram;
-    body.append(el('h5', { class: 'notify-channel', textContent: t('Telegram') }));
+    body.append(el('h5', { class: 'notify-channel', textContent: away ? t('Your own Telegram bot') : t('Telegram') }));
     if (tg.token && tg.chat) {
       body.append(
         switchRow(t('Send messages here'), tg.name ? t('Messages from your bot @{bot} to {name}.', { bot: tg.bot || '?', name: tg.name }) : t('Messages from your bot @{bot} to you.', { bot: tg.bot || '?' }), tg.on, on => { notify.set({ telegram: { ...tg, on } }); rerender(); }),
@@ -210,7 +211,7 @@ function bellRow(draw: DrawController, coin: string, d: Drawing, now: number, re
   how.value = d.alertOnce ? 'once' : 'every';
   how.disabled = d.locked;
   how.onchange = () => { draw.setBell(coin, d.id, { alertOnce: how.value === 'once' }); rerender(); };
-  const off = button('×', () => { draw.setBell(coin, d.id, { alert: false }); rerender(); }, t('Switch this bell off'), 'notify-bell-off');
+  const off = button('', () => { draw.setBell(coin, d.id, { alert: false }); rerender(); }, t('Switch this bell off'), 'notify-bell-off lone'); off.setAttribute('aria-label', t('Switch this bell off'));
   off.disabled = d.locked;
   return el('div', { class: 'notify-bell' }, name, how, off);
 }

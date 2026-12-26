@@ -1,7 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { liqProfile, liqStanding, parseTriggerGroups, parseTriggers, subtractTriggers, type LiqLevels, type LiqStanding } from '../src/app/liq-levels.ts';
-import { breadthBars, breadthMax, oneTraderSteps, parseTakeBreadth, takeCountAt } from '../src/app/take-breadth.ts';
+import { breadthBars, breadthMax, oneTraderIn, oneTraderSteps, parseTakeBreadth, takeCountAt } from '../src/app/take-breadth.ts';
+import { CIRCLE_MARK, circleColor, oneTraderLines, paintCircleLit, type OneTraderCard } from '../src/app/take-circle.ts';
+import { ownMarks } from '../src/app/infobox.ts';
+import { PALETTES } from '../src/app/theme.ts';
 import { liqCardLines } from '../src/app/hover-rows.ts';
 
 /** How many traders wait to take profit at each price, and the steps one of them makes (Karl, 2026-12-22). Mark 1,000, bins of $10, bands of $20. */
@@ -56,7 +59,7 @@ test('the strip: a bar a band while its orders stand, scaled by the traders on t
 
 test('a circle stands on a step one trader makes: half the band or more, and a tenth of the curve or more', () => {
   const l = takes(), b = l.breadth!, s = stood(l), prof = liqProfile(s, 10, 900, 1100, 1000);
-  assert.deepEqual(oneTraderSteps(b, s, prof), [{ p: 1065, usd: 50_000 + 200_000, side: 'short' }], 'halfway up its step; a third of a band is not one trader\'s');
+  assert.deepEqual(oneTraderSteps(b, s, prof), [{ p: 1065, usd: 50_000 + 200_000, side: 'short', tall: 400_000, band: 53 }], 'halfway up its step; a third of a band is not one trader\'s');
   assert.deepEqual(oneTraderSteps(b, s, liqProfile(s, 10, 900, 1050, 1000)), [], 'none out of view');
 });
 
@@ -66,4 +69,44 @@ test('the card says the band\'s traders, the ones together where there are some,
   assert.deepEqual(said({ lo: 1040, hi: 1060, wallets: 7, together: 5, top: 9_000 }), [['Traders taking profit, 1,040–1,060', '7'], ['Same order, placed together', '5'], ['Largest wallet', '$9K']]);
   assert.deepEqual(said({ lo: 1060, hi: 1080, wallets: 3, together: 0, top: 390_000 }).length, 2);
   assert.deepEqual(said(null), []);
+});
+
+test('a circle knows what it stands for: its band, all that still waits there, and the one trader\'s part, never more than is left', () => {
+  const l = takes(), b = l.breadth!, s = stood(l);
+  assert.deepEqual(oneTraderIn(b, s, 'short', 53), { lo: 1060, hi: 1080, all: 400_000, top: 390_000, at: 1065 });
+  assert.equal(oneTraderIn(b, s, 'long', 53), null, 'nobody of the other side there');
+  assert.equal(oneTraderIn(b, s, 'short', 99), null, 'no such band');
+  // Price has taken half of the row since the orders were read: the largest one's figure is from then, and no part is larger than the whole.
+  const n = l.k.length, none = { first: new Float64Array(n).fill(NaN), gone: new Float64Array(n).fill(NaN), frac: new Float64Array(n) }, k = [...l.k].indexOf(106);
+  const half = { first: new Float64Array(n).fill(NaN), gone: new Float64Array(n).fill(NaN), frac: new Float64Array(n) }; half.first[k] = 1; half.frac[k] = 0.5;
+  const f = oneTraderIn(b, liqStanding(l, { long: none, short: half }), 'short', 53)!;
+  assert.ok(f.all < 400_000 && f.top === f.all, JSON.stringify(f));
+});
+
+test('the circle\'s own card: one trader, their part beside everyone else\'s, where they buy or sell, and what follows if they cancel', () => {
+  const card = (o: Partial<OneTraderCard> = {}): OneTraderCard => ({ side: 'long', lo: 44_300, hi: 44_400, all: 14.8e6, top: 11.8e6, from: 44_320, to: 44_330, price: 48_800, ...o });
+  const said = (o: Partial<OneTraderCard> = {}): unknown[] => oneTraderLines(card(o)).map(x => [x.label ?? '', x.text]);
+  assert.deepEqual(said(), [['', 'One trader makes most of this step'], ['Take profits 44,300–44,400', '$14.8M'], ['', '80%'], ['This trader', '$11.8M · 80%'], ['Everyone else', '$3M · 20%'],
+    ['Buys at', '44,320–44,330 (−9.2%)'], ['', 'If this trader cancels, most of the step is gone.']]);
+  const lines = oneTraderLines(card());
+  assert.deepEqual([lines[0]!.mark, lines[0]!.color, lines[2]!.share! > 0.79 && lines[2]!.share! < 0.8, lines[2]!.color], [CIRCLE_MARK.long, 'buy', true, 'buy'], 'the circle before its words, and the bar in the colour of what the orders do');
+  const above = oneTraderLines(card({ side: 'short', lo: 51_200, hi: 51_300, from: 51_250, to: 51_260 }));
+  assert.deepEqual([above[0]!.mark, above[0]!.color, above.find(x => x.label === 'Sells at')!.text], [CIRCLE_MARK.short, 'sell', '51,250–51,260 (+5.0%)']);
+  // All of it theirs: nobody else is named, and the bar is full.
+  const alone = oneTraderLines(card({ top: 14.8e6 }));
+  assert.deepEqual(alone.map(x => x.text), ['One trader makes this step', '$14.8M', '100%', '$14.8M · 100%', '44,320–44,330 (−9.2%)', 'If this trader cancels, the step is gone.']);
+  assert.equal(alone[2]!.share, 1);
+  // Nearly all: neither has all nor nothing, whatever the rounding says.
+  assert.deepEqual(said({ top: 14.74e6 }).slice(0, 5), [['', 'One trader makes this step'], ['Take profits 44,300–44,400', '$14.8M'], ['', '>99%'], ['This trader', '$14.7M · >99%'], ['Everyone else', '$60K · <1%']]);
+  assert.ok(!said({ price: NaN }).some(x => /NaN|%\)/.test(String((x as string[])[1]))), 'no distance where the price is not known');
+});
+
+test('the circle is the colour of what its orders do, on the chart, before its words and while it is pointed at', () => {
+  const p = PALETTES.nightfall, calls: unknown[][] = [], ctx = new Proxy({} as Record<string, unknown>, { get: (o, k) => k in o ? o[k as string] : (...a: unknown[]) => { calls.push([k, ...a]); }, set: (o, k, v) => { o[k as string] = v; if (k === 'strokeStyle' || k === 'fillStyle') calls.push([k, v]); return true; } }) as unknown as CanvasRenderingContext2D;
+  assert.deepEqual([circleColor('long', p), circleColor('short', p)], [p.candleUp, p.candleDown], 'the shorts\' buys below the price, the longs\' sells above it');
+  ownMarks.get(CIRCLE_MARK.short)!(ctx, 20, 30, 14, p);
+  assert.ok(calls.some(c => c[0] === 'strokeStyle' && c[1] === p.candleDown) && calls.some(c => c[0] === 'arc' && c[1] === 20 && c[2] === 30) && !calls.some(c => c[0] === 'fill'), 'hollow, as on the curve');
+  calls.length = 0; paintCircleLit(ctx, 50, 60, [40, 59, 60, 61], p.candleUp, p.panel);
+  assert.deepEqual(calls.filter(c => c[0] === 'moveTo' || c[0] === 'lineTo').map(c => c.slice(1)), [[40, 59], [60, 61]], 'its whole step');
+  assert.ok(calls.some(c => c[0] === 'fillStyle' && c[1] === p.candleUp) && calls.some(c => c[0] === 'fill'), 'filled');
 });

@@ -38,14 +38,11 @@ html[data-layout^="phone"] .pane-head.ph-row > .ph-key { position: relative; fle
 html[data-layout^="phone"] .pane-head.ph-row > .ph-key[hidden] { display: none; }
 html[data-layout^="phone"]:not([data-frame="bevel"]) .pane-head.ph-row > .ph-key.open { background: color-mix(in srgb, var(--ui) 16%, var(--panel)); border-color: var(--ui); }
 .ph-dot { position: absolute; right: 5px; top: 5px; width: 6px; height: 6px; border-radius: 50%; background: var(--ui); display: none; }
-.ph-settings.changed > .ph-dot { display: block; }
+.ph-settings { --lone: var(--lone-sliders-20); } .ph-settings.changed > .ph-dot { display: block; }
 
 /* The Depth pane's lens: over the plot on a desktop, a key of the row here, its glass filled while it is on. */
 html[data-layout^="phone"] .pane.phoned > .depth-lens { display: none; }
-.ph-lens svg { width: 20px; height: 20px; overflow: visible; }
-.ph-lens :is(.lens-ring, .lens-handle) { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
-.ph-lens .lens-glass { fill: transparent; } .ph-lens.on .lens-glass { fill: color-mix(in srgb, currentColor 30%, transparent); }
-.ph-lens .lens-glint { fill: none; stroke: currentColor; stroke-width: 1.2; stroke-linecap: round; opacity: 0; } .ph-lens.on .lens-glint { opacity: .9; }
+.ph-lens { --lone: var(--lone-lens-20); } .ph-lens.on { --lone: var(--lone-lens-on-20); }
 
 /* ---- one of two or three ------------------------------------------------------------------------------------------------------------------- */
 :is(.ph-row, .ph-drawer) .ph-slot { position: relative; flex: none; display: flex; box-sizing: border-box; height: 40px; border-radius: var(--radius); background: var(--well, var(--bg)); }
@@ -63,7 +60,7 @@ html[data-layout^="phone"] :is(.ph-row, .ph-drawer) .ph-slot.listed > button.ph-
 .ph-slot.listed::after { display: none; }
 /* One key with a list. */
 html[data-layout^="phone"] :is(.ph-row, .ph-drawer) button.ph-pick { display: flex; align-items: center; justify-content: space-between; gap: 6px; box-sizing: border-box; height: 40px; min-height: 0; margin: 0; padding: 0 8px 0 10px; border-radius: var(--radius); font-size: 13px; font-weight: 600; line-height: 1.15; white-space: nowrap; }
-.ph-arrow { flex: none; width: 14px; height: 14px; background: currentColor; opacity: .75; -webkit-mask: var(--mark-chevron) center / contain no-repeat; mask: var(--mark-chevron) center / contain no-repeat; }
+.ph-arrow { flex: none; align-self: stretch; width: 14px; background: currentColor; opacity: .75; -webkit-mask: var(--lone-chevron-14) center / 100% 100% no-repeat; mask: var(--lone-chevron-14) center / 100% 100% no-repeat; }
 
 /* ---- the drawer ------------------------------------------------------------------------------------------------------------------------------- */
 /* At the menu sheet's own heights: over the page's one glass canvas (`.ui-glass`, 50; 53 in full screen), which paints a sheet's glass from under it. */
@@ -84,8 +81,7 @@ html[data-layout^="phone"] .ph-top > button.ph-reset { width: auto; padding: 0 1
 html[data-layout^="phone"] .ph-top > button.ph-reset[hidden] { display: none; }
 html[data-layout^="phone"] .ph-top > button.help { font-size: 0; line-height: 0; } html[data-layout^="phone"] .ph-top > button.help::after { inset: 0; }
 /* The bevel frame draws its help key as a 16 px box with a pixel mark: here it is a key like the others, its mark twice as large, as on the sheets. */
-:root[data-frame="bevel"][data-layout^="phone"] .ph-top > button.help { width: 40px; height: 40px; margin: 0; }
-:root[data-frame="bevel"][data-layout^="phone"] .ph-top > button.help::before { left: calc(50% - 6px); top: calc(50% - 9px); width: 12px; height: 18px; -webkit-mask-size: 12px 18px; mask-size: 12px 18px; }
+:root[data-frame="bevel"][data-layout^="phone"] .ph-top > button.help { width: 40px; height: 40px; margin: 0; --lone: var(--lone-bv-question-2x); }
 .ph-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
 .ph-set { display: flex; align-items: center; justify-content: space-between; gap: 12px; box-sizing: border-box; min-height: 45px; padding: 2px var(--ph-edge, 10px); border-top: 1px solid color-mix(in srgb, var(--line) 70%, transparent); }
 .ph-set:first-child { border-top: 0; min-height: 44px; }

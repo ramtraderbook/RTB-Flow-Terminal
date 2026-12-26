@@ -32,7 +32,7 @@ export const CYCLES: readonly Tool[] = [
     figures(c) { const a = Math.min(c.a[0]!.t, c.a[1]!.t), u = Math.abs(c.a[1]!.t - c.a[0]!.t); return [figure(t('One step'), lasted(u / DAY)), ...(u >= DAY ? nextOf(c, [a + (Math.floor((c.last - a) / u) + 1) * u]) : [])]; },
   },
   {
-    id: 'arches', family: 'cycles', points: 2, ruler: 'none', look: { width: 1, color: 'blue' }, tested: 'time', auto: 'swing', steps: () => [t('One low'), t('The next one')], glyph: '<path d="M2 18a5 5 0 0 1 10 0 5 5 0 0 1 10 0"/><path d="M2 18h20"/>',
+    id: 'arches', family: 'cycles', points: 2, ruler: 'none', look: { width: 1, color: 'blue' }, tested: 'time', auto: 'swing', steps: () => [t('One low'), t('The next one')], glyph: '<path d="M2 14.5a5 5 0 0 1 10 0 5 5 0 0 1 10 0"/><path d="M2 14.5h20"/>',
     name: () => t('Time arches'), says: () => t('Arches of one length side by side along the bottom of the chart, from low to low.'),
     build(c) {
       const a = Math.min(c.a[0]!.t, c.a[1]!.t), u = Math.abs(c.a[1]!.t - c.a[0]!.t), wide = c.pr.x(a + u) - c.pr.x(a), foot = c.pr.h - 2; if (u < DAY / 2 || wide < 5) return; const tall = Math.min(wide / 2, c.pr.h * 0.42);
@@ -41,7 +41,7 @@ export const CYCLES: readonly Tool[] = [
     figures(c) { const a = Math.min(c.a[0]!.t, c.a[1]!.t), u = Math.abs(c.a[1]!.t - c.a[0]!.t); return [figure(t('One arch'), lasted(u / DAY)), ...(u >= DAY ? nextOf(c, [a + (Math.floor((c.last - a) / u) + 1) * u]) : [])]; },
   },
   {
-    id: 'sine', family: 'cycles', points: 2, look: { width: 2, color: 'blue' }, auto: 'swing', steps: () => [t('A low'), t('The high after it')], glyph: '<path d="M2 17c3 0 3-10 6-10s3 10 6 10 3-10 6-10"/>',
+    id: 'sine', family: 'cycles', points: 2, look: { width: 2, color: 'blue' }, auto: 'swing', steps: () => [t('A low'), t('The high after it')], glyph: '<path d="M3 17c3 0 3-10 6-10s3 10 6 10 3-10 6-10"/>',
     name: () => t('Sine wave'), says: () => t('Repeats a swing from low to high across the chart, showing where the market followed it and where it did not.'),
     build(c) { const [a, b] = [c.a[0]!, c.a[1]!], u = b.t - a.t; if (Math.abs(u) < DAY / 2) return; const from = c.t0, to = c.t1, n = Math.min(900, Math.max(60, Math.ceil(c.pr.w / 3))); c.line(Array.from({ length: n + 1 }, (_, i) => { const x = from + (to - from) * i / n; return c.at(x, c.mix(a.p, b.p, 0.5 - 0.5 * Math.cos(Math.PI * (x - a.t) / u))); })); },
     figures(c) {
@@ -50,7 +50,7 @@ export const CYCLES: readonly Tool[] = [
     },
   },
   {
-    id: 'again', family: 'cycles', points: 1, ruler: 'none', look: { width: 1, color: 'blue' }, tested: 'time', auto: 'point', steps: () => [t('The day')], glyph: '<path d="M4 4h16v16H4zM4 9h16M8 2v4M16 2v4"/><path d="M12 12v5M9.5 14.5h5"/>',
+    id: 'again', family: 'cycles', points: 1, ruler: 'none', look: { width: 1, color: 'blue' }, tested: 'time', auto: 'point', steps: () => [t('The day')], glyph: '<path d="M4 5h16v16H4zM4 10h16M8 3v4M16 3v4"/><path d="M12 13v5M9.5 15.5h5"/>',
     name: () => t('Same day, other years'), says: () => t('Marks the same day in other years, or the same point in other four-year stretches, and shows what followed each time.'),
     opts: { every: { kind: 'pick', label: () => t('Every'), start: '1', of: () => [['1', tn(1, '{n} year', '{n} years')], ['4', tn(4, '{n} year', '{n} years')]] }, within: { kind: 'pick', label: () => t('What followed'), start: '365', of: () => [['30', tn(30, '{n} day', '{n} days')], ['90', tn(90, '{n} day', '{n} days')], ['365', tn(1, '{n} year', '{n} years')]] } },
     build(c) { for (const x of years(c)) { c.upright(x.t, x.k === 0 ? { w: 1.6 } : { alpha: 0.75, dash: [4, 3] }); if (x.d < 0) continue; const q = c.at(x.t, c.days!.c[x.d]!), v = after(c.days!, x.d, Number(c.opt('within', '365'))); c.dot(q, 3.5); if (Number.isFinite(v)) c.text({ x: q.x + 7, y: q.y }, changeText(v), { look: { ink: v >= 0 ? 'good' : 'bad' } }); } },

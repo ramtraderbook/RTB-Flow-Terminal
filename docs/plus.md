@@ -18,9 +18,10 @@ Since the launch of the tiers (`PLUS_TIERS`, below) Plus is $10 a month through 
 | The BTC liquidation-level history before the free days (today and the 7 UTC days before), and the four-hour rollups a view wider than 120 days reads (`/v1/plus/btc/*-4h.json`) | Plus |
 | The PnL positions, on a computer (the Chart deck's "PnL positions"): a dot per BTC position still open at its day's closing snapshot, at average entry price and recorded opening minute, and a pane of the new positions per 6 hours; the +PnL traders' by default, the −PnL traders' and everyone's too (the levels service's `/v1/plus/btc/positions*` routes) | Plus |
 | The trade history on the chart: BTC's footprint, Bar stats, flow and delta, Flow history, volume, large trades and liquidations from before what the page holds itself, back to early November 2026 (`src/app/archive/`; the history recorder's files behind secret links, `/v1/data/btc/latest.json`) | Plus |
-| The Compass, in the Macro view: how far Bitcoin's price stands from a balance of its own, for every day since 2011, in seven zones (`/v1/plus/btc/compass.json`) | Plus |
+| The Compass, in the Macro view: how far Bitcoin's price stands from a balance of its own, for every day since 2011, in seven zones (`/v1/plus/btc/compass-open.json`, read without a pass) | free since 2026-12-25 |
+| The Compass's four signals as messages while the page is closed, by web push, by Telegram, or both (`src/app/away/`, below) | Plus |
 | Horizon, in the Macro view: the range Bitcoin's price could move in over the next two years, made anew after every daily close, with its record (`/v1/plus/btc/horizon.json`) | Pro |
-| Skiron (where liquidations would land in the next hour), Argus's warnings and the strip of lights with its news, the recorded data to download | Pro |
+| Skiron (where liquidations would land in the next hour), Argus's anomalies in a strip of lights and its warnings, on the page and on your phone, the recorded data to download | Pro |
 
 Before the launch (Plus free, 2026-11-24 to the launch) everything above was open to everyone, except the PnL positions, which came with
 the tiers.
@@ -144,15 +145,41 @@ which comes back with Plus (`effectiveView` in `src/app/liq-view.ts`).
   refusal, no link (a failed request stops the asking for five minutes, a link that ran out on its way for 30 seconds, a refused pass for
   one minute), a file on another origin (a local stand-in) or a link that cannot be reached reads the file the old way, with the pass.
 - **The Macro view's files** (the Compass and Horizon, `src/app/macro/compass-source.ts`, `horizon-source.ts`): the whole answer in one
-  file each, worked out by the levels service just after midnight UTC, the Compass read through the data link and Horizon through the
-  $100 tier's (`HORIZON_ENT` in `src/app/plus/config.ts`: with 10 there and `horizon_to_plus` on the service it is Plus's). They are asked for while a member has
-  them on, once a day; until the day that has just ended is in the file, again every five minutes, and every half hour where a
-  service has none. Every member gets the same file, made beforehand: nothing of a request enters the calculation. What was read is
-  dropped the moment the pass ends.
+  file each, worked out by the levels service just after midnight UTC. **The Compass** is everybody's since 2026-12-25: its file,
+  `/v1/plus/btc/compass-open.json`, is read without a pass, as the free levels files are, and its balance is made of the same two things as
+  the public AHR999 index (what buying every day cost on average over 200 days, and the long-term growth curve). **Horizon** is read through the
+  $100 tier's data link (`HORIZON_ENT` in `src/app/plus/config.ts`: with 10 there and `horizon_to_plus` on the service it is Plus's), and what was
+  read of it is dropped the moment the pass ends. Each is asked for once a day; until the day that has just ended is in the file, again every five
+  minutes, and every half hour where a service has none. Everybody gets the same file, made beforehand: nothing of a request enters the calculation.
 - **The $100 tier's own files** (`src/app/inner/`): a pass of level 100 gets a second link for them (`/v1/plus/btc/live-link.json`, the
   service's own answer, never kept by anybody), and neither link opens the other's files. The code that draws them is a file of its own,
   fetched with the first such pass; nobody else's page asks for them, names them or shows that there is such a thing, as with the data
   files (`src/app/data/`).
+- **Messages while the page is closed** (`src/app/away/`, Karl, 2026-12-24). Two things only: a signal of the Compass, for Plus and Pro (what
+  Plus adds to the Compass now that it is free), and a volatility warning, for Pro alone. The Worker looks for them, sends them and keeps what
+  that needs (`/v1/bell`, its README, "The bell"); the page asks it what this member may have, and shows nothing where it answers 404. Each
+  comes to one or both of two places: **this browser**, by web push, and **the member's Telegram**, through the page's one bot. In each
+  instrument's own panel there is one switch a place, and the Notify panel has all of them as a table, above the alerts that run only while
+  the page is open.
+  - *A press does everything*: the browser's question, or a link into Telegram that works once and for ten minutes (on a computer as a QR
+    code, made in the page: `qr.ts`); then at once an example, seen to leave and to arrive. A switch stands half way over while something
+    is still to happen, and a press then ends it. "Try it with the page closed" sends an example when the page is left, or after ten seconds.
+    Pressed while the membership's pass is being renewed, it waits up to eight seconds for the next one.
+  - *An iPhone or iPad* allows web push only to a page on the Home Screen, so Telegram stands first there and the way to the Home Screen
+    under "Show how". Whoever connects Telegram once has it on every device they use Telegram on.
+  - *The worker* (`alert.worker.ts`, which `scripts/alert-worker.mts` builds to `/alert-worker.js`) shows a message and opens the page at
+    what it speaks of (`#ring-…`). It answers no request and caches nothing, and no page is under it (its scope is a folder that is not
+    there), so it cannot serve an old build. The same message sent twice replaces itself in silence, by its tag.
+  - *One pop-up, not two*: while the page is open, `Notify.covered` leaves its own pop-up out for what comes to this browser by itself.
+  - *Kept*: here, the name of this browser's address and what it was switched on for (`lmf.away`, `away.ts`); once a day the page makes
+    sure that the address is still there. There, the address or the chat's number, both encrypted, beside a keyed mark of the membership.
+    No name and nothing a person writes to the bot. All of it goes when the last switch of a place goes off, with `/stop` or a blocked bot, and
+    about two days after the membership ends. The [privacy page](../src/app/public/privacy/index.html) says it in full, under "Messages while the
+    page is closed"; whoever changes what is kept changes it there too. The Guide's section is "Messages with the page closed" (`#guide/messages`).
+  - *What browsers do* (measured 2026-12-25, Chrome 159): the first address a browser ever makes takes up to 50 s; and Google's push
+    service called about one new address in five gone for its first seconds. So the page waits up to 90 s for an address and 30 s for the
+    first example, and the Worker asks again before it believes that an address is gone. Brave needs a setting of its own; `browser.ts`
+    knows both.
 
 `FREE_DAYS` (7) is one constant in `src/app/plus/config.ts`, and one variable of the server's. A day file is free when its UTC day starts
 at or after `floor(now / 86,400,000) * 86,400,000 - FREE_DAYS * 86,400,000`.
@@ -179,6 +206,7 @@ at or after `floor(now / 86,400,000) * 86,400,000 - FREE_DAYS * 86,400,000`.
     its answer means, the form and its styles (one file the app and the page both load).
   - `sheet-entry.ts` (what the page fetches on demand: the styles, the demo and `sheet.ts`), `sheet.ts`, `sheet.css`: the presentation
     sheet; `present.ts` and `present.css`: the parts the Plus page shares (the hero, the feature sections, what stays free).
+  - `where.ts`: which view a feature is found in, its name and its small knob (kept apart so that the page can read it without the presentation).
   - `demo/`: the demo (made-up numbers labelled as such, its own store, never the page's settings); `demo-levels.ts` puts the page's own
     levels control on the demo's store.
   - `page.ts`, `index.html`, `page.css`, `boot.ts`: the Plus page (`plus/`), the only page with the checkout or another site's script;
@@ -190,6 +218,9 @@ at or after `floor(now / 86,400,000) * 86,400,000 - FREE_DAYS * 86,400,000`.
 
 ## The presentation, and the key in the app
 
+- **Each side goes by view** (`where.ts`, `present.ts` `part`): the features found in the Live view, in the Macro view and in both stand each under that view's
+  name, with the view knob turned there, and the view on the screen comes first. The name stays at the top while its part scrolls by. The demo of the levels is the
+  Live view's. The member's list and the phone's doors (`panel.ts` `havingList`) go the same way. A sentence of a feature no longer says where it is: its part does.
 - **What the Plus button looks like** (`button.ts`, `styles.css`; the same in the Live and the Macro bar, on a phone and a computer): `data-tier` on the key says
   which plan's pass is in force. `none`: a plain key, on the compact bar with an accent edge and word. `plus`: solid in the accent. `pro`: the word PRO on a night
   plate, a light rising along its lower edge (once as it comes on; still with reduced motion). While a pass is being checked a light runs under the word on the
@@ -215,7 +246,7 @@ at or after `floor(now / 86,400,000) * 86,400,000 - FREE_DAYS * 86,400,000`.
   confused where plus ends and Pro starts"). Under the tiers the sheet's head is a switch (`present.ts` `sideSwitch`), one side in sight at
   a time, each with its own hero, sections, price and place in its scroll; the Plus page has the same (`#pro` in the address opens it on
   Pro). Pro's side (`proFeatures`, its pictures `pro-pictures.ts`) says first that all of Plus is included. The order is the view's it is opened
-  from: in the Macro view the Compass comes first on Plus's side and Horizon first on Pro's, in the Live view the next hour does. A section
+  from: in the Macro view the Compass's signals come first on Plus's side and Horizon first on Pro's, in the Live view the next hour does. A section
   asked for that is one of Pro's (`PRO_SECTIONS`, Horizon while it is not in Plus) opens the sheet on that side; a member of Plus is not
   asked to log in there again, and their status pop-up has "See what Pro adds" beside "See what Plus adds". A member of Pro reads Pro as its title, with Skiron, Argus and the data to download first in its list, each a way to it.
 - **A key entered in the app** or on the Plus page goes to the renewal (`POST /v1/pass/renew`), in the same masked field with Reveal (the

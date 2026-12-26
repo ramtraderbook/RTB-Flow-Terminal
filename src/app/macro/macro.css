@@ -26,10 +26,10 @@
 .toolbar.mc-bar .mc-inst { padding-right: 1px; }
 .mc-bar .mc-inst[hidden], .mc-bar > .deck[hidden] { display: none; }
 .mc-insts { display: grid; grid-auto-flow: column; grid-template-rows: auto auto; gap: 3px; }
-/* The page's own deck: words as wide as they are, the Guide taking what is left of its row, and the camera a small square. */
+/* The page's own deck: Plus and the Guide in equal parts of their row, unless a language's word needs more, and the camera a small square. */
 .toolbar.cockpit.mc-bar .deck-tools.mc-own .deck-row:first-of-type { display: flex; }
-.toolbar.cockpit.mc-bar .deck-tools.mc-own .deck-row:first-of-type > :not(.plus-btn, .icon-btn) { flex: 1 1 auto; }
-.toolbar.cockpit.mc-bar .deck-tools.mc-own .deck-row:first-of-type > .icon-btn { flex: none; width: 24px; }
+.toolbar.cockpit.mc-bar .deck-tools.mc-own .deck-row:first-of-type > :not(.icon-btn) { flex: 1 1 0; width: auto; min-width: max-content; }
+.toolbar.cockpit.mc-bar .deck-tools.mc-own .deck-row:first-of-type > .icon-btn { flex: none; width: 24px; min-height: 0; }
 .toolbar.cockpit.mc-bar .deck-tools.mc-own .deck-row:last-of-type { grid-template-columns: auto minmax(0, 1fr); }
 /* The panel of lamps: a recessed plate with a cell for every indicator. */
 .toolbar.mc-bar .mc-lamps { height: auto; display: inline-flex; align-items: center; justify-content: center; min-height: 0; padding: 0 5px; background: var(--bg); border: 1px solid var(--line); box-shadow: inset 0 1px 3px rgba(0, 0, 0, .22); }
@@ -80,8 +80,9 @@
 /* The Compass: the same window with its seven zones for a scale, over the reading, as tall as the deck's two rows; and Horizon beside it, with its range of the year ahead. */
 :is(.deck-mc-compass, .deck-mc-horizon) > .deck-row { flex: 1 1 auto; align-items: stretch; }
 :is(.deck-mc-compass, .deck-mc-horizon) .split { display: flex; align-items: stretch; } .toolbar :is(.deck-mc-compass, .deck-mc-horizon) .split > .split-cfg { height: auto; }
-/* The lamp stands beside the reading, under the window, which has the key's whole width. */
+/* The lamp stands beside the reading, under the window, which has the key's whole width: no lamp's own rule may keep room for it on the left. */
 .toolbar.mc-bar :is(.mc-compass, .mc-horizon, .mc-all) { height: auto; display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; min-width: 64px; padding: 2px 4px; line-height: 1.15; }
+:root:not([data-bar="compact"]) .toolbar.cockpit.mc-bar .led-btn:is(.mc-compass, .mc-horizon, .mc-all) { padding: 2px 4px; }
 :root:not([data-bar="compact"]) .toolbar.mc-bar :is(.mc-compass, .mc-horizon, .mc-all)::before { translate: 0 12px; } :is(.mc-compass, .mc-horizon, .mc-hz-draw).locked::before { display: none; }
 .mc-bar :is(.mc-compass, .mc-horizon, .mc-all) > b { margin-left: 11px; font-size: 13px; font-variant-numeric: tabular-nums; }
 :is(.mc-compass, .mc-horizon) > .plus-tag { margin-left: 0; } :is(.mc-compass, .mc-horizon) > [hidden] { display: none; }
@@ -108,7 +109,7 @@ html[data-bar="compact"] .mc-hz-pair > .mc-hz-draw { display: inline-flex; align
 :root[data-frame="bevel"]:not([data-bar="compact"]) .toolbar.mc-bar :is(.mc-compass, .mc-horizon, .mc-all) { padding: 2px 4px; } :root[data-frame="bevel"]:not([data-bar="compact"]) .mc-bar :is(.mc-compass, .mc-horizon, .mc-all) > b { margin-left: 16px; }
 /* On a phone the lamp is at the left again. All signals have no name there: beside their figure the word for the end of the scale it is at says what it is of. */
 .mc-word { display: none; }
-html[data-bar="compact"] .mc-bar .mc-swipe > :is(.mc-compass, .mc-horizon, .mc-all) { flex-direction: row; gap: 7px; min-width: 0; padding: 0 10px 0 22px; } html[data-bar="compact"] .mc-bar .mc-swipe > .mc-all { gap: 4px; padding: 0 5px 0 17px; } html[data-bar="compact"] .mc-swipe > .mc-all::before { left: 5px; }
+html[data-bar="compact"] .mc-bar .mc-swipe > :is(.mc-compass, .mc-horizon, .mc-all) { flex-direction: row; gap: 7px; min-width: 0; padding: 0 10px 0 22px; } html[data-bar="compact"] .mc-bar .mc-swipe > :is(.mc-compass, .mc-horizon).locked { padding: 0 10px; } html[data-bar="compact"] .mc-bar .mc-swipe > .mc-all { gap: 4px; padding: 0 5px 0 17px; } html[data-bar="compact"] .mc-swipe > .mc-all::before { left: 5px; }
 html[data-bar="compact"] .mc-all > b { min-width: 2ch; text-align: right; } html[data-bar="compact"] .mc-word { display: inline-grid; font-size: 12px; font-weight: 600; }
 .mc-word > i { grid-area: 1 / 1; font-style: normal; visibility: hidden; } .mc-word[data-end="low"] > .low { visibility: visible; color: var(--bid-ink, var(--bid)); } .mc-word[data-end="high"] > .high { visibility: visible; color: var(--ask-ink, var(--ask)); }
 html[data-bar="compact"] .mc-swipe > :is(.mc-compass, .mc-horizon) > .mc-cname { display: inline; } html[data-bar="compact"] .mc-swipe > :is(.mc-compass, .mc-horizon, .mc-all) > b { margin-left: 0; }
@@ -130,7 +131,7 @@ html[data-bar="compact"] .mc-ends { grid-area: ends; display: flex; align-items:
 html[data-bar="compact"] .mc-rows > .mc-views { grid-area: views; margin-left: var(--mc-views-on, 0px); }
 html[data-bar="compact"] .mc-rows > .mc-pen { grid-area: pen; width: 44px; padding: 0 0 0 14px; display: inline-flex; align-items: center; justify-content: center; }
 html[data-bar="compact"] .mc-rows > .mc-pen::before { left: 7px; }
-html[data-bar="compact"] .mc-ends > .mc-more { flex: none; width: 44px; padding: 0; font-size: 18px; font-weight: 700; }
+html[data-bar="compact"] .mc-ends > .mc-more { flex: none; width: 44px; padding: 0; --lone: var(--lone-dots-18); }
 html[data-bar="compact"] .mc-swipe { grid-area: swipe; align-self: start; display: flex; align-items: center; gap: 6px; margin: 0 -10px; padding: 0 10px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
 @media (max-width: 680px) {
   html[data-layout="phone"][data-bar="compact"] .mc-bar .mc-rows { grid-template: "coin head head head" 46px "swipe swipe views pen" 44px / auto minmax(0, 1fr) auto 44px; }
@@ -157,7 +158,19 @@ html[data-bar="compact"] .mc-bar .mc-swipe > .mc-lamps { height: 38px; padding: 
 .mc-candle { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; font-variant-numeric: tabular-nums; padding: 0 4px 1px 2px; align-self: flex-start; background: color-mix(in srgb, var(--bg) 72%, transparent); }
 .mc-candle strong { font-size: 15px; }
 .mc-grain { color: var(--muted); }
-.mc-day { font-weight: 600; } .mc-whole { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
+.mc-day { font-weight: 600; }
+/* A phone's second line: the key the lines' names lie behind, with a mark in each one's colour, and how far the price is from its high. */
+.mc-lead { display: contents; }
+.mc-under { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; }
+:is(.mc-under, .mc-candle, .mc-namekey)[hidden] { display: none; }
+.mc-under > .mc-candle { align-self: center; }
+.mc-namekey { position: relative; display: inline-flex; align-items: center; gap: 3px; min-height: 0; height: 24px; padding: 0 7px 0 5px; }
+.mc-namekey::before { content: ""; flex: none; align-self: stretch; width: 11px; margin-right: 2px; background: currentColor; -webkit-mask: var(--lone-chevron-11) center / 100% 100% no-repeat; mask: var(--lone-chevron-11) center / 100% 100% no-repeat; }
+.mc-namekey[aria-expanded="true"]::before { transform: rotate(180deg); }
+.mc-namekey > .mc-key { width: 9px; } .mc-namekey.many { gap: 2px; } .mc-namekey.many > .mc-key { width: 6px; }
+/* A finger finds it from a little around it; open, the names begin right under it. */
+.mc-namekey::after { content: ""; position: absolute; inset: -7px -8px -8px; } .mc-namekey[aria-expanded="true"]::after { bottom: -1px; }
+.mc-legend.folded :is(.mc-lines, .mc-hz.calm) { display: none; }
 .mc-part { display: inline-flex; gap: 4px; align-items: baseline; }
 .mc-part i { font-style: normal; color: var(--muted); }
 .mc-part b { font-weight: 600; }
@@ -172,11 +185,10 @@ html[data-bar="compact"] .mc-bar .mc-swipe > .mc-lamps { height: 38px; padding: 
 /* A line off its own place: its multiple stands out, with the way back beside it. */
 .mc-place { display: inline-flex; gap: 2px; }
 .mc-line.moved .mc-by { color: var(--bg); background: var(--text); border-color: var(--text); }
-.mc-home { position: relative; min-height: 0; width: 20px; height: 17px; padding: 0; }
+.mc-home { min-height: 0; width: 20px; height: 17px; padding: 0; --lone: var(--lone-back-11); }
 .mc-reset { align-self: flex-start; display: inline-flex; align-items: center; gap: 4px; min-height: 0; height: 20px; margin-top: 2px; padding: 0 7px 0 5px; font-size: 11px; font-weight: 600; }
 .mc-reset[hidden], .mc-home[hidden] { display: none; }
-:is(.mc-home, .mc-reset)::before { content: ""; width: 11px; height: 11px; background: currentColor; -webkit-mask: var(--mark-back) center / contain no-repeat; mask: var(--mark-back) center / contain no-repeat; --mark-back: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23000' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.2 3.4A4.6 4.6 0 1 1 1.4 6.6M2 .9v2.7h2.7'/%3E%3C/svg%3E"); }
-.mc-home::before { position: absolute; inset: 0; margin: auto; }
+.mc-reset::before { content: ""; align-self: stretch; width: 11px; background: currentColor; -webkit-mask: var(--lone-back-11) center / 100% 100% no-repeat; mask: var(--lone-back-11) center / 100% 100% no-repeat; }
 .mc-value { font-weight: 600; }
 :is(.mc-line, .mc-hz) > .mc-tools { position: static; }
 /* Horizon's row: its two ranges and their middle for a mark, then what it says; pointed at right of today, the prices of that day. */
@@ -187,28 +199,29 @@ html[data-bar="compact"] .mc-bar .mc-swipe > .mc-lamps { height: 38px; padding: 
 .mc-hz .mc-by { white-space: nowrap; }
 /* On a phone two short lines, as high as the key they stand beside: pointed at or not, the row is as tall. */
 .mc-hz.slim { flex-wrap: wrap; } .mc-hz.slim .mc-hz-words { display: flex; flex-direction: column; line-height: 12px; } .mc-hz.slim > .mc-hz-words[hidden] { display: none; } .mc-hz.slim .mc-hz-words::before, .mc-hz.slim .mc-hz-words > * + *::before { content: none; }
-.mc-measure[aria-pressed="true"] { opacity: 1 !important; color: var(--bg); background: var(--text); border-color: var(--text); }
+.mc-measure { --lone: var(--lone-divide-9); } .mc-measure[aria-pressed="true"] { opacity: 1 !important; color: var(--bg); background: var(--text); border-color: var(--text); }
 .mc-note { align-self: flex-start; padding: 0 4px 0 2px; font-size: 10px; color: var(--muted); background: color-mix(in srgb, var(--bg) 72%, transparent); }
 .mc-note.cut { color: var(--text); font-weight: 600; }
 html[data-bar="compact"] .mc-legend { left: 6px; top: 6px; max-width: calc(100% - 156px); font-size: 11px; }
+html[data-bar="compact"] .mc-lead { display: flex; flex-flow: row wrap; align-items: center; gap: 2px 8px; }
 html[data-bar="compact"] .mc-legend .mc-name { min-height: 0; height: 24px; padding: 0 6px; background: none; border-color: transparent; font: inherit; color: var(--text); }
 html[data-bar="compact"] .mc-legend .mc-by { height: 24px; min-width: 32px; }
 html[data-bar="compact"] .mc-legend .mc-home { width: 30px; height: 24px; }
 html[data-bar="compact"] .mc-legend .mc-reset { height: 26px; }
 /* A phone held sideways: the lines' names beside one another, not under one another. */
-/* Upright, the ground behind the candle's words ends with them: how far it is from the high has a line of its own. */
+/* Upright, the ground behind the candle's words ends with them, and each of the head's lines stands by itself. */
 @media (max-width: 680px) {
   html[data-layout="phone"][data-bar="compact"] .mc-candle { display: block; line-height: 1.5; }
   html[data-layout="phone"][data-bar="compact"] .mc-candle > * { margin-right: 10px; }
-  html[data-layout="phone"][data-bar="compact"] .mc-candle > :is(.mc-off, .mc-whole) { display: flex; margin-right: 0; }
+  html[data-layout="phone"][data-bar="compact"] .mc-lead { flex-flow: column; align-items: flex-start; gap: 1px; }
 }
 @media (max-height: 520px) { html[data-bar="compact"] .mc-lines { flex-flow: row wrap; gap: 2px 8px; } }
 .mc-striptools { position: absolute; inset: 0; pointer-events: none; }
 .mc-striptools > span { position: absolute; pointer-events: auto; }
-.mc-tall::before { content: ""; position: absolute; inset: 0; margin: auto; width: 11px; height: 11px; background: currentColor; -webkit-mask: var(--mark-tall) center / contain no-repeat; mask: var(--mark-tall) center / contain no-repeat; --mark-tall: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23000' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 4.2 6 1.2l3 3M3 7.8l3 3 3-3M6 1.6v8.8'/%3E%3C/svg%3E"); }
+.mc-tall { --lone: var(--lone-tall-11); }
 .script-row-tool > :is(.mc-tall, .mc-dye)[aria-pressed="true"] { opacity: 1; }
 /* A line that goes from hollow to full: the price drawn in the strip's colours. */
-.mc-dye::before { content: ""; position: absolute; inset: 0; margin: auto; width: 11px; height: 11px; background: currentColor; -webkit-mask: var(--mark-dye) center / contain no-repeat; mask: var(--mark-dye) center / contain no-repeat; --mark-dye: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23000' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1.4 9.6 4.6 6' stroke-width='1.2'/%3E%3Cpath d='M4.6 6 7 7.6' stroke-width='2.1'/%3E%3Cpath d='M7 7.6 10.4 2.6' stroke-width='3'/%3E%3C/svg%3E"); }
+.mc-dye { --lone: var(--lone-dye-11); }
 .script-row-tool > .mc-dye[aria-pressed="true"] { color: var(--bg); background: var(--text); border-color: var(--text); }
 
 /* Replay: the live map's own bar, with a slider over the years. */
@@ -300,7 +313,7 @@ html[data-bar="compact"] .mc-find { min-height: 40px; padding: 0 10px; font-size
 /* The longest words for Weak and Strong (Сильный, Schwach) are as wide as the column. */
 .macro .mc-rail .draw-magnet-mode { font-size: 8.5px; letter-spacing: -.04em; }
 .macro .mc-rail.draw-rail .draw-icon.draw-list-btn { flex-basis: 34px; max-height: 36px; }
-.macro .mc-rail .draw-glyph { width: 18px; height: 18px; stroke-width: 1.6; }
+.macro .mc-rail .draw-glyph { height: 18px; stroke-width: 1.6; }
 /* The corner that says there are more tools behind this one. */
 .mc-family::after { content: ""; position: absolute; right: 3px; bottom: 3px; border: 2.5px solid; border-color: transparent currentColor currentColor transparent; opacity: .45; }
 .mc-railoff { margin-top: auto; }
@@ -322,10 +335,10 @@ html[data-material="glass"] .mc-drawing > .draw-editor:not(.glass-over) { backgr
 .mc-tool > .mc-tool-take { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 9px; padding: 4px 6px; text-align: left; font-size: 12px; }
 .mc-tool-take > span { display: flex; flex-direction: column; min-width: 0; }
 .mc-tool-take small { font-weight: 400; font-size: 11px; line-height: 1.3; color: var(--muted); white-space: normal; }
-.mc-tool .draw-glyph { width: 19px; height: 19px; stroke-width: 1.5; }
-.mc-tool > .mc-tool-put { flex: none; width: 28px; padding: 0; display: inline-flex; align-items: center; justify-content: center; opacity: .5; }
+.mc-tool .draw-glyph { align-self: stretch; width: 19px; height: auto; stroke-width: 1.5; }
+.mc-toolgrid .draw-glyph { align-self: flex-start; }
+.mc-tool > .mc-tool-put { flex: none; width: 28px; padding: 0; opacity: .5; }
 .mc-tool > .mc-tool-put[hidden] { display: none; }
-.mc-tool > .mc-tool-put .draw-glyph { width: 16px; height: 16px; }
 .mc-tool > .mc-tool-put:is(:hover, :focus-visible) { opacity: 1; color: var(--accent); }
 .mc-fly-says { display: flex; flex-direction: column; gap: 3px; min-height: 76px; margin-top: 4px; padding: 6px 6px 0; border-top: 1px solid var(--line); font-size: 11px; line-height: 1.35; color: var(--text); }
 .mc-fly-says small { color: var(--muted); }
@@ -346,11 +359,9 @@ html[data-material="glass"] .mc-drawing > .draw-editor:not(.glass-over) { backgr
 .mc-dcard-head > b { flex: 1 1 auto; min-width: 0; font-size: 12px; line-height: 1.2; overflow-wrap: anywhere; }
 .macro .mc-dcard.draw-editor .mc-dcard-head > .draw-icon { flex: none; width: 20px; height: 20px; min-height: 0; }
 .mc-dcard-head > .help { flex: none; margin: 0; }
-.mc-dcard-head .draw-glyph { width: 13px; height: 13px; display: block; }
-.mc-dcard-pic .draw-glyph { width: 17px; height: 17px; }
+.mc-dcard-pic .draw-glyph { display: block; width: 17px; height: 17px; }
 .mc-dcard.folded .mc-dcard-head { border-bottom: 0; }
 .mc-dcard.folded .mc-dcard-body { display: none; }
-.mc-dcard:not(.folded) .mc-fold-key .draw-glyph { transform: rotate(180deg); }
 .mc-dcard-body { display: flex; flex-direction: column; gap: 8px; padding: 8px 9px 9px; }
 .mc-dcard-body > [hidden] { display: none; }
 .mc-dcard-says { margin: 0; line-height: 1.35; color: var(--muted); }
@@ -389,6 +400,7 @@ html[data-material="glass"] .mc-drawing > .draw-editor:not(.glass-over) { backgr
 
 /* The list of drawings, and the magnet's own picture. */
 .panel .mc-list-name { display: flex; align-items: center; gap: 8px; min-height: 28px; background: none; border-color: transparent; }
+.mc-list-name > .draw-glyph { align-self: stretch; height: auto; }
 .mc-list-name > span { flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; text-align: left; }
 .mc-list-name small { flex: none; font-weight: 400; color: var(--muted); }
 .panel .draw-list-row .draw-icon { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; min-height: 0; padding: 0; background: none; border-color: transparent; }

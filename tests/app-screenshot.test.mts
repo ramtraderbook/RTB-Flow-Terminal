@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { arrowHead, blockArrow, clampRect, fileName, hitHandle, inside, markPlacement, markText, rectFrom, resizeRect, snapAngle, squareTo, toolbarPlacement, worthKeeping, type Shape } from '../src/app/screenshot/shapes.ts';
-import { borderSides, clear, cleared, clipPolygon, contentText, fadeStops, cssLength, cssMatrix, flexStarts, gradientFor, gradientPlace, maskPlace, maskUrl, outerShadows, solidGradient, splitTop, topWords, svgAlign, svgBaseline, svgDash, svgPaintOrder, svgPaints, unturnedCorner } from '../src/app/screenshot/capture.ts';
+import { borderSides, clear, cleared, clipPolygon, contentText, fadeStops, cssLength, cssMatrix, flexStarts, gradientFor, gradientPlace, maskPlace, maskUrl, outerShadows, sizedDrawing, solidGradient, splitTop, topWords, svgAlign, svgBaseline, svgDash, svgPaintOrder, svgPaints, unturnedCorner } from '../src/app/screenshot/capture.ts';
 
 const screen = { w: 1200, h: 800 };
 
@@ -157,6 +157,15 @@ test('an icon drawn as a colour through a mask: its picture is read only from th
   assert.deepEqual(maskPlace('12px auto', '100% 0%', 20, 20, 24, 12), { x: 8, y: 0, w: 12, h: 6 }, 'one length: the other from the picture');
   assert.deepEqual(maskPlace('auto', '0% 0%', 30, 30, 0, 0), { x: 0, y: 0, w: 30, h: 30 }, 'a picture of no size of its own fills the box');
   assert.deepEqual(maskPlace('contain, 4px 4px', '50% 50%, 0px 0px', 10, 10, 1, 1), { x: 0, y: 0, w: 10, h: 10 }, 'the first layer');
+});
+
+test('a button\'s mark, a drawing with no size of its own, is read at the size of its button', () => {
+  const mark = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'%3E%3Csvg x='50%25' y='50%25' overflow='visible'%3E%3Cpath d='M-3-3 3 3'/%3E%3C/svg%3E%3C/svg%3E";
+  assert.equal(sizedDrawing(mark, 20, 18.6667), mark.replace("svg'%3E", "svg' width='20' height='18.67'%3E"), 'read alone it would be 300 x 150, and squeezed into the button');
+  // The page's other drawings have a field or a size of their own, and are left alone.
+  for (const other of ["data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3C/svg%3E", "data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='8'%20height='7'%3E%3C/svg%3E", 'data:image/png;base64,AAAA', '/icons/x.svg']) assert.equal(sizedDrawing(other, 20, 20), other);
+  // Laid over the whole box: `center / 100% 100%`.
+  assert.deepEqual(maskPlace('100% 100%', '50% 50%', 20, 18, 20, 18), { x: 0, y: 0, w: 20, h: 18 });
 });
 
 test('a turned box is drawn turned: its matrix, and where its corner was before the turn', () => {

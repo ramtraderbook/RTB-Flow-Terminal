@@ -51,7 +51,7 @@
 .pd .pd-btn { display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 6px; min-height: var(--pd-target); margin: 0; padding: 0 12px 0 10px; border: 1px solid var(--edge); border-radius: var(--pd-r); background: var(--face); font-size: 13px; line-height: 1.2; white-space: nowrap; }
 .pd .pd-btn:hover { border-color: var(--text); }
 .pd .pd-btn:active { background: color-mix(in srgb, var(--text) 12%, var(--face)); }
-.pd-ic { flex: none; width: 16px; height: 16px; }
+.pd-ic { flex: none; align-self: stretch; width: 16px; height: auto; }
 .pd-scenes { flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
 .pd button.pd-scene { display: flex; flex-direction: column; align-items: stretch; gap: 5px; min-width: 0; min-height: var(--pd-target); margin: 0; padding: 6px 2px 2px; border: 0; border-image: none; border-radius: var(--pd-r); background: transparent; box-shadow: none; color: var(--muted); text-align: left; font-size: 12px; line-height: 1.2; }
 .pd button.pd-scene:hover { background: color-mix(in srgb, var(--text) 5%, transparent); color: var(--text); }
@@ -466,17 +466,15 @@ html[data-material="glass"] .pd button:is(.pd-scene, .pd-lv-row):hover { --pd-fa
 .pd-cp .pd-cpale { stroke: var(--muted); stroke-width: 1.2; opacity: .4; }
 .pd-cp .pd-csign { fill: var(--text); stroke: var(--bg); stroke-width: 1.2; }
 .pd-cp .pd-cdot { fill: var(--text); stroke: var(--bg); stroke-width: 1.4; }
-.pd-cp .pd-cway { fill: none; stroke: var(--text); stroke-width: 1.4; stroke-dasharray: 2.5 3; }
-.pd-cp .pd-cring { fill: var(--bg); stroke: var(--text); stroke-width: 1.6; }
-.pd-cp .pd-chand { fill: var(--text); stroke: var(--bg); stroke-width: 1; stroke-linejoin: round; }
-.pd-cp .pd-cface { fill: var(--bg); stroke: var(--edge, var(--line)); }
-.pd-cp .pd-carc { fill: none; stroke: var(--z); stroke-width: 8; }
-.pd-cp .pd-cneedle { stroke: var(--text); stroke-width: 2.6; }
-.pd-cp text.pd-chere { fill: var(--text); font-size: 13px; font-weight: 650; }
+/* The phone beside it and the messages on it (compass-phone.ts). */
+.pd-cp .pd-pbody { fill: var(--text); } .pd-cp .pd-pscreen { fill: color-mix(in srgb, var(--muted) 24%, var(--bg)); } .pd-cp .pd-pcam { fill: var(--text); }
+.pd-cp .pd-pcard { fill: var(--bg); stroke: var(--edge, var(--line)); stroke-width: 1; }
+.pd-cp .pd-psign { fill: var(--z); stroke: var(--bg); stroke-width: 1; }
+.pd-cp text.pd-papp { fill: var(--muted); font-size: 9px; } .pd-cp text.pd-pname { fill: var(--text); font-size: 11px; font-weight: 650; }
 
 /* ---- the Macro view's Horizon (horizon.ts): in the theme's plain ink, since a range says no direction ---- */
 .pd-cp .pd-zouter { fill: var(--text); opacity: .09; } .pd-cp .pd-zinner { fill: var(--text); opacity: .12; }
-.pd-cp .pd-zmid { stroke: var(--text); stroke-width: 1.2; stroke-dasharray: 1.5 3.5; opacity: .7; }
+.pd-cp .pd-zmid { fill: none; stroke: var(--text); stroke-width: 1.4; stroke-dasharray: 1.5 3.5; opacity: .85; }
 .pd-cp .pd-zpast { fill: none; stroke: var(--text); stroke-width: 1.8; stroke-linejoin: round; }
 .pd-cp .pd-zway { fill: none; stroke: var(--text); stroke-width: 1; stroke-linejoin: round; opacity: .5; }
 .pd-cp .pd-zway.pd-zout { stroke-dasharray: 2.5 2.5; }

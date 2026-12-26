@@ -4,18 +4,24 @@ import { horizonEnt, horizonInPlus } from '../plus/config.ts';
 import { dataLink } from '../plus/link.ts';
 import { linkedPositionsFetch, positionsRead, type PositionsFetch } from '../positions/source.ts';
 import { DAY } from './candles.ts';
-import { compassUrl, nearby, type CompassAccess, type CompassState } from './compass-source.ts';
+import { nearby, type CompassState, type DailyFiles } from './compass-source.ts';
 import { readHorizon, type HorizonFile } from './horizon-file.ts';
 
 /**
- * Where Horizon's file comes from: from beside the Compass's, with the same states (compass-source.ts), by a pass of its own level and the link of that
- * plan (`horizonEnt`). It is made once a day, just after midnight UTC, so one read lasts until then. A file that is not as it should be is as good as
- * none: `absent`.
+ * Where Horizon's file comes from: the levels service, for members alone, by a pass of its level and the link of that plan (`horizonEnt`). Without one
+ * nothing is asked and nothing is held (`locked`); what was read goes the moment the pass does. The other states are the Compass's (compass-source.ts). It is
+ * made once a day, just after midnight UTC, so one read lasts until then. A file that is not as it should be is as good as none: `absent`.
  */
-export type HorizonState = CompassState;
+export type HorizonState = 'locked' | CompassState;
+export interface HorizonAccess extends DailyFiles {
+  /** The pass, where its level is at least `ent`, or Plus's where none is named. */
+  pass(now: number, ent?: number): string | null;
+  /** The gate refused this pass. */
+  refused(pass: string): void;
+}
 
 /** `…/v1/btc/liquidations.json` → `…/v1/plus/btc/horizon.json`. */
-export const horizonUrl = (levelsUrl: string): string | null => compassUrl(levelsUrl)?.replace(/compass\.json$/, 'horizon.json') ?? null;
+export const horizonUrl = (levelsUrl: string): string | null => { const m = /^(.*)\/v1\/[a-z0-9]+\/liquidations\.json$/.exec(levelsUrl); return m ? `${m[1]}/v1/plus/btc/horizon.json` : null; };
 
 /** Asked again after this: a read that failed, a day that is over but not in the file yet, and a service without a Horizon. */
 const FAILED_MS = 60_000, LATE_MS = 5 * 60_000, ABSENT_MS = 30 * 60_000;
@@ -23,7 +29,7 @@ const FAILED_MS = 60_000, LATE_MS = 5 * 60_000, ABSENT_MS = 30 * 60_000;
 export class HorizonSource {
   #file: HorizonFile | null = null; #state: HorizonState = 'locked'; #busy = false; #again = 0; #refused: string | null = null;
   readonly #told = new Set<() => void>(); readonly #fetch: PositionsFetch;
-  constructor(private access: CompassAccess, fetch?: PositionsFetch, private near: (url: string) => Promise<unknown> = nearby, private now: () => number = Date.now) {
+  constructor(private access: HorizonAccess, fetch?: PositionsFetch, private near: (url: string) => Promise<unknown> = nearby, private now: () => number = Date.now) {
     this.#fetch = fetch ?? linkedPositionsFetch(horizonInPlus() ? dataLink() : planLink(() => access.levelsUrl()), positionsRead, () => this.#pass());
   }
   #pass(): string | null { const pass = this.access.pass(this.now(), horizonEnt()); return pass !== null && pass !== this.#refused ? pass : null; }

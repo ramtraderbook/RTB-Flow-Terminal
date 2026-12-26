@@ -6,8 +6,9 @@ import type { Outgoing } from './delivery.ts';
  * the page is in front. Shown in front too: a person looking at another window of the same screen still wants it. One per alert (`tag`: the
  * alert's key), so a bell that goes off again replaces its pop-up instead of stacking. A click brings the page forward.
  *
- * Android's browsers throw when a page makes one without a service worker (and the page has none on purpose, install.ts), and an iPhone's
- * only for an installed page: there it is "not here", and the phone is reached through the phone channels instead.
+ * Android's browsers throw when a page makes one itself: there it takes a service worker, and a tab that has to stay open and awake is no way to
+ * reach a phone. An iPhone's do so only for an installed page. There it is "not here", and the phone is reached through the phone channels instead,
+ * or by what a member switches on for the closed page (away/).
  */
 
 type Permission = 'granted' | 'denied' | 'default' | 'unsupported';

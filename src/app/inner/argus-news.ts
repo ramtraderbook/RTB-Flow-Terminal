@@ -15,11 +15,13 @@ const ON_STRIPE: readonly NewsKind[] = ['flow-spot', 'flow-perp', 'liquidations'
 /** The news as they stood at a moment, the oldest first: a replay knows of none that came later. */
 export function newsAt(file: NewsFile, at: number): readonly ArgusNews[] { const all = file.news; let n = all.length; while (n > 0 && all[n - 1]!.t > at) n--; return n === all.length ? all : all.slice(0, n); }
 
+/** What a warning's hour will be bigger than, as its kind is measured (argus-state.ts): the hour before it (`bigger`), or what is usual (the other two). */
+export type Than = 'hour' | 'usual';
 /**
  * What stands on the stripe: a warning whose hour runs, with the minutes it has left; the newest of the news; how long ago Argus last said anything (`t`); that
  * it cannot be reached or has not looked for a while; or its name alone, because it has said nothing yet (`none`), a replay is on, or its files are on their way (`rests`).
  */
-export type Stands = { readonly what: 'warning'; readonly t: number; readonly left: number } | { readonly what: 'news'; readonly news: ArgusNews } | { readonly what: 'last'; readonly t: number; readonly ago: Ago } | { readonly what: 'none' | 'offline' | 'rests' };
+export type Stands = { readonly what: 'warning'; readonly t: number; readonly left: number; readonly than: Than } | { readonly what: 'news'; readonly news: ArgusNews } | { readonly what: 'last'; readonly t: number; readonly ago: Ago } | { readonly what: 'none' | 'offline' | 'rests' };
 /** `missed`: when the last news was that the stripe does not say, because something newer or a warning stands there (0: none). `wait`: how long all this holds by itself (ms). */
 export interface Stripe { readonly stands: Stands; readonly missed: number; readonly wait: number }
 
@@ -34,7 +36,7 @@ export function stripeAt(says: Says, warnings: readonly ArgusWarning[], news: Ne
   // Until both lists are there nothing is said: the news would come first and a warning push it aside a moment later.
   if (says === 'replay' || says === 'loading' || news === 'loading') return { stands: { what: 'rests' }, missed: 0, wait: Infinity };
   const now = typeof says === 'object' ? says : null, file = typeof news === 'object' ? news : null, known = file ? newsAt(file, at) : [], fresh = known.filter(n => at - n.t < NEWS_MS && ON_STRIPE.includes(n.kind)), head = fresh.at(-1);
-  if (now?.running.length) return { stands: { what: 'warning', t: now.running[0]!.t, left: now.left }, missed: head?.t ?? 0, wait: nextMinute(now, at) };
+  if (now?.running.length) return { stands: { what: 'warning', t: now.running[0]!.t, left: now.left, than: now.running.every(w => w.kind === 'bigger') ? 'hour' : 'usual' }, missed: head?.t ?? 0, wait: nextMinute(now, at) };
   if (head) return { stands: { what: 'news', news: head }, missed: fresh.at(-2)?.t ?? 0, wait: head.t + NEWS_MS - at };
   const late = Math.min(now?.checked ?? -Infinity, file?.checked ?? (news === 'absent' ? Infinity : -Infinity)) + OVERDUE_MS - at; if (late < 0) return { stands: { what: 'offline' }, missed: 0, wait: Infinity };
   // Without a list it is not known what else it said, so not either how long ago the last of it was.

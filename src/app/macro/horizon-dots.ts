@@ -56,8 +56,10 @@ function laid(w: number, h: number, fan: Fan) {
   const r = Math.min(3.6, Math.max(2.3, h / 80)), x0 = PAD + 14, x1 = w - 9 * r, foot = h - 19, far = reachIn(fan), days = Array.from({ length: far / STEP + 1 }, (_, i) => i * STEP), all = days.map(d => pricesOn(fan, d)!), rim = fan.lines.p10 ? 2 : 1, most = 2 + ASTRAY, lo = Math.log(Math.min(...all.map(p => priceAt(p, -most)))), hi = Math.log(Math.max(...all.map(p => priceAt(p, most))));
   return { r, x0, x1, foot, far, days, all, rim, x: (d: number): number => x0 + (x1 - x0) * d / far, y: (p: number): number => foot - 4 - (Math.log(p) - lo) / (hi - lo) * (foot - 14) };
 }
-/** A day so far on, in words. */
-export const daysOn = (n: number): string => n === 730 ? t('2 years') : n === 547 ? t('18 months') : n === 365 ? t('A year') : n === 182 ? t('Half a year') : tn(n, '{n} day', '{n} days');
+/** The whole months in so many days: 30 are one, 90 three, 182 six, 365 twelve, 547 eighteen and 730 twenty-four. */
+export const monthsIn = (days: number): number => Math.floor((days + 1.3) / 30.4);
+/** A day so far on, in words: by the day in the first month, then as people count so long a time. */
+export const daysOn = (n: number): string => { const m = monthsIn(n); return m < 1 ? tn(n, '{n} day', '{n} days') : m === 6 ? t('Half a year') : m === 12 ? t('A year') : m === 24 ? t('2 years') : tn(m, '{n} month', '{n} months'); };
 /** The day under a place on the picture. */
 export const dayIn = (x: number, w: number, h: number, fan: Fan): number => { const { x0, x1, far } = laid(w, h, fan); return Math.round(Math.min(1, Math.max(0, (x - x0) / (x1 - x0))) * far); };
 /** What a place on it is: the count, one of the two ranges, or what lies outside them; null before today and under the days. */

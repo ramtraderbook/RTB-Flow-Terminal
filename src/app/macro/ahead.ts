@@ -52,8 +52,16 @@ export function gainAndLoss(mean: number, sd: number): readonly [number, number]
 function under(z: number): number {
   const k = 1 / (1 + 0.2316419 * Math.abs(z)), tail = Math.exp(-z * z / 2) / Math.sqrt(2 * Math.PI) * k * (0.31938153 + k * (-0.356563782 + k * (1.781477937 + k * (-1.821255978 + k * 1.330274429)))); return z >= 0 ? 1 - tail : tail;
 }
-/** Closes that go from `from` to `to` in `days` equal steps of growth: those of each day after today, the last of them `to`. */
-export const evenWay = (from: number, to: number, days: number): Float64Array => Float64Array.from({ length: days }, (_, j) => from * (to / from) ** ((j + 1) / days));
+/** Closes that go from `from` to `to` in equal steps of growth: those of each day after today, the last of them `to`. With `over` they stand still at first and go there in that many days at the end. */
+export const evenWay = (from: number, to: number, days: number, over = days): Float64Array => { const hold = Math.max(0, days - over); return Float64Array.from({ length: days }, (_, j) => j < hold ? from : from * (to / from) ** ((j + 1 - hold) / (days - hold))); };
+/**
+ * How many days the price takes to where one signal alone would be among its lowest or its highest: it stands still, and goes there at the end. Going there
+ * evenly from today would be the wrong question of a day far off: the averages a price is measured by come along with it, so that only a fall without an end
+ * would keep it low by them. A month gives the nearest such price for nearly all of them; the one made of two slow averages needs half a year.
+ */
+export const moveOf = (id: string): number => id === 'picycle' ? 180 : 30;
+/** Readings this close, as a share of them, are the same: they come from the same prices, added up in another order. */
+const ALIKE = 1e-9;
 
 /** The average of the last `n` closes, day by day, from a day on. */
 function rolling(c: ArrayLike<number>, last: number, n: number, lag = 0): (close: number) => number {
@@ -115,15 +123,15 @@ export class SignalsAhead {
   /** What the miners' week paid against their year, had each day brought the coins it should. */
   #usualPay(at: number): number { let out = 0; for (let k = 0; k < 7; k++) { let year = 0; for (let d = at - k - YEAR + 1; d <= at - k; d++) year += this.#c[d]! * minedOn(this.#from + d * DAY); out += this.#c[at - k]! * minedOn(this.#from + (at - k) * DAY) / (year / YEAR) / 7; } return out; }
 
-  /** The ten signals of the price alone, each ready to be asked for day after day. */
-  #ofPrice(): Map<string, Step> {
-    const c = this.#c, { last } = this, out = new Map<string, Step>(), over = (id: string, n: number): void => { if (last >= n) { const mean = rolling(c, last, n); out.set(id, close => close / mean(close)); } };
+  /** The ten signals of the price alone, or one of them, each ready to be asked for day after day. */
+  #ofPrice(only?: string): Map<string, Step> {
+    const c = this.#c, { last } = this, out = new Map<string, Step>(), want = (id: string): boolean => !only || only === id, over = (id: string, n: number): void => { if (want(id) && last >= n) { const mean = rolling(c, last, n); out.set(id, close => close / mean(close)); } };
     over('sma200w', 1400); over('mayer', 200); over('bmsb', 140); over('golden', 350); over('ma2y', 730);
-    if (last >= 350) { const short = rolling(c, last, 111), long = rolling(c, last, 350); out.set('picycle', close => short(close) / (2 * long(close))); }
+    if (want('picycle') && last >= 350) { const short = rolling(c, last, 111), long = rolling(c, last, 350); out.set('picycle', close => short(close) / (2 * long(close))); }
     let moves = 0, sq = 0; for (let d = last - YEAR + 1; d <= last; d++) { const m = Math.log(c[d]! / c[d - 1]!); moves += m; sq += m * m; } const daily = this.manner.wobble && last > YEAR ? Math.sqrt(Math.max(0, (sq - moves * moves / YEAR) / (YEAR - 1))) : 0;
-    for (const [id, n] of [['rsiw', 7], ['rsim', 30]] as const) if (last >= 15 * n) out.set(id, this.#strength(n, 14, daily));
-    let top = 0; for (let d = 0; d <= last; d++) top = Math.max(top, this.g.days.h[d]!); out.set('fall', close => { top = Math.max(top, close); return close / top - 1; });
-    if (last >= 1461) { const next: number[] = []; out.set('pace', (close, day) => { next.push(close); const then = day - 1461; return (close / (then <= last ? c[then]! : next[then - last - 1]!)) ** 0.25 - 1; }); }
+    for (const [id, n] of [['rsiw', 7], ['rsim', 30]] as const) if (want(id) && last >= 15 * n) out.set(id, this.#strength(n, 14, daily));
+    if (want('fall')) { let top = 0; for (let d = 0; d <= last; d++) top = Math.max(top, this.g.days.h[d]!); out.set('fall', close => { top = Math.max(top, close); return close / top - 1; }); }
+    if (want('pace') && last >= 1461) { const next: number[] = []; out.set('pace', (close, day) => { next.push(close); const then = day - 1461; return (close / (then <= last ? c[then]! : next[then - last - 1]!)) ** 0.25 - 1; }); }
     return out;
   }
   /** Wilder's relative strength over every `n`-th close, each day of the week (or of the thirty) with its own row of closes, as the page works it out. */
@@ -161,25 +169,25 @@ export class SignalsAhead {
 
   /** Each signal's reading on the days of a way: `closes` are those of the days after the last one known. Without `only`, of all that can be told. */
   reads(closes: ArrayLike<number>, only?: string): Map<string, Float64Array> {
-    const mere = only ? indicator(only)?.group === 'price' : null, steps = new Map([...(mere === false ? [] : this.#ofPrice()), ...(mere ? [] : this.#ofChain(!only || only === 'lossshare'))]), out = new Map<string, Float64Array>(), ids = only ? [only] : TOLD, n = closes.length;
+    const mere = only ? indicator(only)?.group === 'price' : null, steps = new Map([...(mere === false ? [] : this.#ofPrice(only)), ...(mere ? [] : this.#ofChain(!only || only === 'lossshare'))]), out = new Map<string, Float64Array>(), ids = only ? [only] : TOLD, n = closes.length;
     const mine = ids.flatMap(id => { const f = steps.get(id); if (!f || !this.#past.has(id)) return []; const a = new Float64Array(n); out.set(id, a); return [[f, a] as const]; });
     for (let j = 0; j < n; j++) for (const [f, a] of mine) { const v = f(closes[j]!, this.last + 1 + j); a[j] = Number.isFinite(v) ? v : NaN; } return out;
   }
-  /** Where such readings stand among a signal's own days so far, the supposed ones before each included: what `standing` says of the whole. */
-  places(id: string, read: ArrayLike<number>): Float64Array {
-    const past = this.#past.get(id)!, n = read.length, out = new Float64Array(n).fill(NaN), mine = new Float64Array(n); let k = 0;
-    for (let j = 0; j < n; j++) {
-      const v = read[j]!; if (!Number.isFinite(v)) continue; const a = below(mine, k, v), b = upTo(mine, k, v); mine.copyWithin(a + 1, a, k); mine[a] = v; k++;
-      const seen = past.length + k, lower = below(past, past.length, v) + a, same = upTo(past, past.length, v) - below(past, past.length, v) + b - a + 1; if (seen >= YEAR) out[j] = (lower + same / 2) / seen;
+  /** Where such readings stand among a signal's own days so far, the supposed ones before each included: what `standing` says of the whole. `from`: the first day this is wanted of. */
+  places(id: string, read: ArrayLike<number>, from = 0): Float64Array {
+    const past = this.#past.get(id)!, n = read.length, out = new Float64Array(n).fill(NaN), mine = new Float64Array(n); let k = 0; for (let j = 0; j < from; j++) if (Number.isFinite(read[j]!)) mine[k++] = read[j]!; mine.subarray(0, k).sort();
+    for (let j = from; j < n; j++) {
+      const v = read[j]!; if (!Number.isFinite(v)) continue; const near = ALIKE * Math.abs(v), lower = below(past, past.length, v - near) + below(mine, k, v - near), most = upTo(past, past.length, v + near) + upTo(mine, k, v + near) + 1, i = below(mine, k, v); mine.copyWithin(i + 1, i, k); mine[i] = v; k++;
+      const seen = past.length + k; if (seen >= YEAR) out[j] = (lower + most) / 2 / seen;
     } return out;
   }
   /** The place on the last day of a way alone. */
   placeAtEnd(id: string, closes: ArrayLike<number>): number {
-    const r = this.reads(closes, id).get(id); if (!r) return NaN; const v = r[r.length - 1]!, past = this.#past.get(id)!; if (!Number.isFinite(v)) return NaN; let lower = below(past, past.length, v), same = upTo(past, past.length, v) - lower, seen = past.length; for (const x of r) if (Number.isFinite(x)) { seen++; if (x < v) lower++; else if (x === v) same++; } return seen >= YEAR ? (lower + same / 2) / seen : NaN;
+    const r = this.reads(closes, id).get(id); if (!r) return NaN; const v = r[r.length - 1]!, past = this.#past.get(id)!; if (!Number.isFinite(v)) return NaN; const near = ALIKE * Math.abs(v), lo = v - near, hi = v + near; let lower = below(past, past.length, lo), most = upTo(past, past.length, hi), seen = past.length; for (const x of r) if (Number.isFinite(x)) { seen++; if (x < lo) lower++; if (x <= hi) most++; } return seen >= YEAR ? (lower + most) / 2 / seen : NaN;
   }
-  /** The price of a day to come at which a signal alone stands at `level`, counted so that a higher price stands higher; null where none within reach does. */
-  priceAt(id: string, days: number, level: number): number | null {
-    const { start } = this, at = (x: number): number => { const v = this.placeAtEnd(id, evenWay(start, start * Math.exp(x), days)); return leansOf(id) < 0 ? 1 - v : v; }; let lo = -REACH, hi = REACH; if (!(at(lo) < level) || !(at(hi) >= level)) return null;
+  /** The price of a day to come at which a signal alone stands at `level`, counted so that a higher price stands higher; null where none within reach does. `over`: the days it takes to get there, at the end. */
+  priceAt(id: string, days: number, level: number, over = days): number | null {
+    const { start } = this, at = (x: number): number => { const v = this.placeAtEnd(id, evenWay(start, start * Math.exp(x), days, over)); return leansOf(id) < 0 ? 1 - v : v; }; let lo = -REACH, hi = REACH; if (!(at(lo) < level) || !(at(hi) >= level)) return null;
     while (hi - lo > 1e-3) { const m = (lo + hi) / 2; if (at(m) >= level) hi = m; else lo = m; } return start * Math.exp((lo + hi) / 2);
   }
 }
@@ -187,10 +195,10 @@ export class SignalsAhead {
 function below(a: Float64Array, n: number, v: number): number { let lo = 0, hi = n; while (lo < hi) { const m = (lo + hi) >> 1; if (a[m]! < v) lo = m + 1; else hi = m; } return lo; }
 function upTo(a: Float64Array, n: number, v: number): number { let lo = 0, hi = n; while (lo < hi) { const m = (lo + hi) >> 1; if (a[m]! <= v) lo = m + 1; else hi = m; } return lo; }
 
-/** All the signals on the days of a way: each one's places, the four votes, and the reading, as `together` makes them; the signals that cannot be told have no vote in it. */
+/** All the signals on the days of a way, or on those from `from` on: each one's places, the four votes, and the reading, as `together` makes them; the signals that cannot be told have no vote in it. */
 export interface AllAhead { readonly n: number; readonly places: ReadonlyMap<string, Float64Array>; readonly votes: readonly Float64Array[]; readonly read: Float64Array }
-export function allAhead(s: SignalsAhead, closes: ArrayLike<number>): AllAhead {
-  const n = closes.length, places = new Map([...s.reads(closes)].map(([id, r]) => [id, s.places(id, r)]));
-  const votes = FAMILIES.map(f => { const mine = votersOf(f).flatMap(i => { const p = places.get(i.id); return p ? [[p, leansOf(i.id) < 0] as const] : []; }), out = new Float64Array(n).fill(NaN); for (let j = 0; j < n; j++) { let sum = 0, of = 0; for (const [p, turned] of mine) { const v = p[j]!; if (v === v) { sum += turned ? 1 - v : v; of++; } } if (of) out[j] = sum / of; } return out; });
+export function allAhead(s: SignalsAhead, closes: ArrayLike<number>, from = 0): AllAhead {
+  const n = closes.length, places = new Map([...s.reads(closes)].map(([id, r]) => [id, s.places(id, r, from)]));
+  const votes = FAMILIES.map(f => { const mine = votersOf(f).flatMap(i => { const p = places.get(i.id); return p ? [[p, leansOf(i.id) < 0] as const] : []; }), out = new Float64Array(n).fill(NaN); for (let j = from; j < n; j++) { let sum = 0, of = 0; for (const [p, turned] of mine) { const v = p[j]!; if (v === v) { sum += turned ? 1 - v : v; of++; } } if (of) out[j] = sum / of; } return out; });
   return { n, places, votes, read: Float64Array.from({ length: n }, (_, j) => { const v = votes.map(q => q[j]!).filter(Number.isFinite); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : NaN; }) };
 }

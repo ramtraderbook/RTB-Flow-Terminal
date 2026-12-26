@@ -94,6 +94,7 @@ import { Notify } from './notify/notify.ts';
 import { DrawBar } from './draw/bar.ts';
 import { browserStore } from './draw/storage.ts';
 import { openedSheet } from './sheet.ts';
+import { closePanel } from './ui.ts';
 import { dismissToast, toast } from './toast.ts';
 import { topShown } from './measures/strip.ts';
 import { enabledStats, statsShown, tableHeight } from './panes/bar-stats.ts'; // RTB: stats helpers shared with the mode sizing helper
@@ -109,6 +110,7 @@ import { BarsRangeSummary } from './range/bars-lines.ts';
 import { deltaIds } from './delta/flows.ts';
 import { startDevice, onLayoutMode, isCoarse, isPhone, layoutMode, compactBar } from './device.ts';
 import './styles.css';
+import './lone-marks.css';
 import './guide/figure.css';
 import './levels-control.css';
 import './plus/key.css';
@@ -117,6 +119,7 @@ import './chrome.css';
 import { language, t } from './i18n.ts';
 import { entOf, plus, plusEnt } from './plus/pass.ts';
 import { setPlusDoors, setPlusHeal, togglePlus } from './plus/panel.ts';
+import { plusDoors } from './plus/doors.ts';
 import { greetPlus } from './plus/button.ts';
 import { takePicture } from './screenshot/button.ts';
 import { COMPASS_SECTION, PLUS_ENT, PLUS_LEVELS_FROM, loopbackPage, plusTiers } from './plus/config.ts';
@@ -149,6 +152,7 @@ import './chrome/overlays.css';
 import './macro/switch.css';
 import { setMacroTours, setTourStarter, showGuide } from './help.ts';
 import './my-data.css';
+import type { DailyFiles } from './macro/compass-source.ts';
 import { ViewSwitch, asksForMacro } from './macro/switch.ts';
 import './chrome/panels.css';
 import './chrome/dialogs.css';
@@ -293,11 +297,12 @@ async function main(): Promise<void> {
   const statusbar = new StatusBar(source.kind);
   app.append(toolbar.root, main, dock.veil, dock.tray, dock.root, statusbar.root);
   // The page's second view, Macro (macro/switch.ts): the whole price history over the live view, which stays awake behind it but draws nothing.
+  const daily: DailyFiles = { levelsUrl: liqLevelsUrl, near: name => loopbackPage(location.hostname) ? `macro/${name}.json` : null };
   const views = new ViewSwitch({
     store, coin: () => currentCoin().coin, setCoin: switchCoin, bar: toolbar.root, main, rest: [dock.root], foot: () => statusbar.root.offsetHeight,
     covered: () => { coverPanes(); }, changed: () => { dock.onChange(dock.tab); }, barsMoved: () => { glass.moved(); }, guide: section => showGuide(section ?? 'macro-tour'), appearance: () => toolbar.openAppearance(), tours: new URLSearchParams(location.search).get('tour') !== '0',
-    // The Compass, for a pass of Plus's level alone, from the service that serves the levels; on this computer a file beside the page stands in where that has none.
-    members: plusTiers() ? { pass: (now, ent) => plusPass(now, ent), refused: pass => { plus().refused(pass); }, levelsUrl: liqLevelsUrl, near: name => loopbackPage(location.hostname) ? `macro/${name}.json` : null, listen: told => { plus().subscribe(told); }, seePlus: (at, section = COMPASS_SECTION) => { togglePlus(at, section); } } : null,
+    // The Compass is everyone's and Horizon a membership's, both from the service that serves the levels; on this computer a file beside the page stands in where that has none.
+    daily, members: plusTiers() ? { ...daily, pass: (now, ent) => plusPass(now, ent), refused: pass => { plus().refused(pass); }, listen: told => { plus().subscribe(told); }, seePlus: (at, section = COMPASS_SECTION) => { togglePlus(at, section); } } : null,
     window: () => { const box = heat.gl.canvas.getBoundingClientRect(), mark = store.state.mark.price, y = heat.view.yOf(mark, heat.plotH); return { t0: heat.view.t0, t1: heat.view.t1, mark, box, y: box.top + Math.min(heat.plotH, Math.max(0, Number.isFinite(y) ? y : heat.plotH / 2)) }; },
   });
   const inMacro = (): boolean => views.now === 'macro';
@@ -842,20 +847,13 @@ async function main(): Promise<void> {
     go: t => heat.goTo(t),
     live: () => { if (replaying()) replayBar.stop(); else toolbar.onRecenter(); },
   };
-  // A phone's member pop-up opens what it lists: the groups' buttons (Liq), the levels' history (Depth, on levels), and the map at the hours
-  // before the free last 24. All are BTC's, so on another coin the lines are words.
-  setPlusDoors(() => !isPhone() || currentCoin().coin !== BTC.coin ? null : {
-    groups: () => { if (!store.state.liqLevels.on) store.set({ liqLevels: { ...store.state.liqLevels, on: true } }); dock.show('liq'); },
-    history: () => { store.set({ depthSource: 'liq', depthFirst: true }); dock.show('depth'); },
-    trades: () => { dock.show('map'); heat.goTo(Date.now() - 24 * 3_600_000 - (heat.view.t1 - heat.view.t0) / 2); },
-    compass: () => { void views.go('macro', undefined, false, true).then(() => { views.page?.compass.set({ on: true }); }); },
-    horizon: () => { void views.go('macro', undefined, false, true).then(() => { views.page?.horizon.show(); }); },
-    skiron: () => { store.set({ layer: 'skiron' }); dock.show('map'); }, argus: () => { toolbar.openInner('argus'); }, data: () => { toolbar.openData(); },
-  });
+  // A phone's member pop-up opens what it lists, in the view it is found in (plus/doors.ts). All are BTC's, so on another coin the lines are words.
+  const doors = plusDoors({ store, dock, heat, views, argus: () => { toolbar.openInner('argus'); }, data: () => { toolbar.openData(); } });
+  setPlusDoors(() => { doors.hush(); return !isPhone() || currentCoin().coin !== BTC.coin ? null : doors; });
   hub.onWhaleChanged = () => toolbar.refreshOpenPanel();
   toolbar.onSelectMarket = id => store.set({ marketId: id });
   toolbar.onVenuesApplied = () => { void hub.refreshMarkets(); window.setTimeout(() => void hub.refreshMarkets(), 15_000); };
-  const sounds = new Sounds(store); toolbar.attachSounds(sounds); sounds.start(); cvd.trades.sounds = sounds;
+  const sounds = new Sounds(store); toolbar.attachSounds(sounds); sounds.start(); cvd.trades.sounds = sounds; views.feel = () => sounds.knob;
   // Sounds the panels may make about what happens in them (flow bursts, walls, the balance, the depth, candle closes); the bursts are also marked on the flow column.
   // The depth sound's baseline (hours of minute columns, read as the page opens) waits for the map's first columns, or 15 s where the map draws
   // none (a phone's Tape): read beside them, its hours held the server and the page's connections and the map came seconds later.
@@ -1105,7 +1103,6 @@ async function main(): Promise<void> {
   toolbar.miniature = createLookLive({ store, hub, heat, venues: () => venuesLive });
   heat.onStats = () => toolbar.sync(store.state, heat.window, heat.drawnScale);
   toolbar.liqScaleOf = () => heat.liqMapScale;
-  toolbar.skironKeyOf = theme => heat.skiron?.key(theme) ?? null;
   // A backup restored as this page started (backup.ts): said once.
   const restored = restoreResult();
   if (restored) toast(restored === 'ok' ? restoreSaid() || t('The backup was restored.') : t('This browser did not let the page restore the backup: nothing was changed.'), { ms: 8_000 });
@@ -1127,6 +1124,21 @@ async function main(): Promise<void> {
       if (s.theme.startsWith('custom-') || slots.light !== s.themeSlots.light || slots.dark !== s.themeSlots.dark) store.set({ theme, themeSlots: slotsFor(slots, theme) });
     }
   });
+
+  // What reaches a member while the page is closed (away/): its code comes with the first pass, and nobody else loads any of it. A press on such a message leads here.
+  let awayBegun = false;
+  const beginAway = (): void => {
+    if (awayBegun || !plus().known) return; awayBegun = true;
+    void lazy(() => import('./away/start.ts')).then(m => {
+      if (!m) { awayBegun = false; return; }
+      m.startAway({ notify, show: {
+        // Argus is Bitcoin's: another coin's page opens again on that, and the address says what to go on with there.
+        argus: async () => { if (currentCoin().coin !== BTC.coin) { history.replaceState(history.state, '', `${location.pathname}${location.search}#ring-argus`); switchCoin(BTC.coin); return true; } await views.go('live'); closePanel(); return toolbar.openInner('argus'); },
+        compass: async () => { await views.go('macro', undefined, false, true); if (views.now !== 'macro' || !views.page) return false; await views.page.openCompass(); return true; },
+      } });
+    });
+  };
+  if (plusTiers()) { plus().subscribe(beginAway); beginAway(); }
 
   // An address like #guide/mirror opens the guide there.
   const fromAddress = (): void => { if (/^#guide/.test(location.hash)) void lazy(() => import('./guide/guide.ts')).then(m => m?.openFromAddress()); };
@@ -1439,13 +1451,12 @@ async function main(): Promise<void> {
     const begin = (): void => {
       if (begun || !inner.open) return; begun = true;
       void lazy(() => import('./inner/live.ts')).then(m => {
-        if (!m) { begun = false; store.offerSkiron(false); led.offer(false); return; }
+        if (!m) { begun = false; led.offer(false); return; }
         m.startInner({ feeds: inner, heat, store, alerts, place: (id, node) => { toolbar.placeInner(id, node); }, macro: then => { views.whenPage(then); }, passed: then => { told.push(then); },
           led, barSwitch: of => { toolbar.innerSwitch = of; }, studioPart: of => { toolbar.innerStudio = of; }, live: () => views.go('live') });
         toolbar.syncPositionsAccess(); heat.invalidate();
       });
-      // A page saved with Skiron's maps as its heat map opens on them, not on the order book's until their code is here.
-      store.offerSkiron(true); led.offer(true);
+      led.offer(true);
     };
     toolbar.innerOffered = () => inner.open;
     plus().subscribe(() => { begin(); led.offer(inner.open); toolbar.syncPositionsAccess(); for (const then of told) then(); heat.invalidate(); });

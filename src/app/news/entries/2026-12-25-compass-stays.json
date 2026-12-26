@@ -1,0 +1,20 @@
+{
+ "id": "2026-12-25-compass-stays",
+ "date": "2026-12-25",
+ "kind": "better",
+ "plus": true,
+ "text": {
+  "en": "With Plus, the marks on the Compass now also show how long the price had stayed below or above that level each time before, and how long it stayed that time. Point at a mark to see it.",
+  "de": "Mit Plus zeigen die Markierungen im Kompass nun auch, wie lange der Kurs zuvor jeweils unter oder über diesem Niveau geblieben war und wie lange er dann dort blieb. Auf eine Markierung zeigen, um es zu sehen.",
+  "es": "Con Plus, las marcas de la Brújula ahora muestran también cuánto tiempo había estado el precio por debajo o por encima de ese nivel las veces anteriores, y cuánto estuvo esa vez. Señala una marca para verlo.",
+  "fr": "Avec Plus, les marques de la Boussole montrent désormais aussi combien de temps le prix était resté sous ce niveau ou au-dessus les fois précédentes, et combien de temps cette fois-là. Pointez sur une marque pour le voir.",
+  "it": "Con Plus, i simboli sulla Bussola ora mostrano anche quanto tempo il prezzo era rimasto sotto o sopra quel livello le volte precedenti e quanto è durata quella fase. Punta su un simbolo per vederlo.",
+  "ja": "Plusでは、コンパスのマークに、それ以前に価格がその水準を下回っていた期間や上回っていた期間と、そのとき続いた期間も表示されるようになりました。マークにカーソルを合わせると確認できます。",
+  "ko": "Plus에서는 나침반 표시가 이제 이전에 가격이 그 수준 아래나 위에 머물렀던 기간과 그때 머문 기간도 함께 보여 줍니다. 표시에 커서를 올리면 볼 수 있습니다.",
+  "pt": "Com o Plus, as marcas na Bússola agora mostram também quanto tempo o preço tinha ficado abaixo ou acima desse nível nas vezes anteriores e quanto tempo ficou daquela vez. Aponte para uma marca para ver.",
+  "ru": "В Plus отметки на Компасе теперь также показывают, как долго цена держалась ниже или выше этого уровня в предыдущие разы и сколько она продержалась в тот раз. Наведите на отметку, чтобы посмотреть.",
+  "tr": "Plus ile Pusula'daki işaretler artık fiyatın önceki seferlerde o seviyenin altında ya da üstünde ne kadar kaldığını ve o dönemin ne kadar sürdüğünü de gösteriyor. Görmek için bir işaretin üzerine gelin.",
+  "uk": "У Plus позначки на Компасі тепер також показують, як довго ціна трималася нижче або вище цього рівня в попередні рази й скільки протрималася того разу. Наведіть на позначку, щоб побачити.",
+  "zh": "开通 Plus 后，罗盘上的标记现在还会显示价格此前每次低于或高于该水平的持续时间，以及那一次持续了多久。将光标移到标记上即可查看。"
+ }
+}

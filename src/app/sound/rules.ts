@@ -103,6 +103,8 @@ export interface SoundSettings {
   liquidations: LiquidationSoundSettings;
   /** A soft chime when a candle closes with unusually large volume. */
   barChime: boolean;
+  /** The switch between the page's views clicks as it is turned (switch-click.ts). It is the switch's own and asks `volume`, not `on`. */
+  click: boolean;
   /** What each panel may sound about. */
   panels: PanelSounds;
 }
@@ -111,7 +113,7 @@ export interface SoundSettings {
 export const MIN_TIER_USD = 25_000;
 
 export const DEFAULT_SOUNDS: Readonly<SoundSettings> = Object.freeze({
-  on: false, volume: 0.35, scope: 'all' as Scope, tradeSide: 'both' as const, barChime: false, panels: DEFAULT_PANEL_SOUNDS,
+  on: false, volume: 0.35, scope: 'all' as Scope, tradeSide: 'both' as const, barChime: false, click: false, panels: DEFAULT_PANEL_SOUNDS,
   liquidations: DEFAULT_LIQ_SOUNDS,
   tiers: [
     { id: 'signal', name: 'Splash', usd: 50_000, on: false },
@@ -139,6 +141,7 @@ export function readSounds(saved: unknown): SoundSettings {
     scope: o.scope === 'spot' || o.scope === 'perp' ? o.scope : 'all',
     tradeSide: o.tradeSide === 'buy' || o.tradeSide === 'sell' ? o.tradeSide : 'both',
     barChime: typeof o.barChime === 'boolean' ? o.barChime : d.barChime,
+    click: typeof o.click === 'boolean' ? o.click : d.click,
     panels: readPanelSounds(o.panels),
     liquidations: readLiqSounds(o.liquidations),
     tiers,

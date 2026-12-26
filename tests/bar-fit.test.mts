@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { BAR_ZOOM_FLOOR, COLLAPSE_HYSTERESIS_PX, DEFAULT_COLLAPSE_ORDER, ROWS_ORDER, arrangeBar, fitBar, planBarCollapse, rowsOf } from '../src/app/bar-fit.ts';
 
 /** The decks of the full top bar as measured in Chrome (2026-10-25): Market, Time, Heatmap, Panels, Chart, Alerts and the page's own, with their gaps and padding. */
@@ -151,4 +152,21 @@ test('planBarCollapse keeps all decks expanded on wide screens, collapses Alerts
   for (const r of rowsOf(p900.order.map(k => eff900[k]!), p900.fit.breaks)) {
     assert.ok(rowWidth(r) * p900.fit.zoom <= 900 + 1e-9, `row fits 900px`);
   }
+});
+
+test('a folded deck is an upright key with a figure and no word, under a title that is never turned, in every language', () => {
+  const css = fs.readFileSync('src/app/styles.css', 'utf8'), ts = fs.readFileSync('src/app/toolbar.ts', 'utf8');
+  const key = css.match(/\n\.toolbar\.cockpit \.deck > \.deck-collapse-btn \{([^}]*)\}/)?.[1] ?? '';
+  assert.match(key, /flex-direction: column/);
+  for (const rule of css.match(/[^{}]*(?:deck-collapse|\.deck > legend)[^{}]*\{[^}]*\}/g) ?? []) assert.doesNotMatch(rule, /writing-mode|text-orientation/, rule);
+  assert.match(ts, /const figure = String\(onIds\.length\);/, 'the key shows how many are on');
+  assert.match(ts, /const aria = `\$\{info\.title\}: \$\{text\}`;/, 'and its name says it in words');
+});
+test('the lamp, the figure and the arrow of a folded deck stand in the middle of its key, whatever the lamps look like', () => {
+  // The lamp styles make room at a key's left, where the lamp of an ordinary key is; an upright key has its lamp on top (Karl, 2026-12-25: "shouldn't these be centered nicely?").
+  const css = fs.readFileSync('src/app/styles.css', 'utf8'), chrome = fs.readFileSync('src/app/chrome.css', 'utf8'), weight = (sel: string): number => (sel.match(/\.[\w-]+|\[[^\]]+\]|:(?!not\(|:)[\w-]+/g) ?? []).length;
+  const key = [...css.matchAll(/\n(:root [^{}]*\.deck-collapse-btn[^{},]*) \{([^}]*)\}/g)], room = key.find(r => !r[1]!.includes('::before') && r[2]!.includes('padding'))!, lamp = key.find(r => r[1]!.includes('::before'))!; assert.ok(room && lamp);
+  const [, right, , left] = room[2]!.match(/padding: (\S+) (\S+) (\S+?)(?: (\S+))?;/)!.slice(1); assert.equal(left ?? right, right, 'as much room on its left as on its right'); assert.match(lamp[2]!, /position: static/); assert.match(lamp[2]!, /margin: 0/); assert.match(lamp[2]!, /transform: none/);
+  // It has to win over every rule that gives a key such room.
+  const rivals = [...chrome.matchAll(/([^{}]+)\{([^}]*padding-left[^}]*)\}/g)].flatMap(r => r[1]!.replace(/\/\*[^]*?\*\//g, '').split(',')).map(x => x.trim()).filter(x => x.includes('.led-btn') && !x.includes('::')); assert.ok(rivals.length > 0); for (const r of rivals) assert.ok(weight(room[1]!) > weight(r), `${r} (${weight(r)}) against ${weight(room[1]!)}`);
 });

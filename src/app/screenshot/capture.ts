@@ -306,6 +306,16 @@ export function maskUrl(image: string, origin: string): string | null {
 }
 
 /**
+ * The address of a drawing that has no size of its own (a button's mark, lone-marks.css), given that of the box it is drawn over, `w` × `h` in
+ * CSS pixels. The browser draws such a picture for the box; read by itself it would be 300 × 150 and come out squeezed. Any other address as it is.
+ */
+export function sizedDrawing(url: string, w: number, h: number): string {
+  const head = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'"; if (!url.startsWith(`${head}%3E`)) return url;
+  const side = (v: number): string => String(Math.round(v * 100) / 100);
+  return `${head} width='${side(w)}' height='${side(h)}'${url.slice(head.length)}`;
+}
+
+/**
  * Where a mask picture `iw` × `ih` lies in a box `w` × `h` (its border box), from the computed `mask-size` (`contain`, `cover`, `auto` or
  * lengths) and `mask-position` (percentages of the room left, lengths, or sums of both) of its first layer, as for a background picture.
  * A picture of no size of its own is square. Lengths are scaled by the element's `zoom` (the computed style gives them unzoomed). A value
@@ -350,8 +360,9 @@ function pictureOf(url: string): HTMLImageElement | null {
 function paintBox(ctx: Ctx2D, box: Box, cs: CSSStyleDeclaration, z: number): void {
   const image = cs.maskImage && cs.maskImage !== 'none' ? cs.maskImage : (cs.webkitMaskImage || 'none');
   if (image === 'none' || !image.includes('url(')) { paintPlainBox(ctx, box, cs, z); return; }
-  const url = maskUrl(image, location.href), picture = url ? pictureOf(url) : null;
-  if (!picture || !(box.w > 0 && box.h > 0)) return;
+  if (!(box.w > 0 && box.h > 0)) return;
+  const own = maskUrl(image, location.href), url = own && sizedDrawing(own, box.w / z, box.h / z), picture = url ? pictureOf(url) : null;
+  if (!picture) return;
   // The layer is at most MAX_LAYER pixels a side (a huge masked box is cut coarser rather than allocating a picture of its whole size).
   const t = ctx.getTransform(), sx = Math.hypot(t.a, t.b), sy = Math.hypot(t.c, t.d), w = Math.min(MAX_LAYER, Math.ceil(box.w * sx)), h = Math.min(MAX_LAYER, Math.ceil(box.h * sy));
   if (!(w > 0 && h > 0)) return;

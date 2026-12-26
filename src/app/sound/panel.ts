@@ -9,7 +9,7 @@ import type { PanelSounds } from './rules.ts';
 import { clock } from '../format.ts';
 import { usd as formatUsd } from '../format.ts';
 import { amount, inCoins } from '../units.ts';
-import { t, tn } from '../i18n.ts';
+import { t, tc, tn } from '../i18n.ts';
 import { scaledUsd, unscaledUsd } from '../coin.ts';
 import { footprintAlertRows } from '../footprint/signal-alert-panel.ts'; // RTB: footprint signal alerts in Sounds
 
@@ -69,8 +69,9 @@ export function buildSoundPanel(store: Store, sounds: Sounds, rerender: () => vo
   tools.append(state);
 
   body.append(
-    switchRow(t('Play sounds'), t('Master switch. Nothing plays while this is off; the Test buttons below still do, so you can hear what you would get.'), s.on, on => { set({ on }); if (on) void sounds.engine.unlock().then(() => { store.set({ soundState: sounds.engine.state }); rerender(); }); }),
-    rangeRow(t('Volume'), t('Master volume. Sounds are also compressed, so several at once never clip.'), { min: 0, max: 1, step: 0.05, value: s.volume, format: v => `${Math.round(v * 100)}%` }, volume => { store.set({ sounds: readSounds({ ...store.state.sounds, volume }) }); }),
+    switchRow(t('Play sounds'), t('Master switch for market sounds. They stay silent while this is off; the Test buttons below still work, so you can hear what you would get.'), s.on, on => { set({ on }); if (on) void sounds.engine.unlock().then(() => { store.set({ soundState: sounds.engine.state }); rerender(); }); }),
+    rangeRow(tc('Volume', 'of sound'), t('Master volume. Sounds are also compressed, so several at once never clip.'), { min: 0, max: 1, step: 0.05, value: s.volume, format: v => `${Math.round(v * 100)}%` }, volume => { store.set({ sounds: readSounds({ ...store.state.sounds, volume }) }); }),
+    switchRow(t('View knob click'), t('A short, soft click as you turn the knob between views, like a real one. Plays even when other sounds are off, and follows the volume above. No web page can tell how loud your device is set, so it stays soft even at full volume.'), s.click, click => { set({ click }); if (click) sounds.hearKnob(); }),
     selectRow(t('Trades from'), t('Which markets can make a sound. Spot and perpetual follow the market type of each venue.'), [['all', t('Every enabled venue')], ['spot', t('Spot venues only')], ['perp', t('Perpetual venues only')]], s.scope, scope => set({ scope: scope as SoundSettings['scope'] })),
     selectRow(t('Trade side'), t('Both sides, or only large market buys or only large market sells.'), [['both', t('Both')], ['buy', t('Buys only')], ['sell', t('Sells only')]], s.tradeSide, tradeSide => set({ tradeSide: tradeSide === 'buy' || tradeSide === 'sell' ? tradeSide : 'both' })),
   );

@@ -1,0 +1,20 @@
+{
+ "id": "2026-12-25-plus-rows-lead",
+ "date": "2026-12-25",
+ "kind": "fixed",
+ "plus": true,
+ "text": {
+  "en": "On phones, each row in the Plus window now takes you to its feature and briefly circles it. Some features used to open in Live while you were still in Macro.",
+  "de": "Am Handy führt dich jetzt jeder Eintrag im Plus-Fenster zur passenden Funktion und markiert sie kurz mit einem Ring. Früher öffneten sich manche Funktionen in Live, während du noch in Macro warst.",
+  "es": "En el móvil, cada fila de la ventana Plus te lleva a su función y la rodea con un círculo un momento. Antes, algunas funciones se abrían en «En vivo» mientras tú seguías en Macro.",
+  "fr": "Sur mobile, chaque ligne de la fenêtre Plus vous mène à la fonction correspondante et l’entoure brièvement. Avant, certaines fonctions s’ouvraient dans En direct alors que vous restiez dans Macro.",
+  "it": "Sul telefono, ogni voce della finestra Plus ora ti porta alla funzione corrispondente e la cerchia per un attimo. Prima, in Macro, alcune funzioni si aprivano in Live senza che le vedessi.",
+  "ja": "スマホでは、Plusウィンドウの各項目をタップすると、対応する機能に移動し、リングが一瞬表示されて位置が分かります。以前は、マクロから一部の機能を開くとライブ側に表示され、マクロの画面では見えませんでした。",
+  "ko": "휴대폰에서 Plus 창의 항목을 누르면 해당 기능으로 이동하고, 잠시 고리로 위치를 표시합니다. 전에는 매크로에서 누른 항목 중 일부가 실시간 화면에서 열려 매크로에서는 보이지 않았습니다.",
+  "pt": "No celular, cada item da janela Plus leva você até o recurso e destaca o local com um círculo por um instante. Antes, alguns recursos abriam no modo Ao vivo enquanto você ainda estava no Macro.",
+  "ru": "На телефоне любая строка в окне Plus теперь ведёт к своей функции и на миг отмечает её кольцом. Раньше некоторые функции открывались в режиме «Вживую», пока вы оставались в «Макро».",
+  "tr": "Telefonda Plus penceresindeki her satır artık sizi ilgili özelliğe götürür. Özelliğin çevresinde kısa süre bir halka görünür. Önceden bazıları, siz Macro'dayken Canlı görünümünde açılıyor ve görünmüyordu.",
+  "uk": "На телефоні кожен рядок у вікні Plus тепер веде до відповідної функції та на мить обводить її кільцем. Раніше деякі функції відкривалися в режимі «Наживо», а на екрані лишався режим «Макро».",
+  "zh": "在手机上，点按 Plus 窗口中的任意一项，就会跳到对应功能所在的视图，并用圆环短暂标出该功能。以前点按某些项目时，功能会在实时视图里打开，而你还停留在宏观视图。"
+ }
+}

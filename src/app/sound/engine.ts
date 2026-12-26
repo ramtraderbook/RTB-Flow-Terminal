@@ -71,4 +71,14 @@ export class SoundEngine {
     }
     return played > 0;
   }
+
+  /** Samples the page has made itself, to the loudspeaker as they are: past the volume, and past the compressor, which lifts whatever is quiet. `level`: their loudest, a share of all there is. */
+  tap(samples: (rate: number) => Float32Array<ArrayBuffer>, level: number, pace = 1): boolean {
+    const ctx = this.#ctx; if (!ctx || ctx.state !== 'running') return false;
+    const wave = samples(ctx.sampleRate), buffer = ctx.createBuffer(1, wave.length, ctx.sampleRate), node = ctx.createBufferSource(), gain = ctx.createGain();
+    buffer.copyToChannel(wave, 0); node.buffer = buffer; node.playbackRate.value = pace; gain.gain.value = level;
+    node.connect(gain).connect(ctx.destination); node.onended = () => gain.disconnect(); node.start(); return true;
+  }
+  /** Let the audio device go until the next sound: one that is held open keeps some computers awake. */
+  rest(): void { if (!this.#voices && this.#ctx?.state === 'running') void this.#ctx.suspend().catch(() => {}); }
 }

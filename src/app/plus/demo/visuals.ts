@@ -9,7 +9,7 @@
 import { t } from '../../i18n.ts';
 import { PLUS_NAME } from '../name.ts';
 import { HH, LIQ, ROW0, ROW_STEP, ROWS, SNAPS, STOP, bandIndex, whenData, type DemoData } from './data.ts';
-import { compassPicture } from './compass.ts';
+import { compassPhonePicture } from './compass-phone.ts';
 import { horizonPicture } from './horizon.ts';
 import { DAY_HH, demoPositions, drawPositions, positionsBars } from './positions.ts';
 import { add, dateLabel, dayLabel, money, monthLabel, sv, text } from './svg.ts';
@@ -589,7 +589,7 @@ const PICTURES = {
   groups: { h: 178, cls: 'pd-vis pd-ch pd-hl pd-gr', name: () => t('Everyone and +PnL traders: liquidation and stop levels at each price, on one dollar scale'), draw: groupsPicture },
   positions: { h: 192, cls: 'pd-vis pd-hl pd-po', name: () => t('PnL positions: a dot for each position still open when its day ended, at entry price and opening time along the price, and per 6 hours the positions seen and those still open'), draw: positionsPicture },
   trades: { h: 208, cls: 'pd-vis pd-hl pd-tr', name: () => t('Trade history on the chart: BTC footprint, volume, delta, large trades and liquidations extended back to November 2026 with Plus'), draw: tradesPicture },
-  compass: { h: 211, cls: 'pd-vis pd-cp', name: () => t('The Compass: seven zones from Deep value to Extreme risk, an example line through them, and a gauge that says where a day or a price stands'), draw: compassPicture },
+  compass: { h: 211, cls: 'pd-vis pd-cp', name: () => t('An example line passes through the Compass\'s seven zones. A message appears on a phone at each of the four signals.'), draw: compassPhonePicture },
   horizon: { h: 211, cls: 'pd-vis pd-cp', name: () => t('Horizon: an example price up to today, the outer and inner ranges for the next two years, and ten example paths through them, eight of which end inside the outer range'), draw: horizonPicture },
   heal: { h: 222, cls: 'pd-vis pd-hl', name: () => t('Self-healing local history: downtime gap in heatmap, CVD flow, orders and local SQLite database filled automatically by Plus'), draw: healPicture },
 } as const;

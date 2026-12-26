@@ -25,7 +25,7 @@ function bar(more: Partial<BarHost> = {}): FakeElement {
   const store = new MacroStore(), answers: Partial<BarHost> = { state: () => store.state, palette: () => PALETTES.daylight, coin: () => 'BTC', knob: () => document.createElement('span'), spanNow: () => 'all', reading: () => null, look: () => GAUGE_LOOK, ...more };
   return new MacroBar(new Proxy(answers, { get: (o, k) => o[k as keyof BarHost] ?? (() => undefined) }) as BarHost).root as unknown as FakeElement;
 }
-const words = (row: FakeElement): string[] => (row.children as FakeElement[]).map(k => k.classList.contains('plus-btn') ? 'PLUS' : k.dataset['shortcut'] ?? k.textContent);
+const words = (row: FakeElement): string[] => (row.children as FakeElement[]).map(k => k.classList.contains('plus-btn') ? 'PLUS' : k.classList.contains('mc-more') ? '⋯' : k.dataset['shortcut'] ?? k.textContent);
 
 test('both bars\' keys are one: the same word and class, and a light that follows the membership on both at once', () => device(1600, 900, false, () => {
   // The membership as the page asks for it, played here.

@@ -109,7 +109,7 @@ test('History is a map button like the levels button and the corner tools, with 
   const css = fs.readFileSync('src/app/styles.css', 'utf8'), chrome = fs.readFileSync('src/app/chrome.css', 'utf8');
   const rule = css.match(/\.pane\.heat \.liq-history \{[^}]*\}/)?.[0] ?? '';
   assert.match(rule, /height: 26px/); assert.match(rule, /box-shadow: 3px 3px 0 var\(--shadow\)/); assert.match(rule, /font-size: 11px/);
-  assert.match(css, /\.pane\.heat \.liq-history::before \{[^}]*mask:/, 'a drawn glyph, not a typed one');
+  assert.match(css, /\.pane\.heat \.liq-history \{ --lone: var\(--lone-history-13\); \}/, 'a drawn glyph, not a typed one');
   assert.match(css, /:root\[data-frame="bevel"\] \.pane\.heat \.liq-history \{ height: 23px; box-shadow: none; \}/);
   assert.match(chrome, /\.pane\.heat :is\([^)]*\.liq-kind, \.liq-history\) \{ border-radius: var\(--radius\); background: var\(--face\)/);
 });

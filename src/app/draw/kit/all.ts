@@ -36,10 +36,10 @@ const OWN: readonly Entry[] = [
   own('segment', 'lines', 'trend', () => t('Line between two points'), () => t('Ends where you stop.'), '<path d="M6 17 18 7"/><circle cx="6" cy="17" r="1.7"/><circle cx="18" cy="7" r="1.7"/>', { extendRight: false }),
   own('endless', 'lines', 'trend', () => t('Line both ways'), () => t('Extends to both sides.'), '<path d="M2 21 22 3"/><circle cx="9" cy="14.7" r="1.7"/><circle cx="15" cy="9.3" r="1.7"/>', { extendLeft: true, extendRight: true }),
   own('level', 'lines', 'level', () => t('Price level'), () => t('One price, all the way across. It can ring a bell.'), '<path d="M3 12h18"/><circle cx="8" cy="12" r="1.8"/>'),
-  own('levelfrom', 'lines', 'level', () => t('Level from here'), () => t('One price from a day onwards.'), '<path d="M6 12h15"/><circle cx="6" cy="12" r="1.8"/>', { extendLeft: false }),
+  own('levelfrom', 'lines', 'level', () => t('Level from here'), () => t('One price from a day onwards.'), '<path d="M5.4 12h15"/><circle cx="5.4" cy="12" r="1.8"/>', { extendLeft: false }),
   own('vline', 'lines', 'vline', () => t('Day line'), () => t('One day, from top to bottom.'), '<path d="M12 3v18"/><circle cx="12" cy="8" r="1.8"/>'),
 ];
-const CHANNEL = own('channel', 'channels', 'channel', () => t('Parallel channel'), () => t('A line and its parallel, with a middle line between them.'), '<path d="M4 16 20 6M4 21l16-10"/><circle cx="8" cy="13.5" r="1.5"/>', { extendRight: true });
+const CHANNEL = own('channel', 'channels', 'channel', () => t('Parallel channel'), () => t('A line and its parallel, with a middle line between them.'), '<path d="M4 14.5 20 4.5M4 19.5l16-10"/><circle cx="8" cy="12" r="1.5"/>', { extendRight: true });
 const POSITION = own('position', 'project', 'position', () => t('Long or short'), () => t('An entry, a stop and a target: shows risk against gain.'), '<path d="M4 5h16v7H4zM4 12h16v7H4z"/><path d="M4 12h16"/>');
 const BOX = own('zone', 'forms', 'zone', () => t('Box'), () => t('A range of time and price. It can ring a bell when the price enters it.'), '<path d="M4 7h16v10H4z"/>');
 const NOTE = own('note', 'notes', 'note', () => t('Note'), () => t('Your note in a box, pinned to a chart point.'), '<path d="M5 4h14v12l-4 4H5z"/><path d="M8 9h8M8 13h5"/>');
@@ -47,10 +47,10 @@ const NOTE = own('note', 'notes', 'note', () => t('Note'), () => t('Your note in
 const of = (f: Family): Entry[] => TOOLS.filter(x => x.family === f && x.id !== 'fork').map(kit);
 export const ENTRIES: readonly Entry[] = [
   ...OWN, ...of('lines'), CHANNEL, ...of('channels'),
-  fork('andrews', () => t('Andrews’ pitchfork'), () => t('From the first turn through the middle of the next two. Checks all four forms to show which one matched the market since.'), '<path d="M3 19 21 8M10 8l11-6M13 19l8-5"/><path d="m10 8 3 11"/>'),
-  fork('schiff', () => t('Schiff pitchfork'), () => t('The handle starts half way in price to the second turn, so it is flatter for a move losing speed.'), '<path d="M3 15 21 9M10 6l11-4M13 19l8-3"/><path d="m10 6 3 13"/>'),
-  fork('modified', () => t('Modified Schiff pitchfork'), () => t('The handle starts half way to the second turn in price and in time.'), '<path d="M7 14 21 9M10 6l11-4M13 19l8-3"/><path d="m10 6 3 13"/><path d="M3 19 7 14" stroke-dasharray="1.5 2"/>'),
-  fork('inside', () => t('Inside pitchfork'), () => t('From the middle of the first leg through the third turn.'), '<path d="M6 13 21 17M9 5l12 3M3 20l18 5"/><path d="M3 20 9 5"/>'),
+  fork('andrews', () => t('Andrews’ pitchfork'), () => t('From the first turn through the middle of the next two. Checks all four forms to show which one matched the market since.'), '<path d="M3 20.5 21 9.5M10 9.5l11-6M13 20.5l8-5"/><path d="m10 9.5 3 11"/>'),
+  fork('schiff', () => t('Schiff pitchfork'), () => t('The handle starts half way in price to the second turn, so it is flatter for a move losing speed.'), '<path d="M3 16.5 21 10.5M10 7.5l11-4M13 20.5l8-3"/><path d="m10 7.5 3 13"/>'),
+  fork('modified', () => t('Modified Schiff pitchfork'), () => t('The handle starts half way to the second turn in price and in time.'), '<path d="M7 15.5 21 10.5M10 7.5l11-4M13 20.5l8-3"/><path d="m10 7.5 3 13"/><path d="M3 20.5 7 15.5" stroke-dasharray="1.5 2"/>'),
+  fork('inside', () => t('Inside pitchfork'), () => t('From the middle of the first leg through the third turn.'), '<path d="M6 10 21 14M9 2l12 3M3 17l18 5"/><path d="M3 17 9 2"/>'),
   ...of('forks'), ...of('fib'), ...of('gann'), ...of('waves'), ...of('patterns'), ...of('cycles'), POSITION, ...of('project'), ...of('measure'), ...of('volume'), BOX, ...of('forms'), NOTE, ...of('notes'),
 ];
 const entries = new Map(ENTRIES.map(x => [x.id, x]));

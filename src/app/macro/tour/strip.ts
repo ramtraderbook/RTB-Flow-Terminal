@@ -1,6 +1,7 @@
 import { t } from '../../i18n.ts';
 import { el, setHidden } from '../../dom.ts';
 import { shareText } from '../dates.ts';
+import { CROSS, lone } from '../../ui/lone.ts';
 
 /**
  * The tour's words: a strip of the page under the chart, as the words under a film. It covers nothing and dims nothing, and the view over it stays
@@ -18,8 +19,9 @@ export interface StripKeys { back(): void; toggle(): void; next(): void; end(): 
 export interface StripState { readonly playing: boolean; readonly lit: 'play' | 'next' | 'guide' | null; readonly first: boolean; readonly last: boolean; readonly still: boolean; readonly part: boolean; readonly over: boolean }
 
 /** Two bars, a triangle, and arrows, drawn as the live tour's play mark is: by shape alone, in the colour of the key. */
-const ICON = { back: '<path d="M15 5l-7 7 7 7"/>', next: '<path d="M9 5l7 7-7 7"/>', pause: '<path class="full" d="M7 5h3.6v14H7zM13.4 5H17v14h-3.6z"/>', play: '<path class="full" d="M8 4.6l11 7.4-11 7.4z"/>', end: '<path d="M6 6l12 12M18 6L6 18"/>' } as const;
-const icon = (id: keyof typeof ICON): string => `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">${ICON[id]}</svg>`;
+const ICON = { back: '<path d="M15.5 5l-7 7 7 7"/>', next: '<path d="M8.5 5l7 7-7 7"/>', pause: '<path fill="currentColor" stroke="none" d="M7 5h3.6v14H7zM13.4 5H17v14h-3.6z"/>', play: '<path fill="currentColor" stroke="none" d="M8 4.6l11 7.4-11 7.4z"/>', end: CROSS } as const;
+/** The arrow beside a key's words; alone on a key it is drawn as every mark that stands alone is (ui/lone.ts). */
+const icon = (id: keyof typeof ICON): string => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICON[id]}</svg>`, alone = (b: HTMLButtonElement, id: keyof typeof ICON): HTMLButtonElement => lone(b, ICON[id], 18, 2.4);
 
 export class Strip {
   readonly root = el('section', { class: 'mc-tour tour-card', ariaLabel: t('Tour of the Macro view') });
@@ -31,9 +33,9 @@ export class Strip {
   readonly #back; readonly #play; readonly #next; readonly #word = el('span', { hidden: true }); readonly #guide;
 
   constructor(keys: StripKeys) {
-    const key = (id: keyof typeof ICON, tip: string, run: () => void, cls = ''): HTMLButtonElement => { const b = el('button', { type: 'button', class: `mc-tour-key ${cls}`, tip, ariaLabel: tip, onclick: run }); b.innerHTML = icon(id); return b; };
-    this.#back = key('back', t('Back'), () => keys.back()); this.#play = key('pause', t('Pause the tour'), () => keys.toggle()); this.#next = key('next', t('Next'), () => keys.next(), 'mc-tour-next'); this.#next.prepend(this.#word);
-    this.#guide = key('back', t('Back to the Guide'), () => keys.guide(), 'mc-tour-guide'); this.#guide.append(t('Guide'));
+    const key = (id: keyof typeof ICON, tip: string, run: () => void, cls = ''): HTMLButtonElement => { const b = el('button', { type: 'button', class: `mc-tour-key ${cls}`, tip, ariaLabel: tip, onclick: run }); return alone(b, id); };
+    this.#back = key('back', t('Back'), () => keys.back()); this.#play = key('pause', t('Pause the tour'), () => keys.toggle()); this.#next = key('next', t('Next'), () => keys.next(), 'mc-tour-next'); this.#next.innerHTML = icon('next'); this.#next.prepend(this.#word);
+    this.#guide = key('back', t('Back to the Guide'), () => keys.guide(), 'mc-tour-guide'); this.#guide.classList.remove('lone'); this.#guide.innerHTML = icon('back'); this.#guide.append(t('Guide'));
     this.root.setAttribute('role', 'region');
     this.root.append(this.#bars, el('div', { class: 'mc-tour-figure' }, this.lamps, this.#rows, this.#depths), this.#words, el('div', { class: 'mc-tour-keys' }, this.#guide, this.#back, this.#play, this.#next, key('end', t('End the tour'), () => keys.end(), 'mc-tour-end')), this.#said);
     this.root.addEventListener('keydown', e => {
@@ -68,12 +70,12 @@ export class Strip {
   }
   /** `playing`: it goes on by itself, so the key in the middle pauses it. `lit`: the key that is the one to press. */
   state({ playing, lit, first, last, still, part, over }: StripState): void {
-    const want = playing ? 'pause' : 'play', tip = playing ? t('Pause the tour') : over ? t('Play it again') : t('Continue the tour'); if (this.#play.dataset.is !== want) { this.#play.dataset.is = want; this.#play.innerHTML = icon(want); } if (this.#play.dataset.tip !== tip) { this.#play.setAttribute('aria-label', tip); this.#play.dataset.tip = tip; }
+    const want = playing ? 'pause' : 'play', tip = playing ? t('Pause the tour') : over ? t('Play it again') : t('Continue the tour'); if (this.#play.dataset.is !== want) { this.#play.dataset.is = want; alone(this.#play, want); } if (this.#play.dataset.tip !== tip) { this.#play.setAttribute('aria-label', tip); this.#play.dataset.tip = tip; }
     this.root.classList.toggle('part', part); setHidden(this.#guide, !part); setHidden(this.#back, part); setHidden(this.#next, part && last); setHidden(this.#play, still && !over); this.#back.disabled = first;
     this.#play.classList.toggle('asks', lit === 'play' && !still); this.#next.classList.toggle('asks', lit === 'next' || (lit === 'play' && still)); this.#guide.classList.toggle('asks', lit === 'guide');
   }
   /** What the key to go on does here, where that is not simply the next scene; null: only its arrow. */
-  word(text: string | null): void { setHidden(this.#word, text === null); this.#word.textContent = text ?? ''; this.#next.classList.toggle('worded', text !== null); this.#next.setAttribute('aria-label', text ?? t('Next')); }
+  word(text: string | null): void { setHidden(this.#word, text === null); this.#word.textContent = text ?? ''; this.#next.classList.toggle('worded', text !== null); this.#next.classList.toggle('lone', text === null); this.#next.setAttribute('aria-label', text ?? t('Next')); }
   /** The falls side by side, each a bar that hangs from its high as far as it went: `shown` of them, as the light comes to them. */
   depths(bars: readonly DepthBar[], shown: number): void {
     setHidden(this.lamps, true); setHidden(this.#rows, true); setHidden(this.#depths, false);

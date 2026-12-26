@@ -151,7 +151,7 @@ Most crypto order-flow tools force a compromise between **speed**, **analytical 
 - **57 indicators with gauges**: price against its own past, holders' cost, who is moving coins, miners, and long-run curves. Each reading is placed among all the days before it and made from the past alone, and whatever lies before the day a rule was published is drawn as hindsight.
 - **All signals together**: 33 of those indicators vote in one reading, four groups with one vote each, with a heat map that has a row for every signal.
 - **Replay, Fold, and a drawing toolbox**: cut the whole page at any past day and run history on from there, lay the four-year stretches over one another, and draw with channels, pitchforks, Fibonacci, Gann, waves, and forecasts that also lie on the live chart. A two-minute tour comes with it, and a course that puts common beliefs about Bitcoin to the test on the real chart.
-- **The Compass** (*Plus*, BTC): how far the price stands from a balance of its own, in seven zones.
+- **The Compass** (BTC): how far the price stands from a balance of its own, in seven zones, with four signals and what any price would read tonight or on a day to come. The balance is made of the same two things as the public AHR999 index: the average cost of buying every day for 200 days, and the long-term growth curve. *Plus* sends its signals to your phone.
 
 ### Alerts, Personalization & Mobile
 
@@ -164,6 +164,7 @@ Most crypto order-flow tools force a compromise between **speed**, **analytical 
 - **Highlights (`H`)**: one consistent anomaly rule across every pane that lifts unusual bars above quiet baseline activity.
 - **Sounds & Glass Waves**: configurable audio cues on large market-order sweeps and rare panel events, plus optional **Waves** WebGL glass panels that illuminate on large orders.
 - **Notify (desktop & phone alerts)**: browser notification pop-ups and messages to your own **Telegram** bot, **ntfy** topic, or **Discord** webhook, sent directly by a Web Worker in your open tab (no server holds your tokens or watches your alerts; tokens are excluded from layout backups).
+- **Messages with the page closed** (*Plus*): the Compass's signals by web push or Telegram, on average once or twice a year; with Pro, also a warning when a bigger move is likely in the next hour. This site's server sends them, and Telegram needs no bot of your own.
 - **Screenshot annotator (`S`)**: capture and annotate the current chart straight from the browser, in the Live view and in Macro.
 - **Layouts & backups**: six ready-made layouts (**Default**, **Map only**, **Order book**, **Order flow**, **Positioning**, **Everything**) plus custom saved layout cards, draggable splitters, and JSON backup/restore.
 - **23 themes in 4 frames**: Text mode (**Terminal**, **Amber**, **Blue Mode**), Bevel (**Classic 95**), Paper (**Latte**, **Parchment**, **Newsprint**, **Blush**), and crisp light/dark palettes including **Colour-blind safe, light** (default) and **High contrast, light** — plus a built-in theme editor.
@@ -448,7 +449,7 @@ Two optional hosted services supply what an unassisted browser tab cannot fetch 
 1. **History service**: records BTC order books (so the heatmap opens with hours already filled before you arrive) plus flow, liquidations, and open interest for BTC and 20 additional high-volume coins.
 2. **Levels service**: serves Hyperliquid BTC liquidation levels, stop-loss and take-profit clusters, and trader cohort snapshots.
 
-**Plus**, an optional paid part ($10 a month through Patreon), pays for them. It opens the BTC liquidation-level history from before today and the previous seven UTC days, trader groups side by side, and the PnL positions on the chart. **Every feature computed in your browser from public exchange feeds stays permanently free and open source.** See [docs/plus.md](docs/plus.md).
+**Plus**, an optional paid part ($10 a month through Patreon), pays for them. It opens the BTC liquidation-level history from before today and the previous seven UTC days, trader groups side by side, the PnL positions on the chart, and the Compass's signals as messages to your phone. **Every feature computed in your browser from public exchange feeds stays permanently free and open source.** See [docs/plus.md](docs/plus.md).
 
 ---
 
@@ -461,7 +462,7 @@ Two optional hosted services supply what an unassisted browser tab cannot fetch 
 - **No back-filled depth or footprint.** Recording begins when the browser tab or local server starts; sleeping mobile screens leave gaps (`Keep screen on` helps; 11 live markets consume roughly 200–300 MB/h on mobile data).
 - **No per-order IDs in Liquidity Tracker.** Its size filter applies to each venue's aggregated size per price bin.
 - **Single-threaded local server & storage caps.** The legacy history store enforces a hard 224 MiB file budget and refuses writes above it until pruned; heavy local host saturation can drop executions (shown as explicit gaps).
-- **Browser-sent Notify alerts.** Telegram, ntfy, and Discord alerts only run while a browser tab for that coin stays open.
+- **Browser-sent Notify alerts.** Telegram, ntfy, and Discord alerts only run while a browser tab for that coin stays open; only a membership's messages (above) come without one.
 
 ---
 

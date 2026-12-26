@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-25-signal-ranges",
+ "date": "2026-12-25",
+ "kind": "fixed",
+ "text": {
+  "en": "Point at a row right of today in All signals. The chart shades the prices that would put the signal among its lowest or highest readings. A year out, the ranges were too wide. The calculation now keeps the price flat until the last month. The shading also shows when you pin a price.",
+  "de": "Zeige unter „Alle Signale“ rechts von heute auf eine Zeile. Der Chart markiert die Preise für die tiefsten und höchsten Signalwerte. Ein Jahr voraus waren die Bereiche zu breit. Die Rechnung hält den Preis bis zum letzten Monat konstant. Die Bereiche sind auch bei festgehaltenem Preis sichtbar.",
+  "es": "Señala una fila a la derecha de hoy en Todas las señales. El gráfico sombrea los precios que darían los valores más bajos o más altos de esa señal. A un año vista, los rangos eran demasiado amplios. Ahora el cálculo mantiene el precio estable hasta el último mes. Los rangos se ven también al fijar un precio.",
+  "fr": "Pointez une ligne à droite d’aujourd’hui dans Tous les signaux. Le graphique colore les prix qui donneraient les plus bas ou les plus hauts relevés du signal. À un an, les plages étaient trop larges. Le calcul suppose un prix stable jusqu’au dernier mois. Les plages restent visibles avec un prix fixé.",
+  "it": "Punta una riga a destra di oggi in Tutti i segnali. Il grafico evidenzia i prezzi che darebbero i valori più bassi o più alti del segnale. A un anno, le fasce erano troppo ampie. Ora il calcolo tiene fermo il prezzo fino all'ultimo mese. Le fasce si vedono anche con un prezzo fissato.",
+  "ja": "総合シグナルで今日より右側の行にポインタを合わせると、そのシグナルが過去の値と比べて特に低いか高い水準になる価格帯が、チャート上に色付きで表示されます。1年先では価格帯が広すぎたため、最後の1か月までは価格が横ばいと仮定するようにしました。価格を固定している間も、価格帯が表示されます。",
+  "ko": "전체 신호에서 오늘보다 오른쪽에 있는 신호 줄을 가리키면, 그 신호에 역대 최저권이나 최고권의 값이 나오는 가격대를 차트에 색으로 표시합니다. 1년 뒤를 볼 때 가격대가 너무 넓어, 이제 마지막 한 달 전까지는 가격이 그대로라고 가정합니다. 가격을 고정해도 이 범위가 표시됩니다.",
+  "pt": "Em Todos os sinais, aponte para uma linha à direita de hoje. O gráfico sombreia os preços que dariam as leituras mais baixas ou mais altas do sinal. Para um ano à frente, as faixas eram largas demais. O cálculo agora mantém o preço estável até o último mês. As faixas aparecem também com o preço fixado.",
+  "ru": "В панели «Все сигналы» наведите на строку правее сегодняшнего дня. График выделит цены, при которых показание будет одним из самых низких или высоких. На год вперёд диапазоны были слишком широкими. Теперь в расчёте цена стоит до последнего месяца. Диапазоны видны и при закреплённой цене.",
+  "tr": "Tüm sinyaller'de bugünün sağındaki bir satırın üzerine gelin. Grafik, sinyalin en düşük ya da en yüksek değerlerini verecek fiyatları renkle gösterir. Bir yıl sonrası için aralıklar fazla genişti. Hesap artık fiyatı son aya kadar sabit tutuyor. Fiyat sabitlenince de aralıklar görünür.",
+  "uk": "Наведіть на рядок праворуч від сьогодні у смужці «Усі сигнали». Графік виділить ціни для найнижчих і найвищих значень сигналу. На рік уперед діапазони були надто широкими. Тепер у розрахунку ціна не змінюється до останнього місяця. Діапазони видно й після фіксації ціни.",
+  "zh": "在综合信号中指向今天右侧的某个信号行，图表会用底色标出能让该信号读数处于历史极低或极高水平的价格区间。看一年后的日期时，原来的区间太宽。现在假设价格在最后一个月之前保持不变。固定价格后也能看到这些区间。"
+ }
+}

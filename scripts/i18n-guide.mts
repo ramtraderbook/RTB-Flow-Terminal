@@ -8,9 +8,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { SECTIONS } from '../src/app/guide/content.ts';
-import { guideStrings } from '../src/app/guide/strings.ts';
+import { guideStrings, PICTURES } from '../src/app/guide/strings.ts';
 
-const figures = fs.readFileSync(path.resolve(process.cwd(), 'src', 'app', 'guide', 'figures.ts'), 'utf8');
+const figures = PICTURES.map(file => fs.readFileSync(path.resolve(process.cwd(), 'src', 'app', 'guide', file), 'utf8')).join('\n');
 const out: Record<string, string> = {};
 for (const text of guideStrings(SECTIONS, figures)) out[text] = text;
 process.stdout.write(`${JSON.stringify(out, null, 1)}\n`);

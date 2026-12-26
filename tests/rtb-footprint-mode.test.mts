@@ -518,17 +518,19 @@ test('targetView keeps the map liveShare floor under the live candle slot when a
   assert.deepEqual(targetView(current, true, at, span, tf, 0), plain);
 });
 
-test('a Skiron layer snapshot is read, taken and restored like the other layers', () => {
-  const s = { show: { footprint: false, stats: false }, barStats: ['vol'], layer: 'skiron' as const };
+test('a saved liquidation layer snapshot is read, taken and restored; the retired Skiron layer is dropped', () => {
+  const s = { show: { footprint: false, stats: false }, barStats: ['vol'], layer: 'liquidation' as const };
   const snapshot = modeSnapshotOf(s, view(), false, 1_700_000_000_000, PLACE);
-  assert.equal(snapshot.layer, 'skiron');
+  assert.equal(snapshot.layer, 'liquidation');
   const entered = enter(defaultModeState(), snapshot, { plotW: 412, tfMs: 300_000, phonePortrait: false, dpr: 1 });
   assert.equal(entered.patch!.layer, 'liquidity');
   const loaded = readModeState(JSON.parse(JSON.stringify(modeStateToJson(entered.state))));
-  assert.equal(loaded.snapshot!.layer, 'skiron');
+  assert.equal(loaded.snapshot!.layer, 'liquidation');
   const left = leave(loaded, 1_700_000_001_000);
-  assert.equal(left.patch!.layer, 'skiron');
-  // Older/bad layer strings are still dropped.
+  assert.equal(left.patch!.layer, 'liquidation');
+  // Upstream retired the Skiron heat layer, and older/bad layer strings are dropped.
+  const retired = { ...snapshot, layer: 'skiron' };
+  assert.equal(readModeState({ active: false, snapshot: retired }).snapshot!.layer, undefined);
   const junk = readModeState({ active: false, snapshot: { ...snapshot, layer: 'nope' } });
   assert.equal(junk.snapshot!.layer, undefined);
 });

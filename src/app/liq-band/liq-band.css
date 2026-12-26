@@ -12,10 +12,8 @@
 .lb-head { display: flex; align-items: flex-start; gap: 8px; }
 .lb-pic { display: block; width: 100%; height: 144px; cursor: ns-resize; touch-action: none; }
 .lb-pic:focus-visible { outline: 1px solid var(--ui); outline-offset: 1px; }
-.lb-again { flex: none; width: 26px; height: 26px; min-width: 0; padding: 0; display: flex; align-items: center; justify-content: center; }
+.lb-again { flex: none; width: 26px; height: 26px; min-width: 0; padding: 0; --lone: var(--lone-play-15); } .lb-again.playing { --lone: var(--lone-stop-8); }
 .lb-again.gone { visibility: hidden; }
-.lb-again::before { content: ''; border-left: 8px solid currentColor; border-top: 5px solid transparent; border-bottom: 5px solid transparent; margin-left: 2px; }
-.lb-again.playing::before { width: 8px; height: 8px; border: 0; margin: 0; background: currentColor; }
 .lb-big { font-size: 12.5px; font-weight: 650; line-height: 1.35; font-variant-numeric: tabular-nums; }
 .lb-big[hidden] { display: none; }
 .lb-whose { display: block; font-size: 11.5px; font-weight: 400; color: var(--muted); }

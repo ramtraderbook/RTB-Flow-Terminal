@@ -28,6 +28,6 @@ export const argusHelp = (): Explanation => ({
       t('The bars show how much the price swung within the hour, whether up or down: an hour that ends where it began can still be a big one.'),
       t('Moving just a little more than the hour before does not make a warning come true. Each kind has its own measure.'),
     ] },
-    { id: 'news', title: t('What just happened'), text: [t('Argus also notices what is unusual right now: heavy buying or selling, many liquidations at once, or the whole market moving together. It says what happened, never what comes next. It makes no sound and sends no messages.')] },
+    { id: 'news', title: t('Recent anomalies'), text: [t('Argus also notices what is unusual right now: heavy buying or selling, many liquidations at once, or the whole market moving together. It says what happened, never what comes next. It makes no sound and sends no messages.')] },
   ],
 });

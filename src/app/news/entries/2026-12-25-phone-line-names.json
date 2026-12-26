@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-25-phone-line-names",
+ "date": "2026-12-25",
+ "kind": "better",
+ "text": {
+  "en": "On phones, Macro now folds line names into a small legend at the top left to make room for the chart. Tap it to see them. Press and drag right of today in Compass or All signals. The price follows your finger. Dragging up or down there no longer pans the chart.",
+  "de": "Am Handy sind die Liniennamen in Macro jetzt in einer Legende oben links. Das schafft Platz im Chart. Tipp darauf, um sie zu sehen. Halte rechts von heute im Kompass oder unter „Alle Signale“ gedrückt und zieh. Der Preis folgt deinem Finger. Hoch- oder Runterziehen verschiebt den Chart dort nicht mehr.",
+  "es": "En el móvil, Macro agrupa los nombres de las líneas en una leyenda arriba a la izquierda y deja más espacio al gráfico. Tócala para verlos. Mantén pulsado a la derecha de hoy en Brújula o Todas las señales y arrastra. El precio sigue tu dedo. Arrastrar en vertical ahí ya no mueve el gráfico.",
+  "fr": "Sur mobile, Macro range les noms des lignes dans une légende en haut à gauche pour dégager le graphique. Touchez-la pour les voir. À droite d’aujourd’hui, appuyez puis glissez dans Boussole ou Tous les signaux. Le prix suit votre doigt. Un geste vertical n’y déplace plus le graphique.",
+  "it": "Sul telefono, Macro ora raccoglie i nomi delle linee in una legenda in alto a sinistra per dare più spazio al grafico. Toccala per vederli. Tieni premuto a destra di oggi in Bussola o Tutti i segnali e trascina. Il prezzo segue il dito. Trascinare in verticale lì non sposta più il grafico.",
+  "ja": "スマホのマクロでは、チャートを広く表示できるよう、ライン名を左上の凡例にまとめました。タップすると開きます。コンパスや総合シグナルの今日より右側を押したままドラッグすると、価格が指の動きに合わせて変わります。その範囲で上下にドラッグしても、チャートは動きません。",
+  "ko": "휴대폰의 매크로에서는 차트를 더 넓게 볼 수 있도록 선 이름을 왼쪽 위 범례에 모았습니다. 범례를 누르면 이름이 펼쳐집니다. 나침반이나 전체 신호에서 오늘보다 오른쪽을 누른 채 끌면 가격이 손가락을 따라 움직입니다. 그곳에서 위아래로 끌어도 차트는 더 이상 움직이지 않습니다.",
+  "pt": "No celular, os nomes das linhas no Macro agora ficam numa legenda no canto superior esquerdo. Sobra mais espaço no gráfico. Toque nela para vê-los. Pressione à direita de hoje na Bússola ou em Todos os sinais e arraste. O preço segue seu dedo. Arrastar na vertical ali não move mais o gráfico.",
+  "ru": "На телефоне названия линий в «Макро» теперь в легенде слева вверху, чтобы дать графику больше места. Нажмите на неё, чтобы увидеть названия. Правее сегодняшнего дня нажмите на «Компас» или «Все сигналы» и потяните. Цена идёт за пальцем. Движение вверх или вниз там больше не сдвигает график.",
+  "tr": "Telefonda Macro görünümünde çizgi adları artık sol üstteki lejantta. Grafiğe daha çok yer kaldı. Adları görmek için lejanta dokunun. Pusula ya da Tüm sinyaller şeridinde bugünün sağına basıp sürükleyin. Fiyat parmağınızı izler. Dikey sürükleme orada artık grafiği oynatmaz.",
+  "uk": "На телефоні в «Макро» назви ліній тепер у легенді вгорі ліворуч. Так у графіка більше місця. Торкніться її, щоб побачити назви. Натисніть у смужці «Компас» або «Усі сигнали» праворуч від сьогодні й тягніть. Ціна рухається за пальцем. Рух угору чи вниз там більше не зсуває графік.",
+  "zh": "手机上的宏观视图现在把指标线名称收在左上角的图例里，给图表留出更多空间。点按图例即可展开。在罗盘或综合信号中按住今天右侧的区域并拖动，价格会跟着手指移动。在那里上下拖动不再带动图表。"
+ }
+}

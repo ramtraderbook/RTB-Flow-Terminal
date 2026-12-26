@@ -92,7 +92,9 @@ export function changeText(share: number): string {
   // A fall never reads as the whole of it: down 99.93 % is not down 100 %.
   const a = share < 0 && share > -1 && share < -0.995 ? 100 - Math.max(0.05, (1 + share) * 100) : Math.abs(share) * 100; if (a >= 99.5 && a < 100) return `−${numbers(1).format(Math.min(99.9, a))}\u00a0%`; return `${share >= 0 ? '+' : '−'}${numbers(a >= 100 ? 0 : a >= 10 ? 0 : 1).format(a)}\u00a0%`;
 }
-export const shareText = (share: number): string => !Number.isFinite(share) ? '–' : `${numbers(share * 100 >= 10 || share === 0 ? 0 : 1).format(share * 100)}\u00a0%`;
+/** A share in per cent, with one decimal where it is `fine`. */
+export const shareAs = (share: number, fine: boolean): string => !Number.isFinite(share) ? '–' : `${numbers(fine ? 1 : 0).format(share * 100)}\u00a0%`;
+export const shareText = (share: number): string => shareAs(share, share * 100 < 10 && share !== 0);
 /** An amount of coins: 0.4, 812, 34.9K, 1.52M. */
 export function coinsText(n: number): string {
   if (!Number.isFinite(n)) return '–';

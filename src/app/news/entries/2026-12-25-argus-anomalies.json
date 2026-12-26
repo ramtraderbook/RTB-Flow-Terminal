@@ -1,0 +1,20 @@
+{
+ "id": "2026-12-25-argus-anomalies",
+ "date": "2026-12-25",
+ "kind": "better",
+ "plus": true,
+ "text": {
+  "en": "In Pro, \"Argus news\" is now \"Argus anomalies\". Argus shows heavy buying or selling, many liquidations at once, or the whole market moving together. The Pro window now explains anomalies first, then warnings, with an animation for each.",
+  "de": "In Pro heißen „Meldungen von Argus“ jetzt „Auffälligkeiten von Argus“. Argus zeigt starken Kauf- oder Verkaufsdruck, viele Liquidationen auf einmal und Bewegungen, bei denen der ganze Markt mitzieht. Das Pro-Fenster erklärt jetzt erst die Auffälligkeiten, dann die Warnungen, jeweils mit einer Animation.",
+  "es": "En Pro, «Noticias de Argus» pasa a llamarse «Anomalías de Argus». Argus detecta compras o ventas fuertes, muchas liquidaciones a la vez y movimientos en bloque de todo el mercado. La ventana de Pro explica ahora primero las anomalías y luego los avisos, con una animación para cada función.",
+  "fr": "Dans Pro, « Nouvelles d’Argus » devient « Anomalies d’Argus ». Argus signale les gros achats ou les grosses ventes, les liquidations en masse et les mouvements synchronisés du marché. La fenêtre Pro présente maintenant les anomalies, puis les alertes, avec une animation pour chaque fonction.",
+  "it": "In Pro, «Notizie di Argus» diventa «Anomalie di Argus». Argus rileva forti acquisti o vendite, molte liquidazioni insieme e movimenti sincronizzati in tutto il mercato. La finestra di Pro ora spiega prima le anomalie e poi gli avvisi, con un'animazione per ogni funzione.",
+  "ja": "Pro の「Argus ニュース」は「Argus の異変」に変わりました。大量の買いや売り、一度に多発する清算、市場全体の連動を表示します。Pro のウィンドウでは、異変、警告の順に、それぞれ別のアニメーションで説明します。",
+  "ko": "Pro에서 “Argus 소식”의 이름이 “Argus 이상 징후”로 바뀌었습니다. 대량 매수나 매도, 한꺼번에 몰린 청산, 시장 전체의 동반 움직임을 보여 줍니다. Pro 창에서는 이제 이상 징후와 경고를 차례로 설명하고, 기능마다 별도의 애니메이션을 보여 줍니다.",
+  "pt": "No Pro, “Notícias do Argus” agora é “Anomalias do Argus”. O Argus mostra compras ou vendas em grande volume, muitas liquidações de uma vez e o mercado inteiro se movendo junto. A janela do Pro agora explica primeiro as anomalias, depois os avisos, com uma animação para cada recurso.",
+  "ru": "В Pro «Новости Argus» теперь называются «Аномалии Argus». Argus показывает активные покупки или продажи, много ликвидаций разом и синхронное движение всего рынка. В окне Pro теперь объясняются сначала аномалии, затем предупреждения. У каждой функции своя анимация.",
+  "tr": "Pro'da “Argus haberleri” artık “Argus anomalileri” adını taşıyor. Argus yoğun alış ya da satışı, aynı anda çok sayıda tasfiyeyi ve tüm piyasanın birlikte hareket etmesini gösterir. Pro penceresi artık önce anomalileri, ardından uyarıları ayrı birer animasyonla anlatıyor.",
+  "uk": "У Pro «Новини Argus» тепер називаються «Аномалії Argus». Argus показує великі обсяги купівлі чи продажу, багато ліквідацій водночас і синхронний рух усього ринку. У вікні Pro тепер пояснюємо спершу аномалії, потім попередження. Для кожної функції є своя анімація.",
+  "zh": "Pro 里的“Argus 快讯”现已更名为“Argus 异动”。它会显示大举买入或卖出、强平集中发生、全市场联动等情况。Pro 窗口现在先介绍异动，再介绍预警，两项各有一段动画。"
+ }
+}

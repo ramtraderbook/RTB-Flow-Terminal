@@ -89,7 +89,7 @@ html[data-bar="compact"] .toolbar .status { order: 5; flex: none; font-size: 0; 
 html[data-bar="compact"] .toolbar .status::before { width: 10px; height: 10px; margin: 0; }
 /* `.toolbar` in the selector of every key here: without it the bar's own rule for buttons (12 px of padding each side) won, and in a 40 px key the
    20 px drawing, wider than the 14 px left to it, began at its left edge and stood 3 px right of the middle (the owner's Pixel, 2026-12-07). */
-html[data-bar="compact"] .toolbar .more-btn { order: 6; display: inline-flex; align-items: center; justify-content: center; flex: none; width: 44px; padding: 0; }
+html[data-bar="compact"] .toolbar .more-btn { order: 6; display: inline-flex; align-items: center; justify-content: center; flex: none; width: 44px; padding: 0; --lone: var(--lone-dots-20); }
 /* The arrow that folds the bar away, after Settings; folded, the bar keeps only the top safe area (the clock and notch above it). */
 html[data-bar="compact"] .toolbar .bar-collapse { order: 7; flex: none; width: 44px; padding: 0; }
 /* Plus ends the row, its word on a classic key of one width, on or off. On a phone it has the fold arrow's place (Karl, 2026-12-07), and
@@ -122,12 +122,8 @@ html[data-bar="compact"] .toolbar .notice { position: absolute; left: 8px; right
    the bar moves when it comes: a wave while the list shows (the chart's trail of trades), lines while the chart does. */
 .tape-view-btn { display: none; }
 html[data-bar="compact"] .toolbar .tape-view-btn:not([hidden]) { order: 4; display: inline-flex; align-items: center; justify-content: center; flex: none; width: 44px; padding: 0; }
-html[data-bar="compact"] .tape-view-btn::before { content: ""; width: 22px; height: 22px; background: currentColor; -webkit-mask: var(--icon-tape-wave) center / contain no-repeat; mask: var(--icon-tape-wave) center / contain no-repeat; }
-html[data-bar="compact"] .tape-view-btn[data-shows="chart"]::before { -webkit-mask-image: var(--icon-tape-list); mask-image: var(--icon-tape-list); }
-html {
-  --icon-tape-wave: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 12C3.5 7 5.5 7 7 12S10.5 17 12 12 15.5 7 17 12 20.5 17 22 12'/%3E%3C/svg%3E");
-  --icon-tape-list: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M9 6.5h11M9 12h11M9 17.5h11M4.5 6.5h.01M4.5 12h.01M4.5 17.5h.01'/%3E%3C/svg%3E");
-}
+html[data-bar="compact"] .tape-view-btn { --lone: var(--lone-wave-22); }
+html[data-bar="compact"] .tape-view-btn[data-shows="chart"] { --lone: var(--lone-list-22); }
 /* A phone's Waves key (toolbar.ts `#waves`; Karl, 2026-12-10): the glass in one tap, in the Tape tab's key's place on every other tab (an
    upright row has no room for both), with that key's widths, so upright the row is never wider than the Tape tab's and nothing moves
    between tabs; held sideways and on a tablet, where the timeframes share the row, see below. Two drawn waves, a near one and a
@@ -163,19 +159,19 @@ html {
 /* Light or dark in one tap (Karl, 2026-11-01): a drawn sun or moon before Settings, which keeps the whole list of themes. */
 .flip-btn { display: none; }
 html[data-bar="compact"] .toolbar .flip-btn { order: 6; display: inline-flex; align-items: center; justify-content: center; flex: none; width: 44px; padding: 0; }
-html[data-bar="compact"] .flip-btn::before { content: ""; width: 20px; height: 20px; background: currentColor; -webkit-mask: var(--mark-moon) center / contain no-repeat; mask: var(--mark-moon) center / contain no-repeat; }
-html[data-bar="compact"] .flip-btn[data-to="light"]::before { -webkit-mask-image: var(--mark-sun); mask-image: var(--mark-sun); }
+html[data-bar="compact"] .flip-btn { --lone: var(--lone-moon-20); }
+html[data-bar="compact"] .flip-btn[data-to="light"] { --lone: var(--lone-sun-20); }
 /* On a phone and an upright tablet the price has that key's place, and the key is the second of Settings' tools, with its words (Karl, 2026-12-23). */
 html[data-layout^="phone"][data-bar="compact"] .toolbar .flip-btn { display: none; }
 html:not([data-layout^="phone"]) .flip-tile { display: none; }
-.flip-tile::before { content: ""; width: 18px; height: 18px; background: currentColor; -webkit-mask: var(--mark-moon) center / contain no-repeat; mask: var(--mark-moon) center / contain no-repeat; }
-.flip-tile[data-to="light"]::before { -webkit-mask-image: var(--mark-sun); mask-image: var(--mark-sun); }
+.flip-tile { --lone: var(--lone-moon-18); }
+.flip-tile::before { width: 18px; }
+.flip-tile[data-to="light"] { --lone: var(--lone-sun-18); }
 /* Recentre is a symbol in the bar: the word would not fit beside seven timeframes. A flex box, not a grid: the hidden word is an item of its own,
    and in a grid it took a row of its own and lifted the symbol 3.8 px above the middle of the button (Karl, 2026-10-26). */
 html[data-bar="compact"] .tb-time > button { flex: none; width: 44px; padding: 0; font-size: 0; display: inline-flex; align-items: center; justify-content: center; }
 html { --icon-recenter: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='6.5'/%3E%3Cpath d='M12 2v4M12 18v4M2 12h4M18 12h4'/%3E%3C/svg%3E"); }
-html[data-bar="compact"] .tb-time > button::before { content: ""; width: 20px; height: 20px; background: currentColor;
-  -webkit-mask: var(--icon-recenter) center / contain no-repeat; mask: var(--icon-recenter) center / contain no-repeat; }
+html[data-bar="compact"] .tb-time > button { --lone: var(--lone-recenter-20); }
 @media (max-width: 760px) { html[data-bar="compact"] .toolbar .brand { margin: 0; } }
 /* An upright phone has the width for two rows, not one: market and status above, timeframes below (to 680 px, where one row fits). Over
    680 px, where one row holds the timeframes too, they may close up to 200 px as they do held sideways: with the Waves key in the row an
@@ -248,7 +244,7 @@ html[data-bar="compact"] :is(dialog.venues h3, .guide-head) { cursor: auto; touc
 .sheet-head { position: relative; display: flex; align-items: center; gap: 8px; padding: 18px 8px 6px 18px; touch-action: none; cursor: grab; }
 .sheet-grab { position: absolute; left: 50%; top: 7px; width: 40px; height: 4px; margin-left: -20px; background: color-mix(in srgb, var(--text) 24%, transparent); }
 .sheet-head h3 { margin: 0; flex: 1; font-size: 18px; letter-spacing: .005em; }
-.sheet-x, html[data-bar="compact"] .panel-x { width: 40px; height: 40px; min-height: 0; border: 0; background: color-mix(in srgb, var(--text) 7%, transparent); color: var(--muted); --cross: 15px; --weight: 2px; }
+.sheet-x, html[data-bar="compact"] .panel-x { width: 40px; height: 40px; min-height: 0; border: 0; background: color-mix(in srgb, var(--text) 7%, transparent); color: var(--muted); }
 .sheet-body { overflow-y: auto; overscroll-behavior: contain; padding: 0 18px 22px; -webkit-overflow-scrolling: touch; }
 .sheet-sec { padding-top: 16px; }
 .sheet-sec-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 6px; min-height: 28px; }
@@ -274,8 +270,8 @@ html:not([data-frame="bevel"]) :is(.sheet-field, .sheet .tune-body > .ctl, .shee
 html[data-bar="compact"]:not([data-frame="bevel"]) .panel .field:has(> select) { position: relative; }
 html:not([data-frame="bevel"]) :is(.sheet-field, .sheet .tune-body > .ctl, .sheet .tune-body > .ctl-group > .ctl):has(> select, > .heat-slot > select)::after,
 html[data-bar="compact"]:not([data-frame="bevel"]) .panel .field:has(> select)::after {
-  content: ""; position: absolute; right: 13px; top: 50%; z-index: 1; width: 18px; height: 18px; transform: translateY(-50%); pointer-events: none;
-  background: currentColor; -webkit-mask: var(--mark-chevron) center / contain no-repeat; mask: var(--mark-chevron) center / contain no-repeat;
+  content: ""; position: absolute; right: 13px; top: 0; bottom: 0; z-index: 1; width: 18px; pointer-events: none;
+  background: currentColor; -webkit-mask: var(--lone-chevron-18) center / 100% 100% no-repeat; mask: var(--lone-chevron-18) center / 100% 100% no-repeat;
 }
 /* Anchor a compact panel select's chevron directly inside the select's own explicit grid cell (both side-by-side `.field` and stacked `.pin-field`) so it always sits 13 px from the select's right border and vertically centered inside the select itself. */
 html[data-bar="compact"]:not([data-frame="bevel"]) .panel .field:not(.pin-field):has(> select) { grid-template-rows: auto; }
@@ -300,8 +296,8 @@ html:not([data-frame="bevel"]) .sheet .size-ctl:has(> .size-menu),
 html[data-bar="compact"]:not([data-frame="bevel"]) .panel .size-ctl:has(> .size-menu) { position: relative; }
 html:not([data-frame="bevel"]) .sheet .size-ctl:has(> .size-menu)::after,
 html[data-bar="compact"]:not([data-frame="bevel"]) .panel .size-ctl:has(> .size-menu)::after {
-  content: ""; position: absolute; right: 13px; top: 50%; width: 18px; height: 18px; margin-top: 0; transform: translateY(-50%); pointer-events: none;
-  background: currentColor; -webkit-mask: var(--mark-chevron) center / contain no-repeat; mask: var(--mark-chevron) center / contain no-repeat;
+  content: ""; position: absolute; right: 13px; top: 0; bottom: 0; width: 18px; pointer-events: none;
+  background: currentColor; -webkit-mask: var(--lone-chevron-18) center / 100% 100% no-repeat; mask: var(--lone-chevron-18) center / 100% 100% no-repeat;
 }
 html[data-bar="compact"]:not([data-frame="bevel"]) .panel .size-ctl:has(> .size-menu)::after { right: 11px; }
 html:not([data-frame="bevel"]) :is(.sheet-field, .sheet .tune-body > .ctl, .sheet .tune-body > .ctl-group > .ctl):has(> select:disabled)::after,
@@ -313,8 +309,7 @@ html[data-bar="compact"]:not([data-frame="bevel"]) .panel .field:has(> select:di
 .sheet-tiles:has(> .split) { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
 .sheet-tiles > .split { display: flex; min-width: 0; }
 .sheet-tiles > .split > button:first-child { flex: 1 1 auto; min-width: 0; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
-.sheet-tiles > .split > .split-cfg { width: 44px; }
-.sheet-tiles > .split > .split-cfg::before { width: 18px; height: 18px; }
+.sheet-tiles > .split > .split-cfg { width: 44px; --lone: var(--lone-settings-18); }
 .sheet-field { display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 52px; border-top: 1px solid var(--line); }
 .sheet-field[hidden] { display: none; }
 .sheet-sec-head + .sheet-field { border-top: 0; }
@@ -341,7 +336,7 @@ html[data-bar="compact"]:not([data-frame="bevel"]) .panel .field:has(> select:di
 .sheet .seg.toggles button { position: relative; flex: 1 1 auto; min-width: calc((100% - 2 * var(--toggle-gap)) / 3); white-space: nowrap; border-radius: var(--radius); margin: 0; padding: 0 20px; }
 /* A switched-on pane is tinted rather than filled black: these are settings, not the primary actions the desktop's inverted buttons suit. */
 .sheet .seg.toggles button.on { background: color-mix(in srgb, var(--ui) 15%, var(--panel)); border-color: var(--ui); color: var(--text); text-shadow: .45px 0 0 currentColor; }
-.sheet .seg.toggles button.on::before { content: ""; position: absolute; left: 6px; top: 50%; width: 12px; height: 12px; margin-top: -6px; background: var(--ui); -webkit-mask: var(--mark-check) center / contain no-repeat; mask: var(--mark-check) center / contain no-repeat; }
+.sheet .seg.toggles button.on::before { content: ""; position: absolute; left: 6px; top: 0; bottom: 0; width: 12px; background: var(--ui); -webkit-mask: var(--lone-check-12) center / 100% 100% no-repeat; mask: var(--lone-check-12) center / 100% 100% no-repeat; }
 .sheet .seg:is(.scope, .zone-seg) { display: flex; width: 100%; }
 .sheet .seg:is(.scope, .zone-seg) button { flex: 1 1 0; border-radius: 0; margin-left: -1px; } .sheet .seg.map-layer button { padding-inline: 4px; } .sheet .seg.zone-seg button { white-space: nowrap; padding-inline: 6px; }
 .sheet .seg:is(.scope, .zone-seg) button:first-child { border-radius: var(--radius) 0 0 var(--radius); margin-left: 0; } .sheet .seg:is(.scope, .zone-seg) button:last-child { border-radius: 0 var(--radius) var(--radius) 0; }
@@ -364,7 +359,7 @@ html[data-frame="textmode"] .sheet .glass-kinds .glass-kind.on { background: var
 :root[data-frame="bevel"] .sheet .glass-tune { border-top: 0; box-shadow: inset 0 1px 0 var(--lo), inset 0 2px 0 var(--edge-lit); }
 .sheet .glass-tune > summary { list-style: none; display: flex; align-items: center; gap: 10px; min-height: var(--tap, 44px); padding: 6px 0; cursor: pointer; font-size: 15px; color: var(--text); user-select: none; }
 .sheet .glass-tune > summary::-webkit-details-marker { display: none; }
-.sheet .glass-tune > summary::before { content: ""; flex: none; width: 16px; height: 16px; background: currentColor; opacity: .7; -webkit-mask: var(--mark-chevron) center / contain no-repeat; mask: var(--mark-chevron) center / contain no-repeat; transform: rotate(-90deg); transition: transform .15s ease-out; }
+.sheet .glass-tune > summary::before { content: ""; flex: none; align-self: stretch; width: 16px; background: currentColor; opacity: .7; -webkit-mask: var(--lone-chevron-16) center / 100% 100% no-repeat; mask: var(--lone-chevron-16) center / 100% 100% no-repeat; transform: rotate(-90deg); transition: transform .15s ease-out; }
 .sheet .glass-tune[open] > summary::before { transform: none; }
 .sheet .glass-tune > summary .liq-sec-name { font-weight: 500; }
 .sheet .glass-tune > summary .liq-sec-sum { margin-left: auto; font-size: 12.5px; font-weight: 600; color: var(--ui); }
@@ -386,12 +381,14 @@ html[data-frame="textmode"] .sheet .glass-kinds .glass-kind.on { background: var
    small caret goes). */
 html:not([data-frame="bevel"]) .sheet-field > :is(.theme-btn, .language-btn) { flex: 0 1 62%; position: relative; justify-content: flex-start; padding-right: 44px; }
 html:not([data-frame="bevel"]) .sheet-field > :is(.theme-btn, .language-btn)::after {
-  position: absolute; right: 13px; top: 50%; width: 18px; height: 18px; margin: 0; border: 0; transform: translateY(-50%); color: inherit;
-  background: currentColor; -webkit-mask: var(--mark-chevron) center / contain no-repeat; mask: var(--mark-chevron) center / contain no-repeat;
+  position: absolute; right: 13px; top: 0; bottom: 0; width: 18px; height: auto; margin: 0; border: 0; color: inherit;
+  background: currentColor; -webkit-mask: var(--lone-chevron-18) center / 100% 100% no-repeat; mask: var(--lone-chevron-18) center / 100% 100% no-repeat;
 }
+.sheet .icon-btn::before { width: 16px; }
 .sheet .icon-btn::after { content: attr(aria-label); font-size: 15px; }
 .sheet .seg.toggles + .sheet-tiles { margin-top: 10px; }
-.sheet .led-btn { padding-left: 32px; }
+/* As much room on the other side: the word stands in the middle, as in the keys around it. */
+.sheet .led-btn { padding-inline: 32px; }
 .sheet .led-btn::before { left: 15px; }
 .sheet .switch { position: relative; width: 50px; height: 30px; flex: none; }
 .sheet .switch input { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; margin: 0; opacity: 0; cursor: pointer; z-index: 1; }
@@ -426,6 +423,8 @@ html[data-bar="compact"] .panel .slider input { height: 30px; }
 html[data-bar="compact"] .panel .switch { width: 48px; height: 30px; }
 html[data-bar="compact"] .panel .switch i::after { top: 3px; left: 3px; width: 24px; height: 24px; }
 html[data-bar="compact"] .panel .switch input:checked + i::after { transform: translateX(18px); }
+html[data-bar="compact"] .panel .switch.waits i::after { transform: translateX(9px); }
+:root[data-frame="bevel"][data-bar="compact"] .panel .switch.waits i::after { background-size: 14px 14px; }
 html[data-bar="compact"] .panel .opt input[type=checkbox], html[data-bar="compact"] .panel .tier-name input { width: 20px; height: 20px; }
 html[data-bar="compact"] .panel .opt { grid-template-columns: 24px 1fr; }
 html[data-bar="compact"] .keylevel-grid { grid-template-columns: 1fr repeat(3, 48px); }
@@ -447,6 +446,7 @@ html[data-bar="compact"] .panel .grip { width: 30px; height: 36px; }
 html[data-bar="compact"] .panel .srow { grid-template-columns: 32px 18px minmax(0, 1fr) 38px; padding: 5px 6px; }
 html[data-bar="compact"] .panel .srow .x { width: 36px; height: 34px; }
 html[data-bar="compact"] .menu { z-index: 70; min-width: 0; max-height: min(72dvh, 600px); padding: 8px 8px calc(8px + env(safe-area-inset-bottom)); animation: sheet-up .2s ease-out; }
+html[data-bar="compact"]:not([data-frame="bevel"]) .menu-item.current .tick::before { -webkit-mask-image: var(--lone-check-16); mask-image: var(--lone-check-16); }
 html[data-bar="compact"] .menu-item { min-height: 50px; font-size: 16px; padding: 0 14px; border-radius: var(--radius); }
 html[data-bar="compact"] .menu-title { display: block; padding: 10px 14px 8px; font-size: 11px; font-weight: 650; letter-spacing: .09em; text-transform: uppercase; color: var(--muted); }
 @keyframes sheet-up { from { transform: translateY(40%); opacity: 0; } to { transform: none; opacity: 1; } }
@@ -536,11 +536,11 @@ html[data-layout^="phone"] dialog.guide { width: 100vw; height: 100dvh; max-widt
 html[data-layout^="phone"] .guide-head { flex-wrap: wrap; gap: 4px 10px; padding: calc(10px + env(safe-area-inset-top)) 14px 10px; }
 html[data-layout^="phone"] .guide-head > div { flex: 1 1 0; min-width: 0; }
 html[data-layout^="phone"] .guide-head .sub { display: block; font-size: 12px; line-height: 1.35; }
-html[data-layout^="phone"] .guide-x { width: 42px; height: 42px; --cross: 16px; --weight: 2px; }
+html[data-layout^="phone"] .guide-x { width: 42px; height: 42px; }
 html[data-layout^="phone"] .guide-jump { order: 3; flex: 1 1 100%; max-width: none; min-height: 44px; font-size: 15px; border-radius: var(--radius); }
 html[data-layout^="phone"] .guide-article { padding: 0 16px; }
 html[data-layout^="phone"] table.keys, html[data-layout^="phone"] table.keys tbody { display: block; }
-html[data-layout^="phone"] table.keys tr { display: block; padding: 9px 0; border-bottom: 1px solid var(--line); }
+html[data-layout^="phone"] table.keys tr { display: block; padding: 9px 10px; border-bottom: 1px solid var(--line); }
 html[data-layout^="phone"] table.keys td { display: block; padding: 0; border: 0; width: auto; white-space: normal; }
 html[data-layout^="phone"] table.keys td:first-child { width: auto; font-weight: 600; margin-bottom: 3px; }
 
@@ -582,9 +582,10 @@ html[data-layout^="phone"] main:not([data-tab="map"]) > .dock-grip { display: gr
 html[data-layout^="phone"] .dock { display: flex; background: var(--panel); border-top: 1px solid var(--line); }
 .dock-tab { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 52px; padding: 5px 2px 4px; border: 0; border-radius: 0; background: transparent; color: var(--muted); font-size: 11.5px; font-weight: 600; line-height: 1.1; }
 .dock-tab[hidden] { display: none; }
-.dock-tab svg { width: 22px; height: 22px; flex: none; }
+/* As wide as its tab, and in a tile of the tray as high as it: the drawing is in the middle of that, whatever the width comes to in the screen's pixels (lone-marks.css). */
+.dock-tab svg { align-self: stretch; width: auto; height: 22px; flex: none; }
 /* More wears the icon and the name of its tab that is open (dock.ts `#wearMore`), its own three dots small at the corner. */
-.dock-face { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; }
+.dock-face { position: relative; align-self: stretch; display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; }
 .dock-face > svg.dock-dots { position: absolute; left: calc(50% + 12px); top: -3px; width: 13px; height: 13px; }
 .dock-tab.on { background: transparent; color: var(--text); }
 .dock-tab.on svg { color: var(--ui); }
@@ -610,7 +611,7 @@ html[data-layout="phone-landscape"] .dock-veil:not([hidden]) { inset: 0 var(--do
 html[data-layout="phone-landscape"] .dock-tray:not([hidden]) { left: auto; right: var(--dock-at, 60px); bottom: 0; width: min(440px, calc(100vw - var(--dock-at, 60px))); padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px)); border-left: 1px solid var(--line); }
 .dock-tray > .dock-tile { display: flex; align-items: center; gap: 11px; min-width: 0; min-height: 58px; padding: 7px 11px; white-space: normal; text-align: left; line-height: 1.25; }
 .dock-tray > .dock-tile[hidden] { display: none; }
-.dock-tile svg { flex: none; width: 24px; height: 24px; color: var(--muted); }
+.dock-tile svg { flex: none; align-self: stretch; width: 24px; height: auto; color: var(--muted); }
 .dock-tile.on svg { color: var(--ui); }
 .dock-tile > span { flex: 1 1 0; min-width: 0; }
 .dock-tile b { display: block; font-size: 14.5px; font-weight: 650; }
@@ -671,11 +672,10 @@ html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .
 .liq-groups.gated .liq-cell[data-cell="all"] { border-bottom-left-radius: var(--radius); }
 .liq-groups.gated .liq-cell[data-cell="losing"] { border-bottom-right-radius: var(--radius); }
 .liq-door { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: var(--ph-ctl-h, 34px); padding: 0 10px 0 12px; font-size: 13.5px; font-weight: 560; text-align: left; white-space: nowrap; }
-.liq-door::before { content: ""; flex: none; width: 14px; height: 11px; opacity: .8;
-  background: linear-gradient(currentColor, currentColor) left / 3.5px 100% no-repeat, linear-gradient(currentColor, currentColor) center / 3.5px 100% no-repeat, linear-gradient(currentColor, currentColor) right / 3.5px 100% no-repeat; }
+.liq-door::before { content: ""; flex: none; align-self: stretch; width: 14px; opacity: .8; background: currentColor; -webkit-mask: var(--lone-bars-14) center / 100% 100% no-repeat; mask: var(--lone-bars-14) center / 100% 100% no-repeat; }
 .liq-door .liq-btn-label { flex: 1 1 auto; }
 .liq-door .plus-tag { flex: none; margin: 0; padding: 0 7px; border: 1px solid var(--ui); border-radius: var(--radius); background: var(--ui); color: var(--on-ui, #fff); opacity: 1; font-size: 12px; font-weight: 700; line-height: 18px; letter-spacing: 0; text-transform: none; }
-.liq-door-go { flex: none; width: 11px; height: 11px; background: currentColor; -webkit-mask: var(--mark-chevron) center / contain no-repeat; mask: var(--mark-chevron) center / contain no-repeat; transform: rotate(-90deg); opacity: .7; }
+.liq-door-go { flex: none; align-self: stretch; width: 11px; background: currentColor; -webkit-mask: var(--lone-chevron-11) center / 100% 100% no-repeat; mask: var(--lone-chevron-11) center / 100% 100% no-repeat; transform: rotate(-90deg); opacity: .7; }
 /* On the narrowest phones a longer language's words take the mark's place ("Trader-Gruppen nebeneinander" was cut at 320 px). */
 @media (max-width: 359px) { html[data-layout="phone"] .liq-door { gap: 6px; padding: 0 8px; font-size: 13px; } html[data-layout="phone"] .liq-door::before { display: none; } }
 .liq-what { display: flex; align-items: stretch; gap: 5px; }
@@ -688,9 +688,8 @@ html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .
 .liq-what button.help { flex: none; align-self: stretch; }
 html[data-layout^="phone"] .liq-what button.help { width: 34px; height: auto; }
 /* Scales: the Levels control's sheet at its Scales section, a key of the help key's size with the drawn sliders. */
-.liq-what button.liq-scales { flex: none; align-self: stretch; position: relative; width: 34px; padding: 0; }
+.liq-what button.liq-scales { flex: none; align-self: stretch; width: 34px; padding: 0; --lone: var(--lone-settings-16); }
 .liq-what.keyless button.liq-scales { display: none; }
-.liq-what button.liq-scales::before { content: ""; position: absolute; left: 50%; top: 50%; width: 16px; height: 16px; transform: translate(-50%, -50%); background: currentColor; -webkit-mask: var(--mark-settings) center / contain no-repeat; mask: var(--mark-settings) center / contain no-repeat; }
 /* A kind's mark: its two lines, above the price and below it, in the colours the ladder draws them in (liquidations with dot ends, stops
    with square ends, take profits dashed and the other way round: the sells that close longs above); grey while the kind is off. */
 .liq-mark { flex: none; width: 18px; height: 12px; }
@@ -868,7 +867,7 @@ html[data-full] .ui-glass { z-index: 53; }
    of buttons go (their words are in the foot then), while their warnings, the figures, the range and the credit line stay. The layer covers
    the screen from edge to edge and keeps what it holds clear of the notch and the home bar itself: `#app` does that only for what is in it. */
 .pane.liq .liq-full { position: relative; flex: none; align-self: stretch; width: 34px; min-height: calc(var(--ph-ctl-h, 34px) - 4px); padding: 0; }
-.pane.liq .liq-full::before { width: 15px; height: 15px; }
+.pane.liq .liq-full { --lone: var(--lone-max-15); } .pane.liq .liq-full[data-state="on"] { --lone: var(--lone-unmax-15); }
 /* A thumb's room around the key: the figures above it and the space beside it do nothing of their own. Held sideways the traders' buttons are above it. */
 .pane.liq .liq-full::after { content: ""; position: absolute; inset: -8px -10px -6px -6px; }
 html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .liq-full::after { top: -4px; }
@@ -1035,8 +1034,7 @@ html[data-layout^="phone"] .pane.ladder .pane-head { flex-wrap: wrap; gap: 4px 6
 html[data-layout^="phone"] .pane.ladder .pane-head strong, html[data-layout^="phone"] .pane.ladder .recenter-btn { display: none; }
 /* With no map above it the Book has the crosshair of the bar's own timeframes row in its header: it brings the book back to the price. */
 html[data-layout="phone"] .pane.ladder .pane-head .recenter-btn { display: inline-flex; align-items: center; justify-content: center; order: 4; flex: none; width: var(--ph-key-w); min-height: var(--ph-ctl-h); padding: 0; margin: 0; font-size: 0; align-self: flex-end; }
-html[data-layout="phone"] .pane.ladder .pane-head .recenter-btn::before { content: ""; width: 20px; height: 20px; background: currentColor;
-  -webkit-mask: var(--icon-recenter) center / contain no-repeat; mask: var(--icon-recenter) center / contain no-repeat; }
+html[data-layout="phone"] .pane.ladder .pane-head .recenter-btn { --lone: var(--lone-recenter-20); }
 html[data-layout^="phone"] .pane.ladder .pane-head .ctl { flex: 1 1 0; min-width: 0; margin-left: 0; }
 html[data-layout^="phone"] .pane-head .ctl[hidden] { display: none; }
 html[data-layout^="phone"] .pane.ladder .pane-head .ctl select { width: 100%; min-width: 0; text-overflow: ellipsis; padding: 0 2px 0 8px; }
@@ -1054,7 +1052,7 @@ html[data-layout^="phone"] .pane.ladder { container: ladder / inline-size; }
 html[data-layout^="phone"] .pane-head.tuned .rest { display: none; }
 /* A group whose every control waits behind the key is no gap in the row. */
 html[data-layout^="phone"] .pane-head.tuned .ctl-group:not(:has(> :not(.rest))) { display: none; }
-html[data-layout^="phone"] .pane-head.tuned > .tune-btn { display: inline-grid; place-items: center; order: 5; flex: none; width: var(--ph-key-w); min-height: var(--ph-ctl-h); padding: 0; margin-left: auto; align-self: flex-end; }
+html[data-layout^="phone"] .pane-head.tuned > .tune-btn { display: inline-grid; place-items: center; order: 5; flex: none; width: var(--ph-key-w); min-height: var(--ph-ctl-h); padding: 0; margin-left: auto; align-self: flex-end; --lone: var(--lone-sliders-18); }
 html[data-layout^="phone"] .pane-head.tuned > .tune-btn.open { background: color-mix(in srgb, var(--ui) 15%, var(--panel)); border-color: var(--ui); }
 html[data-layout^="phone"] .pane-head.tuned > button.help { order: 6; align-self: flex-end; }
 /* The keys at the foot of the row stand clear of what is drawn under it (Karl, 2026-11-02: the Book's keys touched its legend), by the gap

@@ -114,7 +114,7 @@ export function buildScriptsPanel(host: ScriptsHost, body: HTMLElement, redraw: 
       ui.armed = null; keep(list.filter(x => x.id !== r.id), t('Deleted “{name}”.', { name: r.name }));
     }, t('Delete this script (press twice)'));
     if (armed) remove.classList.add('armed');
-    const up = button('↑', () => { const i = list.indexOf(r); if (i > 0) { const next = [...list]; [next[i - 1], next[i]] = [next[i]!, next[i - 1]!]; keep(next, t('Moved “{name}”.', { name: r.name })); } }, t('Move this script up (its row goes higher in the pane)'));
+    const up = button('', () => { const i = list.indexOf(r); if (i > 0) { const next = [...list]; [next[i - 1], next[i]] = [next[i]!, next[i - 1]!]; keep(next, t('Moved “{name}”.', { name: r.name })); } }, t('Move this script up (its row goes higher in the pane)'), 'script-up lone'); up.setAttribute('aria-label', t('Move this script up (its row goes higher in the pane)'));
     up.disabled = list.indexOf(r) === 0;
     const status = el('span', { class: `layout-date${st.error ? ' error' : ''}`, textContent: st.text });
     status.dataset.scriptStatus = r.id;

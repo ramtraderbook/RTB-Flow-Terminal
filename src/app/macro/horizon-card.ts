@@ -1,11 +1,11 @@
 import { horizonInPlus } from '../plus/config.ts';
-import { t } from '../i18n.ts';
+import { t, tn } from '../i18n.ts';
 import { compactBar } from '../device.ts';
 import { el, setHidden } from '../dom.ts';
 import { closePanel, heading, note, openPanel } from '../ui.ts';
 import { toggle } from './cards.ts';
 import { dayWords } from './dates.ts';
-import { AIMS } from './horizon-dots.ts';
+import { AIMS, monthsIn } from './horizon-dots.ts';
 import { HorizonFigure } from './horizon-figure.ts';
 import { heldAs, madeOn, type HorizonRecord } from './horizon-file.ts';
 import { stateWords, trustWords, type HorizonView } from './horizon-view.ts';
@@ -34,12 +34,16 @@ export function openHorizon(view: HorizonView, page: MacroPage, at: HTMLElement)
   });
 }
 
-/** How the outer range held, said from the record alone, so that it is true of whatever the record says. */
+/**
+ * How the outer range did in the test, said from the record alone, so that it is true of whatever the record says. It stands under the table of the test and
+ * says how far the range itself reaches, since how far it did well was once read as that.
+ */
 export function heldSaid(r: HorizonRecord): string {
-  const { as, to } = heldAs(r); switch (as) {
-    case 'held': return t('At every distance, the outer range held about what it aims for.');
-    case 'near': return t('Up to {days} days ahead, the outer range held about what it aims for. Further out, it was too narrow: more prices ended outside than it leaves room for.', { days: to });
-    case 'never': return t('The outer range was too narrow at every distance: more prices ended outside than it leaves room for.');
-    default: return t('At some distances, the outer range held about what it aims for. At others, it was too narrow.');
+  const { as, to } = heldAs(r), short = r.rows.filter(q => q.days > to).map(q => Math.round(q.wide)), least = Math.min(...short), most = Math.max(...short), of = { in: least === most ? String(least) : `${least}–${most}`, aim: Math.round(r.wide) };
+  switch (as) {
+    case 'held': return t('All the way out to two years, the outer range was about right.');
+    case 'near': return tn(Math.max(1, monthsIn(to)), 'For the first month, the outer range was about right. Beyond that, out to two years, it was too narrow: {in} of 100 prices ended inside, not {aim}.', 'For the first {n} months, the outer range was about right. Beyond that, out to two years, it was too narrow: {in} of 100 prices ended inside, not {aim}.', of);
+    case 'never': return t('All the way out to two years, the outer range was too narrow: {in} of 100 prices ended inside, not {aim}.', of);
+    default: return t('For some time spans, the outer range was about right; for others, too narrow.');
   }
 }

@@ -66,9 +66,9 @@ export const ARROWS: Readonly<Record<'up' | 'down', readonly number[]>> = { up: 
 
 /** A text in lamps, or, where its letters are not among them (Japanese, Korean, Chinese), in small print; `wide`: how many columns it takes. */
 export type Written = { readonly columns: readonly number[]; readonly wide: number } | { readonly print: string; readonly wide: number };
-/** The first of the texts that fits in `room` columns, else the last. `measure`: how wide small print is (px). */
+/** The first of the texts that fits in `room` columns, else the last. `measure`: how wide small print is (px). Each is weighed with its widest figures, so that a clock running down keeps the words beside it. */
 export function written(texts: readonly string[], room: number, measure: (text: string) => number): Written {
   let last: Written = { columns: [], wide: 0 };
-  for (const text of texts) { const lamps = lampsOf(text); last = lamps ? { columns: lamps, wide: lamps.length } : { print: text, wide: Math.ceil(measure(text) / PITCH) }; if (last.wide <= room) break; }
+  for (const text of texts) { const lamps = lampsOf(text), most = text.replace(/\d/g, '0'); last = lamps ? { columns: lamps, wide: lamps.length } : { print: text, wide: Math.ceil(measure(text) / PITCH) }; if ((lamps ? lampsOf(most)!.length : last.wide) <= room) break; }
   return last;
 }

@@ -77,6 +77,5 @@ test('the book\'s recentre, cues and books are keys on the title\'s line, square
     for (const selector of selectorsOf(m[1]!)) { seen++; assert.ok(selector.startsWith('html[data-layout="desktop"]'), `a key selector outside the desktop arrangement: ${selector.slice(0, 90)}`); }
   }
   assert.ok(seen >= 4, 'the key rules are there');
-  assert.match(css, /--mark-cues: url\(/);
-  assert.match(css, /--mark-books: url\(/);
+  for (const mark of ['recenter', 'cues', 'books']) assert.match(css, new RegExp(`> \\.${mark}-btn \\{ --lone: var\\(--lone-${mark}-share\\); \\}`), 'a drawn mark');
 });

@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-25-compass-free",
+ "date": "2026-12-25",
+ "kind": "new",
+ "text": {
+  "en": "The Compass in the Macro view is now free for everyone. Its gauge shows where Bitcoin's price is in its cycle, from Deep value to Extreme risk, for each day since 2011. It's based on the public AHR999 index.",
+  "de": "Der Kompass in der Ansicht Macro ist jetzt für alle kostenlos. Seine Anzeige zeigt für jeden Tag seit 2011, wo der Bitcoin-Preis im Zyklus steht, von Deep Value bis Extremes Risiko. Sie basiert auf dem öffentlichen AHR999-Index.",
+  "es": "La Brújula de la vista Macro ya es gratis para todos. Su medidor muestra en qué punto del ciclo está el precio de Bitcoin, de Valor profundo a Riesgo extremo, para cada día desde 2011. Se basa en el índice público AHR999.",
+  "fr": "La Boussole de la vue Macro est maintenant gratuite pour tous. Sa jauge situe le prix du Bitcoin dans son cycle, de Valeur profonde à Risque extrême, pour chaque jour depuis 2011. Elle s’appuie sur l’indice public AHR999.",
+  "it": "La Bussola nella vista Macro è ora gratuita per tutti. Il suo quadrante mostra dove si trova il prezzo di Bitcoin nel suo ciclo, da Valore profondo a Rischio estremo, per ogni giorno dal 2011. Si basa sull'indice pubblico AHR999.",
+  "ja": "マクロビュー内のコンパスが誰でも無料で使えるようになりました。ゲージは、ビットコインの価格がサイクルのどこにあるかを、ディープバリューから極度のリスクまでの範囲で示します。2011年以降のどの日でも確認できます。公開されている AHR999 指数に基づいています。",
+  "ko": "이제 매크로 보기에서 누구나 나침반을 무료로 쓸 수 있습니다. 게이지에서 비트코인 가격이 딥밸류부터 극단적 위험까지 사이클의 어느 구간에 있는지 볼 수 있습니다. 2011년부터 날짜별로 확인할 수 있으며, 공개된 AHR999 지수를 바탕으로 합니다.",
+  "pt": "A Bússola da visão Macro agora é grátis para todos. O medidor mostra em que ponto do ciclo está o preço do Bitcoin, de Valor profundo a Risco extremo, para cada dia desde 2011. Ela se baseia no índice público AHR999.",
+  "ru": "Компас в виде Макро теперь доступен всем бесплатно. Для каждого дня с 2011 года шкала показывает, где цена биткоина находится в цикле, от зоны «Глубокая ценность» до зоны «Экстремальный риск». В основе — общедоступный индекс AHR999.",
+  "tr": "Macro ekranındaki Pusula artık herkese ücretsiz. Gösterge, 2011’den bu yana her gün için Bitcoin fiyatının döngüdeki yerini Derin değer ile Aşırı risk arasında gösterir. Herkese açık AHR999 endeksine dayanır.",
+  "uk": "Компас у вигляді «Макро» тепер безкоштовний для всіх. Шкала показує для кожного дня з 2011 року, де в циклі перебуває ціна біткоїна, від зони «Глибока цінність» до зони «Екстремальний ризик». В основі — відкритий індекс AHR999.",
+  "zh": "宏观视图中的罗盘现在人人都能免费使用。仪表显示比特币价格在周期中的位置，从深度价值到极端风险，可查看 2011 年以来的每一天。罗盘基于公开的 AHR999 指数。"
+ }
+}

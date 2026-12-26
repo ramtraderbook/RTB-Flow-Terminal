@@ -11,6 +11,11 @@ import { compactBar } from '../device.ts';
  */
 export interface Stop<V extends string> { readonly id: V; readonly word: string; readonly tip: string }
 export interface Knob<V extends string> { readonly root: HTMLElement; set(at: V, coming?: boolean): void }
+/**
+ * What a hand on the knob is told of it (sound/switch-click.ts), and only a hand: a view opened from elsewhere turns it in silence. `ready`: it is
+ * touched. `turned`: `sent` to a stop, turned `over` to it by hand, or pushed against the one it is at, a `knock`.
+ */
+export interface KnobFeel { ready(): void; turned(how: 'sent' | 'over' | 'knock', stop: number, stops: number): void }
 
 /** The knob is drawn in a square this large (its middle is 0, 0): as high as the two rows of keys beside it. The stops stand on a ring of `RING` round it. */
 const BOX = 46, RING = 21;
@@ -49,7 +54,7 @@ function printed(n: number): string {
   return `${SVG}<path class="mc-kn-arc" d="M${n1(a[0])} ${n1(a[1])}A${RING} ${RING} 0 0 1 ${n1(z[0])} ${n1(z[1])}"/>${at.map(([x, y]) => `<g class="mc-kn-stop"><path d="M${n1(x + 3)} ${n1(y)}H${BOX / 2 + 1}"/><circle cx="${n1(x)}" cy="${n1(y)}" r="2"/></g>`).join('')}</svg>`;
 }
 
-export function viewKnob<V extends string>(stops: readonly Stop<V>[], now: V, pick: (to: V) => void): Knob<V> {
+export function viewKnob<V extends string>(stops: readonly Stop<V>[], now: V, pick: (to: V) => void, feel: () => KnobFeel | null = () => null): Knob<V> {
   const turns = stopTurns(stops.length), layer = (cls: string, svg = ''): HTMLElement => { const n = el('i', { class: cls }); n.innerHTML = svg; return n; };
   const scale = layer('mc-kn-scale', printed(stops.length)), body = layer('mc-kn-turns', BODY), dial = el('span', { class: 'mc-kn', ariaHidden: 'true' }, scale, layer('mc-kn-seat'), body, layer('mc-kn-cap'));
   const marks = [...scale.querySelectorAll('.mc-kn-stop')], words = stops.map(s => { const name = el('b', { textContent: s.word }), w = el('span', { class: 'mc-stop', role: 'radio', ariaLabel: s.word, tip: s.tip }, name); name.dataset.word = s.word; return w; });
@@ -61,20 +66,20 @@ export function viewKnob<V extends string>(stops: readonly Stop<V>[], now: V, pi
     words.forEach((w, i) => { w.setAttribute('aria-checked', String(i === at)); w.tabIndex = i === at ? 0 : -1; });
   };
   /** Sent to where it stands already, it knocks against its stop: it was felt, and there is nothing to change. */
-  const send = (k: number): void => { if (k !== at) { pick(stops[k]!.id); return; } root.classList.remove('knock'); void root.offsetWidth; root.classList.add('knock'); };
+  const send = (k: number): void => { feel()?.turned(k === at ? 'knock' : 'sent', k, stops.length); if (k !== at) { pick(stops[k]!.id); return; } root.classList.remove('knock'); void root.offsetWidth; root.classList.add('knock'); };
   const next = (): number => (at + 1) % stops.length;
 
   let hand: { id: number; x: number; y: number; cx: number; cy: number; core: number; stop: number; turning: boolean } | null = null, skip = false, wheeled = 0;
   // A press leaves the keyboard where it was: the arrow keys go on moving the chart, and turn the knob only for someone who came to it by Tab.
   root.addEventListener('mousedown', e => e.preventDefault());
   root.addEventListener('pointerdown', e => {
-    skip = false; if (e.button !== 0 || !(e.target instanceof Element) || !e.target.closest('.mc-kn')) return;
+    skip = false; feel()?.ready(); if (e.button !== 0 || !(e.target instanceof Element) || !e.target.closest('.mc-kn')) return;
     const b = dial.getBoundingClientRect(); hand = { id: e.pointerId, x: e.clientX, y: e.clientY, cx: b.left + b.width / 2, cy: b.top + b.height / 2, core: CORE * b.height / BOX, stop: at, turning: false };
   });
   root.addEventListener('pointermove', e => {
     if (!hand || e.pointerId !== hand.id) return;
     if (!hand.turning) { if (Math.hypot(e.clientX - hand.x, e.clientY - hand.y) < TURNS) return; hand.turning = true; root.classList.add('held'); try { root.setPointerCapture(e.pointerId); } catch { /* a pointer the browser no longer knows */ } }
-    const q = turnedBy(turns, at, handTurn(hand.x - hand.cx, hand.y - hand.cy, e.clientX - hand.cx, e.clientY - hand.cy, hand.core)); hand.stop = q.stop; show(q.stop, q.line);
+    const q = turnedBy(turns, at, handTurn(hand.x - hand.cx, hand.y - hand.cy, e.clientX - hand.cx, e.clientY - hand.cy, hand.core)); if (q.stop !== hand.stop) feel()?.turned('over', q.stop, stops.length); hand.stop = q.stop; show(q.stop, q.line);
   });
   /** Let go, it stands at the stop it clicked to last, and the page goes there: turned back before that, nothing has happened. */
   const drop = (e: PointerEvent, kept: boolean): void => {
