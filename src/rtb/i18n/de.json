@@ -142,5 +142,10 @@
   "high [footprint extreme]": "Hoch",
   "low [footprint extreme]": "Tief",
   "Medium [footprint strength]": "Mittel",
-  "Leave [footprint mode]": "Verlassen"
+  "Leave [footprint mode]": "Verlassen",
+  "stacked [statistics row]": "gestapelt",
+  "orders [statistics row]": "Orders",
+  "buys [statistics row]": "Käufe",
+  "sells [statistics row]": "Verkäufe",
+  "range [statistics row]": "Spanne"
 }

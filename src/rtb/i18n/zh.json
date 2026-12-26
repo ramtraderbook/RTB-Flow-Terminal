@@ -130,5 +130,10 @@
   "high [footprint extreme]": "最高",
   "low [footprint extreme]": "最低",
   "Medium [footprint strength]": "中",
-  "Leave [footprint mode]": "退出"
+  "Leave [footprint mode]": "退出",
+  "stacked [statistics row]": "堆叠",
+  "orders [statistics row]": "订单",
+  "buys [statistics row]": "买入",
+  "sells [statistics row]": "卖出",
+  "range [statistics row]": "区间"
 }

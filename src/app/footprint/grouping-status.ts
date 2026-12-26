@@ -4,6 +4,7 @@ import { t } from '../i18n.ts';
 import { replaying } from '../replay/clock.ts';
 import { footprintFineAt, footprintStep, readGrouping, rowsInView, type GroupingCandle, type GroupingState, type GroupingStep, type GroupingWhy } from './grouping.ts';
 import { numberAutoRowLevel, readNumberSize } from './number-size.ts';
+import { footprintModeHeat } from '../../rtb/mode/footprint-mode-lod.ts'; // RTB: Normal rows coarsen for figures in the mode
 
 /** The parts of the page state the grouping decision and panel status depend on (a subset of AppState). */
 export interface GroupingStateSource {
@@ -135,10 +136,11 @@ export function footprintRowStep(owner: object, autoStep: number, input: RowStep
   let effectiveAuto = autoStep;
   if (setting === 'auto') {
     const size = readNumberSize(input.state.footprint.numberSize);
-    if (size === 'normal' || !(input.fine > 0) || !(input.rowPxAtFine > 0)) st.numberLevel = 0;
+    const coarsenNormal = footprintModeHeat() !== null; // RTB: in the mode even Normal rows stay tall enough to print their figures (phone details)
+    if ((size === 'normal' && !coarsenNormal) || !(input.fine > 0) || !(input.rowPxAtFine > 0)) st.numberLevel = 0;
     else {
       const autoRowPx = input.rowPxAtFine * (autoStep / input.fine);
-      st.numberLevel = numberAutoRowLevel(autoRowPx, size, st.numberLevel);
+      st.numberLevel = numberAutoRowLevel(autoRowPx, size, st.numberLevel, coarsenNormal);
       if (st.numberLevel > 0) effectiveAuto = autoStep * 2 ** st.numberLevel;
     }
   } else {

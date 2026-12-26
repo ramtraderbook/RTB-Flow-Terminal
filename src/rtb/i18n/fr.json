@@ -146,5 +146,10 @@
   "high [footprint extreme]": "haut",
   "low [footprint extreme]": "bas",
   "Medium [footprint strength]": "Moyen",
-  "Leave [footprint mode]": "Quitter"
+  "Leave [footprint mode]": "Quitter",
+  "stacked [statistics row]": "empilés",
+  "orders [statistics row]": "ordres",
+  "buys [statistics row]": "achats",
+  "sells [statistics row]": "ventes",
+  "range [statistics row]": "étendue"
 }

@@ -15,6 +15,8 @@ import type { View } from '../view.ts';
 import { clock, price as fmtPrice, usd } from '../format.ts';
 import { gutter, leftGutter, scaleText, scaleW, timeTicks, AXIS_W, SLIM, type HeatPane } from './heat-pane.ts';
 import { BAR_STATS, GROUP_SHORT, GROUP_TITLES, HEAD_H, PRESETS, coverageOf, csvCell, csvHead, statTitle, dayStartOf, deviation, enabledStats, liquidationBuckets, pinnedLines, pinsAfterClick, readsRows, coinRunOf, rowScale, statCellLines, statDef, statsShown, strength, tableBands, viewCellLines, type StatCell, type StatDef, type StatGroup, type StatInput, type StatTone, type TableBand, type ViewCell } from './bar-stats.ts';
+import { barFigureClear, barFigureLeft, barNameRight } from '../../rtb/mode/bar-stats-names.ts'; // RTB: row names never cover a figure
+import { snapBarStatsScroll } from '../../rtb/mode/bar-stats-scroll.ts'; // RTB: scroll rests on whole table rows
 import { resolveZone } from '../traded/settings.ts';
 import { resetKeys } from '../delta/candles.ts';
 import { liquidationCover, type LiquidationDays } from '../liq-days.ts';
@@ -2841,6 +2843,7 @@ export class BarStatsPane extends TimePane {
 
   /** A message in place of the table, on up to three lines of the plot's width (two in a pane of the least height), about its middle: a phone's is narrower than most languages' sentences. */
   #say(text: string): void {
+    if (this.root.dataset.rtbMore !== undefined) delete this.root.dataset.rtbMore; // RTB: no table, no more-rows sign
     const { ctx } = this, measure = (line: string): number => ctx.measureText(line).width, lines = wrapText(measure, text, Math.max(40, this.plotW - 24), this.h >= 56 ? 3 : 2);
     ctx.save(); ctx.fillStyle = this.palette.muted; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
     lines.forEach((line, i) => ctx.fillText(line, 12, this.h / 2 + (i - (lines.length - 1) / 2) * 14)); ctx.restore();
@@ -2866,6 +2869,7 @@ export class BarStatsPane extends TimePane {
     const rowSize = anyRows && rowData.step > 0 ? ` · ${t('rows of {step}', { step: `$${fmtPrice(rowData.step, rowData.step)}` })}` : '';
     setText(readout, (markets.length > 1 ? `${t('{n} markets', { n: markets.length })} · ${stats}` : stats) + rowSize);
     this.#viewSpan = null; this.#layout = [];
+    if (this.root.dataset.rtbMore !== undefined) delete this.root.dataset.rtbMore; // RTB: the more-rows sign goes when no table is drawn
     if (!defs.length) { this.#say(t('No statistics selected: use the settings key to add some.')); this.#table = null; this.#held = null; return []; }
     // Replay: only the candles that ended by its moment (a candle under way would carry its future executions).
     // The candles of the view and one each side (what the footprint asks for), not every bar it still holds: the running sums (cvd) start at the
@@ -2944,7 +2948,15 @@ export class BarStatsPane extends TimePane {
     const bands = tableBands(defs, options), rowCount = bands.filter(b => b.kind === 'row').length, top = 3;
     const rowH = Math.max(isPhone() ? PHONE_ROW : 15, (ph - 6 - (bands.length - rowCount) * HEAD_H) / Math.max(1, rowCount));
     this.#under = isPhone() ? Math.max(0, Math.ceil(6 + (bands.length - rowCount) * HEAD_H + rowCount * rowH - ph)) : 0; this.#scroll = Math.min(this.#scroll, this.#under);
-    let y0 = top - this.#scroll;
+    const scroll = isPhone() ? snapBarStatsScroll(this.#scroll, rowH, this.#under) : this.#scroll; // RTB: rows shown at rest are whole (snap to whole rows)
+    {
+      const more = this.#under > scroll + 0.01 ? 'yes' : 'no'; // RTB: says when statistic rows are hidden below (finger scroll)
+      if (this.root.dataset.rtbMore !== more) this.root.dataset.rtbMore = more;
+      // RTB: the chevron stands inside the plot's right end (past the centred cell values), so it covers no figure.
+      const rightPos = `${Math.max(4, Math.round(this.w - pw) + 4)}px`;
+      try { if (this.root.style?.getPropertyValue?.('--rtb-more-right') !== rightPos) this.root.style?.setProperty?.('--rtb-more-right', rightPos); } catch { /* no style (tests) */ }
+    }
+    let y0 = top - scroll;
     const layout = this.#layout = bands.map(band => { const h = band.kind === 'head' ? HEAD_H : rowH, at = { band, y: y0, h }; y0 += h; return at; });
     const gridBottom = y0, slot = pw * tfMs / (v.t1 - v.t0), cells = options.cells, filled = cells === 'filled' || cells === 'unusual';
     const visible = times.map((_, i) => i).filter(i => times[i]! + tfMs > v.t0 && times[i]! < v.t1);
@@ -3013,7 +3025,13 @@ export class BarStatsPane extends TimePane {
       const b = canvas.getContext('2d')!;
       b.setTransform(this.dpr, 0, 0, this.dpr, 0, 0); b.clearRect(0, 0, this.w, this.h);
       b.globalAlpha = 1; b.lineWidth = 1; b.textBaseline = 'middle'; b.textAlign = 'center'; b.font = '11px ui-monospace, SFMono-Regular, Menlo, monospace';
+      // RTB: each row's name plate width, measured once for the frame, so a figure it would cover is left out whole (S4).
+      const nameLabelW = new Map<number, number>();
+      b.save(); b.font = '10px ui-sans-serif, system-ui, sans-serif';
+      for (const { band } of layout) if (band.kind === 'row') nameLabelW.set(band.index, b.measureText(labelOf.get(band.def.id)!).width);
+      b.restore();
       layout.forEach(({ band, y, h }) => {
+        if (y < -0.01 || y + h > ph + 0.01) return; // RTB: only whole rows (or headers) are drawn, never one cut at an edge
         if (band.kind === 'head') { this.#head(b, band, y, h, false); return; }
         // `values` (dollars) shade, rank and judge; `texts` (the page's units) are written, and their sign gives a figure its side's colour.
         const { def, index: rowIndex } = band, values = rowsValues[rowIndex]!, texts = shownValues[rowIndex]!, ranked = def.scale !== 'plain' && def.scale !== 'category';
@@ -3024,7 +3042,7 @@ export class BarStatsPane extends TimePane {
           const x = v.xOf(times[i]!, pw), w = Math.max(1, slot - 1), value = values[i], fade = def.source === 'executions' && partial[i] ? 0.45 : 1;
           if (value === null || value === undefined) {
             if (filled) { b.globalAlpha = 0.5; b.fillStyle = p.line; b.fillRect(x, y, w, h - 1); b.globalAlpha = 1; }
-            if (slot >= 48) { b.fillStyle = p.muted; b.fillText('–', x + w / 2, y + (h - 1) / 2); }
+            if (slot >= 48 && barFigureClear(nameLabelW.get(rowIndex) ?? 0, barFigureLeft(x, w, b.measureText('–').width))) { b.fillStyle = p.muted; b.fillText('–', x + w / 2, y + (h - 1) / 2); } // RTB: not under the name
             continue;
           }
           if (def.scale === 'category') {
@@ -3032,7 +3050,8 @@ export class BarStatsPane extends TimePane {
             const mark = def.format(value), tone = mark ? def.tone?.(value) ?? null : null, fill = tone ? markFill[tone] : p.panel;
             b.globalAlpha = fade;
             if (filled || cells === 'line') { b.fillStyle = fill; b.fillRect(x, y, w, h - 1); }
-            if (mark && b.measureText(mark).width <= w - 2) { b.fillStyle = (filled || cells === 'line') && tone ? textOn(fill, 1, p) : toneColor(tone); b.fillText(mark, x + w / 2, y + (h - 1) / 2); }
+            const markW = mark ? b.measureText(mark).width : 0; // RTB: a mark under its row's name is left out
+            if (mark && markW <= w - 2 && barFigureClear(nameLabelW.get(rowIndex) ?? 0, barFigureLeft(x, w, markW))) { b.fillStyle = (filled || cells === 'line') && tone ? textOn(fill, 1, p) : toneColor(tone); b.fillText(mark, x + w / 2, y + (h - 1) / 2); } // RTB: not under the name
             b.globalAlpha = 1;
             continue;
           }
@@ -3047,9 +3066,12 @@ export class BarStatsPane extends TimePane {
           }
           if (unusual?.[i]) { b.save(); b.lineWidth = 1.6; b.strokeStyle = p.text; b.globalAlpha = 0.95 * fade; b.strokeRect(x + 0.8, y + 0.8, Math.max(1, w - 1.6), h - 2.6); b.restore(); }
           if (slot >= 48) {
-            b.fillStyle = filled ? (def.scale === 'plain' ? p.text : textOn(fill, 1, p)) : def.scale === 'diverging' ? tone : p.text;
-            b.globalAlpha = (filled ? 1 : 0.6 + 0.4 * t) * fade;
-            b.fillText(figure === null ? '–' : def.format(figure), x + w / 2, y + (h - 1) / 2); b.globalAlpha = 1;
+            const figureText = figure === null ? '–' : def.format(figure), figureW = b.measureText(figureText).width; // RTB: no half-covered figure under the name (S4)
+            if (barFigureClear(nameLabelW.get(rowIndex) ?? 0, barFigureLeft(x, w, figureW))) {
+              b.fillStyle = filled ? (def.scale === 'plain' ? p.text : textOn(fill, 1, p)) : def.scale === 'diverging' ? tone : p.text;
+              b.globalAlpha = (filled ? 1 : 0.6 + 0.4 * t) * fade;
+              b.fillText(figureText, x + w / 2, y + (h - 1) / 2); b.globalAlpha = 1;
+            }
           }
         }
       });
@@ -3146,6 +3168,7 @@ export class BarStatsPane extends TimePane {
     ctx.textAlign = 'left'; ctx.font = '10px ui-sans-serif, system-ui, sans-serif';
     for (const { band, y, h } of layout) {
       if (band.kind !== 'row') continue;
+      if (y < -0.01 || y + h > ph + 0.01) continue; // RTB: a row's name only where its whole row is in view
       const label = labelOf.get(band.def.id)!, w = ctx.measureText(label).width + 10;
       ctx.globalAlpha = 0.88; ctx.fillStyle = p.panel; ctx.fillRect(2, y + 2, w, h - 5); ctx.globalAlpha = 1; ctx.fillStyle = p.muted; ctx.fillText(label, 6, y + (h - 1) / 2);
     }

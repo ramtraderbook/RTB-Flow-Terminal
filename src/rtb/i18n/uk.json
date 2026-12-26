@@ -150,5 +150,10 @@
   "high [footprint extreme]": "максимум",
   "low [footprint extreme]": "мінімум",
   "Medium [footprint strength]": "Середній",
-  "Leave [footprint mode]": "Вийти"
+  "Leave [footprint mode]": "Вийти",
+  "stacked [statistics row]": "стоси",
+  "orders [statistics row]": "ордери",
+  "buys [statistics row]": "купівлі",
+  "sells [statistics row]": "продажі",
+  "range [statistics row]": "діапазон"
 }

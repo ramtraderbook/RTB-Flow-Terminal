@@ -11,6 +11,14 @@ export function setFootprintModeHeat(factor: number | null): void {
 export function footprintModeHeat(): number | null { return activeHeat; }
 
 /**
+ * RTB: the extra room right of the live candle (in time, ms) a price tag reaching `roomPx` CSS px into a plot `plotW` wide asks for, so the
+ * mode's framing keeps the live candle's whole slot (its column, frames and figures) left of the tag (phone details S1/S2).
+ */
+export function modeTagRoomTime(roomPx: number, plotW: number, span: number): number {
+  return Number.isFinite(roomPx) && roomPx > 0 && Number.isFinite(plotW) && plotW > 0 && Number.isFinite(span) && span > 0 ? roomPx / plotW * span : 0;
+}
+
+/**
  * While the mode is active the heat map stays at full strength inside its canvas (so the shader and the 2D fallback
  * keep the ramps colour, not a washed grey), and our stylesheet applies the theme-derived strength to that canvas
  * alone. Off clears it. Outside the mode the frame is the very object upstream produced, untouched (S3).
@@ -65,6 +73,7 @@ export function footprintModeLiveFollow(
   plotW?: number,
   lanes?: number,
   laneShare = 0,
+  liveRoomPx = 0,
 ): number {
   if (activeHeat === null) { clearLiveFollow(); return 0; }
   if (replaying) {
@@ -99,7 +108,9 @@ export function footprintModeLiveFollow(
   // RTB: the map's own room right of the live edge (two or more lanes of levels, upstream liveShare) is kept as a floor under the candle slot.
   const oneLane = typeof lanes === 'number' && Number.isFinite(lanes) && lanes < 2;
   const share = !oneLane && typeof laneShare === 'number' && Number.isFinite(laneShare) && laneShare > 0 ? Math.min(1, laneShare) : 0;
-  const want = Math.max(end + pad, now + span * share);
+  // RTB: clear the price tag's own width right of the live candle's slot (phone details S1/S2); one fixed room per candle, so no sliding.
+  const room = typeof plotW === 'number' && Number.isFinite(plotW) && plotW > 0 ? modeTagRoomTime(liveRoomPx, plotW, span) : 0;
+  const want = Math.max(end + pad + room, now + span * share);
   if (!liveFollow.initialized && liveFollow.lastRightEdge === null && !liveFollow.alignFirst && Math.abs(view.t1 - want) > tol) {
     liveFollow.manual = true;
     liveFollow.initialized = true;

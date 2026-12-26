@@ -146,5 +146,10 @@
   "high [footprint extreme]": "massimo",
   "low [footprint extreme]": "minimo",
   "Medium [footprint strength]": "Medio",
-  "Leave [footprint mode]": "Esci"
+  "Leave [footprint mode]": "Esci",
+  "stacked [statistics row]": "impilati",
+  "orders [statistics row]": "ordini",
+  "buys [statistics row]": "acquisti",
+  "sells [statistics row]": "vendite",
+  "range [statistics row]": "intervallo"
 }

@@ -1796,6 +1796,29 @@ export class HeatPane {
   }
   setModeView(v: Bounds, follow: boolean, liveMargin: number): void { this.#demo = null; this.#stopFling(); this.#roomAsked = 0; this.#roomMove = null; if (this.#roomTimer) { clearTimeout(this.#roomTimer); this.#roomTimer = null; } this.#blockAt = null; this.view.set(v); this.#priceFit = null; this.#liveMargin = liveMargin; this.#priceHeld = false; this.#panDx = 0; this.#panDy = 0; this.#settlePending = false; this.#followPaused = false; this.#handled = true; if (this.store.state.followLive !== follow) this.store.set({ followLive: follow }); this.#rasteredKey = ''; this.#atCandles = null; this.onView(); this.invalidate(); } // RTB: footprint mode view and follow hook
   modeLiveShare(): number { return modeLaneShare(this.#lanesAsked(this.store.state), this.#liveShare()); } // RTB: footprint mode keeps lane room only when two or more lanes draw
+  #modeRoom = { key: '', px: 0 }; // RTB: the price tag's room over the plot, held per candle
+  /**
+   * RTB: how far the live price tag (and its countdown) reaches left over the plot, in CSS px, so the mode's live framing keeps the live
+   * candle's column, frames and marks clear of it (phone details S1/S2). Zero on a desktop, whose tag stays within the price axis, and when
+   * the tag stays within the right columns. Measured with the tag's digits normalised and held per candle: the framing never slides within one.
+   */
+  modeLiveRoomPx(): number {
+    if (footprintModeHeat() === null) return 0;
+    const state = this.store.state, mark = state.mark.price;
+    if (!(mark > 0) || !this.#pricePainted(state) || this.#w <= 0 || this.plotW <= 0) return 0;
+    const tf = this.#zoomedShown(state) ? this.drawnTf(state) : TIMEFRAMES[state.timeframe] ?? 3_600_000;
+    const key = `${Math.floor(pageNow() / tf)}|${this.#w}|${this.plotW}|${state.timeframe}|${SLIM ? 1 : 0}`;
+    if (this.#modeRoom.key === key) return this.#modeRoom.px;
+    const ctx = this.#ctx, font = ctx.font;
+    let px = 0;
+    try {
+      ctx.font = '11px ui-sans-serif, system-ui, sans-serif';
+      const wide = SLIM ? Math.max(AXIS_W, Math.ceil(ctx.measureText(this.#tagPrice(mark).replace(/\d/g, '8')).width) + 8) : AXIS_W;
+      px = Math.max(0, wide - (this.#w - this.plotW));
+    } catch { px = 0; } finally { ctx.font = font; }
+    this.#modeRoom = { key, px };
+    return px;
+  }
 
   /**
    * The rule TradingView's charts keep: the map follows the market while the live edge is on it, at the zoom it has, and stays where it was left
@@ -2358,7 +2381,7 @@ export class HeatPane {
       else {
         const shift = pageNow() + this.#liveMargin - this.view.t1;
         if (Math.abs(shift) > 0) { this.view.t0 += shift; this.view.t1 += shift; }
-        footprintModeLiveFollow(this.view, pageNow(), TIMEFRAMES[state.timeframe] ?? 3_600_000, replaying(), this.#liveMargin, this.plotW, lanes, this.modeLiveShare()); // RTB: keep the live candle's whole slot in the mode
+        footprintModeLiveFollow(this.view, pageNow(), TIMEFRAMES[state.timeframe] ?? 3_600_000, replaying(), this.#liveMargin, this.plotW, lanes, this.modeLiveShare(), this.modeLiveRoomPx()); // RTB: keep the live candle's whole slot in the mode, clear of the price tag
         // And the price (`followPrice`): the live candle stays on the map however far the market runs, unless a hand put it at an edge or off the map.
         const price = followPrice({ p0: this.view.p0, p1: this.view.p1, mark: state.mark.price, held: this.#priceHeld });
         if (price.p0 !== this.view.p0) { this.view.p0 = price.p0; this.view.p1 = price.p1; this.#rasteredKey = ''; }

@@ -130,5 +130,10 @@
   "high [footprint extreme]": "高値",
   "low [footprint extreme]": "安値",
   "Medium [footprint strength]": "中",
-  "Leave [footprint mode]": "終了"
+  "Leave [footprint mode]": "終了",
+  "stacked [statistics row]": "積層",
+  "orders [statistics row]": "注文",
+  "buys [statistics row]": "買い",
+  "sells [statistics row]": "売り",
+  "range [statistics row]": "値幅"
 }

@@ -1,9 +1,10 @@
 // RTB: temporary Bar stats pane height for Footprint mode (T): header plus the chosen rows, capped to a share of the column, and the
 // pure temporary-pane-height helpers Layout uses while a mode holds a pane.
-import { tableHeight } from '../../app/panes/bar-stats.ts';
+import { HEAD_H, enabledStats, tableBands, tableHeight } from '../../app/panes/bar-stats.ts';
 import { MAP_MIN_SHARE } from '../../app/layouts/layouts.ts';
 import type { StatOptions } from '../../app/stat-options.ts';
 import { FOOTPRINT_MODE_KEY, FOOTPRINT_MODE_PAGE_KEY, MODE_OWNER_STALE_MS, readModeState } from './footprint-mode.ts';
+import { BAR_STATS_TOP_PX } from './bar-stats-scroll.ts';
 
 /** At most this share of the column goes to the mode-sized Bar stats pane. */
 export const STATS_PANE_MAX_SHARE = 0.5;
@@ -27,6 +28,49 @@ export function statsPaneHeight(
   if (!(columnPx > 0) || !(maxShare > 0)) return Math.max(STATS_PANE_MIN_PX, needed);
   const cap = Math.max(STATS_PANE_MIN_PX, Math.floor(columnPx * maxShare));
   return Math.max(STATS_PANE_MIN_PX, Math.min(needed, cap));
+}
+
+/** The row height a phone's Bar stats table gives its rows at the very least, CSS px (upstream lower-panes.ts `PHONE_ROW`). */
+export const PHONE_STATS_ROW_PX = 20;
+/** The room the table leaves above its rows when all fit, CSS px (upstream `#strip`'s `top = 3` and the 6 its scroll counts). */
+export const PHONE_STATS_TOP_PX = 6;
+/**
+ * The share of the stack a phone's Bar stats pane may take in the mode, so the map keeps printing the footprint's figures: sideways the former
+ * 38 % share (the map keeps 62 %), upright 9116d6a3's 30 % rule (the map keeps 70 %). Overflowing rows are reached by finger scroll.
+ */
+export const PHONE_STATS_SHARE = Object.freeze({ upright: 0.30, sideways: 0.38 });
+
+/** What limits a phone's Bar stats height: the stack's height and the pane's allowed share of it. */
+export interface PhoneStatsCap {
+  /** Height of the flex column the panes share (`main`), CSS px. 0 or absent skips the cap. */
+  readonly areaPx: number;
+  /** Share of that height the pane may take: PHONE_STATS_SHARE.upright or .sideways. */
+  readonly share: number;
+}
+
+/**
+ * Height in CSS px a phone's Bar stats pane needs while the mode shows it. Without a cap: the measured pane head (the phone's plate and row,
+ * 44 px on a built page) plus the table's rows at their least height (20 px) and any kind headers (14 px), and 6 px of top room. With a cap
+ * (the stack's height and the side's share), more rows than fit are shown whole only, rounded down from the cap (47 + k × 20 px for plain
+ * rows: head + 3 px top room + k rows, the next row starting at the pane's foot so none is cut at rest) and the rest are reached by finger
+ * scroll with the more-rows sign. A cap below the first whole row still keeps that row whole, never cut.
+ */
+export function phoneStatsPaneHeight(headerPx: number, rows: readonly string[], options: Pick<StatOptions, 'grouped' | 'folded'>, cap?: PhoneStatsCap): number {
+  const bands = tableBands(enabledStats(rows), options), rowCount = bands.filter(b => b.kind === 'row').length, heads = bands.length - rowCount;
+  const header = Number.isFinite(headerPx) && headerPx > 0 ? headerPx : 0;
+  const all = Math.round(header + PHONE_STATS_TOP_PX + rowCount * PHONE_STATS_ROW_PX + heads * HEAD_H);
+  if (!cap || !(Number.isFinite(cap.areaPx) && cap.areaPx > 0) || !(Number.isFinite(cap.share) && cap.share > 0)) return all;
+  const limit = cap.areaPx * cap.share;
+  if (all <= limit + 1e-6) return all;
+  const room = limit - header;
+  let used = BAR_STATS_TOP_PX, taken = 0;
+  for (const band of bands) {
+    const h = band.kind === 'row' ? PHONE_STATS_ROW_PX : HEAD_H;
+    if (used + h > room + 1e-6 && taken > 0) break;
+    used += h; taken++;
+    if (used > room + 1e-6) break;
+  }
+  return Math.round(header + used);
 }
 
 /** What arranges a pane's height: the page's Layout (`setPaneHeight`). */

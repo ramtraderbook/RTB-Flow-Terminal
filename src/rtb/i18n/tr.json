@@ -142,5 +142,10 @@
   "high [footprint extreme]": "yüksek",
   "low [footprint extreme]": "düşük",
   "Medium [footprint strength]": "Orta",
-  "Leave [footprint mode]": "Çık"
+  "Leave [footprint mode]": "Çık",
+  "stacked [statistics row]": "yığın",
+  "orders [statistics row]": "emirler",
+  "buys [statistics row]": "alışlar",
+  "sells [statistics row]": "satışlar",
+  "range [statistics row]": "aralık"
 }

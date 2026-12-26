@@ -130,5 +130,10 @@
   "high [footprint extreme]": "고점",
   "low [footprint extreme]": "저점",
   "Medium [footprint strength]": "중간",
-  "Leave [footprint mode]": "나가기"
+  "Leave [footprint mode]": "나가기",
+  "stacked [statistics row]": "적층",
+  "orders [statistics row]": "주문",
+  "buys [statistics row]": "매수",
+  "sells [statistics row]": "매도",
+  "range [statistics row]": "범위"
 }

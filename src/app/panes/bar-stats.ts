@@ -6,7 +6,7 @@ import { SIZE_EDGES } from '../../shared/footprint.ts';
 import { scaledUsd, sizeScale } from '../coin.ts';
 import { overFromBoxes } from '../sizes.ts';
 import type { StatOptions } from '../stat-options.ts';
-import { t, tn } from '../i18n.ts';
+import { t, tc, tn } from '../i18n.ts'; // RTB: tc for row names upstream leaves untranslated
 import type { InfoLine } from '../infobox.ts';
 import { oiDeltaByTime } from '../oi-change.ts';
 import { windowsOf } from '../keylevels/levels.ts';
@@ -558,11 +558,11 @@ export const BAR_STATS: readonly StatDef[] = [
     view: (input, at) => { const both = at.filter(i => input.bars[i] && input.candles.has(slotTime(input, i))), c = viewCandle(input, both), poc = viewPoc(input, both); return c && poc !== null && c.high > c.low ? { value: pctText(clampPct((poc - c.low) / (c.high - c.low) * 100)), tone: (poc - c.low) / (c.high - c.low) >= 0.5 ? 'buy' : 'sell', how: t('The busiest row of the candles in view added together, in their whole range.') } : null; } },
   { id: 'imbalances', label: t('imb #'), group: 'footprint', source: 'executions', reads: 'rows', title: t('Diagonal imbalances: levels where sells (or buys) are at least the configured ratio times the opposite volume one row away'), scale: 'sequential', format: count,
     compute: input => perBar(input, bar => diagonalImbalances(bar.rows, input.step, input.options).length), view: sumView(count, false) },
-  { id: 'stacked', label: 'stacked', group: 'footprint', source: 'executions', reads: 'rows', title: t('Stacked imbalances: runs of the configured number of adjacent imbalanced rows on one side'), scale: 'sequential', format: count,
+  { id: 'stacked', label: tc('stacked', 'statistics row'), group: 'footprint', source: 'executions', reads: 'rows', title: t('Stacked imbalances: runs of the configured number of adjacent imbalanced rows on one side'), scale: 'sequential', format: count, // RTB: row name through our packs
     compute: input => perBar(input, bar => stackedRuns(diagonalImbalances(bar.rows, input.step, input.options), input.step, input.options.stackedN)), view: sumView(count, false) },
-  tradeStat('trades', 'orders', t('Number of market orders in the bar (all the fills of one order count once)'), 'sequential', count, stats => stats.buyN + stats.sellN, sumView(count, false)),
-  tradeStat('buys', 'buys', t('Number of market buys in the bar'), 'sequential', count, stats => stats.buyN, sumView(count, false)),
-  tradeStat('sells', 'sells', t('Number of market sells in the bar'), 'sequential', count, stats => stats.sellN, sumView(count, false)),
+  tradeStat('trades', tc('orders', 'statistics row'), t('Number of market orders in the bar (all the fills of one order count once)'), 'sequential', count, stats => stats.buyN + stats.sellN, sumView(count, false)), // RTB: row name through our packs
+  tradeStat('buys', tc('buys', 'statistics row'), t('Number of market buys in the bar'), 'sequential', count, stats => stats.buyN, sumView(count, false)), // RTB: row name through our packs
+  tradeStat('sells', tc('sells', 'statistics row'), t('Number of market sells in the bar'), 'sequential', count, stats => stats.sellN, sumView(count, false)), // RTB: row name through our packs
   // The size boxes keep dollars only: in coins at the bar's volume-weighted price (`barPrice`, an approximation: see the header).
   { ...tradeStat('avgTrade', t('avg order'), t('Average market order size: volume divided by the number of market orders (USD)'), 'sequential', vol, (stats, input, bar) => stats.buyN + stats.sellN > 0 ? inBarUnits(input, bar, orderUsd(stats) / (stats.buyN + stats.sellN)) : null,
     ratioView(vol, () => 'text', (bars, input) => { const o = orderPoolIn(bars, input), n = o.buyN + o.sellN; return n > 0 ? (o.buyUsd + o.sellUsd) / n : null; })),
@@ -600,7 +600,7 @@ export const BAR_STATS: readonly StatDef[] = [
     compute: input => running(input.bars.map(bar => bar ? runSizeDelta(bar, input, 'retail') : null), input.restart), approx: approxLine('retail'), view: lastView(signedVol) },
   { id: 'cvdWhales', label: t('cvd whales'), group: 'trades', source: 'executions', running: true, title: t('Cumulative delta of whale-size market orders over the bars loaded'), scale: 'diverging', format: signedVol,
     compute: input => running(input.bars.map(bar => bar ? runSizeDelta(bar, input, 'whale') : null), input.restart), approx: approxLine('whale'), view: lastView(signedVol) },
-  { id: 'range', label: 'range', group: 'market', source: 'market', title: t('High minus low of the candle'), scale: 'sequential', format: value => fmtPrice(value),
+  { id: 'range', label: tc('range', 'statistics row'), group: 'market', source: 'market', title: t('High minus low of the candle'), scale: 'sequential', format: value => fmtPrice(value), // RTB: row name through our packs
     compute: input => perCandle(input, c => c[2] - c[3]),
     view: (input, at) => { const c = viewCandle(input, at); return c ? { value: fmtPrice(c.high - c.low), tone: 'text', how: t('The highest high less the lowest low of the candles in view.') } : null; } },
   { id: 'closePos', label: t('close in range'), group: 'market', source: 'market', title: t('Where the candle closed in its range: 0 % at the low, 100 % at the high'), scale: 'diverging', center: 50, format: pctText,

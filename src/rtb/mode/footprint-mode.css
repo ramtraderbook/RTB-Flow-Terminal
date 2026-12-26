@@ -41,8 +41,14 @@ html[data-layout="phone-landscape"] .dock .dock-more { position: sticky; bottom:
    only while the mode is active with showStats on, and lets .pane.bars through on the FP tab alone, always under the map (full width, so
    its columns stand under the map's candles as on a computer). Upright it takes 30% of the area (about 240 px at 412x915, matching
    upstream's Stats tab portrait share); held sideways 38% of the height under the map leaves the map 62% of the area. */
-html[data-rtb-fp-stats][data-layout^="phone"] main[data-tab="map"] .pane.bars:not([hidden]) { display: flex; flex: 0 0 30% !important; min-height: 0 !important; }
-html[data-rtb-fp-stats][data-layout="phone-landscape"] main[data-tab="map"] .pane.bars:not([hidden]) { flex-basis: 38% !important; }
+/* RTB: in the mode the footprint's figures come first: a phone's Bar stats pane is as tall as its whole rows need, capped to the side's share
+   of the stack (--rtb-fp-bars-h, set by the runtime: sideways the former 38 %, upright 9116d6a3's 30 %, rounded down to whole rows); the
+   shares below are only fallbacks before the runtime has measured it. */
+html[data-rtb-fp-stats][data-layout^="phone"] main[data-tab="map"] .pane.bars:not([hidden]) { display: flex; position: relative; flex: 0 0 var(--rtb-fp-bars-h, 30%) !important; min-height: 0 !important; }
+html[data-rtb-fp-stats][data-layout="phone-landscape"] main[data-tab="map"] .pane.bars:not([hidden]) { flex-basis: var(--rtb-fp-bars-h, 38%) !important; }
+/* RTB: with more rows than fit (many statistics on a short phone) the pane shrinks and scrolls by finger; its foot says more are below. */
+html[data-rtb-fp-stats][data-layout^="phone"] main[data-tab="map"] .pane.bars[data-rtb-more="yes"]::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 22px; z-index: 1; pointer-events: none; background: linear-gradient(to bottom, transparent, var(--panel)); }
+html[data-rtb-fp-stats][data-layout^="phone"] main[data-tab="map"] .pane.bars[data-rtb-more="yes"]::before { content: ""; position: absolute; right: var(--rtb-more-right, 24px); bottom: 3px; width: 12px; height: 8px; z-index: 1; pointer-events: none; background: var(--muted); -webkit-mask: var(--mark-chevron) center / contain no-repeat; mask: var(--mark-chevron) center / contain no-repeat; }
 /* One general rule for the phone stack, upright or sideways: every visible pane under the map keeps its own basis while there is room
    and gives way together when the stack would push the map below its 140 px minimum (Bar stats with LT, Funding and Flow history, or any combination). */
 html[data-rtb-fp-stats][data-layout^="phone"] main[data-tab="map"] .chart-col > .pane:not(.heat):not([hidden]) { flex-shrink: 1 !important; min-height: 0 !important; }

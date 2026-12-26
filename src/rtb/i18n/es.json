@@ -146,5 +146,10 @@
   "high [footprint extreme]": "máximo",
   "low [footprint extreme]": "mínimo",
   "Medium [footprint strength]": "Media",
-  "Leave [footprint mode]": "Salir"
+  "Leave [footprint mode]": "Salir",
+  "stacked [statistics row]": "apilados",
+  "orders [statistics row]": "órdenes",
+  "buys [statistics row]": "compras",
+  "sells [statistics row]": "ventas",
+  "range [statistics row]": "rango"
 }

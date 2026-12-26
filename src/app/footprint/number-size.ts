@@ -103,8 +103,8 @@ export function effectiveNumberSize(chosen: FootprintNumberSize, geom?: NumberGe
 }
 
 /** Auto grouping coarsening level (extra powers of two above the automatic step) for the chosen size, with hysteresis. */
-export function numberAutoRowLevel(rowPx: number, size: FootprintNumberSize, prevLevel = 0): number {
-  if (size === 'normal' || !(rowPx > 0) || !Number.isFinite(rowPx)) return 0;
+export function numberAutoRowLevel(rowPx: number, size: FootprintNumberSize, prevLevel = 0, coarsenNormal = false): number {
+  if ((size === 'normal' && !coarsenNormal) || !(rowPx > 0) || !Number.isFinite(rowPx)) return 0; // RTB: in the mode even Normal rows coarsen to print figures
   const min = numberMinRowPx(size), recover = min + NUMBER_ROW_RECOVER_PX;
   let level = Math.max(0, Math.min(NUMBER_AUTO_MAX_LEVEL, Number.isFinite(prevLevel) ? Math.floor(prevLevel) : 0));
   if (rowPx * 2 ** level < min - 1e-9) {

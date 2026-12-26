@@ -4,6 +4,8 @@ import { TIME_SPAN_MS } from '../../app/panes/heat-zoom.ts';
 import { footprintFineAt, readGrouping } from '../../app/footprint/grouping.ts';
 import { numberSlotWidth, numberSizeFromSetting, numberSizeSetting, readNumberSize, type FootprintNumberSize } from '../../app/footprint/number-size.ts';
 import { HEAT_FACTORS, type HeatBehind } from './footprint-mode-heat.ts';
+import { modeTagRoomTime } from './footprint-mode-lod.ts';
+export { modeTagRoomTime } from './footprint-mode-lod.ts'; // RTB: the live tag's room, shared with targetView
 import { SIGNAL_END_PIECE_PX } from '../../app/footprint/signal-settings.ts'; // RTB: end-piece room in the mode's Auto width
 import { gridStepFor } from '../../shared/grid.ts';
 import type { CandleRow } from '../../app/types.ts';
@@ -343,7 +345,7 @@ export function updateModeSettings(state: FootprintModeState, patch: Partial<Pic
 /** RTB: only two or more drawn lane levels need the map's liveShare room in the mode; one or none keep 9116d6a3's framing. */
 export function modeLaneShare(lanes: number, share: number): number { return lanes >= 2 ? share : 0; }
 
-export function targetView(current: BoundsView, follow: boolean, now: number, spanMs: number, tfMs?: number, minLiveShare = 0): ViewTarget {
+export function targetView(current: BoundsView, follow: boolean, now: number, spanMs: number, tfMs?: number, minLiveShare = 0, liveRoomPx = 0, plotW = 0): ViewTarget {
   const span = spanMs > 0 ? spanMs : 1;
   if (follow) {
     const tf = finite(tfMs) && tfMs > 0 ? tfMs : 0;
@@ -356,6 +358,9 @@ export function targetView(current: BoundsView, follow: boolean, now: number, sp
       const frac = oldSpan > 0 && Number.isFinite(oldSpan) ? Math.max(0, Math.min(1, (current.t1 - now) / oldSpan)) : 0.08;
       margin = Math.max(0, Math.min(span, frac * span));
     }
+    // RTB: keep the live candle's whole slot clear of a price tag that reaches over the plot (phone details S1/S2).
+    const room = modeTagRoomTime(liveRoomPx, plotW, span);
+    if (room > 0) margin = Math.min(span, margin + room);
     // RTB: keep at least the map's own room right of the live edge (lanes of liquidation levels; upstream liveShare).
     if (finite(minLiveShare) && minLiveShare > 0) margin = Math.max(margin, Math.min(span, span * minLiveShare));
     const t1 = now + margin;

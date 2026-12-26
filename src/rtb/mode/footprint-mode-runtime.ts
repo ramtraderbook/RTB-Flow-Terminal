@@ -16,8 +16,9 @@ import { paletteOf } from '../../app/theme.ts';
 import { ours } from '../ui/ours.ts';
 import { resetFootprintModeLiveFollow, setFootprintModeHeat } from './footprint-mode-lod.ts';
 import { modeHeatStrength } from './footprint-mode-heat.ts';
-import { holdBarStatsRowsResize, statsPaneHeight } from './footprint-mode-stats.ts';
+import { PHONE_STATS_SHARE, holdBarStatsRowsResize, phoneStatsPaneHeight, statsPaneHeight } from './footprint-mode-stats.ts';
 import { numberMinRowPx, numberSizeSetting, readNumberSize } from '../../app/footprint/number-size.ts';
+import { statsShown } from '../../app/panes/bar-stats.ts'; // RTB: the phone table's rows for its height
 import {
   FOOTPRINT_MODE_KEY, FOOTPRINT_MODE_PAGE_KEY, FOOTPRINT_MODE_TAB, MIN_MODE_PLOT_W, MODE_HEARTBEAT_MS, MODE_OWNER_STALE_MS,
   defaultModeState, enter, fitPriceRange, heatFactor, leave, modeChangeAction, modeSnapshotOf, modeStateToJson, modeTabAction,
@@ -225,6 +226,7 @@ export function createFootprintModeRuntime(deps: FootprintModeDeps, env: Footpri
   /** RTB: measure the Bar stats pane header and column while the mode holds its temporary height (Layout owns the height). */
   let statsColumnObserver: ResizeObserver | null = null;
   let statsObservedColumn: HTMLElement | null = null;
+  let statsObservedArea: HTMLElement | null = null;
   let statsHeightHeld = false;
   const statsChildren = (node: HTMLElement | null): HTMLElement[] => node && node.children ? Array.from(node.children) as HTMLElement[] : [];
   const statsHeaderPx = (head: HTMLElement | null): number => {
@@ -238,6 +240,36 @@ export function createFootprintModeRuntime(deps: FootprintModeDeps, env: Footpri
     }
     return isCoarse() ? 42 : 26;
   };
+  /** RTB: the sum of a pane's visible `.pane-head` rows (a phone has its plate and row as two, one hidden). */
+  const statsHeaderSumPx = (root: HTMLElement | null): number => {
+    if (root) {
+      let total = 0;
+      for (const child of statsChildren(root)) {
+        if (!child.classList?.contains('pane-head')) continue;
+        let h = 0;
+        try { const rect = child.getBoundingClientRect?.(); if (rect && rect.height > 0) h = rect.height; } catch { /* fall through */ }
+        if (!(h > 0)) { const off = (child as unknown as { offsetHeight?: number }).offsetHeight; if (typeof off === 'number' && off > 0) h = off; }
+        total += h;
+      }
+      if (total > 0) return total;
+    }
+    return statsHeaderPx(null);
+  };
+  /** RTB: the CSS height the mode gives a phone's Bar stats pane so its rows are whole (the map keeps its 140 px minimum). */
+  let phoneStatsHeld = false;
+  const clearPhoneStatsHeight = (): void => {
+    if (!phoneStatsHeld) return;
+    phoneStatsHeld = false;
+    try { if (typeof document !== 'undefined' && document.documentElement?.style) document.documentElement.style.removeProperty('--rtb-fp-bars-h'); } catch { /* no document */ }
+  };
+  const holdPhoneStatsHeight = (need: number): void => {
+    try {
+      if (typeof document === 'undefined' || !document.documentElement?.style) return;
+      const css = `${Math.max(0, Math.round(need))}px`;
+      if (document.documentElement.style.getPropertyValue('--rtb-fp-bars-h') !== css) document.documentElement.style.setProperty('--rtb-fp-bars-h', css);
+      phoneStatsHeld = true;
+    } catch { /* no document */ }
+  };
   const statsColumnPx = (column: HTMLElement | null): number => {
     if (!column) return 0;
     try {
@@ -247,31 +279,60 @@ export function createFootprintModeRuntime(deps: FootprintModeDeps, env: Footpri
     const h = (column as unknown as { clientHeight?: number }).clientHeight;
     return typeof h === 'number' && h > 0 ? h : 0;
   };
-  const findStatsPane = (): { head: HTMLElement | null; column: HTMLElement } | null => {
+  const findStatsPane = (): { root: HTMLElement | null; head: HTMLElement | null; column: HTMLElement } | null => {
     const column = (heat.root as unknown as { parentElement?: HTMLElement | null }).parentElement;
     if (!column) return null;
-    const root = statsChildren(column).find(c => c.classList?.contains('pane') && c.classList?.contains('bars'));
+    const root = statsChildren(column).find(c => c.classList?.contains('pane') && c.classList?.contains('bars')) ?? null;
     const head = root ? statsChildren(root).find(c => c.classList?.contains('pane-head')) ?? null : null;
-    return { head, column };
+    return { root, head, column };
   };
-  const observeStatsColumn = (column: HTMLElement): void => {
-    if (typeof ResizeObserver !== 'function' || statsObservedColumn === column) return;
+  /** RTB: the laid-out flex column the phone's panes share: the nearest ancestor with a height (`.chart-col` is display: contents on a phone). */
+  const statsAreaEl = (root: HTMLElement | null): HTMLElement | null => {
+    let el = root?.parentElement ?? null;
+    while (el) {
+      try { const rect = el.getBoundingClientRect?.(); if (rect && rect.height > 0) return el; } catch { /* fall through */ }
+      el = el.parentElement ?? null;
+    }
+    return null;
+  };
+  const observeStatsColumn = (column: HTMLElement, root: HTMLElement | null = null): void => {
+    if (typeof ResizeObserver !== 'function') return;
+    const area = statsAreaEl(root);
+    if (statsObservedColumn === column && statsObservedArea === area) return;
     statsColumnObserver?.disconnect();
     statsColumnObserver = new ResizeObserver(() => { if (state.active && !destroyed && !isResting()) syncStatsPane(); });
     statsColumnObserver.observe(column);
-    statsObservedColumn = column;
+    if (area) statsColumnObserver.observe(area);
+    statsObservedColumn = column; statsObservedArea = area;
   };
   function syncStatsPane(): void {
     const layout = deps.layout;
     if (!layout || isResting()) return;
-    const active = state.active && state.showStats && layoutMode() === 'desktop' && store.state.show.stats === true;
+    const phone = layoutMode() !== 'desktop';
+    // RTB: in the mode the footprint's figures come first. On a phone the pane takes the height its rows need, capped to the side's share
+    // of the stack (sideways the former 38 %, upright 9116d6a3's 30 %) rounded down to whole rows; the rest scroll with the sign.
+    if (phone) {
+      if (statsHeightHeld) { statsHeightHeld = false; layout.setTemporaryHeight('bars', null); }
+      const active = state.active && state.showStats && store.state.show.stats === true;
+      if (!active) { clearPhoneStatsHeight(); return; }
+      const found = findStatsPane();
+      if (found) observeStatsColumn(found.column, found.root);
+      const header = statsHeaderSumPx(found?.root ?? null);
+      const statOptions: Pick<StatOptions, 'grouped' | 'folded'> = (store.state.barStatOptions as StatOptions | undefined) ?? { grouped: false, folded: [] };
+      const area = statsAreaEl(found?.root ?? null), areaPx = area ? statsColumnPx(area) : 0;
+      const share = layoutMode() === 'phone-landscape' ? PHONE_STATS_SHARE.sideways : PHONE_STATS_SHARE.upright;
+      holdPhoneStatsHeight(phoneStatsPaneHeight(header, statsShown(store.state), statOptions, { areaPx, share }));
+      return;
+    }
+    clearPhoneStatsHeight();
+    const active = state.active && state.showStats && store.state.show.stats === true;
     if (!active) {
       if (statsHeightHeld) { statsHeightHeld = false; layout.setTemporaryHeight('bars', null); }
       return;
     }
     const found = findStatsPane();
-    if (found) observeStatsColumn(found.column);
-    const header = statsHeaderPx(found?.head ?? null);
+    if (found) observeStatsColumn(found.column, found.root);
+    const header = statsHeaderSumPx(found?.root ?? null);
     const column = statsColumnPx(found?.column ?? null);
     const statOptions: Pick<StatOptions, 'grouped' | 'folded'> = (store.state.barStatOptions as StatOptions | undefined) ?? { grouped: false, folded: [] };
     layout.setTemporaryHeight('bars', statsPaneHeight(header, store.state.barStats, statOptions, column));
@@ -659,6 +720,11 @@ export function createFootprintModeRuntime(deps: FootprintModeDeps, env: Footpri
     const h = heat as unknown as { modeLiveShare?: () => number };
     try { const v = h.modeLiveShare?.(); return typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : 0; } catch { return 0; }
   }
+  /** RTB: the price tag's overhang into the plot (CSS px), so the mode's live view keeps the live candle clear of it (phone details S1/S2). */
+  function modeLiveRoomPx(): number {
+    const h = heat as unknown as { modeLiveRoomPx?: () => number };
+    try { const v = h.modeLiveRoomPx?.(); return typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : 0; } catch { return 0; }
+  }
 
   function refitMode(): void {
     if (!state.active) return;
@@ -669,7 +735,7 @@ export function createFootprintModeRuntime(deps: FootprintModeDeps, env: Footpri
     const target = zoomTarget({ plotW: heat.plotW, tfMs, setting: state.candles, phonePortrait: layoutMode() === 'phone', dpr: dprOf(), numberSize: state.numberSize, signals: state.signals });
     const follow = store.state.followLive;
     resetFootprintModeLiveFollow(follow);
-    const next = targetView(heat.view, follow, pageNow(), target.spanMs, currentTfMs(), modeLiveShare());
+    const next = targetView(heat.view, follow, pageNow(), target.spanMs, currentTfMs(), modeLiveShare(), modeLiveRoomPx(), heat.plotW);
     heat.setModeView(fittedView(next.view), follow, next.liveMargin);
     viewApplied = true;
     modeLiveMargin = next.liveMargin;
@@ -730,7 +796,7 @@ export function createFootprintModeRuntime(deps: FootprintModeDeps, env: Footpri
     persist();
     applyModePatch(entered.patch, true);
     if (ready) {
-      const view = targetView(snapshot.view, snapshot.follow, now, entered.zoom.spanMs, currentTfMs(), modeLiveShare());
+      const view = targetView(snapshot.view, snapshot.follow, now, entered.zoom.spanMs, currentTfMs(), modeLiveShare(), modeLiveRoomPx(), heat.plotW);
       heat.setModeView(fittedView(view.view), snapshot.follow, view.liveMargin);
       viewApplied = true;
       pendingFit = false;
@@ -1071,6 +1137,7 @@ export function createFootprintModeRuntime(deps: FootprintModeDeps, env: Footpri
       plotObserver?.disconnect();
       dockObserver?.disconnect();
       statsColumnObserver?.disconnect();
+      clearPhoneStatsHeight();
       viewObserver?.disconnect(); viewObserver = null;
       runtime?.toolsObserver?.disconnect();
       runtime?.barObserver?.disconnect();

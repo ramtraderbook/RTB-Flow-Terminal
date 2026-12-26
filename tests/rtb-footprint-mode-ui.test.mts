@@ -140,26 +140,32 @@ test('the documentation records the mode state, owner rule, layout and price-hol
   }
 });
 
-test('the phone Bar stats share keeps the map usable and the three rows printable at 640, 780 and 915 px tall', () => {
+test('the phone Bar stats pane is capped to its side share (sideways 38 %, upright 30 %) in whole rows, and the map keeps its 140 px minimum', () => {
   const css = read('src/rtb/mode/footprint-mode.css');
-  const portrait = /main\[data-tab="map"\] \.pane\.bars:not\(\[hidden\]\) \{ display: flex; flex: 0 0 (\d+)% !important/.exec(css);
-  assert.ok(portrait, 'portrait share rule');
-  const share = Number(portrait[1]) / 100;
-  // Measured chrome: compact toolbar 92 px (tb-bar 46 + tb-time 46) + dock 52 px; the pane header is 42 px, 6 px of table margin, 3 rows.
-  const CHROME = 144, HEADER = 42, TABLE_MARGIN = 6, ROWS = 3;
-  for (const height of [640, 780, 915]) {
-    const area = height - CHROME, stats = area * share, map = area - stats, rowH = (stats - HEADER - TABLE_MARGIN) / ROWS;
-    assert.ok(map / area >= 0.55, `${height} px: map is ${(map / area * 100).toFixed(0)} % of the area`);
-    assert.ok(rowH >= 20, `${height} px: rows are ${rowH.toFixed(1)} px each`);
-  }
-  const landscape = /html\[data-rtb-fp-stats\]\[data-layout="phone-landscape"\] main\[data-tab="map"\] \.pane\.bars:not\(\[hidden\]\) \{ flex-basis: (\d+)% !important/.exec(css);
-  assert.ok(landscape, 'landscape share rule under the map');
+  const portrait = /main\[data-tab="map"\] \.pane\.bars:not\(\[hidden\]\) \{ display: flex; position: relative; flex: 0 0 var\(--rtb-fp-bars-h, (\d+)%\) !important; min-height: 0 !important; \}/.exec(css);
+  assert.ok(portrait, 'portrait/landscape basis from the measured height, 30 % only as fallback');
+  assert.equal(Number(portrait[1]), 30);
+  const landscape = /html\[data-rtb-fp-stats\]\[data-layout="phone-landscape"\] main\[data-tab="map"\] \.pane\.bars:not\(\[hidden\]\) \{ flex-basis: var\(--rtb-fp-bars-h, (\d+)%\) !important; \}/.exec(css);
+  assert.ok(landscape, 'landscape fallback under the map');
+  assert.equal(Number(landscape[1]), 38);
   assert.ok(!/main\[data-tab="map"\][^{]*grid-template-columns/.test(css), 'no side-by-side grid: Bar stats stands under the map in landscape too');
-  const lshare = Number(landscape[1]) / 100;
-  // 844 x 390 held sideways: full width under the map, the compact landscape toolbar is at most 92 px tall (46 + 46).
-  const areaH = 390 - 92, statsH = areaH * lshare, mapH = areaH - statsH, rowH = (statsH - HEADER - TABLE_MARGIN) / ROWS;
-  assert.ok(mapH / areaH >= 0.55, `landscape: map is ${(mapH / areaH * 100).toFixed(0)} % of the height`);
-  assert.ok(rowH >= 20, `landscape: rows are ${rowH.toFixed(1)} px each`);
+  assert.match(css, /\.pane\.bars\[data-rtb-more="yes"\]::after/, 'the foot says when more rows are below');
+  // Measured chrome: compact toolbar 92 px + dock 52 px. Upright cap 30 % of the area, sideways 38 %, rounded down to whole rows
+  // (head 44 + 3 px top room + k * 20 px); the map keeps at least its 140 px floor and prints the footprint figures.
+  const CHROME = 144, HEADER = 44, TOP = 3, ROW = 20;
+  const rowsThatFit = (area: number, share: number): number => Math.max(0, Math.floor((area * share - HEADER - TOP) / ROW));
+  for (const height of [640, 780, 915]) {
+    const area = height - CHROME;
+    const stats = Math.min(HEADER + 6 + 7 * ROW, HEADER + TOP + rowsThatFit(area, 0.30) * ROW);
+    const map = area - stats;
+    assert.ok(stats <= area * 0.30 + 1e-6, `${height} px: upright pane ${stats} px within 30 % of ${area} px`);
+    assert.ok(map >= area * 0.70 - 1e-6 && map >= 140, `${height} px: map keeps ${map} px`);
+    assert.ok(stats === HEADER + TOP + rowsThatFit(area, 0.30) * ROW || stats === HEADER + 6 + 7 * ROW);
+  }
+  const sideways = 343; // main height at 844 x 390
+  const bars = HEADER + TOP + rowsThatFit(sideways, 0.38) * ROW;
+  assert.equal(bars, 127, 'four whole rows under the former 38 % share');
+  assert.ok(bars <= sideways * 0.38 + 1e-6 && sideways - bars >= 140, 'sideways: map keeps over half the height and its figures');
 });
 
 test('the documentation records the single active tab and the price-fit rule and numbers', () => {
