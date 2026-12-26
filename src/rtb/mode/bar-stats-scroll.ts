@@ -21,11 +21,16 @@ const finiteTop = (top: number): number => Number.isFinite(top) && top >= 0 ? to
 export function barStatsBandLayout(bands: readonly BarStatsScrollBand[], top: number, scroll: number, ph: number, modeOn: boolean): BarStatsBandLayout[] {
   const t = Number.isFinite(top) ? top : BAR_STATS_TOP_PX;
   const s = Number.isFinite(scroll) ? scroll : 0;
+  // A body shorter than a row (or, with only headings, shorter than a heading) cannot hold any band whole: draw it clipped as outside
+  // the mode, never as an empty table.
+  const rowH = bands.reduce((m, b) => b.row ? Math.max(m, heightOf(b.h)) : m, 0);
+  const anyH = rowH > 0 ? rowH : bands.reduce((m, b) => Math.max(m, heightOf(b.h)), 0);
+  const clipOnly = modeOn && Number.isFinite(ph) && ph > 0 && anyH > 0 && ph < anyH;
   const out: BarStatsBandLayout[] = [];
   let y = t - s;
   for (const b of bands) {
     const h = heightOf(b.h);
-    out.push({ y, h, painted: !modeOn || (y >= -0.01 && y + h <= ph + 0.01) });
+    out.push({ y, h, painted: !modeOn || clipOnly || (y >= -0.01 && y + h <= ph + 0.01) });
     y += h;
   }
   return out;
@@ -38,20 +43,19 @@ export function barStatsBandIndex(layout: readonly BarStatsBandLayout[], y: numb
 
 /**
  * Rest scroll positions in CSS px: 0 (bands start under the top room), each point where a real band (a row or a kind heading) starts at the
- * canvas top (`top + prefix`), and the end, which brings the last row whole at the last stop (never past `under`). Stops rise strictly.
+ * canvas top (`top + prefix`), and the end, which brings the last BAND whole at the last stop — heading or row, so a folded group at the
+ * end can be reached and opened again — never past `under`. Stops rise strictly.
  */
 export function barStatsScrollStops(bands: readonly BarStatsScrollBand[], under: number, top = BAR_STATS_TOP_PX): number[] {
   const t = finiteTop(top);
   const u = Number.isFinite(under) && under > 0 ? under : 0;
-  if (!(u > 0)) return [0];
+  if (!(u > 0) || !bands.length) return [0];
   const hs = bands.map(b => heightOf(b.h));
-  let lastRow = -1;
-  for (let i = bands.length - 1; i >= 0; i--) if (bands[i]!.row) { lastRow = i; break; }
-  let prefixLastRow = 0;
-  for (let i = 0; i < lastRow; i++) prefixLastRow += hs[i]!;
-  // The end brings the last row whole: with the last row's top at 0 (scroll = top + its prefix) or at `under`, whichever is sooner; at
-  // `under` the content's foot sits 3 px above the canvas foot, so the last row is whole whenever its top is still >= 0.
-  const end = lastRow >= 0 ? Math.min(u, t + prefixLastRow) : u;
+  let prefixLast = 0;
+  for (let i = 0; i < bands.length - 1; i++) prefixLast += hs[i]!;
+  // The end brings the last band whole: with its top at 0 (scroll = top + its prefix) or at `under`, whichever is sooner; at `under` the
+  // content's foot sits 3 px above the canvas foot, so the last band is whole whenever its top is still >= 0.
+  const end = Math.min(u, t + prefixLast);
   if (!(end > 0)) return [0];
   const stops: number[] = [0];
   const push = (raw: number): void => {
@@ -65,6 +69,14 @@ export function barStatsScrollStops(bands: readonly BarStatsScrollBand[], under:
   push(end);
   if (stops[stops.length - 1]! < end - 1e-6) stops.push(Math.round(end * 1e6) / 1e6);
   return stops;
+}
+
+/** Whether statistic rows are still hidden below this scroll (the mode's more-rows fade/chevron): off exactly at the last stop. */
+export function barStatsScrollMore(scroll: number, bands: readonly BarStatsScrollBand[], under: number, top = BAR_STATS_TOP_PX): boolean {
+  const u = Number.isFinite(under) && under > 0 ? under : 0;
+  if (!(u > 0)) return false;
+  const stops = barStatsScrollStops(bands, u, top), last = stops[stops.length - 1] ?? 0;
+  return last > 0.01 && scroll < last - 0.01;
 }
 
 /** The nearest whole-row rest position to `scroll` from the real bands (never past the last stop), so a rest shows whole rows. */

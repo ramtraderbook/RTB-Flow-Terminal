@@ -18,12 +18,8 @@ export function modeTagRoomTime(roomPx: number, plotW: number, span: number): nu
   return Number.isFinite(roomPx) && roomPx > 0 && Number.isFinite(plotW) && plotW > 0 && Number.isFinite(span) && span > 0 ? roomPx / plotW * span : 0;
 }
 
-/**
- * RTB: the cache key for the live price tag's room: held per candle and layout, re-measured when the instrument or the coin changes or the
- * tag's text shape (length and separators, digits normalised) changes, and unchanged while only digits change within a candle so the view
- * never slides.
- */
-export function modeTagRoomKey(o: {
+/** The candle and layout a phone's tag room is held for: a change here measures afresh; a text change inside it only grows the room. */
+export interface ModeTagRoomLayout {
   readonly candle: number;
   readonly paneW: number;
   readonly plotW: number;
@@ -31,10 +27,34 @@ export function modeTagRoomKey(o: {
   readonly slim: boolean;
   readonly instrument: string;
   readonly coin: string;
-  readonly text: string;
-}): string {
+}
+
+/** RTB: the candle-and-layout key of the tag room (without the tag text: the room only grows within one candle and layout). */
+export function modeTagRoomBaseKey(o: ModeTagRoomLayout): string {
+  return `${o.candle}|${o.paneW}|${o.plotW}|${o.timeframe}|${o.slim ? 1 : 0}|${o.instrument}|${o.coin}`;
+}
+
+/** RTB: the key of one tag-text shape (digits normalised): a shape change re-measures, while digits alone keep it. */
+export function modeTagRoomKey(o: ModeTagRoomLayout & { readonly text: string }): string {
   const digits = String(o.text ?? '').replace(/\d/g, '8');
-  return `${o.candle}|${o.paneW}|${o.plotW}|${o.timeframe}|${o.slim ? 1 : 0}|${o.instrument}|${o.coin}|${digits.length}|${digits}`;
+  return `${modeTagRoomBaseKey(o)}|${digits.length}|${digits}`;
+}
+
+/** The room held for a candle and layout: the widest measured so far in it (px). */
+export interface ModeTagRoomState { readonly baseKey: string; readonly measureKey: string; readonly px: number }
+
+/**
+ * RTB: hold the live price tag's room. It starts afresh at a new candle or layout (instrument, coin, timeframe, pane/plot width, SLIM) and
+ * within one candle and layout it only GROWS: the widest measured tag shape so far is kept, so crossing a tag-width boundary moves the
+ * live edge at most once however often the price crosses back and forth, and never back within the candle. `measure` is called only when
+ * the base or the tag-text shape changed; the same shape returns the held state untouched.
+ */
+export function nextModeTagRoom(held: ModeTagRoomState | null, input: { readonly baseKey: string; readonly measureKey: string; readonly measure: () => number }): ModeTagRoomState {
+  if (held && held.baseKey === input.baseKey && held.measureKey === input.measureKey) return held;
+  const raw = input.measure();
+  const px = Number.isFinite(raw) && raw > 0 ? raw : 0;
+  if (!held || held.baseKey !== input.baseKey) return { baseKey: input.baseKey, measureKey: input.measureKey, px };
+  return { baseKey: held.baseKey, measureKey: input.measureKey, px: Math.max(held.px, px) };
 }
 
 /**

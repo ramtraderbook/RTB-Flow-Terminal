@@ -122,7 +122,7 @@ import { appendCandleLevelLines } from '../footprint/value-lines.ts'; // RTB: ap
 import { FootprintRuns, paintRuns } from '../footprint/runs.ts';
 import { publishSignalRowStep } from '../footprint/signal-row-step.ts'; // RTB: the alerts judge the marks' rows
 import { footprintRowStep } from '../footprint/grouping-status.ts'; // RTB: fixed price grouping seam (pure decision, hysteresis and notice in our module)
-import { footprintModeHeat, footprintModeLiveFollow, footprintModeLod, modeTagRoomKey } from '../../rtb/mode/footprint-mode-lod.ts'; // RTB: footprint mode keeps the heat map at its own strength
+import { footprintModeHeat, footprintModeLiveFollow, footprintModeLod, modeTagRoomBaseKey, modeTagRoomKey, nextModeTagRoom, type ModeTagRoomLayout, type ModeTagRoomState } from '../../rtb/mode/footprint-mode-lod.ts'; // RTB: footprint mode keeps the heat map at its own strength
 import { modeLaneShare } from '../../rtb/mode/footprint-mode.ts'; // RTB: the single tested lane-share rule
 import { footprintPainter } from '../footprint/styles/index.ts'; // RTB: footprint style table seam
 import { SignalHost } from '../footprint/signal-host.ts'; // RTB: footprint signals seam
@@ -1796,34 +1796,40 @@ export class HeatPane {
   }
   setModeView(v: Bounds, follow: boolean, liveMargin: number): void { this.#demo = null; this.#stopFling(); this.#roomAsked = 0; this.#roomMove = null; if (this.#roomTimer) { clearTimeout(this.#roomTimer); this.#roomTimer = null; } this.#blockAt = null; this.view.set(v); this.#priceFit = null; this.#liveMargin = liveMargin; this.#priceHeld = false; this.#panDx = 0; this.#panDy = 0; this.#settlePending = false; this.#followPaused = false; this.#handled = true; if (this.store.state.followLive !== follow) this.store.set({ followLive: follow }); this.#rasteredKey = ''; this.#atCandles = null; this.onView(); this.invalidate(); } // RTB: footprint mode view and follow hook
   modeLiveShare(): number { return modeLaneShare(this.#lanesAsked(this.store.state), this.#liveShare()); } // RTB: footprint mode keeps lane room only when two or more lanes draw
-  #modeRoom = { key: '', px: 0 }; // RTB: the price tag's room over the plot, held per candle
+  #modeRoom: ModeTagRoomState | null = null; // RTB: the price tag's room over the plot, widest per candle and layout
   /**
    * RTB: how far the live price tag (and its countdown) reaches left over the plot, in CSS px, so the mode's live framing keeps the live
    * candle's column, frames and marks clear of it (phone details S1/S2). Zero on a desktop, whose tag stays within the price axis, and when
-   * the tag stays within the right columns. Measured with the tag's digits normalised and held per candle: the framing never slides within one.
+   * the tag stays within the right columns. The logic is pure in `nextModeTagRoom`: it starts afresh at a new candle or layout (instrument,
+   * coin, timeframe, pane/plot width, SLIM) and within one candle and layout only grows (the widest measured shape held), so the framing
+   * moves at most once while the price crosses a tag-width boundary and never back within the candle. A tick without a tag (mark 0 or no
+   * price painted) keeps the room held for the same candle and layout rather than collapsing it under the view.
    */
   modeLiveRoomPx(): number {
     if (footprintModeHeat() === null) return 0;
-    const state = this.store.state, mark = state.mark.price;
-    if (!(mark > 0) || !this.#pricePainted(state) || this.#w <= 0 || this.plotW <= 0) return 0;
+    const state = this.store.state;
+    if (this.#w <= 0 || this.plotW <= 0) return 0;
     const tf = this.#zoomedShown(state) ? this.drawnTf(state) : TIMEFRAMES[state.timeframe] ?? 3_600_000;
-    const tagText = this.#tagPrice(mark);
-    // RTB: the key carries the instrument, the coin and the tag text's shape (digits normalised), so a coin or market change measures
-    // again while a tick that changes only digits keeps the room held within the candle (no sliding).
-    const key = modeTagRoomKey({
+    const layout: ModeTagRoomLayout = {
       candle: Math.floor(pageNow() / tf), paneW: this.#w, plotW: this.plotW, timeframe: state.timeframe, slim: SLIM,
-      instrument: state.seriesInstrument || state.marketId, coin: currentCoin().coin, text: tagText,
+      instrument: state.seriesInstrument || state.marketId, coin: currentCoin().coin,
+    };
+    const baseKey = modeTagRoomBaseKey(layout), mark = state.mark.price;
+    if (!(mark > 0) || !this.#pricePainted(state)) return this.#modeRoom && this.#modeRoom.baseKey === baseKey ? this.#modeRoom.px : 0;
+    const tagText = this.#tagPrice(mark);
+    this.#modeRoom = nextModeTagRoom(this.#modeRoom, {
+      baseKey,
+      measureKey: modeTagRoomKey({ ...layout, text: tagText }),
+      measure: () => {
+        const ctx = this.#ctx, font = ctx.font;
+        try {
+          ctx.font = '11px ui-sans-serif, system-ui, sans-serif';
+          const wide = SLIM ? Math.max(AXIS_W, Math.ceil(ctx.measureText(tagText.replace(/\d/g, '8')).width) + 8) : AXIS_W;
+          return Math.max(0, wide - (this.#w - this.plotW));
+        } catch { return 0; } finally { ctx.font = font; }
+      },
     });
-    if (this.#modeRoom.key === key) return this.#modeRoom.px;
-    const ctx = this.#ctx, font = ctx.font;
-    let px = 0;
-    try {
-      ctx.font = '11px ui-sans-serif, system-ui, sans-serif';
-      const wide = SLIM ? Math.max(AXIS_W, Math.ceil(ctx.measureText(tagText.replace(/\d/g, '8')).width) + 8) : AXIS_W;
-      px = Math.max(0, wide - (this.#w - this.plotW));
-    } catch { px = 0; } finally { ctx.font = font; }
-    this.#modeRoom = { key, px };
-    return px;
+    return this.#modeRoom.px;
   }
 
   /**

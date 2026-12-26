@@ -16,7 +16,7 @@ import { clock, price as fmtPrice, usd } from '../format.ts';
 import { gutter, leftGutter, scaleText, scaleW, timeTicks, AXIS_W, SLIM, type HeatPane } from './heat-pane.ts';
 import { BAR_STATS, GROUP_SHORT, GROUP_TITLES, HEAD_H, PRESETS, coverageOf, csvCell, csvHead, statTitle, dayStartOf, deviation, enabledStats, liquidationBuckets, pinnedLines, pinsAfterClick, readsRows, coinRunOf, rowScale, statCellLines, statDef, statsShown, strength, tableBands, viewCellLines, type StatCell, type StatDef, type StatGroup, type StatInput, type StatTone, type TableBand, type ViewCell } from './bar-stats.ts';
 import { barFigureClear, barFigureLeft, barNameRight } from '../../rtb/mode/bar-stats-names.ts'; // RTB: row names never cover a figure
-import { barStatsBandIndex, barStatsBandLayout, snapBarStatsScroll } from '../../rtb/mode/bar-stats-scroll.ts'; // RTB: scroll rests on whole table rows
+import { barStatsBandIndex, barStatsBandLayout, barStatsScrollMore, snapBarStatsScroll } from '../../rtb/mode/bar-stats-scroll.ts'; // RTB: scroll rests on whole table rows
 import { footprintModeHeat } from '../../rtb/mode/footprint-mode-lod.ts'; // RTB: whole-row scroll/paint only in Footprint mode
 import { resolveZone } from '../traded/settings.ts';
 import { resetKeys } from '../delta/candles.ts';
@@ -2953,10 +2953,13 @@ export class BarStatsPane extends TimePane {
     // and the former hit tests are kept exactly as before (743042cc).
     const modeOn = footprintModeHeat() !== null;
     const scrollBands = bands.map(band => ({ h: band.kind === 'head' ? HEAD_H : rowH, row: band.kind === 'row' }));
-    const scroll = isPhone() && modeOn ? snapBarStatsScroll(this.#scroll, scrollBands, this.#under) : this.#scroll;
+    // A body lower than one row draws clipped as outside the mode (never an empty table); the whole-row snap does not apply there.
+    const rowBandH = scrollBands.reduce((m, b) => b.row ? Math.max(m, b.h) : m, 0);
+    const wholeScroll = modeOn && !(rowBandH > 0 && ph < rowBandH);
+    const scroll = isPhone() && wholeScroll ? snapBarStatsScroll(this.#scroll, scrollBands, this.#under) : this.#scroll;
     {
       if (modeOn) {
-        const more = this.#under > scroll + 0.01 ? 'yes' : 'no'; // RTB: says when statistic rows are hidden below (finger scroll)
+        const more = barStatsScrollMore(scroll, scrollBands, this.#under) ? 'yes' : 'no'; // RTB: says when rows/headings are hidden below; off at the last stop
         if (this.root.dataset.rtbMore !== more) this.root.dataset.rtbMore = more;
         // RTB: the chevron stands inside the plot's right end (past the centred cell values), so it covers no figure.
         const rightPos = `${Math.max(4, Math.round(this.w - pw) + 4)}px`;
