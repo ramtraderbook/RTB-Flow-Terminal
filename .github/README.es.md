@@ -110,8 +110,8 @@ Por defecto el servidor solo responde a este equipo (`127.0.0.1`). Para abrir la
 
 ## Ayuda y crédito
 
-- Problemas con esta versión o con lo que agrega: [abre un issue aquí](https://github.com/ramtraderbook/RTB-Flow-Terminal/issues).
-- Un problema que también está en el original va en el [repositorio de Karl](https://github.com/Karlheinzniebuhr/LiquidityMapperFast/issues).
+- Esta versión se ofrece tal cual y por ahora no tiene gestor de incidencias.
+- Un problema que también está en el original va en el [repositorio de Karl](https://github.com/Karlheinzniebuhr/LiquidityMapperFast/issues); los problemas de esta versión no deben reportarse ahí.
 - RTB Flow Terminal por ramtraderbook, basado en LiquidityMapperFast de Karl, licencia MIT. Código: [MIT](../LICENSE).
 
 Más: [README completo](../README.md) · [índice de documentos RTB](../docs/rtb/README.md) · [guía de operación en Windows](../docs/rtb/operations-windows.md) · la Guía dentro de la página y la hoja de atajos (tecla `?`).

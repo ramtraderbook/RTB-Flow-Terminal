@@ -110,8 +110,8 @@ By default the server answers this computer only (`127.0.0.1`). To open the page
 
 ## Help and credit
 
-- Problems with this version or its additions: [open an issue here](https://github.com/ramtraderbook/RTB-Flow-Terminal/issues).
-- A problem also present in the original belongs in [Karl's repository](https://github.com/Karlheinzniebuhr/LiquidityMapperFast/issues).
+- This version is offered as is and has no issue tracker for now.
+- A problem also present in the original belongs in [Karl's repository](https://github.com/Karlheinzniebuhr/LiquidityMapperFast/issues); problems of this version should not be reported there.
 - RTB Flow Terminal by ramtraderbook, based on LiquidityMapperFast by Karl, MIT licence. Code: [MIT](../LICENSE).
 
 More: [full README](../README.md) · [RTB docs index](../docs/rtb/README.md) · [Windows operations guide](../docs/rtb/operations-windows.md) · the in-app Guide and the `?` shortcuts sheet.
