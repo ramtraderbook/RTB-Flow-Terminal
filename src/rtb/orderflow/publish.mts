@@ -11,7 +11,8 @@ import { ORDER_SETS, writeOrderflowFiles } from './chart-writer.mts';
 export const ORDER_INPUT = /^(\d{4}-\d{2}-\d{2})\.(?:([0-9]{1,15})\.)?([a-f0-9]{64})\.rto\.gz$/;
 const DAYS = 'days', HOUR = 3_600_000;
 interface Input { name: string; day: number; hash: string; seq: number }
-interface Resolved { input: Input; day: OrderflowDay }
+interface Resolved { input: Input; day: OrderflowDay; assets: string[] }
+interface Candidate { input: Input; assets: string[] }
 const sha = (v: string | Uint8Array): string => createHash('sha256').update(v).digest('hex');
 const errorMessage = (error: unknown): string => error instanceof Error ? error.message : String(error);
 const isLossyReplacement = (error: unknown): boolean =>
@@ -111,29 +112,26 @@ function readInputStrict(root: string, input: Input, label = 'input'): Orderflow
   return day;
 }
 
-function assertRenderable(day: OrderflowDay): void {
-  writeOrderflowFiles(day, () => {});
-}
-
 function expectedAssets(day: OrderflowDay): string[] {
   const relative: string[] = [];
   writeOrderflowFiles(day, path => { relative.push(path); });
   return relative;
 }
 
-function tryReadRender(root: string, input: Input): { ok: true; day: OrderflowDay } | { ok: false; error: unknown } {
+function tryReadRender(root: string, input: Input): { ok: true; day: OrderflowDay; assets: string[] } | { ok: false; error: unknown } {
   let day: OrderflowDay;
   try { day = readInputStrict(root, input); }
   catch (error) {
     console.warn(`Order-flow archive: ignoring unreadable input ${input.name}: ${errorMessage(error)}`);
     return { ok: false, error };
   }
-  try { assertRenderable(day); }
+  let assets: string[];
+  try { assets = expectedAssets(day); }
   catch (error) {
     console.warn(`Order-flow archive: ignoring unrenderable input ${input.name}: ${errorMessage(error)}`);
     return { ok: false, error };
   }
-  return { ok: true, day };
+  return { ok: true, day, assets };
 }
 
 function tryCandidate(root: string, input: Input, reference: OrderflowDay): Resolved | null {
@@ -145,11 +143,11 @@ function tryCandidate(root: string, input: Input, reference: OrderflowDay): Reso
     console.warn(`Order-flow archive: ignoring lossy input ${input.name}: ${errorMessage(error)}`);
     return null;
   }
-  return { input, day: attempt.day };
+  return { input, day: attempt.day, assets: attempt.assets };
 }
 
 type DayResolution =
-  | { kind: 'selected'; input: Input; day: OrderflowDay; chain: Resolved[] }
+  | { kind: 'selected'; input: Input; day: OrderflowDay; chain: Candidate[] }
   | { kind: 'keep'; input: Input; error: unknown }
   | { kind: 'none'; error?: unknown };
 
@@ -163,37 +161,43 @@ function resolveDay(root: string, day: number, list: readonly Input[], anchor: I
   const publishedNames = new Set(anchor ? [anchor.name] : []);
   const ranked = rankInputsAscending(list, publishedNames);
   if (anchor) {
-    let anchorDay: OrderflowDay;
-    try { anchorDay = readInputStrict(root, anchor, 'published input'); assertRenderable(anchorDay); }
+    let currentDay: OrderflowDay, anchorAssets: string[];
+    try { currentDay = readInputStrict(root, anchor, 'published input'); anchorAssets = expectedAssets(currentDay); }
     catch (error) {
       console.warn(`Order-flow archive: keeping published input ${anchor.name} for ${utcDay(day)}: ${errorMessage(error)}`);
       return { kind: 'keep', input: anchor, error };
     }
-    let current: Resolved = { input: anchor, day: anchorDay };
-    const chain: Resolved[] = [current];
+    let currentInput = anchor;
+    const chain: Candidate[] = [{ input: anchor, assets: anchorAssets }];
     for (const input of ranked) {
-      if (input.name === anchor.name || input.seq <= current.input.seq) continue;
-      const chosen = tryCandidate(root, input, current.day);
-      if (chosen) { current = chosen; chain.push(chosen); }
+      if (input.name === anchor.name || input.seq <= currentInput.seq) continue;
+      const chosen = tryCandidate(root, input, currentDay);
+      if (chosen) {
+        currentInput = chosen.input; currentDay = chosen.day;
+        chain.push({ input: chosen.input, assets: chosen.assets });
+      }
     }
-    return { kind: 'selected', input: current.input, day: current.day, chain };
+    return { kind: 'selected', input: currentInput, day: currentDay, chain };
   }
-  let current: Resolved | null = null, failure: unknown;
-  const chain: Resolved[] = [];
+  let currentInput: Input | null = null, currentDay: OrderflowDay | null = null, failure: unknown;
+  const chain: Candidate[] = [];
   for (const input of ranked) {
-    if (current) {
-      if (input.seq <= current.input.seq) continue;
-      const chosen = tryCandidate(root, input, current.day);
-      if (chosen) { current = chosen; chain.push(chosen); }
+    if (currentInput && currentDay) {
+      if (input.seq <= currentInput.seq) continue;
+      const chosen = tryCandidate(root, input, currentDay);
+      if (chosen) {
+        currentInput = chosen.input; currentDay = chosen.day;
+        chain.push({ input: chosen.input, assets: chosen.assets });
+      }
       continue;
     }
     const attempt = tryReadRender(root, input);
     if (!attempt.ok) { failure = attempt.error; continue; }
-    current = { input, day: attempt.day };
-    chain.push(current);
+    currentInput = input; currentDay = attempt.day;
+    chain.push({ input, assets: attempt.assets });
   }
-  if (!current) return { kind: 'none', error: failure };
-  return { kind: 'selected', input: current.input, day: current.day, chain };
+  if (!currentInput || !currentDay) return { kind: 'none', error: failure };
+  return { kind: 'selected', input: currentInput, day: currentDay, chain };
 }
 function publishedInputs(status: PublishedArchive | null): Input[] {
   return (status?.inputs ?? []).flatMap(name => inputFromName(name) ?? []);
@@ -260,7 +264,7 @@ export function writeOrderDay(root: string, input: OrderflowDay, options: { repl
   const active = scanInputs(root).filter(record => record.day === input.day);
   const anchor = anchorsFor(root).get(input.day);
   const resolution = resolveDay(root, input.day, active, anchor);
-  let predecessor: Resolved | null = null;
+  let predecessor: { input: Input; day: OrderflowDay } | null = null;
   if (resolution.kind === 'selected') predecessor = { input: resolution.input, day: resolution.day };
   else if (resolution.kind === 'keep') {
     throw new Error(`Order-flow predecessor input cannot be read or validated: ${resolution.input.name}: ${errorMessage(resolution.error)}`);
@@ -316,7 +320,7 @@ export function publishOrderflow(root: string, maxDays?: number, available: (roo
     if (list) list.push(record); else publishedByDay.set(record.day, [record]);
   }
   const anchors = anchorsFor(root);
-  interface StageCandidate { input: Input; day: OrderflowDay | null }
+  interface StageCandidate { input: Input; assets: string[] | null }
   interface PublishEntry { day: number; input: Input; candidates: StageCandidate[] }
   const entries: PublishEntry[] = [];
   const candidateDays = [...new Set([...byDay.keys(), ...anchors.keys()])].sort((a, b) => a - b);
@@ -332,8 +336,8 @@ export function publishOrderflow(root: string, maxDays?: number, available: (roo
       console.warn(`Order-flow archive: multiple inputs for ${utcDay(day)}; using ${resolution.input.name}`);
     }
     const candidates: StageCandidate[] = resolution.kind === 'selected'
-      ? [...resolution.chain].reverse().map(item => ({ input: item.input, day: item.day }))
-      : [{ input: resolution.input, day: null }];
+      ? [...resolution.chain].reverse().map(item => ({ input: item.input, assets: item.assets }))
+      : [{ input: resolution.input, assets: null }];
     entries.push({ day, input: resolution.input, candidates });
   }
   if (!entries.length) {
@@ -355,9 +359,9 @@ export function publishOrderflow(root: string, maxDays?: number, available: (roo
     const base = join(snapshots, generation);
     if (!existsSync(join(base, 'btc/latest.json'))) return false;
     for (const entry of retained) {
-      const day = entry.candidates[0]?.day;
-      if (!day) continue;
-      if (!expectedAssets(day).every(relative => existsSync(join(base, relative)))) return false;
+      const assets = entry.candidates[0]?.assets;
+      if (!assets) continue;
+      if (!assets.every(relative => existsSync(join(base, relative)))) return false;
     }
     return true;
   };
@@ -408,10 +412,9 @@ export function publishOrderflow(root: string, maxDays?: number, available: (roo
       try {
         let reused = false;
         if (old && oldInputs.has(d.name)) {
-          const expected = candidate.day
-            ? expectedAssets(candidate.day)
-            : paths(d.day).filter(prior => existsSync(join(snapshots, old.generation, prior)));
-          const complete = (candidate.day !== null || expected.length > 0) &&
+          const expected = candidate.assets ??
+            paths(d.day).filter(prior => existsSync(join(snapshots, old.generation, prior)));
+          const complete = (candidate.assets !== null || expected.length > 0) &&
             expected.every(prior => existsSync(join(snapshots, old.generation, prior)));
           if (complete) {
             for (const p of expected) {
@@ -427,8 +430,8 @@ export function publishOrderflow(root: string, maxDays?: number, available: (roo
           }
         }
         if (!reused) {
-          if (!candidate.day) throw new Error(`Order-flow published delivery for ${d.name} is unavailable to reuse`);
-          const input = candidate.day;
+          if (candidate.assets === null) throw new Error(`Order-flow published delivery for ${d.name} is unavailable to reuse`);
+          const input = readInputStrict(root, d);
           for (const r of [...input.footprint, ...input.flow, ...input.coverage]) localBooks.push(r.inst);
           for (const r of [...input.prints, ...input.liquidations, ...input.absorption, ...input.absorptionMinutes]) localBooks.push(r.id);
           for (const r of input.oi) localBooks.push(r.instrument_id);
