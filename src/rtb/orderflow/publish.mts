@@ -11,8 +11,11 @@ import { ORDER_SETS, writeOrderflowFiles } from './chart-writer.mts';
 export const ORDER_INPUT = /^(\d{4}-\d{2}-\d{2})\.(?:([0-9]{1,15})\.)?([a-f0-9]{64})\.rto\.gz$/;
 const DAYS = 'days', HOUR = 3_600_000;
 interface Input { name: string; day: number; hash: string; seq: number }
-interface Resolved { input: Input; day: OrderflowDay; assets: string[] }
-interface Candidate { input: Input; assets: string[] }
+interface Resolved { input: Input; day: OrderflowDay; assets: string[]; bytes: Buffer }
+interface Candidate { input: Input; assets: string[]; bytes: Buffer | null }
+// Candidates that will be rendered keep their validated compressed bytes up to this total in the present ascending-day
+// resolution order; beyond it staging reads the exact input from disk again with a short bounded retry for EBUSY/EPERM/EACCES.
+const KEPT_INPUT_BYTES_BUDGET = 1 << 30;
 const sha = (v: string | Uint8Array): string => createHash('sha256').update(v).digest('hex');
 const errorMessage = (error: unknown): string => error instanceof Error ? error.message : String(error);
 const isLossyReplacement = (error: unknown): boolean =>
@@ -100,10 +103,18 @@ function rankInputsAscending(list: readonly Input[], publishedNames: ReadonlySet
   });
 }
 
-function readInputStrict(root: string, input: Input, label = 'input'): OrderflowDay {
-  let bytes: Buffer;
-  try { bytes = readFileSync(join(root, DAYS, input.name)); }
-  catch (error) { throw new Error(`Order-flow ${label} input cannot be read: ${input.name}: ${errorMessage(error)}`); }
+function readInputFileWithRetry(path: string): Buffer {
+  for (let attempt = 0; ; attempt++) {
+    try { return readFileSync(path); }
+    catch (error) {
+      const code = error && typeof error === 'object' && 'code' in error ? (error as { code?: unknown }).code : undefined;
+      if (attempt >= 3 || (code !== 'EBUSY' && code !== 'EPERM' && code !== 'EACCES')) throw error;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 25 * 2 ** attempt);
+    }
+  }
+}
+
+function decodeInputStrict(input: Input, bytes: Buffer, label = 'input'): OrderflowDay {
   if (sha(bytes) !== input.hash) throw new Error(`Order-flow ${label} checksum mismatch: ${input.name}`);
   let day: OrderflowDay;
   try { day = decodeOrderDay(bytes); }
@@ -112,15 +123,23 @@ function readInputStrict(root: string, input: Input, label = 'input'): Orderflow
   return day;
 }
 
+function readInputStrict(root: string, input: Input, label = 'input', retry = false): { day: OrderflowDay; bytes: Buffer } {
+  const path = join(root, DAYS, input.name);
+  let bytes: Buffer;
+  try { bytes = retry ? readInputFileWithRetry(path) : readFileSync(path); }
+  catch (error) { throw new Error(`Order-flow ${label} input cannot be read: ${input.name}: ${errorMessage(error)}`); }
+  return { day: decodeInputStrict(input, bytes, label), bytes };
+}
+
 function expectedAssets(day: OrderflowDay): string[] {
   const relative: string[] = [];
   writeOrderflowFiles(day, path => { relative.push(path); });
   return relative;
 }
 
-function tryReadRender(root: string, input: Input): { ok: true; day: OrderflowDay; assets: string[] } | { ok: false; error: unknown } {
-  let day: OrderflowDay;
-  try { day = readInputStrict(root, input); }
+function tryReadRender(root: string, input: Input): { ok: true; day: OrderflowDay; assets: string[]; bytes: Buffer } | { ok: false; error: unknown } {
+  let day: OrderflowDay, bytes: Buffer;
+  try { const read = readInputStrict(root, input); day = read.day; bytes = read.bytes; }
   catch (error) {
     console.warn(`Order-flow archive: ignoring unreadable input ${input.name}: ${errorMessage(error)}`);
     return { ok: false, error };
@@ -131,7 +150,7 @@ function tryReadRender(root: string, input: Input): { ok: true; day: OrderflowDa
     console.warn(`Order-flow archive: ignoring unrenderable input ${input.name}: ${errorMessage(error)}`);
     return { ok: false, error };
   }
-  return { ok: true, day, assets };
+  return { ok: true, day, assets, bytes };
 }
 
 function tryCandidate(root: string, input: Input, reference: OrderflowDay): Resolved | null {
@@ -143,7 +162,7 @@ function tryCandidate(root: string, input: Input, reference: OrderflowDay): Reso
     console.warn(`Order-flow archive: ignoring lossy input ${input.name}: ${errorMessage(error)}`);
     return null;
   }
-  return { input, day: attempt.day, assets: attempt.assets };
+  return { input, day: attempt.day, assets: attempt.assets, bytes: attempt.bytes };
 }
 
 type DayResolution =
@@ -157,24 +176,30 @@ type DayResolution =
  * render and are multiset supersets of the currently adopted input; rejected intermediates never constrain later
  * sequences. If a published anchor cannot be read or rendered its existing delivery is kept untouched.
  */
-function resolveDay(root: string, day: number, list: readonly Input[], anchor: Input | undefined): DayResolution {
+function resolveDay(root: string, day: number, list: readonly Input[], anchor: Input | undefined,
+  keepBytes?: (input: Input, assets: string[], bytes: Buffer) => Buffer | null): DayResolution {
   const publishedNames = new Set(anchor ? [anchor.name] : []);
   const ranked = rankInputsAscending(list, publishedNames);
   if (anchor) {
-    let currentDay: OrderflowDay, anchorAssets: string[];
-    try { currentDay = readInputStrict(root, anchor, 'published input'); anchorAssets = expectedAssets(currentDay); }
+    let currentDay: OrderflowDay, anchorAssets: string[], anchorBytes: Buffer | null;
+    try {
+      const read = readInputStrict(root, anchor, 'published input');
+      currentDay = read.day;
+      anchorAssets = expectedAssets(currentDay);
+      anchorBytes = keepBytes ? keepBytes(anchor, anchorAssets, read.bytes) : null;
+    }
     catch (error) {
       console.warn(`Order-flow archive: keeping published input ${anchor.name} for ${utcDay(day)}: ${errorMessage(error)}`);
       return { kind: 'keep', input: anchor, error };
     }
     let currentInput = anchor;
-    const chain: Candidate[] = [{ input: anchor, assets: anchorAssets }];
+    const chain: Candidate[] = [{ input: anchor, assets: anchorAssets, bytes: anchorBytes }];
     for (const input of ranked) {
       if (input.name === anchor.name || input.seq <= currentInput.seq) continue;
       const chosen = tryCandidate(root, input, currentDay);
       if (chosen) {
         currentInput = chosen.input; currentDay = chosen.day;
-        chain.push({ input: chosen.input, assets: chosen.assets });
+        chain.push({ input: chosen.input, assets: chosen.assets, bytes: keepBytes ? keepBytes(chosen.input, chosen.assets, chosen.bytes) : null });
       }
     }
     return { kind: 'selected', input: currentInput, day: currentDay, chain };
@@ -187,14 +212,14 @@ function resolveDay(root: string, day: number, list: readonly Input[], anchor: I
       const chosen = tryCandidate(root, input, currentDay);
       if (chosen) {
         currentInput = chosen.input; currentDay = chosen.day;
-        chain.push({ input: chosen.input, assets: chosen.assets });
+        chain.push({ input: chosen.input, assets: chosen.assets, bytes: keepBytes ? keepBytes(chosen.input, chosen.assets, chosen.bytes) : null });
       }
       continue;
     }
     const attempt = tryReadRender(root, input);
     if (!attempt.ok) { failure = attempt.error; continue; }
     currentInput = input; currentDay = attempt.day;
-    chain.push({ input, assets: attempt.assets });
+    chain.push({ input, assets: attempt.assets, bytes: keepBytes ? keepBytes(input, attempt.assets, attempt.bytes) : null });
   }
   if (!currentInput || !currentDay) return { kind: 'none', error: failure };
   return { kind: 'selected', input: currentInput, day: currentDay, chain };
@@ -302,7 +327,7 @@ function paths(day: number): string[] {
 }
 
 /** Stage a new immutable generation, reusing already-published daily assets by hard link where available. Caller holds the writer lock. */
-export function publishOrderflow(root: string, maxDays?: number, available: (root: string) => number = archiveAvailableBytes): PublishedArchive | null {
+export function publishOrderflow(root: string, maxDays?: number, available: (root: string) => number = archiveAvailableBytes, keptBytesBudget = KEPT_INPUT_BYTES_BUDGET): PublishedArchive | null {
   if (maxDays !== undefined && (!Number.isSafeInteger(maxDays) || maxDays < 1)) throw new Error('RTB_ARCHIVE_MAX_DAYS must be a positive whole number');
   const snapshots = join(root, SNAPSHOTS), old = readArchiveStatus(root);
   cleanArchiveStaging(snapshots);
@@ -320,13 +345,21 @@ export function publishOrderflow(root: string, maxDays?: number, available: (roo
     if (list) list.push(record); else publishedByDay.set(record.day, [record]);
   }
   const anchors = anchorsFor(root);
-  interface StageCandidate { input: Input; assets: string[] | null }
+  const oldInputs = new Set(old?.inputs), oldBase = old ? join(snapshots, old.generation) : null;
+  let keptInputBytes = 0;
+  const keepBytes = (input: Input, assets: string[], bytes: Buffer): Buffer | null => {
+    if (oldBase && oldInputs.has(input.name) && assets.every(relative => existsSync(join(oldBase, relative)))) return null;
+    if (keptInputBytes + bytes.byteLength > keptBytesBudget) return null;
+    keptInputBytes += bytes.byteLength;
+    return bytes;
+  };
+  interface StageCandidate { input: Input; assets: string[] | null; bytes: Buffer | null }
   interface PublishEntry { day: number; input: Input; candidates: StageCandidate[] }
   const entries: PublishEntry[] = [];
   const candidateDays = [...new Set([...byDay.keys(), ...anchors.keys()])].sort((a, b) => a - b);
   for (const day of candidateDays) {
     const list = byDay.get(day) ?? [];
-    const resolution = resolveDay(root, day, list, anchors.get(day));
+    const resolution = resolveDay(root, day, list, anchors.get(day), keepBytes);
     if (resolution.kind === 'none') {
       console.warn(`Order-flow archive: skipping ${utcDay(day)}: no readable, renderable input`);
       continue;
@@ -336,8 +369,8 @@ export function publishOrderflow(root: string, maxDays?: number, available: (roo
       console.warn(`Order-flow archive: multiple inputs for ${utcDay(day)}; using ${resolution.input.name}`);
     }
     const candidates: StageCandidate[] = resolution.kind === 'selected'
-      ? [...resolution.chain].reverse().map(item => ({ input: item.input, assets: item.assets }))
-      : [{ input: resolution.input, assets: null }];
+      ? [...resolution.chain].reverse().map(item => ({ input: item.input, assets: item.assets, bytes: item.bytes }))
+      : [{ input: resolution.input, assets: null, bytes: null }];
     entries.push({ day, input: resolution.input, candidates });
   }
   if (!entries.length) {
@@ -351,6 +384,8 @@ export function publishOrderflow(root: string, maxDays?: number, available: (roo
     console.warn('Order-flow archive: no valid day input retained; keeping previous publication');
     return old;
   }
+  const retainedSet = new Set(retained);
+  for (const entry of entries) if (!retainedSet.has(entry)) for (const candidate of entry.candidates) candidate.bytes = null;
   const names = retained.map(entry => entry.input.name), generation = sha(`rtb-orderflow-hlmx-v1\n${names.join('\n')}`);
   const inputSize = (d: Input): number => { try { return statSync(join(root, DAYS, d.name)).size; } catch { return 0; } };
   // Exact inputs are never deleted, so published metadata still counts every input on disk; only new staged bytes consume space.
@@ -380,14 +415,15 @@ export function publishOrderflow(root: string, maxDays?: number, available: (roo
   const books = new Set(old?.books);
   let chartFirst = Infinity, chartLast = -Infinity, allFirst = Infinity, allLast = -Infinity;
   try {
-    const oldInputs = new Set(old?.inputs), staged: Input[] = [];
+    const staged: Input[] = [];
     interface StagedDay {
       localBooks: string[];
       localBounds: Map<string, { first: number; last: number }>;
       localChartFirst: number; localChartLast: number; localAllFirst: number; localAllLast: number;
     }
     const stageOne = (candidate: StageCandidate): StagedDay => {
-      const d = candidate.input, files: string[] = [], localBooks: string[] = [];
+      const d = candidate.input; let kept = candidate.bytes; candidate.bytes = null;
+      const files: string[] = [], localBooks: string[] = [];
       const localBounds = new Map<string, { first: number; last: number }>();
       let dayTileBytes = 0, localChartFirst = Infinity, localChartLast = -Infinity, localAllFirst = Infinity, localAllLast = -Infinity;
       const localChartAt = (day: number, path: string): void => {
@@ -417,6 +453,7 @@ export function publishOrderflow(root: string, maxDays?: number, available: (roo
           const complete = (candidate.assets !== null || expected.length > 0) &&
             expected.every(prior => existsSync(join(snapshots, old.generation, prior)));
           if (complete) {
+            kept = null;
             for (const p of expected) {
               const prior = join(snapshots, old.generation, p);
               const path = join(stage, p);
@@ -431,7 +468,9 @@ export function publishOrderflow(root: string, maxDays?: number, available: (roo
         }
         if (!reused) {
           if (candidate.assets === null) throw new Error(`Order-flow published delivery for ${d.name} is unavailable to reuse`);
-          const input = readInputStrict(root, d);
+          let input: OrderflowDay;
+          if (kept) { input = decodeInputStrict(d, kept); kept = null; }
+          else input = readInputStrict(root, d, 'input', true).day;
           for (const r of [...input.footprint, ...input.flow, ...input.coverage]) localBooks.push(r.inst);
           for (const r of [...input.prints, ...input.liquidations, ...input.absorption, ...input.absorptionMinutes]) localBooks.push(r.id);
           for (const r of input.oi) localBooks.push(r.instrument_id);
@@ -460,6 +499,7 @@ export function publishOrderflow(root: string, maxDays?: number, available: (roo
           if (stagedDay.localChartLast > chartLast) chartLast = stagedDay.localChartLast;
           for (const book of stagedDay.localBooks) books.add(book);
           staged.push(candidate.input);
+          for (const remaining of entry.candidates) remaining.bytes = null;
           break;
         } catch (error) {
           const previous = entry.candidates[index + 1];
